@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Data\Canvas\ServiceControlsData;
+use App\Data\Hibernation\HibernationControlsData;
 use App\Data\Specs\EnvironmentSpec;
+use App\Enums\EnvironmentKind;
+use App\Enums\Hibernation\HibernationHold;
+use App\Enums\Hibernation\HibernationState;
 use App\Enums\ServiceKind;
 use App\Models\Connection;
 use App\Models\Deployment;
+use App\Models\Hibernation\HibernationGroup;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +47,32 @@ final readonly class ServiceControls
             deploying: Deployment::query()->where('service_instance_id', $instance->id)->unfinished()->exists(),
             processes: $service->kind === ServiceKind::App ? ServiceProcesses::of($instance)->count() : 0,
             dependents: Connection::query()->where('to_service_id', $service->id)->count(),
+            hibernation: $this->hibernation($instance),
+        );
+    }
+
+    private function hibernation(ServiceInstance $instance): ?HibernationControlsData
+    {
+        $environment = $instance->environment;
+        $preview = $environment->kind === EnvironmentKind::Preview;
+        $group = HibernationGroup::query()->where('team_id', $instance->team_id)->where('key', $preview ? $environment->public_id : $instance->public_id)->first();
+
+        if (! $group instanceof HibernationGroup) {
+            return null;
+        }
+
+        $environment->loadMissing('project');
+        $route = ['project' => $environment->project->public_id, 'environment' => $environment->public_id, 'service' => $instance->service->public_id];
+        $blocked = $group->state === HibernationState::Awake && $group->hold instanceof HibernationHold && $group->hold->blocksManualHibernation()
+            ? $group->hold->text($preview ? 'this preview' : $instance->service->name)
+            : null;
+
+        return new HibernationControlsData(
+            state: $group->state,
+            hibernateBlocked: $blocked,
+            wakeUrl: route('hibernation.services.wake', $route, false),
+            hibernateUrl: route('hibernation.services.hibernate', $route, false),
+            preview: $preview,
         );
     }
 }

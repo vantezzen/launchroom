@@ -10,6 +10,7 @@ import type { RequestTrace } from './trace-model';
 
 const COLOR = {
     edge: 'var(--chart-other)',
+    wake: 'var(--muted-foreground)',
     app: 'var(--signal)',
 } as const;
 

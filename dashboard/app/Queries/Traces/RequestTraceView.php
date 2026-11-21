@@ -11,12 +11,14 @@ use App\Data\Servers\DeviceData;
 use App\Data\Traces\RequestTraceData;
 use App\Data\Traces\TraceFirewallData;
 use App\Data\Traces\TraceServerData;
+use App\Data\Traces\TraceWakeData;
 use App\Enums\Security\WafCategory;
 use App\Enums\Security\WafMode;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
 use App\Enums\Traces\TraceStop;
+use App\Enums\Traces\TraceWake;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Security\WafExclusion;
@@ -28,6 +30,7 @@ use App\Queries\Security\SecurityServiceRefs;
 use App\Queries\Security\WafOverview;
 use App\Services\Instance\DashboardOrigin;
 use App\Services\Previews\PreviewUrls;
+use App\Support\Hibernation\WakeDuration;
 use App\Support\Ingress\RouteId;
 use App\Support\Links;
 use App\Support\Security\CrsRules;
@@ -118,6 +121,7 @@ final readonly class RequestTraceView
             allow: $instance instanceof ServiceInstance && $ref instanceof SecurityServiceRefData && $gate->allows('create', [WafExclusion::class, $instance])
                 ? $this->allow($trace, $ref->href)
                 : null,
+            wake: $trace->wake instanceof TraceWake ? new TraceWakeData($trace->wake, $trace->wakeMs ?? 0) : null,
         );
     }
 
@@ -263,7 +267,21 @@ final readonly class RequestTraceView
             TraceOrigin::NoRoute => 'No domain on this server matched the address.',
             TraceOrigin::AccessRefused => 'Sign-in protection refused this request.',
             TraceOrigin::Edge => 'The edge answered this request itself.',
+            TraceOrigin::Hibernating => match ($trace->wake) {
+                TraceWake::WakeScreen => ($service ?? 'The service').' was hibernating, so the edge showed the wake screen while it woke up.',
+                TraceWake::Refused => ($service ?? 'The service').' was hibernating and its server was short on memory, so it didn’t wake.',
+                TraceWake::TimedOut => ($service ?? 'The service').' was still waking up after 30 s, so the edge answered'.$status.'.',
+                TraceWake::HealthAnswer => ($service ?? 'The service').' was hibernating, so the edge answered its health path itself.',
+                TraceWake::Woke, null => ($service ?? 'The service').' was hibernating, so the edge answered'.$status.'.',
+            },
         };
+
+        // A request that waited for a wake and then reached the app.
+        if ($trace->wake === TraceWake::Woke && $trace->wakeMs !== null && $trace->origin === TraceOrigin::App) {
+            $sentence = "{$subject} was hibernating and woke in ".WakeDuration::text($trace->wakeMs).', then answered'.$status.'.';
+        } elseif ($trace->wake === TraceWake::Woke && $trace->wakeMs !== null && $trace->origin !== TraceOrigin::Hibernating) {
+            $sentence .= ' It waited '.WakeDuration::text($trace->wakeMs).' for '.$object.' to wake up.';
+        }
 
         if ($trace->origin === TraceOrigin::UpstreamFailure && $trace->attempts !== null && $trace->attempts > 1) {
             $sentence .= ' The edge tried '.$trace->attempts.' times.';

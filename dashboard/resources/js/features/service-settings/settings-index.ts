@@ -473,6 +473,28 @@ export function settingsIndex(
         },
 
         {
+            target: 'hibernation',
+            label: 'Hibernation',
+            hint: 'Stop it while nobody uses it, start it on the next request',
+            keywords: [
+                'hibernate',
+                'sleep',
+                'idle',
+                'scale to zero',
+                'wake',
+                'memory',
+                'cold start',
+            ],
+        },
+        {
+            target: 'hibernation',
+            label: 'Hibernate after',
+            hint: 'How long without requests before it hibernates',
+            keywords: ['idle', 'timeout', 'sleep after'],
+            anchor: 'hibernation-idle',
+        },
+
+        {
             target: 'firewall',
             label: 'Web firewall',
             hint: 'Block or log attacks on this service',

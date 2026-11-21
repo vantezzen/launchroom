@@ -6,13 +6,16 @@ namespace App\Queries\Previews;
 
 use App\Data\Previews\PreviewData;
 use App\Data\Previews\PreviewDatabaseData;
+use App\Data\Previews\PreviewHibernationData;
 use App\Data\Previews\PreviewLinkData;
 use App\Data\Previews\PreviewRuleData;
 use App\Data\Previews\PreviewUrlData;
 use App\Data\Previews\ShareLinkData;
 use App\Enums\DeploymentStatus;
+use App\Enums\Hibernation\HibernationOutcome;
 use App\Enums\PreviewStrategy;
 use App\Models\Deployment;
+use App\Models\Hibernation\HibernationGroup;
 use App\Models\Previews\Preview;
 use App\Models\Previews\PreviewSettings;
 use App\Models\Previews\PreviewShareLink;
@@ -73,6 +76,11 @@ final readonly class PreviewList
             ->get()
             ->groupBy('environment_id');
 
+        $groups = HibernationGroup::query()
+            ->whereIn('environment_id', $environmentIds)
+            ->whereNull('service_instance_id')
+            ->get()
+            ->keyBy('environment_id');
         $list = [];
 
         foreach ($previews as $preview) {
@@ -125,6 +133,8 @@ final readonly class PreviewList
                 }
             }
 
+            $group = $environment === null ? null : $groups->get($environment->id);
+
             $list[] = new PreviewData(
                 id: $preview->public_id,
                 number: $preview->pr_number,
@@ -170,6 +180,13 @@ final readonly class PreviewList
                     ->all()),
                 protected: $settings->protection,
                 failedDeploymentId: $failedDeployment,
+                hibernation: $group instanceof HibernationGroup ? new PreviewHibernationData(
+                    state: $group->state,
+                    since: $group->since->toIso8601ZuluString(),
+                    freedMb: $group->state->isAsleep() ? $group->freed_mb : 0,
+                    refused: $group->last_wake?->outcome === HibernationOutcome::Refused && $group->state->isAsleep(),
+                    wakeUrl: route('hibernation.environments.wake', ['project' => $project->public_id, 'environment' => $environment->public_id], false),
+                ) : null,
             );
         }
 

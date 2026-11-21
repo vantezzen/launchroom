@@ -227,13 +227,15 @@ test-cli: dev/.env go-image ## CLI: go test -race ./... (cli/)
 lint-cli: dev/.env ## CLI: golangci-lint run (cli/)
 	$(COMPOSE) run --rm --no-deps -w /src/cli golangci-lint golangci-lint run ./...
 
-# launchroom-caddy's request trace module (deploy/images/caddy/lrtrace,
-# docs/23 §3): its own Go module, tested in the same Go tools container.
-test-caddy-module: dev/.env go-image ## launchroom-caddy trace module: go test -race ./... (deploy/images/caddy/lrtrace)
-	$(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/lrtrace go go test -race ./...
+# launchroom-caddy's own modules: the request trace (deploy/images/caddy/lrtrace,
+# docs/23 §3) and hibernation (deploy/images/caddy/lrwake, docs/24 §6). Each is
+# its own Go module, tested in the same Go tools container.
+CADDY_MODULES := lrtrace lrwake
+test-caddy-module: dev/.env go-image ## launchroom-caddy modules: go test -race ./... (deploy/images/caddy/lrtrace, lrwake)
+	@set -e; for m in $(CADDY_MODULES); do echo "== $$m"; $(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/$$m go go test -race ./...; done
 
-lint-caddy-module: dev/.env ## launchroom-caddy trace module: golangci-lint run (deploy/images/caddy/lrtrace)
-	$(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/lrtrace golangci-lint golangci-lint run --config /src/daemon/.golangci.yml ./...
+lint-caddy-module: dev/.env ## launchroom-caddy modules: golangci-lint run (deploy/images/caddy/lrtrace, lrwake)
+	@set -e; for m in $(CADDY_MODULES); do echo "== $$m"; $(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/$$m golangci-lint golangci-lint run --config /src/daemon/.golangci.yml ./...; done
 
 # CLI_OS/CLI_ARCH default to this machine (cross-compiled in Linux, CGO off).
 CLI_OS   ?= $(shell uname -s | tr '[:upper:]' '[:lower:]')

@@ -6,11 +6,13 @@ namespace App\Queries;
 
 use App\Data\Canvas\NodeStatusData;
 use App\Models\Deployment;
+use App\Models\Hibernation\HibernationGroup;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
 use App\Services\Holds\Holds;
 use App\Support\Canvas\NodeStatus;
 use App\Support\Canvas\ServiceGlyph;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -73,10 +75,50 @@ final readonly class ServiceStatusIndex
         $latest ??= self::latestDeployments($instances);
         $placements ??= self::activePlacements($instances);
         $holds = $instances->isEmpty() ? [] : Holds::blockingDeployments();
+        $groups = self::hibernationGroups($instances);
         $out = [];
 
         foreach ($instances as $instance) {
-            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null);
+            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null, $groups[$instance->id] ?? null);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The hibernation group of each instance (docs/24 §10): its own (a
+     * service of a lasting environment) or its preview environment's.
+     *
+     * @param  Collection<int, ServiceInstance>  $instances
+     * @return array<int, HibernationGroup> instance id => group
+     */
+    public static function hibernationGroups(Collection $instances): array
+    {
+        if ($instances->isEmpty()) {
+            return [];
+        }
+
+        $rows = HibernationGroup::query()
+            ->where(static fn (Builder $query) => $query
+                ->whereIn('service_instance_id', $instances->modelKeys())
+                ->orWhere(static fn (Builder $query) => $query->whereNull('service_instance_id')->whereIn('environment_id', $instances->pluck('environment_id')->unique()->values()->all())))
+            ->orderBy('id')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $byInstance = $rows->whereNotNull('service_instance_id')->keyBy('service_instance_id');
+        $byEnvironment = $rows->whereNull('service_instance_id')->keyBy('environment_id');
+        $out = [];
+
+        foreach ($instances as $instance) {
+            $group = $byInstance->get($instance->id) ?? $byEnvironment->get($instance->environment_id);
+
+            if ($group instanceof HibernationGroup) {
+                $out[$instance->id] = $group;
+            }
         }
 
         return $out;

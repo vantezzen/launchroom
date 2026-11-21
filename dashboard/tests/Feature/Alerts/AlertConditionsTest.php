@@ -311,3 +311,13 @@ test('an error-rate alert right after a deploy names the deploy and links to it'
     ($this->evaluate)();
     expect(firing(AlertRule::ErrorRateHigh)?->facts['Started'] ?? null)->toBe('4 minutes after deploy 3b7d5e1');
 });
+
+test('a hibernating service never alerts as down (D115)', function (): void {
+    $this->placement->forceFill(['phase' => WorkloadPhase::Hibernating])->save();
+
+    ($this->evaluate)();
+    CarbonImmutable::setTestNow('2026-10-20 12:30:00');
+    ($this->evaluate)();
+
+    expect(firing(AlertRule::ServiceUnhealthy))->toBeNull();
+});

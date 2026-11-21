@@ -239,6 +239,7 @@ func TestOrigins(t *testing.T) {
 		"route, no stage":      {map[string]string{varRoute: routeID}, 500, nil, format.OriginEdge},
 		"bad route var":        {map[string]string{varRoute: "../etc"}, 404, nil, format.OriginNoRoute},
 		"unknown origin var":   {map[string]string{varOrigin: "bogus"}, 404, nil, format.OriginNoRoute},
+		"hibernating":          {map[string]string{varRoute: routeID, varOrigin: "hibernating"}, 200, nil, format.OriginHibernating},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHandler(t)
@@ -266,6 +267,42 @@ func TestOrigins(t *testing.T) {
 			}
 			if name == "unavailable" && f.Failure != format.FailureNoUpstream {
 				t.Errorf("failure %d", f.Failure)
+			}
+		})
+	}
+}
+
+// TestWake: the hibernation module's outcome and time held go into tag
+// 0x12 (docs/24 §6.4); a held request that reached the app keeps origin 1.
+func TestWake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		vars   map[string]string
+		origin uint8
+		wake   *format.Wake
+	}{
+		"wake screen":   {map[string]string{varRoute: routeID, varOrigin: "hibernating", varWake: "2", varWakeMs: "1003"}, format.OriginHibernating, &format.Wake{Outcome: format.WakeScreen, Ms: 1003}},
+		"held, woke":    {map[string]string{varRoute: routeID, varStage: "app", varWake: "1", varWakeMs: "412"}, format.OriginApp, &format.Wake{Outcome: format.WakeWoke, Ms: 412}},
+		"health answer": {map[string]string{varRoute: routeID, varOrigin: "hibernating", varWake: "5", varWakeMs: "0"}, format.OriginHibernating, &format.Wake{Outcome: format.WakeHealth}},
+		"bad outcome":   {map[string]string{varRoute: routeID, varOrigin: "hibernating", varWake: "9", varWakeMs: "1"}, format.OriginHibernating, nil},
+		"no wake":       {map[string]string{varRoute: routeID, varStage: "app"}, format.OriginApp, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHandler(t)
+			r := caddyRequest(http.MethodGet, "/")
+			w := httptest.NewRecorder()
+			_ = h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+				for k, v := range tc.vars {
+					caddyhttp.SetVar(r.Context(), k, v)
+				}
+				w.WriteHeader(http.StatusOK)
+				return nil
+			}))
+			f := decode(t, w.Header().Get(format.Header))
+			if f.Origin != tc.origin {
+				t.Errorf("origin %d, want %d", f.Origin, tc.origin)
+			}
+			if (f.Wake == nil) != (tc.wake == nil) || f.Wake != nil && *f.Wake != *tc.wake {
+				t.Errorf("wake %+v, want %+v", f.Wake, tc.wake)
 			}
 		})
 	}

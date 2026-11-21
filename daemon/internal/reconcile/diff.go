@@ -56,7 +56,10 @@ type Action struct {
 	// CreateOnly: the container is created but not started (scheduled
 	// workloads; RunDue starts it when it is due).
 	CreateOnly bool
-	Reason     string
+	// Hibernating: CreateOnly because the workload's hibernation group
+	// sleeps; the group wakes after the create (trigger change).
+	Hibernating bool
+	Reason      string
 	// Why is the typed reason of a stop or removal, reported as a lifecycle
 	// event (D68).
 	Why state.WorkloadEventReason
@@ -99,6 +102,9 @@ type DesiredWorkload struct {
 	// MeshBinding is the mesh ip:port the workload must be published on
 	// (zero = none).
 	MeshBinding netip.AddrPort
+	// Hibernating: a member of a hibernation group that sleeps; its
+	// container is created stopped and never started here (docs/24 §4.6).
+	Hibernating bool
 }
 
 // Desired is the converge target derived from a NodeState.
@@ -208,6 +214,9 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 	for _, w := range workloads {
 		s := w.Spec
 		mode := modeOf(&s)
+		if w.Hibernating {
+			mode = asleepMode{mode}
+		}
 		desiredIDs[s.ID] = true
 		reason := blockedBy(s, badNets)
 		if reason == "" && s.Role != state.RoleDraining {
@@ -251,7 +260,7 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 			for _, c := range stale {
 				workloadSteps = append(workloadSteps, removal(c, s.ID, grace, "spec changed", state.ReasonSpecChanged))
 			}
-			workloadSteps = append(workloadSteps, Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: createReason(len(stale)), CreateOnly: mode.createOnly()})
+			workloadSteps = append(workloadSteps, Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: createReason(len(stale)), CreateOnly: mode.createOnly(), Hibernating: w.Hibernating})
 			continue
 		}
 		for _, c := range stale {

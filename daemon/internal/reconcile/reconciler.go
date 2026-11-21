@@ -72,8 +72,10 @@ type Options struct {
 	// container (marks.go), so exits while it was down are reported after
 	// a restart. "" = not persisted.
 	MarksFile string
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Hibernation is the hibernation controller (docs/24 §4.6); nil = none.
+	Hibernation Hibernation
+	Log         *slog.Logger
+	Now         func() time.Time
 }
 
 // Reconciler converges Docker to a NodeState. Reconcile must not be called
@@ -219,6 +221,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	r.mu.Unlock()
 
 	r.beginPass()
+	if r.o.Hibernation != nil {
+		r.o.Hibernation.SetNodeState(ns)
+	}
 	desired, creates := r.desired(ns)
 	actual, err := r.observe(ctx, desired)
 	if err != nil {
@@ -244,6 +249,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 		r.mu.Lock()
 		r.ingress = st
 		r.mu.Unlock()
+	}
+	if r.o.Hibernation != nil {
+		r.o.Hibernation.Observed(r.hibernationFacts(), r.resolve)
 	}
 	r.saveMarks()
 	return r.endPass(applyErr, false)
@@ -307,6 +315,7 @@ func (r *Reconciler) desired(ns *state.NodeState) (Desired, map[state.WorkloadID
 	if r.o.MeshIP != nil {
 		meshIP = r.o.MeshIP()
 	}
+	asleep := r.suppressed()
 	for i := range ns.Workloads {
 		spec := ns.Workloads[i]
 		if spec.PublishOnMesh != nil && !meshIP.IsValid() {
@@ -341,7 +350,7 @@ func (r *Reconciler) desired(ns *state.NodeState) (Desired, map[state.WorkloadID
 			delete(r.book, spec.ID) // re-evaluated by this pass
 		}
 		r.mu.Unlock()
-		dw := DesiredWorkload{Spec: spec, Hash: hash}
+		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID]}
 		if spec.PublishOnMesh != nil {
 			dw.MeshBinding = netip.AddrPortFrom(meshIP, uint16(spec.PublishOnMesh.Port)) //nolint:gosec // validated mesh port range
 		}
@@ -538,6 +547,9 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 			}
 			event(a, state.EventCreated, "")
 			r.clearNote(a.Workload)
+			if a.Hibernating && r.o.Hibernation != nil {
+				r.o.Hibernation.Created(a.Workload)
+			}
 		case StartContainer:
 			if err := r.o.Docker.StartContainer(ctx, a.ContainerID); err != nil {
 				if notIsolated(a, err) {
@@ -829,6 +841,7 @@ func (r *Reconciler) readyLocked(spec *state.WorkloadSpec, o observed) bool {
 // Snapshot returns the observed status of every desired (and recently
 // removed) workload, plus the ingress status and the NodeState version.
 func (r *Reconciler) Snapshot() (version int64, workloads []state.WorkloadStatus, ingress *state.IngressStatus) {
+	asleep := r.suppressed()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.o.Now().UTC()
@@ -863,6 +876,9 @@ func (r *Reconciler) Snapshot() (version int64, workloads []state.WorkloadStatus
 		ws.Image = r.imageFactsLocked(s.Image)
 		if ws.Failure == nil {
 			ws.Failure = r.startFailureLocked(s.ID, op, now)
+		}
+		if asleep[s.ID] && op != nil && s.Role == state.RoleServing {
+			hibernatingPhase(&ws, op.c)
 		}
 		out = append(out, ws)
 	}

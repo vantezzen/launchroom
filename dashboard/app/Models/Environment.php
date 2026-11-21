@@ -41,6 +41,7 @@ use Illuminate\Support\Str;
  * @property string $network_subnet
  * @property int|null $runtime_log_retention_days runtime log retention: null = off (production starts with 1 day, OD4)
  * @property int|null $runtime_log_max_mb size cap of the retained runtime logs
+ * @property string|null $hibernation previews (docs/24 §2.2): null follows the project's preview settings, `off` never hibernates
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project

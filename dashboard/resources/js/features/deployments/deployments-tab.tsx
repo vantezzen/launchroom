@@ -1,6 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, RefreshCw, Rocket, ScrollText } from 'lucide-react';
+import {
+    MoreHorizontal,
+    RefreshCw,
+    Rocket,
+    ScrollText,
+    Sunrise,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CommitAvatar } from '@/components/commit-avatar';
@@ -8,7 +14,7 @@ import { Duration, Elapsed } from '@/components/elapsed';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { MetaLine } from '@/components/patterns/meta-line';
-import { StatusIcon } from '@/components/status';
+import { nodeCue, StatusIcon } from '@/components/status';
 import { StepIcon, STEP_STATUS_LABEL } from '@/components/steps/step-icon';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,7 +66,7 @@ import { vocabulary } from '@/lib/vocabulary';
 import { LIFECYCLE_ICON } from '@/features/service-lifecycle/lifecycle';
 import { runRemedy } from '@/features/service-status/remedy';
 import {
-    notServing,
+    liveDeploymentStatus,
     notServingSentence,
 } from '@/features/service-status/live-status';
 import { useServiceStatus } from '@/features/service-status/store';
@@ -148,7 +154,9 @@ export function DeploymentsTab({
     const live = data?.deployments.find((item) => item.isActive) ?? null;
     // The live deployment says what the service does (D108): never "Live"
     // while the header says "Not running".
-    const serviceStatus = notServing(useServiceStatus(environment, service));
+    const serviceStatus = liveDeploymentStatus(
+        useServiceStatus(environment, service),
+    );
     const runtimeLogs =
         serviceStatus && head?.isActive
             ? services.show({ project, environment, service, tab: 'logs' }).url
@@ -383,7 +391,13 @@ function RowStatus({
 
     return (
         <span className="inline-flex shrink-0 items-center gap-1.5">
-            {icon && <StatusIcon state={state} className="size-3" />}
+            {icon && (
+                <StatusIcon
+                    state={state}
+                    cue={instead ? nodeCue(instead) : undefined}
+                    className="size-3"
+                />
+            )}
             <span
                 className={cn(
                     state === 'active' && 'text-foreground',
@@ -619,7 +633,9 @@ export function RemedyButton({
             ? LIFECYCLE_ICON.restart
             : remedy === 'retry_deploy'
               ? LIFECYCLE_ICON.redeploy
-              : LIFECYCLE_ICON.start;
+              : remedy === 'wake'
+                ? Sunrise
+                : LIFECYCLE_ICON.start;
 
     return (
         <Button

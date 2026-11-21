@@ -1,0 +1,117 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-11-21T13:00:30Z",
+  "seq": 77,
+  "full": true,
+  "appliedVersion": 1900,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+      "phase": "hibernating",
+      "observedAt": "2026-11-21T13:00:30Z",
+      "containerId": "d0f631ca1ddba8db3bcfcb9e057cdc98d0379f1bee00e75a545147a27dadd982",
+      "startedAt": "2026-11-21T12:01:02Z",
+      "exitCode": 0,
+      "restartCount": 0
+    },
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "hibernating",
+      "observedAt": "2026-11-21T13:00:30Z",
+      "containerId": "5f2c3a1b0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b",
+      "startedAt": "2026-11-21T12:01:00Z",
+      "exitCode": 0,
+      "restartCount": 0
+    },
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9Q1",
+      "phase": "healthy",
+      "observedAt": "2026-11-21T13:00:30Z",
+      "containerId": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "startedAt": "2026-11-21T12:58:41Z",
+      "restartCount": 0,
+      "health": {
+        "state": "passing",
+        "consecutiveFailures": 0,
+        "lastCheckedAt": "2026-11-21T13:00:28Z",
+        "attempts": 12
+      }
+    }
+  ],
+  "events": [
+    {
+      "seq": 1763729400000001,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9N5",
+      "at": "2026-11-21T12:41:00Z",
+      "kind": "stopped",
+      "reason": "hibernated"
+    },
+    {
+      "seq": 1763729400000002,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9N6",
+      "at": "2026-11-21T12:41:01Z",
+      "kind": "stopped",
+      "reason": "hibernated"
+    }
+  ],
+  "hibernation": [
+    {
+      "key": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+      "state": "asleep",
+      "since": "2026-11-21T12:41:01Z",
+      "lastActivityAt": "2026-11-21T12:11:00Z",
+      "freedMb": 212,
+      "lastWake": {
+        "at": "2026-11-21T12:00:59Z",
+        "trigger": "request",
+        "outcome": "ready",
+        "readyMs": 412
+      }
+    },
+    {
+      "key": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9Q6",
+      "state": "awake",
+      "since": "2026-11-21T12:58:40Z",
+      "lastActivityAt": "2026-11-21T12:58:40Z",
+      "hibernatesAt": "2026-11-21T13:58:40Z",
+      "lastWake": {
+        "at": "2026-11-21T12:58:40Z",
+        "trigger": "request",
+        "outcome": "ready",
+        "readyMs": 1310
+      }
+    }
+  ],
+  "hibernationEvents": [
+    {
+      "seq": 1763729400000003,
+      "group": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+      "at": "2026-11-21T12:41:01Z",
+      "kind": "hibernated",
+      "trigger": "idle",
+      "durationMs": 840,
+      "freedMb": 212
+    },
+    {
+      "seq": 1763729400000004,
+      "group": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9Q6",
+      "at": "2026-11-21T12:58:41Z",
+      "kind": "woke",
+      "trigger": "request",
+      "durationMs": 1310
+    },
+    {
+      "seq": 1763729400000005,
+      "group": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+      "at": "2026-11-21T12:59:10Z",
+      "kind": "wake_refused",
+      "trigger": "request",
+      "needMb": 420,
+      "availableMb": 180
+    }
+  ]
+}

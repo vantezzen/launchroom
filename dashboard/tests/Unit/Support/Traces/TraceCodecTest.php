@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
+use App\Enums\Traces\TraceWake;
 use App\Support\Traces\DecodedTrace;
 use App\Support\Traces\TraceCodec;
 use App\Support\Traces\TraceEnvelope;
@@ -50,7 +51,7 @@ function traceFixtureFields(DecodedTrace $trace): array
         'path' => $trace->path,
         'protocol' => $byte([1 => 'HTTP/1.0', 2 => 'HTTP/1.1', 3 => 'HTTP/2', 4 => 'HTTP/3'], $trace->protocol),
         'status' => $trace->status,
-        'origin' => $byte(array_combine(range(1, 8), TraceOrigin::cases()), $trace->origin),
+        'origin' => $byte(array_combine(range(1, 9), TraceOrigin::cases()), $trace->origin),
         'edgeTime' => $trace->edgeTimeUs,
         'upstreamTime' => $trace->upstreamTimeUs,
         'upstreamStatus' => $trace->upstreamStatus,
@@ -62,6 +63,10 @@ function traceFixtureFields(DecodedTrace $trace): array
             'score' => $trace->firewallScore,
             'rules' => $trace->firewallRules,
         ],
+        'wake' => $trace->wake instanceof TraceWake ? [
+            'outcome' => $byte(array_combine(range(1, 5), TraceWake::cases()), $trace->wake),
+            'ms' => $trace->wakeMs,
+        ] : null,
     ], static fn (mixed $value): bool => $value !== null);
 }
 

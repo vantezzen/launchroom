@@ -158,6 +158,8 @@ func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
 	for _, msg := range skipped {
 		r.o.Log.Warn("scheduled run skipped", "reason", msg)
 	}
+	// A cron of a hibernating preview wakes the stages below it first.
+	runs = r.scheduleWakes(ctx, runs)
 	for _, run := range runs {
 		r.o.Log.Info("scheduled run", "workload", run.workload, "due", run.key)
 		if err := r.o.Docker.StartContainer(ctx, run.container); err != nil {

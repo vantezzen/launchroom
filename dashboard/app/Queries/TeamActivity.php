@@ -14,6 +14,7 @@ use App\Enums\AppUpdates\AppUpdateStatus;
 use App\Enums\AuditAction;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
+use App\Enums\Hibernation\HibernationEventKind;
 use App\Enums\PromotionKind;
 use App\Enums\Transfers\CopyRunStatus;
 use App\Models\Alerts\Alert;
@@ -22,12 +23,14 @@ use App\Models\AuditEvent;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\EnvironmentPromotion;
+use App\Models\Hibernation\HibernationEvent;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\User;
+use App\Support\Hibernation\FreedMemory;
 use App\Support\Links;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Collection;
@@ -97,6 +100,10 @@ final class TeamActivity
 
         if ($wants('service') || $wants('project') || $wants('server') || $wants('member')) {
             array_push($entries, ...$this->audit($teamId, $projects, $filters->project !== null, $wants));
+        }
+
+        if ($wants('service')) {
+            array_push($entries, ...$this->hibernation($teamId, $environments, $projects));
         }
 
         usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => [$b->at, $b->id] <=> [$a->at, $a->id]);
@@ -446,6 +453,114 @@ final class TeamActivity
     }
 
     /**
+     * Hibernation (docs/24 §12): setting changes, Wake now and Hibernate now
+     * (audited), and wakes refused for memory. Not every wake: the service
+     * panel has those.
+     *
+     * @param  Collection<int, Environment>  $environments
+     * @param  Collection<int, Project>  $projects
+     * @return list<ActivityEntryData>
+     */
+    private function hibernation(int $teamId, Collection $environments, Collection $projects): array
+    {
+        $byPublicId = $environments->keyBy('public_id');
+        $entries = [];
+        $events = AuditEvent::query()
+            ->where('team_id', $teamId)
+            ->whereIn('action', [AuditAction::ServiceHibernationChanged->value, AuditAction::ServiceWoken->value, AuditAction::ServiceHibernated->value])
+            ->latest('id')
+            ->limit(self::LIMIT)
+            ->get(['id', 'actor_type', 'actor_id', 'action', 'subject_type', 'subject_id', 'meta', 'created_at']);
+        $users = User::query()
+            ->whereIn('id', $events->where('actor_type', ActorType::User)->pluck('actor_id')->filter()->unique()->all())
+            ->pluck('name', 'id');
+        $services = Service::query()
+            ->whereIn('project_id', $projects->keys()->all())
+            ->whereIn('public_id', $events->where('subject_type', 'service')->pluck('subject_id')->filter()->all())
+            ->pluck('name', 'public_id');
+
+        foreach ($events as $event) {
+            $environment = $byPublicId->get(is_string($event->meta['environment'] ?? null) ? $event->meta['environment'] : '');
+
+            if (! $environment instanceof Environment) {
+                continue; // another project (filtered) or deleted since
+            }
+
+            $project = $projects->get($environment->project_id);
+
+            if (! $project instanceof Project) {
+                continue;
+            }
+
+            $environment->setRelation('project', $project);
+            $subject = $event->subject_type === 'service' ? $this->name($services->get((string) $event->subject_id), 'a service') : "the preview {$environment->name}";
+            $actor = $event->actor_type === ActorType::User && $event->actor_id !== null ? $users->get($event->actor_id) : null;
+            $title = match ($event->action) {
+                AuditAction::ServiceWoken => "woke {$subject}",
+                AuditAction::ServiceHibernated => "hibernated {$subject}",
+                default => ($event->meta['to'] ?? null) === 'off' ? "turned off hibernation for {$subject}" : "turned on hibernation for {$subject}",
+            };
+
+            $entries[] = new ActivityEntryData(
+                id: 'evt_'.$event->id,
+                kind: 'service',
+                at: $event->created_at->toIso8601String(),
+                actor: is_string($actor) ? $actor : null,
+                title: $title,
+                detail: null,
+                environmentId: $environment->public_id,
+                environmentName: $environment->name,
+                href: Links::environment($environment),
+                projectId: $project->public_id,
+                projectName: $project->name,
+            );
+        }
+
+        $refused = HibernationEvent::query()
+            ->where('team_id', $teamId)
+            ->whereIn('environment_id', $environments->keys()->all())
+            ->where('kind', HibernationEventKind::WakeRefused->value)
+            ->with('serviceInstance.service:id,name')
+            ->latest('at')
+            ->limit(self::LIMIT)
+            ->get();
+
+        foreach ($refused as $event) {
+            $environment = $environments->get($event->environment_id);
+
+            if (! $environment instanceof Environment) {
+                continue;
+            }
+
+            $project = $projects->get($environment->project_id);
+
+            if (! $project instanceof Project) {
+                continue;
+            }
+
+            $environment->setRelation('project', $project);
+            $name = $event->serviceInstance?->service->name ?? "the preview {$environment->name}";
+
+            $entries[] = new ActivityEntryData(
+                id: 'hib_'.$event->id,
+                kind: 'service',
+                at: $event->at->toIso8601String(),
+                actor: null,
+                title: "{$name} couldn’t wake: its server is short on memory",
+                detail: $event->need_mb !== null && $event->available_mb !== null ? 'Needs '.FreedMemory::text($event->need_mb).', '.FreedMemory::amount($event->available_mb).' available.' : null,
+                environmentId: $environment->public_id,
+                environmentName: $environment->name,
+                href: Links::environment($environment),
+                projectId: $project->public_id,
+                projectName: $project->name,
+                status: 'failed',
+            );
+        }
+
+        return $entries;
+    }
+
+    /**
      * Alerts as activity (docs/15 §3.6): when each opened, open or resolved,
      * with its summary (or how long it lasted); security alerts of one scan
      * fold into one row (D107). A project filter keeps the project's alerts
@@ -599,7 +714,8 @@ final class TeamActivity
             $last = $out === [] ? null : $out[array_key_last($out)];
             $name = $entry->kind === 'service' && preg_match('/^added (.+) to /', $entry->title, $m) === 1 ? $m[1] : null;
 
-            if ($name !== null && $last instanceof ActivityEntryData && $last->kind === 'service'
+            // Only into another "added …" row: other service rows (hibernation) stay.
+            if ($name !== null && $last instanceof ActivityEntryData && $last->kind === 'service' && str_starts_with($last->title, 'added ')
                 && $last->projectId === $entry->projectId && $last->actor === $entry->actor
                 && abs(strtotime($last->at) - strtotime($entry->at)) <= self::GROUP_WINDOW) {
                 $key = array_key_last($out);

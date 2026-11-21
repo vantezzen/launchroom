@@ -117,6 +117,12 @@ enum AuditAction: string
     case ServiceStopped = 'service.stopped';
     case ServiceStarted = 'service.started';
     case ServiceRestarted = 'service.restarted';
+    /** Hibernation mode or idle time changed (docs/24 §2.3); meta from/to, idle minutes. Also a preview's opt-out. */
+    case ServiceHibernationChanged = 'service.hibernation_changed';
+    /** Wake now (docs/24 §2.4). */
+    case ServiceWoken = 'service.woken';
+    /** Hibernate now. */
+    case ServiceHibernated = 'service.hibernated';
     case ServerReplaced = 'server.replaced';
     case RecoveryFinished = 'instance.recovery_finished';
     case RecoveryPassphraseSet = 'backup.recovery_passphrase_set';

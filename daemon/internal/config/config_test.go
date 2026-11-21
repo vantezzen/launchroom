@@ -195,6 +195,7 @@ func TestLoadErrors(t *testing.T) {
 		{"unreadable key file", nil, with(EnvCPKeyFile, "/x"), "read " + EnvCPKeyFile},
 		{"public ask addr", nil, with(EnvAskAddr, "0.0.0.0:2021"), "loopback"},
 		{"public access log addr", nil, with(EnvAccessLogAddr, "0.0.0.0:2022"), "loopback"},
+		{"public wake addr", nil, with(EnvWakeAddr, "0.0.0.0:2024"), "loopback"},
 		{"bad https port", nil, with(EnvHTTPSRedirectPort, "0"), EnvHTTPSRedirectPort},
 		{"bad firewall mode", nil, with(EnvFirewall, "permissive"), EnvFirewall},
 		{"firewall allow-list not a cidr", nil, with(EnvFirewallAllowPrivate, "192.168.1.1"), EnvFirewallAllowPrivate},
@@ -332,6 +333,7 @@ func TestLoadSwitches(t *testing.T) {
 		EnvControlPlaneFollow: func(c Config) bool { return c.ControlPlaneFollowOff },
 		EnvPublicIPDetect:     func(c Config) bool { return c.PublicIPDetectOff },
 		EnvDataTransfers:      func(c Config) bool { return !c.DataTransfers },
+		EnvHibernation:        func(c Config) bool { return c.HibernationOff },
 	} {
 		for v, want := range map[string]bool{"": false, "on": false, "ON": false, "off": true, "Off": true} {
 			cfg, err := Load(nil, envOf(map[string]string{EnvControlPlaneURL: "https://dash.example.com", name: v}), noFile)

@@ -15,7 +15,7 @@ import { createContext, memo, useContext } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { AlertsChip } from '@/components/attention-chip';
 import { Sparkline } from '@/components/charts/sparkline';
-import { Status } from '@/components/status';
+import { nodeCue, Status } from '@/components/status';
 import { secondarySignals } from '@/features/service-panel/panel-signals';
 import {
     Tooltip,
@@ -191,6 +191,7 @@ export const ServiceNode = memo(function ServiceNode({
                     <div className="flex min-w-0 items-center gap-2">
                         <Status
                             state={data.status.state}
+                            cue={nodeCue(data.status)}
                             label={data.status.label}
                             detail={statusDetail(data.status) ?? undefined}
                             className="min-w-0 type-small"

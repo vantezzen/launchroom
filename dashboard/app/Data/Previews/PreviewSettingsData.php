@@ -6,6 +6,7 @@ namespace App\Data\Previews;
 
 use App\Data\Canvas\EnvironmentData;
 use App\Data\Forms\NumberRangeData;
+use App\Enums\Hibernation\HibernationMode;
 use App\Enums\Previews\ForkPolicy;
 use Spatie\LaravelData\Data;
 
@@ -17,6 +18,7 @@ final class PreviewSettingsData extends Data
     /**
      * @param  list<EnvironmentData>  $baseOptions
      * @param  list<PreviewServiceData>  $services
+     * @param  list<int>  $hibernationIdleOptions
      */
     public function __construct(
         public bool $enabled,
@@ -40,5 +42,10 @@ final class PreviewSettingsData extends Data
         public bool $canManage,
         /** Production as clone source needs an admin (owner/admin). */
         public bool $canAllowProductionClone,
+        /** Hibernation of previews (docs/24 §2.2). */
+        public bool $hibernation = true,
+        public int $hibernationIdleMinutes = 30,
+        public HibernationMode $hibernationMode = HibernationMode::WakeScreen,
+        public array $hibernationIdleOptions = [],
     ) {}
 }

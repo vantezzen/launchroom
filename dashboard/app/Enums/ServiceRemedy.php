@@ -22,6 +22,8 @@ enum ServiceRemedy: string
     case Restart = 'restart';
     /** The latest deploy failed: the same deployment again (`deployments.redeploy`). */
     case RetryDeploy = 'retry_deploy';
+    /** Its wake was refused for memory (docs/24 §8.1): wake it anyway (`services.hibernation.wake` with force). */
+    case Wake = 'wake';
 
     public function label(): string
     {
@@ -29,6 +31,7 @@ enum ServiceRemedy: string
             self::Start, self::StartContainers => 'Start',
             self::Restart => 'Restart',
             self::RetryDeploy => 'Retry deploy',
+            self::Wake => 'Wake anyway',
         };
     }
 }

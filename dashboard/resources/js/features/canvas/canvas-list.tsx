@@ -1,6 +1,6 @@
 import { ChevronRight, Plus } from 'lucide-react';
 import { AlertsChip } from '@/components/attention-chip';
-import { Status } from '@/components/status';
+import { nodeCue, Status } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { GROUPS, groupOf } from './groups';
 import { ServiceGlyph } from '@/components/service-glyph';
@@ -66,6 +66,7 @@ export function CanvasList({
                                             <span className="flex min-w-0 items-center gap-2">
                                                 <Status
                                                     state={node.status.state}
+                                                    cue={nodeCue(node.status)}
                                                     label={node.status.label}
                                                     detail={
                                                         statusDetail(

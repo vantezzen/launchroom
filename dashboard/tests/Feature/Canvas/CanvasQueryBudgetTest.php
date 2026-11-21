@@ -106,9 +106,9 @@ test('the service panel runs a fixed number of queries and builds the environmen
     $after = canvasQueries(fn () => $this->actingAs($this->developer)->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('panel.tab', $tab)));
 
     // Settings: 70 since the shell's open-alert count and server line (D87), one query each on every page;
-    // 71 since an image service's update check (D106).
+    // 71 since an image service's update check (D106); +2 for hibernation (D115): the services' groups and the header's Wake now.
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 71 : 55)
+        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 73 : 57)
         ->and(specBuilds($after))->toBe(1);
 })->with(['deployments', 'logs', 'settings']);
 

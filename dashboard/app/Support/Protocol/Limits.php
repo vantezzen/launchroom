@@ -26,6 +26,16 @@ final class Limits
 
     public const int HEALTH_DURATION_SECONDS = 3600;
 
+    public const int HIBERNATION_GROUPS = 256;
+
+    public const int HIBERNATION_IDLE_MAX_SECONDS = 86400;
+
+    public const int HIBERNATION_IDLE_MIN_SECONDS = 300;
+
+    public const int HIBERNATION_MAX_STAGE = 3;
+
+    public const int HIBERNATION_MEMBERS = 64;
+
     public const int LINK_PROBE_MESH_PORT = 7400;
 
     public const int LINK_PROBE_PEERS = 256;

@@ -1,5 +1,5 @@
-import { Status } from '@/components/status';
-import { notServing } from '@/features/service-status/live-status';
+import { nodeCue, Status } from '@/components/status';
+import { liveDeploymentStatus } from '@/features/service-status/live-status';
 import { useServiceStatus } from '@/features/service-status/store';
 import { deploymentStatusState, deploymentWord } from './format';
 
@@ -17,7 +17,7 @@ export function DeploymentStatus({
     deployment: Summary;
     className?: string;
 }) {
-    const service = notServing(
+    const service = liveDeploymentStatus(
         useServiceStatus(deployment.environmentId, deployment.serviceId),
     );
     const instead =
@@ -26,6 +26,7 @@ export function DeploymentStatus({
     return (
         <Status
             state={instead?.state ?? deploymentStatusState(deployment)}
+            cue={instead ? nodeCue(instead) : undefined}
             label={instead?.label ?? deploymentWord(deployment)}
             className={className}
         />

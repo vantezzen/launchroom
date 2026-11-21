@@ -18,6 +18,7 @@ import { OptionCards } from '@/components/patterns/option-cards';
 import { Section } from '@/components/patterns/section';
 import { UnsavedBar } from '@/components/patterns/unsaved-bar';
 import { Switch } from '@/components/ui/switch';
+import { idleShort } from '@/features/hibernation/hibernation';
 import { bypass, settings, strategy } from '@/routes/projects/previews';
 import { formatBytes } from '@/lib/format';
 import {
@@ -344,6 +345,9 @@ export function PreviewSettingsSection({
         forkPolicy: current.forkPolicy,
         protection: current.protection,
         allowProductionClone: current.allowProductionClone,
+        hibernation: current.hibernation,
+        hibernationIdleMinutes: current.hibernationIdleMinutes,
+        hibernationMode: current.hibernationMode,
     };
     const [data, setData] = useState(initial);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -544,6 +548,99 @@ export function PreviewSettingsSection({
                             <InputError message={errors.expiryDays} />
                         </div>
                     </SettingsRow>
+                </SettingsCard>
+
+                <SettingsCard
+                    title="Hibernation"
+                    description="Previews stop while nobody opens them and start again on the next visit, databases included."
+                >
+                    <SettingsRow
+                        label="Hibernate previews"
+                        description="Frees their memory for the services that need it. Each preview can turn it off in its settings."
+                        htmlFor="previews-hibernation"
+                        inline
+                    >
+                        <Switch
+                            id="previews-hibernation"
+                            checked={data.hibernation}
+                            disabled={disabled}
+                            onCheckedChange={(checked) =>
+                                set('hibernation', checked)
+                            }
+                        />
+                    </SettingsRow>
+                    {data.hibernation && (
+                        <>
+                            <SettingsRow
+                                label="Hibernate after"
+                                description="Without a visit. Health checks don’t count."
+                            >
+                                <Select
+                                    value={String(data.hibernationIdleMinutes)}
+                                    disabled={disabled}
+                                    onValueChange={(value) =>
+                                        set(
+                                            'hibernationIdleMinutes',
+                                            Number(value),
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger
+                                        className="w-36"
+                                        aria-label="Hibernate after"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {current.hibernationIdleOptions.map(
+                                            (minutes) => (
+                                                <SelectItem
+                                                    key={minutes}
+                                                    value={String(minutes)}
+                                                >
+                                                    {idleShort(minutes)}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
+                            </SettingsRow>
+                            <SettingsRow
+                                label="While a preview wakes"
+                                description={
+                                    data.hibernationMode === 'wake_screen'
+                                        ? 'Visitors see a short waking-up page, then the preview. API clients and bots wait.'
+                                        : 'Every request waits until the preview is up.'
+                                }
+                            >
+                                <Select
+                                    value={data.hibernationMode}
+                                    disabled={disabled}
+                                    onValueChange={(value) =>
+                                        set(
+                                            'hibernationMode',
+                                            value as App.Enums.Hibernation.HibernationMode,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger
+                                        className="w-48"
+                                        aria-label="While a preview wakes"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="wake_screen">
+                                            Show a wake screen
+                                        </SelectItem>
+                                        <SelectItem value="hold">
+                                            Requests wait
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </SettingsRow>
+                        </>
+                    )}
                 </SettingsCard>
 
                 <Section

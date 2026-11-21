@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Actions\Servers;
 
 use App\Actions\Backups\RecordWalArchives;
+use App\Actions\Hibernation\RecordHibernation;
+use App\Actions\Hibernation\RecordStartSamples;
 use App\Actions\Mesh\RecordMeshStatus;
 use App\Actions\Metrics\RecordMetrics;
 use App\Actions\Security\RecordWafReport;
@@ -82,6 +84,8 @@ final readonly class RecordReport
         private RecordWorkloadEvents $events,
         private RecordWorkloadRuns $runs,
         private DeploymentLogMasker $masker,
+        private RecordHibernation $hibernation,
+        private RecordStartSamples $startSamples,
     ) {}
 
     public function handle(Server $server, Report $report): bool
@@ -222,6 +226,19 @@ final readonly class RecordReport
             $this->events->handle($server, $report->events);
             // Cron runs and crashes of live services (history and alerts), idempotent too.
             $this->runs->handle($server, $report->events);
+        }
+
+        // Hibernation (docs/24 §12): the groups' snapshot from a current
+        // report only (omitted: none); events once per seq, like the above.
+        $this->hibernation->handle(
+            $server,
+            $result === null ? null : (is_array($report->hibernation) ? array_values(array_filter($report->hibernation, is_array(...))) : []),
+            is_array($report->hibernationEvents) ? array_values(array_filter($report->hibernationEvents, is_array(...))) : [],
+        );
+
+        // Start-to-ready samples (docs/24 §3.4), after the groups' states are known.
+        if (is_array($report->events)) {
+            $this->startSamples->handle($server, $report->events);
         }
 
         if ($result === null) {

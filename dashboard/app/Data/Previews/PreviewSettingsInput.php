@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Data\Previews;
 
 use App\Data\Attributes\PublicIdOf;
+use App\Enums\Hibernation\HibernationMode;
 use App\Enums\Previews\ForkPolicy;
+use App\Support\Hibernation\WakeDuration;
+use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
+use Spatie\LaravelData\Optional;
 
 /**
  * Project settings → Previews (docs/06 §5).
@@ -35,5 +39,11 @@ final class PreviewSettingsInput extends Data
         public bool $protection,
         /** Admins only: allow production databases as clone sources (PII). */
         public bool $allowProductionClone,
+        /** Previews hibernate while nobody opens them (docs/24 §2.2); omitted: unchanged. */
+        public bool|Optional $hibernation = new Optional,
+        #[In(WakeDuration::IDLE_OPTIONS)]
+        public int|Optional $hibernationIdleMinutes = new Optional,
+        #[In([HibernationMode::WakeScreen->value, HibernationMode::Hold->value])]
+        public HibernationMode|Optional $hibernationMode = new Optional,
     ) {}
 }

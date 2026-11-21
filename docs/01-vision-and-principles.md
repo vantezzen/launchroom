@@ -88,7 +88,7 @@ The short list:
 
 - Kubernetes, Nomad or Swarm backends.
 - Running arbitrary third-party `docker-compose.yml` stacks with full fidelity. Compose import (D44, [17](17-templates-and-compose.md)) translates an allow-listed subset into ordinary launchroom services (image, app built from the repository, managed database or worker); there is no `compose` source or stack object. New features must not assume "one repo = one service" or that every service is built by us.
-- Serverless, edge functions, or Vercel Build Output compatibility.
+- Serverless, edge functions, or Vercel Build Output compatibility. Hibernation (D115, [24](24-hibernation.md)) is not serverless: it stops an idle long-running container and starts the same container on the next request, which then runs as before until it is idle again.
 - Multi-region control plane HA (apps survive a control plane outage, see [02](02-architecture.md)).
 - Being a general server-management tool: no host terminals, no "run command on server", no OS package management.
 - Hosted/cloud edition concerns (billing etc.). If ever added, they must not fork core code paths.

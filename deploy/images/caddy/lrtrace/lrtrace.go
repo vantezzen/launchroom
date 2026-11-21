@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,9 @@ const (
 	varRoute  = "lr_route"
 	varStage  = "lr_stage"
 	varOrigin = "lr_origin"
+	// The hibernation module's outcome and time held (docs/24 §6.4).
+	varWake   = "lr_wake"
+	varWakeMs = "lr_wake_ms"
 )
 
 // secretsDir is launchroomd's secrets directory in the Caddy container;
@@ -283,6 +287,8 @@ func (h *Handler) fields(r *http.Request, st *reqState, status int, handlerErr e
 		f.Origin = format.OriginNoRoute
 	case originVar == "edge":
 		f.Origin = format.OriginEdge
+	case originVar == "hibernating":
+		f.Origin = format.OriginHibernating
 	case stage == "app" && (handlerErr != nil || clientGone):
 		f.Origin, f.Failure = format.OriginUpstreamFailure, failureOf(handlerErr, status, clientGone)
 	case stage == "app":
@@ -301,6 +307,8 @@ func (h *Handler) fields(r *http.Request, st *reqState, status int, handlerErr e
 		f.UpstreamTime, f.UpstreamStatus = nil, 0
 	}
 
+	f.Wake = wakeOf(r)
+
 	if fwSeen {
 		fw := &format.Firewall{Mode: format.FirewallModeBlock, Outcome: format.FirewallClean, Score: uint8(min(max(fwScore, 0), math.MaxUint8)), Rules: fwRules} //nolint:gosec // clamped
 		switch {
@@ -316,6 +324,19 @@ func (h *Handler) fields(r *http.Request, st *reqState, status int, handlerErr e
 		f.Firewall = fw
 	}
 	return f
+}
+
+// wakeOf is the hibernation module's outcome (nil when it didn't act).
+func wakeOf(r *http.Request) *format.Wake {
+	outcome, err := strconv.Atoi(stringVar(r, varWake))
+	if err != nil || outcome < format.WakeWoke || outcome > format.WakeHealth {
+		return nil
+	}
+	ms, err := strconv.ParseUint(stringVar(r, varWakeMs), 10, 32)
+	if err != nil {
+		ms = 0
+	}
+	return &format.Wake{Outcome: uint8(outcome), Ms: uint32(ms)} //nolint:gosec // range-checked above
 }
 
 // failureOf classifies why the upstream (or forward auth) failed. The

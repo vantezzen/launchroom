@@ -19,6 +19,8 @@ enum WorkloadPhase: string
     case Exited = 'exited';
     case Failed = 'failed';
     case Removed = 'removed';
+    /** launchroomd stopped the container because its hibernation group is asleep (D115, docs/24); it starts on the next request. */
+    case Hibernating = 'hibernating';
 
     /**
      * The daemon created (or tried to create) the container.
@@ -60,5 +62,14 @@ enum WorkloadPhase: string
     public function isStopped(): bool
     {
         return in_array($this, [self::Exited, self::Removed, self::Failed], true);
+    }
+
+    /**
+     * No container of it runs: stopped, or stopped by hibernation (a
+     * stateful predecessor that hibernates is as stopped as an exited one).
+     */
+    public function runsNothing(): bool
+    {
+        return $this->isStopped() || $this === self::Hibernating;
     }
 }

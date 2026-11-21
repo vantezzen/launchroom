@@ -356,3 +356,23 @@ test('the scheduled command provisions keys', function (): void {
     $this->artisan('launchroom:traces:keys')->expectsOutput('New trace keys for 1 server.')->assertSuccessful();
     $this->artisan('launchroom:traces:keys')->expectsOutput('Trace keys are up to date.')->assertSuccessful();
 });
+
+test('a request held while the service woke says how long it waited (D115)', function (): void {
+    $trace = tracePage($this->owner, traceHeader(['wake' => ['outcome' => 1, 'ms' => 412]]))['trace'];
+
+    expect($trace['summary'])->toBe($this->service->name.' was hibernating and woke in 0.4 s, then answered with 200.')
+        ->and($trace['origin'])->toBe('app');
+});
+
+test('answers of the hibernation module say what the edge did (origin 9)', function (array $wake, int $status, string $sentence): void {
+    $trace = tracePage($this->owner, traceHeader(['status' => $status, 'origin' => 9, 'upstreamTime' => null, 'wake' => $wake]))['trace'];
+
+    expect($trace['summary'])->toBe(str_replace(':name', $this->service->name, $sentence))
+        ->and($trace['origin'])->toBe('hibernating')
+        ->and($trace['endsAt'])->toBe('edge');
+})->with([
+    'wake screen' => [['outcome' => 2, 'ms' => 1000], 200, ':name was hibernating, so the edge showed the wake screen while it woke up.'],
+    'refused' => [['outcome' => 3, 'ms' => 0], 503, ':name was hibernating and its server was short on memory, so it didn’t wake.'],
+    'timed out' => [['outcome' => 4, 'ms' => 30000], 503, ':name was still waking up after 30 s, so the edge answered with 503.'],
+    'health' => [['outcome' => 5, 'ms' => 0], 200, ':name was hibernating, so the edge answered its health path itself.'],
+]);

@@ -333,8 +333,26 @@ function answerNote(trace: RequestTrace, atFirewall: boolean): string | null {
             return 'No domain matched this address';
         case 'access_refused':
             return 'Refused by sign-in protection';
+        case 'hibernating':
+            return hibernatingNote(trace, name);
         default:
             return null;
+    }
+}
+
+/** What the edge did for a hibernating service (docs/24 §6.4). */
+function hibernatingNote(trace: RequestTrace, name: string): string {
+    switch (trace.wake?.outcome) {
+        case 'wake_screen':
+            return `Showed the wake screen while ${name} woke up`;
+        case 'refused':
+            return `${name} couldn’t wake: its server is short on memory`;
+        case 'timed_out':
+            return `${name} was still waking up after 30 s`;
+        case 'health_answer':
+            return `Answered the health path, ${name} kept hibernating`;
+        default:
+            return `${name} was hibernating`;
     }
 }
 
@@ -369,7 +387,7 @@ export function targetLabel(trace: RequestTrace): string {
 }
 
 export type TtfbSegment = {
-    key: 'edge' | 'app';
+    key: 'edge' | 'wake' | 'app';
     label: string;
     us: number;
     /** Retries, on the app's segment ("3 attempts"). */
@@ -394,10 +412,25 @@ export function ttfb(trace: RequestTrace): Ttfb | null {
         return null;
     }
 
+    // A request held while the service woke (docs/24 §6.4): the wait is
+    // part of the edge's time, shown as its own segment.
+    const wakeUs =
+        trace.wake?.outcome === 'woke'
+            ? Math.min(trace.wake.ms * 1000, time.edgeUs)
+            : 0;
     const segments: TtfbSegment[] = [
-        { key: 'edge', label: 'Edge', us: time.edgeUs, note: null },
+        { key: 'edge', label: 'Edge', us: time.edgeUs - wakeUs, note: null },
     ];
     const milestones = [{ key: 'received', label: 'Received', us: 0 }];
+
+    if (wakeUs > 0) {
+        segments.push({
+            key: 'wake',
+            label: `Waking ${targetName(trace)}`,
+            us: wakeUs,
+            note: null,
+        });
+    }
 
     if (time.appUs !== null) {
         segments.push({

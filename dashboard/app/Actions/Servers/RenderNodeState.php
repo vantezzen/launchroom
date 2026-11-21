@@ -111,6 +111,7 @@ final readonly class RenderNodeState
                 meshAllow: $content['meshAllow'],
                 deleteVolumes: $this->retirements->deletions($server, $declared),
                 ingress: $this->edgeIngress->for($server),
+                hibernation: $content['hibernation'],
             ), $server);
 
             $latest = NodeStateVersion::query()

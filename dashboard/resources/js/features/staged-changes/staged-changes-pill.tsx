@@ -75,6 +75,7 @@ export function StagedChangesPill({
             {showButton && visible && (
                 <button
                     type="button"
+                    data-staged-pill=""
                     onClick={openStagedChanges}
                     aria-live="polite"
                     className={cn(

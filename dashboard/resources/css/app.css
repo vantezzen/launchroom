@@ -388,6 +388,25 @@
     }
 }
 
+/* The wake screen's bar (docs/24 §6.5): one segment crossing the track. */
+@keyframes wake-bar {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(340%);
+    }
+}
+
+/* Hibernating spans (docs/24 §13.4): diagonal hatching, the non-colour cue. */
+@utility bg-hatched {
+    background-image: repeating-linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--muted-foreground) 45%, transparent) 0 1.5px,
+        transparent 1.5px 4px
+    );
+}
+
 @keyframes lr-settle {
     from {
         opacity: 0;

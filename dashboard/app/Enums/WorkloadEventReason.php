@@ -16,4 +16,6 @@ enum WorkloadEventReason: string
     case PortNotBound = 'port_not_bound';
     /** A `restarted` event launchroomd caused: the health check kept failing for HealthSpec.restartAfter. */
     case Health = 'health';
+    /** A `stopped` event: the service's hibernation group went to sleep (D115, docs/24). */
+    case Hibernated = 'hibernated';
 }

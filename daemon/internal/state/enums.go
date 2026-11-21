@@ -140,6 +140,9 @@ const (
 	// TaskCertRetry asks the edge to try obtaining certificates again for
 	// some hosts ("Retry now"; daemon feature "certificateRetry").
 	TaskCertRetry TaskType = "cert_retry"
+	// TaskHibernation wakes a hibernation group or hibernates it now ("Wake
+	// now", "Hibernate now"; daemon feature "hibernation", docs/24).
+	TaskHibernation TaskType = "hibernation"
 )
 
 var taskTypes = []string{
@@ -151,6 +154,7 @@ var taskTypes = []string{
 	string(TaskAccess),
 	string(TaskInventory), string(TaskInspectContainer),
 	string(TaskCleanup), string(TaskCertRetry),
+	string(TaskHibernation),
 }
 
 // TaskTypes returns all task types in protocol order.
@@ -384,11 +388,16 @@ const (
 	PhaseExited    WorkloadPhase = "exited"
 	PhaseFailed    WorkloadPhase = "failed" // could not be created/started (e.g. pull or policy failure)
 	PhaseRemoved   WorkloadPhase = "removed"
+	// PhaseHibernating: launchroomd stopped the container because its
+	// hibernation group is asleep (D115, docs/24); it starts again on the
+	// next request. Only with NodeState.hibernation (feature hibernation).
+	PhaseHibernating WorkloadPhase = "hibernating"
 )
 
 var workloadPhases = []string{
 	string(PhasePending), string(PhasePulling), string(PhaseStarting), string(PhaseRunning), string(PhaseHealthy),
 	string(PhaseUnhealthy), string(PhaseDraining), string(PhaseExited), string(PhaseFailed), string(PhaseRemoved),
+	string(PhaseHibernating),
 }
 
 // ProtocolSchema implements SchemaDescriber.

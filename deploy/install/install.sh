@@ -18,6 +18,8 @@
 #                          sets LR_PUBLIC_IP_DETECT=off in .env, so launchroomd
 #                          does not either. LR_PUBLIC_IPS=<ip,ip> in .env then
 #                          names the server's public addresses.
+#   --no-hibernation       never hibernate services on this server (sets
+#                          LR_HIBERNATION=off in .env; kept on re-runs)
 #   --install-docker       when Docker is missing, install it with Docker's official
 #                          script (get.docker.com) without asking (also
 #                          LR_INSTALL_DOCKER=1). Without it the installer asks,
@@ -96,6 +98,7 @@ DOMAIN=""
 VERSION="latest"
 BUNDLE=""
 DETECT_IP=1
+NO_HIBERNATION=0
 PORT_CHECK=1
 ALLOW_UNSIGNED=0
 RESTORE=0
@@ -237,6 +240,7 @@ parse_args() {
 		--create-swap) CREATE_SWAP=1 ;;
 		--bundle) BUNDLE="${2:?--bundle needs a value}"; shift ;;
 		--no-public-ip-detect) DETECT_IP=0 ;;
+		--no-hibernation) NO_HIBERNATION=1 ;;
 		--skip-port-check) PORT_CHECK=0 ;;
 		--allow-unsigned) ALLOW_UNSIGNED=1 ;;
 		--restore) RESTORE=1 ;;
@@ -807,6 +811,9 @@ prepare_folder() {
 	if [ "$DETECT_IP" = 0 ] && { [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || [ "${LR_INSTALL_SUPERVISED:-}" = 1 ]; }; then
 		env_set LR_PUBLIC_IP_DETECT off
 	fi
+
+	# --no-hibernation: launchroomd's operator kill switch (docs/24 §9).
+	[ "$NO_HIBERNATION" = 0 ] || env_set LR_HIBERNATION off
 
 	# Image pins of this bundle, overridable from the environment.
 	grep -E '^LR_[A-Z_]+_IMAGE=' "$BUNDLE/control-plane/images.env" | while IFS= read -r line; do

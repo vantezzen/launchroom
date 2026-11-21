@@ -74,6 +74,7 @@ const base: RequestTrace = {
     logsHref: `/p/${P}/${E}/logs?service=web&q=3f2b9c1e-6a4d-4e8f-9b0a-7c5d2e1f8a6b`,
     firewallHref: `/p/${P}/${E}/s/${S}/settings/firewall`,
     allow: null,
+    wake: null,
 };
 
 const sqli: App.Data.Security.WafRuleData[] = [
@@ -195,6 +196,32 @@ export const TRACE_FIXTURES = {
         endsAt: 'app_server',
         requestClass: 'serverError',
         summary: 'No replica of web was healthy.',
+    },
+
+    /** The service was hibernating: the edge held the request while it woke (D115). */
+    woke: {
+        ...base,
+        edgeTimeUs: 2_486_000,
+        upstreamTimeUs: 84_300,
+        upstreamServer: fra,
+        sameServer: true,
+        wake: { outcome: 'woke', ms: 2_390 },
+        summary:
+            'web was hibernating and woke in 2.4 s, then answered with 200.',
+    },
+
+    /** A browser saw the wake screen while the service woke (D115). */
+    wakeScreen: {
+        ...base,
+        origin: 'hibernating',
+        edgeTimeUs: 1_002_000,
+        upstreamTimeUs: null,
+        attempts: null,
+        upstreamServer: null,
+        endsAt: 'edge',
+        wake: { outcome: 'wake_screen', ms: 1_000 },
+        summary:
+            'web was hibernating, so the edge showed the wake screen while it woke up.',
     },
 
     /** The service is stopped. */

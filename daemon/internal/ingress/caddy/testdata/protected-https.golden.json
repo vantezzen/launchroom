@@ -362,17 +362,6 @@
                               }
                             }
                           },
-                          "health_checks": {
-                            "passive": {
-                              "fail_duration": "10s",
-                              "max_fails": 1,
-                              "unhealthy_status": [
-                                502,
-                                503,
-                                504
-                              ]
-                            }
-                          },
                           "load_balancing": {
                             "selection_policy": {
                               "policy": "round_robin"

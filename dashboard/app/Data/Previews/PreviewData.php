@@ -45,5 +45,7 @@ final class PreviewData extends Data
         public bool $protected,
         /** A failed deployment of the preview, for "See why" (DPL-6). */
         public ?string $failedDeploymentId = null,
+        /** Its hibernation group, while it has one (docs/24 §13.2). */
+        public ?PreviewHibernationData $hibernation = null,
     ) {}
 }

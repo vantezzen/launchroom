@@ -63,5 +63,7 @@ final class RequestTraceData extends Data
         public ?string $firewallHref,
         /** "Allow requests like this", for members who may add exceptions. */
         public ?WafExclusionDraftData $allow,
+        /** The service was hibernating: what the edge did and how long the request waited (docs/24 §6.4). */
+        public ?TraceWakeData $wake = null,
     ) {}
 }

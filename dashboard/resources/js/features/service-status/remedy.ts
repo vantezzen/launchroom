@@ -7,7 +7,9 @@ import {
     optimisticQueued,
     rollbackToast,
 } from '@/features/service-lifecycle/optimistic';
+import { wakeNow } from '@/features/hibernation/actions';
 import { redeploy } from '@/routes/deployments';
+import { wake } from '@/routes/hibernation/services';
 
 /**
  * A status's remedy (App\Enums\ServiceRemedy, D108) as the panel runs
@@ -57,6 +59,18 @@ export function runRemedy(
                     },
                 );
             }
+            break;
+        case 'wake':
+            // Its last wake was refused for memory: wake it anyway (docs/24 §8.1).
+            void wakeNow(
+                wake(ref).url,
+                {
+                    environment: target.environment,
+                    service: target.service,
+                    name: target.name,
+                },
+                { force: true },
+            );
             break;
     }
 }

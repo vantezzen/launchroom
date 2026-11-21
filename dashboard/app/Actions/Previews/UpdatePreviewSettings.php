@@ -10,13 +10,17 @@ use App\Data\Audit\AuditEntryData;
 use App\Data\Previews\PreviewSettingsInput;
 use App\Enums\AuditAction;
 use App\Enums\EnvironmentKind;
+use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Jobs\Previews\AdvancePreviewsJob;
+use App\Models\Placement;
 use App\Models\Previews\PreviewSettings;
 use App\Models\Project;
+use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Spatie\LaravelData\Optional;
 
 /**
  * Saves a project's preview settings (docs/06 §5). Allowing production
@@ -64,6 +68,15 @@ final readonly class UpdatePreviewSettings
                 'protection' => $input->protection,
                 'allow_production_clone' => $input->allowProductionClone,
             ]);
+
+            // Hibernation of previews applies at once (docs/24 §2.3).
+            foreach (['hibernation_enabled' => $input->hibernation, 'hibernation_idle_minutes' => $input->hibernationIdleMinutes, 'hibernation_mode' => $input->hibernationMode] as $column => $value) {
+                if (! $value instanceof Optional) {
+                    $settings->{$column} = $value;
+                }
+            }
+
+            $hibernationChanged = $settings->isDirty(['hibernation_enabled', 'hibernation_idle_minutes', 'hibernation_mode']);
             $changed = array_keys($settings->getDirty());
             $settings->save();
 
@@ -76,6 +89,14 @@ final readonly class UpdatePreviewSettings
                     subjectId: $project->public_id,
                     meta: ['changed' => $changed],
                 ));
+            }
+
+            if ($hibernationChanged) {
+                // The servers of the project's previews render their groups again.
+                NodeStateInvalidated::servers(Placement::query()
+                    ->whereIn('service_instance_id', ServiceInstance::query()->select('id')->whereIn('environment_id', $project->environments()->select('id')->where('kind', EnvironmentKind::Preview->value)))
+                    ->distinct()
+                    ->pluck('server_id'));
             }
 
             return $settings;

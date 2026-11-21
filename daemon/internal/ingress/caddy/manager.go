@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -73,6 +74,10 @@ type ManagerOptions struct {
 	// host's PID and network namespaces), read to name the program holding
 	// a port Caddy can't bind.
 	ProcRoot string
+	// Wake are the routes of hibernation groups (docs/24 §6); nil = no
+	// hibernation on this server. WakeURL is launchroomd's wake endpoint.
+	Wake    WakeRoutes
+	WakeURL string
 }
 
 // Manager runs the system Caddy container and keeps its config in sync.
@@ -128,6 +133,13 @@ type Manager struct {
 	// tried again until something changes).
 	traceSupport bool
 	traceFailed  string
+
+	// Hibernation (docs/24 §6): whether the running Caddy carries the wake
+	// module, the key of a config with it Caddy refused, and whether the
+	// applied config has the handler on the group routes.
+	wakeSupport bool
+	wakeFailed  string
+	wakeOn      bool
 
 	// unreachableSince is when loading a config first failed in a row
 	// because Caddy's admin API wasn't reachable (zero: it was); unreachableErr
@@ -378,6 +390,7 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 		m.appliedKey, m.containerID, m.certs, m.storage = "", "", nil, nil
 		m.wafSupport, m.wafRoutes, m.wafErr, m.wafFailed, m.wafWanted = WafSupport{}, 0, "", "", 0
 		m.traceSupport, m.traceFailed = false, ""
+		m.wakeSupport, m.wakeFailed, m.wakeOn = false, "", false
 		m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, nil
 		m.mu.Unlock()
 		return nil
@@ -419,10 +432,19 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 		}
 		return failWith(&failure{reason: reason}, "system caddy: %v", err)
 	}
+	// plain has none of the optional modules; fallback adds the wake
+	// handler (hibernation); base adds the request trace and is what is
+	// served when only the firewall is refused.
+	plain := cfg
+	routes, render, wakeKey := m.wakeConfig(routes, plan, render, c)
+	fallback := plain
+	if render.Wake != nil {
+		if fallback, err = RenderTLS(routes, plan.tls, render); err != nil {
+			m.o.Log.Warn("wake config not rendered; serving the routes without it", "err", err)
+			fallback, render.Wake, wakeKey = plain, nil, ""
+		}
+	}
 	files := plan.fingerprint()
-	// fallback has neither the request trace nor the firewall; base is
-	// what is served when only the firewall is refused.
-	fallback := cfg
 	base, render, traceKey := m.traceConfig(routes, plan, render, c, fallback)
 	cfg, wafKey, wafRoutes, wafErr := m.wafConfig(routes, plan.tls, render, c)
 	if cfg == nil {
@@ -488,6 +510,16 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 		cfg = fallback
 		err = m.loadRetrying(ctx, load, cfg)
 	}
+	if err != nil && IsConfigRefusal(err) && wakeKey != "" {
+		// And for the wake handler last: launchroomd then wakes every
+		// hibernation group (hold edge_unavailable, docs/24 §6.6).
+		m.o.Log.Warn("caddy refused the config with the wake handler; serving the routes without it", "err", err)
+		m.mu.Lock()
+		m.wakeFailed = wakeKey
+		m.mu.Unlock()
+		cfg, render.Wake = plain, nil
+		err = m.loadRetrying(ctx, load, cfg)
+	}
 	if err != nil {
 		if !IsConfigRefusal(err) {
 			// Caddy wasn't reachable (starting, restarting, slow after a
@@ -510,6 +542,7 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 	m.mu.Lock()
 	m.appliedKey, m.appliedFiles, m.appliedAt, m.routes = key, files, now, len(routes)
 	m.wafRoutes, m.wafErr = wafRoutes, wafErr
+	m.wakeOn = render.Wake != nil && !bytes.Equal(cfg, plain)
 	m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, cfg
 	m.mu.Unlock()
 	m.o.Log.Info("ingress config applied", "routes", len(routes))
@@ -662,6 +695,71 @@ func (m *Manager) traceConfig(routes []Route, p *tlsPlan, render Options, c dock
 		return fallback, render, ""
 	}
 	return cfg, traced, key
+}
+
+// wakeConfig turns the wake handler on when the running Caddy carries the
+// module and hibernation has group routes: it marks those routes, sets
+// render.Wake and adds the token to the files. A config with it that Caddy
+// already refused is not tried again until something changes (key "").
+func (m *Manager) wakeConfig(routes []Route, p *tlsPlan, render Options, c docker.Container) ([]Route, Options, string) {
+	supported := WakeSupported(c.Labels)
+	m.mu.Lock()
+	if supported != m.wakeSupport {
+		m.wakeFailed = "" // another Caddy: try again
+	}
+	m.wakeSupport = supported
+	failed := m.wakeFailed
+	m.mu.Unlock()
+	if !supported || m.o.Wake == nil {
+		return routes, render, ""
+	}
+	marks := m.o.Wake.Routes()
+	if len(marks) == 0 {
+		return routes, render, ""
+	}
+	token := m.o.Wake.Token()
+	if len(token) == 0 {
+		m.o.Log.Warn("no wake token; group routes are served without the wake handler")
+		return routes, render, ""
+	}
+	out := slices.Clone(routes)
+	for i := range out {
+		if w, ok := marks[out[i].Spec.ID]; ok {
+			out[i].Wake = &w
+		}
+	}
+	p.files[WakeTokenFile] = secret.Secret(token)
+	render.Wake = &WakeOptions{URL: m.o.WakeURL}
+	cfg, err := RenderTLS(out, p.tls, render)
+	if err != nil {
+		m.o.Log.Warn("wake config not rendered; serving the routes without it", "err", err)
+		delete(p.files, WakeTokenFile)
+		render.Wake = nil
+		return routes, render, ""
+	}
+	sum := sha256.Sum256(cfg)
+	key := hex.EncodeToString(sum[:]) + "|" + c.ID + "|" + c.StartedAt.String()
+	if key == failed {
+		render.Wake = nil
+		return routes, render, ""
+	}
+	return out, render, key
+}
+
+// WakeSupported reports whether the running Caddy carries the wake module.
+func (m *Manager) WakeSupported() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.wakeSupport
+}
+
+// WakeApplied reports whether Caddy runs a config with the wake handler on
+// the group routes and answers its admin API (docs/24 §4.5 hold
+// edge_unavailable otherwise).
+func (m *Manager) WakeApplied() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.wakeOn && m.unreachableSince.IsZero() && m.appliedCfg != nil
 }
 
 func (m *Manager) setWafWanted(n int) {

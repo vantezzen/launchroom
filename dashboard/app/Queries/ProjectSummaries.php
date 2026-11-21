@@ -9,12 +9,14 @@ use App\Data\Canvas\CanvasThumbnailEdgeData;
 use App\Data\Canvas\CanvasThumbnailNodeData;
 use App\Data\Canvas\DeployDayData;
 use App\Data\Canvas\EnvironmentSummaryData;
+use App\Data\Canvas\NodeStatusData;
 use App\Data\Canvas\ProjectLastDeploymentData;
 use App\Data\Canvas\ProjectSummaryData;
 use App\Data\Canvas\ServiceProblemData;
 use App\Enums\DeploymentStatus;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
+use App\Enums\NodeStatusReason;
 use App\Models\CanvasLayout;
 use App\Models\Connection;
 use App\Models\Deployment;
@@ -23,6 +25,7 @@ use App\Models\Environment;
 use App\Models\Project;
 use App\Models\ServiceInstance;
 use App\Models\Team;
+use App\Queries\Hibernation\HibernationSummary;
 use App\Services\Git\AvatarOrigins;
 use App\Support\Canvas\NodeStatus;
 use App\Support\Canvas\ServiceGlyph;
@@ -100,12 +103,13 @@ final readonly class ProjectSummaries
         $thumbnails = $this->thumbnails($production, $grouped);
         $requests = $this->requests($production, $grouped);
         $alerts = (new OpenAlerts)->forProjects($team->id, $projectIds);
+        $freed = HibernationSummary::freedByEnvironment(array_map(intval(...), array_keys($grouped)));
 
-        $summaries = array_values($projects->map(static function (Project $project) use ($byEnvironment, $latest, $serviceStatuses, $domains, $lastDeployments, $deploys, $thumbnails, $requests, $alerts): ProjectSummaryData {
+        $summaries = array_values($projects->map(static function (Project $project) use ($byEnvironment, $latest, $serviceStatuses, $domains, $lastDeployments, $deploys, $thumbnails, $requests, $alerts, $freed): ProjectSummaryData {
             $logos = [];
             $updated = $project->updated_at;
 
-            $environments = array_values($project->environments->map(static function (Environment $environment) use ($project, $byEnvironment, $latest, $serviceStatuses, &$logos, &$updated): EnvironmentSummaryData {
+            $environments = array_values($project->environments->map(static function (Environment $environment) use ($project, $byEnvironment, $latest, $serviceStatuses, $freed, &$logos, &$updated): EnvironmentSummaryData {
                 $statuses = [];
                 $problems = [];
 
@@ -134,6 +138,8 @@ final readonly class ProjectSummaries
                     count($statuses),
                     NodeStatus::aggregate($statuses),
                     ServiceProblems::sorted($problems),
+                    hibernating: count(array_filter($statuses, static fn (NodeStatusData $status): bool => $status->reason === NodeStatusReason::Hibernating)),
+                    freedMb: $freed[$environment->id] ?? 0,
                 );
             })->all());
 

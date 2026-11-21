@@ -293,6 +293,8 @@ Code: `App\Actions\Previews`, `App\Services\Previews`, `App\Models\Previews` (ta
 
 ### 5.1 Lifecycle
 
+Previews hibernate by default after 30 minutes without requests: the whole environment stops, databases included, and wakes on the next visit (D115, [24](24-hibernation.md)). Project settings → Previews turns it off for the project and sets the idle time (5 min to 24 h) and the mode (wake screen or requests wait); each preview can opt out in its own settings ("Off" instead of "Project default"). A preview whose services don't all run on its one edge server doesn't hibernate and says why. Expiry below is unchanged.
+
 - **One `previews` row per pull request** (project + provider + repository + number) holds the PR's state and outlives its environment.
 - `PreviewStatus`:
   - `skipped`: filters, fork policy off, base never deployed

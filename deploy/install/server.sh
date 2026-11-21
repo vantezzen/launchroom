@@ -57,6 +57,8 @@
 #                          server's public IP (recorded in .env)
 #   LR_PUBLIC_IPS          this server's public IPs, comma-separated (recorded
 #                          in .env; for DNS instructions without detection)
+#   LR_HIBERNATION         off = never hibernate services on this server
+#                          (recorded in .env, docs/24 §9)
 #
 # Nothing is written outside the install folder (on macOS too: no launchd
 # jobs; containers restart with the engine, which starts at login), with these
@@ -782,6 +784,12 @@ record_public_ip_settings() {
 		printf '%s' "$LR_PUBLIC_IPS" | grep -Eq '^[0-9A-Fa-f.:]+(,[0-9A-Fa-f.:]+)*$' ||
 			die "LR_PUBLIC_IPS must be IP addresses separated by commas (203.0.113.7,2001:db8::7)."
 		set_env LR_PUBLIC_IPS "$LR_PUBLIC_IPS"
+	fi
+	if [ -n "${LR_HIBERNATION:-}" ]; then
+		case "$LR_HIBERNATION" in
+		on | off) set_env LR_HIBERNATION "$LR_HIBERNATION" ;;
+		*) die "LR_HIBERNATION must be on or off." ;;
+		esac
 	fi
 }
 

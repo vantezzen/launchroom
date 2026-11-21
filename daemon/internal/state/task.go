@@ -75,6 +75,8 @@ func newSpec(t TaskType) (TaskSpec, error) {
 		return &CleanupSpec{}, nil
 	case TaskCertRetry:
 		return &CertRetrySpec{}, nil
+	case TaskHibernation:
+		return &HibernationTaskSpec{}, nil
 	default:
 		return nil, fmt.Errorf("unknown task type %q", truncate(string(t)))
 	}

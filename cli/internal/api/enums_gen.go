@@ -615,10 +615,11 @@ const (
 	TraceOriginNoRoute         = "no_route"
 	TraceOriginAccessRefused   = "access_refused"
 	TraceOriginEdge            = "edge"
+	TraceOriginHibernating     = "hibernating"
 )
 
 // TraceOriginValues lists every TraceOrigin value in the API's order.
-var TraceOriginValues = []string{TraceOriginApp, TraceOriginFirewall, TraceOriginUpstreamFailure, TraceOriginStopped, TraceOriginRedirect, TraceOriginNoRoute, TraceOriginAccessRefused, TraceOriginEdge}
+var TraceOriginValues = []string{TraceOriginApp, TraceOriginFirewall, TraceOriginUpstreamFailure, TraceOriginStopped, TraceOriginRedirect, TraceOriginNoRoute, TraceOriginAccessRefused, TraceOriginEdge, TraceOriginHibernating}
 
 // TraceStop values (components.schemas.TraceStop).
 const (

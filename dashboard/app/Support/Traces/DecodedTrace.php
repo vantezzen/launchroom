@@ -7,6 +7,7 @@ namespace App\Support\Traces;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
+use App\Enums\Traces\TraceWake;
 
 /**
  * The fields of a decrypted `X-Launchroom-Ray` payload (docs/23 §2), as the
@@ -41,5 +42,8 @@ final readonly class DecodedTrace
         public ?TraceFirewallOutcome $firewallOutcome = null,
         public ?int $firewallScore = null,
         public array $firewallRules = [],
+        /** What the hibernation module did (tag 0x12), and how long it held the request. */
+        public ?TraceWake $wake = null,
+        public ?int $wakeMs = null,
     ) {}
 }

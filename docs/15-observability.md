@@ -185,6 +185,12 @@ App updates that fail alert through `deploy_failed` (a deployment that didn't go
 | `control_plane_degraded`, `queue_backlog` | Settings → System |
 | `backup_failed` (control plane), `certificate_expiring` (dashboard) | Settings → Backups (`/settings/backups`), Settings → Dashboard domain |
 
+Hibernation (D115, [24](24-hibernation.md) §10) never alerts: a `hibernating` replica is none of `unhealthy`,
+`exited` or `failed` for `service_unhealthy`, a wake doesn't move the restart count, the `exited` before a hibernation
+is `byLaunchroom` (no `service_crashed`), and cron members only exist in previews, which `cron_failed` skips. A wake
+that fails is ordinary health from then on. A wake refused for memory raises the attention chip ("Can't wake"), not an
+alert, and shows in the activity feed.
+
 The evaluator (`App\Actions\Alerts\EvaluateAlertConditions`, `launchroom:alerts:evaluate` every minute, without overlapping) runs one condition class per condition rule (`App\Services\Alerts\Conditions`, which owns the rule's evaluation and resolve text; thresholds and durations come from the team's resolved rule, defaults from `AlertRule::threshold()`/`duration()`), computes the failing subjects per team, raises them and resolves the rule's firing alerts whose subject is no longer failing. It reads only recent rows (≤ 30 min) and is idempotent. Thresholds (CPU %, memory %, error rate %, disk %, certificate days) and durations (minutes) are validated per rule (`AlertRule::thresholdRange()`).
 
 ### 3.5 Channels

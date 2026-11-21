@@ -697,6 +697,32 @@
       ],
       "description": "FileOwner is a numeric owner for imported files."
     },
+    "HibernationTaskSpec": {
+      "properties": {
+        "group": {
+          "type": "string",
+          "pattern": "^(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "wake",
+            "hibernate"
+          ]
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Force wakes even when the memory check would refuse (wake only;\n\"Wake anyway\" after a refusal)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "group",
+        "action"
+      ],
+      "description": "HibernationTaskSpec wakes a group or hibernates it now (daemon feature \"hibernation\")."
+    },
     "HostKey": {
       "properties": {
         "type": {
@@ -1993,6 +2019,25 @@
       "if": {
         "properties": {
           "type": {
+            "const": "hibernation"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/HibernationTaskSpec"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "inspect_container"
           }
         },
@@ -2226,7 +2271,8 @@
         "inventory",
         "inspect_container",
         "cleanup",
-        "cert_retry"
+        "cert_retry",
+        "hibernation"
       ]
     },
     "leaseExpiresAt": {

@@ -10852,7 +10852,8 @@
                     "redirect",
                     "no_route",
                     "access_refused",
-                    "edge"
+                    "edge",
+                    "hibernating"
                 ],
                 "description": "Who produced the response of a traced request: the byte value of the trace's `origin` field."
             },

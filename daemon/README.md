@@ -66,6 +66,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_INGRESS_ASK_ADDR` | `--ingress-ask-addr` | `127.0.0.1:2021` | loopback address of the on-demand TLS ask endpoint |
 | `LR_INGRESS_ACCESS_LOG_ADDR` | `--ingress-access-log-addr` | `127.0.0.1:2022` | loopback listener for the edge Caddy's access log (request metrics) |
 | `LR_INGRESS_WAF_LOG_ADDR` | `--ingress-waf-log-addr` | `127.0.0.1:2023` | loopback listener for the web firewall's audit records (firewall events, docs/22 §6.5) |
+| `LR_INGRESS_WAKE_ADDR` | `--ingress-wake-addr` | `127.0.0.1:2024` | loopback listener for the edge's wake requests for hibernating services (docs/24 §6.2) |
 | `LR_INGRESS_HTTPS_PORT` | `--ingress-https-port` | `443` | public HTTPS port used in HTTP→HTTPS redirects (dev: `8443`) |
 | `LR_ALLOWED_LOCAL_UPSTREAMS` | | | `ip:port` route upstreams allowed besides the mesh range, e.g. the dashboard's `127.0.0.1:8000` on the control-plane host |
 | `LR_CERT_STORAGE_ALLOW` | | | `ip:port` shared certificate storage allowed besides the mesh range |
@@ -90,6 +91,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_REMOTE_ACCESS_PORTS` | | `40100-40199` | `lo-hi` port range of temporary remote access (1024 or above, at most 1000 ports) |
 | `LR_WATCHDOG` | | `on` | `on`, `notify` (never restarts) or `off`: the control-plane watchdog and fallback notice (D90) |
 | `LR_PUBLIC_IP_DETECT` | | `on` | `off`: never ask IP echo services for this server's public address |
+| `LR_HIBERNATION` | | `on` | `off`: never hibernate services on this server and wake every hibernating one (the `hibernation` feature isn't announced, docs/24 §9) |
 | `LR_PUBLIC_IPS` | | | the public addresses instead of detecting them: at most one IPv4 and one IPv6, comma-separated |
 | `LR_HOST_TIMEZONE` | | | host time zone recorded by the installer; informational |
 | `LR_HOST_OS` | | | `darwin` on a Mac, recorded by the installer (Docker runs in a Linux VM there, D53); informational |

@@ -72,7 +72,9 @@ final readonly class LifecycleLines
                 : $this->warning('Container restarted (attempt '.($restarts + 1).", {$where})"),
             WorkloadEventKind::HealthPassing => $this->info('Health check passed'.$this->probe()." ({$where})"),
             WorkloadEventKind::HealthFailing => $this->error('Health check failed'.$this->probe().($message === '' ? '' : " → {$message}").' ('.$failures.'/'.max(1, $this->healthcheck->failureThreshold ?? 1).", {$where})"),
-            WorkloadEventKind::Stopped => $this->info("Container stopped by launchroom ({$this->because($reason)}, {$where})"),
+            WorkloadEventKind::Stopped => $reason === WorkloadEventReason::Hibernated
+                ? $this->info("Container stopped by hibernation: nobody used it for a while ({$where})")
+                : $this->info("Container stopped by launchroom ({$this->because($reason)}, {$where})"),
             WorkloadEventKind::Removed => $this->info(match ($reason) {
                 WorkloadEventReason::SpecChanged => "Container replaced by launchroom: its settings changed ({$where})",
                 WorkloadEventReason::Duplicate => "Duplicate container removed by launchroom ({$where})",

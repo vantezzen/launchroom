@@ -112,6 +112,9 @@ something changes on the server.
 | **Server down** | Its server is offline. |
 | **Stopped** | Someone stopped it in launchroom. Everything is kept; **Start** runs it again. |
 | **Paused** | An import or restore holds it until it finishes. |
+| **Hibernating** | Nobody used it for a while, so it stopped to free memory. The next request wakes it. See [Hibernation](/docs/projects/hibernation). |
+| **Waking up** | It starts after hibernation. |
+| **Can't wake** | Its server was short on memory when it should wake. **Wake anyway** starts it regardless. |
 | **Failed** / **Last deploy failed** | The latest deploy failed. With "Last deploy failed" the previous version still serves. **Retry deploy** tries the same deployment again. |
 
 When the live deployment's containers don't run, its row in the Deployments tab says so instead of "Live", for example

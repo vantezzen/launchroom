@@ -65,6 +65,19 @@ final class Report extends Data
          * @var array<string, mixed>|null|Optional
          */
         public array|null|Optional $controlPlane = new Optional,
+        /**
+         * The state of every hibernation group (docs/24 §4.1), a full snapshot,
+         * recorded by App\Actions\Hibernation\RecordHibernation.
+         *
+         * @var list<array<string, mixed>>|null|Optional
+         */
+        public array|null|Optional $hibernation = new Optional,
+        /**
+         * Hibernation group events not delivered yet (repeated until accepted).
+         *
+         * @var list<array<string, mixed>>|null|Optional
+         */
+        public array|null|Optional $hibernationEvents = new Optional,
     ) {}
 
     /**
@@ -112,6 +125,32 @@ final class Report extends Data
             'controlPlane.notices.*.at' => ['required', 'string', 'regex:'.self::TIME_PATTERN],
             'controlPlane.notices.*.sent' => ['required', 'boolean'],
             'controlPlane.notices.*.error' => ['sometimes', 'string', 'max:512'],
+            'hibernation' => ['sometimes', 'nullable', 'array', 'max:'.Limits::HIBERNATION_GROUPS],
+            'hibernation.*.key' => ['required', 'string', 'distinct', 'regex:'.Grammar::HIBERNATION_KEY],
+            'hibernation.*.state' => ['required', 'string', 'in:awake,hibernating,asleep,waking'],
+            'hibernation.*.since' => ['required', 'string', 'regex:'.self::TIME_PATTERN],
+            'hibernation.*.partial' => ['sometimes', 'boolean'],
+            'hibernation.*.lastActivityAt' => ['sometimes', 'nullable', 'string', 'regex:'.self::TIME_PATTERN],
+            'hibernation.*.hibernatesAt' => ['sometimes', 'nullable', 'string', 'regex:'.self::TIME_PATTERN],
+            'hibernation.*.hold' => ['sometimes', 'string', 'in:no_route,edge_unavailable,task,changing'],
+            'hibernation.*.freedMb' => ['sometimes', 'integer', 'min:0'],
+            'hibernation.*.lastWake' => ['sometimes', 'nullable', 'array'],
+            'hibernation.*.lastWake.at' => ['required_with:hibernation.*.lastWake', 'string', 'regex:'.self::TIME_PATTERN],
+            'hibernation.*.lastWake.trigger' => ['required_with:hibernation.*.lastWake', 'string', 'in:idle,manual,request,change,schedule,task,policy,edge'],
+            'hibernation.*.lastWake.outcome' => ['sometimes', 'string', 'in:ready,refused,failed'],
+            'hibernation.*.lastWake.readyMs' => ['sometimes', 'integer', 'min:0'],
+            'hibernationEvents' => ['sometimes', 'nullable', 'array', 'max:64'],
+            'hibernationEvents.*.seq' => ['required', 'integer', 'min:1'],
+            'hibernationEvents.*.group' => ['required', 'string', 'regex:'.Grammar::HIBERNATION_KEY],
+            'hibernationEvents.*.at' => ['required', 'string', 'regex:'.self::TIME_PATTERN],
+            'hibernationEvents.*.kind' => ['required', 'string', 'in:hibernated,woke,wake_refused,wake_failed'],
+            'hibernationEvents.*.trigger' => ['required', 'string', 'in:idle,manual,request,change,schedule,task,policy,edge'],
+            'hibernationEvents.*.durationMs' => ['sometimes', 'integer', 'min:0'],
+            'hibernationEvents.*.freedMb' => ['sometimes', 'integer', 'min:0'],
+            'hibernationEvents.*.needMb' => ['sometimes', 'integer', 'min:0'],
+            'hibernationEvents.*.availableMb' => ['sometimes', 'integer', 'min:0'],
+            'hibernationEvents.*.workload' => ['sometimes', 'string', 'regex:'.PublicId::regex('wl')],
+            'hibernationEvents.*.message' => ['sometimes', 'string', 'max:1024'],
         ];
     }
 }

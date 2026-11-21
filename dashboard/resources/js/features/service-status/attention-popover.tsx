@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { ServiceGlyph } from '@/components/service-glyph';
-import { Status, StatusIcon } from '@/components/status';
+import { nodeCue, Status, StatusIcon } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import {
     Popover,
@@ -136,6 +136,7 @@ function AttentionRow({
                 </Link>
                 <Status
                     state={status.state}
+                    cue={nodeCue(status)}
                     label={status.label}
                     detail={detail ?? undefined}
                     className="type-small text-muted-foreground"

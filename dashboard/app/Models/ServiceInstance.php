@@ -12,6 +12,7 @@ use App\Data\Services\ScalingSettings;
 use App\Data\Services\ServicePlanData;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\AppUpdates\AutoUpdateMode;
+use App\Enums\Hibernation\HibernationMode;
 use App\Enums\PreviewStrategy;
 use App\Enums\Security\WafMode;
 use App\Models\AppUpdates\AppUpdateCheck;
@@ -59,6 +60,12 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_auto_rollback_at launchroom rolled it back by itself (at most once an hour, CheckProbation)
  * @property AutoUpdateMode $auto_update which updates launchroom installs by itself (docs/04 §14.3)
  * @property UpdateWindowData|null $auto_update_window when it may
+ * @property HibernationMode|null $hibernation_mode lasting environments (docs/24 §2.1): null is off
+ * @property int|null $hibernation_idle_minutes null is 30
+ * @property Carbon|null $hibernation_scheduler_ack_at "Hibernate anyway, the scheduled jobs can wait" (docs/24 §3.2)
+ * @property int|null $hibernation_scheduler_ack_by_id
+ * @property list<string>|null $hibernation_scheduler_ack the scheduler libraries that were confirmed
+ * @property Carbon|null $hibernation_recommendation_dismissed_at
  * @property-read Deployment|null $activeDeployment
  */
 #[Fillable(['team_id', 'environment_id', 'service_id', 'enabled', 'branch_override', 'build', 'deploy', 'scaling', 'preview_strategy', 'waf_mode', 'waf_paranoia', 'waf_inspect_body_kib'])]
@@ -104,6 +111,19 @@ final class ServiceInstance extends Model
             'waf_paranoia' => $this->waf_paranoia,
             'waf_inspect_body_kib' => $this->waf_inspect_body_kib,
         ];
+    }
+
+    /** Hibernation's default idle time in minutes (docs/24 §2.1). */
+    public const int HIBERNATION_IDLE_MINUTES = 30;
+
+    public function hibernationMode(): HibernationMode
+    {
+        return $this->hibernation_mode ?? HibernationMode::Off;
+    }
+
+    public function hibernationIdleMinutes(): int
+    {
+        return $this->hibernation_idle_minutes ?? self::HIBERNATION_IDLE_MINUTES;
     }
 
     /**
@@ -279,6 +299,11 @@ final class ServiceInstance extends Model
             'last_auto_rollback_at' => 'datetime',
             'auto_update' => AutoUpdateMode::class,
             'auto_update_window' => UpdateWindowData::class,
+            'hibernation_mode' => HibernationMode::class,
+            'hibernation_idle_minutes' => 'integer',
+            'hibernation_scheduler_ack_at' => 'datetime',
+            'hibernation_scheduler_ack' => 'array',
+            'hibernation_recommendation_dismissed_at' => 'datetime',
         ];
     }
 }

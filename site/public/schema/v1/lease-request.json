@@ -38,7 +38,8 @@
           "inventory",
           "inspect_container",
           "cleanup",
-          "cert_retry"
+          "cert_retry",
+          "hibernation"
         ]
       },
       "type": "array",

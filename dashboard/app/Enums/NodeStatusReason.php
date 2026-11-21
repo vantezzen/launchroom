@@ -35,6 +35,12 @@ enum NodeStatusReason: string
     case Unhealthy = 'unhealthy';
     case NotRunning = 'not_running';
     case Starting = 'starting';
+    /** Hibernation stopped it while nobody used it; it wakes on the next request (D115, docs/24 §10). */
+    case Hibernating = 'hibernating';
+    /** Starting after hibernation. */
+    case Waking = 'waking';
+    /** Its last wake was refused: its server is short on memory (docs/24 §8.1). */
+    case WakeRefused = 'wake_refused';
     case Live = 'live';
     case Running = 'running';
     /** Environment summaries (NodeStatus::aggregate). */
@@ -62,6 +68,9 @@ enum NodeStatusReason: string
             self::Unhealthy => 'Unhealthy',
             self::NotRunning => 'Not running',
             self::Starting => 'Starting',
+            self::Hibernating => 'Hibernating',
+            self::Waking => 'Waking up',
+            self::WakeRefused => 'Can’t wake',
             self::Live => 'Live',
             self::Running => 'Running',
             self::NoServices => 'No services',
@@ -74,9 +83,9 @@ enum NodeStatusReason: string
     public function tone(): StatusTone
     {
         return match ($this) {
-            self::RemovalStaged, self::Disabled, self::Stopped, self::Queued, self::NotDeployed, self::NoServices => StatusTone::Idle,
-            self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
-            self::Deploying, self::Starting => StatusTone::Progress,
+            self::RemovalStaged, self::Disabled, self::Stopped, self::Queued, self::NotDeployed, self::NoServices, self::Hibernating => StatusTone::Idle,
+            self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
+            self::Deploying, self::Starting, self::Waking => StatusTone::Progress,
             self::DeployFailed, self::ServerDown, self::Crashed, self::ServicesFailed => StatusTone::Failed,
             self::Live, self::Running, self::PartlyRunning => StatusTone::Active,
         };
@@ -85,11 +94,12 @@ enum NodeStatusReason: string
     /**
      * The live deployment should serve but its containers don't (D108):
      * then it never says "Live". Stopped is not one of them: a stopped
-     * service's live deployment says "Stopped" by itself.
+     * service's live deployment says "Stopped" by itself, and a hibernating
+     * one wakes on the next request (docs/24 §10).
      */
     public function isNotServing(): bool
     {
-        return in_array($this, [self::NotRunning, self::Crashed, self::Unhealthy, self::ServerDown, self::ServerUnreachable, self::Paused], true);
+        return in_array($this, [self::NotRunning, self::Crashed, self::Unhealthy, self::ServerDown, self::ServerUnreachable, self::Paused, self::WakeRefused], true);
     }
 
     public function isFailedDeploy(): bool

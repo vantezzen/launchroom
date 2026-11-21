@@ -84,6 +84,7 @@ final class FeatureGate
                         return $upstream;
                     }, $route->upstreams);
                 }),
+                NodeStateField::Hibernation => $state->hibernation = [],
                 // RenderWithout: the renderer already asked accepts() while building.
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule,
                 NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider => null,

@@ -39,7 +39,7 @@ final readonly class SweepDeployments
                 ->where('drain_until', '<', now()->subSeconds(15))
                 ->lockForUpdate()
                 ->get()
-                ->filter(static fn (Placement $placement): bool => $placement->phase->isStopped()
+                ->filter(static fn (Placement $placement): bool => $placement->phase->runsNothing()
                     || ($placement->drain_until !== null && $placement->drain_until->lessThan(now()->subSeconds(self::FORGET_AFTER_SECONDS))));
 
             // Never drop the stopped predecessor a stateful rollout is still waiting on:

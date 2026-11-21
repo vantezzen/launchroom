@@ -40,4 +40,6 @@ enum DaemonTaskType: string
     case Cleanup = 'cleanup';
     /** Retries certificates of some hosts on an edge now (feature `certificateRetry`). */
     case CertRetry = 'cert_retry';
+    /** Wake a hibernation group or hibernate it now (Wake now, Hibernate now; feature hibernation, docs/24). */
+    case Hibernation = 'hibernation';
 }

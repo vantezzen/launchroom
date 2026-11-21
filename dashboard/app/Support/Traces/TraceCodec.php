@@ -7,6 +7,7 @@ namespace App\Support\Traces;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
+use App\Enums\Traces\TraceWake;
 use SensitiveParameter;
 use Symfony\Component\Uid\Ulid;
 
@@ -63,6 +64,7 @@ final class TraceCodec
     private const array FIXED = [
         0x01 => 8, 0x02 => 16, 0x03 => 16, 0x04 => 16, 0x05 => 16, 0x06 => 16,
         0x09 => 1, 0x0A => 2, 0x0B => 1, 0x0C => 4, 0x0D => 4, 0x0E => 2, 0x0F => 1, 0x10 => 1,
+        0x12 => 5,
     ];
 
     /** receivedAt, requestId, edge, status, origin: every edge writes them. */
@@ -232,6 +234,13 @@ final class TraceCodec
             return null;
         }
 
+        // Hibernation (docs/23 tag 0x12): outcome 1–5, then the milliseconds held.
+        $wake = isset($values[0x12]) ? TraceWake::fromByte(ord($values[0x12][0])) : null;
+
+        if (isset($values[0x12]) && ! $wake instanceof TraceWake) {
+            return null;
+        }
+
         return new DecodedTrace(
             receivedAtMs: $receivedAt,
             requestId: self::uuid($values[0x02]),
@@ -253,12 +262,14 @@ final class TraceCodec
             firewallOutcome: $firewall['outcome'] ?? null,
             firewallScore: $firewall['score'] ?? null,
             firewallRules: $firewall['rules'] ?? [],
+            wake: $wake,
+            wakeMs: isset($values[0x12]) ? self::uint(substr($values[0x12], 1, 4)) : null,
         );
     }
 
     private static function known(int $tag): bool
     {
-        return $tag >= 0x01 && $tag <= 0x11;
+        return $tag >= 0x01 && $tag <= 0x12;
     }
 
     private static function validLength(int $tag, int $length): bool

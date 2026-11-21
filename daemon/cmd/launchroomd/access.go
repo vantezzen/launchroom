@@ -80,7 +80,7 @@ func (rt *daemonRuntime) accessRunner(taskInterval time.Duration) *tasks.Runner 
 	})
 	return tasks.New(tasks.Options{
 		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "access"),
-		Handlers:       map[state.TaskType]tasks.Handler{state.TaskAccess: h},
+		Handlers:       map[state.TaskType]tasks.Handler{state.TaskAccess: rt.wakingTask(h)},
 		MaxConcurrent:  accessSlots,
 		HeartbeatEvery: accessHeartbeat, MaxHeartbeatFailures: accessHBFails,
 	})

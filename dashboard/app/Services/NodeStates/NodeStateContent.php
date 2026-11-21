@@ -6,6 +6,7 @@ namespace App\Services\NodeStates;
 
 use App\Data\Protocol\V1\AmbassadorSpec;
 use App\Data\Protocol\V1\HealthSpec;
+use App\Data\Protocol\V1\HibernationGroupSpec;
 use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Protocol\V1\MeshAllowRule;
 use App\Data\Protocol\V1\NetworkSpec;
@@ -91,10 +92,11 @@ final readonly class NodeStateContent
         private MeshReadiness $meshReadiness,
         private PointInTimeRecovery $pointInTime,
         private WafRoutes $waf,
+        private HibernationGroups $hibernation,
     ) {}
 
     /**
-     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>}
+     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>}
      */
     public function for(Server $server): array
     {
@@ -178,16 +180,19 @@ final readonly class NodeStateContent
         }
 
         ksort($volumes);
+        $routes = $server->hasRole(ServerRole::Edge) ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $workloads, $previews), $server), $server) : [];
 
         return [
             'networks' => array_values($networks),
             'volumes' => array_values($volumes),
             'workloads' => $workloads,
-            'routes' => $server->hasRole(ServerRole::Edge) ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $workloads, $previews), $server), $server) : [],
+            'routes' => $routes,
             // Only listeners on networks this state declares (a workload that
             // can't be rendered yet doesn't declare its network).
             'ambassadors' => array_values(array_filter($links['ambassadors'], static fn (AmbassadorSpec $ambassador): bool => isset($networks[$ambassador->network]))),
             'meshAllow' => $links['meshAllow'],
+            // What may hibernate here (docs/24 §4.1).
+            'hibernation' => $this->hibernation->for($server, $placements, $workloads, $routes),
         ];
     }
 

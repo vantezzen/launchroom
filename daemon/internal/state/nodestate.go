@@ -45,6 +45,9 @@ type NodeState struct {
 	// environments, services or previews (docs/05 §1.1). Volumes are never
 	// deleted just because they left `volumes`. Omitted when empty.
 	DeleteVolumes []VolumeDeletion `json:"deleteVolumes,omitzero" jsonschema:"nullable,maxItems=1024"`
+	// Hibernation lists the groups of services that may hibernate on this
+	// server (D115, docs/24; daemon feature "hibernation"). Omitted: none.
+	Hibernation *HibernationSpec `json:"hibernation,omitzero" jsonschema:"nullable" lr:"feature=hibernation"`
 }
 
 // VolumeDeletion is one explicit volume deletion request. launchroomd deletes
@@ -639,6 +642,10 @@ func (s *NodeState) Validate() error {
 	}
 	unique(&e, "deleteVolumes.id", delIDs)
 	unique(&e, "deleteVolumes.name", delNames)
+
+	if s.Hibernation != nil {
+		s.Hibernation.validate(&e, "hibernation", s)
+	}
 
 	return e.err()
 }

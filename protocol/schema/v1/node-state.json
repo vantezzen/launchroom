@@ -415,6 +415,85 @@
       ],
       "description": "HealthSpec configures an external HTTP or TCP probe against container IP:port."
     },
+    "HibernationGroup": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Key is the environment (env_…) or the service instance (sin_…)."
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Environment of every member; equal to Key for environment groups."
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/HibernationMember"
+          },
+          "type": "array",
+          "maxItems": 64,
+          "minItems": 1,
+          "description": "Members are the services of the group with their wake stage. A\nservice instance group has exactly one member."
+        },
+        "idleAfter": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,5}(?:ms|s|m|h)$",
+          "description": "IdleAfter is how long the group stays awake without a request that\ncounts (docs/24 §7) before launchroomd stops it (5m to 24h)."
+        },
+        "wakeScreen": {
+          "type": "boolean",
+          "description": "WakeScreen serves top-level browser navigations a \"waking up\" page\ninstead of holding them (docs/24 §6.4). Omitted: every request waits."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "environment",
+        "members",
+        "idleAfter"
+      ],
+      "description": "HibernationGroup is one set of services that hibernate and wake together."
+    },
+    "HibernationMember": {
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "stage": {
+          "type": "integer",
+          "maximum": 3,
+          "minimum": 0,
+          "description": "Stage orders a wake: every member of stage n is ready before stage\nn+1 starts (databases 0). Stops run in the reverse order."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "service",
+        "stage"
+      ],
+      "description": "HibernationMember is one service of a group."
+    },
+    "HibernationSpec": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/HibernationGroup"
+          },
+          "type": "array",
+          "maxItems": 256
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "groups"
+      ],
+      "description": "HibernationSpec is NodeState.hibernation: the groups on this server that may hibernate."
+    },
     "IngressSpec": {
       "properties": {
         "storage": {
@@ -1659,6 +1738,17 @@
           "type": "array",
           "maxItems": 1024,
           "description": "DeleteVolumes explicitly asks launchroomd to delete volumes of deleted\nenvironments, services or previews (docs/05 §1.1). Volumes are never\ndeleted just because they left `volumes`. Omitted when empty."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hibernation": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HibernationSpec",
+          "description": "Hibernation lists the groups of services that may hibernate on this\nserver (D115, docs/24; daemon feature \"hibernation\"). Omitted: none."
         },
         {
           "type": "null"

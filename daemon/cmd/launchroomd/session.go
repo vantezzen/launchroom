@@ -55,7 +55,7 @@ func (rt *daemonRuntime) sessionRunner(taskInterval time.Duration) *tasks.Runner
 	h := session.Handler(opts)
 	return tasks.New(tasks.Options{
 		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "sessions"),
-		Handlers:       map[state.TaskType]tasks.Handler{state.TaskSession: h},
+		Handlers:       map[state.TaskType]tasks.Handler{state.TaskSession: rt.wakingTask(h)},
 		MaxConcurrent:  sessionSlots,
 		HeartbeatEvery: sessionHeartbeat, MaxHeartbeatFailures: sessionHBFails,
 	})

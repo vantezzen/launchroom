@@ -23,5 +23,8 @@ final class EnvironmentSummaryData extends Data
         public int $services,
         public NodeStatusData $status,
         public array $problems = [],
+        /** Services that hibernate now and the memory that frees (docs/24 §13.5). */
+        public int $hibernating = 0,
+        public int $freedMb = 0,
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Canvas;
 
+use App\Data\Hibernation\HibernationControlsData;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
@@ -31,5 +32,7 @@ final class ServiceControlsData extends Data
         public int $processes,
         /** Services connected to it (databases): they lose it while it is stopped. */
         public int $dependents,
+        /** Wake now / Hibernate now while it is in a hibernation group (docs/24 §2.4). */
+        public ?HibernationControlsData $hibernation = null,
     ) {}
 }

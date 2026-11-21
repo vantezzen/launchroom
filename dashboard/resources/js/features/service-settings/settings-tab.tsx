@@ -17,6 +17,7 @@ import { useDirtySections } from './dirty';
 import { DomainsSection } from './domains-section';
 import { GeneralSection } from './general-section';
 import { FirewallSection } from './firewall-section';
+import { HibernationSection } from './hibernation-section';
 import { NetworkingSection } from './networking-section';
 import { ScalingSection } from './scaling-section';
 import { ScheduleSection } from './schedule-section';
@@ -63,6 +64,8 @@ function pageFor(
             return <FirewallSection context={context} />;
         case 'scaling':
             return <ScalingSection context={context} />;
+        case 'hibernation':
+            return <HibernationSection context={context} navigate={navigate} />;
         case 'volumes':
             return <VolumesSection context={context} />;
         case 'backups':

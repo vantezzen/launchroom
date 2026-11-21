@@ -56,11 +56,14 @@ const (
 	// ReasonHealth: launchroomd restarted it because its health check kept
 	// failing for HealthSpec.restartAfter (restarted events).
 	ReasonHealth WorkloadEventReason = "health"
+	// ReasonHibernated: launchroomd stopped it because its hibernation
+	// group went to sleep (stopped events; D115, docs/24).
+	ReasonHibernated WorkloadEventReason = "hibernated"
 )
 
 var workloadEventReasons = []string{
 	string(ReasonDrained), string(ReasonNotDesired), string(ReasonSpecChanged), string(ReasonDuplicate), string(ReasonPortNotBound),
-	string(ReasonHealth),
+	string(ReasonHealth), string(ReasonHibernated),
 }
 
 // ProtocolSchema implements SchemaDescriber.

@@ -89,4 +89,6 @@ enum DaemonFeature: string
     case RequestTrace = 'requestTrace';
     /** run_once `outputLimit` and `RunOnceResult.outputTruncated`: one-off commands (D105). */
     case CommandRuns = 'commandRuns';
+    /** `NodeState.hibernation`, the `hibernation` task, phase `hibernating`, `Report.hibernation` and `Report.hibernationEvents` (D115, docs/24). */
+    case Hibernation = 'hibernation';
 }

@@ -72,6 +72,10 @@ final class Grammar
 
     public const string HEX64_BODY = '[a-f0-9]{64}';
 
+    public const string HIBERNATION_KEY = '/^(?:(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25})$/D';
+
+    public const string HIBERNATION_KEY_BODY = '(?:(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25})';
+
     public const string HOST_NAME = '/^lr-[a-z0-9][a-z0-9_-]{0,59}$/D';
 
     public const string HOST_NAME_BODY = 'lr-[a-z0-9][a-z0-9_-]{0,59}';
@@ -119,6 +123,10 @@ final class Grammar
     public const string S3_ENDPOINT = '/^https?:\\/\\/[a-z0-9.-]+(?::[0-9]{1,5})?$/D';
 
     public const string S3_ENDPOINT_BODY = 'https?://[a-z0-9.-]+(?::[0-9]{1,5})?';
+
+    public const string SCHEDULER_LIBRARY = '/^@?[A-Za-z0-9][A-Za-z0-9._+\\/-]{0,127}$/D';
+
+    public const string SCHEDULER_LIBRARY_BODY = '@?[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}';
 
     public const string SEMVER = '/^v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/D';
 

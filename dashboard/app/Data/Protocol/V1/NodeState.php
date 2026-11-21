@@ -24,6 +24,7 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  list<RouteSpec>  $routes
      * @param  list<MeshAllowRule>  $meshAllow
      * @param  list<VolumeDeletion>  $deleteVolumes
+     * @param  list<HibernationGroupSpec>  $hibernation
      */
     public function __construct(
         public string $serverId,
@@ -38,6 +39,8 @@ final class NodeState extends Data implements ProtocolDocument
         public array $meshAllow = [],
         public array $deleteVolumes = [],
         public ?IngressSpec $ingress = null,
+        /** Groups that may hibernate (docs/24; feature hibernation, App\Services\NodeStates\HibernationGroups). */
+        public array $hibernation = [],
     ) {}
 
     public function toProtocol(): array
@@ -106,6 +109,11 @@ final class NodeState extends Data implements ProtocolDocument
         // Optional (strict decoding: only sent when there is something to delete).
         if ($this->deleteVolumes !== []) {
             $body['deleteVolumes'] = array_map(static fn (VolumeDeletion $deletion): array => $deletion->toProtocol(), $this->deleteVolumes);
+        }
+
+        // Only when something may hibernate (feature hibernation, docs/24 §4.1).
+        if ($this->hibernation !== []) {
+            $body['hibernation'] = ['groups' => array_map(static fn (HibernationGroupSpec $group): array => $group->toProtocol(), $this->hibernation)];
         }
 
         // Edge servers only, and only when there is something to configure (docs/05 §5).

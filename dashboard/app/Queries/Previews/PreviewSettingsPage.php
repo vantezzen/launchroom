@@ -20,6 +20,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Previews\PreviewDatabases;
 use App\Services\Previews\PreviewGate;
+use App\Support\Hibernation\WakeDuration;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -101,6 +102,10 @@ final readonly class PreviewSettingsPage
             services: $services,
             canManage: Gate::forUser($user)->allows('update', $project),
             canAllowProductionClone: Gate::forUser($user)->allows('allowProductionClone', $settings),
+            hibernation: $settings->hibernation_enabled,
+            hibernationIdleMinutes: $settings->hibernation_idle_minutes,
+            hibernationMode: $settings->hibernation_mode,
+            hibernationIdleOptions: WakeDuration::IDLE_OPTIONS,
         );
     }
 }

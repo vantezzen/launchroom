@@ -145,6 +145,23 @@ export function statusDetail(
     status: ServiceStatus,
     now: number = Date.now(),
 ): string | null {
+    // "since 14:02" (docs/24 §13.3): when it went to sleep, not how long ago.
+    if (status.reason === 'hibernating' && status.since) {
+        return `since ${hibernatingSince(status.since, now)}`;
+    }
+
+    // "woke 3s ago" for a minute after a wake (docs/24 §13.3).
+    if (status.cause === 'woke' && status.since) {
+        const seconds = Math.max(
+            1,
+            Math.round((now - Date.parse(status.since)) / 1000),
+        );
+
+        return seconds < 60
+            ? `woke ${seconds}s ago`
+            : `woke ${shortAge(status.since, now)}`;
+    }
+
     if (status.cause) {
         const age = status.since ? shortAge(status.since, now) : null;
 
@@ -167,13 +184,43 @@ export function notServing(status: ServiceStatus | null): ServiceStatus | null {
 }
 
 /**
+ * What the live deployment's row says instead of "Live": a status that
+ * isn't serving, or hibernation (D115: "Hibernating", "Waking up").
+ */
+export function liveDeploymentStatus(
+    status: ServiceStatus | null,
+): ServiceStatus | null {
+    return (
+        notServing(status) ??
+        (status !== null &&
+        (status.reason === 'hibernating' || status.reason === 'waking')
+            ? status
+            : null)
+    );
+}
+
+/**
  * "Live deployment, not running: exited 2 hours ago." for the current
- * deployment card of a service that should run but doesn't.
+ * deployment card of a service that should run but doesn't; "Live
+ * deployment, hibernating since 14:02. Wakes on the next request." for one
+ * that hibernates (docs/24 §13.4).
  */
 export function notServingSentence(
     status: ServiceStatus,
     now: number = Date.now(),
 ): string {
+    if (status.reason === 'hibernating') {
+        const since = status.since
+            ? ` since ${hibernatingSince(status.since, now)}`
+            : '';
+
+        return `Live deployment, hibernating${since}. Wakes on the next request.`;
+    }
+
+    if (status.reason === 'waking') {
+        return 'Live deployment, waking up.';
+    }
+
     const word = status.label.charAt(0).toLowerCase() + status.label.slice(1);
     const age =
         status.cause && status.since ? ` ${ago(status.since, now)}` : '';
@@ -204,4 +251,19 @@ export function contradictsLive(
         status.deploymentId === deploymentId &&
         (notServing(status) !== null || status.reason === 'stopped')
     );
+}
+
+/** "14:02" today, "21 Nov" before. */
+export function hibernatingSince(
+    iso: string,
+    now: number = Date.now(),
+): string {
+    const date = new Date(iso);
+
+    return date.toDateString() === new Date(now).toDateString()
+        ? date.toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+          })
+        : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }

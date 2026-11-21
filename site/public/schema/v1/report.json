@@ -731,6 +731,209 @@
       "type": "object",
       "description": "HardwareFacts describe the machine launchroomd runs on."
     },
+    "HibernationEvent": {
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "group": {
+          "type": "string",
+          "pattern": "^(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hibernated",
+            "woke",
+            "wake_refused",
+            "wake_failed"
+          ]
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "manual",
+            "request",
+            "change",
+            "schedule",
+            "task",
+            "policy",
+            "edge"
+          ]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "DurationMs: woke, from the wake's start to ready; hibernated, the\ntime the stops took; wake_failed, until it was given up."
+        },
+        "freedMb": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "FreedMB: hibernated, the memory the members used before the stop."
+        },
+        "needMb": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "NeedMB and AvailableMB: wake_refused, the memory the wake needed and\nwhat the server had available."
+        },
+        "availableMb": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Workload is the member that failed (wake_failed)."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Message is a short, secret-free detail (wake_failed)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "seq",
+        "group",
+        "at",
+        "kind",
+        "trigger"
+      ],
+      "description": "HibernationEvent is Report.hibernationEvents[]: buffered and repeated until a report carrying it was accepted, like workload events; Seq is unique per launchroomd (Unix µs)."
+    },
+    "HibernationGroupStatus": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^(?:env|sin)_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "awake",
+            "hibernating",
+            "asleep",
+            "waking"
+          ]
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Since is when the group entered State."
+        },
+        "partial": {
+          "type": "boolean",
+          "description": "Partial: awake, but some members still hibernate (a scheduled run\nwoke only the stages below it)."
+        },
+        "lastActivityAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "LastActivityAt is the last request that counted as activity (docs/24\n§7); omitted when none is known."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hibernatesAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "HibernatesAt is when an awake group hibernates without another\nrequest; omitted while a hold applies or the group isn't awake."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hold": {
+          "type": "string",
+          "enum": [
+            "no_route",
+            "edge_unavailable",
+            "task",
+            "changing"
+          ],
+          "description": "Hold says why an awake group doesn't hibernate on its own."
+        },
+        "freedMb": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "FreedMB is the memory the members used right before they were\nstopped (asleep and hibernating only; 0 when unknown)."
+        },
+        "lastWake": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HibernationWake",
+              "description": "LastWake is the latest wake (omitted: none known)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "state",
+        "since"
+      ],
+      "description": "HibernationGroupStatus is Report.hibernation[]: one group's state, in every report (a full snapshot, like workloads)."
+    },
+    "HibernationWake": {
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "manual",
+            "request",
+            "change",
+            "schedule",
+            "task",
+            "policy",
+            "edge"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "refused",
+            "failed"
+          ],
+          "description": "Outcome is omitted while the wake runs."
+        },
+        "readyMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ReadyMs is the time from the wake's start to the last member ready."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "at",
+        "trigger"
+      ],
+      "description": "HibernationWake describes one wake."
+    },
     "HostCapability": {
       "properties": {
         "name": {
@@ -2818,7 +3021,8 @@
             "spec_changed",
             "duplicate",
             "port_not_bound",
-            "health"
+            "health",
+            "hibernated"
           ],
           "description": "Reason is set on stopped and removed events, and on restarted events\nlaunchroomd caused itself (health)."
         },
@@ -3075,7 +3279,8 @@
             "draining",
             "exited",
             "failed",
-            "removed"
+            "removed",
+            "hibernating"
           ]
         },
         "observedAt": {
@@ -3340,6 +3545,36 @@
         {
           "$ref": "#/$defs/ControlPlaneHealth",
           "description": "ControlPlane is what the watchdog saw and did (system.watchdog);\nomitted on servers without one."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hibernation": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/HibernationGroupStatus"
+          },
+          "type": "array",
+          "maxItems": 256,
+          "description": "Hibernation is the state of every hibernation group of the current\nNodeState (D115, docs/24); omitted when there is none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hibernationEvents": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/HibernationEvent"
+          },
+          "type": "array",
+          "maxItems": 64,
+          "description": "HibernationEvents are group events not delivered yet, oldest first\n(repeated until a report carrying them was accepted); omitted when\nthere are none."
         },
         {
           "type": "null"

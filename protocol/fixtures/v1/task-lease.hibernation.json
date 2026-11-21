@@ -1,0 +1,29 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9W1",
+      "type": "hibernation",
+      "leaseExpiresAt": "2026-11-21T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-11-21T12:05:00Z",
+      "spec": {
+        "group": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9Q6",
+        "action": "hibernate"
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9W2",
+      "type": "hibernation",
+      "leaseExpiresAt": "2026-11-21T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-11-21T12:05:00Z",
+      "spec": {
+        "group": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+        "action": "wake",
+        "force": true
+      }
+    }
+  ]
+}

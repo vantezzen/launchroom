@@ -117,6 +117,14 @@ func setupEdge(t *testing.T, extra caddy.Options, local []netip.AddrPort, open f
 	mut func(*caddy.ManagerOptions, *policy.Config),
 ) *env {
 	t.Helper()
+	return setupEdgeRec(t, extra, local, open, mut, nil)
+}
+
+// setupEdgeRec is setupEdge with a hook for the reconciler's options.
+func setupEdgeRec(t *testing.T, extra caddy.Options, local []netip.AddrPort, open func(e *env) func(state.Sealed, state.IngressSecretPurpose) (map[string]secret.Secret, error),
+	mut func(*caddy.ManagerOptions, *policy.Config), recMut func(*reconcile.Options),
+) *env {
+	t.Helper()
 	api, err := client.New(client.FromEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -159,14 +167,18 @@ func setupEdge(t *testing.T, extra caddy.Options, local []netip.AddrPort, open f
 	e.ingress = ingress
 	mon := health.NewMonitor(ctx, health.MonitorOptions{})
 	t.Cleanup(mon.Close)
-	e.rec = reconcile.New(reconcile.Options{
+	ro := reconcile.Options{
 		ServerID: e.serverID, Docker: e.engine, Policy: pol, Health: mon, Ingress: ingress,
 		EnvHashKey: docker.EnvHashKey(e.key.Bytes()),
 		OpenEnv: func(s *state.WorkloadSpec) (map[string]secret.Secret, error) {
 			return sealed.OpenWorkloadEnv(s.Env, e.key, e.serverID, s.ID)
 		},
 		StopGrace: 2 * time.Second, Log: log,
-	})
+	}
+	if recMut != nil {
+		recMut(&ro)
+	}
+	e.rec = reconcile.New(ro)
 	return e
 }
 

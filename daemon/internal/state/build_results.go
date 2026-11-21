@@ -163,6 +163,10 @@ type BuildSummary struct {
 	PhpDependencyExtensions []PhpDependencyExtension `json:"phpDependencyExtensions,omitzero" jsonschema:"nullable,maxItems=32"`
 	// Image is what the built image's config says (user, exposed ports; build tasks).
 	Image *ImageFacts `json:"image,omitzero" jsonschema:"nullable"`
+	// Schedulers are libraries that run scheduled jobs inside the app's
+	// own process, found in its manifests and sources (docs/24 §3.3): they
+	// would not run while the app hibernates.
+	Schedulers []SchedulerFact `json:"schedulers,omitzero" jsonschema:"nullable,maxItems=16"`
 }
 
 // Limits of NextBuildInfo.
@@ -377,6 +381,10 @@ func (s *BuildSummary) validate(e *errs, p string) {
 		s.Next.validate(e, p+".next")
 	}
 	s.validateRuntimeContract(e, p)
+	checkCount(e, p+".schedulers", len(s.Schedulers), 0, MaxSchedulerFacts)
+	for i := range s.Schedulers {
+		s.Schedulers[i].validate(e, idx(p+".schedulers", i))
+	}
 }
 
 func (b *BuildResult) validate(e *errs) {

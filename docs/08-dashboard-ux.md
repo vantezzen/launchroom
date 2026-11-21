@@ -446,3 +446,23 @@ A missing project, an expired session or a crash used to fall back to Laravel's 
 - **No information leak.** Anything outside the user's teams is already a 404 at the binding (docs/10 §2.3a); the page adds nothing that tells it apart from a missing id: the subject comes from the path's shape, suggestions only from what the user may view, and the copy is the same whether the row exists in another team or nowhere.
 - **Inertia visits.** An error on a link click swaps the page in place (status kept). For a failed form post (non-GET) the page's URL stays the page the form was on, so Reload and Back behave. With `APP_DEBUG` a 500 keeps Laravel's debug page (and Inertia's dialog for visits); 4xx and 503 always render the page.
 - **Fail safe.** If rendering the page itself fails (database gone), the static `edge-error` view answers with the same status.
+
+## 25. Hibernation (D115, [24](24-hibernation.md) §13)
+
+- **Settings → Hibernation** (App and Image services, under Resources after Scaling; previews show the preview's own setting): three
+  choices (Off; On, with a wake screen; On, requests wait), each with one line, a preview of the wake screen, "Hibernate
+  after" (5 min to 24 h), the eligibility checks as rows with their reason and fix, the scheduler confirmation
+  ("Hibernate anyway, the scheduled jobs can wait"), warnings, the uptime monitor hint and the recommendation card when
+  the service qualifies. Changes apply at once, like the firewall mode.
+- **Previews**: Project settings → Previews has "Hibernate previews" (on by default), "Hibernate after" and the mode; a
+  preview's own settings say "Project default" or "Off" and why it can't hibernate.
+- **Status**: **Hibernating** (moon icon and the word, idle grey) with since when, **Waking up** (amber spinner) and
+  **Can't wake** (amber ⚠, "its server is short on memory", fix **Wake anyway**) on the canvas node, phone list, panel
+  header, top bar, ⌘K, project cards and previews list, all from the live-status store (§23). For a minute after a wake
+  the panel header says "Woke 3 s ago". A hibernating node isn't dimmed.
+- **Actions**: **Wake now** in the panel header of a hibernating service and the previews list row; **Hibernate now** in
+  the panel's actions menu while awake with hibernation on, disabled with the hold's text when a hold applies. Both need
+  the deploy permission.
+- **Summaries**: the panel overview's Hibernation row (idle time and a 24-hour strip of awake and hibernating spans,
+  "Woke 4 times today, ready in 0.4 s on average."); the server page memory card "Hibernation frees about 1.2 GB" with a
+  sheet of the services; the project card's environment line "2 services hibernating, about 420 MB free".

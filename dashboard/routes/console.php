@@ -98,6 +98,9 @@ Schedule::command('launchroom:alerts:prune')->dailyAt('04:41')->withoutOverlappi
 // One-off commands (D105): ended runs and their output after 30 days, at most 100 per service.
 Schedule::command('launchroom:commands:prune')->dailyAt('04:47')->withoutOverlapping(120);
 
+// Hibernation events: kept 30 days (docs/24 §12).
+Schedule::command('launchroom:hibernation:prune')->dailyAt('04:49')->withoutOverlapping(120);
+
 // Public API (docs/16): expired CLI sign-ins, old idempotency keys, long-expired tokens.
 Schedule::command('launchroom:api:prune')->dailyAt('04:53')->withoutOverlapping(120);
 

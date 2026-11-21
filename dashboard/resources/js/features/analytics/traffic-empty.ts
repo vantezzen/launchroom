@@ -21,6 +21,7 @@ const REMEDY_VERB: Record<App.Enums.ServiceRemedy, string> = {
     start_containers: 'Start',
     restart: 'Restart',
     retry_deploy: 'Retry the deploy of',
+    wake: 'Wake',
 };
 
 function waiting(range: string, address: string | null): TrafficEmptyCopy {

@@ -70,6 +70,10 @@ type Options struct {
 	// Caddy has no trace module, the edge has no usable key, or for the
 	// fallback load without it.
 	Trace *TraceOptions
+	// Wake renders the lr_wake handler on group routes (docs/24 §6); nil
+	// when the running Caddy has no wake module, hibernation is off, or for
+	// the last fallback load without it.
+	Wake *WakeOptions
 }
 
 // AccessLogger is the name of the access logger of the HTTPS server.
@@ -197,6 +201,9 @@ type Route struct {
 	// secret (set by the Manager); empty with a clientAuth means the secret
 	// could not be opened and the route fails closed.
 	EdgeSecretFile string
+	// Wake marks a route of a hibernation group (set by the Manager); it
+	// gets lr_wake only while Options.Wake is set.
+	Wake *RouteWake
 }
 
 // emptyFingerprint is what {http.request.tls.client.fingerprint} expands to
@@ -404,6 +411,12 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 	if o.AccessLogAddress != "" {
 		if ap, err := netip.ParseAddrPort(o.AccessLogAddress); err != nil || !ap.Addr().IsLoopback() {
 			return nil, errors.New("caddy: the access log address must be a loopback ip:port")
+		}
+	}
+
+	if o.Wake != nil {
+		if err := checkWakeURL(o.Wake.URL); err != nil {
+			return nil, err
 		}
 	}
 
@@ -643,24 +656,40 @@ func (o Options) appRoutes(r Route) []any {
 	if hdr := headersHandler(r.Spec.Headers); hdr != nil {
 		sub = append(sub, obj{"handle": []any{hdr}})
 	}
-	if len(r.Dial) == 0 {
+	wake := o.wakeRoute(r)
+	if wake != nil {
+		// Hibernation (docs/24 §6): the wake handler holds the request
+		// while the group isn't awake; the proxy takes its dials from the
+		// module's edge table, so a wake never changes the config.
+		sub = append(sub, obj{"handle": []any{wake.handler(o.Wake, r.Spec.ID)}})
+	} else if len(r.Dial) == 0 {
 		return append(sub, obj{"handle": o.withTraceVars([]any{pageUnavailable.handler(503)}, traceOriginVar, traceOriginUnavailable)})
-	}
-	ups := make([]any, 0, len(r.Dial))
-	for _, d := range r.Dial {
-		ups = append(ups, obj{"dial": d})
 	}
 	proxy := obj{
 		"handler":        "reverse_proxy",
-		"upstreams":      ups,
 		"flush_interval": -1, // streaming / SSE / WebSocket pass-through
-		"load_balancing": obj{
-			"selection_policy": obj{"policy": o.selectionPolicy()},
-			"try_duration":     "5s",
-			"try_interval":     "250ms",
-		},
-		"health_checks": obj{"passive": obj{"fail_duration": "10s", "max_fails": 1, "unhealthy_status": []int{502, 503, 504}}},
 	}
+	// Proxy hold (docs/24 §6.6): launchroomd's active probe decides which
+	// replicas are dials. Caddy's passive check only helps to skip a dead
+	// one among several, and only for refused dials: with one dial (or an
+	// app answering 502/503/504 itself) it would mark the only upstream down
+	// and answer 502 while the app is coming up.
+	lb := obj{"selection_policy": obj{"policy": o.selectionPolicy()}, "try_duration": "5s", "try_interval": "250ms"}
+	switch {
+	case wake != nil:
+		proxy["dynamic_upstreams"] = obj{"source": wakeModule, "route": string(r.Spec.ID)}
+		lb["try_duration"], lb["try_interval"] = "10s", "100ms"
+	default:
+		ups := make([]any, 0, len(r.Dial))
+		for _, d := range r.Dial {
+			ups = append(ups, obj{"dial": d})
+		}
+		proxy["upstreams"] = ups
+		if len(r.Dial) >= 2 {
+			proxy["health_checks"] = obj{"passive": obj{"fail_duration": "2s", "max_fails": 1}}
+		}
+	}
+	proxy["load_balancing"] = lb
 	// X-Real-IP is the visitor's address, for apps and middlewares that read
 	// it instead of X-Forwarded-For. Set, so whatever a client sent is
 	// overwritten, like X-Forwarded-For (no trusted proxies are configured,

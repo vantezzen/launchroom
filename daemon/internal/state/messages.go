@@ -539,6 +539,13 @@ type Report struct {
 	// ControlPlane is what the watchdog saw and did (system.watchdog);
 	// omitted on servers without one.
 	ControlPlane *ControlPlaneHealth `json:"controlPlane,omitzero" jsonschema:"nullable"`
+	// Hibernation is the state of every hibernation group of the current
+	// NodeState (D115, docs/24); omitted when there is none.
+	Hibernation []HibernationGroupStatus `json:"hibernation,omitzero" jsonschema:"nullable,maxItems=256"`
+	// HibernationEvents are group events not delivered yet, oldest first
+	// (repeated until a report carrying them was accepted); omitted when
+	// there are none.
+	HibernationEvents []HibernationEvent `json:"hibernationEvents,omitzero" jsonschema:"nullable,maxItems=64"`
 }
 
 // Rejection describes a NodeState launchroomd refused (Report.stateRejected).
@@ -959,6 +966,17 @@ func (r *Report) Validate() error {
 	}
 	if r.ControlPlane != nil {
 		r.ControlPlane.validate(&e, "controlPlane")
+	}
+	checkCount(&e, "hibernation", len(r.Hibernation), 0, MaxHibernationGroups)
+	hibKeys := make([]HibernationKey, 0, len(r.Hibernation))
+	for i := range r.Hibernation {
+		r.Hibernation[i].validate(&e, idx("hibernation", i))
+		hibKeys = append(hibKeys, r.Hibernation[i].Key)
+	}
+	unique(&e, "hibernation.key", hibKeys)
+	checkCount(&e, "hibernationEvents", len(r.HibernationEvents), 0, MaxHibernationEvents)
+	for i := range r.HibernationEvents {
+		r.HibernationEvents[i].validate(&e, idx("hibernationEvents", i))
 	}
 	return e.err()
 }

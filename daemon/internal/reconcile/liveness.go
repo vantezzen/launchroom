@@ -35,12 +35,16 @@ func (r *Reconciler) liveness(ctx context.Context, ns *state.NodeState) {
 	if r.o.Health == nil {
 		return
 	}
+	var settling map[state.WorkloadID]bool
+	if r.o.Hibernation != nil {
+		settling = r.o.Hibernation.SettlingSet()
+	}
 	r.mu.Lock()
 	now := r.o.Now()
 	var jobs []livenessJob
 	for i := range ns.Workloads {
 		s := &ns.Workloads[i]
-		if s.Health == nil || s.Health.RestartAfter == "" || s.Role != state.RoleServing || !modeOf(s).watchesStartup() {
+		if s.Health == nil || s.Health.RestartAfter == "" || s.Role != state.RoleServing || !modeOf(s).watchesStartup() || settling[s.ID] {
 			continue
 		}
 		after := s.Health.RestartAfter.Std()

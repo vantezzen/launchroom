@@ -263,8 +263,9 @@ lacks "$WORK/linux/home/launchroomd/.env" 'LR_HOST_MODEL'
 lacks "$WORK/linux.out" 'macOS'
 
 # --- Public IP settings from the environment go into .env -----------------
-STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' LR_PUBLIC_IP_DETECT=off LR_PUBLIC_IPS=203.0.113.7,2001:db8::7 run linux-ips
+STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' LR_PUBLIC_IP_DETECT=off LR_PUBLIC_IPS=203.0.113.7,2001:db8::7 LR_HIBERNATION=off run linux-ips
 ok linux-ips
+has "$WORK/linux-ips/home/launchroomd/.env" '^LR_HIBERNATION=off$'
 has "$WORK/linux-ips/home/launchroomd/.env" '^LR_PUBLIC_IP_DETECT=off$'
 has "$WORK/linux-ips/home/launchroomd/.env" '^LR_PUBLIC_IPS=203.0.113.7,2001:db8::7$'
 lacks "$WORK/linux/home/launchroomd/.env" 'LR_PUBLIC_IP'
@@ -274,6 +275,8 @@ refused linux-ips-bad 'LR_PUBLIC_IPS must be IP addresses'
 
 STUB_UNAME=Linux LR_PUBLIC_IP_DETECT=maybe run linux-detect-bad
 refused linux-detect-bad 'LR_PUBLIC_IP_DETECT must be on or off'
+STUB_UNAME=Linux LR_HIBERNATION=maybe run linux-hibernation-bad
+refused linux-hibernation-bad 'LR_HIBERNATION must be on or off'
 
 # --- Linux: Docker is missing -------------------------------------------
 DOCKER_Q="Docker is not installed. Install it now with Docker's official script (get.docker.com)? \[Y/n\]"

@@ -68,6 +68,9 @@ type Collector struct {
 	wlMinute  time.Time
 	host      []state.HostMetricSample
 	workloads []state.WorkloadMetricSample
+	// lastMem is each workload's latest memory reading (MB), for the
+	// hibernation wake estimate (docs/24 §8.1).
+	lastMem map[state.WorkloadID]int
 }
 
 // New returns a Collector.
@@ -84,7 +87,7 @@ func New(o Options) *Collector {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Collector{o: o, prevCtr: map[string]ctrReading{}, wlAcc: map[state.WorkloadID]*wlAcc{}}
+	return &Collector{o: o, prevCtr: map[string]ctrReading{}, wlAcc: map[state.WorkloadID]*wlAcc{}, lastMem: map[state.WorkloadID]int{}}
 }
 
 // Run samples every interval until ctx is done.
@@ -289,5 +292,22 @@ func (c *Collector) addWorkloadsLocked(w workloadReadings) {
 		}
 		a.cpu.add(r.cores)
 		a.mem.add(r.memMB)
+		if r.memMB != nil && r.id != "" {
+			c.lastMem[r.id] = int(*r.memMB + 0.5)
+		}
 	}
+	if len(c.lastMem) > 4*MaxWorkloadRows {
+		clear(c.lastMem)
+	}
+}
+
+// LastMemory is a workload's latest memory reading in MB (ok=false: none).
+func (c *Collector) LastMemory(id state.WorkloadID) (int, bool) {
+	if c == nil {
+		return 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	mb, ok := c.lastMem[id]
+	return mb, ok
 }

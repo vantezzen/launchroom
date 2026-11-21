@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Previews;
 
+use App\Enums\Hibernation\HibernationMode;
 use App\Enums\Previews\ForkPolicy;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Environment;
@@ -30,13 +31,16 @@ use Illuminate\Support\Carbon;
  * @property ForkPolicy $fork_policy
  * @property bool $protection
  * @property bool $allow_production_clone
+ * @property bool $hibernation_enabled previews hibernate while nobody opens them (docs/24 §2.2)
+ * @property int $hibernation_idle_minutes
+ * @property HibernationMode $hibernation_mode wake_screen or hold
  * @property string|null $bypass_nonce input of the CI bypass secret (a project-DEK MAC); never serialized
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project
  * @property-read Environment|null $baseEnvironment
  */
-#[Fillable(['team_id', 'project_id', 'enabled', 'base_environment_id', 'target_branches', 'required_label', 'max_concurrent', 'expiry_days', 'fork_policy', 'protection', 'allow_production_clone'])]
+#[Fillable(['team_id', 'project_id', 'enabled', 'base_environment_id', 'target_branches', 'required_label', 'max_concurrent', 'expiry_days', 'fork_policy', 'protection', 'allow_production_clone', 'hibernation_enabled', 'hibernation_idle_minutes', 'hibernation_mode'])]
 #[Hidden(['bypass_nonce'])]
 #[Table(name: 'preview_settings')]
 final class PreviewSettings extends Model
@@ -55,6 +59,9 @@ final class PreviewSettings extends Model
         'fork_policy' => 'off',
         'protection' => true,
         'allow_production_clone' => false,
+        'hibernation_enabled' => true,
+        'hibernation_idle_minutes' => 30,
+        'hibernation_mode' => 'wake_screen',
     ];
 
     public static function forProject(Project $project): self
@@ -98,6 +105,9 @@ final class PreviewSettings extends Model
             'fork_policy' => ForkPolicy::class,
             'protection' => 'boolean',
             'allow_production_clone' => 'boolean',
+            'hibernation_enabled' => 'boolean',
+            'hibernation_idle_minutes' => 'integer',
+            'hibernation_mode' => HibernationMode::class,
         ];
     }
 }

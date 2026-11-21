@@ -10,6 +10,7 @@ use App\Providers\CommandsServiceProvider;
 use App\Providers\DockerfileGenerationServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\GitServiceProvider;
+use App\Providers\HibernationServiceProvider;
 use App\Providers\HorizonServiceProvider;
 use App\Providers\InteractiveSessionsServiceProvider;
 use App\Providers\PreviewsServiceProvider;
@@ -27,6 +28,7 @@ return [
     DockerfileGenerationServiceProvider::class,
     FortifyServiceProvider::class,
     GitServiceProvider::class,
+    HibernationServiceProvider::class,
     HorizonServiceProvider::class,
     InteractiveSessionsServiceProvider::class,
     PreviewsServiceProvider::class,

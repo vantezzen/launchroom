@@ -1,4 +1,4 @@
-import { TriangleAlert, X } from 'lucide-react';
+import { Moon, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MetaDivider } from '@/components/patterns/meta-line';
 import { ProgressRing } from '@/components/progress-ring';
@@ -15,6 +15,19 @@ import { vocabulary } from '@/lib/vocabulary';
  * - `staged`   hollow signal dot: Ready to promote, has staged changes
  */
 export type StatusState = App.Enums.StatusTone;
+
+/**
+ * A cue that replaces the state's own icon where the word needs its own
+ * (design-system §3.3): `moon` for Hibernating (D115), idle grey.
+ */
+export type StatusCue = 'moon';
+
+/** The cue of a service status (NodeStatusData), if it has one. */
+export function nodeCue(status: {
+    reason: App.Enums.NodeStatusReason;
+}): StatusCue | undefined {
+    return status.reason === 'hibernating' ? 'moon' : undefined;
+}
 
 const tone: Record<StatusState, string> = {
     active: 'text-status-ok',
@@ -37,11 +50,23 @@ const soft: Record<StatusState, string> = {
 /** The non-text cue for a state: dot, spinner, ✕ or ⚠ (aria-hidden). */
 export function StatusIcon({
     state,
+    cue,
     className,
 }: {
     state: StatusState;
+    cue?: StatusCue;
     className?: string;
 }) {
+    if (cue === 'moon') {
+        return (
+            <Moon
+                aria-hidden="true"
+                strokeWidth={2.25}
+                className={cn('size-3.5 shrink-0', tone[state], className)}
+            />
+        );
+    }
+
     switch (state) {
         case 'progress':
             return <ProgressRing className={cn('size-3.5', className)} />;
@@ -86,6 +111,8 @@ export function StatusIcon({
 
 type StatusProps = {
     state: StatusState;
+    /** Replaces the state's icon (Hibernating's moon). */
+    cue?: StatusCue;
     /** The status word from §3.3 ("Live", "Deploying", "Unreachable"). */
     label: string;
     /** Quiet detail after the word, behind a divider ("Building | 41s"). */
@@ -101,6 +128,7 @@ type StatusProps = {
  */
 export function Status({
     state,
+    cue,
     label,
     detail,
     since,
@@ -113,7 +141,7 @@ export function Status({
                 className,
             )}
         >
-            <StatusIcon state={state} />
+            <StatusIcon state={state} cue={cue} />
             {/* With a detail, the word stays whole and the detail is cut. */}
             <span className={detail ? 'shrink-0' : 'truncate'}>
                 {label}
@@ -139,6 +167,7 @@ export function Status({
  */
 export function StatusPill({
     state,
+    cue,
     label,
     detail,
     since,
@@ -152,7 +181,7 @@ export function StatusPill({
                 className,
             )}
         >
-            <StatusIcon state={state} className="size-3" />
+            <StatusIcon state={state} cue={cue} className="size-3" />
             <span className={detail ? 'shrink-0' : 'truncate'}>
                 {label}
                 {since && <span className="font-normal"> for {since}</span>}

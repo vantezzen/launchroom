@@ -230,3 +230,29 @@ test('a failing health check keeps what the answer means and its first bytes', f
     resolve(RecordReport::class)->handle($server, workloadReport($server, 2, [$health('something_new')]));
     expect($placement->refresh()->probe?->hint)->toBeNull();
 });
+
+test('hibernation\'s own stop is not the panel\'s last exit; a crash stays', function (): void {
+    $team = Team::factory()->create();
+    [$server] = Projects::server($team);
+    $project = Projects::create($team, 'Shop');
+    Projects::image($project, 'web');
+    resolve(DeployEnvironment::class)->handle($project->production()->sole(), null, AuditActor::system());
+    $placement = Placement::query()->where('server_id', $server->id)->sole();
+    $workload = $placement->workload_id;
+    $event = fn (int $seq, string $kind, string $at, array $more = []): array => ['seq' => $seq, 'workload' => $workload, 'at' => $at, 'kind' => $kind, ...$more];
+    Event::fake([NodeStateInvalidated::class]);
+    Bus::fake([AdvanceDeploymentJob::class]);
+
+    resolve(RecordReport::class)->handle($server, workloadReport($server, 1, events: [
+        $event(1, 'exited', '2026-11-21T12:33:30Z', ['exitCode' => 143, 'signal' => 15, 'byLaunchroom' => true]),
+        $event(2, 'stopped', '2026-11-21T12:33:31Z', ['reason' => 'hibernated']),
+    ]));
+    expect($placement->refresh()->last_exit)->toBeNull();
+
+    // A crash, then a hibernation much later: the crash is not launchroom's stop and stays.
+    resolve(RecordReport::class)->handle($server, workloadReport($server, 2, events: [
+        $event(3, 'exited', '2026-11-21T13:00:00Z', ['exitCode' => 1]),
+        $event(4, 'stopped', '2026-11-21T13:40:00Z', ['reason' => 'hibernated']),
+    ]));
+    expect($placement->refresh()->last_exit?->code)->toBe(1);
+});

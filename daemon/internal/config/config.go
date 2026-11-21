@@ -46,6 +46,12 @@ const (
 	// EnvWafLogAddr is where the edge Caddy's web firewall posts its audit
 	// records (loopback only, docs/22 §6.5).
 	EnvWafLogAddr = "LR_INGRESS_WAF_LOG_ADDR"
+	// EnvWakeAddr is where launchroomd answers the edge's wake requests for
+	// hibernating services (loopback only, docs/24 §6.2).
+	EnvWakeAddr = "LR_INGRESS_WAKE_ADDR"
+	// EnvHibernation turns hibernation off on this server (docs/24 §9):
+	// on (default) or off.
+	EnvHibernation = "LR_HIBERNATION"
 	// EnvHTTPSRedirectPort is the public HTTPS port used in HTTP→HTTPS redirects
 	// (443 in production; the host-mapped port in local dev, e.g. 8443).
 	EnvHTTPSRedirectPort = "LR_INGRESS_HTTPS_PORT"
@@ -149,6 +155,8 @@ const (
 	DefaultAccessLogAddr = "127.0.0.1:2022"
 	// DefaultWafLogAddr is the default loopback address of the firewall record receiver.
 	DefaultWafLogAddr = "127.0.0.1:2023"
+	// DefaultWakeAddr is the default loopback address of the wake endpoint.
+	DefaultWakeAddr = "127.0.0.1:2024"
 
 	// DefaultDataDir is where ./data/daemon is mounted inside the daemon container.
 	DefaultDataDir = "/data"
@@ -175,6 +183,10 @@ type Config struct {
 	AccessLogAddr netip.AddrPort
 	// WafLogAddr is the loopback ip:port the web firewall's audit records are received on.
 	WafLogAddr netip.AddrPort
+	// WakeAddr is the loopback ip:port of the wake endpoint (hibernation).
+	WakeAddr netip.AddrPort
+	// HibernationOff is LR_HIBERNATION=off: no feature, every group awake.
+	HibernationOff bool
 	// HTTPSRedirectPort is the public HTTPS port used in HTTP→HTTPS redirects.
 	HTTPSRedirectPort int
 	// RegistryUpstream is the registry forwarder target when the NodeState sets none ("" = none).
@@ -256,6 +268,7 @@ func Load(args []string, env Lookup, readFile func(string) ([]byte, error)) (Con
 	cpKeyFile := fs.String("cp-key-file", get(EnvCPKeyFile), "file containing the pinned control-plane key ($"+EnvCPKeyFile+")")
 	accessLogAddr := fs.String("ingress-access-log-addr", orDefault(get(EnvAccessLogAddr), DefaultAccessLogAddr), "loopback ip:port for Caddy's access log, read for request metrics ($"+EnvAccessLogAddr+")")
 	wafLogAddr := fs.String("ingress-waf-log-addr", orDefault(get(EnvWafLogAddr), DefaultWafLogAddr), "loopback ip:port for the web firewall's audit records ($"+EnvWafLogAddr+")")
+	wakeAddr := fs.String("ingress-wake-addr", orDefault(get(EnvWakeAddr), DefaultWakeAddr), "loopback ip:port for the edge's wake requests ($"+EnvWakeAddr+")")
 	askAddr := fs.String("ingress-ask-addr", orDefault(get(EnvAskAddr), DefaultAskAddr), "loopback ip:port for Caddy's on-demand TLS ask ($"+EnvAskAddr+")")
 	httpsPort := fs.String("ingress-https-port", orDefault(get(EnvHTTPSRedirectPort), "443"), "public HTTPS port for redirects ($"+EnvHTTPSRedirectPort+")")
 	logLevel := fs.String("log-level", orDefault(get(EnvLogLevel), "info"), "debug|info|warn|error ($"+EnvLogLevel+")")
@@ -307,6 +320,11 @@ func Load(args []string, env Lookup, readFile func(string) ([]byte, error)) (Con
 		errs = append(errs, fmt.Errorf("config: %s must be a loopback ip:port, got %q", EnvWafLogAddr, *wafLogAddr))
 	}
 	cfg.WafLogAddr = wap
+	wkp, err := netip.ParseAddrPort(*wakeAddr)
+	if err != nil || !wkp.Addr().IsLoopback() || wkp.Port() == 0 {
+		errs = append(errs, fmt.Errorf("config: %s must be a loopback ip:port, got %q", EnvWakeAddr, *wakeAddr))
+	}
+	cfg.WakeAddr = wkp
 	port, err := strconv.Atoi(*httpsPort)
 	if err != nil || port < 1 || port > 65535 {
 		errs = append(errs, fmt.Errorf("config: %s must be a port number, got %q", EnvHTTPSRedirectPort, *httpsPort))
@@ -374,6 +392,7 @@ func loadSwitches(cfg *Config, get func(string) string) []error {
 	cfg.ControlPlaneFollowOff = !on(EnvControlPlaneFollow)
 	cfg.PublicIPDetectOff = !on(EnvPublicIPDetect)
 	cfg.DataTransfers = on(EnvDataTransfers)
+	cfg.HibernationOff = !on(EnvHibernation)
 	return errs
 }
 

@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ArrowUpRight, BarChart3, ChevronRight } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { EmptyState } from '@/components/patterns/empty-state';
-import { Status } from '@/components/status';
+import { nodeCue, Status } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { RemedyButton } from '@/features/deployments/deployments-tab';
 import { statusDetail } from '@/features/service-status/live-status';
@@ -121,6 +121,7 @@ function BlockerList({
                                 </Link>
                                 <Status
                                     state={blocker.status.state}
+                                    cue={nodeCue(blocker.status)}
                                     label={blocker.status.label}
                                     detail={statusDetail(blocker.status, now)}
                                     className="type-small"

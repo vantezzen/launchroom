@@ -605,6 +605,11 @@ has "$WORK/channel-stable/lr/.env" '^LR_PUBLIC_IP_DETECT=off$'
 LR_BUNDLE_VERIFIED=1 run update-ip --bundle "$BUNDLE_DIR"
 lacks "$WORK/update-ip/lr/.env" 'LR_PUBLIC_IP_DETECT'
 
+# --- hibernation kill switch (docs/24 §9) ----------------------------------
+run no-hibernation --bundle "$BUNDLE_DIR" --no-hibernation
+has "$WORK/no-hibernation/lr/.env" '^LR_HIBERNATION=off$'
+lacks "$WORK/update-ip/lr/.env" 'LR_HIBERNATION'
+
 # --- low disk and an unsynchronised clock: warnings, never a stop ---------
 # shellcheck disable=SC2016 # the stub expands $STUB_NTP itself
 printf '#!/bin/sh\nprintf "%%s\\n" "${STUB_NTP:-yes}"\n' >"$STUBS/timedatectl"

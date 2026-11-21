@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ArrowUpRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AlertsChip } from '@/components/attention-chip';
-import { StatusPill } from '@/components/status';
+import { nodeCue, StatusPill } from '@/components/status';
 import { MetaDivider } from '@/components/patterns/meta-line';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +18,7 @@ import { ServiceLogs } from '@/features/log-explorer/service-logs';
 import { UpdateStrip } from '@/features/app-updates/update-strip';
 import { CronRuns } from './cron-runs';
 import { RuntimeFacts } from './runtime-facts';
+import { PanelHibernation } from '@/features/hibernation/panel-hibernation';
 import { ServiceStagedBar } from './service-staged-bar';
 import { warmPages, whenIdle } from '@/lib/idle';
 import { analyticsHref } from '@/lib/links';
@@ -295,6 +296,9 @@ export function ServicePanel({
                 )}
 
                 {panel.runtime && <RuntimeFacts facts={panel.runtime} />}
+                {panel.controls?.hibernation && (
+                    <PanelHibernation route={[project, environment, node.id]} />
+                )}
                 {panel.update && <UpdateStrip service={panel.update} />}
                 <CronRuns runs={panel.cronRuns} />
 
@@ -505,6 +509,7 @@ function PanelStatus({
     const pill = (
         <StatusPill
             state={status.state}
+            cue={nodeCue(status)}
             label={status.label}
             detail={statusDetail(status) ?? undefined}
         />

@@ -17,7 +17,7 @@ import { PillTabs } from '@/components/patterns/pill-tabs';
 import type { PillTab } from '@/components/patterns/pill-tabs';
 import { TopBar } from '@/components/patterns/top-bar';
 import { ProjectIcon } from '@/components/project-icon';
-import { Status, StatusIcon } from '@/components/status';
+import { nodeCue, Status, StatusIcon } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import {
     Command,
@@ -100,7 +100,9 @@ function SinglePointOfFailure({
                         aria-hidden="true"
                         className="size-3.5 text-status-progress"
                     />
-                    <span className="hidden sm:inline">
+                    {/* With a staged-changes pill in a narrower bar the
+                        words don't fit beside the tabs: the icon stays. */}
+                    <span className="hidden sm:inline @max-7xl:group-has-[[data-staged-pill]]/top-bar:hidden">
                         Single point of failure
                     </span>
                 </Button>
@@ -622,6 +624,7 @@ export function ProjectTopBar() {
                                     {shownStatus && !attention && (
                                         <StatusIcon
                                             state={shownStatus.state}
+                                            cue={nodeCue(shownStatus)}
                                             className="size-3"
                                         />
                                     )}
@@ -706,6 +709,7 @@ export function ProjectTopBar() {
                                 >
                                     <StatusIcon
                                         state={shownStatus.state}
+                                        cue={nodeCue(shownStatus)}
                                         className="size-3"
                                     />
                                     <span className="hidden truncate @5xl:inline">
@@ -891,6 +895,7 @@ function ProjectStatus({ status }: { status: NodeStatus | undefined }) {
     return (
         <Status
             state={status.state}
+            cue={nodeCue(status)}
             label={status.label}
             className="max-w-32 shrink-0 truncate type-small text-muted-foreground"
         />
@@ -964,7 +969,7 @@ function EnvironmentItem({
         >
             {status && status.reason !== 'no_services' ? (
                 <span className="flex size-4 items-center justify-center">
-                    <StatusIcon state={status.state} />
+                    <StatusIcon state={status.state} cue={nodeCue(status)} />
                     <span className="sr-only">{status.label}</span>
                 </span>
             ) : (

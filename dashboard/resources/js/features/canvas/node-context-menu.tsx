@@ -46,7 +46,8 @@ export function NodeContextMenu({
     onClose: () => void;
 }) {
     const deployed = node.status.deploymentId !== null && !node.removed;
-    const stopped = node.status.state === 'idle';
+    const stopped =
+        node.status.state === 'idle' && node.status.reason !== 'hibernating';
 
     return (
         <DropdownMenu open onOpenChange={(open) => !open && onClose()}>

@@ -602,6 +602,21 @@
               "type": "null"
             }
           ]
+        },
+        "schedulers": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SchedulerFact"
+              },
+              "type": "array",
+              "maxItems": 16,
+              "description": "Schedulers are libraries that run scheduled jobs inside the app's\nown process, found in its manifests and sources (docs/24 §3.3): they\nwould not run while the app hibernates."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -2041,6 +2056,25 @@
         "durationMs"
       ],
       "description": "RunOnceResult is the outcome of a one-off container."
+    },
+    "SchedulerFact": {
+      "properties": {
+        "library": {
+          "type": "string",
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "library"
+      ],
+      "description": "SchedulerFact is a library that runs scheduled or repeating jobs inside the app's own process (node-cron, APScheduler, sidekiq-cron, Spring @Scheduled, …): such jobs don't run while the app hibernates (docs/24 §3.3)."
     },
     "SelfUpdateResult": {
       "properties": {

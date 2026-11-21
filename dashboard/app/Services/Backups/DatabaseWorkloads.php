@@ -49,7 +49,8 @@ final class DatabaseWorkloads
             ->where('service_instance_id', $instance->id)
             ->where('deployment_id', $instance->active_deployment_id)
             ->where('role', WorkloadRole::Serving->value)
-            ->whereIn('phase', WorkloadPhase::serving())
+            // A hibernating database (previews, docs/24 §10) wakes for the task that needs it.
+            ->whereIn('phase', [...WorkloadPhase::serving(), WorkloadPhase::Hibernating])
             ->with('server')
             ->orderBy('slot')
             ->first();

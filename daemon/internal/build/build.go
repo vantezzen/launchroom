@@ -262,6 +262,12 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if root, rerr := os.OpenRoot(dir); rerr == nil {
+		// In-process schedulers (docs/24 §3.3), read through os.Root like
+		// every other fact.
+		res.summary.Schedulers = detectSchedulers(root.FS(), res.summary.StartCommand)
+		_ = root.Close()
+	}
 	if len(removed) > 0 {
 		res.summary.Warnings = append(res.summary.Warnings, state.BuildWarning{Code: "unsafe-links-removed", Message: state.Clip(prunedMessage(removed), 1024)})
 	}

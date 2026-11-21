@@ -94,11 +94,14 @@ One word per state, the same on canvas nodes, cards, panel headers, lists and �
 | Service: runs but fails its health check | **Unhealthy** | amber ⚠ |
 | Service: its server stopped reporting / is offline | **Server unreachable** / **Server down** + which server | amber ⚠ / red ✕ |
 | Service: stopped by someone in launchroom (D68) | **Stopped** | hollow grey dot |
+| Service: stopped by hibernation, wakes on the next request (D115) | **Hibernating** + since when | moon icon, idle grey |
+| Service: starting after hibernation | **Waking up** | amber spinner |
+| Service: its wake was refused, its server is short on memory | **Can't wake** + cause, fix **Wake anyway** | amber ⚠ |
 | Stopped, superseded, skipped | **Stopped** / **Superseded** / **Skipped** | hollow grey dot |
 | Has staged changes | **Changed** / **New** / **Removed** chip | dashed signal outline |
 | Single point of failure, stale backup, degraded | **Warning** text specific to the case | amber ⚠ |
 
-**Live** is a service word and the live deployment's word only while the service serves: when the service is Not running, Crashed, Unhealthy, Paused or its server is down, the live deployment's row shows the service's word instead ("Live deployment, not running: exited 2 hours ago."), and Stopped when it is stopped. A status that needs the user carries its cause after a divider (`Status` `detail`) and offers its one fix where it shows (`ServiceRemedy`: Start, Restart, Retry deploy).
+**Live** is a service word and the live deployment's word only while the service serves: when the service is Not running, Crashed, Unhealthy, Paused or its server is down, the live deployment's row shows the service's word instead ("Live deployment, not running: exited 2 hours ago."), and Stopped when it is stopped. A status that needs the user carries its cause after a divider (`Status` `detail`) and offers its one fix where it shows (`ServiceRemedy`: Start, Restart, Retry deploy, Wake anyway). Hibernating is not a problem: its live deployment reads "hibernating since 14:02" and wakes on the next request.
 
 Never a bare coloured dot without the word, except where the word sits in the same row (e.g. a legend) or the dot's meaning is labelled once nearby (a card header with "Online" in the tooltip and status text below).
 

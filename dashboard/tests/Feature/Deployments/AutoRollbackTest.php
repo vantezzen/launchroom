@@ -153,3 +153,15 @@ test('a newer deployment in flight wins over the rollback', function (): void {
     expect(Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail()->id)->toBe($fix->id)
         ->and(Placement::query()->where('deployment_id', $v2->id)->exists())->toBeTrue();
 });
+
+test('hibernating in probation is neither healthy nor down: no rollback (D115)', function (): void {
+    [$server, , $instance, , $v2] = probationApp();
+    $w = $v2->placements()->sole()->workload_id;
+
+    Projects::report($server, phases: [$w => 'hibernating']);
+    Date::setTestNow(now()->addSeconds(130));
+    Projects::report($server, phases: [$w => 'hibernating']);
+    resolve(SweepDeployments::class)->handle();
+
+    expect(Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail()->id)->toBe($v2->id);
+});

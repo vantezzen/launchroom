@@ -8,6 +8,7 @@ import {
     HardDrive,
     Layers,
     Link2,
+    Moon,
     Network,
     Rocket,
     ShieldCheck,
@@ -87,6 +88,7 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
             label: 'Resources',
             pages: [
                 ...page('scaling', 'Scaling', Layers),
+                ...page('hibernation', 'Hibernation', Moon, web),
                 ...page(
                     'volumes',
                     'Volumes',

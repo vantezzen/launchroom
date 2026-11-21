@@ -1,0 +1,24 @@
+{
+  "description": "The hibernation module answered a browser navigation with the wake screen after holding it 1003 ms (origin 9, tag 0x12 outcome 2; docs/24 \u00a76.4).",
+  "keyId": 42,
+  "nonce": "a0a1a2a3a4a5a6a7a8a9aa10",
+  "payload": "0108000001a1f3ad8e7b02103f1c9a2e8b7d4e6fa5b4c3d2e1f00a1b03100000000000000000000000000007360e0410000000000000000000000000000063410510000000000000000000000000000ced81070347455408012f0901030a0200c80b01090c04000f4ff8120502000003eb",
+  "fields": {
+    "receivedAt": 1795089600123,
+    "requestId": "3f1c9a2e-8b7d-4e6f-a5b4-c3d2e1f00a1b",
+    "edge": "srv_0000000000000000000000EDGE",
+    "route": "rt_00000000000000000000000RT1",
+    "service": "sin_0000000000000000000000SVC1",
+    "method": "GET",
+    "path": "/",
+    "protocol": 3,
+    "status": 200,
+    "origin": 9,
+    "edgeTime": 1003512,
+    "wake": {
+      "outcome": 2,
+      "ms": 1003
+    }
+  },
+  "header": "lr1.AQAAACqgoaKjpKWmp6ipqhBIB0FgoIaBkzU2Ak8KZGmM_cZZGD28l-Mik4eL-U20DdVJsuMdTBhCa0vyf5CKqZIpiewn29bi3seTrf7jP94LXDKpStm8fF3aiNn4_OzBZmgqT3Ke4hjeN0j3CgNcXBYyOiIgcUI8ADFSe9qJ9wcMOK1AAUu5d1OHOzycNKzJbkc"
+}

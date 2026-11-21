@@ -1,3 +1,4 @@
+import { memoryText } from '@/features/hibernation/hibernation';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowUpRight,
@@ -5,6 +6,7 @@ import {
     Copy,
     LayoutGrid,
     List,
+    Moon,
     MoreHorizontal,
     Plus,
     Search,
@@ -19,7 +21,7 @@ import { Logo } from '@/components/logo';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { ProjectIcon } from '@/components/project-icon';
-import { Status, StatusIcon } from '@/components/status';
+import { nodeCue, Status, StatusIcon } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -121,6 +123,11 @@ function defaultView(): View {
         : 'grid';
 }
 
+/** "2 services hibernating, about 420 MB free" (docs/24 §13.5). */
+function hibernationSummary(count: number, freedMb: number): string {
+    return `${plural(count, 'service')} hibernating${freedMb > 0 ? `, ${memoryText(freedMb)} free` : ''}`;
+}
+
 /** No services in any of its environments yet. */
 function isEmpty(project: Summary): boolean {
     return project.environments.every((env) => env.services === 0);
@@ -162,6 +169,7 @@ function ProjectStatus({
     ) : (
         <Status
             state={production.status.state}
+            cue={nodeCue(production.status)}
             label={production.status.label}
             className={className}
         />
@@ -333,6 +341,15 @@ function Card({ project }: { project: Summary }) {
         ...persistent.map((env) => env.name),
         ...(previews > 0 ? [plural(previews, 'preview')] : []),
     ];
+    // Hibernation across its environments (docs/24 §13.5).
+    const hibernating = project.environments.reduce(
+        (sum, env) => sum + env.hibernating,
+        0,
+    );
+    const freedMb = project.environments.reduce(
+        (sum, env) => sum + env.freedMb,
+        0,
+    );
 
     return (
         <ObjectCard
@@ -403,6 +420,17 @@ function Card({ project }: { project: Summary }) {
                                 className="size-3.5"
                             />
                         </Link>
+                    </p>
+                )}
+                {hibernating > 0 && !problem && (
+                    <p className="flex min-w-0 items-center gap-1.5 type-small text-muted-foreground">
+                        <Moon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-status-idle"
+                        />
+                        <span className="truncate">
+                            {hibernationSummary(hibernating, freedMb)}
+                        </span>
                     </p>
                 )}
                 {empty ? (

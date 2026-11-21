@@ -5,6 +5,7 @@ import {
     GitFork,
     GitPullRequest,
     Lock,
+    Sunrise,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ObjectCard } from '@/components/cards/object-card';
@@ -16,6 +17,8 @@ import { Section } from '@/components/patterns/section';
 import { Status } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { ShareLinksDialog } from '@/features/previews/share-links';
+import { wakeNow } from '@/features/hibernation/actions';
+import { clockTime, memoryText } from '@/features/hibernation/hibernation';
 import { previewState } from '@/features/previews/status';
 import { EnvironmentLiveUpdates } from '@/features/projects/environment-live-updates';
 import { canvas, settings } from '@/routes/projects';
@@ -81,7 +84,11 @@ function PreviewTile({
 }) {
     const [sharing, setSharing] = useState(false);
     const open = preview.status !== 'closed' && preview.status !== 'expired';
-    const { state, label } = previewState(preview.status, preview.health);
+    const { state, label, cue } = previewState(
+        preview.status,
+        preview.health,
+        preview.hibernation,
+    );
     const url = preview.urls[0]?.url ?? null;
 
     return (
@@ -108,6 +115,7 @@ function PreviewTile({
                 status={
                     <Status
                         state={state}
+                        cue={cue}
                         label={label}
                         className="ml-auto shrink-0 type-small"
                     />
@@ -178,6 +186,9 @@ function PreviewTile({
                     {preview.secretsWithheld && (
                         <p>Runs without secrets (fork).</p>
                     )}
+                    {preview.hibernation && open && (
+                        <p>{hibernationLine(preview.hibernation)}</p>
+                    )}
                     {preview.protected && preview.environmentId && open && (
                         <button
                             type="button"
@@ -227,12 +238,42 @@ function PreviewActions({
               }).url
             : null;
 
-    if (!url && !preview.pullRequestUrl && !why) {
+    if (
+        !url &&
+        !preview.pullRequestUrl &&
+        !why &&
+        preview.hibernation === null
+    ) {
         return null;
     }
 
+    const hibernation = preview.hibernation;
+    const asleep =
+        hibernation !== null &&
+        (hibernation.state === 'asleep' || hibernation.state === 'hibernating');
+
     return (
         <div className="relative z-10 flex flex-wrap gap-2 pt-1.5">
+            {asleep && preview.environmentId && (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                        void wakeNow(
+                            hibernation.wakeUrl,
+                            {
+                                environment: preview.environmentId ?? '',
+                                service: null,
+                                name: `preview #${preview.number}`,
+                            },
+                            { force: hibernation.refused },
+                        ).then(() => router.reload({ only: ['previews'] }))
+                    }
+                >
+                    <Sunrise aria-hidden="true" />
+                    {hibernation.refused ? 'Wake anyway' : 'Wake now'}
+                </Button>
+            )}
             {why && (
                 <Button size="sm" asChild>
                     <Link href={why}>See why</Link>
@@ -260,6 +301,22 @@ function PreviewActions({
             )}
         </div>
     );
+}
+
+/** "Hibernating since 14:02, frees about 420 MB." */
+function hibernationLine(
+    hibernation: App.Data.Previews.PreviewHibernationData,
+): string {
+    switch (hibernation.state) {
+        case 'waking':
+            return 'Waking up for a visit.';
+        case 'awake':
+            return 'Hibernates while nobody opens it.';
+        default:
+            return hibernation.refused
+                ? 'Couldn’t wake: its server is short on memory.'
+                : `Hibernating since ${clockTime(hibernation.since)}${hibernation.freedMb > 0 ? `, frees ${memoryText(hibernation.freedMb)}` : ''}.`;
+    }
 }
 
 /** Closed and expired pull requests: one line each (DPL-6). */

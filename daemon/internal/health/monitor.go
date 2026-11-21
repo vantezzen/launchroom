@@ -149,6 +149,36 @@ func (m *Monitor) Sync(targets []Target) {
 	}
 }
 
+// Adopt starts probing t with a check that already passed (a hibernation
+// wake checks readiness itself, docs/24 §4.3): the workload counts as ready
+// at once, and the next Sync with the same target keeps it.
+func (m *Monitor) Adopt(t Target) {
+	m.mu.Lock()
+	if r, ok := m.running[t.Workload]; ok {
+		if r.key == t.key() {
+			if st := m.status[t.Workload]; !st.EverPassed {
+				m.status[t.Workload] = Status{State: state.ProbePassing, EverPassed: true, LastCheckedAt: m.now(), Attempts: st.Attempts + 1}
+			}
+			m.mu.Unlock()
+			m.onChange()
+			return
+		}
+		r.cancel()
+		delete(m.running, t.Workload)
+	}
+	if m.ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.running[t.Workload] = &runner{key: t.key(), cancel: cancel}
+	m.status[t.Workload] = Status{State: state.ProbePassing, EverPassed: true, LastCheckedAt: m.now(), Attempts: 1}
+	m.wg.Add(1)
+	go m.loop(ctx, t)
+	m.mu.Unlock()
+	m.onChange()
+}
+
 func (m *Monitor) loop(ctx context.Context, t Target) {
 	defer m.wg.Done()
 	interval := t.Spec.Interval.Std()

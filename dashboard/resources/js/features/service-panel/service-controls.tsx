@@ -1,4 +1,4 @@
-import { MoreHorizontal } from 'lucide-react';
+import { Moon, MoreHorizontal, Sunrise } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
@@ -27,6 +27,7 @@ import {
     stopService,
 } from '@/features/service-lifecycle/actions';
 import { DeployButton } from '@/features/service-lifecycle/deploy-button';
+import { hibernateNow, wakeNow } from '@/features/hibernation/actions';
 import { useStagedBarShown } from './service-staged-bar';
 
 type Controls = App.Data.Canvas.ServiceControlsData;
@@ -36,7 +37,7 @@ const StopIcon = LIFECYCLE_ICON.stop;
 const StartIcon = LIFECYCLE_ICON.start;
 const RedeployIcon = LIFECYCLE_ICON.redeploy;
 
-type MenuAction = 'redeploy' | 'restart' | 'stop';
+type MenuAction = 'redeploy' | 'restart' | 'stop' | 'hibernate';
 
 /**
  * The service panel header's actions (D68, docs/08 §13, design-system
@@ -116,6 +117,36 @@ export function ServiceControls({
         !controls.staged &&
         !controls.stopped;
 
+    // Hibernation (docs/24 §2.4): Wake now beside the primary while it
+    // sleeps, Hibernate now in the menu while it is awake.
+    const hibernation = controls.hibernation;
+    const asleep =
+        hibernation !== null &&
+        (hibernation.state === 'asleep' || hibernation.state === 'hibernating');
+    const hibernationTarget = {
+        environment,
+        service: hibernation?.preview ? null : service,
+        name: hibernation?.preview ? 'this preview' : name,
+    };
+    const wake =
+        hibernation && asleep ? (
+            <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                    setBusy(true);
+                    void wakeNow(hibernation.wakeUrl, {
+                        ...hibernationTarget,
+                        service,
+                    }).finally(() => setBusy(false));
+                }}
+            >
+                <Sunrise aria-hidden="true" />
+                Wake now
+            </Button>
+        ) : null;
+
     const ask = (action: MenuAction) => {
         opening.current = true;
         setConfirming(action);
@@ -185,6 +216,23 @@ export function ServiceControls({
             label: 'Restart',
             run: () => restartService(args, name, { processes }),
         },
+        hibernate: {
+            title: hibernation?.preview
+                ? 'Hibernate this preview now?'
+                : `Hibernate ${name} now?`,
+            consequence: hibernation?.preview
+                ? 'Every service of this preview stops until the next visit. The first visitor waits while it starts.'
+                : `${name} stops until the next request arrives at its domain. The first visitor waits while it starts.`,
+            label: 'Hibernate now',
+            run: () => {
+                if (hibernation) {
+                    void hibernateNow(hibernation.hibernateUrl, {
+                        ...hibernationTarget,
+                        name: hibernation.preview ? 'This preview' : name,
+                    });
+                }
+            },
+        },
         stop: {
             title: `Stop ${name}?`,
             consequence: (
@@ -216,6 +264,7 @@ export function ServiceControls({
                 aria-label={`${name} actions`}
                 className="flex shrink-0 items-center gap-2"
             >
+                {wake}
                 {primary}
                 <DropdownMenu>
                     <Tooltip>
@@ -260,6 +309,19 @@ export function ServiceControls({
                             blocked={restartBlocked}
                             onSelect={() => ask('restart')}
                         />
+                        {hibernation && !asleep && (
+                            <ActionItem
+                                icon={Moon}
+                                label="Hibernate now…"
+                                hint="Stops until the next request, its memory free"
+                                blocked={
+                                    hibernation.state === 'waking'
+                                        ? 'It is waking up'
+                                        : hibernation.hibernateBlocked
+                                }
+                                onSelect={() => ask('hibernate')}
+                            />
+                        )}
                         <ActionItem
                             icon={StopIcon}
                             label="Stop…"

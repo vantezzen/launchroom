@@ -46,6 +46,7 @@ import {
 } from '@/features/design-gallery/onboarding-analytics-states';
 import SecurityStates from '@/features/design-gallery/security-states';
 import StatusStates from '@/features/design-gallery/status-states';
+import HibernationStates from '@/features/design-gallery/hibernation-states';
 import VisualPrimitives from '@/features/design-gallery/visual-primitives';
 
 function Swatch({ name, token }: { name: string; token: string }) {
@@ -637,6 +638,10 @@ export default function DesignSheet() {
 
                 <Section title="Service status">
                     <StatusStates />
+                </Section>
+
+                <Section title="Hibernation" id="hibernation">
+                    <HibernationStates />
                 </Section>
 
                 <Section title="Commands">

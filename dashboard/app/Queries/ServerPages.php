@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\ServerEnrollment;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\Hibernation\HibernationSummary;
 use App\Support\Servers\HostRoleLimits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -37,6 +38,7 @@ final readonly class ServerPages
         private ServerWorkloads $workloads,
         private ServerRoleHints $roleHints,
         private ServerDisk $disk,
+        private HibernationSummary $hibernation,
     ) {}
 
     /**
@@ -141,6 +143,8 @@ final readonly class ServerPages
             $props['health'] = $this->health->evaluate($server);
             // What takes the disk, and "Free space now" (G18).
             $props['disk'] = $server->status === ServerStatus::Revoked ? null : $this->disk->for($server, $gate->allows('update', $server));
+            // Memory freed by hibernation, and a service that could hibernate (docs/24 §13.5).
+            $props['hibernation'] = $this->hibernation->forServer($server);
         }
 
         if ($overview || $settings) {

@@ -259,7 +259,9 @@ func TestEncodeLimits(t *testing.T) {
 		func(f *Fields) { f.Edge = "srv_bad" },
 		func(f *Fields) { f.Route = "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK" },
 		func(f *Fields) { f.RequestID = "nope" },
-		func(f *Fields) { f.Origin = 9 },
+		func(f *Fields) { f.Origin = 10 },
+		func(f *Fields) { f.Wake = &Wake{Outcome: 6} },
+		func(f *Fields) { f.Wake = &Wake{} },
 	} {
 		f := base
 		bad(&f)

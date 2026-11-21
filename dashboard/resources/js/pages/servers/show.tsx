@@ -59,6 +59,8 @@ type Props = {
     health?: App.Data.Servers.ServerHealthData;
     /** Overview: what takes the disk and "Free space now"; null for a revoked server. */
     disk?: App.Data.Servers.ServerDiskData | null;
+    /** Overview: memory freed by hibernation (docs/24 §13.5). */
+    hibernation?: App.Data.Hibernation.ServerHibernationData | null;
     /** Overview, Settings. */
     retiredVolumes?: App.Data.Servers.RetiredVolumeData[];
     placement?: App.Data.Servers.ServerPlacementData;
@@ -318,6 +320,7 @@ export default function ShowServer({
     server,
     health,
     disk = null,
+    hibernation = null,
     retiredVolumes,
     canConfirmVolumeDeletion,
     mesh,
@@ -430,6 +433,7 @@ export default function ShowServer({
                                     placement={placement}
                                     metrics={metrics.data}
                                     cores={server.specs?.cpus ?? null}
+                                    hibernation={hibernation}
                                 />
                             )}
                             {health && <ServerHealth health={health} />}

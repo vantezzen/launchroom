@@ -310,6 +310,99 @@ final class NodeStateValidator
         }
 
         $this->at = null;
+
+        if (is_array($doc['hibernation'] ?? null)) {
+            $this->hibernation($this->list($doc['hibernation']['groups'] ?? []), $workloads, $routes);
+        }
+    }
+
+    /**
+     * Go HibernationSpec.validate (docs/24 §4.1): unique keys, a service in
+     * one group, an environment group's key is its environment, a service
+     * group has one member, members never publish on the mesh, and a route
+     * that reaches a member reaches only members of that group.
+     *
+     * @param  list<array<array-key, mixed>>  $groups
+     * @param  list<array<array-key, mixed>>  $workloads
+     * @param  list<array<array-key, mixed>>  $routes
+     */
+    private function hibernation(array $groups, array $workloads, array $routes): void
+    {
+        $keys = [];
+        /** @var array<string, string> $groupOf "environment|service" => group key */
+        $groupOf = [];
+
+        foreach ($groups as $i => $group) {
+            $p = "hibernation.groups[{$i}]";
+            $key = $this->str($group['key'] ?? null);
+            $environment = $this->str($group['environment'] ?? null);
+            $members = $this->list($group['members'] ?? []);
+
+            if (str_starts_with($key, 'env_') && $key !== $environment) {
+                $this->add("{$p}.environment", 'must equal the key of an environment group');
+            }
+
+            if (str_starts_with($key, 'sin_') && count($members) !== 1) {
+                $this->add("{$p}.members", 'a service instance group has exactly one member');
+            }
+
+            $idle = $this->durationSeconds($this->str($group['idleAfter'] ?? null));
+
+            if ($idle !== null && ($idle < Limits::HIBERNATION_IDLE_MIN_SECONDS || $idle > Limits::HIBERNATION_IDLE_MAX_SECONDS)) {
+                $this->add("{$p}.idleAfter", 'must be between '.Limits::HIBERNATION_IDLE_MIN_SECONDS.'s and '.Limits::HIBERNATION_IDLE_MAX_SECONDS.'s');
+            }
+
+            foreach ($members as $j => $member) {
+                $k = $environment.'|'.$this->str($member['service'] ?? null);
+
+                if (isset($groupOf[$k])) {
+                    $this->add("{$p}.members[{$j}].service", "is already a member of group {$groupOf[$k]}");
+                }
+
+                $groupOf[$k] = $key;
+            }
+
+            $this->unique('hibernation.groups.key', $i, $key, $keys);
+        }
+
+        /** @var array<string, string> $byWorkload */
+        $byWorkload = [];
+
+        foreach ($workloads as $i => $workload) {
+            $key = $groupOf[$this->str($workload['environment'] ?? null).'|'.$this->str($workload['service'] ?? null)] ?? null;
+
+            if ($key === null) {
+                continue;
+            }
+
+            $byWorkload[$this->str($workload['id'] ?? null)] = $key;
+
+            if (isset($workload['publishOnMesh'])) {
+                $this->add("workloads[{$i}].publishOnMesh", "is not allowed on a member of hibernation group {$key}");
+            }
+        }
+
+        foreach ($routes as $i => $route) {
+            $key = null;
+            $members = 0;
+            $others = 0;
+
+            foreach ($this->list($route['upstreams'] ?? []) as $upstream) {
+                $workload = $this->str($upstream['workload'] ?? null);
+                $k = $workload !== '' ? ($byWorkload[$workload] ?? null) : null;
+
+                if ($k !== null && ($key === null || $key === $k)) {
+                    $key = $k;
+                    $members++;
+                } else {
+                    $others++;
+                }
+            }
+
+            if ($members > 0 && $others > 0) {
+                $this->add("routes[{$i}].upstreams", "mixes members of hibernation group {$key} with other upstreams");
+            }
+        }
     }
 
     /**

@@ -62,6 +62,10 @@ Tags on every snapshot: `instance:<id>`, `kind:{control-plane|database|volume|ba
 | Volumes (every volume, unless turned off) | daily | 7 daily, 4 weekly |
 | Preview environments | none | not backed up |
 
+  A preview's databases may hibernate (D115, [24](24-hibernation.md) §10). A manual backup, export, copy or data
+  session of a hibernating preview database still works: `DatabaseWorkloads::servingPlacement()` accepts the
+  `hibernating` phase and launchroomd wakes the database for the task.
+
   Schedules are editable per service (5-field cron, retention, on/off). A volume service has one schedule for all its volumes; the Backups page shows one row per volume and says that changing the schedule changes all of them.
 - **Volumes are backed up by default** (D97). Each volume of a service that is not a database has a **Back up this volume** switch (Settings → Volumes, and "Stop backing up…" in the row's menu on the Backups page; `PUT /backups/services/{sin}/volumes/{vol}/backup {enabled}`, owners and admins, audited `backup.volume_updated`). Off (`volumes.backup_enabled = false`, with `backup_disabled_by` / `backup_disabled_at`) means no new backups of that volume: scheduled, manual, safety, final and replace-server paths leave it out, and verification, alerts, statuses and volume retirement ignore it (§9.12). Its existing backups stay until retention expires them (maintenance still runs). The page lists it under "Not backed up" with who turned it off and when. A mount path that usually holds a cache (`tmp`, `cache`, `.cache`, `node_modules`) gets a "Looks like a cache" hint; it stays on until someone turns it off.
 - **launchroom before its passphrase.** The control-plane schedule doesn't run, record a failure or raise the overdue alert until the recovery passphrase exists. The alert counts "overdue" from the later of the schedule's creation and the passphrase; the slot owed at that moment runs right after the passphrase is set.

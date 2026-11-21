@@ -61,6 +61,7 @@ const (
 	tagAttempts       = 0x0F
 	tagFailure        = 0x10
 	tagFirewall       = 0x11
+	tagWake           = 0x12
 )
 
 // Protocols (tag 0x09).
@@ -81,6 +82,9 @@ const (
 	OriginNoRoute         = 6
 	OriginAccessRefused   = 7
 	OriginEdge            = 8
+	// OriginHibernating: the hibernation module (lr_wake) answered for a
+	// hibernating service (docs/24 §6.4).
+	OriginHibernating = 9
 )
 
 // Failures (tag 0x10, docs/23 §2.3).
@@ -101,6 +105,21 @@ const (
 	FirewallDetected = 1
 	FirewallBlocked  = 2
 )
+
+// Wake outcomes (tag 0x12, docs/24 §6.4).
+const (
+	WakeWoke    = 1 // held, woke and reached the app
+	WakeScreen  = 2 // got the wake screen
+	WakeRefused = 3 // the wake was refused (memory)
+	WakeTimeout = 4 // held until the hold ended
+	WakeHealth  = 5 // the health path, answered by the edge
+)
+
+// Wake is what the hibernation module did with a request.
+type Wake struct {
+	Outcome uint8  `json:"outcome"`
+	Ms      uint32 `json:"ms"` // milliseconds held
+}
 
 // Firewall is what the web firewall decided.
 type Firewall struct {
@@ -131,6 +150,7 @@ type Fields struct {
 	Attempts       *uint8    `json:"attempts,omitempty"`
 	Failure        uint8     `json:"failure,omitempty"`
 	Firewall       *Firewall `json:"firewall,omitempty"`
+	Wake           *Wake     `json:"wake,omitempty"`
 }
 
 // ErrUnreadable is the one answer for anything that isn't a readable trace:
@@ -187,7 +207,7 @@ func Encode(f Fields) ([]byte, error) {
 		put(tagProtocol, []byte{f.Protocol})
 	}
 	put(tagStatus, binary.BigEndian.AppendUint16(nil, f.Status))
-	if f.Origin < OriginApp || f.Origin > OriginEdge {
+	if f.Origin < OriginApp || f.Origin > OriginHibernating {
 		return nil, errField
 	}
 	put(tagOrigin, []byte{f.Origin})
@@ -222,6 +242,12 @@ func Encode(f Fields) ([]byte, error) {
 		}
 		put(tagFirewall, v)
 	}
+	if wk := f.Wake; wk != nil {
+		if wk.Outcome < WakeWoke || wk.Outcome > WakeHealth {
+			return nil, errField
+		}
+		put(tagWake, binary.BigEndian.AppendUint32([]byte{wk.Outcome}, wk.Ms))
+	}
 	return b, nil
 }
 
@@ -237,7 +263,7 @@ func Decode(p []byte) (Fields, error) {
 		}
 		tag, v := p[0], p[2:2+int(p[1])]
 		p = p[2+len(v):]
-		if tag > tagFirewall || tag == 0 {
+		if tag > tagWake || tag == 0 {
 			continue
 		}
 		if seen[tag] {
@@ -310,7 +336,7 @@ func (f *Fields) set(tag byte, v []byte) error {
 		}
 		f.Status = binary.BigEndian.Uint16(v)
 	case tagOrigin:
-		if err := fixed(1); err != nil || v[0] < OriginApp || v[0] > OriginEdge {
+		if err := fixed(1); err != nil || v[0] < OriginApp || v[0] > OriginHibernating {
 			return errField
 		}
 		f.Origin = v[0]
@@ -352,6 +378,11 @@ func (f *Fields) set(tag byte, v []byte) error {
 			fw.Rules = append(fw.Rules, binary.BigEndian.Uint32(r))
 		}
 		f.Firewall = &fw
+	case tagWake:
+		if err := fixed(5); err != nil || v[0] < WakeWoke || v[0] > WakeHealth {
+			return errField
+		}
+		f.Wake = &Wake{Outcome: v[0], Ms: binary.BigEndian.Uint32(v[1:])}
 	}
 	return nil
 }

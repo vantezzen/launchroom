@@ -12,6 +12,7 @@ use App\Data\Specs\ServiceSpec;
 use App\Enums\DeploymentStatus;
 use App\Enums\LogSourceKind;
 use App\Enums\WorkloadEventKind;
+use App\Enums\WorkloadEventReason;
 use App\Enums\WorkloadFailureCode;
 use App\Events\LogChunksStored;
 use App\Models\DaemonTask;
@@ -26,6 +27,7 @@ use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Deployments\LifecycleLines;
 use App\Support\Deployments\LogSections;
 use App\Support\Logs\LogChunkRow;
+use Carbon\CarbonImmutable;
 
 /**
  * Stores launchroomd's container lifecycle events (Report.events, D68,
@@ -113,6 +115,13 @@ final readonly class RecordWorkloadEvents
                 )])->save();
             }
 
+            // Hibernation stops its members on purpose (docs/24): the exit
+            // just before is not a "last exit" worth showing in the panel.
+            if ($event->kind === WorkloadEventKind::Stopped && $event->reason === WorkloadEventReason::Hibernated && $placement instanceof Placement
+                && $placement->last_exit instanceof ContainerExitData && $placement->last_exit->byLaunchroom && $this->within($placement->last_exit->at, $event->at, 120)) {
+                $placement->forceFill(['last_exit' => null])->save();
+            }
+
             // A typed create or start failure (G5): kept like an exit, so
             // the failed step and the panel can say why.
             if ($event->kind === WorkloadEventKind::CreateFailed && $code instanceof WorkloadFailureCode && $placement instanceof Placement) {
@@ -195,5 +204,21 @@ final readonly class RecordWorkloadEvents
             replacedBy: is_string($replacedBy) ? $replacedBy : null,
             removedBecause: $removedBecause,
         );
+    }
+
+    /** Whether $earlier is at most $seconds before $later (RFC 3339 times). */
+    private function within(?string $earlier, string $later, int $seconds): bool
+    {
+        if ($earlier === null) {
+            return false;
+        }
+
+        try {
+            $gap = CarbonImmutable::parse($later)->getTimestamp() - CarbonImmutable::parse($earlier)->getTimestamp();
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $gap >= 0 && $gap <= $seconds;
     }
 }

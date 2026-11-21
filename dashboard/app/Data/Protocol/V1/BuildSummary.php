@@ -34,6 +34,7 @@ final class BuildSummary extends Data
      * @param  list<VolumeSuggestion>|null  $volumeSuggestions
      * @param  list<PhpDependencyExtension>|null  $phpDependencyExtensions
      * @param  list<CommandSuggestion>|null  $commands
+     * @param  list<SchedulerFact>|null  $schedulers
      */
     public function __construct(
         public ChosenBuilder $builder,
@@ -87,6 +88,8 @@ final class BuildSummary extends Data
         public ?ImageFacts $image = null,
         /** The framework's standard one-off commands (D105). */
         public ?array $commands = null,
+        /** Libraries that run scheduled jobs inside the app's process (docs/24 §3.3). */
+        public ?array $schedulers = null,
     ) {}
 
     /**
@@ -110,6 +113,7 @@ final class BuildSummary extends Data
             'volumeSuggestions' => ['nullable', 'array', 'max:8'],
             'phpDependencyExtensions' => ['nullable', 'array', 'max:32'],
             'commands' => ['nullable', 'array', 'max:16'],
+            'schedulers' => ['nullable', 'array', 'max:16'],
         ];
     }
 }

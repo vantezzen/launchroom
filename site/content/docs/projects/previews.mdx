@@ -125,6 +125,12 @@ comment is updated in place on each push:
 | GitLab | One merge request note and a commit status |
 | Gitea, Forgejo | One pull request comment and a commit status |
 
+## Hibernation
+
+A preview that gets no visits for 30 minutes hibernates: its services and databases stop to free memory, and the next
+visit starts them again. Turn it off or change the time in Project settings → Previews, or for one preview in its
+settings. See [Hibernation](/docs/projects/hibernation).
+
 ## Cleanup
 
 A preview is removed when its pull request is merged or closed, after the inactivity period, or when a filter stops
@@ -135,6 +141,7 @@ volumes stay on the servers for 7 days before they are deleted. Reopening the pu
 ## Next steps
 
 <Cards>
+  <Card title="Hibernation" href="/docs/projects/hibernation" description="Free the memory of previews nobody opens." />
   <Card title="Variables" href="/docs/projects/variables" description="Values for all previews or one branch." />
   <Card title="Environments" href="/docs/projects/environments" description="The base environment previews copy from." />
   <Card title="Backups" href="/docs/databases/backups" description="Copies of a database come from its latest backup." />

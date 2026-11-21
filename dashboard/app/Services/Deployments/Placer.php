@@ -28,6 +28,7 @@ use App\Services\Volumes\MountedVolumes;
 use App\Support\PublicId;
 use App\Support\ServerPlatform;
 use App\Support\Servers\HostRoleLimits;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -152,6 +153,17 @@ final class Placer
             ->where('role', WorkloadRole::Serving->value)
             ->get(['server_id', 'service_instance_id', 'memory_mb', 'cpus', 'phase', 'created_at']);
         $peaks = $this->measuredMemory(array_values(array_unique($placements->map(static fn (Placement $placement): int => $placement->service_instance_id)->all())));
+        // Hibernating replicas (docs/24 §8.2): no recent samples, so their 7-day peak.
+        $asleep = $placements->filter(static fn (Placement $placement): bool => $placement->phase === WorkloadPhase::Hibernating);
+        $asleepIds = array_values(array_unique($asleep->map(static fn (Placement $placement): int => $placement->service_instance_id)->all()));
+        $asleepPeaks = $this->measuredMemory($asleepIds, hours: 24 * 7);
+        $previews = [];
+
+        if ($asleepIds !== []) {
+            foreach (ServiceInstance::query()->whereKey($asleepIds)->whereHas('environment', static fn (Builder $query) => $query->where('kind', EnvironmentKind::Preview->value))->get(['id']) as $instance) {
+                $previews[$instance->id] = true;
+            }
+        }
         $placements = $placements->groupBy('server_id');
 
         $headroom = config()->integer('launchroom.scheduling.reserved_memory_mb');
@@ -159,7 +171,7 @@ final class Placer
         // Sources of open server moves drain (docs/14 §13.2).
         $moving = MovingServers::targets($teamId);
 
-        return array_values($servers->map(function (Server $server) use ($placements, $peaks, $headroom, $controlPlane, $moving): SchedulableServer {
+        return array_values($servers->map(function (Server $server) use ($placements, $peaks, $asleepPeaks, $previews, $headroom, $controlPlane, $moving): SchedulableServer {
             /** @var Collection<int, Placement> $here */
             $here = $placements->get($server->id) ?? new Collection;
             $expected = 0;
@@ -169,13 +181,23 @@ final class Placer
             $measured = $server->availableMemory();
 
             foreach ($here as $placement) {
-                $need = $this->expected($placement->memory_mb, $peaks[$placement->service_instance_id] ?? null);
+                $hibernating = $placement->phase === WorkloadPhase::Hibernating;
+
+                // A hibernating preview counts nothing: previews are overcommitted on
+                // purpose and the server's wake admission is the guard (docs/24 §8.2).
+                if ($hibernating && isset($previews[$placement->service_instance_id])) {
+                    continue;
+                }
+
+                $need = $this->expected($placement->memory_mb, $hibernating ? ($asleepPeaks[$placement->service_instance_id] ?? null) : ($peaks[$placement->service_instance_id] ?? null));
                 $expected += $need;
                 $limits += $placement->memory_mb;
                 $cpus += $placement->cpus;
 
                 // Not in the measurement yet: placed after it, or not running yet.
-                if ($measured !== null && (in_array($placement->phase, WorkloadPhase::starting(), true) || $placement->created_at?->greaterThan($measured[1]) === true)) {
+                // A hibernating lasting service keeps its room: its memory is
+                // free in the measurement but it comes back on the next request.
+                if ($measured !== null && ($hibernating || in_array($placement->phase, WorkloadPhase::starting(), true) || $placement->created_at?->greaterThan($measured[1]) === true)) {
                     $unseen += $need;
                 }
             }
@@ -215,7 +237,7 @@ final class Placer
      * @param  list<int>  $instanceIds
      * @return array<int, int> service instance id => MB
      */
-    public function measuredMemory(array $instanceIds): array
+    public function measuredMemory(array $instanceIds, int $hours = 6): array
     {
         if ($instanceIds === []) {
             return [];
@@ -224,8 +246,8 @@ final class Placer
         /** @var array<int, int> */
         return DB::table('workload_metric_samples')
             ->whereIn('service_instance_id', $instanceIds)
-            ->where('resolution', 1)
-            ->where('at', '>=', now()->subHours(6))
+            ->where('resolution', $hours > 24 ? 10 : 1)
+            ->where('at', '>=', now()->subHours($hours))
             ->whereNotNull('mem_mb')
             ->groupBy('service_instance_id')
             ->selectRaw('service_instance_id, max(mem_mb) as peak')

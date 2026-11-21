@@ -32,6 +32,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/firewall"
 	"github.com/vantezzen/launchroom/daemon/internal/health"
+	"github.com/vantezzen/launchroom/daemon/internal/hibernate"
 	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
 	"github.com/vantezzen/launchroom/daemon/internal/identity"
 	"github.com/vantezzen/launchroom/daemon/internal/ingress/caddy"
@@ -193,6 +194,8 @@ type daemonRuntime struct {
 	// watchdog watches the control plane and sends fallback notifications
 	// (system.watchdog, Report.controlPlane, docs/03 §5).
 	watchdog *watchdog.Watchdog
+	// hib owns the hibernation groups and the wake endpoint (docs/24).
+	hib *hibernate.Controller
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, serverID state.ServerID,
@@ -267,6 +270,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.registryCheck = registry.NewReachChecker(rt.now, rt.kickReport)
 	rt.traffic = traffic.New(traffic.Options{OnMinute: rt.kickReport, Now: rt.now, Log: log.With("component", "traffic")})
 	rt.waf = waf.New(waf.Options{OnWindow: rt.kickReport, Now: rt.now, Log: log.With("component", "waf")})
+	rt.setupHibernation(admin)
 	ingress := caddy.NewManager(caddy.ManagerOptions{
 		ServerID: string(serverID), Docker: dc, Admin: admin, Policy: pol, Ask: rt.ask,
 		CacheDir: filepath.Join(cfg.DataDir, caddyCacheDir), Log: log.With("component", "ingress"),
@@ -285,6 +289,8 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		WafLogAddress: cfg.WafLogAddr.String(),
 		WafDropped:    rt.waf.Dropped,
 		ProcRoot:      "/proc",
+		Wake:          rt.hib,
+		WakeURL:       "http://" + cfg.WakeAddr.String(),
 		Render: caddy.Options{
 			AdminListen: caddy.DefaultAdminListen, AskURL: "http://" + cfg.AskAddr.String() + caddy.AskPath,
 			HTTPPort: 80, HTTPSPort: 443, RedirectHTTPSPort: cfg.HTTPSRedirectPort,
@@ -311,6 +317,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.networks = docker.NewNetworks(dc, serverID)
 	rt.ingress = ingress
 	rt.addFeatures(ingress.Features)
+	rt.addFeatures(rt.hibernationFeatures)
 	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{OnChange: rt.kickReconcile, OnProbe: rt.kickReport})
 	rt.sealingKey = priv
 	rt.rec = reconcile.New(reconcile.Options{
@@ -330,9 +337,11 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		},
 		Networks: rt.networks,
 		// Exits while launchroomd was down are reported once (docs/03 §9).
-		MarksFile: filepath.Join(cfg.DataDir, "lifecycle.json"),
-		Log:       log.With("component", "reconcile"),
+		MarksFile:   filepath.Join(cfg.DataDir, "lifecycle.json"),
+		Hibernation: rt.hib,
+		Log:         log.With("component", "reconcile"),
 	})
+	rt.hib.SetRuntime(rt.rec)
 	rt.logship = logship.New(logship.Options{
 		Docker: dc, Client: client, Dir: filepath.Join(cfg.DataDir, "logship"), Log: log.With("component", "logship"), Now: rt.now,
 	})
@@ -629,6 +638,12 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	_ = rt.firewall.Sync(ctx)
 	start(func() { rt.reconcileLoop(ctx) })
 	start(func() { rt.scheduleLoop(ctx) })
+	start(func() { rt.hib.Run(ctx) })
+	start(func() {
+		if err := rt.hib.Serve(ctx, rt.cfg.WakeAddr); err != nil {
+			rt.log.Error("hibernation wake endpoint failed", "err", err, "addr", rt.cfg.WakeAddr.String())
+		}
+	})
 	start(func() { rt.reportLoop(ctx) })
 	handlers := rt.handlers()
 	var buildRunners []*tasks.Runner
@@ -852,7 +867,7 @@ func (rt *daemonRuntime) watchLoop(ctx context.Context) {
 		if rt.rec.Watch(ctx) {
 			rt.kickReport()
 		}
-		rt.logship.SyncStartup(ctx, rt.rec.Starting())
+		rt.logship.SyncStartup(ctx, rt.startupFollowed())
 		end()
 	}
 }
@@ -908,6 +923,7 @@ func (rt *daemonRuntime) reportLoop(ctx context.Context) {
 		}
 		// Accepted: these minutes, events and facts are delivered.
 		rt.rec.AckEvents(rep.Events)
+		rt.hib.AckEvents(rep.HibernationEvents)
 		rt.metrics.Ack(rep.Metrics)
 		if rep.Metrics != nil {
 			rt.traffic.Ack(rep.Metrics.Requests)
@@ -947,6 +963,10 @@ func (rt *daemonRuntime) buildReport(ctx context.Context) *state.Report {
 		WalArchives:     rt.walArchiveStatus(),
 		Events:          rt.rec.PendingEvents(),
 		ControlPlane:    rt.watchdog.Pending(),
+		// Only groups of NodeState.hibernation: a dashboard that never
+		// rendered one never sees these (docs/24 §9).
+		Hibernation:       rt.hib.Status(),
+		HibernationEvents: rt.hib.PendingEvents(),
 	}
 }
 
@@ -1270,6 +1290,7 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 			},
 		})
 	}
+	rt.addHibernationHandlers(h)
 	return h
 }
 

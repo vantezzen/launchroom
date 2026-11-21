@@ -341,6 +341,21 @@ export const vocabulary = {
         critical: { label: 'Failing', tone: 'failed' },
         unknown: { label: 'Unknown', tone: 'idle' },
     },
+    Hibernation: {
+        HibernationFix: {
+            domains: { label: 'Add a domain' },
+            update_servers: { label: 'Open servers' },
+            scaling: { label: 'Open scaling' },
+            canvas: { label: 'Open canvas' },
+            health_check: { label: 'Open health check' },
+            confirm: { label: 'Hibernate anyway' },
+        },
+        HibernationMode: {
+            off: { label: 'Off' },
+            wake_screen: { label: 'On, with a wake screen' },
+            hold: { label: 'On, requests wait' },
+        },
+    },
     HostingProvider: {
         hetzner: { label: 'Hetzner' },
         digitalocean: { label: 'DigitalOcean' },
@@ -416,6 +431,9 @@ export const vocabulary = {
         unhealthy: { label: 'Unhealthy', tone: 'warning', isNotServing: true },
         not_running: { label: 'Not running', tone: 'warning', isNotServing: true },
         starting: { label: 'Starting', tone: 'progress', isNotServing: false },
+        hibernating: { label: 'Hibernating', tone: 'idle', isNotServing: false },
+        waking: { label: 'Waking up', tone: 'progress', isNotServing: false },
+        wake_refused: { label: 'Can’t wake', tone: 'warning', isNotServing: true },
         live: { label: 'Live', tone: 'active', isNotServing: false },
         running: { label: 'Running', tone: 'active', isNotServing: false },
         no_services: { label: 'No services', tone: 'idle', isNotServing: false },
@@ -575,6 +593,7 @@ export const vocabulary = {
         start_containers: { label: 'Start' },
         restart: { label: 'Restart' },
         retry_deploy: { label: 'Retry deploy' },
+        wake: { label: 'Wake anyway' },
     },
     SigningKeyStatus: {
         active: { isTerminal: false },
@@ -613,6 +632,7 @@ export const vocabulary = {
             no_route: { label: 'The edge (no app at this address)' },
             access_refused: { label: 'The edge (access refused)' },
             edge: { label: 'The edge' },
+            hibernating: { label: 'The edge (hibernating)' },
         },
     },
     Transfers: {

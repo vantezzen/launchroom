@@ -18,6 +18,8 @@ enum TraceOrigin: string
     case NoRoute = 'no_route';
     case AccessRefused = 'access_refused';
     case Edge = 'edge';
+    /** The hibernation module answered for a hibernating service (docs/24 §6.4). */
+    case Hibernating = 'hibernating';
 
     public static function fromByte(int $value): ?self
     {
@@ -30,6 +32,7 @@ enum TraceOrigin: string
             6 => self::NoRoute,
             7 => self::AccessRefused,
             8 => self::Edge,
+            9 => self::Hibernating,
             default => null,
         };
     }
@@ -45,6 +48,7 @@ enum TraceOrigin: string
             self::NoRoute => 'The edge (no app at this address)',
             self::AccessRefused => 'The edge (access refused)',
             self::Edge => 'The edge',
+            self::Hibernating => 'The edge (hibernating)',
         };
     }
 }

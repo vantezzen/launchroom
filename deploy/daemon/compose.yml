@@ -113,6 +113,9 @@ services:
       # Local policy (docs/README D90): the watchdog that restarts a hung
       # dashboard on this host and sends the fallback notice: on | notify | off.
       LR_WATCHDOG: ${LR_WATCHDOG:-on}
+      # Local switch (docs/24 §9): off = no hibernation on this server, every
+      # hibernating service wakes: on | off.
+      LR_HIBERNATION: ${LR_HIBERNATION:-on}
       # Docker through dockerd-guard (D49).
       DOCKER_HOST: unix:///run/launchroom/docker.sock
     volumes:

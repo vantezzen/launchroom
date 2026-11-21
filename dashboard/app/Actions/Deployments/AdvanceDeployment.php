@@ -848,7 +848,7 @@ final readonly class AdvanceDeployment
             return false;
         }
 
-        if ($previous->every(static fn (Placement $placement): bool => $placement->phase->isStopped())) {
+        if ($previous->every(static fn (Placement $placement): bool => $placement->phase->runsNothing())) {
             return true;
         }
 

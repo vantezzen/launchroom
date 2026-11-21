@@ -262,6 +262,7 @@ Run these from inside the install folder.
 | `--unstable` | Install the newest release, including pre-releases, and offer pre-releases as updates (the beta channel). Re-running the installer without it keeps the channel. |
 | `--bundle DIR` | Use an unpacked bundle instead of downloading one. Not signature-verified: for air-gapped installs and testing. |
 | `--no-public-ip-detect` | Never contact IP echo services, neither the installer nor launchroomd (`LR_PUBLIC_IP_DETECT=off` in `.env`). Needs `--domain`. Set `LR_PUBLIC_IPS=203.0.113.10` (IPv4 and IPv6, comma-separated) in `.env` so the DNS instructions in the dashboard name the right address, then run `docker compose up -d` in the folder. |
+| `--no-hibernation` | Never hibernate services on this server (`LR_HIBERNATION=off` in `.env`). Services that hibernate wake up and stay awake. |
 | `--install-docker` | When Docker is missing, install it with Docker's official script without asking. For installs without a terminal. Also `LR_INSTALL_DOCKER=1`. |
 | `--no-install-docker` | Never install Docker: stop with instructions when it's missing. Also `LR_NO_INSTALL_DOCKER=1`. |
 | `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |

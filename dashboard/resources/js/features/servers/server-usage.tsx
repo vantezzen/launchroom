@@ -1,3 +1,4 @@
+import { ServerHibernationLine } from '@/features/hibernation/server-hibernation';
 import { Link } from '@inertiajs/react';
 import { Hammer } from 'lucide-react';
 import { useState } from 'react';
@@ -285,11 +286,14 @@ export function WhatRunsHere({
     placement,
     metrics,
     cores = null,
+    hibernation = null,
 }: {
     placement: App.Data.Servers.ServerPlacementData;
     metrics: Metrics;
     /** The server's cores: CPU shows as a share of the server. */
     cores?: number | null;
+    /** Memory freed by hibernation (docs/24 §13.5). */
+    hibernation?: App.Data.Hibernation.ServerHibernationData | null;
 }) {
     const [all, setAll] = useState(false);
     const list = rows(placement.workloads, metrics);
@@ -337,6 +341,9 @@ export function WhatRunsHere({
                             format={(mb) => formatMemory(mb, '')}
                         />
                     </div>
+                )}
+                {hibernation && (
+                    <ServerHibernationLine hibernation={hibernation} />
                 )}
                 {list.length === 0 ? (
                     <p className="px-6 py-8 text-center type-body text-muted-foreground">

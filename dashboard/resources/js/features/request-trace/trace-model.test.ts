@@ -292,3 +292,27 @@ describe('normaliseTrace', () => {
         ).toBeNull();
     });
 });
+
+describe('hibernation (D115)', () => {
+    test('a held request shows the wake as its own segment of the edge’s time', () => {
+        const data = ttfb(TRACE_FIXTURES.woke);
+
+        expect(data?.segments.map((s) => [s.key, s.us])).toEqual([
+            ['edge', 11_700],
+            ['wake', 2_390_000],
+            ['app', 84_300],
+        ]);
+        expect(data?.segments[1].label).toBe('Waking web');
+    });
+
+    test('an answer of the hibernation module ends at the edge and says why', () => {
+        const path = tracePath(TRACE_FIXTURES.wakeScreen);
+
+        expect(path.answers[path.end]?.note).toBe(
+            'Showed the wake screen while web woke up',
+        );
+        expect(
+            ttfb(TRACE_FIXTURES.wakeScreen)?.segments.map((s) => s.key),
+        ).toEqual(['edge']);
+    });
+});

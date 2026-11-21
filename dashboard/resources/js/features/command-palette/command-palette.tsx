@@ -30,7 +30,12 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { ProjectIcon } from '@/components/project-icon';
-import { Status, deploymentStatus, serverStatus } from '@/components/status';
+import {
+    deploymentStatus,
+    nodeCue,
+    serverStatus,
+    Status,
+} from '@/components/status';
 import {
     CommandDialog,
     CommandEmpty,
@@ -153,7 +158,11 @@ function ItemStatus({ item }: { item: Item }) {
         (item.kind === 'service' ? statusOf(live, item.id) : null) ??
         item.nodeStatus;
     const mapped = nodeStatus
-        ? { state: nodeStatus.state, label: nodeStatus.label }
+        ? {
+              state: nodeStatus.state,
+              label: nodeStatus.label,
+              cue: nodeCue(nodeStatus),
+          }
         : item.kind === 'deployment'
           ? deploymentStatus[item.status as App.Enums.DeploymentStatus]
           : item.kind === 'server'
@@ -167,6 +176,7 @@ function ItemStatus({ item }: { item: Item }) {
     return (
         <Status
             state={mapped.state}
+            cue={'cue' in mapped ? mapped.cue : undefined}
             label={mapped.label}
             className="ml-auto shrink-0 type-small text-muted-foreground"
         />
@@ -188,7 +198,9 @@ const urgency = (item: Item) => URGENCY[item.nodeStatus?.state ?? 'idle'];
 
 /** Something runs (or should): Restart and Redeploy make sense. */
 const deployed = (item: Item) =>
-    item.nodeStatus !== null && item.nodeStatus.state !== 'idle';
+    item.nodeStatus !== null &&
+    (item.nodeStatus.state !== 'idle' ||
+        item.nodeStatus.reason === 'hibernating');
 
 /**
  * ⌘K (docs/08 §8, flows §17). Inside a project its services come first,

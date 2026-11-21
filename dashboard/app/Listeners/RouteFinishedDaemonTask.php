@@ -67,7 +67,7 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::Access => $this->finishAccess->handle(...),
             DaemonTaskType::Inventory => $this->inventory(...),
             DaemonTaskType::InspectContainer => $this->advanceInvestigation->handle(...),
-            DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry => null,
+            DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation => null,
         };
 
         if ($owner !== null) {

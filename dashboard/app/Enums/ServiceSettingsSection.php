@@ -15,6 +15,8 @@ enum ServiceSettingsSection: string
     case Variables = 'variables';
     case Build = 'build';
     case Deploy = 'deploy';
+    /** Lasting environments' App and Image services with a domain (docs/24 §13.1). */
+    case Hibernation = 'hibernation';
     case Schedule = 'schedule';
     case Domains = 'domains';
     case Networking = 'networking';
