@@ -34,7 +34,7 @@ final readonly class DeliverAlertNotification
     {
         $delivery = AlertDelivery::query()
             ->whereKey($deliveryId)
-            ->with(['channel.team', 'alert.project', 'alert.environment', 'alert.serviceInstance.service', 'alert.server', 'deployment.environment.project', 'deployment.serviceInstance.service', 'deployment.serviceInstance.domains'])
+            ->with(['channel.team', 'alert.project', 'alert.environment', 'alert.serviceInstance.service', 'alert.server', 'deployment.environment.project', 'deployment.serviceInstance.service', 'deployment.serviceInstance.domains', 'importRun'])
             ->first();
 
         if (! $delivery instanceof AlertDelivery || $delivery->status !== AlertDeliveryStatus::Pending) {
@@ -52,6 +52,7 @@ final readonly class DeliverAlertNotification
         $message = match (true) {
             $delivery->alert !== null => $this->messages->forAlert($delivery->alert, $delivery->event, $channel->team),
             $delivery->deployment !== null => $this->messages->forDeployment($delivery->deployment, $delivery->event, $channel->team, $this->preview($delivery)),
+            $delivery->importRun !== null => $this->messages->forImport($delivery->importRun, $delivery->event, $channel->team),
             default => $this->messages->test($channel->team),
         };
 

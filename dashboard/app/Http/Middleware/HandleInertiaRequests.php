@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Data\Backups\RecoveryKitStatusData;
+use App\Data\Imports\Pages\ImportSidebarData;
 use App\Data\Inertia\AuthData;
 use App\Data\Inertia\InstanceMoveData;
 use App\Data\Inertia\SharedPropsData;
@@ -14,11 +15,13 @@ use App\Data\Servers\ControlPlaneLoadData;
 use App\Data\Servers\FleetStatusData;
 use App\Data\Teams\TeamContextData;
 use App\Data\Teams\TeamData;
+use App\Models\Imports\ImportRun;
 use App\Models\Server;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
 use App\Queries\ControlPlaneLoad;
+use App\Queries\Imports\ImportSidebar;
 use App\Queries\OnboardingChecklist;
 use App\Queries\ShellSignals;
 use App\Services\Instance\RecoveryMode;
@@ -75,6 +78,7 @@ final class HandleInertiaRequests extends Middleware
             'updateAvailable' => fn (): bool => $signedIn
                 && $user->is_instance_owner
                 && resolve(ReleaseChecker::class)->cached()->available !== null,
+            'import' => fn (): ?ImportSidebarData => resolve(ImportSidebar::class)->for($user instanceof User ? $user : null, $currentTeam()),
         ];
     }
 
@@ -114,6 +118,7 @@ final class HandleInertiaRequests extends Middleware
             canSearchLogs: $currentTeam instanceof Team && $gate->allows('searchLogs', $currentTeam),
             canAddServers: $currentTeam instanceof Team && $gate->allows('create', [Server::class, $currentTeam]),
             canInvite: $currentTeam instanceof Team && $gate->allows('create', [TeamInvitation::class, $currentTeam]),
+            canImport: $currentTeam instanceof Team && $gate->allows('create', [ImportRun::class, $currentTeam]),
         );
     }
 

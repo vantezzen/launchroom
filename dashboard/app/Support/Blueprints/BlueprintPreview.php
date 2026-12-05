@@ -58,7 +58,7 @@ final class BlueprintPreview
                 group: match (true) {
                     $service->kind === ServiceKind::Database => 'data',
                     $service->public => 'public',
-                    default => 'app',
+                    default => 'internal',
                 },
                 port: $service->port,
                 public: $service->public,

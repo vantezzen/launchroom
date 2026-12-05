@@ -520,3 +520,37 @@ test-apps: dev/.env ## Sample apps end to end: import each fixture with no setti
 	@test -n "$(APPS)" || { echo "usage: make test-apps APPS=\"<fixture> …\"|all" >&2; exit 2; }
 	APPS="$(APPS)" sh dev/apps-e2e.sh
 
+
+## Import sources (dev only: Dokploy and Coolify in dind "old VPS" containers, dev/import-sources/README.md)
+
+.PHONY: up-import-sources seed-import-sources down-import-sources lint-import-sources
+
+SRC ?= dokploy coolify
+SRC_COMPOSE := docker compose --project-directory dev/import-sources --env-file deploy/pins.env --env-file dev/.env -f dev/import-sources/compose.yml
+SRC_PINS := $(foreach v,$(filter LR_SRC_%,$(.VARIABLES)),-e $(v)=$($(v)))
+
+up-import-sources: dev/.env ## Start and install the import sources one at a time (SRC=dokploy|coolify, default both; needs `make up`)
+	@docker network inspect launchroom-dev_default >/dev/null 2>&1 || { echo "the dev stack's network is missing: run \`make up\` first" >&2; exit 1; }
+	@for s in $(SRC); do \
+		case "$$s" in dokploy|coolify) ;; *) echo "SRC must be dokploy or coolify, not $$s" >&2; exit 2;; esac; \
+		echo "== $$s"; \
+		$(SRC_COMPOSE) --profile $$s up -d --build --wait --wait-timeout 180 $$s || exit 1; \
+		docker exec $(SRC_PINS) launchroom-dev-src-$$s bash /src/$$s/install.sh || exit 1; \
+	done
+
+seed-import-sources: ## Seed the running import sources through their APIs and record the API fixtures (SRC=dokploy|coolify)
+	@for s in $(SRC); do \
+		docker container inspect launchroom-dev-src-$$s >/dev/null 2>&1 || { echo "skipping $$s (not running: make up-import-sources SRC=$$s)"; continue; }; \
+		echo "== $$s"; \
+		docker exec $(SRC_PINS) -e LR_DEV_UID=$(LR_DEV_UID) -e LR_DEV_GID=$(LR_DEV_GID) launchroom-dev-src-$$s bash /src/$$s/seed.sh || exit 1; \
+		docker exec -e LR_DEV_UID=$(LR_DEV_UID) -e LR_DEV_GID=$(LR_DEV_GID) launchroom-dev-src-$$s bash /src/$$s/record.sh || exit 1; \
+	done
+
+down-import-sources: ## Remove the import-source containers and their volumes (SRC=dokploy|coolify, default both)
+	$(SRC_COMPOSE) $(foreach s,$(SRC),--profile $(s)) rm --stop --force -v $(SRC)
+	@for s in $(SRC); do docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_$$s-" | xargs -r docker volume rm; done
+
+lint-import-sources: ## Shellcheck the import-source scripts (bash, run inside the containers)
+	docker run --rm --label launchroom.dev=true -v "$(CURDIR):/repo:ro" -w /repo $(SHELLCHECK_IMAGE) -x \
+		dev/import-sources/host/entrypoint.sh dev/import-sources/lib.sh dev/import-sources/topology.sh \
+		$(wildcard dev/import-sources/dokploy/*.sh dev/import-sources/coolify/*.sh)

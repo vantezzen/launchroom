@@ -1,0 +1,29 @@
+[
+  {
+    "domainId": "-vAFKImIDTMUxnRSIsQCc",
+    "host": "status.example.com",
+    "https": true,
+    "port": 80,
+    "customEntrypoint": null,
+    "path": "/",
+    "serviceName": "app",
+    "domainType": "compose",
+    "uniqueConfigKey": 4,
+    "createdAt": "2026-12-05T13:46:55.642Z",
+    "composeId": "GGQRpLyLH8xq89RI0mh8w",
+    "customCertResolver": null,
+    "applicationId": null,
+    "previewDeploymentId": null,
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "middlewares": [],
+    "forwardAuthEnabled": false,
+    "enabled": true,
+    "compose": {
+      "composeId": "GGQRpLyLH8xq89RI0mh8w",
+      "appName": "tools-stack-3ydpzn",
+      "name": "tools-stack"
+    }
+  }
+]

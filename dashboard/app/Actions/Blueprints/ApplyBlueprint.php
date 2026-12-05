@@ -12,6 +12,8 @@ use App\Actions\Services\UpdateServiceSettings;
 use App\Actions\Variables\CreateVariable;
 use App\Data\Audit\AuditActor;
 use App\Data\Blueprints\BlueprintBuild;
+use App\Data\Blueprints\BlueprintDomain;
+use App\Data\Blueprints\BlueprintOrigin;
 use App\Data\Blueprints\BlueprintScaling;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
@@ -56,7 +58,8 @@ use Spatie\LaravelData\Optional;
  * CreateVariable (generators evaluated once, here) and AddDomain. Services
  * get the slug their name gives them (or the next free one), and every
  * `${{key.…}}` reference is rewritten to it. Staged like any other change;
- * the caller decides whether to deploy.
+ * the caller decides whether to deploy. An imported service keeps where it
+ * came from (`services.imported_from`, D134).
  */
 final readonly class ApplyBlueprint
 {
@@ -75,7 +78,7 @@ final readonly class ApplyBlueprint
     ) {}
 
     /**
-     * @param  string|null  $repository  picker repository id for app services
+     * @param  string|null  $repository  picker repository id for app services without their own (BlueprintBuild::$repository)
      * @return array<string, Service> blueprint key => created service
      *
      * @throws DomainRuleViolation
@@ -88,7 +91,7 @@ final readonly class ApplyBlueprint
             throw DomainRuleViolation::on('blueprint', $errors[0]);
         }
 
-        if ($repository === null && array_any($blueprint->services, static fn (BlueprintService $service): bool => $service->kind === ServiceKind::App)) {
+        if ($repository === null && array_any($blueprint->services, static fn (BlueprintService $service): bool => $service->kind === ServiceKind::App && $service->build?->repository === null)) {
             throw DomainRuleViolation::on('repository', 'Pick the repository to build from.');
         }
 
@@ -96,7 +99,7 @@ final readonly class ApplyBlueprint
         return $this->variables->write($project, function () use ($project, $environment, $blueprint, $repository, $branch, $user, $actor): array {
             $positions = $this->positions($environment, $blueprint);
             $services = [];
-            $order = [ServiceKind::Database, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker];
+            $order = [ServiceKind::Database, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker, ServiceKind::Cron];
 
             foreach ($order as $kind) {
                 foreach ($blueprint->services as $service) {
@@ -148,8 +151,8 @@ final readonly class ApplyBlueprint
             $model = $this->addService->handle($project, $environment, AddServiceData::from([
                 'name' => $service->name,
                 'kind' => $service->kind,
-                'repository' => $repository,
-                'branch' => $branch,
+                'repository' => $service->build->repository ?? $repository,
+                'branch' => $service->build?->repository !== null ? $service->build->branch : $branch,
                 'rootDirectory' => $service->build instanceof BlueprintBuild && $service->build->context !== '' ? $service->build->context : null,
                 'image' => $service->image,
                 'port' => $service->port,
@@ -167,6 +170,10 @@ final readonly class ApplyBlueprint
 
         if ($service->logo !== null && in_array($service->logo, ServiceGlyph::KNOWN, true)) {
             $model->forceFill(['icon' => $service->logo])->save();
+        }
+
+        if ($service->origin instanceof BlueprintOrigin) {
+            $model->forceFill(['imported_from' => $service->origin])->save();
         }
 
         if ($service->provides !== []) {
@@ -192,19 +199,25 @@ final readonly class ApplyBlueprint
         $deploy = $instance->deploy;
 
         $settings = new UpdateServiceSettingsData(
-            build: $service->build?->dockerfile !== null || $service->build?->target !== null
-                ? new BuildSettings(builder: 'dockerfile', dockerfilePath: $service->build->dockerfile, target: $service->build->target)
+            build: $service->build instanceof BlueprintBuild && $service->build->hasSettings()
+                ? new BuildSettings(
+                    builder: $service->build->builder ?? ($service->build->dockerfile !== null || $service->build->target !== null ? 'dockerfile' : 'auto'),
+                    dockerfilePath: $service->build->dockerfile,
+                    installCommand: $service->build->installCommand,
+                    buildCommand: $service->build->buildCommand,
+                    target: $service->build->target,
+                )
                 : new Optional,
             deploy: new DeploySettings(
                 port: $service->port ?? $deploy->port,
                 startCommand: $service->startCommand ?? $deploy->startCommand,
-                releaseCommand: $deploy->releaseCommand,
+                releaseCommand: $service->releaseCommand ?? $deploy->releaseCommand,
                 seedCommand: $deploy->seedCommand,
                 healthcheck: $service->healthcheck ?? $deploy->healthcheck,
                 drainSeconds: $deploy->drainSeconds,
                 entrypoint: $service->entrypoint,
                 capabilities: $service->capabilities,
-                schedule: $deploy->schedule,
+                schedule: $service->schedule ?? $deploy->schedule,
                 files: $service->files,
                 stopTimeoutSeconds: $service->stopTimeoutSeconds ?? $deploy->stopTimeoutSeconds,
                 stopSignal: $service->stopSignal ?? $deploy->stopSignal,
@@ -238,8 +251,12 @@ final readonly class ApplyBlueprint
                 Domain::query()->where('service_instance_id', $instance->id)->where('kind', DomainKind::Generated->value)->delete();
             }
 
-            if ($service->domain !== null && $service->domain !== '') {
-                $this->addDomain->handle($instance, $service->domain, $actor);
+            // Domains others redirect to exist before the ones that redirect.
+            $domains = $service->allDomains();
+            usort($domains, static fn (BlueprintDomain $a, BlueprintDomain $b): int => ($a->redirectTo !== null) <=> ($b->redirectTo !== null));
+
+            foreach ($domains as $domain) {
+                $this->addDomain->handle($instance, $domain->hostname, $actor, $domain->redirectTo, $domain->www);
             }
         } catch (DomainRuleViolation $e) {
             throw DomainRuleViolation::on('services.'.$service->key, "{$service->name}: {$e->getMessage()}");
@@ -289,7 +306,7 @@ final readonly class ApplyBlueprint
                 key: $variable->key,
                 value: $value,
                 type: $type,
-                targets: [VariableTargetData::environment($environment->public_id)],
+                targets: [$variable->previews ? new VariableTargetData(allPreviews: true) : VariableTargetData::environment($environment->public_id)],
             ), $user, $actor);
         } catch (DomainRuleViolation $e) {
             throw DomainRuleViolation::on($field, "{$variable->key}: {$e->getMessage()}");

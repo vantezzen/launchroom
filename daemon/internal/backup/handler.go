@@ -154,8 +154,8 @@ type TransferOptions struct {
 }
 
 // TransferHandler returns the task handler for "db_import", "volume_import",
-// "db_export" and "volume_export" tasks (D55, docs/14 §12). A url source's
-// SOURCE_URL and a snapshot export's destination credentials are TaskEnvs
+// "db_export" and "volume_export" tasks (D55, docs/14 §12). A url or
+// remote_file source's SOURCE_URL and a snapshot export's destination credentials are TaskEnvs
 // sealed to this server and task.
 func TransferHandler(o TransferOptions) tasks.Handler {
 	if o.Slots == nil {
@@ -180,7 +180,11 @@ func TransferHandler(o TransferOptions) tasks.Handler {
 		logs := tasks.NewTaskLogShipper(ctx, o.Client, t.ID, t.Attempt)
 		defer logs.Close()
 		logf := func(format string, args ...any) { //nolint:contextcheck // logs ship on the shipper's own context
-			logs.Line(step, state.StreamStdout, fmt.Sprintf(format, args...))
+			text, stream := fmt.Sprintf(format, args...), state.StreamStdout
+			if IsProgress(text) {
+				stream = state.StreamSystem
+			}
+			logs.Line(step, stream, text)
 		}
 		progress := func(line string) { tasks.SetProgress(ctx, line) }
 		if !inspect {
@@ -210,7 +214,7 @@ func (o TransferOptions) run(ctx context.Context, t state.Task, logf Logf, progr
 	switch spec := t.Spec.(type) {
 	case *state.DbImportSpec:
 		var url secret.Secret
-		if spec.Source != nil && spec.Source.Kind == state.SourceURL && spec.Source.URL != nil {
+		if spec.Source != nil && (spec.Source.Kind == state.SourceURL || spec.Source.Kind == state.SourceRemoteFile) && spec.Source.URL != nil {
 			env, err := sealed.OpenTaskEnv(*spec.Source.URL, o.SealingKey, o.ServerID, t.ID)
 			if err != nil {
 				return state.TaskResults{}, fmt.Errorf("source url: %w", err)

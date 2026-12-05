@@ -1,0 +1,12 @@
+[
+  {
+    "Type": "volume",
+    "Name": "tools-stack-3ydpzn_tools-db-data",
+    "Source": "/var/lib/docker/volumes/tools-stack-3ydpzn_tools-db-data/_data",
+    "Destination": "/var/lib/postgresql/data",
+    "Driver": "local",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": ""
+  }
+]

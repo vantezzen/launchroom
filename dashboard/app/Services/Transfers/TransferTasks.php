@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Transfers;
 
 use App\Data\Protocol\V1\Resources;
-use App\Data\Protocol\V1\Sealed;
 use App\Data\Protocol\V1\Tasks\DbExportSpec;
 use App\Data\Protocol\V1\Tasks\DbImportSource;
 use App\Data\Protocol\V1\Tasks\DbImportSpec;
@@ -15,26 +14,40 @@ use App\Data\Protocol\V1\Tasks\TransferRef;
 use App\Data\Protocol\V1\Tasks\TransferTarget;
 use App\Data\Protocol\V1\Tasks\VolumeExportSpec;
 use App\Data\Protocol\V1\Tasks\VolumeImportSpec;
+use App\Enums\DaemonFeature;
 use App\Models\Backups\BackupDestination;
 use App\Models\DaemonTask;
 use App\Models\Server;
 use App\Models\Transfers\DataTransfer;
 use App\Services\Backups\BackupTasks;
 use App\Services\Tasks\DaemonTasks;
+use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
 use InvalidArgumentException;
 
 /**
  * Creates the data import and export tasks (D55, docs/14 §12.2), pinned to
  * the server that holds the data. A backup destination's credentials are
- * sealed at lease time. A connection URL to import from is the exception:
- * the dashboard never keeps it, so the caller seals it to the server
+ * sealed at lease time. A connection URL or a remote file's URL (D134) to
+ * import from is the exception: the dashboard never keeps it, so the caller
+ * seals it to the server
  * (App\Support\Crypto\TaskSealer, a TaskEnv holding exactly SOURCE_URL) for
  * a task id reserved with {@see self::reserveTaskId()}, and it waits sealed
  * until the task exists.
  */
 final readonly class TransferTasks
 {
+    /**
+     * The engine's own databases an import never writes into (protocol
+     * DbImportSpec.targetDatabase, launchroomd refuses them too).
+     */
+    private const array SYSTEM_DATABASES = [
+        'postgres' => ['template0', 'template1'],
+        'mysql' => ['mysql', 'information_schema', 'performance_schema', 'sys'],
+        'mariadb' => ['mysql', 'information_schema', 'performance_schema', 'sys'],
+        'mongodb' => ['admin', 'config', 'local'],
+    ];
+
     public function __construct(
         private BackupTasks $backupTasks,
         private DaemonTasks $tasks,
@@ -50,12 +63,30 @@ final readonly class TransferTasks
      */
     public function inspectDatabase(Server $server, int $teamId, string $engine, string $workloadId, ?string $taskId = null, ?string $sealedUrl = null): DaemonTask
     {
+        return $this->inspectDatabaseSource($server, $teamId, $engine, $workloadId, $sealedUrl === null ? null : DbImportSource::url($sealedUrl), null, $taskId);
+    }
+
+    /**
+     * An inspection of the target (a logical database of it with
+     * $targetDatabase) and, with a url or remote_file source, of the source.
+     * A remote file source or a target database needs a server that
+     * announced {@see DaemonFeature::ProjectImports}.
+     *
+     * @param  string  $engine  an importable engine ({@see ImportTarget::importEngine()})
+     */
+    public function inspectDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, ?DbImportSource $source, ?string $targetDatabase, ?string $taskId): DaemonTask
+    {
+        if ($source?->kind === 'file') {
+            throw new InvalidArgumentException('Inspections check url and remote_file sources only.');
+        }
+
         return $this->create($server, $teamId, new DbImportSpec(
             mode: 'inspect',
             engine: $engine,
             workload: $workloadId,
             resources: $this->resources(),
-            source: $sealedUrl === null ? null : new DbImportSource('url', url: new Sealed($sealedUrl)),
+            source: $source,
+            targetDatabase: $this->targetDatabase($engine, $targetDatabase),
         ), config()->integer('launchroom.transfers.inspect_timeout_seconds'), publicId: $taskId);
     }
 
@@ -73,12 +104,29 @@ final readonly class TransferTasks
             throw new InvalidArgumentException('An import reads exactly one of a file and a URL.');
         }
 
+        $source = $file instanceof DataTransfer ? DbImportSource::file(TransferRef::of($file)) : DbImportSource::url((string) $sealedUrl);
+
+        return $this->importDatabaseSource($server, $teamId, $engine, $workloadId, $source, $replace, null, $taskId);
+    }
+
+    /**
+     * An import from any source, into the service's own database or, with
+     * $targetDatabase, into another logical database of it (created when
+     * missing; `replace` drops only that one). A remote file source or a
+     * target database needs a server that announced
+     * {@see DaemonFeature::ProjectImports}.
+     *
+     * @param  string  $engine  an importable engine ({@see ImportTarget::importEngine()})
+     */
+    public function importDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, DbImportSource $source, bool $replace, ?string $targetDatabase, ?string $taskId): DaemonTask
+    {
         return $this->create($server, $teamId, new DbImportSpec(
             mode: 'import',
             engine: $engine,
             workload: $workloadId,
             resources: $this->resources(),
-            source: $file instanceof DataTransfer ? new DbImportSource('file', file: TransferRef::of($file)) : new DbImportSource('url', url: new Sealed((string) $sealedUrl)),
+            source: $source,
+            targetDatabase: $this->targetDatabase($engine, $targetDatabase),
             replace: $replace ?: null,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'), publicId: $taskId);
     }
@@ -124,6 +172,26 @@ final readonly class TransferTasks
             snapshot: $snapshot,
             destination: $destination instanceof BackupDestination ? $this->backupTasks->destination($destination) : null,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'), $destination);
+    }
+
+    /**
+     * @throws InvalidArgumentException when the name isn't a database identifier or is a system database
+     */
+    private function targetDatabase(string $engine, ?string $name): ?string
+    {
+        if ($name === null) {
+            return null;
+        }
+
+        if (preg_match(Grammar::DATABASE_IDENT, $name) !== 1) {
+            throw new InvalidArgumentException('A target database name has 1 to 63 letters, digits and underscores.');
+        }
+
+        if (in_array(strtolower($name), self::SYSTEM_DATABASES[$engine] ?? [], true)) {
+            throw new InvalidArgumentException("{$name} is a system database of {$engine}.");
+        }
+
+        return $name;
     }
 
     private function resources(): Resources

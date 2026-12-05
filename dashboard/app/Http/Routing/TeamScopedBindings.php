@@ -10,6 +10,9 @@ use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\EnvironmentRevision;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportRunItem;
+use App\Models\Imports\ImportSource;
 use App\Models\Membership;
 use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
@@ -66,6 +69,9 @@ final class TeamScopedBindings
         'revision' => EnvironmentRevision::class,
         'volume' => Volume::class,
         'move' => ServerMove::class,
+        'importSource' => ImportSource::class,
+        'importRun' => ImportRun::class,
+        'importItem' => ImportRunItem::class,
     ];
 
     /** @var array<string, array{class-string<Model>, Closure(Builder<Model>, User): void}> */

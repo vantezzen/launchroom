@@ -1,0 +1,247 @@
+[
+  {
+    "method": "GET",
+    "path": "/settings.getDokployVersion",
+    "file": "settings.getDokployVersion.json"
+  },
+  {
+    "method": "GET",
+    "path": "/organization.all",
+    "file": "organization.all.json"
+  },
+  {
+    "method": "GET",
+    "path": "/server.all",
+    "file": "server.all.json"
+  },
+  {
+    "method": "GET",
+    "path": "/project.all",
+    "file": "project.all.json"
+  },
+  {
+    "method": "GET",
+    "path": "/destination.all",
+    "file": "destination.all.json"
+  },
+  {
+    "method": "GET",
+    "path": "/project.one?projectId=hp6JgU8PFb3b3N5PTlWlO",
+    "file": "project.one.legacy.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.byProjectId?projectId=hp6JgU8PFb3b3N5PTlWlO",
+    "file": "environment.byProjectId.legacy.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.one?environmentId=hPpA8UzgI3fteUUUy0x0b",
+    "file": "environment.one.legacy.production.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mysql.one?mysqlId=lRBliofx1-KKz_6nOwh3d",
+    "file": "mysql.one.crm-mysql.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=mysql&serviceId=lRBliofx1-KKz_6nOwh3d",
+    "file": "mounts.listByServiceId.crm-mysql.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mariadb.one?mariadbId=7rP6VP2vurK7ZvKazdhq8",
+    "file": "mariadb.one.wiki-mariadb.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=mariadb&serviceId=7rP6VP2vurK7ZvKazdhq8",
+    "file": "mounts.listByServiceId.wiki-mariadb.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mongo.one?mongoId=qCGRpY_ZEDY_YAa_Y6QTb",
+    "file": "mongo.one.events-mongo.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=mongo&serviceId=qCGRpY_ZEDY_YAa_Y6QTb",
+    "file": "mounts.listByServiceId.events-mongo.json"
+  },
+  {
+    "method": "GET",
+    "path": "/project.one?projectId=N7WCaEWHDzZ62q-6_ZH6h",
+    "file": "project.one.tools.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.byProjectId?projectId=N7WCaEWHDzZ62q-6_ZH6h",
+    "file": "environment.byProjectId.tools.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.one?environmentId=S3hg6Q0qTS_E7gwqZZd4l",
+    "file": "environment.one.tools.production.json"
+  },
+  {
+    "method": "GET",
+    "path": "/compose.one?composeId=GGQRpLyLH8xq89RI0mh8w",
+    "file": "compose.one.tools-stack.json"
+  },
+  {
+    "method": "GET",
+    "path": "/compose.loadServices?composeId=GGQRpLyLH8xq89RI0mh8w&type=cache",
+    "file": "compose.loadServices.tools-stack.json"
+  },
+  {
+    "method": "GET",
+    "path": "/domain.byComposeId?composeId=GGQRpLyLH8xq89RI0mh8w",
+    "file": "domain.byComposeId.tools-stack.json"
+  },
+  {
+    "method": "GET",
+    "path": "/schedule.list?id=GGQRpLyLH8xq89RI0mh8w&scheduleType=compose",
+    "file": "schedule.list.tools-stack.json"
+  },
+  {
+    "method": "GET",
+    "path": "/compose.loadMountsByService?composeId=GGQRpLyLH8xq89RI0mh8w&serviceName=app",
+    "file": "compose.loadMountsByService.tools-stack.app.json"
+  },
+  {
+    "method": "GET",
+    "path": "/compose.loadMountsByService?composeId=GGQRpLyLH8xq89RI0mh8w&serviceName=db",
+    "file": "compose.loadMountsByService.tools-stack.db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/project.one?projectId=b88uUyY8kMd0nCMI3xsu-",
+    "file": "project.one.blog.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.byProjectId?projectId=b88uUyY8kMd0nCMI3xsu-",
+    "file": "environment.byProjectId.blog.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.one?environmentId=j03eF7t3sQ2_y58cEHeD0",
+    "file": "environment.one.blog.production.json"
+  },
+  {
+    "method": "GET",
+    "path": "/application.one?applicationId=L4ellKooKg_XmkAePe8mR",
+    "file": "application.one.blog-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/domain.byApplicationId?applicationId=L4ellKooKg_XmkAePe8mR",
+    "file": "domain.byApplicationId.blog-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=application&serviceId=L4ellKooKg_XmkAePe8mR",
+    "file": "mounts.listByServiceId.blog-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/schedule.list?id=L4ellKooKg_XmkAePe8mR&scheduleType=application",
+    "file": "schedule.list.blog-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/project.one?projectId=MIgVGXZqjA05cY-Viqdbj",
+    "file": "project.one.shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.byProjectId?projectId=MIgVGXZqjA05cY-Viqdbj",
+    "file": "environment.byProjectId.shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environment.one?environmentId=-F4T1PwdkAaUIJYut33j8",
+    "file": "environment.one.shop.production.json"
+  },
+  {
+    "method": "GET",
+    "path": "/application.one?applicationId=Fx4kfmId4QE7D2DD1Z7i0",
+    "file": "application.one.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/domain.byApplicationId?applicationId=Fx4kfmId4QE7D2DD1Z7i0",
+    "file": "domain.byApplicationId.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=application&serviceId=Fx4kfmId4QE7D2DD1Z7i0",
+    "file": "mounts.listByServiceId.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/schedule.list?id=Fx4kfmId4QE7D2DD1Z7i0&scheduleType=application",
+    "file": "schedule.list.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/application.one?applicationId=-O-h19oKcOzXyZ3tGD1IJ",
+    "file": "application.one.shop-worker.json"
+  },
+  {
+    "method": "GET",
+    "path": "/domain.byApplicationId?applicationId=-O-h19oKcOzXyZ3tGD1IJ",
+    "file": "domain.byApplicationId.shop-worker.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=application&serviceId=-O-h19oKcOzXyZ3tGD1IJ",
+    "file": "mounts.listByServiceId.shop-worker.json"
+  },
+  {
+    "method": "GET",
+    "path": "/schedule.list?id=-O-h19oKcOzXyZ3tGD1IJ&scheduleType=application",
+    "file": "schedule.list.shop-worker.json"
+  },
+  {
+    "method": "GET",
+    "path": "/postgres.one?postgresId=uGQO3BJMme0NHjzP3TpzD",
+    "file": "postgres.one.shop-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=postgres&serviceId=uGQO3BJMme0NHjzP3TpzD",
+    "file": "mounts.listByServiceId.shop-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/backup.one?backupId=H3oKjjlfpzIkV0oY6ik9O",
+    "file": "backup.one.shop-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/backup.listBackupFiles?destinationId=QAgWT8E7ahtq1sIAhPN-E&search=daily/shop-db-jrtvzs/",
+    "file": "backup.listBackupFiles.shop-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/redis.one?redisId=JNPQg34ewgfiqh0DrVFU1",
+    "file": "redis.one.shop-cache.json"
+  },
+  {
+    "method": "GET",
+    "path": "/mounts.listByServiceId?serviceType=redis&serviceId=JNPQg34ewgfiqh0DrVFU1",
+    "file": "mounts.listByServiceId.shop-cache.json"
+  },
+  {
+    "method": "GET",
+    "path": "/destination.one?destinationId=QAgWT8E7ahtq1sIAhPN-E",
+    "file": "destination.one.dev-s3.json"
+  },
+  {
+    "method": "GET",
+    "path": "/backup.listBackupFiles?destinationId=QAgWT8E7ahtq1sIAhPN-E&search=daily/",
+    "file": "backup.listBackupFiles.dev-s3.json"
+  }
+]

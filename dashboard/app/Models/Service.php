@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Casts\ServiceSourceCast;
 use App\Contracts\Git\GitAccount;
+use App\Data\Blueprints\BlueprintOrigin;
 use App\Data\Services\ConnectionVariableData;
 use App\Data\Services\ServiceSource;
 use App\Enums\ServiceKind;
@@ -34,6 +35,7 @@ use Spatie\LaravelData\DataCollection;
  * @property ServiceSource $source
  * @property string|null $icon
  * @property DataCollection<int, ConnectionVariableData>|null $connection_variables what a connection to it injects (D65), null: the default naming
+ * @property BlueprintOrigin|null $imported_from where an import brought it from (D134)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project
@@ -115,6 +117,7 @@ final class Service extends Model
             'kind' => ServiceKind::class,
             'source' => ServiceSourceCast::class,
             'connection_variables' => DataCollection::class.':'.ConnectionVariableData::class,
+            'imported_from' => BlueprintOrigin::class,
         ];
     }
 }

@@ -1,0 +1,61 @@
+{
+  "projectId": "hp6JgU8PFb3b3N5PTlWlO",
+  "name": "legacy",
+  "description": "Old services, stopped",
+  "createdAt": "2026-12-05T13:46:55.732Z",
+  "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+  "env": "",
+  "environments": [
+    {
+      "environmentId": "hPpA8UzgI3fteUUUy0x0b",
+      "name": "production",
+      "description": "Production environment",
+      "createdAt": "2026-12-05T13:46:55.734Z",
+      "env": "",
+      "projectId": "hp6JgU8PFb3b3N5PTlWlO",
+      "isDefault": true,
+      "applications": [],
+      "compose": [],
+      "libsql": [],
+      "mariadb": [
+        {
+          "name": "wiki-mariadb",
+          "description": null,
+          "appName": "wiki-mariadb-nis93o",
+          "createdAt": "2026-12-05T13:46:55.826Z",
+          "serverId": null,
+          "applicationStatus": "idle",
+          "mariadbId": "7rP6VP2vurK7ZvKazdhq8",
+          "server": null
+        }
+      ],
+      "mongo": [
+        {
+          "name": "events-mongo",
+          "description": null,
+          "appName": "events-mongo-bpxv3o",
+          "createdAt": "2026-12-05T13:46:55.926Z",
+          "serverId": null,
+          "applicationStatus": "idle",
+          "mongoId": "qCGRpY_ZEDY_YAa_Y6QTb",
+          "server": null
+        }
+      ],
+      "mysql": [
+        {
+          "name": "crm-mysql",
+          "description": null,
+          "appName": "crm-mysql-72qfjw",
+          "createdAt": "2026-12-05T13:46:55.790Z",
+          "serverId": null,
+          "applicationStatus": "idle",
+          "mysqlId": "lRBliofx1-KKz_6nOwh3d",
+          "server": null
+        }
+      ],
+      "postgres": [],
+      "redis": []
+    }
+  ],
+  "projectTags": []
+}

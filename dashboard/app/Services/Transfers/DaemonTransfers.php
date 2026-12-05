@@ -10,6 +10,7 @@ use App\Enums\Transfers\ImportRunStatus;
 use App\Enums\Transfers\TransferDirection;
 use App\Enums\Transfers\TransferStatus;
 use App\Models\DaemonTask;
+use App\Models\Imports\ImportRunItem;
 use App\Models\Server;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
@@ -20,7 +21,7 @@ use Illuminate\Contracts\Database\Query\Builder;
 /**
  * Which transfers a server's launchroomd may read or write (docs/14 §12.2):
  * only those whose import or export run's task this server holds right now
- * (leased, not finished).
+ * (leased, not finished), or a project import item's copy of an upload.
  */
 final class DaemonTransfers
 {
@@ -42,7 +43,13 @@ final class DaemonTransfers
             ->where('transfer_id', $transfer->id)
             ->where('status', ImportRunStatus::Importing->value)
             ->whereIn('daemon_task_id', $this->leasedBy($server))
-            ->exists();
+            ->exists()
+            // A dump uploaded for a project import's database item (docs/25 §6.2), copied by the item's own task.
+            || ($transfer->import_run_item_id !== null && ImportRunItem::query()
+                ->whereKey($transfer->import_run_item_id)
+                ->where('state->transferId', $transfer->id)
+                ->whereIn('daemon_task_id', $this->leasedBy($server))
+                ->exists());
 
         if (! $held) {
             return null;

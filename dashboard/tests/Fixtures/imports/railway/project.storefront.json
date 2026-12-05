@@ -1,0 +1,338 @@
+{
+  "data": {
+    "project": {
+      "id": "b3a9e1d7-5c2f-4e8b-a6d4-1f7c9e3b5a20",
+      "name": "storefront",
+      "primaryEnvironmentId": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74",
+      "services": {
+        "edges": [
+          {
+            "node": {
+              "id": "11111111-2222-4333-8444-555555555501",
+              "name": "web",
+              "repoTriggers": {
+                "edges": [
+                  {
+                    "node": {
+                      "repository": "acme/storefront",
+                      "branch": "main",
+                      "provider": "github",
+                      "environmentId": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74"
+                    }
+                  },
+                  {
+                    "node": {
+                      "repository": "acme/storefront",
+                      "branch": "develop",
+                      "provider": "github",
+                      "environmentId": "f2d8b4a0-3c6e-4d9f-8b2a-4e7c9f1d3b85"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "11111111-2222-4333-8444-555555555502",
+              "name": "worker",
+              "repoTriggers": {
+                "edges": [
+                  {
+                    "node": {
+                      "repository": "acme/storefront",
+                      "branch": "main",
+                      "provider": "github",
+                      "environmentId": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "11111111-2222-4333-8444-555555555503",
+              "name": "nightly-report",
+              "repoTriggers": {
+                "edges": [
+                  {
+                    "node": {
+                      "repository": "acme/storefront",
+                      "branch": "main",
+                      "provider": "github",
+                      "environmentId": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "11111111-2222-4333-8444-555555555504",
+              "name": "Postgres",
+              "repoTriggers": {
+                "edges": []
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "11111111-2222-4333-8444-555555555505",
+              "name": "Redis",
+              "repoTriggers": {
+                "edges": []
+              }
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false
+        }
+      },
+      "environments": {
+        "edges": [
+          {
+            "node": {
+              "id": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74",
+              "name": "production",
+              "isEphemeral": false,
+              "serviceInstances": {
+                "edges": [
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555501",
+                      "serviceName": "web",
+                      "startCommand": "npm run start",
+                      "buildCommand": "npm run build",
+                      "rootDirectory": null,
+                      "healthcheckPath": "/healthz",
+                      "numReplicas": 2,
+                      "cronSchedule": null,
+                      "builder": "RAILPACK",
+                      "dockerfilePath": null,
+                      "preDeployCommand": [
+                        "npx prisma migrate deploy"
+                      ],
+                      "source": {
+                        "image": null,
+                        "repo": "acme/storefront"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555502",
+                      "serviceName": "worker",
+                      "startCommand": "node dist/worker.js",
+                      "buildCommand": "npm run build",
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "RAILPACK",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": null,
+                        "repo": "acme/storefront"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555503",
+                      "serviceName": "nightly-report",
+                      "startCommand": "node dist/report.js",
+                      "buildCommand": "npm run build",
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": "0 4 * * *",
+                      "builder": "RAILPACK",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": null,
+                        "repo": "acme/storefront"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555504",
+                      "serviceName": "Postgres",
+                      "startCommand": null,
+                      "buildCommand": null,
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "NIXPACKS",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": "ghcr.io/railwayapp-templates/postgres-ssl:17",
+                        "repo": null
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555505",
+                      "serviceName": "Redis",
+                      "startCommand": "/bin/sh -c \"rm -rf $RAILWAY_VOLUME_MOUNT_PATH/lost+found/ && exec docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD\"",
+                      "buildCommand": null,
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "NIXPACKS",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": "redis:8.2.1",
+                        "repo": null
+                      }
+                    }
+                  }
+                ]
+              },
+              "volumeInstances": {
+                "edges": [
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555504",
+                      "mountPath": "/var/lib/postgresql/data",
+                      "currentSizeMB": 412,
+                      "volume": {
+                        "name": "postgres-volume"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555505",
+                      "mountPath": "/data",
+                      "currentSizeMB": 3,
+                      "volume": {
+                        "name": "redis-volume"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555502",
+                      "mountPath": "/app/storage",
+                      "currentSizeMB": 96,
+                      "volume": {
+                        "name": "worker-storage"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "f2d8b4a0-3c6e-4d9f-8b2a-4e7c9f1d3b85",
+              "name": "staging",
+              "isEphemeral": false,
+              "serviceInstances": {
+                "edges": [
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555501",
+                      "serviceName": "web",
+                      "startCommand": "npm run start",
+                      "buildCommand": "npm run build",
+                      "rootDirectory": null,
+                      "healthcheckPath": "/healthz",
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "RAILPACK",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": null,
+                        "repo": "acme/storefront"
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555504",
+                      "serviceName": "Postgres",
+                      "startCommand": null,
+                      "buildCommand": null,
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "NIXPACKS",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": "ghcr.io/railwayapp-templates/postgres-ssl:17",
+                        "repo": null
+                      }
+                    }
+                  }
+                ]
+              },
+              "volumeInstances": {
+                "edges": [
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555504",
+                      "mountPath": "/var/lib/postgresql/data",
+                      "currentSizeMB": 64,
+                      "volume": {
+                        "name": "postgres-volume-staging"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "node": {
+              "id": "a3e9c5b1-4d7f-4ea0-9c3b-5f8d0a2e4c96",
+              "name": "storefront-pr-42",
+              "isEphemeral": true,
+              "serviceInstances": {
+                "edges": [
+                  {
+                    "node": {
+                      "serviceId": "11111111-2222-4333-8444-555555555501",
+                      "serviceName": "web",
+                      "startCommand": "npm run start",
+                      "buildCommand": null,
+                      "rootDirectory": null,
+                      "healthcheckPath": null,
+                      "numReplicas": 1,
+                      "cronSchedule": null,
+                      "builder": "RAILPACK",
+                      "dockerfilePath": null,
+                      "preDeployCommand": null,
+                      "source": {
+                        "image": null,
+                        "repo": "acme/storefront"
+                      }
+                    }
+                  }
+                ]
+              },
+              "volumeInstances": {
+                "edges": []
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

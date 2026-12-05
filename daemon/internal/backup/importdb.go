@@ -47,9 +47,13 @@ func nopProgress(string) {}
 
 // importTarget is the database an import writes into.
 type importTarget struct {
-	engine    state.DatabaseEngine
-	name      string // for messages: the database name
-	user, db  string
+	engine   state.DatabaseEngine
+	name     string // for messages: the database name
+	user, db string
+	// home is the workload's own database; named: db is another logical
+	// database of the workload (DbImportSpec.targetDatabase).
+	home      string
+	named     bool
 	pw        string
 	rootPw    string // MySQL root (drop/create database), "" when the env has none
 	container string // the database container
@@ -83,6 +87,13 @@ func (e *Engine) importTarget(ctx context.Context, spec *state.DbImportSpec, wit
 	}
 	if err != nil {
 		return nil, err
+	}
+	t.home = t.db
+	if spec.TargetDatabase != "" && string(spec.TargetDatabase) != t.db {
+		t.db, t.named = string(spec.TargetDatabase), true
+		if (t.engine == state.EngineMySQL || t.engine == state.EngineMariaDB) && t.rootPw == "" {
+			return nil, fmt.Errorf("importing into another database of this service needs its root password, which its environment doesn't have")
+		}
 	}
 	t.name = t.db
 	if t.container, err = e.container(ctx, spec.Workload); err != nil {
@@ -144,8 +155,9 @@ func (e *Engine) inspectTarget(ctx context.Context, t *importTarget) (inspection
 		argv = []string{"psql", "-X", "-A", "-t", "-F", "|", "--host=127.0.0.1", "--username=" + t.user, "--dbname=" + t.db, "-c", pgInspectQuery}
 		env = []string{"PGPASSWORD=" + t.pw, "PGAPPNAME=launchroom"}
 	case state.EngineMySQL, state.EngineMariaDB:
-		argv = []string{dbengine.Client(t.engine), "--protocol=tcp", "--host=127.0.0.1", "--user=" + t.user, "--database=" + t.db, "-N", "-B", "-e", mysqlInspectQuery}
-		env = []string{"MYSQL_PWD=" + t.pw}
+		user, pw := t.mysqlAdmin()
+		argv = []string{dbengine.Client(t.engine), "--protocol=tcp", "--host=127.0.0.1", "--user=" + user, "--database=" + t.db, "-N", "-B", "-e", mysqlInspectQuery}
+		env = []string{"MYSQL_PWD=" + pw}
 	case state.EngineMongoDB:
 		return e.mongoTarget(ctx, t, "inspect")
 	}
@@ -244,6 +256,65 @@ func (e *Engine) replace(ctx context.Context, t *importTarget) error {
 		return err
 	}
 	return ErrUnsupported
+}
+
+// mysqlAdmin is who inspects a MySQL target: root for another logical
+// database (the workload's user may hold no grant on it yet), else the
+// workload's user.
+func (t *importTarget) mysqlAdmin() (string, string) {
+	if t.named {
+		return "root", t.rootPw
+	}
+	return t.user, t.pw
+}
+
+// exists reports whether a named target database exists (MongoDB creates
+// databases on first write, so they always "exist").
+func (e *Engine) exists(ctx context.Context, t *importTarget) (bool, error) {
+	var out string
+	var err error
+	switch t.engine {
+	case state.EnginePostgres:
+		out, err = e.execOut(ctx, t.container, []string{"PGPASSWORD=" + t.pw, "PGAPPNAME=launchroom"}, []string{
+			"psql", "-X", "-A", "-t", "--host=127.0.0.1", "--username=" + t.user, "--dbname=" + t.home,
+			"-c", "SELECT count(*) FROM pg_catalog.pg_database WHERE datname = '" + t.db + "'",
+		})
+	case state.EngineMySQL, state.EngineMariaDB:
+		out, err = e.execOut(ctx, t.container, []string{"MYSQL_PWD=" + t.rootPw}, []string{
+			dbengine.Client(t.engine), "--protocol=tcp", "--host=127.0.0.1", "--user=root", "-N", "-B",
+			"-e", "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '" + t.db + "'",
+		})
+	default:
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(lastLine(out)) != "0", nil
+}
+
+// ensureDatabase creates a named target database when missing, owned by
+// (MySQL: granted to) the workload's user. Names are DatabaseIdent
+// (checked by the spec and dbengine), so quoting them is safe.
+func (e *Engine) ensureDatabase(ctx context.Context, t *importTarget, exists bool) error {
+	switch t.engine {
+	case state.EnginePostgres:
+		if exists {
+			return nil
+		}
+		_, err := e.execOut(ctx, t.container, []string{"PGPASSWORD=" + t.pw, "PGAPPNAME=launchroom"}, []string{
+			"psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "--host=127.0.0.1", "--username=" + t.user, "--dbname=template1",
+			"-c", `CREATE DATABASE "` + t.db + `" OWNER "` + t.user + `"`,
+		})
+		return err
+	case state.EngineMySQL, state.EngineMariaDB:
+		_, err := e.execOut(ctx, t.container, []string{"MYSQL_PWD=" + t.rootPw}, []string{
+			dbengine.Client(t.engine), "--protocol=tcp", "--host=127.0.0.1", "--user=root",
+			"-e", "CREATE DATABASE IF NOT EXISTS `" + t.db + "`; GRANT ALL PRIVILEGES ON `" + t.db + "`.* TO '" + t.user + "'@'%'",
+		})
+		return err
+	}
+	return nil
 }
 
 // sourceConn is a parsed connection URL. It holds a secret: never log it.
@@ -459,7 +530,8 @@ func filtered(ctx context.Context, src io.Reader, run func(io.Writer, io.Reader)
 }
 
 // ImportDatabase runs a db_import task (both modes). sourceURL is the opened
-// SOURCE_URL of a url source (zero otherwise).
+// SOURCE_URL of a url or remote_file source (zero otherwise). Errors of a
+// remote_file source never carry its URL.
 func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *state.DbImportSpec, sourceURL secret.Secret, logf Logf, progress Progress) (*state.DataImportResult, error) {
 	if logf == nil {
 		logf = nopLog
@@ -467,6 +539,23 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if progress == nil {
 		progress = nopProgress
 	}
+	var remote *remoteURL
+	if spec.Source != nil && spec.Source.Kind == state.SourceRemoteFile {
+		var err error
+		if remote, err = parseRemoteURL(sourceURL.Reveal(), e.o.Remote); err != nil {
+			return nil, err
+		}
+	}
+	res, err := e.importDatabase(ctx, task, spec, sourceURL, remote, logf, progress)
+	if err != nil && remote != nil {
+		if masked := secret.NewMasker(remote.secrets()...).Mask(err.Error()); masked != err.Error() {
+			err = errors.New(masked)
+		}
+	}
+	return res, err
+}
+
+func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *state.DbImportSpec, sourceURL secret.Secret, remote *remoteURL, logf Logf, progress Progress) (*state.DataImportResult, error) {
 	start := e.o.Now()
 	var src *sourceConn
 	if spec.Source != nil && spec.Source.Kind == state.SourceURL {
@@ -480,14 +569,25 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if err != nil {
 		return nil, err
 	}
-	before, err := e.inspectTarget(ctx, t)
+	exists := true
+	if t.named {
+		if exists, err = e.exists(ctx, t); err != nil {
+			return nil, err
+		}
+	}
+	before, err := e.inspectTarget(ctx, t.existing(exists))
 	if err != nil {
 		return nil, err
+	}
+	if !exists {
+		// A database that doesn't exist yet is empty; the version is the server's.
+		before = inspection{version: before.version}
 	}
 	res := &state.DataImportResult{Mode: spec.Mode, Empty: before.objects == 0, Tables: before.tables, SizeBytes: before.size, ServerVersion: before.version.String()}
 
 	if spec.Mode == state.ImportInspect {
-		if src != nil {
+		switch {
+		case src != nil:
 			id, remove, err := e.importThrowaway(ctx, t, spec, helperImportCheck)
 			if err != nil {
 				return nil, err
@@ -501,17 +601,45 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 			if _, err := checkCompatible(Sniffed{Format: dumpsOf(spec.Engine).format, Family: dumpsOf(spec.Engine).family, Server: v}, spec.Engine, before.version, t.name); err != nil {
 				return nil, err
 			}
+		case remote != nil:
+			head, total, err := e.peekRemote(ctx, remote)
+			if err != nil {
+				return nil, err
+			}
+			sniffed, err := Sniff(bytes.NewReader(head))
+			if err != nil {
+				return nil, err
+			}
+			if _, err := e.checkFile(&sniffed, spec.Engine, before.version, t.name); err != nil {
+				return nil, err
+			}
+			res.Format, res.Compressed, res.SourceVersion, res.SourceBytes, res.ReadBytes = sniffed.Format, sniffed.Compressed, sniffed.SourceVersion(), total, int64(len(head))
 		}
 		res.DurationMs = e.o.Now().Sub(start).Milliseconds()
 		return res, nil
 	}
 
+	tr := e.track(ctx, "import", logf)
+	defer tr.stopTicker()
 	var (
 		sniffed Sniffed
 		path    string
 		size    int64
 	)
-	if src == nil {
+	switch {
+	case remote != nil:
+		logf("Downloading the file from %s", remote.display())
+		path, size, err = e.downloadRemote(ctx, task, remote, spec.Source.MaxBytes, tr)
+		defer transfer.Remove(e.o.TransferDir, task)
+		if err != nil {
+			return nil, err
+		}
+		res.SourceBytes = size
+		logf("Downloaded %s", transfer.HumanBytes(size))
+		if sniffed, err = SniffFile(path); err != nil {
+			return nil, err
+		}
+	case src == nil:
 		ref := *spec.Source.File
 		if e.o.Transfers == nil {
 			return nil, fmt.Errorf("backup: imports: %w", ErrUnsupported)
@@ -549,23 +677,19 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 		}
 		sniffed = Sniffed{Format: dumpsOf(spec.Engine).format, Family: dumpsOf(spec.Engine).family, Server: v, InnerGzip: false}
 		res.SourceVersion = sniffed.SourceVersion()
-	} else {
-		if sniffed.Generic {
-			sniffed.Format, sniffed.Family = dumpsOf(spec.Engine).format, dumpsOf(spec.Engine).family
-			if spec.Engine == state.EngineMongoDB {
-				return nil, fmt.Errorf("this is a SQL file, but %s is MongoDB; use mongodump --archive", t.name)
-			}
-			warnings = append(warnings, "The file doesn't say which tool made it; it was imported as SQL")
+		w, err := checkCompatible(sniffed, spec.Engine, before.version, t.name)
+		if err != nil {
+			return nil, err
 		}
-		res.Format, res.Compressed, res.SourceVersion = sniffed.Format, sniffed.Compressed, sniffed.SourceVersion()
-	}
-	w, err := checkCompatible(sniffed, spec.Engine, before.version, t.name)
-	if err != nil {
-		return nil, err
-	}
-	warnings = append(warnings, w...)
-	if src != nil {
+		warnings = append(warnings, w...)
 		res.Format = sniffed.Format
+	} else {
+		w, err := e.checkFile(&sniffed, spec.Engine, before.version, t.name)
+		if err != nil {
+			return nil, err
+		}
+		warnings = append(warnings, w...)
+		res.Format, res.Compressed, res.SourceVersion = sniffed.Format, sniffed.Compressed, sniffed.SourceVersion()
 	}
 
 	if spec.Replace && !before.empty() {
@@ -573,6 +697,14 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 		progress("Replacing the database")
 		if err := e.replace(ctx, t); err != nil {
 			return nil, fmt.Errorf("replacing %s: %w", t.name, err)
+		}
+	}
+	if t.named {
+		if !exists {
+			logf("Creating the database %s", t.name)
+		}
+		if err := e.ensureDatabase(ctx, t, exists || (spec.Replace && !before.empty())); err != nil {
+			return nil, fmt.Errorf("creating %s: %w", t.name, err)
 		}
 	}
 
@@ -583,7 +715,7 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if src != nil {
 		read, fw, err = e.importFromURL(ctx, id, t, src, progress)
 	} else {
-		read, fw, err = e.importFromFile(ctx, id, t, path, size, sniffed, progress)
+		read, fw, err = e.importFromFile(ctx, id, t, path, size, sniffed, tr)
 	}
 	if err != nil {
 		return nil, err
@@ -597,8 +729,42 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	res.ServerVersion = after.version.String()
 	res.Warnings = limitWarnings(warnings)
 	res.DurationMs = e.o.Now().Sub(start).Milliseconds()
+	if src != nil {
+		tr.finish(read)
+	} else {
+		tr.finish(size) // the file's bytes, like the restoring phase's
+	}
 	logf("Imported %s (%s)", describeContents(t.engine, after), humanBytes(after.size))
 	return res, nil
+}
+
+// checkFile completes a sniffed file's format (generic SQL is the target
+// engine's) and checks it against the target's version.
+func (e *Engine) checkFile(s *Sniffed, engine state.DatabaseEngine, target Version, name string) ([]string, error) {
+	var warnings []string
+	if s.Generic {
+		s.Format, s.Family = dumpsOf(engine).format, dumpsOf(engine).family
+		if engine == state.EngineMongoDB {
+			return nil, fmt.Errorf("this is a SQL file, but %s is MongoDB; use mongodump --archive", name)
+		}
+		warnings = append(warnings, "The file doesn't say which tool made it; it was imported as SQL")
+	}
+	w, err := checkCompatible(*s, engine, target, name)
+	if err != nil {
+		return nil, err
+	}
+	return append(warnings, w...), nil
+}
+
+// existing is t, or, while a named target doesn't exist yet, the workload's
+// own database (to read the server's version).
+func (t *importTarget) existing(exists bool) *importTarget {
+	if exists {
+		return t
+	}
+	home := *t
+	home.db, home.named = t.home, false
+	return &home
 }
 
 func (in inspection) empty() bool { return in.objects == 0 }
@@ -684,15 +850,35 @@ func (e *Engine) runRestore(ctx context.Context, id string, cmd command, in io.R
 	return nil
 }
 
-func (e *Engine) importFromFile(ctx context.Context, id string, t *importTarget, path string, size int64, s Sniffed, progress Progress) (int64, []string, error) {
+// archiveToSQL turns a Postgres custom-format archive into SQL in the
+// throwaway, without owners and privileges (everything belongs to the
+// target database's user).
+func (e *Engine) archiveToSQL(ctx context.Context, id string, in io.Reader) (io.Reader, <-chan error) {
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		res, err := e.o.Runtime.ExecStream(ctx, id, docker.ExecOptions{Argv: []string{"pg_restore", "--no-owner", "--no-privileges", "--file=-"}, Stdin: in, Stdout: pw})
+		switch {
+		case err != nil:
+			err = fmt.Errorf("backup: running pg_restore: %w", err)
+		case res.ExitCode != 0:
+			err = fmt.Errorf("pg_restore failed (exit %d): %s", res.ExitCode, maskTail(res.Stderr, nil))
+		}
+		_ = pw.CloseWithError(err)
+		done <- err
+	}()
+	return pr, done
+}
+
+func (e *Engine) importFromFile(ctx context.Context, id string, t *importTarget, path string, size int64, s Sniffed, tr *tracker) (int64, []string, error) {
 	f, err := os.Open(path) //nolint:gosec // generated path inside the data dir
 	if err != nil {
 		return 0, nil, err
 	}
 	defer func() { _ = f.Close() }()
-	fileCount := &progressReader{r: f, tick: func(n int64) {
-		progress(fmt.Sprintf("Importing %s of %s", transfer.HumanBytes(n), transfer.HumanBytes(size)))
-	}}
+	fileCount := &progressReader{r: f}
+	tr.phase(PhaseRestoring, fileCount.n.Load, size)
+	tr.ticking()
 	var stream io.Reader = fileCount
 	if s.Compressed {
 		zr, err := gzip.NewReader(fileCount)
@@ -715,6 +901,8 @@ func (e *Engine) restoreStream(ctx context.Context, id string, t *importTarget, 
 	var filterDone <-chan error
 	var mf *mysqlFilter
 	var pf *pgFilter
+	var convertDone <-chan error
+	restore := s
 	switch s.Format {
 	case state.FormatMySQLSQL:
 		mf = newMySQLFilter()
@@ -722,12 +910,27 @@ func (e *Engine) restoreStream(ctx context.Context, id string, t *importTarget, 
 	case state.FormatPostgresSQL:
 		pf = &pgFilter{}
 		input, filterDone = filtered(ctx, in, pf.run)
+	case state.FormatPostgresCustom:
+		// The archive becomes SQL in the throwaway (pg_restore --file=-), so the
+		// same filter as for plain dumps drops what the target can't take (a
+		// newer minor's column options) before psql restores it.
+		var sql io.Reader
+		sql, convertDone = e.archiveToSQL(ctx, id, in)
+		pf = &pgFilter{}
+		input, filterDone = filtered(ctx, sql, pf.run)
+		restore.Format = state.FormatPostgresSQL
 	}
-	restoreErr := e.runRestore(ctx, id, t.restoreCommand(s), input, extraMask...)
+	restoreErr := e.runRestore(ctx, id, t.restoreCommand(restore), input, extraMask...)
 	if filterDone != nil {
 		cancel()
-		if ferr := <-filterDone; ferr != nil && !errors.Is(ferr, context.Canceled) && !errors.Is(ferr, io.ErrClosedPipe) {
+		if ferr := <-filterDone; ferr != nil && !errors.Is(ferr, context.Canceled) && !errors.Is(ferr, io.ErrClosedPipe) && restoreErr == nil {
 			return 0, nil, ferr
+		}
+	}
+	if convertDone != nil {
+		// A broken archive explains a failed restore better than psql's error.
+		if cerr := <-convertDone; cerr != nil && !errors.Is(cerr, context.Canceled) && !errors.Is(cerr, io.ErrClosedPipe) {
+			return 0, nil, cerr
 		}
 	}
 	if restoreErr != nil {

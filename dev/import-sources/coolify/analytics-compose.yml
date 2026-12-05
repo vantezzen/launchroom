@@ -1,0 +1,21 @@
+services:
+  analytics:
+    image: @APP_IMAGE@
+    environment:
+      - SERVICE_FQDN_ANALYTICS_80
+      - DATABASE_URL=postgres://analytics:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/analytics
+    depends_on:
+      - postgres
+  postgres:
+    image: @POSTGRES_IMAGE@
+    environment:
+      - POSTGRES_USER=analytics
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_POSTGRES}
+      - POSTGRES_DB=analytics
+    volumes:
+      - analytics-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analytics -d analytics"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

@@ -1,0 +1,19 @@
+{
+  "uuid": "vyym9jit1nzkwpuaweya68ye",
+  "description": "Backups",
+  "name": "dev-s3",
+  "bucket": "coolify-backups",
+  "endpoint": "http://192.168.147.7:7070",
+  "is_usable": true,
+  "key": "launchroom-dev",
+  "region": "us-east-1",
+  "secret": "launchroom-dev-secret",
+  "sftp_host_key": null,
+  "skip_tls_verification": false,
+  "team_id": 0,
+  "type": "s3",
+  "unusable_email_sent": false,
+  "use_path_style_endpoint": true,
+  "created_at": "2026-12-05T13:43:50.000000Z",
+  "updated_at": "2026-12-05T13:44:02.000000Z"
+}

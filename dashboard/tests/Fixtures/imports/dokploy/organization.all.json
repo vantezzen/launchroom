@@ -1,0 +1,60 @@
+[
+  {
+    "id": "pV21V2Jf1nUiitc7uqsDZ",
+    "name": "My Organization",
+    "slug": null,
+    "logo": null,
+    "createdAt": "2026-12-05T13:46:45.881Z",
+    "metadata": null,
+    "defaultRole": null,
+    "requireSensitiveActionVerification": false,
+    "ownerId": "LVenIWtqSc61TidfIMT8f1xNBIGkYQiC",
+    "members": [
+      {
+        "id": "plgoyFAatqfDQB1VzfQSr",
+        "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+        "userId": "LVenIWtqSc61TidfIMT8f1xNBIGkYQiC",
+        "role": "owner",
+        "createdAt": "2026-12-05T13:46:45.882Z",
+        "teamId": null,
+        "isDefault": true,
+        "canCreateProjects": false,
+        "canAccessToSSHKeys": false,
+        "canCreateServices": false,
+        "canDeleteProjects": false,
+        "canDeleteServices": false,
+        "canAccessToDocker": false,
+        "canAccessToAPI": false,
+        "canAccessToGitProviders": false,
+        "canAccessToTraefikFiles": false,
+        "canDeleteEnvironments": false,
+        "canCreateEnvironments": false,
+        "accessedProjects": [
+          "MIgVGXZqjA05cY-Viqdbj",
+          "b88uUyY8kMd0nCMI3xsu-",
+          "N7WCaEWHDzZ62q-6_ZH6h",
+          "hp6JgU8PFb3b3N5PTlWlO"
+        ],
+        "accessedEnvironments": [
+          "-F4T1PwdkAaUIJYut33j8",
+          "j03eF7t3sQ2_y58cEHeD0",
+          "S3hg6Q0qTS_E7gwqZZd4l",
+          "hPpA8UzgI3fteUUUy0x0b"
+        ],
+        "accessedServices": [
+          "uGQO3BJMme0NHjzP3TpzD",
+          "JNPQg34ewgfiqh0DrVFU1",
+          "Fx4kfmId4QE7D2DD1Z7i0",
+          "-O-h19oKcOzXyZ3tGD1IJ",
+          "L4ellKooKg_XmkAePe8mR",
+          "GGQRpLyLH8xq89RI0mh8w",
+          "lRBliofx1-KKz_6nOwh3d",
+          "7rP6VP2vurK7ZvKazdhq8",
+          "qCGRpY_ZEDY_YAa_Y6QTb"
+        ],
+        "accessedGitProviders": [],
+        "accessedServers": []
+      }
+    ]
+  }
+]

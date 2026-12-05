@@ -1172,6 +1172,11 @@
           "minimum": 0,
           "description": "ReadBytes is how much was read from the source (file or stream)."
         },
+        "sourceBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "SourceBytes is a remote file's size as its server announced it\n(Content-Length or Content-Range), when it did."
+        },
         "warnings": {
           "oneOf": [
             {

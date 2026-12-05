@@ -1,0 +1,17 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "dataImport": {
+    "mode": "inspect",
+    "empty": true,
+    "serverVersion": "17.6",
+    "format": "postgres_custom",
+    "compressed": true,
+    "sourceVersion": "PostgreSQL 16.4",
+    "readBytes": 1048576,
+    "sourceBytes": 734003200,
+    "durationMs": 1200
+  }
+}

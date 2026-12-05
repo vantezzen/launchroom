@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "uuid": "j105hcjqiybgt6m1rnp4veph",
+    "name": "production"
+  },
+  {
+    "id": 2,
+    "uuid": "r6yenzgssnffkfmdjvdbxood",
+    "name": "staging"
+  }
+]

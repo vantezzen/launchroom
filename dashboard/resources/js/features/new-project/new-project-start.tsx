@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { Logo } from '@/components/logo';
 import { Page } from '@/components/patterns/page';
 import { SidePanel } from '@/components/patterns/sheet';
+import { ImportEntryRow, useCanImport } from '@/features/imports/import-entry';
 import { StartEmptyDialog } from '@/features/projects/start-empty-dialog';
 import { TemplateSetup } from '@/features/templates/template-setup';
+import { create as importCreate } from '@/routes/imports';
 import { compose, templates as templatesRoute } from '@/routes/projects';
 import { store as templateStore } from '@/routes/projects/templates';
 import { RepositoryList } from './repository-list';
@@ -69,6 +71,7 @@ export function NewProjectStart({
     room = null,
 }: NewProjectStartProps) {
     const [startEmpty, setStartEmpty] = useState(false);
+    const canImport = useCanImport();
     const [open, setOpen] = useState<Template | null>(null);
     const [shown, setShown] = useState<Template | null>(null);
     const openTemplate = (template: Template) => {
@@ -116,6 +119,7 @@ export function NewProjectStart({
                             <ComposeCard href={compose().url} />
                         </div>
                     )}
+                    {firstRun && <ImportEntryRow className="self-center" />}
                 </section>
 
                 <div className="grid gap-x-6 gap-y-12 lg:grid-cols-2">
@@ -176,6 +180,7 @@ export function NewProjectStart({
                 {!firstRun && (
                     <OtherWaysToStart
                         composeHref={compose().url}
+                        importHref={canImport ? importCreate().url : undefined}
                         onStartEmpty={() => setStartEmpty(true)}
                         onImage={() => onImage('')}
                     />

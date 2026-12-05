@@ -1,0 +1,20 @@
+services:
+  app:
+    image: @APP_IMAGE@
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://tools:${TOOLS_DB_PASSWORD}@db:5432/tools
+      ADMIN_TOKEN: ${TOOLS_ADMIN_TOKEN}
+    depends_on:
+      - db
+  db:
+    image: @POSTGRES_IMAGE@
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tools
+      POSTGRES_PASSWORD: ${TOOLS_DB_PASSWORD}
+      POSTGRES_DB: tools
+    volumes:
+      - tools-db-data:/var/lib/postgresql/data
+volumes:
+  tools-db-data:

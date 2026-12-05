@@ -1,0 +1,212 @@
+[
+  {
+    "method": "GET",
+    "path": "/version",
+    "file": "version.txt"
+  },
+  {
+    "method": "GET",
+    "path": "/team",
+    "file": "team.json"
+  },
+  {
+    "method": "GET",
+    "path": "/teams",
+    "file": "teams.json"
+  },
+  {
+    "method": "GET",
+    "path": "/servers",
+    "file": "servers.json"
+  },
+  {
+    "method": "GET",
+    "path": "/resources",
+    "file": "resources.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects",
+    "file": "projects.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications",
+    "file": "applications.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases",
+    "file": "databases.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services",
+    "file": "services.json"
+  },
+  {
+    "method": "GET",
+    "path": "/s3-storages",
+    "file": "s3-storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/servers/nsydodu2lqzyyag2gc8ebe1k",
+    "file": "servers.localhost.json"
+  },
+  {
+    "method": "GET",
+    "path": "/servers/nsydodu2lqzyyag2gc8ebe1k/resources",
+    "file": "servers.localhost.resources.json"
+  },
+  {
+    "method": "GET",
+    "path": "/servers/nsydodu2lqzyyag2gc8ebe1k/domains",
+    "file": "servers.localhost.domains.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo",
+    "file": "projects.acme.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/environments",
+    "file": "projects.acme.environments.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/envs",
+    "file": "projects.acme.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/production",
+    "file": "projects.acme.production.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/environments/production/envs",
+    "file": "projects.acme.production.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/staging",
+    "file": "projects.acme.staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects/1gut8feqgrend62a1lyvhuzo/environments/staging/envs",
+    "file": "projects.acme.staging.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/x2rrgelwkyzewluprrblrwbt",
+    "file": "applications.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/x2rrgelwkyzewluprrblrwbt/envs",
+    "file": "applications.acme-web.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/x2rrgelwkyzewluprrblrwbt/storages",
+    "file": "applications.acme-web.storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/x2rrgelwkyzewluprrblrwbt/scheduled-tasks",
+    "file": "applications.acme-web.scheduled-tasks.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/hadfv5iybmvye0b3xl8ucxpz",
+    "file": "applications.acme-web-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/hadfv5iybmvye0b3xl8ucxpz/envs",
+    "file": "applications.acme-web-staging.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/hadfv5iybmvye0b3xl8ucxpz/storages",
+    "file": "applications.acme-web-staging.storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/applications/hadfv5iybmvye0b3xl8ucxpz/scheduled-tasks",
+    "file": "applications.acme-web-staging.scheduled-tasks.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/5w2rbfgw2ednmdienc5trh7x",
+    "file": "databases.acme-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/5w2rbfgw2ednmdienc5trh7x/envs",
+    "file": "databases.acme-db.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/5w2rbfgw2ednmdienc5trh7x/storages",
+    "file": "databases.acme-db.storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/5w2rbfgw2ednmdienc5trh7x/backups",
+    "file": "databases.acme-db.backups.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/5w2rbfgw2ednmdienc5trh7x/backups/7xlbjbejvajxmtalfea999hh/executions",
+    "file": "databases.acme-db.backups.executions.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/yogobv40oejpwkre9u231j3u",
+    "file": "databases.acme-db-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/yogobv40oejpwkre9u231j3u/envs",
+    "file": "databases.acme-db-staging.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/yogobv40oejpwkre9u231j3u/storages",
+    "file": "databases.acme-db-staging.storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/databases/yogobv40oejpwkre9u231j3u/backups",
+    "file": "databases.acme-db-staging.backups.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/mennhbzs1hdxyxmbtvl1ts0y",
+    "file": "services.analytics.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/mennhbzs1hdxyxmbtvl1ts0y/envs",
+    "file": "services.analytics.envs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/mennhbzs1hdxyxmbtvl1ts0y/storages",
+    "file": "services.analytics.storages.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/mennhbzs1hdxyxmbtvl1ts0y/scheduled-tasks",
+    "file": "services.analytics.scheduled-tasks.json"
+  },
+  {
+    "method": "GET",
+    "path": "/s3-storages/vyym9jit1nzkwpuaweya68ye",
+    "file": "s3-storages.dev-s3.json"
+  }
+]

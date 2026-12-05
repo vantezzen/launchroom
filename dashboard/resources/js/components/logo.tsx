@@ -18,6 +18,7 @@ import type { CSSProperties } from 'react';
 import type { SimpleIcon } from 'simple-icons';
 import {
     siCelery,
+    siCoolify,
     siForgejo,
     siGandi,
     siGhost,
@@ -31,6 +32,7 @@ import {
     siPlausibleanalytics,
     siPocketbase,
     siPorkbun,
+    siRailway,
     siSidekiq,
     siSupabase,
     siUmami,
@@ -179,6 +181,9 @@ const marks: Record<string, Mark> = {
     tailscale: { icon: siTailscale, label: 'Tailscale' },
     slack: { icon: siSlack, label: 'Slack' },
     discord: { icon: siDiscord, label: 'Discord' },
+    // Platforms a project is imported from (D134; Dokploy has no mark: monogram)
+    railway: { icon: siRailway, label: 'Railway' },
+    coolify: { icon: siCoolify, label: 'Coolify' },
     email: { lucide: Mail, label: 'Email' },
     webhook: { lucide: Webhook, label: 'Webhook' },
     static: { lucide: Globe, label: 'Static site' },

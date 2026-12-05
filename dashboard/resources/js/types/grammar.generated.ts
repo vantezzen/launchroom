@@ -95,7 +95,7 @@ export const limits = {
 
 export const protocolConstants = {
     apiVersion: "launchroom.vantezzen.io/v1",
-    buildRecipe: "r3 laravel3 symfony1 rails1 phoenix1 django3 python-web2 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa1 node-server2",
+    buildRecipe: "r3 laravel3 symfony1 rails1 phoenix1 django4 python-web3 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa1 node-server2",
     meshRange: "100.64.0.0/10",
     networkPrefix: "lr-e_",
     registryAddress: "127.0.0.1:5000",

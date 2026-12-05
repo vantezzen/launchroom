@@ -1,5 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { Container, FileCode2, Plus, SquareDashed } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    Container,
+    FileCode2,
+    Plus,
+    SquareDashed,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/logo';
 import { cn } from '@/lib/utils';
@@ -108,10 +114,13 @@ export function DockerImageCard({ onStart }: { onStart: () => void }) {
  */
 export function OtherWaysToStart({
     composeHref,
+    importHref,
     onStartEmpty,
     onImage,
 }: {
     composeHref: string;
+    /** Import from another platform (D134), for people who may. */
+    importHref?: string;
     onStartEmpty: () => void;
     onImage: () => void;
 }) {
@@ -136,6 +145,12 @@ export function OtherWaysToStart({
                 <FileCode2 aria-hidden="true" className="size-4" />
                 Compose file
             </Link>
+            {importHref && (
+                <Link href={importHref} className={item}>
+                    <ArrowRightLeft aria-hidden="true" className="size-4" />
+                    Another platform
+                </Link>
+            )}
         </nav>
     );
 }

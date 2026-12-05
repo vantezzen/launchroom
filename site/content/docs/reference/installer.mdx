@@ -1,0 +1,83 @@
+---
+title: Installer and helper
+description: Every installer option, the ./launchroom helper commands and what lives in the install folder.
+---
+
+The installer sets up the control plane on your first server. [Install launchroom](/docs/getting-started/install) walks
+through a first install; this page lists the options and commands.
+
+## Installer options
+
+Pass options after `sh -s --`:
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/launchroom
+```
+
+| Option | What it does |
+|---|---|
+| `--dir DIR` | Install folder. Default: `$LAUNCHROOM_DIR`, else `./launchroom`. |
+| `--domain HOST` | Dashboard host name. Default: `<public-ip>.sslip.io`. |
+| `--version V` | Release to install. Default: the latest. |
+| `--unstable` | Install the newest release, including pre-releases, and offer pre-releases as updates (the beta channel). Re-running the installer without it keeps the channel. |
+| `--bundle DIR` | Use an unpacked bundle instead of downloading one. Not signature-verified: for air-gapped installs and testing. |
+| `--no-public-ip-detect` | Never contact IP echo services, neither the installer nor launchroomd (`LR_PUBLIC_IP_DETECT=off` in `.env`). Needs `--domain`. Set `LR_PUBLIC_IPS=203.0.113.10` (IPv4 and IPv6, comma-separated) in `.env` so the DNS instructions in the dashboard name the right address, then run `docker compose up -d` in the folder. |
+| `--no-hibernation` | Never hibernate services on this server (`LR_HIBERNATION=off` in `.env`). Services that hibernate wake up and stay awake. |
+| `--install-docker` | When Docker is missing, install it with Docker's official script without asking. For installs without a terminal. Also `LR_INSTALL_DOCKER=1`. |
+| `--no-install-docker` | Never install Docker: stop with instructions when it's missing. Also `LR_NO_INSTALL_DOCKER=1`. |
+| `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |
+| `--allow-buildkit-userns` | On hosts that restrict user namespaces, load launchroom's AppArmor profile for builds without asking. Also `LR_BUILDKIT_APPARMOR=1`. |
+| `--create-swap` | On servers with less than 4 GB of memory and no swap, create a 2 GB swap file without asking. Also `LR_CREATE_SWAP=1`. |
+| `--skip-port-check` | Install even though 80 or 443 are taken. The dashboard is then only reachable on `127.0.0.1:8000`, for example through an SSH tunnel. |
+| `--verbose` | Also print what happens inside each step, and the output of `docker compose`. |
+| `--allow-unsigned` | Accept a downloaded bundle without a signature (development builds only). A signature that is present but does not verify is always refused. |
+| `--restore` | Rebuild the control plane from a backup. See [Restore and disaster recovery](/docs/databases/restore-and-disaster-recovery). |
+| `--recovery-kit FILE` | The recovery kit for `--restore` (implies `--restore`). |
+| `--restore-allow-http` | Accept a plain-HTTP backup endpoint for `--restore` (LAN or test storage only). |
+| `--move TOKEN` | Move launchroom here from another server, with the one-time token from **Settings → Move launchroom** there. See [Move to a new server](/docs/migrate/move-to-a-new-server). |
+| `--move-url URL` | For `--move`: reach the old dashboard at this address instead of the one in the token, for example over a private network. |
+| `--move-continue` | Continue a move in `--dir` from wherever it stopped. `./launchroom move continue` runs this. |
+
+## The `./launchroom` helper
+
+Run these from inside the install folder, with `sudo` unless you're logged in as root (the folder belongs to root).
+
+| Command | What it does |
+|---|---|
+| `./launchroom status` | The dashboard address, every container's state and whether this server's launchroomd is connected. |
+| `./launchroom doctor` | Check Docker, the disk, every service, the database, the cache, the registry and the dashboard's address, and say how to fix what's wrong. See [When the dashboard is down](/docs/operations/when-the-dashboard-is-down). |
+| `./launchroom logs [service]` | Follow the logs of all services, or one (`dashboard`, `horizon`, `launchroomd`, …). |
+| `./launchroom update` | Pull the images pinned in `.env` again, restart and migrate, with a backup first and a rollback if it fails. A new release comes from re-running the installer. |
+| `./launchroom backup` | Take a control-plane backup now. |
+| `./launchroom restore` | Restore the control plane from a backup. |
+| `./launchroom registry show` / `apply` | Show the registry config with credentials hidden, or write it and restart the registry. |
+| `./launchroom setup-token` | A new one-time setup link. |
+| `./launchroom reset-password EMAIL` | Print a one-time link to set a new password, for when the dashboard can't send email. |
+| `./launchroom reset-owner-2fa EMAIL` | Remove an instance owner's two-factor authentication after a typed confirmation. They set it up again at the next sign-in. |
+| `./launchroom dashboard-domain-reset` | Go back to the install address when the dashboard's own domain locks you out. |
+| `./launchroom move continue` | On the new server of a [move](/docs/migrate/move-to-a-new-server): continue the move from wherever it stopped. Safe to run again. |
+| `./launchroom tinker` | The dashboard's PHP console, for repairs by hand. Changes made there skip launchroom's checks and the audit log. |
+| `./launchroom uninstall` | Remove launchroom from this server. See [Uninstall](/docs/getting-started/install#uninstall). |
+
+## The install folder
+
+```text
+launchroom/
+├── compose.yml              managed: replaced on upgrade (do not edit)
+├── compose.override.yml     yours: optional overrides (ports, resource limits)
+├── .env                     generated secrets, settings and image pins (0600)
+├── launchroom               helper script
+├── guard/                   the pinned release identity for updates
+└── data/
+    ├── keys/                encryption and signing keys
+    ├── postgres/  valkey/   control-plane state
+    ├── zot/                 the image registry's config and storage
+    ├── headscale/           the private network's coordination state
+    ├── daemon/              launchroomd's identity, last desired state, cached proxy config
+    └── backups/             control-plane backups to a local destination
+```
+
+Put local changes to the stack in `compose.override.yml`. `compose.yml` is replaced on every upgrade.
+
+`.env` and `data/keys/` decrypt every secret launchroom stores. Keep a copy off the server, or set up
+[backups](/docs/databases/backups), whose recovery kit covers them.

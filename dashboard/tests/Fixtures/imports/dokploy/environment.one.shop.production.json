@@ -1,0 +1,65 @@
+{
+  "name": "production",
+  "description": "Production environment",
+  "environmentId": "-F4T1PwdkAaUIJYut33j8",
+  "isDefault": true,
+  "projectId": "MIgVGXZqjA05cY-Viqdbj",
+  "env": "",
+  "applications": [
+    {
+      "name": "shop-web",
+      "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+      "createdAt": "2026-12-05T13:46:54.022Z",
+      "applicationStatus": "idle",
+      "description": "Storefront (Next.js)",
+      "serverId": null,
+      "icon": null,
+      "server": null
+    },
+    {
+      "name": "shop-worker",
+      "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+      "createdAt": "2026-12-05T13:46:54.769Z",
+      "applicationStatus": "done",
+      "description": "Order queue worker",
+      "serverId": null,
+      "icon": null,
+      "server": null
+    }
+  ],
+  "mariadb": [],
+  "mongo": [],
+  "mysql": [],
+  "postgres": [
+    {
+      "postgresId": "uGQO3BJMme0NHjzP3TpzD",
+      "name": "shop-db",
+      "description": "Main Postgres (shop and blog)",
+      "createdAt": "2026-12-05T13:46:46.305Z",
+      "applicationStatus": "done",
+      "serverId": null,
+      "server": null
+    }
+  ],
+  "redis": [
+    {
+      "redisId": "JNPQg34ewgfiqh0DrVFU1",
+      "name": "shop-cache",
+      "createdAt": "2026-12-05T13:46:51.453Z",
+      "applicationStatus": "done",
+      "description": null,
+      "serverId": null,
+      "server": null
+    }
+  ],
+  "compose": [],
+  "libsql": [],
+  "project": {
+    "projectId": "MIgVGXZqjA05cY-Viqdbj",
+    "name": "shop",
+    "description": "Storefront and its workers",
+    "createdAt": "2026-12-05T13:46:46.202Z",
+    "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+    "env": "SUPPORT_EMAIL=help@shop.example\nSTORE_CURRENCY=EUR"
+  }
+}

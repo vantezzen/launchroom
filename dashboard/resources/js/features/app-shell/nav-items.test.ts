@@ -135,3 +135,33 @@ describe('phoneNav counts (U41)', () => {
         ).toBe('51');
     });
 });
+
+describe('teamNavItems: a running import (D134)', () => {
+    it('shows a running import under Search with its count, and a dot while it needs you', () => {
+        const running = {
+            id: 'irn_1',
+            status: 'running' as const,
+            label: 'Import from Railway',
+            projectsReady: 2,
+            projectsTotal: 5,
+            href: '/imports/irn_1',
+        };
+        const start = navGroup(
+            teamNavItems(signals({ import: running })),
+            'start',
+        );
+
+        expect(start.map((item) => [item.title, item.meta, item.dot])).toEqual([
+            ['Import from Railway', '2/5', undefined],
+        ]);
+        expect(
+            navGroup(
+                teamNavItems(
+                    signals({ import: { ...running, status: 'needs_you' } }),
+                ),
+                'start',
+            )[0].dot,
+        ).toBe('Needs you');
+        expect(navGroup(teamNavItems(signals()), 'start')).toEqual([]);
+    });
+});

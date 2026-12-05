@@ -24,4 +24,6 @@ enum BroadcastEvent: string
     case SecurityChanged = 'security.changed';
     /** A team's backups changed: a run started, moved on or finished, or a destination was tested, added or removed. */
     case BackupsChanged = 'backups.changed';
+    /** An import run of a team changed: its status, an item, a question, discovery progress. */
+    case ImportChanged = 'import.changed';
 }

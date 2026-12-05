@@ -51,6 +51,7 @@ import {
     isInProgress,
 } from '@/features/deployments/format';
 import { EnvironmentLiveUpdates } from '@/features/projects/environment-live-updates';
+import { ImportEntryRow } from '@/features/imports/import-entry';
 import { StartEmptyDialog } from '@/features/projects/start-empty-dialog';
 import { TeamWelcomeCard } from '@/features/projects/team-welcome-card';
 import {
@@ -1198,6 +1199,7 @@ export default function ProjectsIndex({
                                 </Button>
                             </div>
                         )}
+                        <ImportEntryRow />
                     </div>
                 ) : (
                     <>

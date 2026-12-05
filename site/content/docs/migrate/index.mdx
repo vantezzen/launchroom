@@ -9,9 +9,10 @@ Moving to launchroom happens in steps. Each step stands on its own, and your app
 <Step>
 ### Move your apps from your old platform
 
-Install launchroom on a server and move one app at a time: deploy it, copy its variables, import its data, check it, then switch its DNS. Your old platform keeps serving each app until its DNS switches, so nothing goes offline.
+Install launchroom on a server. From Dokploy, Coolify or Railway, import whole projects in one run: launchroom reads them with a token, copies the data and runs every app on its launchroom address. From anywhere else, move one app at a time: deploy it, copy its variables, import its data, check it. Then switch each domain's DNS. Your old platform keeps serving each app until its DNS switches, so nothing goes offline.
 
-[Move apps from another platform](/docs/migrate/from-another-platform)
+- [Import from another platform](/docs/migrate/import-projects)
+- [Move apps from another platform](/docs/migrate/from-another-platform)
 </Step>
 <Step>
 ### Move launchroom to another machine

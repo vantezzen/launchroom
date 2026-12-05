@@ -6,8 +6,10 @@ namespace App\Services\Alerts;
 
 use App\Data\Alerts\AlertMessage;
 use App\Enums\Alerts\AlertDeliveryEvent;
+use App\Enums\Imports\ImportRunStatus;
 use App\Models\Alerts\Alert;
 use App\Models\Deployment;
+use App\Models\Imports\ImportRun;
 use App\Models\Previews\Preview;
 use App\Models\Team;
 use App\Queries\CanvasGraph;
@@ -125,6 +127,52 @@ final readonly class AlertMessages
                 'facts' => (object) $facts,
                 'openedAt' => null,
                 'resolvedAt' => null,
+                'sentAt' => CarbonImmutable::now()->toIso8601ZuluString(),
+            ],
+        );
+    }
+
+    /**
+     * Import news a channel subscribed to (D134): an import finished, or
+     * waits for the user. Counts and the source's label only, never a
+     * value read from it.
+     */
+    public function forImport(ImportRun $run, AlertDeliveryEvent $event, Team $team): AlertMessage
+    {
+        $issues = $run->status === ImportRunStatus::FinishedWithIssues;
+        [$title, $summary] = $event === AlertDeliveryEvent::ImportNeedsYou
+            ? ["The import from {$run->source_label} needs you", 'It waits for an answer, an upload or a retry.']
+            : [$issues ? "The import from {$run->source_label} finished with issues" : "The import from {$run->source_label} finished", "{$run->projects_ready} of {$run->projects_total} projects run here.".($issues ? ' Some items failed or were skipped.' : '')];
+        $url = $this->absolute(route('imports.show', $run, false));
+        $facts = ['Projects' => "{$run->projects_ready} of {$run->projects_total}"];
+
+        return new AlertMessage(
+            event: $event,
+            title: $title,
+            summary: $summary,
+            severity: null,
+            url: $url,
+            facts: $facts,
+            context: [$run->source_label],
+            payload: [
+                'type' => $event->type(),
+                'id' => $run->public_id,
+                'rule' => null,
+                'severity' => null,
+                'status' => $run->status->value,
+                'title' => $title,
+                'summary' => $summary,
+                'url' => $url,
+                'address' => null,
+                'team' => ['id' => $team->public_id, 'name' => $team->name],
+                'project' => null,
+                'environment' => null,
+                'service' => null,
+                'server' => null,
+                'pullRequest' => null,
+                'facts' => (object) $facts,
+                'openedAt' => $run->started_at?->toIso8601ZuluString(),
+                'resolvedAt' => $run->finished_at?->toIso8601ZuluString(),
                 'sentAt' => CarbonImmutable::now()->toIso8601ZuluString(),
             ],
         );

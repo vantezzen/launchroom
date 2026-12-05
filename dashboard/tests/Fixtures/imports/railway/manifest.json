@@ -1,0 +1,51 @@
+[
+  {
+    "operation": "account",
+    "variables": {},
+    "file": "account.json"
+  },
+  {
+    "operation": "projects",
+    "variables": {
+      "workspaceId": "4c1f8a2e-6b7d-4e9a-9f3c-2d5e8a1b7c40"
+    },
+    "file": "projects.acme-labs.json"
+  },
+  {
+    "operation": "projects",
+    "variables": {
+      "workspaceId": "9e2d4b6a-1c3f-4a8e-b7d5-6f0a2c4e8b91"
+    },
+    "file": "projects.personal.json"
+  },
+  {
+    "operation": "project",
+    "variables": {
+      "id": "b3a9e1d7-5c2f-4e8b-a6d4-1f7c9e3b5a20"
+    },
+    "file": "project.storefront.json"
+  },
+  {
+    "operation": "environment",
+    "variables": {
+      "projectId": "b3a9e1d7-5c2f-4e8b-a6d4-1f7c9e3b5a20",
+      "environmentId": "e1c7a3f9-2b5d-4c8e-9a1f-3d6b8e0c2a74",
+      "s0": "11111111-2222-4333-8444-555555555501",
+      "s1": "11111111-2222-4333-8444-555555555502",
+      "s2": "11111111-2222-4333-8444-555555555503",
+      "s3": "11111111-2222-4333-8444-555555555504",
+      "s4": "11111111-2222-4333-8444-555555555505"
+    },
+    "file": "environment.storefront.production.json"
+  },
+  {
+    "operation": "environment",
+    "variables": {
+      "projectId": "b3a9e1d7-5c2f-4e8b-a6d4-1f7c9e3b5a20",
+      "environmentId": "f2d8b4a0-3c6e-4d9f-8b2a-4e7c9f1d3b85",
+      "s0": "11111111-2222-4333-8444-555555555501",
+      "s1": "11111111-2222-4333-8444-555555555504"
+    },
+    "file": "environment.storefront.staging.json"
+  }
+]

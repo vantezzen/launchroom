@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data\Imports;
+
+use Spatie\LaravelData\Data;
+
+/**
+ * A server of the team as the fit check sees it (docs/25 §3.7): free
+ * memory as the scheduler measures it (the template room, D72), free disk
+ * and its platform. Built outside the planner, which never reads the database.
+ */
+final class ImportServerData extends Data
+{
+    public function __construct(
+        public string $id,
+        public string $name,
+        public ?int $freeMemoryMb = null,
+        public ?int $freeDiskMb = null,
+        /** `linux/amd64` or `linux/arm64`; null when unknown. */
+        public ?string $platform = null,
+    ) {}
+}

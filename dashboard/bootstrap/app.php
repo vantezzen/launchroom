@@ -59,6 +59,9 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::group([], __DIR__.'/../routes/projects.php');
             Route::group([], __DIR__.'/../routes/blueprints.php');
 
+            // Project imports from other platforms (web group inside, docs/25 §6.4).
+            Route::group([], __DIR__.'/../routes/imports.php');
+
             // Deployments, logs, variables, staged changes, ⌘K (web group inside).
             Route::group([], __DIR__.'/../routes/deployments.php');
 

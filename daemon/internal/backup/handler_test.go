@@ -262,6 +262,21 @@ func TestTransferHandlerOpensTheSourceURL(t *testing.T) {
 	}
 }
 
+func TestTransferHandlerOpensARemoteFileURL(t *testing.T) {
+	key, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	fe := &fakeTransferEngine{}
+	h := backup.TransferHandler(backup.TransferOptions{ServerID: bServer, SealingKey: key, Engine: fe, Client: &taskstest.ControlPlane{}})
+	task := importTask(t, key.PublicKey(), state.ImportInspect, map[string]secret.Secret{"SOURCE_URL": "https://s3.example.com/b/db.sql.gz?X-Amz-Signature=abc"})
+	spec := task.Spec.(*state.DbImportSpec) //nolint:forcetypeassert // built above
+	spec.Source.Kind, spec.Source.MaxBytes, spec.TargetDatabase = state.SourceRemoteFile, 1<<30, "app2"
+	if err := spec.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h(t.Context(), task); err != nil || fe.url.Reveal() != "https://s3.example.com/b/db.sql.gz?X-Amz-Signature=abc" {
+		t.Fatalf("remote file url %q: %v", fe.url.Reveal(), err)
+	}
+}
+
 func TestTransferHandlerSharesTheHeavySlot(t *testing.T) {
 	key, _ := ecdh.X25519().GenerateKey(rand.Reader)
 	slots := make(chan struct{}, 1)

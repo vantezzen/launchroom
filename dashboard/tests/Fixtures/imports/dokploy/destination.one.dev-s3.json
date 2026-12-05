@@ -1,0 +1,15 @@
+{
+  "destinationId": "QAgWT8E7ahtq1sIAhPN-E",
+  "name": "dev-s3",
+  "provider": "Minio",
+  "accessKey": "launchroom-dev",
+  "secretAccessKey": "launchroom-dev-secret",
+  "bucket": "dokploy-backups",
+  "region": "us-east-1",
+  "endpoint": "http://versitygw:7070",
+  "additionalFlags": [],
+  "encryptionEnabled": false,
+  "encryptionKey": null,
+  "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+  "createdAt": "2026-12-05T13:46:56.199Z"
+}

@@ -36,7 +36,8 @@ type Route = [project: string, environment: string, service: string];
 
 export type RoutingDraft = {
     targetPort: number | null;
-    headers: App.Data.Domains.DomainHeaderData[];
+    /** The form edits text: a header without a value is ''. */
+    headers: { name: string; value: string }[];
     allowFrom: string[];
     paths: App.Data.Domains.DomainPathData[];
     redirect: App.Data.Domains.DomainRedirectData | null;
@@ -45,7 +46,10 @@ export type RoutingDraft = {
 export function draftOf(domain: Domain): RoutingDraft {
     return {
         targetPort: domain.targetPort,
-        headers: domain.headers.map((header) => ({ ...header })),
+        headers: domain.headers.map((header) => ({
+            name: header.name,
+            value: header.value ?? '',
+        })),
         allowFrom: [...domain.allowFrom],
         paths: domain.paths.map((path) => ({ ...path })),
         redirect: domain.redirect ? { ...domain.redirect } : null,
@@ -596,7 +600,7 @@ function HeadersGroup({ draft, set, errors, limit }: GroupProps) {
                 <ul className="flex flex-col gap-2">
                     {draft.headers.map((header, index) => {
                         const update = (
-                            patch: Partial<App.Data.Domains.DomainHeaderData>,
+                            patch: Partial<RoutingDraft['headers'][number]>,
                         ) =>
                             set({
                                 headers: draft.headers.map((item, i) =>

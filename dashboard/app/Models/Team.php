@@ -7,6 +7,8 @@ namespace App\Models;
 use App\Data\Teams\TeamSettingsData;
 use App\Enums\TeamRole;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportSource;
 use Database\Factories\TeamFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -82,6 +84,22 @@ final class Team extends Model
     public function serverEnrollments(): HasMany
     {
         return $this->hasMany(ServerEnrollment::class);
+    }
+
+    /**
+     * @return HasMany<ImportSource, $this>
+     */
+    public function importSources(): HasMany
+    {
+        return $this->hasMany(ImportSource::class);
+    }
+
+    /**
+     * @return HasMany<ImportRun, $this>
+     */
+    public function importRuns(): HasMany
+    {
+        return $this->hasMany(ImportRun::class);
     }
 
     public function ownerCount(): int

@@ -13,6 +13,8 @@ use App\Models\Dockerfiles\DockerfileGeneration;
 use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\EnvironmentRevision;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportRunItem;
 use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
 use App\Models\Previews\Preview;
@@ -207,6 +209,15 @@ final class RouteScope
     public static function moveItem(ServerMove $move, ServerMoveItem $item): ServerMoveItem
     {
         abort_unless($item->server_move_id === $move->id, 404);
+
+        return $item;
+    }
+
+    public static function importItem(ImportRun $run, ImportRunItem $item): ImportRunItem
+    {
+        abort_unless($item->import_run_id === $run->id, 404);
+
+        $item->setRelation('run', $run);
 
         return $item;
     }

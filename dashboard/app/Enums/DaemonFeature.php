@@ -45,6 +45,8 @@ enum DaemonFeature: string
     case ClientCertificates = 'clientCertificates';
     /** The db_import, volume_import, db_export and volume_export tasks and the transfer chunk endpoints (D55, docs/14 §12). */
     case DataTransfer = 'dataTransfer';
+    /** db_import source `remote_file` (a dump downloaded from an https URL), `DbImportSpec.targetDatabase` and `DataImportResult.sourceBytes` (D134, docs/14 §12.3). */
+    case ProjectImports = 'projectImports';
     /** NodeState volumes no workload mounts are created too (owner-less), so a moving service's volumes exist before it runs (docs/14 §13.2, D56). */
     case PreparedVolumes = 'preparedVolumes';
     /** `Report.metrics.analytics`: top paths, referrer hosts and client classes per route and 10 minutes (docs/15 §5). */

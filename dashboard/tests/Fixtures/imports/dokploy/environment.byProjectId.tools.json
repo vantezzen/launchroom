@@ -1,0 +1,36 @@
+[
+  {
+    "name": "production",
+    "description": "Production environment",
+    "environmentId": "S3hg6Q0qTS_E7gwqZZd4l",
+    "isDefault": true,
+    "applications": [],
+    "mariadb": [],
+    "mongo": [],
+    "mysql": [],
+    "postgres": [],
+    "redis": [],
+    "compose": [
+      {
+        "name": "tools-stack",
+        "description": "Status page and its database",
+        "appName": "tools-stack-3ydpzn",
+        "createdAt": "2026-12-05T13:46:55.564Z",
+        "serverId": null,
+        "composeId": "GGQRpLyLH8xq89RI0mh8w",
+        "composeStatus": "done",
+        "icon": null,
+        "server": null
+      }
+    ],
+    "libsql": [],
+    "project": {
+      "projectId": "N7WCaEWHDzZ62q-6_ZH6h",
+      "name": "tools",
+      "description": "Internal tools",
+      "createdAt": "2026-12-05T13:46:55.470Z",
+      "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+      "env": ""
+    }
+  }
+]

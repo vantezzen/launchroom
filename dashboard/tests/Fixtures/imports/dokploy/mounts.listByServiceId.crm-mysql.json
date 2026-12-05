@@ -1,0 +1,20 @@
+[
+  {
+    "mountId": "1es3DfGRX_xyGWD2nKLCT",
+    "type": "volume",
+    "hostPath": null,
+    "volumeName": "crm-mysql-72qfjw-data",
+    "filePath": null,
+    "content": null,
+    "serviceType": "mysql",
+    "mountPath": "/var/lib/mysql",
+    "applicationId": null,
+    "composeId": null,
+    "libsqlId": null,
+    "mariadbId": null,
+    "mongoId": null,
+    "mysqlId": "lRBliofx1-KKz_6nOwh3d",
+    "postgresId": null,
+    "redisId": null
+  }
+]

@@ -8,6 +8,7 @@ use App\Jobs\Backups\RunBackupMaintenanceJob;
 use App\Jobs\Backups\RunControlPlaneBackupJob;
 use App\Jobs\Backups\TestBackupDestinationJob;
 use App\Jobs\Dockerfiles\DraftDockerfileJob;
+use App\Jobs\Imports\DiscoverImportSourceJob;
 use App\Jobs\Moves\PrepareHandoverJob;
 use App\Jobs\Registry\CopyPrivateImageJob;
 use App\Jobs\Security\EvaluateSecurityFindingsJob;
@@ -162,6 +163,7 @@ return [
         SyncFeedsJob::class => ['redis-long', 'long'],
         EvaluateSecurityFindingsJob::class => ['redis-long', 'long'],
         CopyPrivateImageJob::class => ['redis-long', 'long'],
+        DiscoverImportSourceJob::class => ['redis-long', 'long'],
         DeliverAlertJob::class => ['redis', 'alerts'],
     ],
 

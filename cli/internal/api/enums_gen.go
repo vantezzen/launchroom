@@ -391,12 +391,13 @@ var ImportRunStatusValues = []string{ImportRunStatusWaitingForSafetyBackup, Impo
 
 // ImportSourceKind values (components.schemas.ImportSourceKind).
 const (
-	ImportSourceKindFile = "file"
-	ImportSourceKindUrl  = "url"
+	ImportSourceKindFile       = "file"
+	ImportSourceKindUrl        = "url"
+	ImportSourceKindRemoteFile = "remote_file"
 )
 
 // ImportSourceKindValues lists every ImportSourceKind value in the API's order.
-var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl}
+var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl, ImportSourceKindRemoteFile}
 
 // InvestigationStatus values (components.schemas.InvestigationStatus).
 const (

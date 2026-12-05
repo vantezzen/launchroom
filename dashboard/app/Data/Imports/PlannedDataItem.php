@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data\Imports;
+
+use App\Enums\Imports\DataPath;
+use App\Enums\Imports\DataUnlock;
+use Spatie\LaravelData\Data;
+
+/**
+ * The data of one logical database (docs/25 §4): copied into the planned
+ * database service (`service` in project `project`), into its default
+ * database (`targetDatabase` null) or into a named one (a source server
+ * with several logical databases, D134). `dumpEngine` is the `db_import`
+ * engine (the source's dump tool).
+ */
+final class PlannedDataItem extends Data
+{
+    public function __construct(
+        public string $key,
+        public string $project,
+        public string $service,
+        public string $source,
+        public string $dumpEngine,
+        public DataPath $path,
+        public ?string $sourceDatabase = null,
+        public ?string $targetDatabase = null,
+        /** DataPath::Url: vault ref of the connection URL, with the logical database in its path. */
+        public ?string $urlRef = null,
+        /** DataPath::BackupFile: the dump at the source's S3. */
+        public ?SourceBackupFile $backup = null,
+        public ?DataUnlock $unlock = null,
+        public ?int $expectedBytes = null,
+        /** The question it waits for, if any. */
+        public ?string $question = null,
+        /** The PlannedEnvironment key it fills; null: production. */
+        public ?string $environment = null,
+    ) {}
+}

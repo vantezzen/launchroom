@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Inertia;
 
 use App\Data\Backups\RecoveryKitStatusData;
+use App\Data\Imports\Pages\ImportSidebarData;
 use App\Data\Instance\OnboardingProgressData;
 use App\Data\Instance\RealtimeConfigData;
 use App\Data\Servers\ControlPlaneLoadData;
@@ -49,5 +50,7 @@ final class SharedPropsData extends Data
         public ?FleetStatusData $fleet,
         /** A release is ready (instance owners, cached check only). */
         public bool $updateAvailable,
+        /** The current team's newest running import, for its sidebar entry (people who may import). */
+        public ?ImportSidebarData $import = null,
     ) {}
 }

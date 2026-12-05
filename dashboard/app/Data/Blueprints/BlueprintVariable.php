@@ -12,6 +12,10 @@ use Spatie\LaravelData\Data;
  * expressions (`${{ secret(32) }}`), which are evaluated once per environment
  * when the variable is created. The value can be a secret the user wrote
  * into their file, so it never leaves the server (previews list keys only).
+ *
+ * `previews` targets the row at "All previews" instead of the environment
+ * the blueprint is applied to (docs/06 §3.6): preview values a source keeps
+ * beside production ones.
  */
 final class BlueprintVariable extends Data
 {
@@ -19,6 +23,7 @@ final class BlueprintVariable extends Data
         public string $key,
         public string $value,
         public bool $secret = false,
+        public bool $previews = false,
     ) {}
 
     /**
@@ -26,6 +31,6 @@ final class BlueprintVariable extends Data
      */
     public function __debugInfo(): array
     {
-        return ['key' => $this->key, 'value' => '[redacted]', 'secret' => $this->secret];
+        return ['key' => $this->key, 'value' => '[redacted]', 'secret' => $this->secret, 'previews' => $this->previews];
     }
 }

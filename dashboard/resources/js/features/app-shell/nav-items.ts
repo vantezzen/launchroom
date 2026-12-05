@@ -1,5 +1,6 @@
 import {
     Activity,
+    ArrowRightLeft,
     BookOpen,
     ChartColumnStacked,
     FolderKanban,
@@ -45,7 +46,8 @@ type Signals = Pick<
     | 'securityActionNeeded'
     | 'openAlertCount'
     | 'docsUrl'
->;
+> &
+    Partial<Pick<App.Data.Inertia.SharedPropsData, 'import'>>;
 
 /** A badge number that stays readable: 1–99, then "99+". */
 export function badge(count: number): string | undefined {
@@ -81,6 +83,23 @@ export function teamNavItems(signals: Signals): TeamNavItem[] {
             icon: ListChecks,
             meta: progress ? `${progress.done}/${progress.total}` : undefined,
             keywords: 'onboarding checklist setup first steps',
+            placement: 'start',
+        },
+        // A running import is a place to come back to (D134): its count
+        // while it runs, a dot while it waits on an answer.
+        Boolean(signals.import) && {
+            title: signals.import?.label ?? 'Import',
+            href: signals.import?.href ?? '',
+            icon: ArrowRightLeft,
+            meta:
+                signals.import?.status === 'needs_you'
+                    ? undefined
+                    : `${signals.import?.projectsReady ?? 0}/${signals.import?.projectsTotal ?? 0}`,
+            dot:
+                signals.import?.status === 'needs_you'
+                    ? 'Needs you'
+                    : undefined,
+            keywords: 'import migrate progress',
             placement: 'start',
         },
         {

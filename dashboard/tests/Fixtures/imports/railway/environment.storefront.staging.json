@@ -1,0 +1,69 @@
+{
+  "data": {
+    "shared": {
+      "SUPPORT_EMAIL": "staging@acme.dev"
+    },
+    "sharedRaw": {
+      "SUPPORT_EMAIL": "staging@acme.dev"
+    },
+    "v0": {
+      "DATABASE_URL": "postgresql://postgres:Rw-pg-staging-9c4a1e72@postgres.railway.internal:5432/railway",
+      "SUPPORT_EMAIL": "staging@acme.dev",
+      "NODE_ENV": "staging",
+      "PORT": "8080",
+      "SESSION_SECRET": "rw-dev-session-staging-77d1",
+      "RAILWAY_PRIVATE_DOMAIN": "web.railway.internal"
+    },
+    "u0": {
+      "DATABASE_URL": "${{Postgres.DATABASE_URL}}",
+      "SUPPORT_EMAIL": "${{shared.SUPPORT_EMAIL}}",
+      "NODE_ENV": "staging",
+      "PORT": "8080",
+      "SESSION_SECRET": "rw-dev-session-staging-77d1"
+    },
+    "d0": {
+      "serviceDomains": [
+        {
+          "domain": "web-staging-81fa.up.railway.app",
+          "targetPort": 8080
+        }
+      ],
+      "customDomains": []
+    },
+    "t0": [],
+    "v1": {
+      "PGDATA": "/var/lib/postgresql/data/pgdata",
+      "PGHOST": "postgres.railway.internal",
+      "PGPORT": "5432",
+      "PGUSER": "postgres",
+      "PGPASSWORD": "Rw-pg-staging-9c4a1e72",
+      "PGDATABASE": "railway",
+      "POSTGRES_DB": "railway",
+      "POSTGRES_USER": "postgres",
+      "POSTGRES_PASSWORD": "Rw-pg-staging-9c4a1e72",
+      "SSL_CERT_DAYS": "820",
+      "DATABASE_URL": "postgresql://postgres:Rw-pg-staging-9c4a1e72@postgres.railway.internal:5432/railway",
+      "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "60",
+      "RAILWAY_PRIVATE_DOMAIN": "postgres.railway.internal"
+    },
+    "u1": {
+      "PGDATA": "/var/lib/postgresql/data/pgdata",
+      "PGHOST": "${{RAILWAY_PRIVATE_DOMAIN}}",
+      "PGPORT": "5432",
+      "PGUSER": "${{POSTGRES_USER}}",
+      "PGPASSWORD": "${{POSTGRES_PASSWORD}}",
+      "PGDATABASE": "${{POSTGRES_DB}}",
+      "POSTGRES_DB": "railway",
+      "POSTGRES_USER": "postgres",
+      "POSTGRES_PASSWORD": "Rw-pg-staging-9c4a1e72",
+      "SSL_CERT_DAYS": "820",
+      "DATABASE_URL": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}",
+      "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "60"
+    },
+    "d1": {
+      "serviceDomains": [],
+      "customDomains": []
+    },
+    "t1": []
+  }
+}

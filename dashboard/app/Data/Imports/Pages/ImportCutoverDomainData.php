@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data\Imports\Pages;
+
+use App\Data\Canvas\DnsRecordData;
+use App\Data\Domains\DnsCheckData;
+use App\Enums\Imports\CutoverState;
+use Spatie\LaravelData\Data;
+
+/**
+ * One domain on the cutover page (docs/25 §6.5): who serves it, the
+ * launchroom address to check first, the records to set and the latest check.
+ */
+final class ImportCutoverDomainData extends Data
+{
+    /**
+     * @param  list<DnsRecordData>  $records
+     */
+    public function __construct(
+        /** The domain item (`iri_…`): Check now posts to it. */
+        public string $itemId,
+        public string $hostname,
+        public string $project,
+        public string $service,
+        public ?string $serviceHref,
+        /** The service's launchroom address ("Open launchroom address"). */
+        public ?string $launchroomUrl,
+        public CutoverState $state,
+        /** The old platform hosts this domain's DNS: change the records there. */
+        public bool $dnsAtSource,
+        public array $records,
+        public ?DnsCheckData $check,
+    ) {}
+}

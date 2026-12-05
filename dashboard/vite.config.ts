@@ -123,6 +123,8 @@ export default defineConfig({
             'resources/api/openapi.json',
             // Real-world Compose files: the parser corpus keeps their exact bytes and lines (docs/17 §5).
             'tests/Fixtures/compose/**',
+            // Recorded API answers of Dokploy, Coolify and Railway: kept as the panels sent them.
+            'tests/Fixtures/imports/**',
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],

@@ -1,0 +1,29 @@
+[
+  {
+    "domainId": "iXvHDnheATRtv3UHjIF2B",
+    "host": "blog.example.com",
+    "https": true,
+    "port": 80,
+    "customEntrypoint": null,
+    "path": "/",
+    "serviceName": null,
+    "domainType": "application",
+    "uniqueConfigKey": 3,
+    "createdAt": "2026-12-05T13:46:55.353Z",
+    "composeId": null,
+    "customCertResolver": null,
+    "applicationId": "L4ellKooKg_XmkAePe8mR",
+    "previewDeploymentId": null,
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "middlewares": [],
+    "forwardAuthEnabled": false,
+    "enabled": true,
+    "application": {
+      "applicationId": "L4ellKooKg_XmkAePe8mR",
+      "appName": "blog-web-ibiiug",
+      "name": "blog-web"
+    }
+  }
+]

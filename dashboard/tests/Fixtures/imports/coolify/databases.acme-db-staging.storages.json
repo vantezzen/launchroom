@@ -1,0 +1,20 @@
+{
+  "persistent_storages": [
+    {
+      "id": 3,
+      "name": "postgres-data-yogobv40oejpwkre9u231j3u",
+      "mount_path": "/var/lib/postgresql/data",
+      "host_path": null,
+      "container_id": null,
+      "resource_type": "App\\Models\\StandalonePostgresql",
+      "resource_id": 2,
+      "created_at": "2026-12-05T13:43:50.000000Z",
+      "updated_at": "2026-12-05T13:43:50.000000Z",
+      "is_preview_suffix_enabled": true,
+      "uuid": "4fn8un15sosiiyyunswf0x6g",
+      "standalone_sqlite_id": null,
+      "ignores_compose_driver_options": false
+    }
+  ],
+  "file_storages": []
+}

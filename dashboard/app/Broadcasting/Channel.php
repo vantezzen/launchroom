@@ -24,6 +24,8 @@ enum Channel: string
     case TeamSecurity = 'security';
     /** Backup runs and destinations of one team (and launchroom's own backups, for instance owners). */
     case TeamBackups = 'backups';
+    /** Import runs of one team (docs/25 §6.4): people who may import. */
+    case TeamImports = 'imports';
     /** One member's own nudges (the deployments they started), keyed by the membership's public id. */
     case Member = 'members';
     case Daemon = 'daemon';
@@ -65,7 +67,7 @@ enum Channel: string
         return match ($this) {
             self::Environment => 'environment',
             self::Deployment => 'deployment',
-            self::TeamServers, self::TeamSecurity, self::TeamBackups => 'team',
+            self::TeamServers, self::TeamSecurity, self::TeamBackups, self::TeamImports => 'team',
             self::Member => 'member',
             self::Daemon, self::Session => 'id',
         };

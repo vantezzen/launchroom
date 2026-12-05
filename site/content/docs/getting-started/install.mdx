@@ -3,132 +3,40 @@ title: Install launchroom
 description: One command on a Linux server. launchroom is Docker containers and one folder, and nothing is written outside that folder unless you agree to it.
 ---
 
+The installer sets up launchroom on your first server with one command: the dashboard on its own HTTPS address, and
+the server ready to build and run your apps. Everything lives in one folder, `./launchroom`, and the installer asks
+before each change outside it.
+
 <Callout title="No server yet?">
-launchroom runs on a server you rent or own. [Get a server](/docs/getting-started/get-a-server) shows what to pick
-(Ubuntu 24.04, 2 vCPU and 4 GB of memory) and how to open a terminal on it with `ssh root@<its IP>`.
+[Get a server](/docs/getting-started/get-a-server) shows what to rent (Ubuntu 24.04, 2 vCPU and 4 GB of memory) and
+how to open a terminal on it.
 </Callout>
 
-launchroom installs with one command on any Linux server. The command installs Docker if it's missing. After a few
-minutes:
-
-- the dashboard runs on its own HTTPS address,
-- the server can build and run your apps,
-- you create the owner account in the browser.
-
-Every install follows two rules:
-
-- **It's Docker containers and a folder.** Everything launchroom needs lives in one folder, `./launchroom` by default.
-- **Nothing is written outside the folder without asking.** The installer creates no systemd units and never edits
-  Docker's `daemon.json`. Outside the folder, launchroom only creates Docker objects (containers, images, volumes,
-  networks) labelled `launchroom.managed=true`. There are four exceptions, and the installer asks before each:
-  - installing Docker, when it's missing
-  - raising the kernel's inotify limits in `/etc/sysctl.d/60-launchroom-inotify.conf`, when they are too low
-  - loading the AppArmor profile `/etc/apparmor.d/launchroom-buildkit`, on Ubuntu 23.10 and later, so builds can run
-  - creating a 2 GB swap file on servers with less than 4 GB of RAM and no swap
-
-## Requirements
-
-| What | Needed |
-|---|---|
-| Operating system | Linux, x86_64 or arm64. Debian and Ubuntu are first-class; any distribution with a recent Docker Engine should work. |
-| Docker | Docker Engine 24 or newer with the compose plugin. Docker installed from snap is not supported. The installer can install it for you. |
-| User | root. The command runs the installer with `sudo`, so the default user of a fresh server works too. |
-| Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. |
-| Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. |
-| Kernel | inotify limits of at least 65,536 watches (`fs.inotify.max_user_watches`) and 256 instances (`fs.inotify.max_user_instances`). The installer can raise them for you. On Ubuntu 23.10 and later, builds need launchroom's AppArmor profile; the installer can load it for you. |
-| Outbound | HTTPS to GitHub (the release bundle) and to the container registries the images come from. |
-
-If the server has less than 2 GB of RAM, the installer warns and continues.
-
-### Docker
-
-If Docker is missing, the installer asks:
-
-```text
-launchroom: Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
-```
-
-Enter or `y` runs Docker's official script ([get.docker.com](https://get.docker.com)), which adds Docker Engine and the
-compose plugin from Docker's package repository. `n` stops with a link to Docker's install instructions.
-
-The question is asked on the terminal, so it works with `curl … | sudo sh`. Without a terminal (cloud-init, CI, other
-automation), the installer stops instead, unless you pass `--install-docker`. `--no-install-docker` never installs
-Docker.
-
-### inotify limits
-
-Containers and file watchers fail with "too many open files" when the kernel's inotify limits are low. Stock Ubuntu
-allows 128 instances. If a limit is below the minimum, the installer asks:
-
-```text
-launchroom: This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? [Y/n]
-```
-
-Enter or `y` writes `/etc/sysctl.d/60-launchroom-inotify.conf` and applies the new values right away with `sysctl -w`.
-The file contains only the limits that were lower than the new
-values, so a higher value you set yourself stays as it is. `n` keeps the limits and prints the commands to raise them
-later.
-
-Without a terminal, nothing changes unless you pass `--raise-inotify`; the installer prints the commands instead. When
-it doesn't run as root, it prints the same commands with `sudo`.
-
-To undo it, delete the file and reboot. The file names the earlier values, if you want them back without a reboot:
-
-```sh title="On the server"
-sudo rm /etc/sysctl.d/60-launchroom-inotify.conf
-sudo reboot
-```
-
-### Swap on small servers
-
-On Linux servers with less than 4 GB of RAM and no swap, the installer offers a 2 GB `/swapfile-launchroom`. Swap gives memory-intensive builds room to slow down while build limits protect your dashboard and apps. It needs at least 3 GB free on the root filesystem.
-
-Accepting creates the file with mode 0600, adds its entry to `/etc/fstab`, and sets `vm.swappiness=10` in `/etc/sysctl.d/60-launchroom-swap.conf`. Declining prints the commands for later. Without a terminal, pass `--create-swap` or set `LR_CREATE_SWAP=1`; without root, the installer prints commands using `sudo`. Existing swap stays unchanged, and updates never create swap automatically.
-
-Re-run the installer to add swap to an existing server. Uninstall keeps it; to remove it, run `sudo swapoff /swapfile-launchroom`, delete the file and its `/etc/fstab` entry, and remove `/etc/sysctl.d/60-launchroom-swap.conf`.
-
-### User namespaces for builds
-
-launchroom builds with rootless BuildKit, which creates a user namespace. Ubuntu 23.10 and later restrict user
-namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`), so BuildKit can't start there. The
-installer doesn't turn that restriction off. It asks to load one AppArmor profile that allows user namespaces for
-launchroom's build container only:
-
-```text
-launchroom: This server restricts user namespaces (Ubuntu 23.10 and later), and builds need one. Allow it for launchroom's build container only (AppArmor profile /etc/apparmor.d/launchroom-buildkit)? [Y/n]
-```
-
-Enter or `y` writes `/etc/apparmor.d/launchroom-buildkit` and loads it with `apparmor_parser`. AppArmor loads it again
-after every reboot. The profile is attached to no program: only the container launchroom starts with
-`apparmor=launchroom-buildkit` uses it, and the restriction stays on for everything else on the server. `n` prints the
-commands, and builds on this server fail until you run them.
-
-The question only comes up when the restriction is on. Without a terminal, pass `--allow-buildkit-userns` (or set
-`LR_BUILDKIT_APPARMOR=1`). Updates from the dashboard don't change the host, so a server installed before this step
-existed gets the profile when you run the installer again, or with the commands in
-[Build problems](/docs/troubleshooting/builds#this-server-blocks-what-builds-need).
-
-To remove it:
-
-```sh title="On the server"
-sudo apparmor_parser -R /etc/apparmor.d/launchroom-buildkit
-sudo rm /etc/apparmor.d/launchroom-buildkit
-```
-
 ## Run the installer
+
+Run it in the directory where `launchroom/` should live, for example your home directory:
 
 ```sh title="On the server"
 curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
 ```
 
-The installer runs as root: it sets up Docker and the server. Run it without `sudo` and it stops before changing
-anything and shows the command with `sudo`. Logged in as root on a system without `sudo`? Leave `sudo` out.
+The installer runs as root. Without `sudo` it stops before changing anything and shows the command with `sudo`. If you
+are logged in as root on a system without `sudo`, leave `sudo` out.
 
-The folder is created where you run the command. Run it in the directory you want `launchroom/` to live in, for
-example your home directory.
+Without options, the dashboard gets an automatic address built from the server's public IP, such as
+`https://203-0-113-10.sslip.io` for `203.0.113.10`. It has a real certificate and needs no DNS. To use your own name,
+point an A (or AAAA) record at the server first and pass it with `--domain`:
 
-The installer prints numbered steps and asks before it changes anything outside its folder. Enter accepts the
-recommended choice. A fresh install on a 2 vCPU server looks like this:
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
+```
+
+Use a stable name if you have one: if the server has to be rebuilt from a backup, you change DNS and every other server
+reconnects by itself. You can also move the dashboard to a domain later without reinstalling, see
+[Dashboard domain](/docs/operations/dashboard-domain).
+
+The installer prints numbered steps. Enter accepts the recommended choice at each question. A fresh install on a
+2 vCPU server looks like this:
 
 ```text
 launchroom: [1/5] Checking this server
@@ -157,23 +65,141 @@ launchroom: launchroom is running at https://203-0-113-10.sslip.io
   Manage this install: sudo /home/ubuntu/launchroom/launchroom status | doctor | logs | update | backup | uninstall
 ```
 
-Add `--verbose` to see what happens inside each step.
+Add `--verbose` to see what happens inside each step. All options are in the
+[installer reference](/docs/reference/installer#installer-options).
 
-### Your own domain or the automatic address
+<Callout type="warn" title="Back up .env and data/keys/">
+`launchroom/.env` and `launchroom/data/keys/` decrypt every secret launchroom stores. Copy them somewhere safe right
+after the install. Setting up backups in the dashboard also produces a recovery kit that covers them.
+</Callout>
 
-Without options, the dashboard gets an automatic address built from the server's public IP:
-`https://203-0-113-10.sslip.io` for a server at `203.0.113.10`. It has a real certificate and needs no DNS.
+## Create the owner account
 
-If you already have a name for the dashboard, pass it with `--domain` and point an A (or AAAA) record at the server
-first:
+Open the setup link the installer printed (`https://<your dashboard>/setup?token=…`). Enter your name, email and a
+password. This account becomes the instance owner.
 
-```sh title="On the server"
-curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
+<Screenshot id="setup" />
+
+If the link expired, run `sudo ./launchroom setup-token` in the install folder for a new one. If the browser shows a
+certificate warning, the certificate is still being issued: wait a minute and reload.
+
+After sign-in, **Get started** guides you through the remaining steps:
+
+1. Deploy the first app, on a free address that works right away.
+2. Make it yours: your own domain, and GitHub for deploys on every push.
+3. Set up backups to storage off this server.
+
+Get started also recommends two-factor authentication, which is optional. The first app counts as deployed once it is
+live, not when its project exists. When every step is done or skipped, the done steps collapse into one line and
+**Remove from sidebar** hides the page. [Deploy your first app](/docs/getting-started/first-deploy) follows the same
+steps.
+
+## Requirements
+
+| What | Needed |
+|---|---|
+| Operating system | Linux, x86_64 or arm64. Debian and Ubuntu are first-class; any distribution with a recent Docker Engine should work. |
+| Docker | Docker Engine 24 or newer with the compose plugin. Docker installed from snap is not supported. The installer can install it for you. |
+| User | root. The command runs the installer with `sudo`, so the default user of a fresh server works too. |
+| Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. Below 2 GB the installer warns and continues. |
+| Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. |
+| Kernel | inotify limits of at least 65,536 watches (`fs.inotify.max_user_watches`) and 256 instances (`fs.inotify.max_user_instances`). On Ubuntu 23.10 and later, builds need launchroom's AppArmor profile. The installer can set up both. |
+| Outbound | HTTPS to GitHub (the release bundle) and to the container registries the images come from. |
+
+## What the installer may ask
+
+The installer creates no systemd units and never edits Docker's `daemon.json`. Outside its folder it only creates Docker
+objects labelled `launchroom.managed=true`, with four exceptions. It asks before each one, and only when the server
+needs it:
+
+| Change | Asked when | Without a terminal |
+|---|---|---|
+| [Install Docker](#docker) with Docker's official script | Docker is missing | `--install-docker`, or `--no-install-docker` to never install it |
+| [Raise the inotify limits](#inotify-limits) in `/etc/sysctl.d/60-launchroom-inotify.conf` | The limits are below the minimum | `--raise-inotify` |
+| [Create a 2 GB swap file](#swap-on-small-servers) at `/swapfile-launchroom` | Less than 4 GB of memory and no swap | `--create-swap` |
+| [Load the AppArmor build profile](#user-namespaces-for-builds) `/etc/apparmor.d/launchroom-buildkit` | AppArmor restricts user namespaces (Ubuntu 23.10 and later) | `--allow-buildkit-userns` |
+
+The questions are asked on the terminal, so they work with `curl … | sudo sh`. Without a terminal (cloud-init, CI,
+other automation), the installer changes nothing on its own: it stops when Docker is missing and prints the commands
+for the rest, unless you pass the flags above. Each flag also has an environment variable, listed in the
+[installer reference](/docs/reference/installer#installer-options).
+
+<Accordions>
+<Accordion title="Docker" id="docker">
+
+```text
+launchroom: Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
 ```
 
-Use a stable name if you have one. If the server has to be rebuilt from a backup, you only change DNS and every other
-server reconnects by itself. You can also move the dashboard to a domain later, from the dashboard, without
-reinstalling. See [Dashboard domain](/docs/operations/dashboard-domain).
+Enter or `y` runs Docker's official script ([get.docker.com](https://get.docker.com)), which adds Docker Engine and the
+compose plugin from Docker's package repository. `n` stops with a link to Docker's install instructions.
+
+</Accordion>
+<Accordion title="inotify limits" id="inotify-limits">
+
+Containers and file watchers fail with "too many open files" when the kernel's inotify limits are low. Stock Ubuntu
+allows 128 instances. If a limit is below the minimum, the installer asks:
+
+```text
+launchroom: This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? [Y/n]
+```
+
+Enter or `y` writes `/etc/sysctl.d/60-launchroom-inotify.conf` and applies the new values right away with `sysctl -w`.
+The file contains only the limits that were lower than the new values, so a higher value you set yourself stays as it
+is. `n` keeps the limits and prints the commands to raise them later. When the installer doesn't run as root, it prints
+the same commands with `sudo`.
+
+To undo it, delete the file and reboot. The file names the earlier values, if you want them back without a reboot:
+
+```sh title="On the server"
+sudo rm /etc/sysctl.d/60-launchroom-inotify.conf
+sudo reboot
+```
+
+</Accordion>
+<Accordion title="Swap on small servers" id="swap-on-small-servers">
+
+Swap gives memory-intensive builds room to slow down instead of failing, while build limits protect your dashboard and
+apps. The swap file needs at least 3 GB free on the root filesystem.
+
+Accepting creates `/swapfile-launchroom` with mode 0600, adds its entry to `/etc/fstab`, and sets `vm.swappiness=10`
+in `/etc/sysctl.d/60-launchroom-swap.conf`. Declining prints the commands for later. Without root, the installer prints
+the commands with `sudo`. Existing swap stays unchanged, and updates never create swap automatically.
+
+Re-run the installer to add swap to an existing server. Uninstall keeps it. To remove it, run
+`sudo swapoff /swapfile-launchroom`, delete the file and its `/etc/fstab` entry, and remove
+`/etc/sysctl.d/60-launchroom-swap.conf`.
+
+</Accordion>
+<Accordion title="User namespaces for builds" id="user-namespaces-for-builds">
+
+launchroom builds with rootless BuildKit, which creates a user namespace. Ubuntu 23.10 and later restrict user
+namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`), so BuildKit can't start there. The
+installer doesn't turn that restriction off. It asks to load one AppArmor profile that allows user namespaces for
+launchroom's build container only:
+
+```text
+launchroom: This server restricts user namespaces (Ubuntu 23.10 and later), and builds need one. Allow it for launchroom's build container only (AppArmor profile /etc/apparmor.d/launchroom-buildkit)? [Y/n]
+```
+
+Enter or `y` writes `/etc/apparmor.d/launchroom-buildkit` and loads it with `apparmor_parser`. AppArmor loads it again
+after every reboot. The profile is attached to no program: only the container launchroom starts with
+`apparmor=launchroom-buildkit` uses it, and the restriction stays on for everything else on the server. `n` prints the
+commands, and builds on this server fail until you run them.
+
+Updates from the dashboard don't change the host, so a server installed before this step existed gets the profile when
+you run the installer again, or with the commands in
+[Build problems](/docs/troubleshooting/builds#this-server-blocks-what-builds-need).
+
+To remove it:
+
+```sh title="On the server"
+sudo apparmor_parser -R /etc/apparmor.d/launchroom-buildkit
+sudo rm /etc/apparmor.d/launchroom-buildkit
+```
+
+</Accordion>
+</Accordions>
 
 ## What the installer does
 
@@ -181,16 +207,10 @@ reinstalling. See [Dashboard domain](/docs/operations/dashboard-domain).
 <Step>
 ### Checks the server
 
-It checks for:
-
-- Linux
-- Docker Engine 24 or newer, not from snap (offers to install it when it's missing)
-- the compose plugin
-- at least 2 GB of RAM (warning only)
-- ports 80 and 443 are free, before anything is installed (it names the program that holds them and how to stop it)
-- the kernel's inotify limits (offers to raise them when they are low)
-- whether AppArmor restricts user namespaces (offers to load launchroom's build profile)
-- free disk space and whether the clock is synchronised (warns, never stops)
+It checks for Linux, Docker Engine 24 or newer (not from snap) with the compose plugin, at least 2 GB of RAM (warning
+only) and free ports 80 and 443, before anything is installed. When a port is taken it names the program that holds it
+and how to stop it. It then checks the inotify limits and the AppArmor restriction (see above), free disk space and
+whether the clock is synchronised (warnings only).
 </Step>
 <Step>
 ### Downloads and verifies the release
@@ -201,12 +221,9 @@ signature against the launchroom release on GitHub. A bundle whose signature doe
 <Step>
 ### Creates the folder and its secrets
 
-It creates `launchroom/` with `compose.yml`, `.env` (mode 0600) and `data/`, and generates:
-
-- the application key
-- database and cache passwords
-- the key that encrypts your stored secrets
-- the signing key servers trust
+It creates `launchroom/` with `compose.yml`, `.env` (mode 0600) and `data/`, and generates the application key, the
+database and cache passwords, the key that encrypts your stored secrets and the signing key servers trust. The
+[installer reference](/docs/reference/installer#the-install-folder) shows the folder's layout.
 </Step>
 <Step>
 ### Starts the control plane
@@ -224,109 +241,19 @@ The installer starts `launchroomd` on this server and connects it to the dashboa
 ### Prints your links
 
 It prints the dashboard address, a one-time setup link valid for 60 minutes, where the keys are and the helper
-command.
+command. The helper's commands are listed in the
+[installer reference](/docs/reference/installer#the-launchroom-helper).
 </Step>
 </Steps>
 
-<Callout type="warn" title="Back up .env and data/keys/">
-`launchroom/.env` and `launchroom/data/keys/` decrypt every secret launchroom stores. Copy them somewhere safe right
-after the install. Setting up backups in the dashboard also produces a recovery kit that covers them.
-</Callout>
+## Upgrade
 
-## Create the owner account
-
-Open the setup link the installer printed (`https://<your dashboard>/setup?token=…`). The first-run screen confirms the
-install and asks for your name, email and a password. This account becomes the instance owner.
-
-<Screenshot id="setup" />
-
-If the setup link expired, run `sudo ./launchroom setup-token` in the install folder for a new one. If the browser
-shows a certificate warning, the HTTPS certificate is still being issued: wait a minute and reload.
-
-After sign-in, **Get started** guides you through the remaining steps:
-
-1. Deploy the first app, on a free address that works right away.
-2. Make it yours: your own domain, and GitHub for deploys on every push.
-3. Set up backups to storage off this server.
-
-Get started also recommends two-factor authentication. It is optional. The first app counts as deployed once it is
-live, not when its project exists. When every step is done or skipped, the done steps collapse into one line and
-**Remove from sidebar** hides the page.
-
-## The install folder
-
-```text
-launchroom/
-├── compose.yml              managed: replaced on upgrade (do not edit)
-├── compose.override.yml     yours: optional overrides (ports, resource limits)
-├── .env                     generated secrets, settings and image pins (0600)
-├── launchroom               helper script
-├── guard/                   the pinned release identity for updates
-└── data/
-    ├── keys/                encryption and signing keys
-    ├── postgres/  valkey/   control-plane state
-    ├── zot/                 the image registry's config and storage
-    ├── headscale/           the private network's coordination state
-    ├── daemon/              launchroomd's identity, last desired state, cached proxy config
-    └── backups/             control-plane backups to a local destination
-```
-
-Put local changes to the stack in `compose.override.yml`. `compose.yml` is replaced on every upgrade.
-
-## The `./launchroom` helper
-
-Run these from inside the install folder, with `sudo` unless you're logged in as root (the folder belongs to root).
-
-| Command | What it does |
-|---|---|
-| `./launchroom status` | The dashboard address, every container's state and whether this server's launchroomd is connected. |
-| `./launchroom doctor` | Check Docker, the disk, every service, the database, the cache, the registry and the dashboard's address, and say how to fix what's wrong. See [When the dashboard is down](/docs/operations/when-the-dashboard-is-down). |
-| `./launchroom logs [service]` | Follow the logs of all services, or one (`dashboard`, `horizon`, `launchroomd`, …). |
-| `./launchroom update` | Pull the images pinned in `.env` again, restart and migrate, with a backup first and a rollback if it fails. A new release comes from re-running the installer. |
-| `./launchroom backup` | Take a control-plane backup now. |
-| `./launchroom restore` | Restore the control plane from a backup. |
-| `./launchroom registry show` / `apply` | Show the registry config with credentials hidden, or write it and restart the registry. |
-| `./launchroom setup-token` | A new one-time setup link. |
-| `./launchroom reset-password EMAIL` | Print a one-time link to set a new password, for when the dashboard can't send email. |
-| `./launchroom reset-owner-2fa EMAIL` | Remove an instance owner's two-factor authentication after a typed confirmation. They set it up again at the next sign-in. |
-| `./launchroom dashboard-domain-reset` | Go back to the install address when the dashboard's own domain locks you out. |
-| `./launchroom move continue` | On the new server of a [move](/docs/migrate/move-to-a-new-server): continue the move from wherever it stopped. Safe to run again. |
-| `./launchroom tinker` | The dashboard's PHP console, for repairs by hand. Changes made there skip launchroom's checks and the audit log. |
-| `./launchroom uninstall` | Remove launchroom from this server. |
-
-## Installer options
-
-| Option | What it does |
-|---|---|
-| `--dir DIR` | Install folder. Default: `$LAUNCHROOM_DIR`, else `./launchroom`. |
-| `--domain HOST` | Dashboard host name. Default: `<public-ip>.sslip.io`. |
-| `--version V` | Release to install. Default: the latest. |
-| `--unstable` | Install the newest release, including pre-releases, and offer pre-releases as updates (the beta channel). Re-running the installer without it keeps the channel. |
-| `--bundle DIR` | Use an unpacked bundle instead of downloading one. Not signature-verified: for air-gapped installs and testing. |
-| `--no-public-ip-detect` | Never contact IP echo services, neither the installer nor launchroomd (`LR_PUBLIC_IP_DETECT=off` in `.env`). Needs `--domain`. Set `LR_PUBLIC_IPS=203.0.113.10` (IPv4 and IPv6, comma-separated) in `.env` so the DNS instructions in the dashboard name the right address, then run `docker compose up -d` in the folder. |
-| `--no-hibernation` | Never hibernate services on this server (`LR_HIBERNATION=off` in `.env`). Services that hibernate wake up and stay awake. |
-| `--install-docker` | When Docker is missing, install it with Docker's official script without asking. For installs without a terminal. Also `LR_INSTALL_DOCKER=1`. |
-| `--no-install-docker` | Never install Docker: stop with instructions when it's missing. Also `LR_NO_INSTALL_DOCKER=1`. |
-| `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |
-| `--allow-buildkit-userns` | On hosts that restrict user namespaces, load launchroom's AppArmor profile for builds without asking. Also `LR_BUILDKIT_APPARMOR=1`. |
-| `--skip-port-check` | Install even though 80 or 443 are taken. The dashboard is then only reachable on `127.0.0.1:8000`, for example through an SSH tunnel. |
-| `--verbose` | Also print what happens inside each step, and the output of `docker compose`. |
-| `--allow-unsigned` | Accept a downloaded bundle without a signature (development builds only). A signature that is present but does not verify is always refused. |
-| `--restore` | Rebuild the control plane from a backup. See [Restore and disaster recovery](/docs/databases/restore-and-disaster-recovery). |
-| `--recovery-kit FILE` | The recovery kit for `--restore` (implies `--restore`). |
-| `--restore-allow-http` | Accept a plain-HTTP backup endpoint for `--restore` (LAN or test storage only). |
-
-Pass options after `sh -s --`, for example `curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/launchroom`.
-
-## Upgrading is re-running the installer
-
-Running the same command again is safe. It is how you move to a new release:
+Running the same command again is safe, and it is how you move to a new release. Run it from the same directory, or
+pass `--dir` to point at the existing folder.
 
 - `.env` and everything in `data/` are kept.
 - `compose.yml`, the helper script and the image pins are replaced.
 - The stack is brought up to date, and this server's launchroomd stays connected.
-
-Run it from the same directory, or pass `--dir` to point at the existing folder.
 
 You can also update from the dashboard. **Settings → Updates** takes a backup, updates the control plane and then every
 server, and rolls back if the new version doesn't come up. See [Updates](/docs/operations/updates).
@@ -344,13 +271,15 @@ The command asks twice:
 2. Type `delete` to also remove the labelled volumes (your databases and app data), the images those containers used
    and the folder. Skip this step and your data stays on disk.
 
-If the installer raised the inotify limits, they stay: removing the file doesn't lower the running values, and other
-software on the server may rely on them by now. The uninstall reminds you of the file. To undo it, see
-[inotify limits](#inotify-limits).
+What stays on the server:
 
-The AppArmor profile for builds stays too: the uninstall doesn't run as root, and without launchroom's build container
-nothing uses the profile. The uninstall prints the commands to remove it, see
-[User namespaces for builds](#user-namespaces-for-builds).
+- **The inotify limits**, if the installer raised them. Removing the file doesn't lower the running values, and other
+  software on the server may rely on them by now. The uninstall reminds you of the file. To undo it, see
+  [inotify limits](#inotify-limits).
+- **The AppArmor profile for builds.** The uninstall doesn't run as root, and without launchroom's build container
+  nothing uses the profile. It prints the commands to remove it, see
+  [User namespaces for builds](#user-namespaces-for-builds).
+- **The swap file**, see [Swap on small servers](#swap-on-small-servers).
 
 Other servers you added have their own small install folder. See
 [Uninstalling a server](/docs/how-it-works/launchroomd#uninstalling-a-server).
@@ -359,6 +288,6 @@ Other servers you added have their own small install folder. See
 
 <Cards>
   <Card title="Deploy your first app" href="/docs/getting-started/first-deploy" description="Connect GitHub, import a repository, add Postgres and go live." />
-  <Card title="Concepts" href="/docs/getting-started/concepts" description="Projects, services, environments, deployments and servers." />
   <Card title="Add a server" href="/docs/servers/add-a-server" description="One command on any Linux machine with Docker." />
+  <Card title="Installer reference" href="/docs/reference/installer" description="Every option, the helper commands and the install folder." />
 </Cards>

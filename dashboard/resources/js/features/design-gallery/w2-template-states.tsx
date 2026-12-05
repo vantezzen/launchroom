@@ -28,7 +28,7 @@ function service(
         kind: 'image',
         logo,
         subtitle: '',
-        group: 'app',
+        group: 'internal',
         port: null,
         public: false,
         replicas: 1,

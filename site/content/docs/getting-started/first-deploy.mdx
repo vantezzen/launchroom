@@ -3,12 +3,11 @@ title: Deploy your first app
 description: "Deploy a live app with Postgres on a fresh install: import a repository on a free address, connect a database, then use your own domain and deploy on every push."
 ---
 
-This page walks you through deploying an app with its own database and an HTTPS address on a fresh install. It takes a
-few minutes, most of them waiting for the first build. Each step links to the page with the details.
+This page deploys an app with its own database and an HTTPS address on a fresh install. Most of the time goes into
+the first build. Each step links to the page with the details.
 
-The **Get started** page in the dashboard follows the same order and shows how far you are: your server, your first
-app on a free address, then your own domain, deploys on every push and a backup off the server. Something runs before
-you set up a GitHub App or a DNS record.
+The **Get started** page in the dashboard follows the same order and shows how far you are. Your first app runs on a
+free address before you set up a GitHub App or a DNS record.
 
 <Screenshot id="onboarding" />
 
@@ -17,13 +16,7 @@ you set up a GitHub App or a DNS record.
 Go to **Projects** and click **New project** (or **Deploy something** in Get started). Paste the URL of any public
 repository into the field at the top (press <kbd>/</kbd> to focus it), or pick one from **Your repositories** once a
 git provider is connected (step 7). launchroom reads files such as `package.json`, `composer.json` and a
-`Dockerfile` on a build server.
-
-The same page starts a project from a template, from a Docker image such as `nginx:alpine`
-([Deploy a Docker image](/docs/projects/deploy-a-docker-image)), from a Compose file or as a blank canvas that you fill
-yourself. The app gets a free address right away; your own domain comes in step 6.
-
-It then shows what it found:
+`Dockerfile` on a build server and shows what it found:
 
 - **The apps in the repository.** A plain repository is one app. In a monorepo, each workspace app is listed and you
   pick the ones to deploy.
@@ -33,8 +26,13 @@ It then shows what it found:
   connected to the app. Below that, every database launchroom runs is a card: one click adds it, connected to your
   app.
 
-Name the project and click **Create and deploy**. If you need to configure variables first, choose **Create without deploying**, set them in the service's Variables page, then deploy from the canvas. You can also start from a template or a Compose file. See
-[Templates and Compose](/docs/projects/templates-and-compose).
+Name the project and click **Create and deploy**. To set variables first, choose **Create without deploying**, set
+them in the service's Variables page, then deploy from the canvas. The app gets a free address right away; your own
+domain comes in step 6.
+
+The same page also starts a project from a template or a Compose file
+([Templates and Compose](/docs/projects/templates-and-compose)), from a Docker image such as `nginx:alpine`
+([Deploy a Docker image](/docs/projects/deploy-a-docker-image)), or as a blank canvas.
 
 ### What launchroom detects
 
@@ -109,14 +107,12 @@ within a minute for a public repository added by URL.
 
 ## 5. Open your app
 
-While the first app deploys, the person following Get started sees a card at the top left of its canvas that lists
-the steps (Build, Start, Health check, Route) with their state and duration. When it is live, the card says "Your first app is live" with the address,
-**Copy** and **Open**, and suggests next steps: use your own domain, deploy on every push and keep a backup off this
-server. The Get started step for the first app counts as done only once a production app is live. While the deploy
-runs, it shows its progress with **Watch it**.
+While the first app deploys, a card at the top left of its canvas lists the steps (Build, Start, Health check, Route)
+with their state and duration, and Get started shows the progress with **Watch it**. When the app is live, the card
+says "Your first app is live" with the address, **Copy** and **Open**, and suggests the next steps below.
 
-When the deployment is **Live**, open the service on the canvas. Its address is in the panel and in **Settings →
-Domains**. launchroom sets up its HTTPS certificate by itself.
+Later, open the service on the canvas to find its address, in the panel and in **Settings → Domains**. launchroom sets
+up the HTTPS certificate by itself.
 
 ## 6. Use your own domain
 

@@ -105,6 +105,9 @@ import W10ObserveStates, {
 import W10ActivityLogsStates, {
     title as w10ActivityLogsTitle,
 } from '@/features/design-gallery/w10-activity-logs-states';
+import ImportsStates, {
+    title as importsTitle,
+} from '@/features/design-gallery/imports-states';
 import W12CronStates, {
     title as w12CronTitle,
 } from '@/features/design-gallery/w12-cron-states';
@@ -760,6 +763,10 @@ export default function DesignSheet() {
 
                 <Section title={w6ResourcesTitle} id="w6-resources">
                     <W6ResourcesStates />
+                </Section>
+
+                <Section title={importsTitle} id="imports">
+                    <ImportsStates />
                 </Section>
 
                 <Section title={w12CronTitle} id="w12-cron">

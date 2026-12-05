@@ -1,0 +1,42 @@
+#!/bin/bash
+# Names, hosts and fake credentials of the seeded import sources. Fixed values
+# (dev only, never reuse them), so the recorded fixtures are stable and the
+# same password shows up wherever the platforms repeat it.
+# shellcheck disable=SC2034 # sourced by the seeds
+
+# Dokploy: owner login of the panel (http://127.0.0.1:3010).
+DOKPLOY_OWNER_EMAIL=owner@shop.example
+DOKPLOY_OWNER_PASSWORD=Dev-owner-pass-1
+# appName prefixes. Dokploy appends a random 6-character suffix; the result is
+# the Swarm service name and the hostname on dokploy-network. The seed writes
+# the real names to .state/dokploy.env.
+DOKPLOY_SHOP_DB_APPNAME=shop-db
+DOKPLOY_SHOP_REDIS_APPNAME=shop-cache
+DOKPLOY_SHOP_WEB_APPNAME=shop-web
+DOKPLOY_SHOP_WORKER_APPNAME=shop-worker
+DOKPLOY_BLOG_WEB_APPNAME=blog-web
+DOKPLOY_TOOLS_APPNAME=tools-stack
+DOKPLOY_SHOP_DB_EXTERNAL_PORT=5433
+DOKPLOY_BACKUP_BUCKET=dokploy-backups
+
+SHOP_DB_PASSWORD=Shop-pg-dev-2f7c9a41
+BLOG_DB_PASSWORD=Blog-pg-dev-91d3e5c0
+SHOP_REDIS_PASSWORD=Shop-redis-dev-5b8e1d07
+SHOP_SESSION_SECRET=dev-session-secret-0f4b8c2e6a1d9f37
+TOOLS_DB_PASSWORD=Tools-pg-dev-6c0a2b9e
+TOOLS_ADMIN_TOKEN=dev-tools-admin-token-3e9d7c1a
+LEGACY_MYSQL_PASSWORD=Crm-mysql-dev-8e2a4f10
+LEGACY_MYSQL_ROOT_PASSWORD=Crm-mysql-root-dev-1b7c3d9e
+LEGACY_MARIADB_PASSWORD=Wiki-maria-dev-5f0e6a2c
+LEGACY_MARIADB_ROOT_PASSWORD=Wiki-maria-root-dev-9d4b1e73
+LEGACY_MONGO_PASSWORD=Events-mongo-dev-2c8f5a06
+
+# Coolify: root login of the panel (http://127.0.0.1:8010).
+COOLIFY_ROOT_EMAIL=owner@acme.example
+COOLIFY_ROOT_PASSWORD=Dev-owner-pass-1!
+COOLIFY_DB_PUBLIC_PORT=5434
+ACME_DB_PASSWORD=Acme-pg-dev-4d1e8b72
+ACME_STAGING_DB_PASSWORD=Acme-stg-pg-dev-7a3f0c55
+ACME_SECRET_KEY=dev-acme-secret-key-8b2f6e0d4c1a
+ACME_LOCKED_STRIPE_KEY=sk_test_dev_locked_51Hx9e2LmQ
+ANALYTICS_DB_PASSWORD=Analytics-pg-dev-0e5d9a3b

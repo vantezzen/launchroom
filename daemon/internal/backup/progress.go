@@ -12,7 +12,7 @@ import (
 )
 
 // ProgressPrefix starts every machine-readable progress line in a backup,
-// restore, maintenance or verify task log; the rest of the line is one JSON
+// restore, maintenance, verify or import task log; the rest of the line is one JSON
 // object (ProgressLine). Human-readable lines never start with it. The
 // handler ships these lines on the "system" stream.
 const ProgressPrefix = "::progress:: "
@@ -22,24 +22,25 @@ const ProgressVersion = 1
 
 // Progress phases (ProgressLine.Phase).
 const (
-	PhaseWaiting    = "waiting"   // another backup, restore, import or export holds the server's slot
-	PhasePreparing  = "preparing" // opening (or initialising) the repository, finding the snapshot
-	PhaseStreaming  = "streaming" // backup: dump/volume read and uploaded; bytes grows
-	PhaseFinishing  = "finishing" // backup: source fully read, restic writing the last data and the snapshot
-	PhaseStored     = "stored"    // backup: snapshot stored (snapshot, addedBytes set)
-	PhaseRestoring  = "restoring" // restore: snapshot read into the target; bytes grows, totalBytes when known
-	PhaseForgetting = "forgetting"
-	PhasePruning    = "pruning"
-	PhaseChecking   = "checking"
-	PhaseVerifying  = "verifying"
-	PhaseDone       = "done" // restore, maintenance or verify finished
+	PhaseWaiting     = "waiting"     // another backup, restore, import or export holds the server's slot
+	PhasePreparing   = "preparing"   // opening (or initialising) the repository, finding the snapshot
+	PhaseStreaming   = "streaming"   // backup: dump/volume read and uploaded; bytes grows
+	PhaseFinishing   = "finishing"   // backup: source fully read, restic writing the last data and the snapshot
+	PhaseStored      = "stored"      // backup: snapshot stored (snapshot, addedBytes set)
+	PhaseRestoring   = "restoring"   // restore: snapshot read into the target; import: the file restored; bytes grows, totalBytes when known
+	PhaseDownloading = "downloading" // import: a remote file downloaded; bytes grows, totalBytes from Content-Length
+	PhaseForgetting  = "forgetting"
+	PhasePruning     = "pruning"
+	PhaseChecking    = "checking"
+	PhaseVerifying   = "verifying"
+	PhaseDone        = "done" // restore, maintenance or verify finished
 )
 
 // ProgressLine is the JSON after ProgressPrefix. It carries counters, phase
 // names and a short snapshot id only: never credentials, paths or names.
 type ProgressLine struct {
 	V     int    `json:"v"`
-	Op    string `json:"op"` // backup | restore | maintenance | verify (the task log step)
+	Op    string `json:"op"` // backup | restore | maintenance | verify | import (the task log step)
 	Phase string `json:"phase"`
 	// Bytes is the size read so far (backup: the dump or volume tar fed to
 	// restic; restore: the snapshot read back). Absent outside streaming phases.
@@ -224,7 +225,15 @@ func progressSummary(p ProgressLine) string {
 		return "Backing up: storing the snapshot"
 	case PhaseStored:
 		return "Snapshot stored"
+	case PhaseDownloading:
+		if p.TotalBytes > 0 {
+			return "Downloading " + humanBytes(p.Bytes) + " of " + humanBytes(p.TotalBytes)
+		}
+		return "Downloading " + humanBytes(p.Bytes)
 	case PhaseRestoring:
+		if p.TotalBytes > 0 && p.Op == "import" {
+			return "Importing " + humanBytes(p.Bytes) + " of " + humanBytes(p.TotalBytes)
+		}
 		if p.Bytes > 0 {
 			return "Restoring: " + humanBytes(p.Bytes) + " read"
 		}

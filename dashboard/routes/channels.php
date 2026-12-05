@@ -7,6 +7,7 @@ use App\Http\Routing\TeamScopedBindings;
 use App\Models\Backups\BackupDestination;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Imports\ImportRun;
 use App\Models\Membership;
 use App\Models\Security\SecurityFinding;
 use App\Models\Server;
@@ -50,6 +51,12 @@ Broadcast::channel(Channel::TeamBackups->pattern(), static function (User $user,
     $team = is_string($team) ? TeamScopedBindings::find('team', $team, $user) : $team;
 
     return $team instanceof Team && Gate::forUser($user)->allows('viewAny', [BackupDestination::class, $team]);
+});
+
+Broadcast::channel(Channel::TeamImports->pattern(), static function (User $user, Team|string $team): bool {
+    $team = is_string($team) ? TeamScopedBindings::find('team', $team, $user) : $team;
+
+    return $team instanceof Team && Gate::forUser($user)->allows('viewAny', [ImportRun::class, $team]);
 });
 
 // A member's own channel: only the user of that membership joins it.

@@ -80,7 +80,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_RESTIC_BINARY` | | `/usr/local/bin/restic` | else `restic` next to the daemon executable |
 | `LR_BACKUP_INSECURE_HOSTS` | | | S3 endpoint hosts reachable over plain http (dev MinIO only) |
 | `LR_FIREWALL` | | `enforce` | `off` disables nftables isolation |
-| `LR_FIREWALL_ALLOW_PRIVATE` | | | private CIDRs (LAN) workloads and builds may reach; metadata, the mesh, other environments and the host stay blocked |
+| `LR_FIREWALL_ALLOW_PRIVATE` | | | private CIDRs (LAN) workloads, builds and remote file imports may reach; workloads still never reach metadata, the mesh, other environments or the host, imports never metadata or the mesh (and use plain http only to these ranges) |
 | `LR_MESH_INSECURE_LOGIN_HOSTS` | | | mesh login servers reachable over plain http (dev Headscale only) |
 | `LR_AMBASSADOR_BIN` | | next to launchroomd | `launchroom-ambassador` executable |
 | `LR_AMBASSADOR_SUBNET` | | `10.232.1.0/24` | the ambassador's own network |

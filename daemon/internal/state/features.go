@@ -69,6 +69,12 @@ const FeatureDNSProviders DaemonFeature = "dnsProviders"
 // announced only when the local LR_DATA_TRANSFERS allows them.
 const FeatureDataTransfer DaemonFeature = "dataTransfer"
 
+// FeatureProjectImports announces db_import's remote_file source (a dump
+// file downloaded from an https URL), DbImportSpec.targetDatabase and
+// DataImportResult.sourceBytes (D134, docs/14 §12.3); announced together
+// with dataTransfer.
+const FeatureProjectImports DaemonFeature = "projectImports"
+
 // FeaturePreparedVolumes announces that NodeState volumes no workload mounts
 // are created too (without an owner), so a service moving here from another
 // server can have its volumes copied in before it runs (docs/14 §13.2, D56).

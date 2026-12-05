@@ -4,6 +4,17 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Project imports: remote dump files and target databases (2026-12-05, D134)
+
+Additive. New daemon feature `projectImports`, announced together with `dataTransfer`; the dashboard sends the new fields only to servers that announce it (`DbImportSpec::requiredFeatures()`).
+
+- `DbImportSource.kind` gained `remote_file`: `url` is a sealed TaskEnv holding exactly `SOURCE_URL`, an `https://` URL of a dump file (presigned object storage link), and `maxBytes` (1 B to 1 TiB, `remote_file` only) caps its size. launchroomd downloads it itself (public addresses only unless `LR_FIREWALL_ALLOW_PRIVATE`, plain http only to those, redirects only on the same origin, no proxy) and imports it like an uploaded file. Inspections accept it and read only its first MiB.
+- `DbImportSpec.targetDatabase?: DatabaseIdent`: another logical database of the workload to import into, created when missing and owned by (MySQL: granted to) the workload's user; `replace` drops only that database. System databases are refused.
+- `DataImportResult.sourceBytes?`: a remote file's size as announced by its server.
+- Import task logs carry `::progress::` lines (op `import`, phases `downloading`, `restoring`, `done`) on the system stream.
+- vocabulary.json: feature `projectImports`, field features `Task(db_import).spec.source.maxBytes` and `.spec.targetDatabase`, value feature `ImportSourceKind.remote_file`.
+- Fixtures: `task-lease.project-import.json`, `task-completion.data-import-remote.json`. Design: docs/14 §12.3.
+
 ### Route rules: redirects, paths, allow-lists, auth exceptions (2026-11-22, D126-D128)
 
 Additive. New daemon feature `routeRules`, announced unconditionally (plain Caddy matchers, no module).

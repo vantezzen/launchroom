@@ -1,0 +1,73 @@
+{
+  "projectId": "MIgVGXZqjA05cY-Viqdbj",
+  "name": "shop",
+  "description": "Storefront and its workers",
+  "createdAt": "2026-12-05T13:46:46.202Z",
+  "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+  "env": "SUPPORT_EMAIL=help@shop.example\nSTORE_CURRENCY=EUR",
+  "environments": [
+    {
+      "environmentId": "-F4T1PwdkAaUIJYut33j8",
+      "name": "production",
+      "description": "Production environment",
+      "createdAt": "2026-12-05T13:46:46.206Z",
+      "env": "",
+      "projectId": "MIgVGXZqjA05cY-Viqdbj",
+      "isDefault": true,
+      "applications": [
+        {
+          "name": "shop-web",
+          "description": "Storefront (Next.js)",
+          "appName": "shop-web-xvonsi",
+          "createdAt": "2026-12-05T13:46:54.022Z",
+          "serverId": null,
+          "applicationStatus": "idle",
+          "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+          "icon": null,
+          "server": null
+        },
+        {
+          "name": "shop-worker",
+          "description": "Order queue worker",
+          "appName": "shop-worker-njj9tj",
+          "createdAt": "2026-12-05T13:46:54.769Z",
+          "serverId": null,
+          "applicationStatus": "done",
+          "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+          "icon": null,
+          "server": null
+        }
+      ],
+      "compose": [],
+      "libsql": [],
+      "mariadb": [],
+      "mongo": [],
+      "mysql": [],
+      "postgres": [
+        {
+          "name": "shop-db",
+          "description": "Main Postgres (shop and blog)",
+          "appName": "shop-db-jrtvzs",
+          "createdAt": "2026-12-05T13:46:46.305Z",
+          "serverId": null,
+          "applicationStatus": "done",
+          "postgresId": "uGQO3BJMme0NHjzP3TpzD",
+          "server": null
+        }
+      ],
+      "redis": [
+        {
+          "name": "shop-cache",
+          "description": null,
+          "appName": "shop-cache-vus7f0",
+          "createdAt": "2026-12-05T13:46:51.453Z",
+          "serverId": null,
+          "applicationStatus": "done",
+          "redisId": "JNPQg34ewgfiqh0DrVFU1",
+          "server": null
+        }
+      ]
+    }
+  ],
+  "projectTags": []
+}

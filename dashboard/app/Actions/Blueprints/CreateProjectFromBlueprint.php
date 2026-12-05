@@ -21,7 +21,7 @@ use App\Support\Git\GitRef;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A new project from a Compose file or a template (docs/17 §1): the
+ * A new project from a Compose file, a template or an import (docs/17 §1): the
  * project (production tracking the branch when it builds from a
  * repository) plus the blueprint applied to production, audited as
  * `project.imported` with where it came from (never variable values).
@@ -36,7 +36,7 @@ final readonly class CreateProjectFromBlueprint
     ) {}
 
     /**
-     * @param  array{source: 'compose'|'template', template?: string}  $origin
+     * @param  array{source: 'compose'|'template'|'import', template?: string, platform?: string}  $origin
      *
      * @throws DomainRuleViolation
      */

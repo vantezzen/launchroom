@@ -12,6 +12,7 @@ use App\Providers\FortifyServiceProvider;
 use App\Providers\GitServiceProvider;
 use App\Providers\HibernationServiceProvider;
 use App\Providers\HorizonServiceProvider;
+use App\Providers\ImportsServiceProvider;
 use App\Providers\InteractiveSessionsServiceProvider;
 use App\Providers\PreviewsServiceProvider;
 use App\Providers\RemoteAccessServiceProvider;
@@ -30,6 +31,7 @@ return [
     GitServiceProvider::class,
     HibernationServiceProvider::class,
     HorizonServiceProvider::class,
+    ImportsServiceProvider::class,
     InteractiveSessionsServiceProvider::class,
     PreviewsServiceProvider::class,
     RemoteAccessServiceProvider::class,

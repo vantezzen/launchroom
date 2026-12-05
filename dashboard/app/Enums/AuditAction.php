@@ -259,4 +259,12 @@ enum AuditAction: string
     case AppUpdateStarted = 'app_update.started';
     case AppUpdateCancelled = 'app_update.cancelled';
     case AutoUpdateChanged = 'app_update.auto_changed';
+
+    // Project imports (D134): sources, runs and skipped items, never a token or value.
+    case ImportSourceConnected = 'import.source_connected';
+    case ImportSourceRemoved = 'import.source_removed';
+    case ImportStarted = 'import.started';
+    case ImportFinished = 'import.finished';
+    case ImportCancelled = 'import.cancelled';
+    case ImportItemSkipped = 'import.item_skipped';
 }

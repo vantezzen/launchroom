@@ -4,8 +4,8 @@ description: launchroom runs on a server you rent or own. What to pick, how to r
 ---
 
 launchroom runs on your own server. If you don't have one yet, rent a virtual server (a VPS) from any provider. It
-takes a few minutes and costs a few euros or dollars a month. You only need three things from it: its IP address, a
-way to log in, and a few minutes for the install.
+takes a few minutes and costs a few euros or dollars a month. From the provider you need the server's IP address and a
+way to log in.
 
 ## What to pick
 
@@ -27,34 +27,6 @@ launchroom needs nothing else open: other servers connect out to it.
 Skip extras like managed databases, load balancers or a preinstalled control panel. launchroom brings its own, and a
 preinstalled web server would hold ports 80 and 443.
 
-## Open a terminal on the server
-
-The install is one command you paste into a terminal on the server. From your computer, log in with SSH:
-
-```sh title="On your computer"
-ssh root@203.0.113.10
-```
-
-Use your server's IP address from the provider's page. On Windows, the same command works in PowerShell or Windows
-Terminal. Some images log you in as `ubuntu` or `debian` instead of `root`; use the name the provider shows.
-
-No SSH key or password at hand? Most providers have a **console** button on the server's page that opens a terminal in
-the browser. That works too.
-
-The first login may ask you to confirm the server's fingerprint. Type `yes`.
-
-## Install
-
-You're in when the prompt shows the server's name, something like `root@my-server:~#`. Now run the installer:
-
-```sh title="On the server"
-curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
-```
-
-The command starts with `sudo` so it works whether you're logged in as root or as the default user. Logged in as root
-on a system without `sudo`? Leave `sudo` out. [Install launchroom](/docs/getting-started/install) explains what
-happens next.
-
 ## A server you already have
 
 A server you already use for something else works, with two things to check first:
@@ -65,6 +37,24 @@ A server you already use for something else works, with two things to check firs
 
 A computer at home, a mini PC or a Raspberry Pi can join later as a second server, for builds or apps. See
 [Servers at home](/docs/servers/home-machines).
+
+## Open a terminal on the server
+
+The install is one command you paste into a terminal on the server. From your computer, log in with SSH:
+
+```sh title="On your computer"
+ssh root@203.0.113.10
+```
+
+Use your server's IP address from the provider's page. On Windows, the same command works in PowerShell or Windows
+Terminal. Some images log you in as `ubuntu` or `debian` instead of `root`; use the name the provider shows. The first
+login may ask you to confirm the server's fingerprint: type `yes`.
+
+Without an SSH key or password at hand, use the **console** button most providers have on the server's page. It opens a
+terminal in the browser.
+
+You're in when the prompt shows the server's name, something like `root@my-server:~#`. Continue with
+[Install launchroom](/docs/getting-started/install).
 
 ## Next steps
 

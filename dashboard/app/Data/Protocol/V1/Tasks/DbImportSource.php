@@ -5,21 +5,52 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1\Tasks;
 
 use App\Data\Protocol\V1\Sealed;
+use InvalidArgumentException;
 use Spatie\LaravelData\Data;
 
 /**
  * Where a database import reads from (protocol DbImportSource): an uploaded
- * file, or a connection URL sealed to the server (a TaskEnv holding exactly
- * SOURCE_URL).
+ * file, a connection URL, or a dump file at an https URL (`remote_file`,
+ * D134) with a size cap. Both URLs are sealed to the server (a TaskEnv
+ * holding exactly SOURCE_URL, App\Support\Crypto\TaskSealer).
  */
 final class DbImportSource extends Data
 {
+    /** One remote file is at most 1 TiB (protocol MaxTransferBytes). */
+    public const int MAX_REMOTE_BYTES = 1 << 40;
+
     /**
-     * @param  'file'|'url'  $kind
+     * @param  'file'|'url'|'remote_file'  $kind
      */
     public function __construct(
         public string $kind,
         public ?TransferRef $file = null,
         public ?Sealed $url = null,
+        public ?int $maxBytes = null,
     ) {}
+
+    public static function file(TransferRef $file): self
+    {
+        return new self('file', file: $file);
+    }
+
+    public static function url(string $sealedUrl): self
+    {
+        return new self('url', url: new Sealed($sealedUrl));
+    }
+
+    /**
+     * @param  string  $sealedUrl  the https URL sealed to the server and task
+     * @param  int  $maxBytes  the largest file the server downloads
+     *
+     * @throws InvalidArgumentException when the cap is out of range
+     */
+    public static function remoteFile(string $sealedUrl, int $maxBytes): self
+    {
+        if ($maxBytes < 1 || $maxBytes > self::MAX_REMOTE_BYTES) {
+            throw new InvalidArgumentException('A remote file is capped between 1 byte and 1 TiB.');
+        }
+
+        return new self('remote_file', url: new Sealed($sealedUrl), maxBytes: $maxBytes);
+    }
 }

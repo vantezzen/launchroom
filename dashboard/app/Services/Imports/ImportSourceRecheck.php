@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Imports;
+
+use App\Contracts\Imports\DiscoveryProgress;
+use App\Data\Imports\DataAccess;
+use App\Data\Imports\SourceDatabase;
+use App\Data\Imports\SourceInventory;
+use App\Enums\Imports\DiscoveryPhase;
+use App\Exceptions\Imports\SourceReaderFailed;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportSource;
+use App\Services\Imports\Readers\SourceReaderRegistry;
+use App\Support\Imports\ConnectionString;
+use App\Support\Imports\SealedValues;
+
+/**
+ * "Check again" on a database launchroom couldn't reach (docs/25 §5): the
+ * user opened it at the source after launchroom read it, so the source is
+ * read once more and the database's new connection is carried into the
+ * run: its inventory entry (planning recomputes the plan from it) and the
+ * vault values the frozen plan's copies refer to (a running run). Nothing
+ * else of the fresh reading is taken, so answers and pasted values stay.
+ */
+final readonly class ImportSourceRecheck
+{
+    public function __construct(
+        private SourceReaderRegistry $readers,
+        private ImportVault $vault,
+    ) {}
+
+    /**
+     * Whether the database is reachable from outside now. Call it outside a
+     * transaction: it reads the source. Returns false when it isn't, or when
+     * the source can't be read (no token, rate limited, refused).
+     */
+    public function database(ImportRun $run, string $ref): bool
+    {
+        $source = $run->source;
+
+        if (! $source instanceof ImportSource || ! $source->hasToken() || ! $this->readers->supports($source->kind)) {
+            return false;
+        }
+
+        $fresh = new SealedValues;
+
+        try {
+            $result = $this->readers->for($source->kind)->discover($this->vault->connection($source), $fresh, new class implements DiscoveryProgress
+            {
+                public function report(DiscoveryPhase $phase, int $done, ?int $total = null): void {}
+            });
+        } catch (SourceReaderFailed) {
+            return false;
+        }
+
+        $found = $result->inventory instanceof SourceInventory ? $this->find($result->inventory, $ref) : null;
+        $url = $found?->access->url === null ? null : $fresh->reveal($found->access->url);
+
+        $parsed = $url === null ? null : ConnectionString::parse($url);
+
+        if (! $found instanceof SourceDatabase || ! $found->access->public || $url === null || ! $parsed instanceof ConnectionString) {
+            return false;
+        }
+
+        $inventory = $this->vault->inventory($run);
+        $values = $this->vault->values($run);
+        $known = $inventory instanceof SourceInventory ? $this->find($inventory, $ref) : null;
+
+        if (! $known instanceof SourceDatabase) {
+            return false;
+        }
+
+        $known->access = new DataAccess(url: $values->seal($url), public: true, unlock: $known->access->unlock, backups: $known->access->backups);
+
+        // A running run's copies read the refs its frozen plan holds.
+        foreach ($run->plan->data ?? [] as $item) {
+            if ($item->source === $ref && $item->urlRef !== null) {
+                $values->put($item->urlRef, $item->sourceDatabase !== null && $parsed->database() !== $item->sourceDatabase ? $parsed->withDatabase($item->sourceDatabase) : $url);
+            }
+        }
+
+        $this->vault->storeInventory($run, $inventory);
+        $this->vault->storeValues($run, $values);
+        $run->save();
+
+        return true;
+    }
+
+    private function find(SourceInventory $inventory, string $ref): ?SourceDatabase
+    {
+        foreach ($inventory->projects as $project) {
+            foreach ($project->environments as $environment) {
+                foreach ($environment->databases as $database) {
+                    if ($database->ref === $ref) {
+                        return $database;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+}

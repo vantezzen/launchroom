@@ -113,7 +113,9 @@ type transferEnv struct {
 	images map[state.WorkloadID]string
 }
 
-func setupTransfers(t *testing.T) *transferEnv {
+// setupTransfers starts the environment; remote configures downloads of
+// remote_file sources (none: the defaults).
+func setupTransfers(t *testing.T, remote ...backup.RemoteOptions) *transferEnv {
 	t.Helper()
 	p := setupPITR(t)
 	te := &transferEnv{pitrEnv: p, fake: &fakeTransfers{uploads: map[state.TransferID][]byte{}, exports: map[state.TransferID]map[int][]byte{}}, images: map[state.WorkloadID]string{}}
@@ -121,7 +123,7 @@ func setupTransfers(t *testing.T) *transferEnv {
 	pol := policy.DefaultConfig()
 	pol.AllowedRegistries = []string{"docker.io/library/", "docker.io/clickhouse/"}
 	s3ip := strings.TrimSuffix(strings.TrimPrefix(string(p.dest.Endpoint), "http://"), ":7070")
-	te.eng = backup.New(backup.Options{
+	o := backup.Options{
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: p.engine,
 		WorkloadEnv: func(id state.WorkloadID) (map[string]secret.Secret, error) {
 			if env, ok := p.envs[id]; ok {
@@ -139,7 +141,11 @@ func setupTransfers(t *testing.T) *transferEnv {
 		ServerID: string(p.serverID), Volumes: p.engine, Runtime: p.engine, Policy: pol,
 		PollEvery: time.Second, VolumeIdleTimeout: time.Minute, Transfers: te.fake,
 		Free: func(string) (int64, bool) { return 1 << 40, true },
-	})
+	}
+	if len(remote) > 0 {
+		o.Remote = remote[0]
+	}
+	te.eng = backup.New(o)
 	return te
 }
 

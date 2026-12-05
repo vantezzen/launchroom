@@ -1,0 +1,30 @@
+[
+  {
+    "scheduleId": "ifkxsdu8PHSJTqevR3nP1",
+    "name": "nightly-cleanup",
+    "description": null,
+    "cronExpression": "0 3 * * *",
+    "appName": "schedule-copy-digital-card-bqbpob",
+    "serviceName": null,
+    "shellType": "sh",
+    "scheduleType": "application",
+    "command": "node scripts/cleanup.js --older-than 30d",
+    "script": null,
+    "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+    "composeId": null,
+    "serverId": null,
+    "organizationId": null,
+    "enabled": true,
+    "timezone": "Europe/Berlin",
+    "createdAt": "2026-12-05T13:46:54.926Z",
+    "application": {
+      "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+      "appName": "shop-worker-njj9tj",
+      "name": "shop-worker",
+      "serverId": null
+    },
+    "server": null,
+    "compose": null,
+    "deployments": []
+  }
+]

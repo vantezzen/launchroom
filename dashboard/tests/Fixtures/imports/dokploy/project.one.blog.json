@@ -1,0 +1,40 @@
+{
+  "projectId": "b88uUyY8kMd0nCMI3xsu-",
+  "name": "blog",
+  "description": "Company blog",
+  "createdAt": "2026-12-05T13:46:55.049Z",
+  "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+  "env": "",
+  "environments": [
+    {
+      "environmentId": "j03eF7t3sQ2_y58cEHeD0",
+      "name": "production",
+      "description": "Production environment",
+      "createdAt": "2026-12-05T13:46:55.050Z",
+      "env": "",
+      "projectId": "b88uUyY8kMd0nCMI3xsu-",
+      "isDefault": true,
+      "applications": [
+        {
+          "name": "blog-web",
+          "description": "Blog frontend",
+          "appName": "blog-web-ibiiug",
+          "createdAt": "2026-12-05T13:46:55.142Z",
+          "serverId": null,
+          "applicationStatus": "done",
+          "applicationId": "L4ellKooKg_XmkAePe8mR",
+          "icon": null,
+          "server": null
+        }
+      ],
+      "compose": [],
+      "libsql": [],
+      "mariadb": [],
+      "mongo": [],
+      "mysql": [],
+      "postgres": [],
+      "redis": []
+    }
+  ],
+  "projectTags": []
+}

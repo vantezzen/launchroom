@@ -68,6 +68,8 @@ type Options struct {
 	TransferDir string
 	// Free returns the free bytes of a path's filesystem (default: statfs).
 	Free func(path string) (int64, bool)
+	// Remote configures downloads of remote_file import sources (D134).
+	Remote RemoteOptions
 }
 
 // WorkloadRuntime is what an import needs to know about its target workload.

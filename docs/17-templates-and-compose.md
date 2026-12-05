@@ -8,35 +8,41 @@ Product rules (maintainer taste): apps, not compose projects; a guided visual fl
 
 New-project flows offer **Create without deploying** alongside immediate deployment. The input's `deploy` defaults to true; false creates intent and redirects to the canvas so variables can be configured before the first Deploy.
 
-Every source produces the same pure Data object, `App\Data\Blueprints\ProjectBlueprint`, and one Action applies it (`App\Actions\Blueprints\ApplyBlueprint`). The Compose translator and the template compiler both target it; nothing else creates services in bulk. `launchroom.json` ([18](18-config-as-code.md)) is applied to the intent tables through its own path.
+Every source produces the same pure Data object, `App\Data\Blueprints\ProjectBlueprint`, and one Action applies it (`App\Actions\Blueprints\ApplyBlueprint`). The Compose translator, the template compiler and project imports ([25](25-imports.md), one blueprint per imported project) all target it; nothing else creates services in bulk. `launchroom.json` ([18](18-config-as-code.md)) is applied to the intent tables through its own path.
 
 ```
 ProjectBlueprint { version: 1, name, services: BlueprintService[], sharedVariables: BlueprintVariable[] }
 BlueprintService {
   key            slug grammar ([a-z0-9-], ≤ 63); unique; references use it
-  name, kind     app | image | database | worker   (no cron)
+  name, kind     app | image | database | worker | cron
   logo?          a glyph key (monochrome, design-system §3.5)
   image?         image services: a reference (tag or digest; tags are pinned at deploy, D24)
-  build?         app services: {context (root directory), dockerfile?}  (needs a repository)
+  build?         app services: {context (root directory), dockerfile?, target?, repository? (picker id), branch?,
+                 builder? (auto|dockerfile|railpack|static), installCommand?, buildCommand?}
+                 (a repository: its own, else the one ApplyBlueprint is given)
   database?      {engine, version}  (managed by the engine driver: credentials, volume, backups)
-  parent?        workers: key of their app (same image, different command)
+  parent?        workers and crons: key of their app (same image, different command)
+  schedule?      crons: {cron (5 fields, macros expanded), timeZone, timeoutSeconds?} (D51, D131)
   port?, public  public = gets a generated domain; private services keep only their slug
   domain?        a custom domain to add (templates' "domain" input)
-  entrypoint?, startCommand?   argv only (never a shell string)
+  domains        more custom domains {hostname, redirectTo? (another of its domains), www (adds www.<hostname> → it)}, ≤ 20
+  entrypoint?, startCommand?, releaseCommand?   argv only (never a shell string)
   healthcheck?   HealthcheckSettings (http path / tcp / none)
   scaling?       {replicas, cpus, memoryMb}
   capabilities   from launchroomd's allow-list only (docs/03 §8)
   volumes        mount paths (named volumes owned by this service)
-  variables      {key, value, secret} in launchroom's own syntax: ${{ secret(32) }}, ${{db.DATABASE_URL}}
+  variables      {key, value, secret, previews} in launchroom's own syntax: ${{ secret(32) }}, ${{db.DATABASE_URL}};
+                 previews targets the row at "All previews" (one production and one preview row per key)
   connections    {to: key, style: url | laravel | parts}  (canvas edges; inject variables, docs/06 §3.2)
   notes          what the source said and what became of it (§3.4); shown, never applied
   files          config files {path, content}: written read-only into the container before it starts (D65)
   provides       {key, value} a connection to this service injects, referencing its own variables (D65)
+  origin?        imports: {source, project, ref, scope}, stored as services.imported_from (D134)
 }
 ```
 
-- **Validation** (`App\Support\Blueprints\BlueprintValidator`, pure): config files pass `ConfigFileRules` (launchroomd's rules, docs/03 §8, and never inside one of the service's volumes), a `jwt()` value is signed with a secret variable of the same service, provided variables only reference the service's own variables; key grammar and uniqueness, kinds vs. sources (image xor build xor database), parents are apps of the same blueprint, connections point at existing keys (databases and web services only), references `${{key.VAR}}` point at blueprint keys, commands are argv (≤ 256 items of ≤ 4 KiB), mount paths pass the volume rules (`AddServiceVolume`: clean, outside `/proc`, `/sys`, `/dev`, never the Docker socket), capabilities ⊆ the allow-list, databases have one replica. A blueprint that fails validation is never applied (the translator only emits valid blueprints; the test suite proves it with fuzzing, §5).
-- **Applying** (`ApplyBlueprint`, one transaction): services in dependency order (databases, then apps/images, then workers) through `AddService`/`CreateService` (so slugs, generated domains, database credentials and plan previews behave exactly as when added by hand), then settings (`UpdateServiceSettings`), volumes (`AddServiceVolume`), connections (`CreateConnection`), variables (`CreateVariable`, generators evaluated once per environment, generated values typed `secret`), custom domains (`AddDomain`), private image services lose their generated domain. When a key is taken in an existing environment (catalog on the canvas) the service gets the next free slug and every `${{key.…}}` reference is rewritten. Positions are laid out as Public → App → Data columns.
+- **Validation** (`App\Support\Blueprints\BlueprintValidator`, pure): config files pass `ConfigFileRules` (launchroomd's rules, docs/03 §8, and never inside one of the service's volumes), a `jwt()` value is signed with a secret variable of the same service, provided variables only reference the service's own variables; key grammar and uniqueness, kinds vs. sources (image xor build xor database), parents are apps of the same blueprint (crons need a schedule, workers have none; schedules pass the cron grammar, time zones are IANA, run timeouts 60 s to 24 h), domains are valid hostnames, unique across the blueprint, only on app and image services, redirect only to another domain of the same service and get www once, an app's own repository is a picker id and its branch a valid ref, connections point at existing keys (databases and web services only), references `${{key.VAR}}` point at blueprint keys, commands are argv (≤ 256 items of ≤ 4 KiB), mount paths pass the volume rules (`AddServiceVolume`: clean, outside `/proc`, `/sys`, `/dev`, never the Docker socket), capabilities ⊆ the allow-list, databases have one replica. A blueprint that fails validation is never applied (the translator only emits valid blueprints; the test suite proves it with fuzzing, §5).
+- **Applying** (`ApplyBlueprint`, one transaction): services in dependency order (databases, then apps/images, then workers, then crons) through `AddService`/`CreateService` (so slugs, generated domains, database credentials and plan previews behave exactly as when added by hand), then settings (`UpdateServiceSettings`), volumes (`AddServiceVolume`), connections (`CreateConnection`), variables (`CreateVariable`, generators evaluated once per environment, generated values typed `secret`, preview rows targeted at "All previews"), custom domains (`AddDomain`, redirect targets first, www in the same call), private image services lose their generated domain, and an imported service keeps its `origin` as `services.imported_from`. When a key is taken in an existing environment (catalog on the canvas) the service gets the next free slug and every `${{key.…}}` reference is rewritten. Positions are laid out as Public → App → Data columns.
 - **Where it lands**: a new project defaults to deploying its production environment right away (`DeployEnvironment`, trigger config, "Imported from compose.yml" / "Created from the Umami template"), like a repository import; **Create without deploying** skips that first deployment. Adding from the catalog on a canvas is **staged** like every other addition (docs/06 §4): it shows as "3 new services · Deploy".
 
 ## 2. Compose import
@@ -196,6 +202,8 @@ Logos are simple-icons glyphs (CC0 data; the marks are their owners' trademarks,
 - `make lint-templates` over the shipped catalog.
 
 ## 6. Decisions
+
+- **D134** (2026-12-05): project imports apply one blueprint per imported project; the blueprint gains cron services with a schedule, several domains per service, a repository per app, preview-targeted variables, a release command and the service's origin ([25](25-imports.md)).
 
 - **D106** (2026-11-20): templates link their release notes (`x-launchroom.releases`) and their pins count as update candidates for services running the same image ([04](04-build-and-deploy.md) §14).
 - **D65** (2026-10-25): Supabase as a template. Config files on services (`DeploySettings.files`, Compose `configs` with inline content, `WorkloadSpec.files`), `jwt()` generators signed with another variable, and provided connection variables. See the decision log.

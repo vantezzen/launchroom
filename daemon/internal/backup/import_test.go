@@ -289,6 +289,31 @@ func TestPGFilter(t *testing.T) {
 	}
 }
 
+// A newer minor's internal column options (pg_attver) are left out: an older
+// target of the same major refuses them. Real column options stay.
+func TestPgFilterDropsInternalColumnOptions(t *testing.T) {
+	in := "CREATE TABLE public.customers (id integer, email text);\n" +
+		"ALTER TABLE ONLY public.customers ALTER COLUMN id SET (pg_attver=26618808);\n" +
+		"ALTER TABLE ONLY public.customers ALTER COLUMN email SET (pg_attver=26618808, pg_other=1);\n" +
+		"ALTER TABLE ONLY public.customers ALTER COLUMN email SET (n_distinct=100);\n" +
+		"COPY public.customers (id, email) FROM stdin;\n" +
+		"1\tALTER TABLE ONLY x ALTER COLUMN y SET (pg_attver=1);\n" +
+		"\\.\n"
+	f := &pgFilter{}
+	out, err := runFilter(t, f.run, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "CREATE TABLE public.customers (id integer, email text);\n" +
+		"ALTER TABLE ONLY public.customers ALTER COLUMN email SET (n_distinct=100);\n" +
+		"COPY public.customers (id, email) FROM stdin;\n" +
+		"1\tALTER TABLE ONLY x ALTER COLUMN y SET (pg_attver=1);\n" +
+		"\\.\n"
+	if out != want {
+		t.Fatalf("got:\n%s", out)
+	}
+}
+
 func TestParseSourceURL(t *testing.T) {
 	c, err := parseSourceURL(state.EnginePostgres, "postgres://umami:s3cr%40t@db.example.com/umami?sslmode=require")
 	if err != nil {

@@ -1,0 +1,54 @@
+{
+  "name": "production",
+  "description": "Production environment",
+  "environmentId": "hPpA8UzgI3fteUUUy0x0b",
+  "isDefault": true,
+  "projectId": "hp6JgU8PFb3b3N5PTlWlO",
+  "env": "",
+  "applications": [],
+  "mariadb": [
+    {
+      "mariadbId": "7rP6VP2vurK7ZvKazdhq8",
+      "name": "wiki-mariadb",
+      "createdAt": "2026-12-05T13:46:55.826Z",
+      "applicationStatus": "idle",
+      "description": null,
+      "serverId": null,
+      "server": null
+    }
+  ],
+  "mongo": [
+    {
+      "mongoId": "qCGRpY_ZEDY_YAa_Y6QTb",
+      "name": "events-mongo",
+      "createdAt": "2026-12-05T13:46:55.926Z",
+      "applicationStatus": "idle",
+      "description": null,
+      "serverId": null,
+      "server": null
+    }
+  ],
+  "mysql": [
+    {
+      "mysqlId": "lRBliofx1-KKz_6nOwh3d",
+      "name": "crm-mysql",
+      "createdAt": "2026-12-05T13:46:55.790Z",
+      "applicationStatus": "idle",
+      "description": null,
+      "serverId": null,
+      "server": null
+    }
+  ],
+  "postgres": [],
+  "redis": [],
+  "compose": [],
+  "libsql": [],
+  "project": {
+    "projectId": "hp6JgU8PFb3b3N5PTlWlO",
+    "name": "legacy",
+    "description": "Old services, stopped",
+    "createdAt": "2026-12-05T13:46:55.732Z",
+    "organizationId": "pV21V2Jf1nUiitc7uqsDZ",
+    "env": ""
+  }
+}

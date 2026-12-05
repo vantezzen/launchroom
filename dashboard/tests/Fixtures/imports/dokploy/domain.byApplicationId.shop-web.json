@@ -1,0 +1,56 @@
+[
+  {
+    "domainId": "aJgP0k3fIa89c9G7wjA3E",
+    "host": "shop.example.com",
+    "https": true,
+    "port": 3000,
+    "customEntrypoint": null,
+    "path": "/",
+    "serviceName": null,
+    "domainType": "application",
+    "uniqueConfigKey": 1,
+    "createdAt": "2026-12-05T13:46:54.571Z",
+    "composeId": null,
+    "customCertResolver": null,
+    "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+    "previewDeploymentId": null,
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "middlewares": [],
+    "forwardAuthEnabled": false,
+    "enabled": true,
+    "application": {
+      "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+      "appName": "shop-web-xvonsi",
+      "name": "shop-web"
+    }
+  },
+  {
+    "domainId": "uXd0iUCU-KtJgGYbRYRYN",
+    "host": "www.shop.example.com",
+    "https": true,
+    "port": 3000,
+    "customEntrypoint": null,
+    "path": "/",
+    "serviceName": null,
+    "domainType": "application",
+    "uniqueConfigKey": 2,
+    "createdAt": "2026-12-05T13:46:54.669Z",
+    "composeId": null,
+    "customCertResolver": null,
+    "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+    "previewDeploymentId": null,
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "middlewares": [],
+    "forwardAuthEnabled": false,
+    "enabled": true,
+    "application": {
+      "applicationId": "Fx4kfmId4QE7D2DD1Z7i0",
+      "appName": "shop-web-xvonsi",
+      "name": "shop-web"
+    }
+  }
+]

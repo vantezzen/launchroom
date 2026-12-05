@@ -13,4 +13,6 @@ enum ImportSourceKind: string
     case File = 'file';
     /** A database connection URL launchroomd dumps from directly. */
     case Url = 'url';
+    /** A dump file at an https URL launchroomd downloads (D134). */
+    case RemoteFile = 'remote_file';
 }

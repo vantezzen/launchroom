@@ -26,5 +26,7 @@ final class TeamContextData extends Data
         public bool $canAddServers = false,
         /** May invite people (TeamInvitationPolicy::create): ⌘K's "Invite people". */
         public bool $canInvite = false,
+        /** May import projects from other platforms (ImportRunPolicy::create, D134): the import entry points. */
+        public bool $canImport = false,
     ) {}
 }

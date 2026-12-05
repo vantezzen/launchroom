@@ -1,0 +1,12 @@
+{
+  "executions": [
+    {
+      "uuid": "wyik4xpn2gdd2ny9eefdh6wi",
+      "filename": "/data/coolify/backups/databases/root-team-0/acme-db-5w2rbfgw2ednmdienc5trh7x/pg-dump-acme-1796478241-wyik4xpn2gdd2ny9eefdh6wi.dmp",
+      "size": 9457,
+      "created_at": "2026-12-05T13:44:01+00:00",
+      "message": null,
+      "status": "success"
+    }
+  ]
+}

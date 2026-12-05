@@ -2,6 +2,7 @@
   "title": "Docs",
   "pages": [
     "index",
+    "quick-start",
     "---Start---",
     "getting-started",
     "migrate",

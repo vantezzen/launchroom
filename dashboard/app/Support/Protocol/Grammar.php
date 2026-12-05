@@ -200,7 +200,7 @@ final class Grammar
 
     public const string API_VERSION = 'launchroom.vantezzen.io/v1';
 
-    public const string BUILD_RECIPE = 'r3 laravel3 symfony1 rails1 phoenix1 django3 python-web2 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa1 node-server2';
+    public const string BUILD_RECIPE = 'r3 laravel3 symfony1 rails1 phoenix1 django4 python-web3 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa1 node-server2';
 
     public const string MESH_RANGE = '100.64.0.0/10';
 

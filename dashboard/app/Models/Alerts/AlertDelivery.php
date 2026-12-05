@@ -10,6 +10,7 @@ use App\Enums\Contracts\HasTransitionTable;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Deployment;
+use App\Models\Imports\ImportRun;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $public_id
  * @property int|null $alert_id
  * @property int|null $deployment_id deploy news (D124): the deployment it is about
+ * @property int|null $import_run_id import news (D134): the import it is about
  * @property int $channel_id
  * @property AlertDeliveryEvent $event
  * @property AlertDeliveryStatus $status
@@ -35,9 +37,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $updated_at
  * @property-read Alert|null $alert
  * @property-read Deployment|null $deployment
+ * @property-read ImportRun|null $importRun
  * @property-read AlertChannel $channel
  */
-#[Fillable(['alert_id', 'deployment_id', 'channel_id', 'event'])]
+#[Fillable(['alert_id', 'deployment_id', 'import_run_id', 'channel_id', 'event'])]
 final class AlertDelivery extends Model
 {
     use HasPublicId;
@@ -83,6 +86,14 @@ final class AlertDelivery extends Model
     public function deployment(): BelongsTo
     {
         return $this->belongsTo(Deployment::class);
+    }
+
+    /**
+     * @return BelongsTo<ImportRun, $this>
+     */
+    public function importRun(): BelongsTo
+    {
+        return $this->belongsTo(ImportRun::class);
     }
 
     /**

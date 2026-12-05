@@ -6,6 +6,7 @@ namespace App\Support\Blueprints;
 
 use App\Data\Blueprints\BlueprintBuild;
 use App\Data\Blueprints\BlueprintDatabase;
+use App\Data\Blueprints\BlueprintDomain;
 use App\Data\Blueprints\BlueprintScaling;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
@@ -13,11 +14,16 @@ use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
+use App\Data\Services\ScheduleSettings;
 use App\Enums\ServiceKind;
 use App\Enums\WorkloadCapability;
 use App\Support\Connections\ProvidedVariables;
+use App\Support\Cron\CronGrammar;
+use App\Support\Git\GitRef;
 use App\Support\Hostname;
 use App\Support\Images\ImageReference;
+use App\Support\Protocol\Grammar;
+use App\Support\PublicId;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
@@ -33,6 +39,9 @@ use App\Support\Variables\VariableReferences;
 final class BlueprintValidator
 {
     public const int MAX_SERVICES = 50;
+
+    /** The same cap as launchroom.json's (docs/18 §3). */
+    public const int MAX_DOMAINS = 20;
 
     /**
      * @return list<string> one sentence per problem; empty when valid
@@ -69,19 +78,30 @@ final class BlueprintValidator
         }
 
         $shared = [];
+        $sharedTargets = [];
+        $hostnames = [];
 
         foreach ($blueprint->sharedVariables as $variable) {
             $errors = [...$errors, ...self::variable($variable, 'shared')];
 
-            if (isset($shared[$variable->key])) {
+            if (isset($sharedTargets[$variable->key][(int) $variable->previews])) {
                 $errors[] = "The shared variable {$variable->key} is defined twice.";
             }
 
             $shared[$variable->key] = true;
+            $sharedTargets[$variable->key][(int) $variable->previews] = true;
         }
 
         foreach ($blueprint->services as $service) {
             $errors = [...$errors, ...self::service($service, $byKey, $shared)];
+
+            foreach ($service->allDomains() as $domain) {
+                if (isset($hostnames[$domain->hostname])) {
+                    $errors[] = "{$domain->hostname} is added twice.";
+                }
+
+                $hostnames[$domain->hostname] = true;
+            }
         }
 
         return array_values(array_unique($errors));
@@ -113,8 +133,8 @@ final class BlueprintValidator
             ServiceKind::Image => $service->image !== null && count($sources) === 1 && ImageReference::tryParse($service->image) instanceof ImageReference,
             ServiceKind::App => $service->build instanceof BlueprintBuild && count($sources) === 1,
             ServiceKind::Database => $service->database instanceof BlueprintDatabase && count($sources) === 1,
-            ServiceKind::Worker => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App && $service->startCommand !== null,
-            ServiceKind::Cron => false,
+            ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App && $service->startCommand !== null
+                && ($service->kind === ServiceKind::Cron) === $service->schedule instanceof ScheduleSettings,
         };
 
         if (! $kindOk) {
@@ -122,9 +142,41 @@ final class BlueprintValidator
                 ServiceKind::Image => 'a valid image and nothing else',
                 ServiceKind::App => 'a build and nothing else',
                 ServiceKind::Database => 'a database engine and nothing else',
-                ServiceKind::Worker => 'an app as its parent and a start command',
-                ServiceKind::Cron => 'a schedule (crons aren’t supported in blueprints yet)',
+                ServiceKind::Worker => 'an app as its parent and a start command, and no schedule',
+                ServiceKind::Cron => 'an app as its parent, a start command and a schedule',
             }.'.';
+        }
+
+        if ($service->schedule instanceof ScheduleSettings) {
+            $errors = [...$errors, ...self::schedule($service->schedule, $key)];
+        }
+
+        if ($service->build instanceof BlueprintBuild) {
+            $errors = [...$errors, ...self::build($service->build, $key)];
+        }
+
+        if ($service->allDomains() !== [] && ! $web) {
+            $errors[] = "{$key}: only app and image services have domains.";
+        }
+
+        if (count($service->allDomains()) > self::MAX_DOMAINS) {
+            $errors[] = "{$key}: a service has at most ".self::MAX_DOMAINS.' domains.';
+        }
+
+        $own = array_map(static fn (BlueprintDomain $domain): string => $domain->hostname, $service->allDomains());
+
+        foreach ($service->allDomains() as $domain) {
+            if (! Hostname::isValid($domain->hostname) || Hostname::isLocal($domain->hostname)) {
+                $errors[] = "{$key}: “{$domain->hostname}” isn’t a valid domain.";
+            }
+
+            if ($domain->redirectTo !== null && ($domain->www || $domain->redirectTo === $domain->hostname || ! in_array($domain->redirectTo, $own, true))) {
+                $errors[] = "{$key}: {$domain->hostname} can only redirect to another domain of the same service.";
+            }
+
+            if ($domain->www && (str_starts_with($domain->hostname, 'www.') || in_array('www.'.$domain->hostname, $own, true))) {
+                $errors[] = "{$key}: {$domain->hostname} gets its www redirect only once.";
+            }
         }
 
         if ($service->port !== null && (! $web || $service->port < 1 || $service->port > 65535)) {
@@ -135,17 +187,13 @@ final class BlueprintValidator
             $errors[] = "{$key}: only app and image services can be public.";
         }
 
-        if ($service->domain !== null && (! $web || ! Hostname::isValid($service->domain))) {
-            $errors[] = "{$key}: “{$service->domain}” isn’t a valid domain for this service.";
-        }
-
-        foreach (['entrypoint' => $service->entrypoint, 'start command' => $service->startCommand] as $label => $argv) {
+        foreach (['entrypoint' => $service->entrypoint, 'start command' => $service->startCommand, 'release command' => $service->releaseCommand] as $label => $argv) {
             if ($argv !== null && ($argv === [] || count($argv) > 256 || array_any($argv, static fn (string $word): bool => strlen($word) > 4096 || str_contains($word, "\0")))) {
                 $errors[] = "{$key}: the {$label} must be argv of at most 256 words.";
             }
         }
 
-        if ($service->kind === ServiceKind::Database && ($service->entrypoint !== null || $service->startCommand !== null || $service->volumes !== [] || $service->capabilities !== [] || $service->scaling instanceof BlueprintScaling)) {
+        if ($service->kind === ServiceKind::Database && ($service->entrypoint !== null || $service->startCommand !== null || $service->releaseCommand !== null || $service->volumes !== [] || $service->capabilities !== [] || $service->scaling instanceof BlueprintScaling)) {
             $errors[] = "{$key}: the engine driver manages a database’s command, volume and size.";
         }
 
@@ -215,11 +263,11 @@ final class BlueprintValidator
         foreach ($service->variables as $variable) {
             $errors = [...$errors, ...self::variable($variable, $key)];
 
-            if (isset($seen[$variable->key])) {
+            if (isset($seen[$variable->key][(int) $variable->previews])) {
                 $errors[] = "{$key}: the variable {$variable->key} is defined twice.";
             }
 
-            $seen[$variable->key] = true;
+            $seen[$variable->key][(int) $variable->previews] = true;
 
             foreach (VariableReferences::parse($variable->value) as $reference) {
                 if ($reference->scope === 'shared' ? ! isset($shared[$reference->key]) : ($reference->scope !== null && ! isset($byKey[$reference->scope]))) {
@@ -261,6 +309,60 @@ final class BlueprintValidator
             }
 
             $targets[$connection->to] = true;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function schedule(ScheduleSettings $schedule, string $key): array
+    {
+        $errors = [];
+
+        if (($problem = CronGrammar::error($schedule->cron)) !== null) {
+            $errors[] = "{$key}: {$problem}";
+        }
+
+        if (($problem = CronGrammar::timeZoneError($schedule->timeZone)) !== null) {
+            $errors[] = "{$key}: {$problem}";
+        }
+
+        if ($schedule->timeoutSeconds !== null && ($schedule->timeoutSeconds < ScheduleSettings::MIN_TIMEOUT_SECONDS || $schedule->timeoutSeconds > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
+            $errors[] = "{$key}: a run timeout is between ".ScheduleSettings::MIN_TIMEOUT_SECONDS.' seconds and 24 hours.';
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function build(BlueprintBuild $build, string $key): array
+    {
+        $errors = [];
+
+        if ($build->repository !== null && ! PublicId::isValid($build->repository, 'ghr') && ! PublicId::isValid($build->repository, 'gir')) {
+            $errors[] = "{$key}: the repository must be one of the team’s repositories.";
+        }
+
+        if ($build->branch !== null && ! GitRef::isValid('refs/heads/'.$build->branch)) {
+            $errors[] = "{$key}: “{$build->branch}” isn’t a valid branch name.";
+        }
+
+        if ($build->builder !== null && ! in_array($build->builder, BlueprintBuild::BUILDERS, true)) {
+            $errors[] = "{$key}: the builder must be one of ".implode(', ', BlueprintBuild::BUILDERS).'.';
+        }
+
+        if ($build->target !== null && preg_match(Grammar::STAGE_NAME, $build->target) !== 1) {
+            $errors[] = "{$key}: “{$build->target}” isn’t a valid build stage.";
+        }
+
+        foreach (['install command' => $build->installCommand, 'build command' => $build->buildCommand] as $label => $command) {
+            if ($command !== null && (strlen($command) > 4096 || str_contains($command, "\0"))) {
+                $errors[] = "{$key}: the {$label} is too long.";
+            }
         }
 
         return $errors;

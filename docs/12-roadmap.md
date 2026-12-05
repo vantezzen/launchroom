@@ -123,7 +123,7 @@ Not implemented. Grouped by area; order within a group is not a priority.
 - Team-owned robot tokens that outlive their creator; per-service deploy hooks with a single ability.
 - `launchroom deploy` from a local source tarball.
 - `launchroom.jsonc`; start a project from a repository's `launchroom.json`; save a project as a template; multi-environment export; shared variables, preview database strategies and triggers in the file.
-- Cron services in blueprints (templates and Compose import).
+- Cron services in templates and Compose import (blueprints carry them since D134).
 - Per-build read-only deploy tokens for GitLab and Gitea/Forgejo instead of the connection token. Bitbucket.
 
 ### Security

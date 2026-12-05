@@ -36,9 +36,10 @@ type Vocabulary struct {
 // ValueFeatures names the feature a server must announce before a document
 // may use an enum value, by the enum's Go type.
 var ValueFeatures = map[string]map[string]DaemonFeature{
-	"GitProvider":    {string(GitLab): FeatureGitProviders, string(Gitea): FeatureGitProviders},
-	"DatabaseEngine": {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse},
-	"BackupKind":     {string(BackupBaseBackup): FeaturePointInTime},
+	"GitProvider":      {string(GitLab): FeatureGitProviders, string(Gitea): FeatureGitProviders},
+	"DatabaseEngine":   {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse},
+	"BackupKind":       {string(BackupBaseBackup): FeaturePointInTime},
+	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports},
 	"DNSProvider": {
 		string(DNSRoute53): FeatureDNSProviders, string(DNSDigitalOcean): FeatureDNSProviders, string(DNSPorkbun): FeatureDNSProviders,
 		string(DNSDesec): FeatureDNSProviders, string(DNSGandi): FeatureDNSProviders, string(DNSOVH): FeatureDNSProviders,
@@ -80,7 +81,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureRecoverySessions,
 	FeatureWatchdog, FeatureCleanupTask, FeatureCertificateRetry, FeatureRequestTrace, FeatureCommandRuns,
 	FeatureHibernation, FeatureRouteRules, FeatureCronTimeout,
-	FeatureBuildOptions, FeatureRuntimeOptions,
+	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;

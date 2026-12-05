@@ -6,9 +6,9 @@ namespace App\Enums\Alerts;
 
 /**
  * What a delivery tells a channel (docs/15 §3.3, webhook `type`). Besides
- * alerts, a channel can subscribe to good news about deployments
- * ({@see self::subscribable()}, `alert_channels.events`, D124): those
- * deliveries name a deployment, not an alert.
+ * alerts, a channel can subscribe to news about deployments and imports
+ * ({@see self::subscribable()}, `alert_channels.events`, D124, D134): those
+ * deliveries name a deployment or an import run, not an alert.
  */
 enum AlertDeliveryEvent: string
 {
@@ -22,6 +22,10 @@ enum AlertDeliveryEvent: string
     case RolledBack = 'rolled_back';
     /** A pull request's preview went live. */
     case PreviewReady = 'preview_ready';
+    /** An import from another platform finished (D134). */
+    case ImportFinished = 'import_finished';
+    /** An import waits for an answer or a retry (D134). */
+    case ImportNeedsYou = 'import_needs_you';
 
     /** The webhook event type (`alert.fired`, `deployment.live`, …). */
     public function type(): string
@@ -30,6 +34,8 @@ enum AlertDeliveryEvent: string
             self::Live => 'deployment.live',
             self::RolledBack => 'deployment.rolled_back',
             self::PreviewReady => 'preview.ready',
+            self::ImportFinished => 'import.finished',
+            self::ImportNeedsYou => 'import.needs_you',
             default => 'alert.'.$this->value,
         };
     }
@@ -41,7 +47,7 @@ enum AlertDeliveryEvent: string
      */
     public static function subscribable(): array
     {
-        return [self::Live, self::RolledBack, self::PreviewReady];
+        return [self::Live, self::RolledBack, self::PreviewReady, self::ImportFinished, self::ImportNeedsYou];
     }
 
     public function isSubscribable(): bool
@@ -60,6 +66,8 @@ enum AlertDeliveryEvent: string
             self::Live => 'A deploy goes live',
             self::RolledBack => 'A deploy is rolled back',
             self::PreviewReady => 'A preview is ready',
+            self::ImportFinished => 'An import finishes',
+            self::ImportNeedsYou => 'An import needs you',
         };
     }
 
@@ -70,6 +78,8 @@ enum AlertDeliveryEvent: string
             self::Live => 'Production and other lasting environments, with the address.',
             self::RolledBack => 'launchroom put the previous version back because the new one failed after going live.',
             self::PreviewReady => 'The pull request’s preview address, once every service of it is live.',
+            self::ImportFinished => 'Projects imported from another platform are running here, or what didn’t make it.',
+            self::ImportNeedsYou => 'An import waits for an answer, an upload or a retry.',
             default => '',
         };
     }

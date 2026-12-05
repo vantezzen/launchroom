@@ -1,7 +1,7 @@
 declare namespace App {
 namespace Broadcasting {
-export type BroadcastEvent = 'canvas.changed' | 'service.status' | 'deployment.updated' | 'logs.appended' | 'server.metrics' | 'service.activity' | 'security.changed' | 'backups.changed';
-export type Channel = 'environments' | 'deployments' | 'servers' | 'security' | 'backups' | 'members' | 'daemon' | 'session';
+export type BroadcastEvent = 'canvas.changed' | 'service.status' | 'deployment.updated' | 'logs.appended' | 'server.metrics' | 'service.activity' | 'security.changed' | 'backups.changed' | 'import.changed';
+export type Channel = 'environments' | 'deployments' | 'servers' | 'security' | 'backups' | 'imports' | 'members' | 'daemon' | 'session';
 export type ServiceActivityTopic = 'sessions' | 'remote_access' | 'backups' | 'imports' | 'commands';
 }
 namespace Data {
@@ -1439,6 +1439,11 @@ export type BlueprintBuild = {
 context: string,
 dockerfile: string | null,
 target: string | null,
+repository: string | null,
+branch: string | null,
+builder: string | null,
+installCommand: string | null,
+buildCommand: string | null,
 };
 export type BlueprintConnection = {
 to: string,
@@ -1448,6 +1453,11 @@ export type BlueprintDatabase = {
 engine: App.Enums.DatabaseEngine,
 version: string,
 flavour: App.Enums.DatabaseFlavour | null,
+};
+export type BlueprintDomain = {
+hostname: string,
+redirectTo: string | null,
+www: boolean,
 };
 export type BlueprintEdgeData = {
 from: string,
@@ -1459,6 +1469,12 @@ kind: App.Enums.BlueprintNoteKind,
 message: string,
 field: string | null,
 line: number | null,
+};
+export type BlueprintOrigin = {
+source: App.Enums.Imports.ImportSourceKind,
+project: string,
+ref: string,
+scope: string | null,
 };
 export type BlueprintPreviewData = {
 services: App.Data.Blueprints.BlueprintServicePreviewData[],
@@ -1502,6 +1518,10 @@ stopSignal: string | null,
 shmSizeMb: number | null,
 tmpfs: App.Data.Services.TmpfsMount[],
 user: string | null,
+releaseCommand: string[] | null,
+schedule: App.Data.Services.ScheduleSettings | null,
+domains: App.Data.Blueprints.BlueprintDomain[],
+origin: App.Data.Blueprints.BlueprintOrigin | null,
 };
 export type BlueprintServicePreviewData = {
 key: string,
@@ -1509,7 +1529,7 @@ name: string,
 kind: App.Enums.ServiceKind,
 logo: string,
 subtitle: string,
-group: 'public' | 'app' | 'data',
+group: 'public' | 'internal' | 'data',
 port: number | null,
 public: boolean,
 replicas: number,
@@ -1524,6 +1544,7 @@ export type BlueprintVariable = {
 key: string,
 value: string,
 secret: boolean,
+previews: boolean,
 };
 export type BlueprintVariablePreviewData = {
 key: string,
@@ -1598,6 +1619,12 @@ statusChanged: boolean,
 projectId: string | null,
 serviceName: string | null,
 commitSha: string | null,
+};
+export type ImportChangedData = {
+teamId: string,
+runId: string,
+status: App.Enums.Imports.ImportRunStatus,
+notice: string | null,
 };
 export type LogsAppendedData = {
 deploymentId: string,
@@ -2850,7 +2877,7 @@ nextCheckAt: string | null,
 };
 export type DomainHeaderData = {
 name: string,
-value: string,
+value: string | null,
 };
 export type DomainPathData = {
 prefix: string,
@@ -3268,6 +3295,616 @@ idleMinutes: number,
 acknowledgeSchedulers: boolean,
 };
 }
+namespace Imports {
+export type DataAccess = {
+url: string | null,
+public: boolean,
+unlock: App.Enums.Imports.DataUnlock | null,
+backups: App.Data.Imports.SourceBackupFile[],
+};
+export type DiscoveryCheckpoint = {
+state: Record<string, any>,
+done: number,
+total: number | null,
+};
+export type ImportChoices = {
+everything: boolean,
+projects: string[],
+leaveOut: string[],
+importAgain: string[],
+names: Record<string, string>,
+answers: App.Data.Imports.NeedsYouAnswer[],
+};
+export type ImportItemState = {
+services: Record<string, number>,
+environmentId: number | null,
+deployments: number[],
+deployAttempt: number | null,
+prepared: number[],
+serverId: number | null,
+task: string | null,
+sourceBytes: number | null,
+importedTables: number | null,
+targetTables: number | null,
+copiedAt: string | null,
+copyAgain: boolean,
+databaseInstanceId: number | null,
+holdingSince: string | null,
+question: string | null,
+waitingSince: string | null,
+transferId: number | null,
+};
+export type ImportPlan = {
+projects: App.Data.Imports.PlannedProject[],
+services: App.Data.Imports.PlannedService[],
+data: App.Data.Imports.PlannedDataItem[],
+volumes: App.Data.Imports.PlannedVolumeItem[],
+domains: App.Data.Imports.PlannedDomainItem[],
+links: App.Data.Imports.InferredLink[],
+questions: App.Data.Imports.NeedsYouQuestion[],
+warnings: string[],
+environments: App.Data.Imports.PlannedEnvironment[],
+};
+export type ImportServerData = {
+id: string,
+name: string,
+freeMemoryMb: number | null,
+freeDiskMb: number | null,
+platform: string | null,
+};
+export type InferredLink = {
+from: string,
+to: string,
+kind: App.Enums.Imports.LinkKind,
+evidence: string,
+variable: string | null,
+database: string | null,
+};
+export type MissingScope = {
+scope: string,
+reason: string,
+};
+export type NeedsYouAnswer = {
+questionId: string,
+choice: App.Enums.Imports.NeedsYouChoice,
+valueRef: string | null,
+text: string | null,
+serverId: string | null,
+repositoryId: string | null,
+};
+export type NeedsYouQuestion = {
+id: string,
+type: App.Enums.Imports.NeedsYouType,
+wait: App.Enums.Imports.NeedsYouWait,
+subject: string,
+title: string,
+choices: App.Enums.Imports.NeedsYouChoice[],
+project: string | null,
+detail: string | null,
+answer: App.Data.Imports.NeedsYouAnswer | null,
+variable: string | null,
+service: string | null,
+suggestion: string | null,
+servers: App.Data.Imports.ImportServerData[],
+unlock: App.Enums.Imports.DataUnlock | null,
+registry: string | null,
+mountPath: string | null,
+extension: string | null,
+command: string | null,
+repository: string | null,
+};
+export type PlanFit = {
+memoryMb: number,
+diskMb: number,
+platform: string | null,
+serverId: string | null,
+serverName: string | null,
+fits: boolean,
+problems: string[],
+};
+export type PlannedDataItem = {
+key: string,
+project: string,
+service: string,
+source: string,
+dumpEngine: string,
+path: App.Enums.Imports.DataPath,
+sourceDatabase: string | null,
+targetDatabase: string | null,
+urlRef: string | null,
+backup: App.Data.Imports.SourceBackupFile | null,
+unlock: App.Enums.Imports.DataUnlock | null,
+expectedBytes: number | null,
+question: string | null,
+environment: string | null,
+};
+export type PlannedDomainItem = {
+key: string,
+project: string,
+service: string,
+hostname: string,
+source: string,
+dnsAtSource: boolean,
+redirectTo: string | null,
+};
+export type PlannedEnvironment = {
+key: string,
+project: string,
+name: string,
+source: string,
+literals: App.Data.Imports.PlannedLiteral[],
+notes: App.Data.Blueprints.BlueprintNote[],
+};
+export type PlannedLiteral = {
+service: string | null,
+kind: string,
+name: string,
+valueRef: string,
+previews: boolean,
+};
+export type PlannedProject = {
+key: string,
+name: string,
+blueprint: App.Data.Blueprints.ProjectBlueprint,
+sourceProjects: string[],
+fit: App.Data.Imports.PlanFit,
+literals: App.Data.Imports.PlannedLiteral[],
+joinedBecause: string | null,
+notes: App.Data.Blueprints.BlueprintNote[],
+};
+export type PlannedService = {
+ref: string,
+name: string,
+sourceProject: string,
+status: App.Enums.Imports.PlannedServiceStatus,
+database: boolean,
+project: string | null,
+key: string | null,
+reason: string | null,
+};
+export type PlannedVolumeItem = {
+key: string,
+project: string,
+service: string,
+source: string,
+mountPath: string,
+question: string,
+expectedBytes: number | null,
+};
+export type SourceAccount = {
+name: string,
+scope: string | null,
+scopes: string[],
+missing: App.Data.Imports.MissingScope[],
+};
+export type SourceBackupFile = {
+objectKey: string,
+storage: App.Data.Imports.SourceBackupStorage,
+sizeBytes: number | null,
+takenAt: string | null,
+database: string | null,
+};
+export type SourceBackupStorage = {
+endpoint: string,
+bucket: string,
+accessKey: string,
+secretKey: string,
+region: string | null,
+pathStyle: boolean,
+};
+export type SourceBuild = {
+builder: App.Enums.Imports.SourceBuilder,
+dockerfile: string | null,
+target: string | null,
+installCommand: string | null,
+buildCommand: string | null,
+};
+export type SourceCompose = {
+file: string,
+path: string | null,
+};
+export type SourceDatabase = {
+ref: string,
+name: string,
+engine: App.Enums.Imports.SourceDatabaseEngine,
+version: string | null,
+image: string | null,
+flavour: string | null,
+hostnames: string[],
+databases: string[],
+users: App.Data.Imports.SourceDatabaseUser[],
+access: App.Data.Imports.DataAccess,
+sizeBytes: number | null,
+persistent: boolean,
+unsupported: App.Data.Imports.SourceUnsupported[],
+};
+export type SourceDatabaseUser = {
+name: string,
+password: string | null,
+};
+export type SourceDomain = {
+hostname: string,
+generated: boolean,
+redirectTo: string | null,
+www: boolean,
+path: string | null,
+port: number | null,
+dnsAtSource: boolean,
+composeService: string | null,
+};
+export type SourceEnvironment = {
+ref: string,
+name: string,
+isProduction: boolean,
+services: App.Data.Imports.SourceService[],
+databases: App.Data.Imports.SourceDatabase[],
+sharedVariables: App.Data.Imports.SourceVariable[],
+ephemeral: boolean,
+};
+export type SourceGit = {
+provider: string,
+repository: string,
+branch: string | null,
+rootDirectory: string,
+};
+export type SourceImage = {
+reference: string,
+private: boolean,
+};
+export type SourceInventory = {
+source: App.Enums.Imports.ImportSourceKind,
+account: string,
+readAt: string,
+projects: App.Data.Imports.SourceProject[],
+sourceHosts: string[],
+warnings: string[],
+};
+export type SourceProject = {
+ref: string,
+name: string,
+environments: App.Data.Imports.SourceEnvironment[],
+};
+export type SourceSchedule = {
+name: string,
+command: string,
+cron: string | null,
+timeZone: string,
+shell: string,
+timeoutSeconds: number | null,
+enabled: boolean,
+composeService: string | null,
+};
+export type SourceService = {
+ref: string,
+name: string,
+kind: App.Enums.Imports.SourceServiceKind,
+git: App.Data.Imports.SourceGit | null,
+image: App.Data.Imports.SourceImage | null,
+build: App.Data.Imports.SourceBuild | null,
+compose: App.Data.Imports.SourceCompose | null,
+start: string | null,
+release: string | null,
+port: number | null,
+healthPath: string | null,
+replicas: number | null,
+schedule: string | null,
+timeZone: string,
+tasks: App.Data.Imports.SourceSchedule[],
+volumes: App.Data.Imports.SourceVolume[],
+domains: App.Data.Imports.SourceDomain[],
+variables: App.Data.Imports.SourceVariable[],
+hostnames: string[],
+dependsOn: string[],
+unsupported: App.Data.Imports.SourceUnsupported[],
+};
+export type SourceUnsupported = {
+kind: App.Enums.Imports.UnsupportedFeature,
+detail: string,
+};
+export type SourceVariable = {
+key: string,
+value: string | null,
+readable: boolean,
+secret: boolean,
+template: string | null,
+references: App.Data.Imports.SourceVariableReference[],
+preview: boolean,
+};
+export type SourceVariableReference = {
+placeholder: string,
+part: App.Enums.Imports.ReferencePart,
+key: string,
+target: string | null,
+shared: boolean,
+};
+export type SourceVolume = {
+name: string,
+mountPath: string,
+kind: App.Enums.Imports.SourceVolumeKind,
+content: string | null,
+sizeBytes: number | null,
+};
+namespace Inputs {
+export type AnswerImportQuestionData = {
+questionId: string,
+choice: App.Enums.Imports.NeedsYouChoice,
+value: string | null,
+text: string | null,
+serverId: string | null,
+repositoryId: string | null,
+};
+export type ConnectImportSourceData = {
+kind: App.Enums.Imports.ImportSourceKind,
+token: string,
+baseUrl: string | null,
+allowPrivateNetwork: boolean,
+keep: boolean,
+};
+export type CopyLatestDataInput = {
+sourceStopped: boolean,
+};
+export type ReconnectImportSourceData = {
+token: string,
+};
+export type SaveImportChoicesData = {
+everything: boolean,
+projects: string[] | null,
+leaveOut: string[] | null,
+importAgain: string[] | null,
+names: Record<string, string> | null,
+};
+export type SkipImportItemData = {
+confirmed: boolean,
+};
+export type UpdateImportSourceData = {
+keep: boolean,
+};
+}
+namespace Pages {
+export type ImportCopyLatestData = {
+itemId: string,
+label: string,
+running: boolean,
+copiedAt: string | null,
+canRun: boolean,
+blocked: string | null,
+};
+export type ImportCountsData = {
+projects: number,
+apps: number,
+databases: number,
+domains: number,
+environments: number,
+};
+export type ImportCutoverDomainData = {
+itemId: string,
+hostname: string,
+project: string,
+service: string,
+serviceHref: string | null,
+launchroomUrl: string | null,
+state: App.Enums.Imports.CutoverState,
+dnsAtSource: boolean,
+records: App.Data.Canvas.DnsRecordData[],
+check: App.Data.Domains.DnsCheckData | null,
+};
+export type ImportCutoverPageData = {
+run: App.Data.Imports.Pages.ImportRunHeaderData,
+domains: App.Data.Imports.Pages.ImportCutoverDomainData[],
+databases: App.Data.Imports.Pages.ImportCopyLatestData[],
+lowerTtlHint: boolean,
+};
+export type ImportDiscoverPageData = {
+run: App.Data.Imports.Pages.ImportRunHeaderData,
+phase: App.Enums.Imports.DiscoveryPhase | null,
+done: number,
+total: number | null,
+resumeAt: string | null,
+failure: App.Enums.Imports.SourceFailureReason | null,
+error: string | null,
+missingScopes: App.Data.Imports.MissingScope[],
+reconnect: boolean,
+option: App.Data.Imports.Pages.ImportSourceOptionData,
+};
+export type ImportDoneData = {
+tone: App.Enums.StatusTone,
+title: string,
+rows: App.Data.Imports.Pages.ImportDoneRowData[],
+staysAtSource: string[],
+domainsToSwitch: number,
+tokenDeleted: boolean,
+revokeHint: string,
+};
+export type ImportDoneRowData = {
+tone: App.Enums.StatusTone,
+title: string,
+detail: string | null,
+href: string | null,
+};
+export type ImportNewPageData = {
+teamId: string,
+options: App.Data.Imports.Pages.ImportSourceOptionData[],
+selected: App.Enums.Imports.ImportSourceKind | null,
+sources: App.Data.Imports.Pages.ImportSourceData[],
+canAllowPrivateNetwork: boolean,
+hasServer: boolean,
+};
+export type ImportPlanPageData = {
+run: App.Data.Imports.Pages.ImportRunHeaderData,
+step: App.Enums.Imports.ImportPlanStep,
+counts: App.Data.Imports.Pages.ImportCountsData,
+projects: App.Data.Imports.Pages.ImportSourceProjectData[],
+warnings: string[],
+plan: App.Data.Imports.ImportPlan,
+choices: App.Data.Imports.ImportChoices,
+stats: App.Data.Imports.Pages.ImportPlanStatsData,
+canStart: boolean,
+startBlocked: string | null,
+servers: App.Data.Imports.ImportServerData[],
+previews: Record<string, App.Data.Blueprints.BlueprintPreviewData>,
+repositories: App.Data.Imports.Pages.ImportRepositoryData[],
+};
+export type ImportPlanStatsData = {
+projects: number,
+environments: number,
+apps: number,
+databases: number,
+crons: number,
+volumes: number,
+domains: number,
+expectedBytes: number,
+unchanged: number,
+imported: number,
+};
+export type ImportRepositoryData = {
+id: string,
+name: string,
+};
+export type ImportRunHeaderData = {
+id: string,
+status: App.Enums.Imports.ImportRunStatus,
+sourceKind: App.Enums.Imports.ImportSourceKind,
+sourceLabel: string,
+account: string | null,
+source: App.Data.Imports.Pages.ImportSourceData | null,
+canUpdate: boolean,
+canCancel: boolean,
+createdAt: string,
+startedAt: string | null,
+finishedAt: string | null,
+error: string | null,
+};
+export type ImportRunItemData = {
+id: string,
+kind: App.Enums.Imports.ImportItemKind,
+key: string,
+label: string,
+detail: string | null,
+step: App.Enums.Imports.ImportItemStep,
+steps: App.Enums.Imports.ImportItemStep[],
+status: App.Enums.Imports.ImportItemStatus,
+failedStep: App.Enums.Imports.ImportItemStep | null,
+message: string | null,
+expectedBytes: number | null,
+copiedBytes: number | null,
+attempts: number,
+startedAt: string | null,
+finishedAt: string | null,
+href: string | null,
+question: string | null,
+resumeAt: string | null,
+canRetry: boolean,
+canSkip: boolean,
+skipWarning: string | null,
+canCopyLatest: boolean,
+canUpload: boolean,
+};
+export type ImportRunPageData = {
+run: App.Data.Imports.Pages.ImportRunHeaderData,
+progress: App.Data.Imports.Pages.ImportRunProgressData,
+projects: App.Data.Imports.Pages.ImportRunProjectData[],
+questions: App.Data.Imports.NeedsYouQuestion[],
+servers: App.Data.Imports.ImportServerData[],
+done: App.Data.Imports.Pages.ImportDoneData | null,
+};
+export type ImportRunProgressData = {
+projectsTotal: number,
+projectsReady: number,
+bytesExpected: number,
+bytesCopied: number,
+issues: number,
+resumedAt: string | null,
+};
+export type ImportRunProjectData = {
+key: string,
+name: string,
+projectId: string | null,
+href: string | null,
+project: App.Data.Imports.Pages.ImportRunItemData,
+environments: App.Data.Imports.Pages.ImportRunItemData[],
+databases: App.Data.Imports.Pages.ImportRunItemData[],
+volumes: App.Data.Imports.Pages.ImportRunItemData[],
+domains: App.Data.Imports.Pages.ImportRunItemData[],
+};
+export type ImportRunSummaryData = {
+id: string,
+status: App.Enums.Imports.ImportRunStatus,
+sourceKind: App.Enums.Imports.ImportSourceKind,
+sourceLabel: string,
+projectsTotal: number,
+projectsReady: number,
+createdAt: string,
+startedAt: string | null,
+finishedAt: string | null,
+href: string,
+};
+export type ImportSidebarData = {
+id: string,
+status: App.Enums.Imports.ImportRunStatus,
+label: string,
+projectsReady: number,
+projectsTotal: number,
+href: string,
+};
+export type ImportSourceData = {
+id: string,
+kind: App.Enums.Imports.ImportSourceKind,
+label: string,
+account: string | null,
+baseUrl: string | null,
+keep: boolean,
+connected: boolean,
+allowPrivateNetwork: boolean,
+verifiedAt: string | null,
+lastError: string | null,
+};
+export type ImportSourceEnvironmentData = {
+ref: string,
+name: string,
+production: boolean,
+persistent: boolean,
+preview: boolean,
+};
+export type ImportSourceItemData = {
+ref: string,
+name: string,
+kind: string,
+engine: App.Enums.Imports.SourceDatabaseEngine | null,
+status: App.Enums.Imports.PlannedServiceStatus,
+reason: string | null,
+project: string | null,
+variables: number,
+unknownValues: number,
+domains: number,
+};
+export type ImportSourceOptionData = {
+kind: App.Enums.Imports.ImportSourceKind,
+label: string,
+group: App.Enums.Imports.ImportSourceGroup,
+available: boolean,
+summary: string,
+needsBaseUrl: boolean,
+baseUrlPlaceholder: string | null,
+tokenLabel: string,
+tokenWhere: string,
+scopes: string[],
+readOnly: string,
+prerequisite: string | null,
+};
+export type ImportSourceProjectData = {
+ref: string,
+name: string,
+chosen: boolean,
+environments: App.Data.Imports.Pages.ImportSourceEnvironmentData[],
+items: App.Data.Imports.Pages.ImportSourceItemData[],
+};
+export type ImportsIndexPageData = {
+teamId: string,
+runs: App.Data.Imports.Pages.ImportRunSummaryData[],
+sources: App.Data.Imports.Pages.ImportSourceData[],
+};
+}
+}
 namespace Inertia {
 export type AuthData = {
 user: App.Data.Inertia.AuthUserData | null,
@@ -3300,6 +3937,7 @@ securityActionNeeded: number,
 openAlertCount: number,
 fleet: App.Data.Servers.FleetStatusData | null,
 updateAvailable: boolean,
+import: App.Data.Imports.Pages.ImportSidebarData | null,
 };
 export type ToastData = {
 type: App.Enums.ToastType,
@@ -4880,6 +5518,7 @@ format?: string,
 compressed?: boolean,
 sourceVersion?: string,
 readBytes?: number,
+sourceBytes?: number,
 warnings?: string[],
 };
 export type EnrollRequest = {
@@ -5677,6 +6316,7 @@ export type DbImportSource = {
 kind: unknown,
 file: App.Data.Protocol.V1.Tasks.TransferRef | null,
 url: App.Data.Protocol.V1.Sealed | null,
+maxBytes: number | null,
 };
 export type DbImportSpec = {
 mode: unknown,
@@ -5684,6 +6324,7 @@ engine: string,
 workload: string,
 resources: App.Data.Protocol.V1.Resources,
 source: App.Data.Protocol.V1.Tasks.DbImportSource | null,
+targetDatabase: string | null,
 replace: boolean | null,
 };
 export type FileOwner = {
@@ -7575,6 +8216,7 @@ canCreateTeam: boolean,
 canSearchLogs: boolean,
 canAddServers: boolean,
 canInvite: boolean,
+canImport: boolean,
 };
 export type TeamData = {
 id: string,
@@ -8229,7 +8871,7 @@ export type AnalyticsRange = '1h' | '24h' | '7d' | '30d';
 export type AnalyticsView = 'traffic' | 'resources';
 export type ApiAbility = 'read' | 'deploy' | 'env:read' | 'env:write' | 'secrets:read' | 'domains:write' | 'data:transfer' | 'run' | 'fix' | 'update';
 export type ApiTokenClient = 'dashboard' | 'cli' | 'robot';
-export type AuditAction = 'instance.setup_token_created' | 'instance.owner_created' | 'instance.team_claimed' | 'instance.owner_two_factor_reset' | 'team.created' | 'team.member_invited' | 'team.invitation_revoked' | 'team.invitation_accepted' | 'team.member_role_changed' | 'team.member_removed' | 'instance.signing_key_created' | 'server.enrollment_created' | 'server.enrollment_canceled' | 'server.enrolled' | 'server.approved' | 'server.revoked' | 'server.volume_deletion_confirmed' | 'instance.mesh_enabled' | 'instance.mesh_own_tailscale_configured' | 'server.mesh_node_removed' | 'project.created' | 'project.imported' | 'project.deleted' | 'project.renamed' | 'project.secrets_policy_changed' | 'project.icon_changed' | 'environment.created' | 'environment.deployed' | 'environment.changes_discarded' | 'environment.updated' | 'environment.deleted' | 'environment.reverted' | 'environment.changes_promoted' | 'environment.auto_deploy_resumed' | 'deployment.promoted' | 'service.created' | 'service.removed' | 'service.renamed' | 'variable.created' | 'variable.updated' | 'variable.deleted' | 'variable.imported' | 'variable.secret_revealed' | 'connection.created' | 'connection.deleted' | 'domain.added' | 'domain.removed' | 'domain.www_redirect_changed' | 'instance.apps_domain_changed' | 'instance.dashboard_domain_started' | 'instance.dashboard_domain_cancelled' | 'instance.dashboard_domain_switched' | 'instance.dashboard_domain_reverted' | 'instance.dashboard_domain_reset' | 'deployment.rolled_back' | 'deployment.redeployed' | 'deployment.cancelled' | 'deployment.checks_skipped' | 'variable.raw_edited' | 'github.app_created' | 'github.app_disconnected' | 'github.installation_linked' | 'git.connection_created' | 'git.connection_authorized' | 'git.connection_disconnected' | 'git.connection_private_network_allowed' | 'git.host_keys_confirmed' | 'git.webhook_secret_revealed' | 'backup.destination_created' | 'backup.destination_updated' | 'backup.destination_deleted' | 'backup.destination_private_network_allowed' | 'backup.repository_password_revealed' | 'backup.schedule_updated' | 'backup.started' | 'backup.restore_started' | 'data.import_started' | 'data.import_finished' | 'data.import_cancelled' | 'data.import_source_checked' | 'data.import_prepared' | 'data.export_started' | 'data.export_downloaded' | 'data.copy_started' | 'data.copy_finished' | 'data.copy_cancelled' | 'backup.restore_swapped' | 'backup.volume_updated' | 'backup.final_backup_skipped' | 'backup.point_in_time_updated' | 'backup.verification_started' | 'service.volume_added' | 'service.volume_changed' | 'service.volume_removed' | 'service.volume_attached' | 'service.volume_detached' | 'service.image_changed' | 'service.stopped' | 'service.started' | 'service.restarted' | 'service.hibernation_changed' | 'service.woken' | 'service.hibernated' | 'server.replaced' | 'instance.recovery_finished' | 'backup.recovery_passphrase_set' | 'backup.recovery_kit_downloaded' | 'backup.recovery_kit_confirmed' | 'preview.settings_updated' | 'preview.strategy_changed' | 'preview.approved' | 'preview.destroyed' | 'preview.share_link_created' | 'preview.share_link_revoked' | 'preview.bypass_rotated' | 'instance.update_started' | 'instance.update_finished' | 'instance.fleet_update_started' | 'instance.fleet_update_finished' | 'instance.update_preferences_changed' | 'instance.dns_provider_changed' | 'server.shared_edge_changed' | 'domain.hsts_changed' | 'domain.routing_changed' | 'environment.protection_changed' | 'instance.registry_storage_configured' | 'instance.registry_storage_private_network_allowed' | 'instance.registry_storage_removed' | 'instance.registry_config_written' | 'server.settings_updated' | 'server.roles_updated' | 'server.appearance_updated' | 'server.replicas_rescheduled' | 'service.degraded' | 'session.console_started' | 'session.console_ended' | 'session.data_started' | 'session.data_ended' | 'session.recovery_started' | 'session.recovery_ended' | 'database.statement_executed' | 'session.recording_viewed' | 'team.console_recording_changed' | 'team.member_permissions_changed' | 'api_token.created' | 'api_token.revoked' | 'api_token.cli_login_approved' | 'api_token.cli_login_denied' | 'robot_token.created' | 'robot_token.rotated' | 'robot_token.revoked' | 'deploy_hook.created' | 'deploy_hook.revoked' | 'deploy_hook.called' | 'variable.env_exported' | 'deployment.requested' | 'alerts.channel_created' | 'alerts.channel_updated' | 'alerts.channel_deleted' | 'audit.sink_created' | 'audit.sink_updated' | 'audit.sink_deleted' | 'alerts.rules_updated' | 'config_file.applied' | 'config_file.invalid' | 'config_file.exported' | 'config_file.settings_updated' | 'ai_provider.updated' | 'team.dockerfile_generation_changed' | 'dockerfile_generation.started' | 'dockerfile_generation.used' | 'dockerfile_generation.pull_request_opened' | 'instance.client_certificates_changed' | 'server.client_certificate_issued' | 'server.client_certificates_revoked' | 'server.client_certificate_reissue_allowed' | 'server.move_started' | 'server.move_item_finished' | 'server.move_item_retried' | 'server.move_item_stopped' | 'server.move_cancelled' | 'server.move_completed' | 'instance.control_plane_move_started' | 'instance.control_plane_move_claimed' | 'instance.control_plane_move_approved' | 'instance.control_plane_move_cancelled' | 'instance.control_plane_handover_started' | 'instance.control_plane_handover_aborted' | 'instance.control_plane_handed_over' | 'instance.control_plane_taken_over' | 'instance.control_plane_move_finished' | 'access.ssh_started' | 'access.ssh_ended' | 'access.database_started' | 'access.database_ended' | 'access.volume_started' | 'access.volume_ended' | 'access.connected' | 'access.auth_failed' | 'access.locked' | 'waf.mode_changed' | 'waf.paranoia_changed' | 'waf.inspect_body_changed' | 'waf.exclusion_added' | 'waf.exclusion_removed' | 'security.finding_dismissed' | 'security.finding_reopened' | 'security.investigation_started' | 'instance.security_sources_changed' | 'account.email_changed' | 'account.password_changed' | 'account.sign_in_link_issued' | 'registry.credential_created' | 'registry.credential_updated' | 'registry.credential_deleted' | 'command.started' | 'command.finished' | 'command.cancelled' | 'app_update.started' | 'app_update.cancelled' | 'app_update.auto_changed';
+export type AuditAction = 'instance.setup_token_created' | 'instance.owner_created' | 'instance.team_claimed' | 'instance.owner_two_factor_reset' | 'team.created' | 'team.member_invited' | 'team.invitation_revoked' | 'team.invitation_accepted' | 'team.member_role_changed' | 'team.member_removed' | 'instance.signing_key_created' | 'server.enrollment_created' | 'server.enrollment_canceled' | 'server.enrolled' | 'server.approved' | 'server.revoked' | 'server.volume_deletion_confirmed' | 'instance.mesh_enabled' | 'instance.mesh_own_tailscale_configured' | 'server.mesh_node_removed' | 'project.created' | 'project.imported' | 'project.deleted' | 'project.renamed' | 'project.secrets_policy_changed' | 'project.icon_changed' | 'environment.created' | 'environment.deployed' | 'environment.changes_discarded' | 'environment.updated' | 'environment.deleted' | 'environment.reverted' | 'environment.changes_promoted' | 'environment.auto_deploy_resumed' | 'deployment.promoted' | 'service.created' | 'service.removed' | 'service.renamed' | 'variable.created' | 'variable.updated' | 'variable.deleted' | 'variable.imported' | 'variable.secret_revealed' | 'connection.created' | 'connection.deleted' | 'domain.added' | 'domain.removed' | 'domain.www_redirect_changed' | 'instance.apps_domain_changed' | 'instance.dashboard_domain_started' | 'instance.dashboard_domain_cancelled' | 'instance.dashboard_domain_switched' | 'instance.dashboard_domain_reverted' | 'instance.dashboard_domain_reset' | 'deployment.rolled_back' | 'deployment.redeployed' | 'deployment.cancelled' | 'deployment.checks_skipped' | 'variable.raw_edited' | 'github.app_created' | 'github.app_disconnected' | 'github.installation_linked' | 'git.connection_created' | 'git.connection_authorized' | 'git.connection_disconnected' | 'git.connection_private_network_allowed' | 'git.host_keys_confirmed' | 'git.webhook_secret_revealed' | 'backup.destination_created' | 'backup.destination_updated' | 'backup.destination_deleted' | 'backup.destination_private_network_allowed' | 'backup.repository_password_revealed' | 'backup.schedule_updated' | 'backup.started' | 'backup.restore_started' | 'data.import_started' | 'data.import_finished' | 'data.import_cancelled' | 'data.import_source_checked' | 'data.import_prepared' | 'data.export_started' | 'data.export_downloaded' | 'data.copy_started' | 'data.copy_finished' | 'data.copy_cancelled' | 'backup.restore_swapped' | 'backup.volume_updated' | 'backup.final_backup_skipped' | 'backup.point_in_time_updated' | 'backup.verification_started' | 'service.volume_added' | 'service.volume_changed' | 'service.volume_removed' | 'service.volume_attached' | 'service.volume_detached' | 'service.image_changed' | 'service.stopped' | 'service.started' | 'service.restarted' | 'service.hibernation_changed' | 'service.woken' | 'service.hibernated' | 'server.replaced' | 'instance.recovery_finished' | 'backup.recovery_passphrase_set' | 'backup.recovery_kit_downloaded' | 'backup.recovery_kit_confirmed' | 'preview.settings_updated' | 'preview.strategy_changed' | 'preview.approved' | 'preview.destroyed' | 'preview.share_link_created' | 'preview.share_link_revoked' | 'preview.bypass_rotated' | 'instance.update_started' | 'instance.update_finished' | 'instance.fleet_update_started' | 'instance.fleet_update_finished' | 'instance.update_preferences_changed' | 'instance.dns_provider_changed' | 'server.shared_edge_changed' | 'domain.hsts_changed' | 'domain.routing_changed' | 'environment.protection_changed' | 'instance.registry_storage_configured' | 'instance.registry_storage_private_network_allowed' | 'instance.registry_storage_removed' | 'instance.registry_config_written' | 'server.settings_updated' | 'server.roles_updated' | 'server.appearance_updated' | 'server.replicas_rescheduled' | 'service.degraded' | 'session.console_started' | 'session.console_ended' | 'session.data_started' | 'session.data_ended' | 'session.recovery_started' | 'session.recovery_ended' | 'database.statement_executed' | 'session.recording_viewed' | 'team.console_recording_changed' | 'team.member_permissions_changed' | 'api_token.created' | 'api_token.revoked' | 'api_token.cli_login_approved' | 'api_token.cli_login_denied' | 'robot_token.created' | 'robot_token.rotated' | 'robot_token.revoked' | 'deploy_hook.created' | 'deploy_hook.revoked' | 'deploy_hook.called' | 'variable.env_exported' | 'deployment.requested' | 'alerts.channel_created' | 'alerts.channel_updated' | 'alerts.channel_deleted' | 'audit.sink_created' | 'audit.sink_updated' | 'audit.sink_deleted' | 'alerts.rules_updated' | 'config_file.applied' | 'config_file.invalid' | 'config_file.exported' | 'config_file.settings_updated' | 'ai_provider.updated' | 'team.dockerfile_generation_changed' | 'dockerfile_generation.started' | 'dockerfile_generation.used' | 'dockerfile_generation.pull_request_opened' | 'instance.client_certificates_changed' | 'server.client_certificate_issued' | 'server.client_certificates_revoked' | 'server.client_certificate_reissue_allowed' | 'server.move_started' | 'server.move_item_finished' | 'server.move_item_retried' | 'server.move_item_stopped' | 'server.move_cancelled' | 'server.move_completed' | 'instance.control_plane_move_started' | 'instance.control_plane_move_claimed' | 'instance.control_plane_move_approved' | 'instance.control_plane_move_cancelled' | 'instance.control_plane_handover_started' | 'instance.control_plane_handover_aborted' | 'instance.control_plane_handed_over' | 'instance.control_plane_taken_over' | 'instance.control_plane_move_finished' | 'access.ssh_started' | 'access.ssh_ended' | 'access.database_started' | 'access.database_ended' | 'access.volume_started' | 'access.volume_ended' | 'access.connected' | 'access.auth_failed' | 'access.locked' | 'waf.mode_changed' | 'waf.paranoia_changed' | 'waf.inspect_body_changed' | 'waf.exclusion_added' | 'waf.exclusion_removed' | 'security.finding_dismissed' | 'security.finding_reopened' | 'security.investigation_started' | 'instance.security_sources_changed' | 'account.email_changed' | 'account.password_changed' | 'account.sign_in_link_issued' | 'registry.credential_created' | 'registry.credential_updated' | 'registry.credential_deleted' | 'command.started' | 'command.finished' | 'command.cancelled' | 'app_update.started' | 'app_update.cancelled' | 'app_update.auto_changed' | 'import.source_connected' | 'import.source_removed' | 'import.started' | 'import.finished' | 'import.cancelled' | 'import.item_skipped';
 export type BlueprintNoteKind = 'translated' | 'ignored' | 'refused' | 'warning';
 export type CanvasEdgeType = 'connection' | 'process' | 'inherited';
 export type CertFailureKind = 'rate_limited' | 'dns_mismatch' | 'caa' | 'timeout' | 'dns_provider' | 'other';
@@ -8241,7 +8883,7 @@ export type CliLoginStatus = 'pending' | 'approved' | 'denied' | 'consumed';
 export type ClientCertificateMode = 'off' | 'verify' | 'require';
 export type ConnectionMode = 'private' | 'public';
 export type ConnectionStyle = 'url' | 'laravel' | 'parts';
-export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions';
+export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'projectImports' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions';
 export type DaemonNudge = 'state.changed' | 'task.available' | 'logs.requested' | 'task.cancelled';
 export type DaemonTaskPurpose = 'release' | 'seed' | 'sanitize' | 'dockerfile_check' | 'command' | 'cp_update' | 'fleet_update' | 'console' | 'data' | 'recovery' | 'access_ssh' | 'access_database' | 'access_volume' | 'log_tail';
 export type DaemonTaskStatus = 'pending' | 'leased' | 'succeeded' | 'failed' | 'cancelled';
@@ -8325,7 +8967,7 @@ export type WorkloadPhase = 'pending' | 'pulling' | 'starting' | 'running' | 'he
 export type WorkloadRole = 'serving' | 'draining';
 namespace Alerts {
 export type AlertChannelKind = 'email' | 'slack' | 'discord' | 'webhook';
-export type AlertDeliveryEvent = 'fired' | 'repeated' | 'resolved' | 'test' | 'live' | 'rolled_back' | 'preview_ready';
+export type AlertDeliveryEvent = 'fired' | 'repeated' | 'resolved' | 'test' | 'live' | 'rolled_back' | 'preview_ready' | 'import_finished' | 'import_needs_you';
 export type AlertDeliveryStatus = 'pending' | 'sent' | 'failed';
 export type AlertKind = 'unhealthy' | 'restarting' | 'rolled_back';
 export type AlertRule = 'deploy_failed' | 'service_unhealthy' | 'error_rate_high' | 'server_offline' | 'cpu_high' | 'memory_high' | 'disk_full' | 'certificate_expiring' | 'backup_failed' | 'vulnerability' | 'waf_unavailable' | 'ingress_down' | 'certificate_failed' | 'service_crashed' | 'cron_failed' | 'control_plane_degraded' | 'queue_backlog' | 'update_available';
@@ -8428,6 +9070,31 @@ export type ErrorPageKind = 'not_found' | 'forbidden' | 'expired' | 'too_many_re
 export type MissingResource = 'project' | 'environment' | 'service' | 'server';
 export type WebhookPostFailure = 'unsafe_url' | 'response_too_large' | 'unreachable' | 'failed' | 'status';
 }
+namespace Imports {
+export type CutoverState = 'at_source' | 'switching' | 'live';
+export type DataPath = 'url' | 'backup_file' | 'upload' | 'empty';
+export type DataUnlock = 'dokploy_external_port' | 'coolify_make_public' | 'railway_public_networking';
+export type DiscoveryPhase = 'projects' | 'services' | 'variables' | 'databases' | 'domains' | 'backups';
+export type ImportItemKind = 'project' | 'database' | 'volume' | 'domain';
+export type ImportItemStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'cancelled';
+export type ImportItemStep = 'create' | 'prepare' | 'wait_for_data' | 'deploy' | 'health' | 'ready' | 'reach' | 'copy' | 'verify' | 'done' | 'upload' | 'fill' | 'filled' | 'dns' | 'live';
+export type ImportPlanStep = 'choose' | 'review';
+export type ImportRunStatus = 'discovering' | 'planning' | 'running' | 'needs_you' | 'finished' | 'finished_with_issues' | 'cancelled';
+export type ImportSourceGroup = 'hosted' | 'panel' | 'docker';
+export type ImportSourceKind = 'dokploy' | 'coolify' | 'railway' | 'heroku' | 'vercel' | 'netlify' | 'render' | 'supabase' | 'fly' | 'caprover' | 'portainer' | 'docker_host';
+export type LinkKind = 'explicit' | 'hostname' | 'credentials';
+export type NeedsYouChoice = 'provide_value' | 'leave_empty' | 'use_server' | 'use_suggested_name' | 'rename' | 'leave' | 'move_here' | 'check_again' | 'upload' | 'start_empty' | 'credentials_added' | 'keep_at_source' | 'without_extension' | 'set_schedule' | 'pick_repository';
+export type NeedsYouType = 'value_unknown' | 'choose_server' | 'name_taken' | 'domain_taken' | 'reach_database' | 'registry_credentials' | 'volume_data' | 'persistent_redis' | 'unsupported_extension' | 'cron_schedule' | 'pick_repository';
+export type NeedsYouWait = 'start' | 'deploy' | 'copy' | 'nothing';
+export type PlannedServiceStatus = 'ready' | 'needs_you' | 'cant_import' | 'left_out' | 'already_imported';
+export type ReferencePart = 'url' | 'host' | 'port' | 'user' | 'password' | 'database' | 'private_host' | 'public_host' | 'value';
+export type SourceBuilder = 'auto' | 'dockerfile' | 'railpack' | 'nixpacks' | 'static' | 'buildpacks';
+export type SourceDatabaseEngine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis' | 'valkey' | 'keydb' | 'dragonfly' | 'clickhouse' | 'sqlite' | 'libsql';
+export type SourceFailureReason = 'unreachable' | 'unauthorized' | 'missing_scope' | 'api_disabled' | 'rate_limited' | 'unexpected_response';
+export type SourceServiceKind = 'app' | 'static' | 'worker' | 'cron' | 'image' | 'compose';
+export type SourceVolumeKind = 'volume' | 'bind' | 'file';
+export type UnsupportedFeature = 'serverless' | 'edge_function' | 'forms' | 'host_network' | 'privileged' | 'devices' | 'docker_socket' | 'gpu' | 'basic_auth' | 'middleware' | 'custom_certificate' | 'path_routing' | 'host_command' | 'platform_service' | 'no_source' | 'other';
+}
 namespace Instance {
 export type OnboardingScope = 'instance' | 'team';
 export type OnboardingStep = 'server' | 'project' | 'domain' | 'github' | 'backups';
@@ -8510,7 +9177,7 @@ export type DataSubject = 'database' | 'volume';
 export type ExportRunStatus = 'preparing' | 'ready' | 'failed' | 'expired';
 export type ExportSource = 'live' | 'snapshot';
 export type ImportRunStatus = 'waiting_for_safety_backup' | 'holding' | 'importing' | 'succeeded' | 'failed' | 'cancelled';
-export type ImportSourceKind = 'file' | 'url';
+export type ImportSourceKind = 'file' | 'url' | 'remote_file';
 export type TransferDirection = 'upload' | 'download';
 export type TransferPurpose = 'database_import' | 'volume_import' | 'database_export' | 'volume_export';
 export type TransferStatus = 'receiving' | 'ready' | 'failed' | 'expired';

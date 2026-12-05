@@ -1,0 +1,20 @@
+{
+  "data": {
+    "apiToken": {
+      "workspaces": [
+        {
+          "id": "4c1f8a2e-6b7d-4e9a-9f3c-2d5e8a1b7c40",
+          "name": "Acme Labs"
+        },
+        {
+          "id": "9e2d4b6a-1c3f-4a8e-b7d5-6f0a2c4e8b91",
+          "name": "Jane Doe's Projects"
+        }
+      ]
+    },
+    "me": {
+      "name": "Jane Doe",
+      "email": "jane@acme.dev"
+    }
+  }
+}

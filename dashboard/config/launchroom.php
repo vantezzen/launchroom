@@ -1049,4 +1049,31 @@ return [
         'resources' => ['cpus' => 1.0, 'memory_mb' => 1024, 'pids' => 512],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Project imports (D134, docs/25 §6)
+    |--------------------------------------------------------------------------
+    */
+
+    'imports' => [
+        // Projects of one team that are created, prepared or deployed at
+        // the same time; the rest wait their turn.
+        'concurrent_projects' => (int) env('LAUNCHROOM_IMPORT_CONCURRENT_PROJECTS', 3),
+        // What was read from a source (inventory and values) is deleted this
+        // many days after the run ended.
+        'purge_after_days' => 7,
+        // A presigned link to a source's backup file lives this long: the
+        // copy may wait for the server's slot before it downloads.
+        'presign_seconds' => 12 * 3600,
+        // A remote dump may be this much larger than the size the source
+        // listed, and at least this many bytes more; without a listed size
+        // the cap is `remote_max_bytes`.
+        'remote_size_margin' => 1.5,
+        'remote_min_margin_bytes' => 1024 * 1024 * 1024,
+        'remote_max_bytes' => (int) env('LAUNCHROOM_IMPORT_REMOTE_MAX_BYTES', 100 * 1024 * 1024 * 1024),
+        // A gap this long between two moves of a running import counts as a
+        // restart ("Picked up where it stopped at …").
+        'resume_gap_seconds' => 300,
+    ],
+
 ];

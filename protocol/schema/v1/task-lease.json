@@ -598,7 +598,8 @@
           "type": "string",
           "enum": [
             "file",
-            "url"
+            "url",
+            "remote_file"
           ]
         },
         "file": {
@@ -615,12 +616,18 @@
           "oneOf": [
             {
               "$ref": "#/$defs/Sealed",
-              "description": "URL is a sealed TaskEnv bound to this server and task holding exactly\nSOURCE_URL (postgres://, postgresql://, mysql://, mariadb://,\nmongodb://, mongodb+srv://). It is used once and never logged."
+              "description": "URL is a sealed TaskEnv bound to this server and task holding exactly\nSOURCE_URL: a connection URL (postgres://, postgresql://, mysql://,\nmariadb://, mongodb://, mongodb+srv://) for kind url, the dump file's\nhttps:// URL for kind remote_file. It is used once and never logged."
             },
             {
               "type": "null"
             }
           ]
+        },
+        "maxBytes": {
+          "type": "integer",
+          "maximum": 1099511627776,
+          "minimum": 1,
+          "description": "MaxBytes caps a remote file's size (kind remote_file only): a larger\nContent-Length is refused before the download, a longer body stops it."
         }
       },
       "additionalProperties": false,
@@ -628,7 +635,7 @@
       "required": [
         "kind"
       ],
-      "description": "DbImportSource is where a database import reads from: exactly one of File (kind file) and URL (kind url)."
+      "description": "DbImportSource is where a database import reads from: File (kind file), URL (kind url), or URL and MaxBytes (kind remote_file)."
     },
     "DbImportSpec": {
       "properties": {
@@ -660,16 +667,21 @@
           "oneOf": [
             {
               "$ref": "#/$defs/DbImportSource",
-              "description": "Source is required to import; an inspection may carry a url source\n(checks it can be reached), never a file."
+              "description": "Source is required to import; an inspection may carry a url source\n(checks it can be reached) or a remote_file source (checks it can be\nread and recognised from its first bytes), never a file."
             },
             {
               "type": "null"
             }
           ]
         },
+        "targetDatabase": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,63}$",
+          "description": "TargetDatabase is the logical database of the workload to import into\n(several source databases into one service, D134); empty: the\nworkload's own database. It is created when missing, owned by the\nworkload's user. MySQL/MariaDB need the workload's root password for it."
+        },
         "replace": {
           "type": "boolean",
-          "description": "Replace drops and recreates the database before importing. Without\nit, a database that is not empty refuses the import."
+          "description": "Replace drops and recreates the target database before importing.\nWithout it, a database that is not empty refuses the import."
         },
         "resources": {
           "$ref": "#/$defs/Resources",

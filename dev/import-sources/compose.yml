@@ -1,0 +1,79 @@
+# Import sources (dev only, dev/import-sources/README.md): Dokploy and Coolify,
+# each in its own privileged dind "old VPS", on the dev stack's network so the
+# fake servers reach their published database ports like a URL import would.
+#
+# Separate project `launchroom-dev-src` so `make down-import-sources` removes
+# exactly these containers and volumes. Same containment as dev/compose.yml:
+# everything is named launchroom-dev-src* and labelled launchroom.dev=true,
+# host ports bind to 127.0.0.1 only, the host Docker socket is never mounted.
+# Run through make (up-import-sources, seed-import-sources, down-import-sources).
+
+name: launchroom-dev-src
+
+x-labels: &labels
+  launchroom.dev: "true"
+
+x-host: &host
+  image: launchroom-dev-src-host:dev
+  pull_policy: never
+  build:
+    context: ./host
+    args:
+      DIND_IMAGE: ${LR_DIND_IMAGE:?run through make (deploy/pins.env)}
+    labels: *labels
+  labels: *labels
+  privileged: true
+  cpus: ${LR_DEV_SRC_CPUS:-2}
+  restart: unless-stopped
+  networks: [dev]
+  healthcheck:
+    test: ["CMD", "docker", "info"]
+    interval: 5s
+    timeout: 5s
+    start_period: 30s
+    retries: 12
+
+services:
+  dokploy:
+    <<: *host
+    container_name: launchroom-dev-src-dokploy
+    hostname: src-dokploy
+    profiles: [dokploy]
+    environment:
+      SRC_KIND: dokploy
+    volumes:
+      - dokploy-docker:/var/lib/docker
+      - dokploy-etc:/etc/dokploy
+      - ./:/src
+      - ../../dashboard/tests/Fixtures/imports:/fixtures
+    ports:
+      - 127.0.0.1:${LR_DEV_SRC_DOKPLOY_PORT:-3010}:3000
+
+  coolify:
+    <<: *host
+    container_name: launchroom-dev-src-coolify
+    hostname: src-coolify
+    profiles: [coolify]
+    environment:
+      SRC_KIND: coolify
+      SRC_SSHD: "1"
+    volumes:
+      - coolify-docker:/var/lib/docker
+      - coolify-data:/data/coolify
+      - ./:/src
+      - ../../dashboard/tests/Fixtures/imports:/fixtures
+    ports:
+      - 127.0.0.1:${LR_DEV_SRC_COOLIFY_PORT:-8010}:8000
+
+networks:
+  # The dev stack's network (make up): the fake servers, git-fixtures and
+  # versitygw live there.
+  dev:
+    name: launchroom-dev_default
+    external: true
+
+volumes:
+  dokploy-docker: { labels: *labels }
+  dokploy-etc: { labels: *labels }
+  coolify-docker: { labels: *labels }
+  coolify-data: { labels: *labels }

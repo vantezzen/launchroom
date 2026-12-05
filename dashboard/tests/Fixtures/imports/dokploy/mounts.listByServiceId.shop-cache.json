@@ -1,0 +1,20 @@
+[
+  {
+    "mountId": "4IASSAS53XeM_gDz5u1v-",
+    "type": "volume",
+    "hostPath": null,
+    "volumeName": "shop-cache-vus7f0-data",
+    "filePath": null,
+    "content": null,
+    "serviceType": "redis",
+    "mountPath": "/data",
+    "applicationId": null,
+    "composeId": null,
+    "libsqlId": null,
+    "mariadbId": null,
+    "mongoId": null,
+    "mysqlId": null,
+    "postgresId": null,
+    "redisId": "JNPQg34ewgfiqh0DrVFU1"
+  }
+]

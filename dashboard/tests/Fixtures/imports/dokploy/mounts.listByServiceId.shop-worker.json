@@ -1,0 +1,38 @@
+[
+  {
+    "mountId": "MKKfBE_rStb-JG3ZaPGcE",
+    "type": "volume",
+    "hostPath": null,
+    "volumeName": "shop-uploads",
+    "filePath": null,
+    "content": null,
+    "serviceType": "application",
+    "mountPath": "/app/uploads",
+    "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+    "composeId": null,
+    "libsqlId": null,
+    "mariadbId": null,
+    "mongoId": null,
+    "mysqlId": null,
+    "postgresId": null,
+    "redisId": null
+  },
+  {
+    "mountId": "Y62V2fFKNINSF4jM9bfL1",
+    "type": "file",
+    "hostPath": null,
+    "volumeName": null,
+    "filePath": "worker.json",
+    "content": "{\n  \"queues\": [\"orders\", \"emails\"]\n}\n",
+    "serviceType": "application",
+    "mountPath": "/etc/shop/worker.json",
+    "applicationId": "-O-h19oKcOzXyZ3tGD1IJ",
+    "composeId": null,
+    "libsqlId": null,
+    "mariadbId": null,
+    "mongoId": null,
+    "mysqlId": null,
+    "postgresId": null,
+    "redisId": null
+  }
+]

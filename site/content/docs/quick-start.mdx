@@ -1,0 +1,81 @@
+---
+title: Quick Start
+description: The short path for people who have run a self-hosted platform before. Install command, first deploy, domains, databases, more servers and backups, each with a link to the details.
+---
+
+The short version for people who have run a self-hosted platform before. For a guided path that explains each step and
+which server to rent, start at [Get a server](/docs/getting-started/get-a-server).
+
+**You need** a Linux server (x86_64 or arm64, Ubuntu or Debian recommended) with 2 vCPU and 4 GB of memory, ports 80
+and 443 free and reachable, and root or `sudo`. Docker Engine 24 or newer with the compose plugin; the installer
+offers to install it when it's missing. [All requirements](/docs/getting-started/install#requirements).
+
+## 1. Install
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
+```
+
+The dashboard gets an automatic `https://<ip>.sslip.io` address. To use your own name, point an A (or AAAA)
+record at the server first and pass it:
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
+```
+
+The installer creates `./launchroom` where you run it and asks before each change outside that folder. For automation,
+see [What the installer may ask](/docs/getting-started/install#what-the-installer-may-ask) and the
+[installer options](/docs/reference/installer#installer-options).
+
+## 2. Create the owner account
+
+Open the setup link the installer prints (`https://<dashboard>/setup?token=…`, valid once for 60 minutes) and create
+the owner account. Expired: run `sudo ./launchroom setup-token` in the install folder.
+
+## 3. Connect GitHub
+
+**Settings → Git**, then **Create the app on GitHub** and **Install on GitHub**. launchroom creates the GitHub App
+through GitHub's manifest flow, so pushes deploy and pull requests get previews. GitLab, Gitea, Forgejo and plain git
+servers: [Git providers](/docs/builds/git-providers).
+
+## 4. Deploy a repository
+
+**Projects → New project**. Pick a repository from **Your repositories** or paste any public repository URL, check the
+detected build plan and click **Create and deploy**. A `Dockerfile` wins; otherwise launchroom builds with Railpack and
+its framework presets. The app gets a free sslip.io address. [Deploy your first app](/docs/getting-started/first-deploy).
+
+## 5. Add a database
+
+On the project's canvas, **Add a service → Database** and pick PostgreSQL, MySQL, Redis, Valkey, MongoDB or
+ClickHouse. Drag a connection from the app to the database: the app gets `DATABASE_URL` (or the variables its
+framework expects) as references. Then **Review & apply**. [Managed databases](/docs/databases/managed-databases).
+
+## 6. Point a domain
+
+- **All apps:** in Get started, **Use your own domain**, then **Domain for your apps**. Create a wildcard A record such
+  as `*.apps.example.com` pointing at the server. Every service gets `web-production.shop.apps.example.com`.
+- **One service:** the service's **Settings → Network → Domains**, **Add a domain**. A subdomain takes a CNAME to the
+  service's generated hostname, a root domain an A/AAAA record. Certificates are automatic.
+
+[Domains and TLS](/docs/projects/domains-and-tls).
+
+## 7. Add more servers
+
+**Servers → Add server**, pick the kind of machine and its roles (**Run apps**, **Serve traffic**, **Build**), then
+run the command it shows on the new machine:
+
+```sh title="On the new server"
+curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_… LR_CP_KEY=… LR_CONTROL_PLANE_URL=… sh
+```
+
+Servers connect out, so a machine at home behind a router works. The private WireGuard network starts when the second
+server joins. [Add a server](/docs/servers/add-a-server).
+
+## 8. Set up backups
+
+**Settings → Backups → Connect storage** with any S3-compatible bucket. Keep **Also protect launchroom itself** ticked,
+set the recovery passphrase and save the recovery kit. With the kit and the bucket, one command rebuilds launchroom on a
+new server. [Backups](/docs/databases/backups).
+
+Moving from another platform: [Move apps from another platform](/docs/migrate/from-another-platform) covers apps,
+variables, data and DNS, one app at a time.

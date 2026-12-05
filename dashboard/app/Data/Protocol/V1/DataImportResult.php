@@ -45,6 +45,8 @@ final class DataImportResult extends Data
         public string|Optional $sourceVersion = new Optional,
         #[Min(0)]
         public int|Optional $readBytes = new Optional,
+        #[Min(0)]
+        public int|Optional $sourceBytes = new Optional,
         public array|null|Optional $warnings = new Optional,
     ) {}
 

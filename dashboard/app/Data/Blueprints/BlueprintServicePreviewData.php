@@ -24,7 +24,7 @@ final class BlueprintServicePreviewData extends Data
         public string $logo,
         /** "Managed PostgreSQL 17", "umami:3.4.0", "Worker of web", "Built from ./api". */
         public string $subtitle,
-        #[LiteralTypeScriptType("'public' | 'app' | 'data'")]
+        #[LiteralTypeScriptType("'public' | 'internal' | 'data'")]
         public string $group,
         public ?int $port,
         public bool $public,

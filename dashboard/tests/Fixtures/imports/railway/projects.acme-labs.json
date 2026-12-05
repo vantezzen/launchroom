@@ -1,0 +1,18 @@
+{
+  "data": {
+    "projects": {
+      "edges": [
+        {
+          "node": {
+            "id": "b3a9e1d7-5c2f-4e8b-a6d4-1f7c9e3b5a20",
+            "name": "storefront"
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "YXJyYXljb25uZWN0aW9uOjA="
+      }
+    }
+  }
+}

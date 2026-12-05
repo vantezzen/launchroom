@@ -1,0 +1,155 @@
+{
+  "data": {
+    "shared": {
+      "SUPPORT_EMAIL": "help@acme.dev",
+      "APP_NAME": "Storefront"
+    },
+    "sharedRaw": {
+      "SUPPORT_EMAIL": "help@acme.dev",
+      "APP_NAME": "Storefront"
+    },
+    "v0": {
+      "DATABASE_URL": "postgresql://postgres:Rw-pg-dev-6f1d0c84b2a9@postgres.railway.internal:5432/railway",
+      "REDIS_URL": "redis://default:Rw-redis-dev-3a7e9c15@redis.railway.internal:6379",
+      "SUPPORT_EMAIL": "help@acme.dev",
+      "PUBLIC_URL": "https://shop.acme.dev",
+      "NODE_ENV": "production",
+      "PORT": "8080",
+      "SESSION_SECRET": "rw-dev-session-5b2e8f1a0c9d",
+      "STRIPE_SECRET_KEY": null,
+      "RAILWAY_PRIVATE_DOMAIN": "web.railway.internal",
+      "RAILWAY_PUBLIC_DOMAIN": "shop.acme.dev"
+    },
+    "u0": {
+      "DATABASE_URL": "${{Postgres.DATABASE_URL}}",
+      "REDIS_URL": "${{Redis.REDIS_URL}}",
+      "SUPPORT_EMAIL": "${{shared.SUPPORT_EMAIL}}",
+      "PUBLIC_URL": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+      "NODE_ENV": "production",
+      "PORT": "8080",
+      "SESSION_SECRET": "rw-dev-session-5b2e8f1a0c9d",
+      "STRIPE_SECRET_KEY": null
+    },
+    "d0": {
+      "serviceDomains": [
+        {
+          "domain": "web-production-4d2c.up.railway.app",
+          "targetPort": 8080
+        }
+      ],
+      "customDomains": [
+        {
+          "domain": "shop.acme.dev",
+          "targetPort": 8080
+        }
+      ]
+    },
+    "t0": [],
+    "v1": {
+      "DB_HOST": "postgres.railway.internal",
+      "DB_PORT": "5432",
+      "DB_USER": "postgres",
+      "DB_PASSWORD": "Rw-pg-dev-6f1d0c84b2a9",
+      "DB_NAME": "railway",
+      "WEB_INTERNAL_URL": "http://web.railway.internal:8080",
+      "QUEUE_CONCURRENCY": "4",
+      "LEGACY_DB_PROXY": "maglev.proxy.rlwy.net",
+      "RAILWAY_PRIVATE_DOMAIN": "worker.railway.internal"
+    },
+    "u1": {
+      "DB_HOST": "${{Postgres.PGHOST}}",
+      "DB_PORT": "${{Postgres.PGPORT}}",
+      "DB_USER": "${{Postgres.PGUSER}}",
+      "DB_PASSWORD": "${{Postgres.PGPASSWORD}}",
+      "DB_NAME": "${{Postgres.PGDATABASE}}",
+      "WEB_INTERNAL_URL": "http://${{web.RAILWAY_PRIVATE_DOMAIN}}:${{web.PORT}}",
+      "QUEUE_CONCURRENCY": "4",
+      "LEGACY_DB_PROXY": "${{Postgres.RAILWAY_TCP_PROXY_DOMAIN}}"
+    },
+    "d1": {
+      "serviceDomains": [],
+      "customDomains": []
+    },
+    "t1": [],
+    "v2": {
+      "DATABASE_URL": "postgresql://postgres:Rw-pg-dev-6f1d0c84b2a9@postgres.railway.internal:5432/railway",
+      "REPORT_RECIPIENT": "help@acme.dev",
+      "RAILWAY_PRIVATE_DOMAIN": "nightly-report.railway.internal"
+    },
+    "u2": {
+      "DATABASE_URL": "${{Postgres.DATABASE_URL}}",
+      "REPORT_RECIPIENT": "${{shared.SUPPORT_EMAIL}}"
+    },
+    "d2": {
+      "serviceDomains": [],
+      "customDomains": []
+    },
+    "t2": [],
+    "v3": {
+      "PGDATA": "/var/lib/postgresql/data/pgdata",
+      "PGHOST": "postgres.railway.internal",
+      "PGPORT": "5432",
+      "PGUSER": "postgres",
+      "PGPASSWORD": "Rw-pg-dev-6f1d0c84b2a9",
+      "PGDATABASE": "railway",
+      "POSTGRES_DB": "railway",
+      "POSTGRES_USER": "postgres",
+      "POSTGRES_PASSWORD": "Rw-pg-dev-6f1d0c84b2a9",
+      "SSL_CERT_DAYS": "820",
+      "DATABASE_URL": "postgresql://postgres:Rw-pg-dev-6f1d0c84b2a9@postgres.railway.internal:5432/railway",
+      "DATABASE_PUBLIC_URL": "postgresql://postgres:Rw-pg-dev-6f1d0c84b2a9@maglev.proxy.rlwy.net:34521/railway",
+      "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "60",
+      "RAILWAY_PRIVATE_DOMAIN": "postgres.railway.internal",
+      "RAILWAY_TCP_PROXY_DOMAIN": "maglev.proxy.rlwy.net",
+      "RAILWAY_TCP_PROXY_PORT": "34521"
+    },
+    "u3": {
+      "PGDATA": "/var/lib/postgresql/data/pgdata",
+      "PGHOST": "${{RAILWAY_PRIVATE_DOMAIN}}",
+      "PGPORT": "5432",
+      "PGUSER": "${{POSTGRES_USER}}",
+      "PGPASSWORD": "${{POSTGRES_PASSWORD}}",
+      "PGDATABASE": "${{POSTGRES_DB}}",
+      "POSTGRES_DB": "railway",
+      "POSTGRES_USER": "postgres",
+      "POSTGRES_PASSWORD": "Rw-pg-dev-6f1d0c84b2a9",
+      "SSL_CERT_DAYS": "820",
+      "DATABASE_URL": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}",
+      "DATABASE_PUBLIC_URL": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_TCP_PROXY_DOMAIN}}:${{RAILWAY_TCP_PROXY_PORT}}/${{PGDATABASE}}",
+      "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "60"
+    },
+    "d3": {
+      "serviceDomains": [],
+      "customDomains": []
+    },
+    "t3": [
+      {
+        "domain": "maglev.proxy.rlwy.net",
+        "proxyPort": 34521,
+        "applicationPort": 5432
+      }
+    ],
+    "v4": {
+      "REDISHOST": "redis.railway.internal",
+      "REDISPORT": "6379",
+      "REDISUSER": "default",
+      "REDISPASSWORD": "Rw-redis-dev-3a7e9c15",
+      "REDIS_PASSWORD": "Rw-redis-dev-3a7e9c15",
+      "REDIS_URL": "redis://default:Rw-redis-dev-3a7e9c15@redis.railway.internal:6379",
+      "RAILWAY_PRIVATE_DOMAIN": "redis.railway.internal"
+    },
+    "u4": {
+      "REDISHOST": "${{RAILWAY_PRIVATE_DOMAIN}}",
+      "REDISPORT": "6379",
+      "REDISUSER": "default",
+      "REDISPASSWORD": "${{REDIS_PASSWORD}}",
+      "REDIS_PASSWORD": "Rw-redis-dev-3a7e9c15",
+      "REDIS_URL": "redis://${{REDISUSER}}:${{REDIS_PASSWORD}}@${{REDISHOST}}:${{REDISPORT}}"
+    },
+    "d4": {
+      "serviceDomains": [],
+      "customDomains": []
+    },
+    "t4": []
+  }
+}

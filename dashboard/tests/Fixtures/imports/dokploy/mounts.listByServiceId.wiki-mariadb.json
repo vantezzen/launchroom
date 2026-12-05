@@ -1,0 +1,20 @@
+[
+  {
+    "mountId": "WA3NvKJUDjn5_iyFHXvTa",
+    "type": "volume",
+    "hostPath": null,
+    "volumeName": "wiki-mariadb-nis93o-data",
+    "filePath": null,
+    "content": null,
+    "serviceType": "mariadb",
+    "mountPath": "/var/lib/mysql",
+    "applicationId": null,
+    "composeId": null,
+    "libsqlId": null,
+    "mariadbId": "7rP6VP2vurK7ZvKazdhq8",
+    "mongoId": null,
+    "mysqlId": null,
+    "postgresId": null,
+    "redisId": null
+  }
+]

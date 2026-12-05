@@ -1,9 +1,11 @@
 ---
 title: Move apps from another platform
-description: Move apps one at a time from your old platform to launchroom without downtime. Variables, Compose apps, databases and files, then the DNS switch. Umami as the worked example.
+description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify and Railway need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
 ---
 
-You move one app at a time. Your old platform keeps serving each app until you switch its DNS, so the app stays online the whole time. For every app:
+launchroom imports whole setups from Dokploy, Coolify and Railway: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the [Dokploy](#dokploy), [Coolify](#coolify) and [Railway](#railway) sections below for the token and database access each platform needs.
+
+For any other platform, or to move a single app by hand, follow the steps on this page. You move one app at a time. Your old platform keeps serving each app until you switch its DNS, so the app stays online the whole time. For every app:
 
 1. Create it on launchroom without deploying.
 2. Copy its variables.
@@ -134,9 +136,131 @@ Once traffic reaches launchroom (check the service's metrics) and you're sure:
 </Step>
 </Steps>
 
+## Dokploy
+
+launchroom reads Dokploy through its API with an API key. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the API key
+
+1. Sign in to Dokploy with an **owner or admin** account. A member's key only sees what is shared with that member, so launchroom refuses it.
+2. Open **Settings → Profile → API/CLI** and choose **Generate API key**. If you have several organizations, pick the one that holds your projects.
+3. In launchroom, paste the key under **API key** and enter the **Dokploy address**: the address you open Dokploy at, such as `https://dokploy.example.com`. Enter the final address your browser shows after any redirect. launchroom doesn't follow redirects and asks for the final address when it gets one.
+
+Keep the key's rate limit off. A key generated on the **API/CLI** page has none. A key created through Dokploy's own API (`user.createApiKey`) is limited to 10 requests a day unless you pass `rateLimitEnabled: false`, and Dokploy then rejects it partway through the import as if it were wrong. launchroom tells you when this happens: generate a key on the **API/CLI** page and connect again.
+
+### What launchroom reads
+
+- Apps from git or an image, with their build settings, domains, mounts and scheduled jobs.
+- Compose stacks written in Dokploy, with their `.env`. A stack whose file lives in git and a Swarm stack are listed as not importable.
+- Databases, with their users and S3 backups.
+- Project and environment variables. They become shared variables in launchroom. Variables that read from a vault provider (`${{vault.…}}`) can't be read, and launchroom asks you to paste them.
+- The to-www and to-non-www redirect presets. Custom middlewares, forward auth, custom certificates and path rewrites are listed in the review as not carried over.
+
+Schedules that run on the Dokploy server itself, outside an app or stack, aren't imported.
+
+### Database data
+
+launchroom copies a database's data from your launchroom server, so the database has to be reachable from there.
+
+- **A database with an external port** is copied directly through that port. To give one an external port, open the database in Dokploy, set an external port under **External credentials** and save. Make sure your firewall lets your launchroom server reach it.
+- **A database without an external port** is copied from the newest dump in its S3 backup destination, when it has one. The review notes the time of that dump. Encrypted destinations are skipped.
+- **A database with neither** shows up under **Needs you**: open it as above and choose **Check again** (launchroom reads Dokploy once more and finds the port), upload a dump instead, or start it empty. A staging database with neither starts empty.
+- **A database inside a Compose stack** shows up under **Needs you**: upload a dump of it from the run page, or start it empty.
+
+MySQL and MariaDB databases are copied as the root user, so every logical database on the server comes along. Redis databases start empty.
+
+Once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done, remove the external ports you added.
+
+### Afterwards
+
+Delete the API key in Dokploy: **Settings → Profile → API/CLI**.
+
+## Coolify
+
+launchroom reads Coolify v4 through its API with an API token. Coolify's API is off by default. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Turn on API access
+
+1. In Coolify, open **Settings → Advanced** and turn on **API Access**.
+2. If the **Allowed IPs** list on that page has entries, add the address launchroom's dashboard connects from, or leave the list empty.
+
+### Create the API token
+
+A token reads only the team that was selected when you created it. The **Root Team** is the team Coolify creates on install. If your projects are in another team, switch to that team before you create the token. Each team needs its own token and its own import.
+
+1. Sign in as an **owner or admin** of the team. A member's token is refused.
+2. Open **Keys & Tokens → API tokens** and create a token with the **read** and **read:sensitive** permissions. launchroom needs no write or root permission.
+3. In launchroom, paste the whole token under **API token**, including the part before the `|`, and enter the **Coolify address**: the address you open Coolify at.
+
+Without **read:sensitive**, Coolify leaves out variable values, database passwords and Compose files. launchroom lists the permission as missing and doesn't start reading until you connect with a token that has it.
+
+### Variables
+
+- **Locked variables** never come back through Coolify's API, also with **read:sensitive**. launchroom lists each one under **Needs you** and asks you to paste its value.
+- Project and environment shared variables become shared variables in launchroom. Team and server shared variables are copied as values, with a warning.
+- In Compose services, `SERVICE_FQDN_*` and `SERVICE_URL_*` are replaced by the imported domains. Generated passwords (`SERVICE_PASSWORD_*` and similar) are kept, so they still match the data.
+
+Basic auth, custom Docker run options, GPUs and post-deployment commands are listed in the review as not carried over.
+
+### Database data
+
+- **A public database** is copied directly through its public port. To make a database public, open it in Coolify, turn on **Make it publicly available** and save. Make sure your firewall lets your launchroom server reach it.
+- **A database that isn't public** is copied from its newest successful backup uploaded to S3, when it has one. The review notes the time of that backup.
+- **A database with neither** shows up under **Needs you**: make it public as above and choose **Check again**, upload a dump instead, or start it empty. A staging database with neither starts empty.
+
+Databases defined inside a Compose service show up under **Needs you**: upload a dump of one from the run page, or start it empty. KeyDB, Dragonfly and ClickHouse databases start empty. Turn **Make it publicly available** off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+
+### Afterwards
+
+Delete the API token in Coolify (**Keys & Tokens**) and turn **API Access** off again if you turned it on for the import.
+
+## Railway
+
+launchroom reads Railway through its public API with an account or team token. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the token
+
+1. In Railway, open **Account Settings → Tokens** and choose **Create token**.
+2. For an **account token**, which reaches every team you belong to, leave the workspace unselected. For a **team token**, which reaches one team only, select that team (Railway lists teams as workspaces). Project tokens are refused, as they only see one environment.
+3. In launchroom, paste the token under **Account or team token**.
+
+Railway tokens can't be limited to reading. launchroom only reads with it; delete the token when the import is done.
+
+### Reading large accounts
+
+Railway limits how many API requests a token makes per hour (100 on the free plan). launchroom keeps within that limit. When it runs out, reading pauses and continues by itself once Railway allows more requests, without asking again for what it already has. Large accounts are read in several parts this way. You can close the page in the meantime.
+
+### Variables and references
+
+- References between services, such as `${{Postgres.DATABASE_URL}}` or `${{shared.API_KEY}}`, become launchroom [references](/docs/projects/variables#references) to the imported service or shared variable.
+- `RAILWAY_*` variables are dropped. launchroom sets its own.
+- A reference with no launchroom counterpart, such as the TCP proxy variables, keeps the value Railway shows, with a warning.
+- **Sealed variables** never come back through Railway's API. launchroom lists each one under **Needs you** and asks you to paste its value.
+
+### Services and environments
+
+- Services from a GitHub repository or an image come across with their build and start commands, health check, replicas, volumes and domains. Custom domains are kept; `*.up.railway.app` domains are dropped.
+- A service with a cron schedule becomes a [cron job](/docs/projects/cron-jobs).
+- A service deployed with `railway up`, without a repository or image, can't be imported.
+- Lasting environments such as staging become persistent environments. Pull request environments aren't copied: launchroom creates [previews](/docs/projects/previews) of pull requests itself, so turn them on in the project's preview settings.
+
+### Database data
+
+PostgreSQL (including PostGIS and pgvector), MySQL, MariaDB and MongoDB are copied. Redis, Valkey and ClickHouse start empty.
+
+- **A database with public networking** is copied directly through its TCP proxy. To turn it on, open the database service in Railway and turn on public networking (TCP proxy) under **Settings → Networking**.
+- **A database without public networking** shows up under **Needs you**: turn it on as above and choose **Check again** (launchroom reads Railway once more and finds the proxy address), upload a dump instead, or start it empty.
+
+Turn public networking off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+
+### Afterwards
+
+Delete the token in Railway: **Account Settings → Tokens**.
+
 ## Next steps
 
 <Cards>
+  <Card title="Import from another platform" href="/docs/migrate/import-projects" description="Bring whole projects from Dokploy, Coolify or Railway in one run." />
   <Card title="Moving to launchroom" href="/docs/migrate" description="The whole path, including moving launchroom later and adding a home build server." />
   <Card title="Import and export" href="/docs/databases/import-and-export" description="Formats, versions, replace or merge, owners and downloads." />
   <Card title="Backups" href="/docs/databases/backups" description="Add a destination so imported data is backed up." />

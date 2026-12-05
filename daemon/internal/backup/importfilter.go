@@ -164,8 +164,11 @@ func (f *mysqlFilter) warnings(target string) []string {
 
 var (
 	reOwnerTo = regexp.MustCompile(`(?i)^ALTER\s+.+\s+OWNER\s+TO\s+.+;\s*$`)
-	reGrant   = regexp.MustCompile(`(?i)^(GRANT|REVOKE)\s.+\s(TO|FROM)\s.+;\s*$`)
-	reDefPriv = regexp.MustCompile(`(?i)^ALTER\s+DEFAULT\s+PRIVILEGES\s.+;\s*$`)
+	// A column option of a newer minor release (pg_attver): an older target
+	// of the same major refuses it, and it carries no data or behaviour.
+	reInternalAttOpts = regexp.MustCompile(`(?i)^ALTER\s+TABLE\s+.+\s+ALTER\s+COLUMN\s+.+\s+SET\s+\(\s*pg_[a-z_]+\s*=\s*[^,()]*(\s*,\s*pg_[a-z_]+\s*=\s*[^,()]*)*\s*\);\s*$`)
+	reGrant           = regexp.MustCompile(`(?i)^(GRANT|REVOKE)\s.+\s(TO|FROM)\s.+;\s*$`)
+	reDefPriv         = regexp.MustCompile(`(?i)^ALTER\s+DEFAULT\s+PRIVILEGES\s.+;\s*$`)
 )
 
 // pgFilter leaves out ownership and privileges of a plain pg_dump (roles of
@@ -195,6 +198,9 @@ func (f *pgFilter) line(line []byte) ([]byte, error) {
 	}
 	if reOwnerTo.MatchString(t) || reGrant.MatchString(t) || reDefPriv.MatchString(t) {
 		f.dropped++
+		return nil, nil
+	}
+	if reInternalAttOpts.MatchString(t) {
 		return nil, nil
 	}
 	return line, nil

@@ -29,13 +29,15 @@ type NewsEvent = App.Enums.Alerts.AlertDeliveryEvent;
 /** What "Send a test" answered, shown in the row (docs/15 §3.6). */
 export type TestResult = { channel: string; ok: boolean; message: string };
 
-/** Deploy news a channel can hear besides alerts (D124), with its words. */
+/** News a channel can hear besides alerts (D124, D134), with its words. */
 export const NEWS_EVENTS: { value: NewsEvent; label: string; short: string }[] =
     (
         [
             ['live', 'deploys going live'],
             ['rolled_back', 'rollbacks'],
             ['preview_ready', 'previews ready'],
+            ['import_finished', 'finished imports'],
+            ['import_needs_you', 'imports that need you'],
         ] as const
     ).map(([value, short]) => ({
         value,

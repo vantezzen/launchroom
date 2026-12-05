@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
 import {
+    ArrowRightLeft,
     ArrowUpRight,
     BarChart3,
     BookOpen,
@@ -66,6 +67,8 @@ import services from '@/routes/projects/services';
 import { create as serversCreate, show as serverShow } from '@/routes/servers';
 import { edit as teamSettings } from '@/routes/team';
 import { teamNavItems } from '@/features/app-shell/nav-items';
+import { useCanImport } from '@/features/imports/import-entry';
+import { create as importCreate } from '@/routes/imports';
 import { traceHref } from '@/features/request-trace/links';
 import { normaliseTrace } from '@/features/request-trace/trace-model';
 import type { TeamNavItem } from '@/features/app-shell/nav-items';
@@ -806,6 +809,7 @@ export function CommandPalette() {
     );
 
     const shared = page.props;
+    const canImport = useCanImport();
     const navItems = teamNavItems(shared);
     const owner = shared.auth.user?.isInstanceOwner === true;
     const settingsPages = SETTINGS_PAGES.filter(
@@ -827,6 +831,17 @@ export function CommandPalette() {
             newProject().url,
         ),
     ];
+
+    if (canImport) {
+        createRows.push(
+            navigateRow(
+                'import projects migrate move from dokploy coolify railway another platform',
+                <ArrowRightLeft aria-hidden="true" />,
+                'Import projects',
+                importCreate().url,
+            ),
+        );
+    }
 
     if (
         context.project &&

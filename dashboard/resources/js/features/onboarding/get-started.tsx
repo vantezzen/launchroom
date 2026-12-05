@@ -26,6 +26,7 @@ import {
     NoServerNotice,
     noServerReason,
 } from '@/features/new-project/no-server-notice';
+import { ImportEntryRow } from '@/features/imports/import-entry';
 import { SmallServerHint } from '@/features/servers/small-server-hint';
 import { cn } from '@/lib/utils';
 import { index as backupSettings } from '@/routes/backups';
@@ -537,6 +538,7 @@ function projectView(data: Onboarding, step: Step): StepView {
                                 {blocked}
                             </p>
                         )}
+                        <ImportEntryRow className="-ml-1 self-start" />
                     </div>
                 ) : (
                     <p className="type-small text-muted-foreground">

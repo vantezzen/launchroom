@@ -1,0 +1,21 @@
+{
+  "persistent_storages": [
+    {
+      "id": 2,
+      "name": "mennhbzs1hdxyxmbtvl1ts0y_analytics-db",
+      "mount_path": "/var/lib/postgresql/data",
+      "host_path": null,
+      "container_id": null,
+      "resource_type": "database",
+      "resource_id": 1,
+      "created_at": "2026-12-05T13:43:50.000000Z",
+      "updated_at": "2026-12-05T13:43:50.000000Z",
+      "is_preview_suffix_enabled": true,
+      "uuid": "e65hn0vv8hxqdfhtx1mu8gu4",
+      "standalone_sqlite_id": null,
+      "ignores_compose_driver_options": false,
+      "resource_uuid": "izdkfy3h1dq88g3ehiyg5j6q"
+    }
+  ],
+  "file_storages": []
+}

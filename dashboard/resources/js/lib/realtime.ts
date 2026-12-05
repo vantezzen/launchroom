@@ -17,6 +17,7 @@ export type BroadcastPayloads = Exhaustive<{
     'service.activity': App.Data.Broadcasts.ServiceActivityData;
     'security.changed': App.Data.Broadcasts.SecurityChangedData;
     'backups.changed': App.Data.Broadcasts.BackupsChangedData;
+    'import.changed': App.Data.Broadcasts.ImportChangedData;
 }>;
 
 export type BroadcastPayload<E extends BroadcastName> = BroadcastPayloads[E];

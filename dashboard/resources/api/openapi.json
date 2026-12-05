@@ -9525,7 +9525,8 @@
                 "type": "string",
                 "enum": [
                     "file",
-                    "url"
+                    "url",
+                    "remote_file"
                 ],
                 "description": "Where an import reads from (protocol ImportSourceKind)."
             },

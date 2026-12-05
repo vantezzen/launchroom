@@ -1,0 +1,34 @@
+# Vendored unchanged from https://cdn.coollabs.io/coolify/docker-compose.yml as served for
+# Coolify 4.7.10 (2026-12-05). coolify/install.sh copies it to /data/coolify/source.
+services:
+    coolify:
+        container_name: coolify
+        restart: always
+        working_dir: /var/www/html
+        extra_hosts:
+            - host.docker.internal:host-gateway
+        expose:
+            - "6001"
+            - "6002"
+        networks:
+            - coolify
+        depends_on:
+            - postgres
+            - redis
+    postgres:
+        image: postgres:15-alpine
+        container_name: coolify-db
+        restart: always
+        networks:
+            - coolify
+    redis:
+        image: redis:7-alpine
+        container_name: coolify-redis
+        restart: always
+        networks:
+            - coolify
+networks:
+    coolify:
+        name: coolify
+        driver: bridge
+        external: false

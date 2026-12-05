@@ -127,6 +127,12 @@ Schedule::command('launchroom:dockerfile-generations:prune')->dailyAt('04:37')->
 // right after the tasks and deployments they wait for (AdvanceServerMovesJob).
 Schedule::command('launchroom:moves:tick')->everyFifteenSeconds()->withoutOverlapping(5);
 
+// Project imports (docs/25 §6): every 15 s, and right after the tasks and
+// deployments they wait for (AdvanceImportRunsJob); what they read from a
+// source goes 7 days after they ended.
+Schedule::command('launchroom:imports:tick')->everyFifteenSeconds()->withoutOverlapping(5);
+Schedule::command('launchroom:imports:purge')->dailyAt('04:57')->withoutOverlapping(120);
+
 // While the control plane is handed over to a new server (and after it moved
 // there) this dashboard changes nothing on its own (docs/14 §13.4). Each run
 // records when it started, so `launchroom:doctor` can tell a lock left by a

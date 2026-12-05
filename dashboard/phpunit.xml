@@ -22,8 +22,10 @@
     </source>
     <php>
         <!-- The full suite outgrew PHP's default 256M in one process; the arch
-             tests alone keep ~800M of symbol data. -->
-        <ini name="memory_limit" value="2048M"/>
+             tests keep ~1.7G of symbol data in the parallel worker that runs
+             them (measured 2026-12-05, after the imports code), and every
+             later test there adds a few MB. -->
+        <ini name="memory_limit" value="3072M"/>
         <!--
             force="true" pins values that must never leak in from a dev shell
             (e.g. running Pest inside the dev dashboard container, which sets

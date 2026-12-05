@@ -1,0 +1,11 @@
+[
+  {
+    "ip": "203.0.113.10",
+    "domains": [
+      "acme.example.com",
+      "www.acme.example.com",
+      "staging.acme.example.com",
+      "analytics-mennhbzs1hdxyxmbtvl1ts0y.203.0.113.10.sslip.io"
+    ]
+  }
+]

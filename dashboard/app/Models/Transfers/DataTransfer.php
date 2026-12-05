@@ -60,6 +60,7 @@ use InvalidArgumentException;
  * @property int|null $link_user_id
  * @property Carbon|null $link_expires_at
  * @property int $downloads
+ * @property int|null $import_run_item_id a dump uploaded for one database item of an import (docs/25 §6.2)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceInstance $serviceInstance

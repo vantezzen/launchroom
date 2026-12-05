@@ -30,7 +30,7 @@ const (
 var (
 	reTransferID       = idRegexp("dtr")
 	dataImportModes    = []string{string(ImportInspect), string(ImportRun)}
-	importSourceKinds  = []string{string(SourceFile), string(SourceURL)}
+	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile)}
 	dataFormats        = []string{string(FormatPostgresCustom), string(FormatPostgresSQL), string(FormatMySQLSQL), string(FormatMongoArchive), string(FormatClickHouseBackup), string(FormatRedisRDB), string(FormatTar), string(FormatZip)}
 	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB}
 	reTransferWarnings = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
@@ -73,6 +73,9 @@ const (
 	SourceFile ImportSourceKind = "file"
 	// SourceURL is a database connection URL launchroomd dumps from directly.
 	SourceURL ImportSourceKind = "url"
+	// SourceRemoteFile is a dump file at an https URL launchroomd downloads
+	// itself (a presigned object storage link, a backup download link).
+	SourceRemoteFile ImportSourceKind = "remote_file"
 )
 
 // ProtocolSchema implements SchemaDescriber.
@@ -165,31 +168,44 @@ func (o *FileOwner) validate(e *errs, p string) {
 	}
 }
 
-// DbImportSource is where a database import reads from: exactly one of File
-// (kind file) and URL (kind url).
+// DbImportSource is where a database import reads from: File (kind file),
+// URL (kind url), or URL and MaxBytes (kind remote_file).
 type DbImportSource struct {
 	Kind ImportSourceKind `json:"kind"`
 	File *TransferRef     `json:"file,omitzero" jsonschema:"nullable"`
 	// URL is a sealed TaskEnv bound to this server and task holding exactly
-	// SOURCE_URL (postgres://, postgresql://, mysql://, mariadb://,
-	// mongodb://, mongodb+srv://). It is used once and never logged.
+	// SOURCE_URL: a connection URL (postgres://, postgresql://, mysql://,
+	// mariadb://, mongodb://, mongodb+srv://) for kind url, the dump file's
+	// https:// URL for kind remote_file. It is used once and never logged.
 	URL *Sealed `json:"url,omitzero" jsonschema:"nullable"`
+	// MaxBytes caps a remote file's size (kind remote_file only): a larger
+	// Content-Length is refused before the download, a longer body stops it.
+	MaxBytes int64 `json:"maxBytes,omitzero" jsonschema:"minimum=1,maximum=1099511627776" lr:"feature=projectImports"`
 }
 
 func (s *DbImportSource) validate(e *errs, p string) {
 	e.check(p+".kind", s.Kind)
 	switch s.Kind {
 	case SourceFile:
-		if s.File == nil || s.URL != nil {
+		if s.File == nil || s.URL != nil || s.MaxBytes != 0 {
 			e.addf(p, "a file source has exactly file")
 		} else {
 			s.File.validate(e, p+".file")
 		}
 	case SourceURL:
-		if s.URL == nil || s.File != nil {
+		if s.URL == nil || s.File != nil || s.MaxBytes != 0 {
 			e.addf(p, "a url source has exactly url")
 		} else {
 			e.check(p+".url", *s.URL)
+		}
+	case SourceRemoteFile:
+		if s.URL == nil || s.File != nil {
+			e.addf(p, "a remote_file source has exactly url and maxBytes")
+		} else {
+			e.check(p+".url", *s.URL)
+		}
+		if s.MaxBytes < 1 || s.MaxBytes > MaxTransferBytes {
+			e.addf(p+".maxBytes", "must be between 1 byte and 1 TiB")
 		}
 	}
 }
@@ -205,10 +221,16 @@ type DbImportSpec struct {
 	Engine   DatabaseEngine `json:"engine"`
 	Workload WorkloadID     `json:"workload"`
 	// Source is required to import; an inspection may carry a url source
-	// (checks it can be reached), never a file.
+	// (checks it can be reached) or a remote_file source (checks it can be
+	// read and recognised from its first bytes), never a file.
 	Source *DbImportSource `json:"source,omitzero" jsonschema:"nullable"`
-	// Replace drops and recreates the database before importing. Without
-	// it, a database that is not empty refuses the import.
+	// TargetDatabase is the logical database of the workload to import into
+	// (several source databases into one service, D134); empty: the
+	// workload's own database. It is created when missing, owned by the
+	// workload's user. MySQL/MariaDB need the workload's root password for it.
+	TargetDatabase DatabaseIdent `json:"targetDatabase,omitzero" lr:"feature=projectImports"`
+	// Replace drops and recreates the target database before importing.
+	// Without it, a database that is not empty refuses the import.
 	Replace bool `json:"replace,omitzero"`
 	// Resources cap the throwaway container.
 	Resources Resources `json:"resources"`
@@ -229,6 +251,12 @@ func (s *DbImportSpec) Validate() error {
 	if s.Source != nil {
 		s.Source.validate(&e, "source")
 	}
+	if s.TargetDatabase != "" {
+		e.check("targetDatabase", s.TargetDatabase)
+		if reservedDatabase(s.Engine, string(s.TargetDatabase)) {
+			e.addf("targetDatabase", "is a system database of %s", s.Engine)
+		}
+	}
 	switch s.Mode {
 	case ImportInspect:
 		if s.Replace {
@@ -244,6 +272,23 @@ func (s *DbImportSpec) Validate() error {
 	}
 	s.Resources.validate(&e, "resources")
 	return e.err()
+}
+
+// systemDatabases are the databases an import may never write into.
+var systemDatabases = map[DatabaseEngine][]string{
+	EnginePostgres: {"template0", "template1"},
+	EngineMySQL:    {"mysql", "information_schema", "performance_schema", "sys"},
+	EngineMariaDB:  {"mysql", "information_schema", "performance_schema", "sys"},
+	EngineMongoDB:  {"admin", "config", "local"},
+}
+
+func reservedDatabase(engine DatabaseEngine, name string) bool {
+	for _, r := range systemDatabases[engine] {
+		if strings.EqualFold(name, r) {
+			return true
+		}
+	}
+	return false
 }
 
 func importableEngine(engine DatabaseEngine) bool {
@@ -410,6 +455,9 @@ type DataImportResult struct {
 	SourceVersion string `json:"sourceVersion,omitzero" jsonschema:"maxLength=64"`
 	// ReadBytes is how much was read from the source (file or stream).
 	ReadBytes int64 `json:"readBytes,omitzero" jsonschema:"minimum=0"`
+	// SourceBytes is a remote file's size as its server announced it
+	// (Content-Length or Content-Range), when it did.
+	SourceBytes int64 `json:"sourceBytes,omitzero" jsonschema:"minimum=0"`
 	// Warnings are short notes about what launchroomd adjusted ("Removed
 	// DEFINER clauses from 3 views and routines").
 	Warnings   []string `json:"warnings,omitzero" jsonschema:"nullable,maxItems=8"`
@@ -419,7 +467,7 @@ type DataImportResult struct {
 func (r *DataImportResult) validate(e *errs) {
 	p := "dataImport"
 	e.check(p+".mode", r.Mode)
-	if r.Tables < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.DurationMs < 0 {
+	if r.Tables < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
 		e.addf(p, "counts, sizes and durations must be >= 0")
 	}
 	checkText(e, p+".serverVersion", r.ServerVersion, maxVersionLen)

@@ -13,6 +13,8 @@ use App\Models\DaemonClientCa;
 use App\Models\Dockerfiles\AiProviderSettings;
 use App\Models\Git\GitConnection;
 use App\Models\Git\GitHubApp;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportSource;
 use App\Models\IngressCredential;
 use App\Models\Mesh\MeshCredential;
 use App\Models\ProjectKey;
@@ -51,6 +53,8 @@ final readonly class SealedColumns
         DataTransfer::class,
         RegistryCredential::class,
         TraceKey::class,
+        ImportSource::class,
+        ImportRun::class,
     ];
 
     public function __construct(
