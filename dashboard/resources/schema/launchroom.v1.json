@@ -233,6 +233,11 @@
                     "type": "string",
                     "maxLength": 64
                 },
+                "target": {
+                    "description": "The stage of a multi-stage Dockerfile to build (FROM … AS production). Unset: the last stage. Railpack builds ignore it.",
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
                 "watchPaths": {
                     "description": "Repository paths or globs; a push touching none of them doesn't deploy this service.",
                     "type": "array",
@@ -276,6 +281,12 @@
                 "railpackVersion": {
                     "anyOf": [
                         { "$ref": "#/$defs/build/properties/railpackVersion" },
+                        { "type": "null" }
+                    ]
+                },
+                "target": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/build/properties/target" },
                         { "type": "null" }
                     ]
                 },
@@ -357,6 +368,44 @@
                 "stopSignal": {
                     "description": "The signal a stop sends first. Unset: SIGTERM.",
                     "enum": ["SIGTERM", "SIGINT"]
+                },
+                "shmSizeMb": {
+                    "description": "Size of /dev/shm in MB (Chromium and Puppeteer need more than Docker's 64 MB). Counts against the memory limit, together with tmpfs.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1048576
+                },
+                "tmpfs": {
+                    "description": "In-memory folders, empty after every restart. Their sizes and shmSizeMb together stay within the memory limit.",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["target", "sizeMb"],
+                        "properties": {
+                            "target": {
+                                "description": "Absolute path, outside /proc, /sys, /dev and every volume.",
+                                "type": "string",
+                                "maxLength": 255,
+                                "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$"
+                            },
+                            "sizeMb": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1048576
+                            }
+                        }
+                    }
+                },
+                "user": {
+                    "description": "Run as this user instead of the image's: a name or uid[:gid], e.g. \"1000:1000\". Capabilities stay dropped.",
+                    "type": "string",
+                    "pattern": "^(?:[a-z_][a-z0-9_-]{0,31}|[0-9]{1,10}(?::[0-9]{1,10})?)$"
+                },
+                "shortGap": {
+                    "description": "When the server has no room for the new version next to the old one: ask, allow a few seconds offline, or never.",
+                    "enum": ["ask", "allow", "never"]
                 },
                 "overlapOnVolumes": {
                     "description": "The app handles two copies on its volume: a deploy starts the new version next to the old one. false: the old version stops first, with a short downtime.",
@@ -442,6 +491,30 @@
                         { "type": "null" }
                     ]
                 },
+                "shmSizeMb": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/deploy/properties/shmSizeMb" },
+                        { "type": "null" }
+                    ]
+                },
+                "tmpfs": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/deploy/properties/tmpfs" },
+                        { "type": "null" }
+                    ]
+                },
+                "user": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/deploy/properties/user" },
+                        { "type": "null" }
+                    ]
+                },
+                "shortGap": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/deploy/properties/shortGap" },
+                        { "type": "null" }
+                    ]
+                },
                 "schedule": {
                     "anyOf": [
                         { "$ref": "#/$defs/schedule" },
@@ -469,15 +542,21 @@
             "required": ["cron"],
             "properties": {
                 "cron": {
-                    "description": "A 5-field cron expression (minute hour day month weekday), e.g. \"*/5 * * * *\" or \"0 3 * * 1-5\". Numbers, *, ranges, lists and steps; no names.",
+                    "description": "A 5-field cron expression (minute hour day month weekday), e.g. \"*/5 * * * *\" or \"0 3 * * 1-5\". Numbers, *, ranges, lists and steps; no names. The macros @yearly, @annually, @monthly, @weekly, @daily, @midnight and @hourly are stored as their five fields.",
                     "type": "string",
                     "maxLength": 100,
-                    "pattern": "^[0-9*,/-]+( [0-9*,/-]+){4}$"
+                    "pattern": "^([0-9*,/-]+( [0-9*,/-]+){4}|@(yearly|annually|monthly|weekly|daily|midnight|hourly))$"
                 },
                 "timeZone": {
                     "description": "The IANA time zone the expression is read in, e.g. \"Europe/Berlin\". Default: UTC.",
                     "type": "string",
                     "maxLength": 64
+                },
+                "timeoutSeconds": {
+                    "description": "Stop a run that is still going this many seconds after it started (60 to 86400; launchroom checks once a minute). Default: no limit.",
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 86400
                 }
             }
         },

@@ -1,7 +1,9 @@
 package caddy
 
 import (
+	"bytes"
 	"encoding/json"
+	"html"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,14 +16,14 @@ var allPages = map[string]errorPage{
 	"not-found": pageNotFound, "unavailable": pageUnavailable, "refused-auth": pageRefusedAuth,
 	"refused-client-auth": pageRefusedClientAuth, "client-cert-required": pageClientCertRequired,
 	"app-error": pageAppError, "dashboard-error": pageDashboardError, "upstream-error": pageUpstreamError,
-	"stopped": pageStopped,
+	"stopped": pageStopped, "not-allowed": pageNotAllowed,
 }
 
 var rePlaceholder = regexp.MustCompile(`\{[a-z_]+\.[a-z_.]+\}`)
 
 func TestErrorPagesAreSmallAndSelfContained(t *testing.T) {
 	for name, p := range allPages {
-		page := p.html(errorStatusPlaceholder)
+		page := p.html(errorStatusPlaceholder, "")
 		if len(page) > 4096 {
 			t.Errorf("%s: %d bytes", name, len(page))
 		}
@@ -35,10 +37,11 @@ func TestErrorPagesAreSmallAndSelfContained(t *testing.T) {
 			t.Errorf("%s lacks title, dark mode or viewport", name)
 		}
 		// Only the status and, inside host-matched routes, the host are placeholders.
-		want := []string{errorStatusPlaceholder}
+		var want []string
 		if p.host {
 			want = append(want, "{http.request.host}")
 		}
+		want = append(want, errorStatusPlaceholder)
 		if got := rePlaceholder.FindAllString(page, -1); !slices.Equal(got, want) {
 			t.Errorf("%s placeholders = %v, want %v", name, got, want)
 		}
@@ -205,3 +208,51 @@ func mustJSON(t *testing.T, v any) []byte {
 }
 
 func jsonEscape(s string) string { b, _ := json.Marshal(s); return strings.Trim(string(b), `"`) }
+
+func TestErrorPagesVisitorFirst(t *testing.T) {
+	for name, p := range allPages {
+		page := p.html("404", "")
+		if strings.Contains(page, "<header>") || !strings.Contains(page, "Served by launchroom</footer>") {
+			t.Errorf("%s: launchroom must only be the small footer", name)
+		}
+		if p.owner != "" && strings.Index(page, html.EscapeString(p.text)) > strings.Index(page, html.EscapeString(p.owner)) {
+			t.Errorf("%s: the owner hint comes before the visitor line", name)
+		}
+	}
+	for _, p := range []errorPage{pageNotFound, pageUnavailable, pageStopped, pageAppError, pageRefusedAuth, pageNotAllowed, pageBlocked} {
+		if !strings.HasPrefix(p.owner, "If this is your ") {
+			t.Errorf("%q: owner hint %q", p.title, p.owner)
+		}
+	}
+}
+
+func TestErrorPagesRay(t *testing.T) {
+	o := renderOpts
+	o.Trace = &TraceOptions{Edge: srvID, KeyID: 1, KeyFile: TraceKeyFile, Ray: true}
+	page := mustJSON(t, o.page(pageNotFound, 404))
+	if !bytes.Contains(page, []byte(`Reference\u003c/span\u003e\u003ccode\u003e{lr_trace.ray.404}`)) && !strings.Contains(string(page), `<code>{lr_trace.ray.404}</code>`) {
+		t.Errorf("html without the ray: %s", page)
+	}
+	if !strings.Contains(string(page), `Reference: {lr_trace.ray.404}\n`) {
+		t.Errorf("plain without the ray: %s", page)
+	}
+	blocked := string(mustJSON(t, o.page(pageBlocked, 403)))
+	if strings.Contains(blocked, wafReferencePlaceholder) || !strings.Contains(blocked, "{lr_trace.ray.403}") {
+		t.Errorf("block page keeps the firewall id instead of the ray: %s", blocked)
+	}
+	if errs := string(mustJSON(t, o.errorRoutes(nil))); !strings.Contains(errs, "{lr_trace.ray}") {
+		t.Errorf("errors routes without the ray: %s", errs)
+	}
+	// The client certificate answer stays JSON for daemons.
+	if cc := string(mustJSON(t, o.page(pageClientCertRequired, 401))); strings.Contains(cc, `Reference: `) {
+		t.Errorf("JSON body got a reference: %s", cc)
+	}
+	// Old images (label 1) never get the placeholders.
+	o.Trace.Ray = false
+	if b := mustJSON(t, o.page(pageNotFound, 404)); bytes.Contains(b, []byte("lr_trace")) {
+		t.Error("ray placeholder without module support")
+	}
+	if b := mustJSON(t, o.page(pageBlocked, 403)); !bytes.Contains(b, []byte(wafReferencePlaceholder)) {
+		t.Error("block page lost the firewall id without the ray")
+	}
+}

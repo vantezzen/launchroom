@@ -30,7 +30,7 @@ The site serves these repo files verbatim. Copies are **committed** in `site/pub
 
 | URL | Source | Used by |
 |---|---|---|
-| `/install` | `deploy/install/install.sh` | `curl -fsSL https://launchroom.vantezzen.io/install \| sh`, the recovery kit |
+| `/install` | `deploy/install/install.sh` | `curl -fsSL https://launchroom.vantezzen.io/install \| sudo sh`, the recovery kit |
 | `/schema/launchroom.v1.json` | `dashboard/resources/schema/launchroom.v1.json` | `$schema` of `launchroom.json` (D45) |
 | `/schema/v1/*.json` | `protocol/schema/v1/*.json` | `$id` of the protocol schemas; `vocabulary.json` (grammars, limits, features; no `$id`) is published with them |
 | `/devices/manifest.json`, `/devices/<device>.webp` | `dashboard/public/images/devices/manifest.json` and `<device>@2x.webp` (`make device-art`) | the device art of the marketing pages |

@@ -265,7 +265,7 @@ func TestStopStartAndRestart(t *testing.T) {
 	if len(cs) != 0 {
 		t.Fatalf("containers left: %v", cs)
 	}
-	waitRoute(t, http.StatusServiceUnavailable, "this app is stopped")
+	waitRoute(t, http.StatusServiceUnavailable, "this site is offline")
 
 	// Start: a new workload of the same image.
 	b := e.busyboxWorkload(t, state.WorkloadID(randomID("wl")), busyboxImage, httpd, true)

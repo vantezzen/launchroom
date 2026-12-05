@@ -17,8 +17,11 @@ plus the previous two, so the usual rollback needs no download.
 
 ## In the dashboard
 
-Open the service's **Deployments**, pick the version you want back and choose **Roll back**. The new deployment is
-marked as a rollback and links to the one it restored.
+Open the project's **Deployments**. The version that was live before the current one has **Roll back** right on its
+row; any other earlier version has it in its `⋯` menu. The dialog shows what serves now, what comes back, and which
+settings change with it (for example "variable GREETING removed"). Code and settings go back; database contents and
+volumes stay as they are. The new deployment is marked as a rollback and links to the one it restored, and the
+Deployments page says which services run an older version until a new deploy replaces it.
 
 ## With the CLI
 
@@ -50,7 +53,8 @@ launchroom rollback --resume
 Resuming deploys nothing by itself. The next push to the tracked branch goes live as usual. Rollbacks in other
 environments don't pause anything.
 
-launchroom also rolls back by itself when a new production version keeps crashing in its first 10 minutes. See
+launchroom also rolls back by itself when a new production version keeps crashing in its first 10 minutes. The
+version it rolled back from reads **Rolled back** in red, and its page says why. See
 [Health checks](/docs/troubleshooting/health-checks) for when that happens.
 
 ## Related commands

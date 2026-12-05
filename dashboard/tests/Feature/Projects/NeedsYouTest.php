@@ -47,7 +47,7 @@ test('a healthy team needs nothing and the attention list is deferred', function
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('projects/index')
             ->missing('attention')
-            ->loadDeferredProps(fn (Assert $reload): Assert => $reload->where('attention', [])->etc())
+            ->loadDeferredProps(fn (Assert $reload): Assert => $reload->where('attention.items', [])->where('attention.more', 0)->etc())
             ->etc());
 });
 
@@ -73,17 +73,17 @@ test('a failed service is named on its card and links to why', function (): void
             ->where('projects.0.environments.0.problems.0.href', $href)
             ->where('projects.1.environments.0.problems', [])
             ->loadDeferredProps(fn (Assert $reload): Assert => $reload
-                ->where('attention.0.kind', 'service')
-                ->where('attention.0.state', 'failed')
-                ->where('attention.0.title', 'web failed to deploy')
-                ->where('attention.0.context', 'shop')
-                ->where('attention.0.href', $href)
-                ->where('attention.0.action', 'See why')
+                ->where('attention.items.0.kind', 'service')
+                ->where('attention.items.0.state', 'failed')
+                ->where('attention.items.0.title', 'web failed to deploy')
+                ->where('attention.items.0.context', 'shop')
+                ->where('attention.items.0.href', $href)
+                ->where('attention.items.0.action', 'See why')
                 ->etc())
             ->etc());
 });
 
-test('problems read as sentences and crashes link to the runtime logs', function (): void {
+test('problems read as sentences and crashes link to the service, which says why', function (): void {
     expect(ServiceProblems::sentence('api', new NodeStatusData(StatusTone::Warning, NodeStatusReason::LastDeployFailed, 'Last deploy failed')))->toBe('The last deploy of api failed')
         ->and(ServiceProblems::sentence('api', new NodeStatusData(StatusTone::Failed, NodeStatusReason::Crashed, 'Crashed')))->toBe('api crashed')
         ->and(ServiceProblems::sentence('db', new NodeStatusData(StatusTone::Warning, NodeStatusReason::Paused, 'Paused: postgres is being imported', detail: 'postgres is being imported')))->toBe('db is paused: postgres is being imported');
@@ -91,7 +91,8 @@ test('problems read as sentences and crashes link to the runtime logs', function
     $crashed = ServiceProblems::for('prj_A', 'env_B', 'svc_C', 'api', new NodeStatusData(StatusTone::Failed, NodeStatusReason::Crashed, 'Crashed', null, 'dpl_D'));
     $live = ServiceProblems::for('prj_A', 'env_B', 'svc_C', 'api', new NodeStatusData(StatusTone::Active, NodeStatusReason::Live, 'Live'));
 
-    expect($crashed?->href)->toEndWith('/s/svc_C/logs')
+    expect($crashed?->href)->toEndWith('/s/svc_C/deployments')
+        ->and($crashed?->link)->toBe('See why')
         ->and($live)->toBeNull();
 });
 
@@ -107,7 +108,7 @@ test('servers that are down, staged changes and paused auto-deploy need you; oth
     $items = collect(resolve(TeamAttention::class)->for($world->team, $viewer, resolve(ProjectSummaries::class)->for($world->team)));
 
     expect($items->pluck('kind')->all())->toBe(['server', 'staged', 'paused'])
-        ->and($items[0]->title)->toBe("{$world->server->name} is unreachable")
+        ->and($items[0]->title)->toBe("{$world->server->name} is offline")
         ->and($items[0]->href)->toBe(route('servers.show', [$world->server->public_id], absolute: false))
         ->and($items[1]->title)->toBe('1 change is waiting to deploy')
         ->and($items[1]->href)->toBe(route('staged-changes.show', $world->envArgs(), absolute: false))

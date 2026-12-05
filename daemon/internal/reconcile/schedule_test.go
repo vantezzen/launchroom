@@ -93,3 +93,56 @@ func TestScheduledStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestOverdueStopsOnlyRunsPastTheirTimeout(t *testing.T) {
+	s := scheduled(wlA, "* * * * *", "UTC")
+	s.Schedule.TimeoutSeconds = 600
+	running := ctr(wlA, "h", "running")
+	running.StartedAt = t0
+	for name, tc := range map[string]struct {
+		spec state.WorkloadSpec
+		c    docker.Container
+		now  time.Time
+		want int
+	}{
+		"before the timeout": {s, running, t0.Add(599 * time.Second), 0},
+		"at the timeout":     {s, running, t0.Add(600 * time.Second), 1},
+		"not running":        {s, ctr(wlA, "h", "exited"), t0.Add(time.Hour), 0},
+		"no timeout":         {scheduled(wlA, "* * * * *", "UTC"), running, t0.Add(48 * time.Hour), 0},
+	} {
+		if got := overdue([]state.WorkloadSpec{tc.spec}, map[state.WorkloadID]docker.Container{wlA: tc.c}, tc.now); len(got) != tc.want {
+			t.Errorf("%s: overdue = %+v", name, got)
+		}
+	}
+}
+
+func TestRunDueStopsATimedOutRun(t *testing.T) {
+	ctx := t.Context()
+	h := newHarness(t)
+	w := h.workload(t, wlA, nil)
+	w.Port, w.Health, w.Restart = nil, nil, state.RestartNo
+	w.Schedule = &state.ScheduleSpec{Cron: "0 * * * *", TimeZone: "UTC", TimeoutSeconds: 60}
+	ns := h.nodeState(t, 1)
+	ns.Workloads = []state.WorkloadSpec{w}
+	if err := ns.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.r.Reconcile(ctx, ns); err != nil {
+		t.Fatal(err)
+	}
+	h.now = time.Date(2026, 10, 19, 4, 0, 1, 0, time.UTC)
+	if !h.r.RunDue(ctx, h.now) {
+		t.Fatal("the due run did not start")
+	}
+	h.now = h.now.Add(61 * time.Second)
+	if !h.r.RunDue(ctx, h.now) {
+		t.Fatal("the run past its timeout was not stopped")
+	}
+	var timedOut bool
+	for _, ev := range h.r.PendingEvents() {
+		timedOut = timedOut || ev.Workload == wlA && ev.Kind == state.EventStopped && ev.Reason == state.ReasonTimedOut
+	}
+	if !timedOut {
+		t.Fatalf("no stopped {timed_out} event: %+v", h.r.PendingEvents())
+	}
+}

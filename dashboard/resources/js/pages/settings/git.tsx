@@ -7,7 +7,11 @@ import { AddGitServerForm } from '@/features/git/add-git-server-form';
 import { ConnectProviderForm } from '@/features/git/connect-provider-form';
 import type { ConnectPreset } from '@/features/git/connect-provider-form';
 import { CreateGitHubAppForm } from '@/features/git/create-github-app-form';
-import { GitConnectionCard } from '@/features/git/git-connection-card';
+import {
+    GitConnectionCard,
+    needsAction,
+    needsHostKeyCheck,
+} from '@/features/git/git-connection-card';
 import { GitServerSetup } from '@/features/git/git-server-setup';
 import { GitHubAppSection } from '@/features/git/github-app-section';
 import { GitHubSetupSteps } from '@/features/git/github-setup-steps';
@@ -63,11 +67,21 @@ export default function GitSettings({
     const setupConnection =
         connections.find(
             (connection) =>
-                connection.id === setup &&
-                connection.provider === 'git' &&
-                (connection.status === 'pending' ||
-                    !connection.hostKeysConfirmed),
+                connection.id === setup && needsHostKeyCheck(connection),
         ) ?? null;
+
+    const listed = connections.filter(
+        (connection) => connection.id !== setupConnection?.id,
+    );
+    // One primary button on the page: the first card that needs you.
+    const primaryId = listed.find(needsAction)?.id ?? null;
+    const firstPlain =
+        listed.find(
+            (connection) =>
+                connection.provider === 'git' &&
+                connection.status === 'active' &&
+                connection.canManage,
+        )?.id ?? null;
 
     const choose = (next: ProviderChoice) => {
         setPreset(undefined);
@@ -196,18 +210,15 @@ export default function GitSettings({
                     {apps.map((app) => (
                         <GitHubAppSection key={app.id} app={app} />
                     ))}
-                    {connections
-                        .filter(
-                            (connection) =>
-                                connection.id !== setupConnection?.id,
-                        )
-                        .map((connection) => (
-                            <GitConnectionCard
-                                key={connection.id}
-                                connection={connection}
-                                onSignInAgain={signInAgain}
-                            />
-                        ))}
+                    {listed.map((connection) => (
+                        <GitConnectionCard
+                            key={connection.id}
+                            connection={connection}
+                            onSignInAgain={signInAgain}
+                            primary={connection.id === primaryId}
+                            explainWebhook={connection.id === firstPlain}
+                        />
+                    ))}
                 </section>
             )}
 

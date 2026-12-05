@@ -4,12 +4,14 @@ name: Listmonk
 tagline: Newsletters and mailing lists you host yourself.
 description: >-
     Manage subscribers and lists, and send campaigns and transactional mail
-    through your own mail provider. Sign in as admin with the password from the
-    service's LISTMONK_ADMIN_PASSWORD variable.
+    through your own mail provider.
 category: content
 logo: listmonk
 website: https://listmonk.app
 license: AGPL-3.0
+signIn:
+    user: admin
+    passwordVariable: LISTMONK_ADMIN_PASSWORD
 repositories:
     - https://github.com/knadh/listmonk
 notes:

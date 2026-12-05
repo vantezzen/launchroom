@@ -282,12 +282,12 @@ test('plan previews list a declared secret as created by launchroom, not as miss
     ]);
 
     $fresh = DetectedPlanData::fromSummary($summary, []);
-    expect($fresh->missingVariables)->toBe(['APP_NAME'])
+    expect($fresh->unsetVariables->common[0]->key)->toBe('APP_NAME')
         ->and($fresh->generatedSecrets)->toBe(['APP_KEY']);
 
     $defined = DetectedPlanData::fromSummary($summary, ['APP_KEY']);
     expect($defined->generatedSecrets)->toBe([])
-        ->and($defined->missingVariables)->toBe(['APP_NAME']);
+        ->and($defined->unsetVariables->total)->toBe(1);
 
     expect(DetectedPlanData::fromSummary($summary)->generatedSecrets)->toBe(['APP_KEY']);
 });

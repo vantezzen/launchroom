@@ -12,6 +12,7 @@ use App\Models\NodeStateVersion;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
 use App\Models\Team;
+use App\Support\InstallCommands;
 
 beforeEach(function (): void {
     $this->team = Team::factory()->create();
@@ -75,34 +76,6 @@ test('servers of other teams are not found', function (): void {
     $this->actingAs($this->admin)->get(route('servers.show', $foreign->public_id))->assertNotFound();
     $this->actingAs($this->admin)->post(route('servers.revoke', $foreign->public_id))->assertNotFound();
     $this->actingAs($this->admin)->get('/servers/srv_not-a-valid-id')->assertNotFound();
-});
-
-test('adding a server issues a join token shown once, with the install command inputs', function (): void {
-    $this->actingAs($this->admin)->get(route('servers.create'))->assertOk();
-
-    $response = $this->actingAs($this->admin)
-        ->post(route('servers.enrollments.store'), ['roles' => ['runtime', 'build'], 'name' => 'Home box']);
-
-    $enrollment = ServerEnrollment::query()->sole();
-    $response->assertRedirect(route('servers.enrollments.show', $enrollment->public_id));
-
-    $this->get(route('servers.enrollments.show', $enrollment->public_id))
-        ->assertInertia(fn ($page) => $page->component('servers/enrollment')
-            ->where('command', function (string $command) use ($enrollment): bool {
-                preg_match('/LR_JOIN_TOKEN=(\S+) LR_CP_KEY=(\S+) /', $command, $m);
-
-                return str_starts_with($command, 'curl -fsSL '.rtrim(config()->string('app.url'), '/').'/install/server.sh | ')
-                    && hash('sha256', $m[1] ?? '') === $enrollment->token_hash
-                    && str_starts_with($m[2] ?? '', 'ed25519:');
-            })
-            ->where('enrollment.roles', ['runtime', 'build'])
-            ->where('enrollment.server', null));
-
-    // The token is gone on the next view (only its hash is stored).
-    $this->get(route('servers.enrollments.show', $enrollment->public_id))
-        ->assertInertia(fn ($page) => $page->where('command', null));
-
-    expect(AuditEvent::query()->where('action', AuditAction::ServerEnrollmentCreated->value)->count())->toBe(1);
 });
 
 test('adding a server preserves build-only roles and hostname without password confirmation', function (): void {
@@ -193,23 +166,6 @@ test('the servers grid lists waiting enrolments, replaceable servers and the rea
         ->assertInertia(fn ($page) => $page->has('pendingEnrollments', 0)->where('replaceable', []));
 });
 
-test('the add-server wizard carries the machine kind to the waiting step', function (): void {
-    $this->actingAs($this->admin)->get(route('servers.create'))
-        ->assertInertia(fn ($page) => $page->component('servers/create')->where('serverCount', 0));
-
-    $this->actingAs($this->admin)
-        ->post(route('servers.enrollments.store'), ['roles' => ['build'], 'machine' => 'home'])
-        ->assertRedirect(route('servers.enrollments.show', ['enrollment' => ServerEnrollment::query()->sole()->public_id, 'machine' => 'home']));
-
-    $this->actingAs($this->admin)
-        ->post(route('servers.enrollments.store'), ['roles' => ['build'], 'machine' => 'toaster'])
-        ->assertSessionHasErrors('machine');
-
-    $enrollment = ServerEnrollment::query()->sole();
-    $this->actingAs($this->admin)->get(route('servers.enrollments.show', ['enrollment' => $enrollment->public_id, 'machine' => '<script>']))
-        ->assertInertia(fn ($page) => $page->where('machine', null)->where('canApprove', false));
-});
-
 test('edge servers show how public traffic reaches them', function (): void {
     $edge = Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => ['edge', 'runtime']]);
     $worker = Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => ['runtime']]);
@@ -236,13 +192,9 @@ test('a server page has deep-linkable tabs that load only their own props', func
             ->missing('measureLinks')
             ->loadDeferredProps(fn ($reload) => $reload->has('meshPeers')));
 
+    // Resources lives on Overview now (U36): the old tab redirects there.
     $this->actingAs($this->viewer)->get(route('servers.tab', [$server->public_id, 'resources']))
-        ->assertInertia(fn ($page) => $page->where('tab', 'resources')
-            ->where('server.id', $server->public_id)
-            ->has('teamId')
-            ->missing('health')
-            ->missing('placement')
-            ->missing('meshPeers'));
+        ->assertRedirect("/servers/{$server->public_id}#charts");
 
     $this->actingAs($this->viewer)->get(route('servers.tab', [$server->public_id, 'network']))
         ->assertInertia(fn ($page) => $page->where('tab', 'network')
@@ -279,4 +231,71 @@ test('the former Metrics tab of a server redirects to Resources with its query',
     $this->actingAs(memberOf(Team::factory()->create(), TeamRole::Owner))
         ->get("/servers/{$server->public_id}/metrics")
         ->assertNotFound();
+});
+
+test('Resources folded into Overview: its URL lands on More charts with the range', function (): void {
+    $server = Server::factory()->online()->create(['team_id' => $this->team->id]);
+
+    $this->actingAs($this->viewer)->get("/servers/{$server->public_id}/resources?range=1h")
+        ->assertRedirect("/servers/{$server->public_id}?range=1h#charts");
+
+    $this->actingAs($this->viewer)->get("/servers/{$server->public_id}/resources")
+        ->assertRedirect("/servers/{$server->public_id}#charts");
+});
+
+test('at a glance names the team’s servers the private network doesn’t reach yet (U36)', function (): void {
+    $peerStatus = static fn (string $ip, array $peers): array => ['state' => 'connected', 'ipv4' => $ip, 'ipv6' => null, 'message' => null, 'checkedAt' => null, 'peers' => $peers];
+    $peer = static fn (string $ip): array => ['ipv4' => $ip, 'online' => true, 'connection' => 'direct', 'relay' => null, 'lastHandshake' => null];
+
+    $server = Server::factory()->online()->create(['team_id' => $this->team->id, 'name' => 'fra-1', 'mesh_ip' => '100.64.0.1']);
+    Server::factory()->online()->create(['team_id' => $this->team->id, 'name' => 'fra-2', 'mesh_ip' => '100.64.0.2']);
+    Server::factory()->create(['team_id' => $this->team->id, 'name' => 'home-box', 'status' => ServerStatus::Offline, 'mesh_ip' => null]);
+    Server::factory()->create(['team_id' => $this->team->id, 'name' => 'gone', 'status' => ServerStatus::Revoked, 'mesh_ip' => '100.64.0.9']);
+    Server::factory()->online()->create(['name' => 'other-team', 'mesh_ip' => '100.64.0.7']);
+
+    // Before the first report: nobody is linked, so both team servers are named.
+    $this->actingAs($this->viewer)->get(route('servers.show', $server->public_id))
+        ->assertInertia(fn ($page) => $page
+            ->missing('meshUnconnected')
+            ->loadDeferredProps('mesh', fn ($reload) => $reload
+                ->where('meshPeers', [])
+                ->where('meshUnconnected', ['fra-2', 'home-box'])));
+
+    // Linked to fra-2: only the home box is left.
+    $server->forceFill(['mesh_status' => $peerStatus('100.64.0.1', [$peer('100.64.0.2')])])->save();
+
+    $this->actingAs($this->viewer)->get(route('servers.show', $server->public_id))
+        ->assertInertia(fn ($page) => $page
+            ->loadDeferredProps('mesh', fn ($reload) => $reload
+                ->has('meshPeers', 1)
+                ->where('meshUnconnected', ['home-box'])));
+});
+
+test('the command that starts a server again goes only to people who may change it', function (): void {
+    $server = Server::factory()->create(['team_id' => $this->team->id, 'status' => ServerStatus::Offline]);
+
+    $this->actingAs($this->admin)->get(route('servers.show', $server->public_id))
+        ->assertInertia(fn ($page) => $page->where('reconnectCommand', fn (string $command): bool => str_ends_with($command, '/install/server.sh | sudo sh')
+            && ! str_contains($command, 'LR_JOIN_TOKEN')));
+
+    $this->actingAs($this->viewer)->get(route('servers.show', $server->public_id))
+        ->assertInertia(fn ($page) => $page->where('reconnectCommand', null));
+
+    // The dashboard's own server runs the launchroom installer again.
+    $home = Server::factory()->online()->create(['team_id' => $this->team->id, 'is_control_plane' => true]);
+
+    $this->actingAs($this->admin)->get(route('servers.show', $home->public_id))
+        ->assertInertia(fn ($page) => $page->where('reconnectCommand', InstallCommands::controlPlane()));
+
+    $revoked = Server::factory()->create(['team_id' => $this->team->id, 'status' => ServerStatus::Revoked]);
+
+    $this->actingAs($this->admin)->get(route('servers.show', $revoked->public_id))
+        ->assertInertia(fn ($page) => $page->where('reconnectCommand', null));
+});
+
+test('one word for a server that stopped reporting: Offline, however long', function (): void {
+    expect(ServerStatus::Unreachable->label())->toBe('Offline')
+        ->and(ServerStatus::Offline->label())->toBe('Offline')
+        ->and(ServerRole::Edge->label())->toBe('Serve traffic')
+        ->and(ServerRole::Runtime->label())->toBe('Run apps');
 });

@@ -176,7 +176,7 @@ test('security alerts of one scan are one Activity row', function (): void {
             $alerts = collect($entries)->where('kind', 'alert')->values();
 
             return $alerts->count() === 1
-                && in_array($alerts[0]['title'], ['Security updates needed for lodash and next', 'Security updates needed for next and lodash'], true)
+                && in_array($alerts[0]['title'], ['2 security updates: lodash and next', '2 security updates: next and lodash'], true)
                 && $alerts[0]['href'] === '/security'
                 && $alerts[0]['status'] === 'firing'
                 && str_starts_with((string) $alerts[0]['detail'], 'Most urgent: ');

@@ -260,6 +260,9 @@ func TestCancelAndRedeployDefaults(t *testing.T) {
 	if code := h.run("redeploy", "web"); code != exitcode.Usage {
 		t.Fatalf("not an id: %d", code)
 	}
+	if code := h.run("redeploy", "dpl_1", "--no-cache"); code != 0 || d.calls[len(d.calls)-1] != "POST /api/v1/deployments/dpl_1/redeploy" || d.bodies[len(d.bodies)-1]["noCache"] != true {
+		t.Fatalf("redeploy --no-cache: %d %v %v %s", code, d.calls, d.bodies, h.err)
+	}
 }
 
 func TestLogsSearchLevelAndWindow(t *testing.T) {

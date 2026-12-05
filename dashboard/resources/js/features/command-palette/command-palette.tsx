@@ -3,9 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import {
     ArrowUpRight,
     BarChart3,
+    BookOpen,
     Boxes,
     Database,
     FolderKanban,
+    Globe,
     Gauge,
     History,
     Keyboard,
@@ -38,7 +40,6 @@ import {
 } from '@/components/status';
 import {
     CommandDialog,
-    CommandEmpty,
     CommandGroup,
     CommandInput,
     CommandItem,
@@ -68,6 +69,9 @@ import { teamNavItems } from '@/features/app-shell/nav-items';
 import { traceHref } from '@/features/request-trace/links';
 import { normaliseTrace } from '@/features/request-trace/trace-model';
 import type { TeamNavItem } from '@/features/app-shell/nav-items';
+import { rankGroups } from './rank-groups';
+import { paletteValue } from './ranking';
+import type { PaletteTier } from './ranking';
 import { readRecent, recordVisit } from './recent';
 import { SETTINGS_PAGES } from './settings-pages';
 import type { RecentVisit } from './recent';
@@ -181,6 +185,34 @@ function ItemStatus({ item }: { item: Item }) {
             className="ml-auto shrink-0 type-small text-muted-foreground"
         />
     );
+}
+
+/**
+ * The groups while typing, ranked by `rankGroups` (cmdk's own filter is
+ * off), with a line when nothing in launchroom matches; the docs row
+ * follows outside.
+ */
+function Ranked({ search, children }: { search: string; children: ReactNode }) {
+    if (search.trim() === '') {
+        return <>{children}</>;
+    }
+
+    const { groups, count } = rankGroups(children, search);
+
+    if (count === 0) {
+        return (
+            <p className="px-4 pt-6 pb-3 text-center type-body text-muted-foreground">
+                Nothing in launchroom matches “{search.trim()}”.
+            </p>
+        );
+    }
+
+    return <>{groups}</>;
+}
+
+/** The user docs' search page (site `docs/search`), opened in a new tab. */
+export function docsSearchUrl(docsUrl: string, query: string): string {
+    return `${docsUrl.replace(/\/+$/, '')}/search?q=${encodeURIComponent(query.trim())}`;
 }
 
 const hrefOf = (href: TeamNavItem['href']) =>
@@ -408,7 +440,12 @@ export function CommandPalette() {
         return (
             <CommandItem
                 key={`${prefix}${item.kind}-${item.id}`}
-                value={`${prefix}${item.kind} ${item.label} ${detail ?? ''} ${item.id}`}
+                value={paletteValue(
+                    prefix === 'here-' ? 'context' : 'object',
+                    `${item.label} ${detail ?? ''}`,
+                    `${prefix}${item.kind}-${item.id}`,
+                )}
+                keywords={[item.kind]}
                 onSelect={() =>
                     go(url, item.kind === 'service' && inPlace(item))
                 }
@@ -438,30 +475,43 @@ export function CommandPalette() {
         }
 
         const args = { project, environment, service: item.id };
-        const words = (verb: string, extra = '') =>
-            `${verb} ${item.label} ${extra} ${item.id}`;
-        const keywords = (verb: string, ...more: string[]) => [
-            item.label,
-            `${item.label} ${verb}`,
-            ...more,
-        ];
+        // The open project's commands come first; others say whose they are
+        // ("Variables of postgres" in two projects, U05).
+        const here = project === context.project;
+        const tier: PaletteTier = here ? 'context' : 'command';
+        const projectName =
+            data?.projects.find((entry) => entry.id === project)?.label ?? '';
+        const words = (verb: string, label: string) =>
+            paletteValue(tier, label, `${verb}-${item.id}`);
+        const keywords = (...more: string[]) => [projectName, ...more];
+        const whose = !here && projectName !== '' && (
+            <span className="ml-auto truncate type-small text-muted-foreground">
+                {projectName}
+            </span>
+        );
         const tab = (id: string) => panelUrl(item, id) ?? '';
         const rows: ReactNode[] = [
             <CommandItem
                 key={`logs-${item.id}`}
-                value={words('logs')}
-                keywords={keywords('logs', 'runtime', 'tail', 'live')}
+                value={words('logs', `Logs of ${item.label}`)}
+                keywords={keywords(
+                    'runtime',
+                    'tail',
+                    'live',
+                    'output',
+                    'errors',
+                )}
                 onSelect={() => go(tab('logs'), inPlace(item))}
             >
                 <ScrollText aria-hidden="true" />
                 Logs of {item.label}
+                {whose}
                 {own && <CommandShortcut>g l</CommandShortcut>}
             </CommandItem>,
             <CommandItem
                 key={`analytics-${item.id}`}
-                value={words('analytics')}
+                value={words('analytics', `Analytics of ${item.label}`)}
                 keywords={keywords(
-                    'analytics',
                     'metrics',
                     'traffic',
                     'requests',
@@ -483,6 +533,7 @@ export function CommandPalette() {
             >
                 <BarChart3 aria-hidden="true" />
                 Analytics of {item.label}
+                {whose}
                 {own && <CommandShortcut>g a</CommandShortcut>}
             </CommandItem>,
         ];
@@ -492,8 +543,8 @@ export function CommandPalette() {
             rows.push(
                 <CommandItem
                     key={`open-${item.id}`}
-                    value={words('open', domain)}
-                    keywords={keywords('open', 'visit', 'url', 'site')}
+                    value={words('open', `Open ${domain}`)}
+                    keywords={keywords('visit', 'url', 'site', 'website')}
                     onSelect={() => {
                         setOpen(false);
                         openLiveUrl({ name: item.label, domain });
@@ -501,7 +552,29 @@ export function CommandPalette() {
                 >
                     <ArrowUpRight aria-hidden="true" />
                     Open {domain}
+                    {whose}
                     {own && <CommandShortcut>o</CommandShortcut>}
+                </CommandItem>,
+                <CommandItem
+                    key={`domains-${item.id}`}
+                    value={words('domains', `Domains of ${item.label}`)}
+                    keywords={keywords(
+                        'custom',
+                        'dns',
+                        'https',
+                        'certificate',
+                        'address',
+                    )}
+                    onSelect={() =>
+                        go(
+                            services.section({ ...args, section: 'domains' })
+                                .url,
+                        )
+                    }
+                >
+                    <Globe aria-hidden="true" />
+                    Domains of {item.label}
+                    {whose}
                 </CommandItem>,
             );
         }
@@ -510,8 +583,8 @@ export function CommandPalette() {
             rows.push(
                 <CommandItem
                     key={`redeploy-${item.id}`}
-                    value={words('redeploy')}
-                    keywords={keywords('redeploy', 'deploy')}
+                    value={words('redeploy', `Redeploy ${item.label}`)}
+                    keywords={keywords('deploy', 'rebuild')}
                     onSelect={() =>
                         ask(
                             `Redeploy ${item.label}`,
@@ -522,15 +595,39 @@ export function CommandPalette() {
                 >
                     <RefreshCw aria-hidden="true" />
                     Redeploy {item.label}
+                    {whose}
                 </CommandItem>,
             );
+
+            // Rolling back picks a version on the Deployments tab, which
+            // shows what goes back (U25).
+            // Only where an earlier version that was live exists (D118).
+            if (item.rollbackTo) {
+                rows.push(
+                    <CommandItem
+                        key={`rollback-${item.id}`}
+                        value={words('rollback', `Roll back ${item.label}`)}
+                        keywords={keywords(
+                            'rollback',
+                            'undo',
+                            'revert',
+                            'previous',
+                            'version',
+                        )}
+                        onSelect={() => go(tab('deployments'), inPlace(item))}
+                    >
+                        <RotateCcw aria-hidden="true" />
+                        Roll back {item.label}…{whose}
+                    </CommandItem>,
+                );
+            }
 
             if (item.nodeStatus?.reason !== 'deploy_failed') {
                 rows.push(
                     <CommandItem
                         key={`restart-${item.id}`}
-                        value={words('restart')}
-                        keywords={keywords('restart', 'reboot')}
+                        value={words('restart', `Restart ${item.label}`)}
+                        keywords={keywords('reboot')}
                         onSelect={() =>
                             ask(
                                 `Restart ${item.label}`,
@@ -541,6 +638,7 @@ export function CommandPalette() {
                     >
                         <RotateCw aria-hidden="true" />
                         Restart {item.label}
+                        {whose}
                     </CommandItem>,
                 );
             }
@@ -549,14 +647,15 @@ export function CommandPalette() {
         rows.push(
             <CommandItem
                 key={`variables-${item.id}`}
-                value={words('variables', 'env')}
-                keywords={keywords('variables', 'env', 'environment')}
+                value={words('variables', `Variables of ${item.label}`)}
+                keywords={keywords('env', 'secrets', 'environment')}
                 onSelect={() =>
-                    go(services.section({ ...args, section: 'variables' }).url)
+                    go(services.show({ ...args, tab: 'variables' }).url)
                 }
             >
                 <Variable aria-hidden="true" />
                 Variables of {item.label}
+                {whose}
                 {own && <CommandShortcut>g v</CommandShortcut>}
             </CommandItem>,
         );
@@ -565,16 +664,20 @@ export function CommandPalette() {
             rows.push(
                 <CommandItem
                     key={`variable-${item.id}`}
-                    value={words('add variable', 'env')}
-                    keywords={keywords('add variable')}
+                    value={words(
+                        'add-variable',
+                        `Add variable to ${item.label}`,
+                    )}
+                    keywords={keywords('env', 'secret', 'new')}
                     onSelect={() =>
                         go(
-                            `${services.section({ ...args, section: 'variables' }).url}?add=variable`,
+                            `${services.show({ ...args, tab: 'variables' }).url}?add=variable`,
                         )
                     }
                 >
                     <SquarePlus aria-hidden="true" />
                     Add variable to {item.label}
+                    {whose}
                 </CommandItem>,
             );
         }
@@ -583,12 +686,19 @@ export function CommandPalette() {
             rows.push(
                 <CommandItem
                     key={`data-${item.id}`}
-                    value={words('data', 'query tables')}
-                    keywords={keywords('data', 'query', 'tables', 'connect')}
+                    value={words('data', `Data of ${item.label}`)}
+                    keywords={keywords(
+                        'query',
+                        'tables',
+                        'connect',
+                        'sql',
+                        'database',
+                    )}
                     onSelect={() => go(tab('data'), inPlace(item))}
                 >
                     <Database aria-hidden="true" />
                     Data of {item.label}
+                    {whose}
                 </CommandItem>,
             );
         }
@@ -675,14 +785,20 @@ export function CommandPalette() {
         context.deployment,
     ]);
 
+    /** A place to go: `key` doubles as the words it is found by. */
     const navigateRow = (
-        value: string,
+        key: string,
         icon: ReactNode,
         label: string,
         url: string,
         shortcut?: string,
     ) => (
-        <CommandItem key={value} value={value} onSelect={() => go(url)}>
+        <CommandItem
+            key={key}
+            value={paletteValue('page', label, key)}
+            keywords={key.split(' ')}
+            onSelect={() => go(url)}
+        >
             {icon}
             {label}
             {shortcut && <CommandShortcut>{shortcut}</CommandShortcut>}
@@ -778,6 +894,7 @@ export function CommandPalette() {
                 onOpenChange={setOpen}
                 title="Command palette"
                 description="Jump to a page or run an action"
+                shouldFilter={false}
             >
                 <CommandInput
                     value={search}
@@ -789,40 +906,31 @@ export function CommandPalette() {
                     }
                 />
                 <CommandList>
-                    {!pastedTrace && (
-                        <CommandEmpty>Nothing found.</CommandEmpty>
-                    )}
-
-                    {searching && !confirm && (
-                        <CommandGroup
-                            heading="Trace"
-                            forceMount={!!pastedTrace}
-                        >
-                            {pastedTrace ? (
-                                <CommandItem
-                                    forceMount
-                                    value="open this pasted ray"
-                                    onSelect={() => go(traceHref(pastedTrace))}
-                                >
-                                    <Waypoints aria-hidden="true" />
-                                    Open this ray
-                                    <CommandShortcut>↵</CommandShortcut>
-                                </CommandItem>
-                            ) : (
-                                navigateRow(
-                                    'paste a ray trace a request x-launchroom-ray header',
-                                    <Waypoints aria-hidden="true" />,
-                                    'Paste a ray',
-                                    traceHref(),
-                                )
-                            )}
+                    {pastedTrace && !confirm && (
+                        <CommandGroup heading="Trace">
+                            <CommandItem
+                                value={paletteValue(
+                                    'page',
+                                    'Open this ray',
+                                    'pasted-ray',
+                                )}
+                                onSelect={() => go(traceHref(pastedTrace))}
+                            >
+                                <Waypoints aria-hidden="true" />
+                                Open this ray
+                                <CommandShortcut>↵</CommandShortcut>
+                            </CommandItem>
                         </CommandGroup>
                     )}
 
                     {confirm ? (
                         <CommandGroup heading="Confirm">
                             <CommandItem
-                                value={`confirm ${confirm.label}`}
+                                value={paletteValue(
+                                    'page',
+                                    confirm.label,
+                                    'confirm',
+                                )}
                                 onSelect={() => {
                                     confirm.run();
                                     setOpen(false);
@@ -833,15 +941,15 @@ export function CommandPalette() {
                                 <CommandShortcut>↵</CommandShortcut>
                             </CommandItem>
                             <CommandItem
-                                value="cancel"
+                                value={paletteValue('page', 'Cancel', 'cancel')}
                                 onSelect={() => setConfirm(null)}
                             >
                                 <Undo2 aria-hidden="true" />
                                 Cancel
                             </CommandItem>
                         </CommandGroup>
-                    ) : (
-                        <>
+                    ) : pastedTrace ? null : (
+                        <Ranked search={searching ? search : ''}>
                             {openServiceItem && !searching && (
                                 <CommandGroup heading={openServiceItem.label}>
                                     {serviceCommands(openServiceItem, true)}
@@ -870,7 +978,11 @@ export function CommandPalette() {
                                         return url === null ? null : (
                                             <CommandItem
                                                 key={`recent-${row.item.kind}-${row.item.id}`}
-                                                value={`recent ${row.item.label} ${row.item.id}`}
+                                                value={paletteValue(
+                                                    'object',
+                                                    `${row.item.label} ${row.detail ?? ''}`,
+                                                    `recent-${row.item.kind}-${row.item.id}`,
+                                                )}
                                                 onSelect={() =>
                                                     go(
                                                         url,
@@ -903,10 +1015,14 @@ export function CommandPalette() {
 
                             {searching && (
                                 <CommandGroup heading="Commands">
-                                    {(context.project
-                                        ? projectServices
-                                        : allServices
-                                    ).flatMap((item) =>
+                                    {[
+                                        ...projectServices,
+                                        ...allServices.filter(
+                                            (item) =>
+                                                item.projectId !==
+                                                context.project,
+                                        ),
+                                    ].flatMap((item) =>
                                         serviceCommands(
                                             item,
                                             item.id === context.service,
@@ -920,7 +1036,16 @@ export function CommandPalette() {
                                 <CommandGroup heading="Actions">
                                     {context.deployment?.canRollback && (
                                         <CommandItem
-                                            value="roll back to this deployment"
+                                            value={paletteValue(
+                                                'context',
+                                                'Roll back to this deployment',
+                                                'rollback-this',
+                                            )}
+                                            keywords={[
+                                                'rollback',
+                                                'undo',
+                                                'revert',
+                                            ]}
                                             onSelect={() => {
                                                 const deployment =
                                                     context.deployment;
@@ -951,7 +1076,12 @@ export function CommandPalette() {
                                     {currentProjectEnvironments.map((item) => (
                                         <CommandItem
                                             key={`switch-${item.id}`}
-                                            value={`switch environment ${item.label}`}
+                                            value={paletteValue(
+                                                'context',
+                                                `Switch to ${item.label}`,
+                                                `switch-${item.id}`,
+                                            )}
+                                            keywords={['environment']}
                                             onSelect={() =>
                                                 item.projectId &&
                                                 go(
@@ -1055,7 +1185,12 @@ export function CommandPalette() {
                                     item.external ? (
                                         <CommandItem
                                             key={`go ${item.title}`}
-                                            value={`go ${item.title} ${item.keywords}`}
+                                            value={paletteValue(
+                                                'page',
+                                                item.title,
+                                                `go-${item.title}`,
+                                            )}
+                                            keywords={item.keywords.split(' ')}
                                             onSelect={() => {
                                                 setOpen(false);
                                                 window.open(
@@ -1076,7 +1211,7 @@ export function CommandPalette() {
                                         </CommandItem>
                                     ) : (
                                         navigateRow(
-                                            `go ${item.title} ${item.keywords}`,
+                                            `${item.title} ${item.keywords}`,
                                             item.icon ? (
                                                 <item.icon aria-hidden="true" />
                                             ) : null,
@@ -1086,15 +1221,19 @@ export function CommandPalette() {
                                         )
                                     ),
                                 )}
-                                {!searching &&
-                                    navigateRow(
-                                        'go paste a ray trace a request',
-                                        <Waypoints aria-hidden="true" />,
-                                        'Paste a ray',
-                                        traceHref(),
-                                    )}
+                                {navigateRow(
+                                    'go paste a ray trace a request',
+                                    <Waypoints aria-hidden="true" />,
+                                    'Paste a ray',
+                                    traceHref(),
+                                )}
                                 <CommandItem
-                                    value="keyboard shortcuts help"
+                                    value={paletteValue(
+                                        'page',
+                                        'Keyboard shortcuts',
+                                        'shortcuts',
+                                    )}
+                                    keywords={['help', 'keys']}
                                     onSelect={() => {
                                         setOpen(false);
                                         setSheet(true);
@@ -1111,7 +1250,16 @@ export function CommandPalette() {
                                     {settingsPages.map((entry) => (
                                         <CommandItem
                                             key={`settings-${entry.label}`}
-                                            value={`settings ${entry.label} ${entry.group} ${entry.keywords}`}
+                                            value={paletteValue(
+                                                'page',
+                                                entry.label,
+                                                `settings-${entry.label}`,
+                                            )}
+                                            keywords={[
+                                                'settings',
+                                                entry.group,
+                                                ...entry.keywords.split(' '),
+                                            ]}
                                             onSelect={() => go(entry.url())}
                                         >
                                             <Settings aria-hidden="true" />
@@ -1158,7 +1306,37 @@ export function CommandPalette() {
                                     )}
                                 </>
                             )}
-                        </>
+                        </Ranked>
+                    )}
+
+                    {searching && !confirm && !pastedTrace && (
+                        <CommandGroup heading="Docs" forceMount>
+                            <CommandItem
+                                forceMount
+                                value={paletteValue(
+                                    'fallback',
+                                    'Search the docs',
+                                    'docs-search',
+                                )}
+                                onSelect={() => {
+                                    setOpen(false);
+                                    window.open(
+                                        docsSearchUrl(shared.docsUrl, search),
+                                        '_blank',
+                                        'noopener',
+                                    );
+                                }}
+                            >
+                                <BookOpen aria-hidden="true" />
+                                <span className="truncate">
+                                    Search the docs for “{search.trim()}”
+                                </span>
+                                <ArrowUpRight
+                                    aria-hidden="true"
+                                    className="ml-auto text-muted-foreground"
+                                />
+                            </CommandItem>
+                        </CommandGroup>
                     )}
                 </CommandList>
                 <div className="flex items-center gap-4 border-t px-3 py-2 type-mono-small text-muted-foreground">

@@ -59,8 +59,8 @@ const routeStates: Record<string, { state: StatusState; label: string }> = {
 };
 
 const storageStates: Record<string, { state: StatusState; label: string }> = {
-    local: { state: 'idle', label: 'Own certificates' },
-    shared: { state: 'active', label: 'Shared certificates' },
+    local: { state: 'idle', label: 'Keeps its own certificates' },
+    shared: { state: 'active', label: 'Shares certificates' },
     degraded: { state: 'warning', label: 'Serving a local copy' },
 };
 
@@ -143,8 +143,13 @@ function NetworkMember({
                 </span>
             </span>
             <span className="flex flex-col items-end gap-0.5">
-                <MeshStatus mesh={member.mesh} showPath={path === null} />
-                {path && (
+                {member.online ? (
+                    <MeshStatus mesh={member.mesh} showPath={path === null} />
+                ) : (
+                    // An offline server isn't "Connected", whatever it last said (U37).
+                    <Status state="failed" label="Offline" />
+                )}
+                {member.online && path && (
                     <span className="type-small text-muted-foreground tabular-nums">
                         {path}
                     </span>
@@ -152,6 +157,40 @@ function NetworkMember({
             </span>
         </div>
     );
+}
+
+/**
+ * The private network's one status word, never greener than its worst
+ * member (U37): the coordinator failing, then servers that are offline or
+ * not connected, then On.
+ */
+export function meshHeadline(
+    mesh: App.Data.Servers.MeshOverviewData,
+    members: Member[],
+): { state: StatusState; label: string; detail?: string } {
+    if (!(mesh.enabled && mesh.mode !== null)) {
+        return { state: 'idle', label: 'Off' };
+    }
+
+    if (mesh.error !== null) {
+        return { state: 'failed', label: 'Not working' };
+    }
+
+    const behind = members.filter(
+        (member) => !member.online || member.mesh.state !== 'connected',
+    ).length;
+
+    return behind > 0
+        ? {
+              state: 'warning',
+              label: `${members.length - behind} of ${members.length} connected`,
+          }
+        : { state: 'active', label: 'On', detail: meshModeLabels[mesh.mode] };
+}
+
+/** Problems first: offline, then not connected, then by name. */
+function memberRank(member: Member): number {
+    return !member.online ? 0 : member.mesh.state !== 'connected' ? 1 : 2;
 }
 
 function PrivateNetwork({
@@ -167,17 +206,26 @@ function PrivateNetwork({
     );
     const [rulesOpen, setRulesOpen] = useState(false);
     const on = mesh.enabled && mesh.mode !== null;
+    const headline = meshHeadline(mesh, members);
+    // The connection method is a choice few need: behind Advanced while the
+    // built-in network does the job (U37).
+    const [advanced, setAdvanced] = useState(
+        mesh.mode === 'byo' || !mesh.builtInAvailable,
+    );
+    const sorted = [...members].sort(
+        (a, b) => memberRank(a) - memberRank(b) || a.name.localeCompare(b.name),
+    );
 
     return (
         <Section
             id="private-network"
             title="Private network"
-            description="Servers reach each other and this dashboard, even behind NAT."
+            description="Your servers talk to each other privately, also from home behind a router. Nothing to set up."
             actions={
                 <StatusPill
-                    state={on ? 'active' : 'idle'}
-                    label={on ? 'On' : 'Off'}
-                    detail={on ? meshModeLabels[mesh.mode!] : undefined}
+                    state={headline.state}
+                    label={headline.label}
+                    detail={headline.detail}
                 />
             }
         >
@@ -193,29 +241,57 @@ function PrivateNetwork({
             )}
             <InputError message={errors?.mesh} />
 
-            <OptionCards<Mode>
-                label="How servers connect"
-                value={mode}
-                onChange={setMode}
-                options={[
-                    {
-                        value: 'embedded',
-                        title: 'Built-in',
-                        description: mesh.builtInAvailable
-                            ? 'Runs on the dashboard’s server and turns on when a second server joins.'
-                            : 'Not available on this install.',
-                        disabled: !mesh.builtInAvailable,
-                    },
-                    {
-                        value: 'byo',
-                        title: 'Your own Tailscale',
-                        description:
-                            'Servers join a tailnet you run: Tailscale or your own Headscale.',
-                    },
-                ]}
-            />
+            {on && sorted.length > 0 && (
+                <SettingsCard title="On the network">
+                    {sorted.map((member) => (
+                        <NetworkMember
+                            key={member.id}
+                            member={member}
+                            link={linkToDashboard(member, members, meshLinks)}
+                        />
+                    ))}
+                </SettingsCard>
+            )}
 
-            {mode === 'embedded' &&
+            <button
+                type="button"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((value) => !value)}
+                className="inline-flex w-fit items-center gap-1 rounded-md type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+            >
+                <ChevronRight
+                    aria-hidden="true"
+                    className={`size-3.5 transition-transform duration-fast ${advanced ? 'rotate-90' : ''}`}
+                />
+                Advanced: how servers connect
+            </button>
+
+            {advanced && (
+                <OptionCards<Mode>
+                    label="How servers connect"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                        {
+                            value: 'embedded',
+                            title: 'Built-in',
+                            description: mesh.builtInAvailable
+                                ? 'Runs on the dashboard’s server and turns on when a second server joins.'
+                                : 'Not available on this install.',
+                            disabled: !mesh.builtInAvailable,
+                        },
+                        {
+                            value: 'byo',
+                            title: 'Your own Tailscale',
+                            description:
+                                'For teams that already run Tailscale (or Headscale) and want launchroom’s servers in it.',
+                        },
+                    ]}
+                />
+            )}
+
+            {advanced &&
+                mode === 'embedded' &&
                 mesh.builtInAvailable &&
                 !(mesh.enabled && mesh.mode === 'embedded') && (
                     <SettingsCard>
@@ -246,7 +322,7 @@ function PrivateNetwork({
                     </SettingsCard>
                 )}
 
-            {mode === 'byo' && (
+            {advanced && mode === 'byo' && (
                 <SettingsCard
                     footer={
                         <span>
@@ -345,18 +421,6 @@ function PrivateNetwork({
                     </SettingsBody>
                 </SettingsCard>
             )}
-
-            {on && members.length > 0 && (
-                <SettingsCard title="On the network" className="mt-4">
-                    {members.map((member) => (
-                        <NetworkMember
-                            key={member.id}
-                            member={member}
-                            link={linkToDashboard(member, members, meshLinks)}
-                        />
-                    ))}
-                </SettingsCard>
-            )}
         </Section>
     );
 }
@@ -372,24 +436,22 @@ function PublicTraffic({
         <SettingsCard
             id="public-traffic"
             title="Public traffic"
-            description="Edge servers receive the traffic for your apps. Your DNS records point at all of them."
+            description="Requests for your apps enter through the servers that serve traffic. Your DNS records point at all of them."
             footer={
-                overview.singlePointOfFailure ? (
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <StatusIcon state="warning" />
-                        <span className="text-foreground">
-                            One edge is a single point of failure.
-                        </span>
-                        Give a second public server the edge role.
-                        <LearnMore href={overview.guideUrl} />
+                overview.singlePointOfFailure && edges.length === 1 ? (
+                    // A calm sentence, never a warning (D119, design-system §3.3).
+                    <span>
+                        All public traffic enters through {edges[0].name}. To
+                        share it, turn on Serve traffic on a second server with
+                        a public address. <LearnMore href={overview.guideUrl} />
                     </span>
                 ) : undefined
             }
         >
             {edges.length === 0 ? (
                 <SettingsRow
-                    label="No edge server yet"
-                    description="Give a public server the edge role to serve your apps."
+                    label="No server serves traffic yet"
+                    description="Turn on Serve traffic on a server with a public address to put your apps online."
                 />
             ) : (
                 edges.map((edge) => {
@@ -424,7 +486,7 @@ function PublicTraffic({
                                                 state={routes.state}
                                                 label={
                                                     edge.routes !== null
-                                                        ? `${edge.routes} routes`
+                                                        ? `${edge.routes} ${edge.routes === 1 ? 'address' : 'addresses'}`
                                                         : routes.label
                                                 }
                                                 className="type-small"
@@ -459,9 +521,14 @@ function PublicTraffic({
                             }
                         >
                             {edge.controlPlane ? (
-                                <span className="type-small text-muted-foreground">
-                                    Shares certificates
-                                </span>
+                                // The dashboard's server holds the shared copy; it
+                                // says so only while sharing is set up, so the row
+                                // never reads "Keeps its own" and "Shares" at once.
+                                ingress.storageConfigured && (
+                                    <span className="type-small text-muted-foreground">
+                                        Holds the shared certificates
+                                    </span>
+                                )
                             ) : (
                                 <label className="flex items-center gap-2 type-small text-muted-foreground">
                                     Share certificates
@@ -592,7 +659,7 @@ function Certificates({
                 label="Wildcard certificates"
                 description={
                     ingress.appsDomain === null
-                        ? 'Needs a platform domain first.'
+                        ? 'Needs your own domain first (App domains above).'
                         : ingress.wildcardActive
                           ? `One certificate covers every address under ${ingress.appsDomain}.`
                           : 'With a DNS provider, new addresses get HTTPS instantly, without rate limits.'
@@ -600,7 +667,7 @@ function Certificates({
             >
                 {ingress.appsDomain === null ? (
                     <Button asChild size="sm" variant="outline">
-                        <a href="#app-domains">Set a platform domain</a>
+                        <a href="#app-domains">Use your own domain</a>
                     </Button>
                 ) : (
                     <StatusPill
@@ -615,10 +682,10 @@ function Certificates({
                     label={
                         <span className="inline-flex items-center gap-2">
                             <StatusIcon state="warning" />
-                            Not available with the current edge image
+                            Not available with the current web server image
                         </span>
                     }
-                    description="Wildcard and shared certificates need launchroom’s Caddy image on your edges."
+                    description="Wildcard and shared certificates need launchroom’s web server image on the servers that serve traffic."
                 />
             )}
 
@@ -672,7 +739,7 @@ function Certificates({
                                 <div className="flex flex-col gap-3">
                                     <p className="type-small text-muted-foreground">
                                         {option.help} It’s stored encrypted and
-                                        only sent to edges you share
+                                        only sent to servers you share
                                         certificates with.
                                     </p>
                                     <DnsCredentialFields
@@ -729,7 +796,8 @@ function Certificates({
                 description={
                     ingress.storageConfigured ? (
                         <>
-                            Edges share certificates through{' '}
+                            Servers that serve traffic share certificates
+                            through{' '}
                             <span className="type-mono-small text-foreground">
                                 {ingress.storageAddress}
                             </span>{' '}
@@ -737,8 +805,8 @@ function Certificates({
                         </>
                     ) : (
                         <>
-                            Each edge keeps its own certificates, which is fine
-                            with a single edge.{' '}
+                            Each server that serves traffic keeps its own
+                            certificates, which is fine with one.{' '}
                             <LearnMore
                                 href={docsUrl(
                                     'servers/high-availability-ingress',
@@ -748,10 +816,9 @@ function Certificates({
                     )
                 }
             >
-                <StatusPill
-                    state={ingress.storageConfigured ? 'active' : 'idle'}
-                    label={ingress.storageConfigured ? 'On' : 'Off'}
-                />
+                <span className="type-small text-muted-foreground">
+                    {ingress.storageConfigured ? 'On' : 'Off'}
+                </span>
             </SettingsRow>
 
             {ingress.dnsProvider !== null && (

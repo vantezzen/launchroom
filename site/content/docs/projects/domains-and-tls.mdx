@@ -42,6 +42,12 @@ Open the service's **Settings → Network → Domains** and choose **Add a domai
 ### Enter the name
 
 Type the hostname, for example `shop.example.com`. launchroom tells you which record you need.
+
+For a root domain like `example.com`, launchroom recommends **Add example.com and redirect www**: it adds both names,
+and `www.example.com` redirects to `example.com`. Choose **Only example.com** if you use `www` for something else.
+
+To send a domain somewhere else instead of to this app, choose **Redirect to another URL** (see
+[Redirect a domain](#redirect-a-domain)).
 </Step>
 <Step>
 ### Create the DNS records
@@ -59,11 +65,19 @@ The A records (and AAAA records when your edges have IPv6) point at the public a
 points at the platform domain instead, so it keeps working when you add an edge server or move to another one: you
 don't touch DNS again. Most DNS hosts allow no CNAME on a root domain. Some offer ALIAS, ANAME or CNAME flattening
 there, which works the same way.
+
+The **Name** column shows the name relative to your domain, such as `www` or `@` for the root, because most DNS
+providers want it that way. Some want the full name instead. When launchroom recognises your DNS provider from its
+nameservers (Cloudflare, GoDaddy, Namecheap, Route 53, Hetzner, IONOS and others), it shows that provider's own steps.
+Otherwise pick where you manage DNS and it shows those.
 </Step>
 <Step>
 ### Wait for the check
 
-launchroom re-checks DNS on its own until the records point at your servers and then says "You're all set". The
+It usually takes a few minutes, and can take up to a day, depending on your provider. launchroom re-checks DNS on its
+own until the records point at your servers and then says "You're all set". It shows when it last checked and when it
+checks next, and **Check now** checks right away. When a record points somewhere else, it says what it found and
+what it should be, for example "We looked up shop.example.com and found A 1.2.3.4. It should point to 5.6.7.8." The
 certificate is issued on the first HTTPS request to the domain.
 </Step>
 </Steps>
@@ -119,8 +133,52 @@ On each custom domain:
   (`max-age=31536000`, without `includeSubDomains` or `preload`).
 - **Redirect `www.<domain>` here** adds the `www` name and redirects it (308) to the domain.
 
-To redirect another domain, add it in [launchroom.json](/docs/config-as-code) with `redirectTo`:
-`{ "hostname": "old.example.com", "redirectTo": "example.com" }`.
+To redirect another domain, add it as a redirect domain (below), or in [launchroom.json](/docs/config-as-code) with
+`redirectTo`: `{ "hostname": "old.example.com", "redirectTo": "example.com" }`.
+
+If a renewal is overdue, the card says so. launchroom retries every hour, and **Retry now** tries right away.
+
+## Redirect a domain
+
+Moved your site? Add the old domain with **Redirect to another URL** and enter where it should go, for example
+`https://new.example.com`. Choose:
+
+- **Permanent (301)**: browsers and search engines remember the new address. Best for a moved site.
+- **Permanent, keeps the method (308)**: the same, but a form sent with POST stays a POST. Best for APIs.
+- **Keep the path**: `old.example.com/blog/post?x=1` goes to `new.example.com/blog/post?x=1`. Turn it off to send
+  every page to the target address itself.
+
+A redirect domain needs DNS like any other domain and gets its own certificate. The target can't contain `{` or `}`,
+and it can't point back at the same domain.
+
+## Routing
+
+Each custom domain has a **Routing** section for the cases that would otherwise need a small proxy app. Changes apply
+right away, without a deploy.
+
+- **Paths**: send part of the site to another service of the same environment, for example `/api` to your API while
+  everything else goes to the web app. One origin means no CORS setup. The longest matching path wins. Turn on
+  **Remove /api before passing the request on** when the service expects requests without it. Up to 16 rules.
+- **Second port**: point the domain at another port the service declares or its image exposes, for example a MinIO
+  console on `9001` next to its API on `9000`. The generated address stays on the main port. With more than one
+  server that receives traffic, a second-port domain is served from the servers that run a copy of the service.
+- **Response headers**: add headers such as `Access-Control-Allow-Origin`, `Content-Security-Policy` or
+  `Cache-Control` (up to 32). An empty value removes a header, such as `X-Powered-By`. Headers launchroom or the app
+  own can't be set here: `Set-Cookie`, `Content-Type`, `Location`, connection headers and anything starting with
+  `X-Launchroom-`. Values can't contain `{` or `}`.
+- **Who can open it**: only let in visitors from these addresses or ranges, for example your office `203.0.113.7`
+  or a VPN range `10.8.0.0/16` (up to 64). Everyone else sees "This site isn't open to your network". Behind a
+  proxy such as Cloudflare, the proxy's addresses are what launchroom sees.
+
+## Protect an environment
+
+In **Project settings → Environments**, turn on **Only team members** for an environment such as staging. Visitors
+are asked to sign in to launchroom, and only members of your team get in. Previews have the same protection in
+**Project settings → Previews**.
+
+Webhooks from services like Stripe or Slack can't sign in. Add their paths under **Paths that skip the sign-in**, for
+example `/api/webhooks`, and requests under them skip the sign-in. Only plain paths match: an address with encoded
+characters such as `%2e` is still checked.
 
 ## Wildcard certificates with DNS-01
 

@@ -1,4 +1,6 @@
 import { expect, test } from 'vite-plus/test';
+import { BellRing, HardDrive, Rocket } from 'lucide-react';
+import { entryIcon, openOnlyHref } from './entry';
 import { groupActivity } from './bursts';
 
 type Entry = App.Data.Activity.ActivityEntryData;
@@ -18,6 +20,7 @@ const entry = (id: string, at: string, extra: Partial<Entry> = {}): Entry => ({
     status: 'failed',
     sha: null,
     severity: null,
+    topic: null,
     ...extra,
 });
 
@@ -62,4 +65,21 @@ test('alerts never group by person', () => {
     ]);
 
     expect(clusters).toHaveLength(2);
+});
+
+test('alerts get the icon of what they are about, other rows of their kind', () => {
+    expect(
+        entryIcon(entry('d', '10:00', { kind: 'alert', topic: 'disk' })),
+    ).toBe(HardDrive);
+    expect(entryIcon(entry('e', '10:00', { kind: 'alert' }))).toBe(BellRing);
+    expect(entryIcon(entry('f', '10:00', { kind: 'deploy' }))).toBe(Rocket);
+});
+
+test('Show all open alerts opens the Open only filter of the same page', () => {
+    expect(openOnlyHref('/activity', { project: 'prj_1', kind: null })).toBe(
+        '/activity?kind=alerts&state=open&project=prj_1',
+    );
+    expect(
+        openOnlyHref('/p/prj_1/activity', { project: 'prj_1', kind: null }),
+    ).toBe('/p/prj_1/activity?kind=alerts&state=open');
 });

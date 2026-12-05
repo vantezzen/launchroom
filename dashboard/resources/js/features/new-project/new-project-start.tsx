@@ -9,10 +9,12 @@ import { TemplateSetup } from '@/features/templates/template-setup';
 import { compose, templates as templatesRoute } from '@/routes/projects';
 import { store as templateStore } from '@/routes/projects/templates';
 import { RepositoryList } from './repository-list';
+import { NoServerNotice, needsServer } from './no-server-notice';
 import { RepositoryUrlField } from './repository-url-field';
 import {
     BlankCanvasCard,
     ComposeCard,
+    DockerImageCard,
     OtherWaysToStart,
     TemplateTile,
 } from './start-cards';
@@ -38,14 +40,21 @@ type NewProjectStartProps = {
     templates: Template[];
     categories: Record<string, string>;
     onPick: (repository: Repository, branch?: string | null) => void;
+    /** Continue with a Docker image ('' opens the image step empty). */
+    onImage: (image: string) => void;
+    /** Whether the team has a server to deploy to (U06). */
+    readiness?: App.Data.Projects.ServerReadinessData | null;
+    /** Where a template would go: "Fits on fra-1 (2.1 GB free)" (U27). */
+    room?: App.Data.Templates.ServerRoomData | null;
 };
 
 /**
  * New project's start screen (docs/08 §13): one field for any public Git
- * URL, the team's repositories beside a shelf of templates, then one quiet
- * row with the other two ways to start (a blank canvas, a Compose file).
- * Before any Git provider is connected those two are picture cards under
- * the URL field instead.
+ * URL or Docker image, the team's repositories beside a shelf of
+ * templates, then one quiet row with the other ways to start (a Docker
+ * image, a blank canvas, a Compose file). Before any Git provider is
+ * connected those three are picture cards under the field instead. A team
+ * without a server sees "This team has no server yet" above the field.
  */
 export function NewProjectStart({
     providers,
@@ -55,6 +64,9 @@ export function NewProjectStart({
     templates,
     categories,
     onPick,
+    onImage,
+    readiness = null,
+    room = null,
 }: NewProjectStartProps) {
     const [startEmpty, setStartEmpty] = useState(false);
     const [open, setOpen] = useState<Template | null>(null);
@@ -84,15 +96,20 @@ export function NewProjectStart({
                     >
                         Deploy something new
                     </h1>
+                    {needsServer(readiness) && readiness && (
+                        <NoServerNotice readiness={readiness} />
+                    )}
                     <RepositoryUrlField
                         templates={templates}
                         onContinue={(repository, branch) =>
                             onPick(repository, branch)
                         }
                         onUseTemplate={openTemplate}
+                        onImage={onImage}
                     />
                     {firstRun && (
-                        <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                        <div className="grid gap-3 pt-2 sm:grid-cols-3">
+                            <DockerImageCard onStart={() => onImage('')} />
                             <BlankCanvasCard
                                 onStart={() => setStartEmpty(true)}
                             />
@@ -160,6 +177,7 @@ export function NewProjectStart({
                     <OtherWaysToStart
                         composeHref={compose().url}
                         onStartEmpty={() => setStartEmpty(true)}
+                        onImage={() => onImage('')}
                     />
                 )}
             </Page>
@@ -189,6 +207,7 @@ export function NewProjectStart({
                         url={templateStore(shown.id).url}
                         askName
                         submitLabel="Create and deploy"
+                        room={room}
                     />
                 )}
             </SidePanel>

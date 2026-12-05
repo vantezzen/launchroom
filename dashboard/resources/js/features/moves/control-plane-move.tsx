@@ -1,3 +1,4 @@
+import { LearnMore, useDocsUrl } from '@/components/patterns/learn-more';
 import { Form, Link } from '@inertiajs/react';
 import { Ban, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -578,6 +579,8 @@ function stripStep(
 }
 
 function CheckList({ checks }: { checks: Check[] }) {
+    const docsUrl = useDocsUrl();
+
     return (
         <ul className="flex flex-col gap-3">
             {checks.map((check) => (
@@ -594,6 +597,14 @@ function CheckList({ checks }: { checks: Check[] }) {
                         </span>
                         <span className="type-small text-muted-foreground">
                             {check.message}
+                            {check.key === 'dns' && (
+                                <>
+                                    {' '}
+                                    <LearnMore
+                                        href={`${docsUrl('migrate/move-to-a-new-server')}#before-you-start`}
+                                    />
+                                </>
+                            )}
                         </span>
                         {check.href !== null && (
                             <Link

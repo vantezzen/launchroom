@@ -7,6 +7,7 @@ namespace App\Actions\Domains;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
+use App\Data\Domains\DomainRedirectData;
 use App\Enums\AuditAction;
 use App\Enums\DomainKind;
 use App\Exceptions\DomainRuleViolation;
@@ -15,6 +16,7 @@ use App\Models\Domain;
 use App\Models\InstanceSettings;
 use App\Models\ServiceInstance;
 use App\Support\Hostname;
+use App\Support\Ingress\RedirectTarget;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +25,10 @@ use Illuminate\Support\Facades\DB;
  * immediately (ApplyDomainRoutes): the edges start routing it without a
  * deploy. Certificates come from on-demand TLS approved by the edge daemon.
  * Its DNS is checked right away (VerifyDomainJob), whoever added it.
+ *
+ * `$withWww` also adds `www.<hostname>` redirecting to it (the recommended
+ * apex + www choice, D126); `$redirect` makes it a "Redirect to URL"
+ * domain that serves no app.
  */
 final readonly class AddDomain
 {
@@ -31,7 +37,7 @@ final readonly class AddDomain
         private ApplyDomainRoutes $routes,
     ) {}
 
-    public function handle(ServiceInstance $instance, string $hostname, AuditActor $actor, ?string $redirectTo = null): Domain
+    public function handle(ServiceInstance $instance, string $hostname, AuditActor $actor, ?string $redirectTo = null, bool $withWww = false, ?DomainRedirectData $redirect = null): Domain
     {
         $hostname = Hostname::normalize($hostname);
 
@@ -51,15 +57,36 @@ final readonly class AddDomain
             throw DomainRuleViolation::on('redirectTo', 'Enter a valid domain to redirect to.');
         }
 
+        $www = $withWww && $redirectTo === null && ! str_starts_with($hostname, 'www.') ? 'www.'.$hostname : null;
+
+        if ($www !== null && ! Hostname::isValid($www)) {
+            throw DomainRuleViolation::on('hostname', "{$www} is too long for a domain name. Add the domain without www.");
+        }
+
+        if ($redirect instanceof DomainRedirectData) {
+            $redirect = RedirectTarget::checked($redirect, $hostname);
+        }
+
         try {
-            return DB::transaction(function () use ($instance, $hostname, $actor, $redirectTo): Domain {
+            return DB::transaction(function () use ($instance, $hostname, $actor, $redirectTo, $www, $redirect): Domain {
                 $domain = Domain::query()->create([
                     'team_id' => $instance->team_id,
                     'service_instance_id' => $instance->id,
                     'hostname' => $hostname,
                     'kind' => DomainKind::Custom,
                     'redirect_to' => $redirectTo,
+                    'redirect' => $redirect,
                 ]);
+
+                if ($www !== null) {
+                    Domain::query()->create([
+                        'team_id' => $instance->team_id,
+                        'service_instance_id' => $instance->id,
+                        'hostname' => $www,
+                        'kind' => DomainKind::Custom,
+                        'redirect_to' => $hostname,
+                    ]);
+                }
 
                 $this->audit->handle(new AuditEntryData(
                     action: AuditAction::DomainAdded,
@@ -67,7 +94,7 @@ final readonly class AddDomain
                     teamId: $instance->team_id,
                     subjectType: 'domain',
                     subjectId: $domain->public_id,
-                    meta: ['hostname' => $hostname],
+                    meta: ['hostname' => $hostname, ...($www === null ? [] : ['www' => $www]), ...($redirect instanceof DomainRedirectData ? ['redirect' => $redirect->url] : [])],
                 ));
 
                 $this->routes->handle($instance, $actor, "Added {$hostname}");
@@ -78,7 +105,7 @@ final readonly class AddDomain
         } catch (UniqueConstraintViolationException) {
             // A hostname belongs to one service, so one team, on the install
             // (docs/05 §5); TXT ownership verification is a later addition.
-            throw DomainRuleViolation::on('hostname', 'This domain is already in use.');
+            throw DomainRuleViolation::on('hostname', $www === null ? 'This domain is already in use.' : "This domain or {$www} is already in use.");
         }
     }
 }

@@ -59,7 +59,7 @@ A link to a project, environment, service or server that no longer exists opens 
 If the guides don't solve the problem, open a bug report. Include:
 
 1. **Versions.** Settings → Updates shows the launchroom version and the version of every server (instance owners). A server's page also shows its version in the at-a-glance summary.
-2. **What you did and what you saw.** The exact status word (Failed, Unreachable, Last deploy failed), the explanation card's title and the failure class.
+2. **What you did and what you saw.** The exact status word (Failed, Offline, Last deploy failed), the explanation card's title and the failure class.
 3. **The relevant log lines.** Copy the excerpt from the deployment page, not the whole log. launchroom masks secret values in build and deploy logs, but check what you paste: your own app may print tokens or connection strings.
 4. **A support bundle**, when the problem is with launchroom itself. `./launchroom doctor --bundle` on the control-plane server writes `data/doctor/launchroom-support-<time>.tar.gz` with the doctor's report, container states and recent logs of launchroom's own services. Passwords, keys and `.env` are left out and secrets in logs are replaced, but look through it before you share it.
 5. **Server-side logs**, when the problem is with a server rather than an app. On the control-plane server, from the install folder (default `./launchroom`):
@@ -89,7 +89,7 @@ If the guides don't solve the problem, open a bug report. Include:
   <Card title="Builds" href="/docs/troubleshooting/builds" description="No framework detected, lockfile mismatches, out of memory, full disks, DNS, clone and registry failures, builds stuck in the queue." />
   <Card title="Health checks" href="/docs/troubleshooting/health-checks" description="Deploys stuck at Health check, wrong port or host, apps that refuse their domain, exit codes, wrong images, crash loops, release commands." />
   <Card title="DNS and TLS" href="/docs/troubleshooting/dns-and-tls" description="DNS check states, records pointing elsewhere, proxied DNS, certificates that won't issue, wildcards." />
-  <Card title="Servers" href="/docs/troubleshooting/servers" description="Servers that never connect or show Unreachable, health warnings, rootless hosts, reboots, removing a stuck server." />
+  <Card title="Servers" href="/docs/troubleshooting/servers" description="Servers that never connect or show Offline, health warnings, rootless hosts, reboots, removing a stuck server." />
   <Card title="Private network" href="/docs/troubleshooting/mesh" description="Services on different servers can't reach each other, relayed links, NAT and your own Tailscale." />
   <Card title="Backups" href="/docs/troubleshooting/backups" description="Failed backups and verifications, gaps in point-in-time recovery, a lost recovery kit or passphrase." />
   <Card title="Installation" href="/docs/troubleshooting/install" description="Ports 80 and 443 taken, Docker problems, signature checks, a dashboard that doesn't come up." />

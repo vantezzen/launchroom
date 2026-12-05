@@ -7,28 +7,51 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { AuthFrame } from '@/features/auth/auth-frame';
+import { UnusableInvitation } from '@/features/auth/auth-notices';
 import { login } from '@/routes';
 import { accept } from '@/routes/invitations';
 import { initials } from '@/lib/format';
 import { noLayout } from '@/lib/pages';
 
-type Props = {
+type OpenProps = {
+    state: 'open';
     token: string;
     invitation: App.Data.Teams.InvitationPreviewData;
     signedInAs: string | null;
     passwordRules: string;
+    /** The password rule in one line ("At least 12 characters…"). */
+    passwordHint: string;
 };
+
+type Props =
+    | OpenProps
+    /** Expired, already used or revoked: who to ask, when known. */
+    | { state: 'unusable'; invitedBy: string | null };
 
 /**
  * Invitation acceptance (flows §16): the team, who invited you and as what,
  * then one action: join.
  */
-export default function ShowInvitation({
+export default function ShowInvitation(props: Props) {
+    if (props.state === 'unusable') {
+        return (
+            <>
+                <Head title="Invitation expired" />
+                <UnusableInvitation invitedBy={props.invitedBy} />
+            </>
+        );
+    }
+
+    return <OpenInvitation {...props} />;
+}
+
+function OpenInvitation({
     token,
     invitation,
     signedInAs,
     passwordRules,
-}: Props) {
+    passwordHint,
+}: OpenProps) {
     const role = vocabulary.TeamRole[invitation.role].label;
     const needsLogin = signedInAs === null && invitation.hasAccount;
     const wrongAccount =
@@ -67,8 +90,8 @@ export default function ShowInvitation({
             {needsLogin && (
                 <div className="flex flex-col gap-3">
                     <p className="text-center type-body text-muted-foreground">
-                        You already have an account. Sign in, then open this
-                        link again.
+                        You already have an account. Sign in and you’ll come
+                        back here to join.
                     </p>
                     <Button asChild size="lg" className="w-full">
                         <Link href={login()}>Sign in</Link>
@@ -115,8 +138,20 @@ export default function ShowInvitation({
                                             required
                                             autoComplete="new-password"
                                             passwordrules={passwordRules}
+                                            aria-describedby="password-hint"
                                         />
-                                        <InputError message={errors.password} />
+                                        {errors.password ? (
+                                            <InputError
+                                                message={errors.password}
+                                            />
+                                        ) : (
+                                            <p
+                                                id="password-hint"
+                                                className="type-small text-muted-foreground"
+                                            >
+                                                {passwordHint}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="grid gap-2">
                                         <Label htmlFor="password_confirmation">

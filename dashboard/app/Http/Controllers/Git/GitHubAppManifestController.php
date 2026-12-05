@@ -9,6 +9,7 @@ use App\Actions\Git\RegisterGitHubApp;
 use App\Actions\Git\StartGitHubAppManifest;
 use App\Data\Git\ManifestRedirectData;
 use App\Data\Git\StartManifestData;
+use App\Enums\Instance\OnboardingScope;
 use App\Exceptions\DomainRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\CurrentTeam;
@@ -16,6 +17,7 @@ use App\Http\Toast;
 use App\Models\Git\GitHubApp;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\OnboardingChecklist;
 use App\Support\Git\GitHubReturnTo;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -27,14 +29,15 @@ use Illuminate\Support\Facades\Gate;
  */
 final class GitHubAppManifestController extends Controller
 {
-    public function store(Request $request, StartManifestData $data, #[CurrentUser] User $user, StartGitHubAppManifest $start, #[CurrentTeam] Team $team): RedirectResponse
+    public function store(Request $request, StartManifestData $data, #[CurrentUser] User $user, StartGitHubAppManifest $start, #[CurrentTeam] Team $team, OnboardingChecklist $checklist): RedirectResponse
     {
         Gate::authorize('create', [GitHubApp::class, $team]);
 
         // Where the round trip returns (onboarding's inline "Connect
-        // GitHub"); an allow-listed key, onboarding only for instance owners.
+        // GitHub"); an allow-listed key, onboarding only for someone with a
+        // Get started checklist (U06).
         $returnTo = GitHubReturnTo::key($request->input('returnTo'));
-        if ($returnTo === 'onboarding' && ! Gate::allows('manageInstance')) {
+        if ($returnTo === 'onboarding' && ! $checklist->scopeFor($user, $team) instanceof OnboardingScope) {
             $returnTo = null;
         }
         $returnTo ??= GitHubReturnTo::DEFAULT;

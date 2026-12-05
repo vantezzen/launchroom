@@ -24,8 +24,8 @@ final readonly class RedeployService
     /**
      * @throws DomainRuleViolation
      */
-    public function handle(ServiceInstance $instance, ?Deployment $from, ?User $user, AuditActor $actor, DeploymentTrigger $trigger = DeploymentTrigger::Manual): Deployment
+    public function handle(ServiceInstance $instance, ?Deployment $from, ?User $user, AuditActor $actor, DeploymentTrigger $trigger = DeploymentTrigger::Manual, bool $noCache = false): Deployment
     {
-        return Refusal::orThrow($this->attempt->handle($instance, $from, $user, $actor, $trigger));
+        return Refusal::orThrow($this->attempt->handle($instance, $from, $user, $actor, $trigger, $noCache));
     }
 }

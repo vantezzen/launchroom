@@ -59,11 +59,13 @@ export function ControlPlaneLoadNotice() {
                 slow. Consider adding resources or a separate build server.
             </p>
             <p className="flex flex-wrap gap-x-3 gap-y-1 type-small">
+                {/* Not its name: older installs named it "control plane" (D116). */}
                 <Link
                     href={serverPage(load.serverId)}
+                    title={load.serverName}
                     className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
                 >
-                    View {load.serverName}
+                    View this server
                 </Link>
                 <a
                     href={docsUrl(

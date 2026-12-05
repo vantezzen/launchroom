@@ -9,11 +9,14 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Deployments\DeploymentCommit;
 use App\Enums\AuditAction;
+use App\Enums\DaemonFeature;
 use App\Enums\DeploymentTrigger;
+use App\Enums\ServerRole;
 use App\Events\CanvasChanged;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Deployments\DeploymentFactory;
@@ -37,13 +40,13 @@ final readonly class AttemptRedeploy
         private RecordAuditEvent $audit,
     ) {}
 
-    public function handle(ServiceInstance $instance, ?Deployment $from, ?User $user, AuditActor $actor, DeploymentTrigger $trigger = DeploymentTrigger::Manual): Deployment|Refusal
+    public function handle(ServiceInstance $instance, ?Deployment $from, ?User $user, AuditActor $actor, DeploymentTrigger $trigger = DeploymentTrigger::Manual, bool $noCache = false): Deployment|Refusal
     {
         if ($from instanceof Deployment && $from->service_instance_id !== $instance->id) {
             return new Refusal('That deployment belongs to another service.', 'general', 403);
         }
 
-        return DB::transaction(function () use ($instance, $from, $user, $actor, $trigger): Deployment|Refusal {
+        return DB::transaction(function () use ($instance, $from, $user, $actor, $trigger, $noCache): Deployment|Refusal {
             $instance = ServiceInstance::query()->whereKey($instance->id)->with(['service', 'activeDeployment'])->lockForUpdate()->firstOrFail();
             $environment = Environment::query()->whereKey($instance->environment_id)->with(['project', 'lastAppliedRevision'])->firstOrFail();
             $revision = $environment->lastAppliedRevision;
@@ -59,6 +62,14 @@ final readonly class AttemptRedeploy
                 return Refusal::on('service', 'This service is not part of the last deployed configuration. Deploy the staged changes instead.');
             }
 
+            if ($noCache && ! $service->kind->isBuilt()) {
+                return Refusal::on('noCache', 'Only services built from a repository have a build cache. Redeploy it instead.');
+            }
+
+            if ($noCache && ! Server::query()->where('team_id', $instance->team_id)->notRevoked()->withRole(ServerRole::Build)->get()->contains(static fn (Server $server): bool => $server->supportsDaemonFeature(DaemonFeature::BuildOptions))) {
+                return Refusal::on('noCache', 'Your build servers need a newer launchroom version to rebuild without cache. Update them under Settings → Updates.');
+            }
+
             try {
                 $env = $this->resolver->resolve($environment->project, $spec, $service);
             } catch (UnresolvedReferences $e) {
@@ -67,7 +78,7 @@ final readonly class AttemptRedeploy
 
             $source = $from ?? $instance->activeDeployment;
 
-            $deployment = $this->factory->create($environment->project, $instance, $revision, $spec, $service, $env, $trigger, $user, DeploymentCommit::of($source));
+            $deployment = $this->factory->create($environment->project, $instance, $revision, $spec, $service, $env, $trigger, $user, DeploymentCommit::of($source), noCache: $noCache);
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::DeploymentRedeployed,
@@ -75,7 +86,7 @@ final readonly class AttemptRedeploy
                 teamId: $instance->team_id,
                 subjectType: 'deployment',
                 subjectId: $deployment->public_id,
-                meta: ['service' => $instance->service->public_id, 'from' => $source?->public_id, 'revision' => $revision->number],
+                meta: ['service' => $instance->service->public_id, 'from' => $source?->public_id, 'revision' => $revision->number, ...($noCache ? ['noCache' => true] : [])],
             ));
             CanvasChanged::forInstance($instance);
 

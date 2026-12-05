@@ -20,7 +20,17 @@ export type LogEntry = {
     project?: string | null;
     /** Raw line; may contain ANSI escapes. Rendered as text only. */
     message: string;
+    /** Printed by the web server inside the app's image (FrankenPHP, nginx, …), not by the app. */
+    webServer?: boolean;
 };
+
+/**
+ * Web-server lines hide behind "Show web server messages" (D125), except
+ * their errors: those are worth seeing whatever printed them.
+ */
+export function isQuietWebServerLine(entry: LogEntry): boolean {
+    return entry.webServer === true && entry.level !== 'error';
+}
 
 export const LEVEL_ORDER: LogLevel[] = ['error', 'warning', 'info', 'debug'];
 

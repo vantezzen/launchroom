@@ -1,7 +1,9 @@
 import { labels as wordsOf, vocabulary } from '@/lib/vocabulary';
-import { TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { CopyValue } from '@/components/copy-value';
+import { Button } from '@/components/ui/button';
 import { Section } from '@/components/patterns/section';
-import { Status } from '@/components/status';
+import { Status, StatusIcon } from '@/components/status';
 import type { StatusState } from '@/components/status';
 
 type Runtime = App.Data.Servers.ServerRuntimeData;
@@ -24,15 +26,24 @@ const labels: Record<Capability, string> = {
 const order = Object.keys(labels) as Capability[];
 
 const states: Record<CapabilityState, { state: StatusState; label: string }> = {
-    full: { state: 'active', label: 'Full' },
+    full: { state: 'active', label: 'Works fully' },
     degraded: { state: 'warning', label: 'Limited' },
     unavailable: { state: 'failed', label: 'Unavailable' },
 };
 
+/** A capability's word: launchroom's own access is "Too broad" when it isn't narrowed, never "Limited". */
+function stateOf(row: Row): { state: StatusState; label: string } {
+    if (row.name === 'dockerAccess' && row.state === 'degraded') {
+        return { state: 'warning', label: 'Too broad' };
+    }
+
+    return states[row.state];
+}
+
 /** What a limited capability means for the apps (the warning callout). */
 const consequences: Record<Capability, string> = {
     dockerAccess:
-        'launchroom has more access to this server than it needs. Run the install command on the server again to limit it.',
+        'launchroom has more access to this server than it needs. Run this on the server, in the folder you installed it from, to narrow it.',
     edgePorts:
         'Ports 80 and 443 can’t be opened directly, so public traffic may not reach this server.',
     clientAddresses:
@@ -44,7 +55,7 @@ const consequences: Record<Capability, string> = {
         'launchroom can’t detect which port an app listens on. Set the port in the service’s settings.',
     workloads:
         'Apps here can’t be reached from your other servers, so this server only builds.',
-    builds: 'Ubuntu’s user-namespace restriction stops builds here. Run the launchroom installer on this server again and allow launchroom’s build profile, or run the command shown in the Builds row.',
+    builds: 'Ubuntu’s user-namespace restriction stops builds here. Run the launchroom installer on this server again and allow launchroom’s build profile, or run the command below.',
 };
 
 const engines = wordsOf(vocabulary.Servers.DockerEngine);
@@ -60,74 +71,25 @@ export function runtimeTitle(runtime: Runtime): string {
     return runtime.hostOs === 'darwin' ? `${engine} on macOS` : engine;
 }
 
-function LimitedCallout({
-    rootless,
-    mac,
-    limited,
-}: {
-    rootless: boolean;
-    mac: boolean;
-    limited: Row[];
-}) {
-    const accessOnly =
-        limited.length === 1 && limited[0].name === 'dockerAccess';
-
-    return (
-        <div
-            role="note"
-            className="flex items-start gap-3.5 rounded-xl border bg-card px-4 py-3.5"
-        >
-            <span
-                aria-hidden="true"
-                className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-recessed text-status-progress"
-            >
-                <TriangleAlert className="size-3.5" />
-            </span>
-            <div className="flex min-w-0 flex-col gap-1">
-                <p className="type-body font-medium">
-                    <span className="sr-only">Heads up: </span>
-                    {accessOnly
-                        ? 'This server gives launchroom more access than it needs.'
-                        : rootless
-                          ? 'Rootless mode limits some features on this server.'
-                          : mac
-                            ? 'Apps run in a Linux VM on this Mac, which limits some features.'
-                            : 'Some features are limited on this server.'}
-                </p>
-                {accessOnly ? (
-                    <p className="type-small text-muted-foreground">
-                        Run the install command on the server again to limit it.
-                    </p>
-                ) : (
-                    <ul className="flex flex-col gap-0.5 type-small text-muted-foreground">
-                        {limited.map((capability) => (
-                            <li key={capability.name}>
-                                <span className="text-foreground">
-                                    {labels[capability.name]}:
-                                </span>{' '}
-                                {consequences[capability.name]}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </div>
-        </div>
-    );
-}
-
 /**
- * What launchroom can do on the server (D49) on the Network tab: one row
- * per capability with icon + word and the dashboard-worded explanation
- * (CapabilityReason), and one callout when something is limited. How the
- * engine runs is a fact under Connection.
+ * What launchroom can do on the server (D49) on the Network tab, as a
+ * summary that is never greener than its worst row (U36): "7 of 8 work
+ * fully, 1 needs a look", the rows that need a look with what it means
+ * and the one fix, the rest behind "Show all 8". How the engine runs is
+ * under Technical details.
  */
 export function ServerRuntime({
     runtime,
     capabilities: rows,
+    fixCommand = null,
 }: {
     runtime: Runtime | null;
     capabilities: Row[];
+    /** The installer once more, which narrows launchroom's access (null without the right). */
+    fixCommand?: string | null;
 }) {
+    const [all, setAll] = useState(false);
+
     if (runtime === null) {
         return (
             <Section title="What this server can do">
@@ -146,51 +108,98 @@ export function ServerRuntime({
         (a, b) => order.indexOf(a.name) - order.indexOf(b.name),
     );
     const limited = capabilities.filter((c) => c.state !== 'full');
+    const full = capabilities.length - limited.length;
+    const shown = all ? capabilities : limited;
+    const summary =
+        capabilities.length === 0
+            ? 'No capabilities reported yet.'
+            : limited.length === 0
+              ? `All ${capabilities.length} work fully.`
+              : `${full} of ${capabilities.length} work fully, ${limited.length} ${limited.length === 1 ? 'needs' : 'need'} a look.`;
+    const why = rootless
+        ? 'Rootless mode limits some features on this server.'
+        : mac
+          ? 'Apps run in a Linux VM on this Mac, which limits some features.'
+          : null;
 
     return (
         <Section title="What this server can do">
-            {limited.length > 0 && (
-                <LimitedCallout
-                    rootless={rootless}
-                    mac={mac}
-                    limited={limited}
-                />
-            )}
-            <div className="rounded-xl border bg-card shadow-card">
-                {capabilities.length === 0 ? (
-                    <p className="px-6 py-5 type-body text-muted-foreground">
-                        No capabilities reported yet.
-                    </p>
-                ) : (
-                    <ul className="divide-y">
-                        {capabilities.map((capability) => {
-                            const state = states[capability.state];
+            <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+                <div className="flex flex-wrap items-center gap-3 px-6 py-4">
+                    <StatusIcon
+                        state={
+                            limited.some((c) => c.state === 'unavailable')
+                                ? 'failed'
+                                : limited.length > 0
+                                  ? 'warning'
+                                  : 'active'
+                        }
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="type-body font-medium">{summary}</span>
+                        {why && limited.length > 0 && (
+                            <span className="type-small text-muted-foreground">
+                                {why}
+                            </span>
+                        )}
+                    </span>
+                    {capabilities.length > limited.length && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setAll((value) => !value)}
+                            aria-expanded={all}
+                        >
+                            {all
+                                ? 'Show less'
+                                : `Show all ${capabilities.length}`}
+                        </Button>
+                    )}
+                </div>
+                {shown.length > 0 && (
+                    <ul className="divide-y border-t">
+                        {shown.map((capability) => {
+                            const state = stateOf(capability);
+                            const needsLook = capability.state !== 'full';
+                            const access = capability.name === 'dockerAccess';
 
                             return (
                                 <li
                                     key={capability.name}
-                                    className="flex items-start justify-between gap-4 px-6 py-3.5"
+                                    className="flex flex-col gap-2 px-6 py-3.5"
                                 >
-                                    <div className="flex min-w-0 flex-col gap-0.5">
-                                        <p className="type-body">
-                                            {labels[capability.name]}
-                                        </p>
-                                        {capability.explanation &&
-                                            !(
-                                                capability.name ===
-                                                    'dockerAccess' &&
-                                                capability.state !== 'full'
-                                            ) && (
-                                                <p className="type-small break-words text-muted-foreground">
-                                                    {capability.explanation}
-                                                </p>
-                                            )}
+                                    <div className="flex items-start justify-between gap-4">
+                                        <div className="flex min-w-0 flex-col gap-0.5">
+                                            <p className="type-body">
+                                                {labels[capability.name]}
+                                            </p>
+                                            <p className="type-small break-words text-muted-foreground">
+                                                {needsLook
+                                                    ? consequences[
+                                                          capability.name
+                                                      ]
+                                                    : capability.explanation}
+                                            </p>
+                                            {needsLook &&
+                                                !access &&
+                                                capability.explanation && (
+                                                    <p className="type-small break-words text-muted-foreground">
+                                                        {capability.explanation}
+                                                    </p>
+                                                )}
+                                        </div>
+                                        <Status
+                                            state={state.state}
+                                            label={state.label}
+                                            className="shrink-0"
+                                        />
                                     </div>
-                                    <Status
-                                        state={state.state}
-                                        label={state.label}
-                                        className="shrink-0"
-                                    />
+                                    {needsLook && access && fixCommand && (
+                                        <CopyValue
+                                            value={fixCommand}
+                                            label="command"
+                                        />
+                                    )}
                                 </li>
                             );
                         })}

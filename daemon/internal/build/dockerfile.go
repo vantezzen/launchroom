@@ -37,6 +37,20 @@ var defaultDockerfiles = []state.RelPath{"Dockerfile", "Containerfile"}
 // readDockerfile reads name (relative to the app directory) through root,
 // which refuses any path or symlink that resolves outside it.
 func readDockerfile(root *os.Root, name string) (dockerfileFacts, error) {
+	return readDockerfileTarget(root, name, "")
+}
+
+// errNoStage: BuilderSpec.target names a stage the Dockerfile doesn't have.
+type errNoStage struct{ target string }
+
+func (e errNoStage) Error() string {
+	return "the Dockerfile has no stage named " + e.target + " (FROM … AS " + e.target + "); change the build target in Settings → Build"
+}
+
+// readDockerfileTarget is readDockerfile for the image of stage target
+// (BuilderSpec.target; "" = the final stage): EXPOSE and the command come
+// from that stage.
+func readDockerfileTarget(root *os.Root, name, target string) (dockerfileFacts, error) {
 	f := dockerfileFacts{Args: map[string]bool{}}
 	path := filepath.ToSlash(name)
 	raw, err := root.ReadFile(name)
@@ -55,10 +69,18 @@ func readDockerfile(root *os.Root, name string) (dockerfileFacts, error) {
 		f.DevOnly = "the file is named " + filepath.Base(path)
 	}
 	var entry, cmd []string
+	found := target == ""
 	for _, n := range res.AST.Children {
-		switch strings.ToLower(n.Value) {
+		instruction := strings.ToLower(n.Value)
+		if found && target != "" && instruction == "from" {
+			break // the target stage ended
+		}
+		switch instruction {
 		case "from":
 			f.Expose, entry, cmd = 0, nil, nil // a new stage resets what the final image exposes and runs
+			if target != "" && stageName(n) == target {
+				found = true
+			}
 		case "arg":
 			for a := n.Next; a != nil; a = a.Next {
 				name, _, _ := strings.Cut(a.Value, "=")
@@ -80,6 +102,9 @@ func readDockerfile(root *os.Root, name string) (dockerfileFacts, error) {
 			entry = commandWords(n)
 		}
 	}
+	if !found {
+		return f, errNoStage{target}
+	}
 	words := append(slices.Clone(entry), cmd...)
 	f.Cmd = shellWords(words)
 	f.CmdPort = commandPort(words)
@@ -87,6 +112,18 @@ func readDockerfile(root *os.Root, name string) (dockerfileFacts, error) {
 		f.DevOnly = "its CMD runs a development server (" + state.Clip(strings.TrimSpace(f.Cmd), 120) + ")"
 	}
 	return f, nil
+}
+
+// stageName is the lowercased name of a FROM instruction's stage ("" without AS).
+func stageName(n *parser.Node) string {
+	var words []string
+	for a := n.Next; a != nil; a = a.Next {
+		words = append(words, a.Value)
+	}
+	if len(words) >= 3 && strings.EqualFold(words[len(words)-2], "as") {
+		return strings.ToLower(words[len(words)-1])
+	}
+	return ""
 }
 
 func commandWords(n *parser.Node) []string {

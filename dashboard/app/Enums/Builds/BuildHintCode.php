@@ -32,4 +32,8 @@ enum BuildHintCode: string
     case BuildDns = 'build-dns';
     case BuildDatabase = 'build-database';
     case BuildIdle = 'build-idle';
+    /** Railpack detected the language but couldn't look up the toolchain version. */
+    case ToolchainVersion = 'toolchain-version';
+    /** Nothing to build in the root directory, but a folder below looks like an app. */
+    case AppInSubfolder = 'app-in-subfolder';
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Alerts;
 
 use App\Enums\Alerts\AlertChannelKind;
+use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertSeverity;
 use App\Models\Alerts\AlertChannel;
 use Spatie\LaravelData\Data;
@@ -33,6 +34,8 @@ final class AlertChannelData extends Data
         /** launchroom itself notifies through it while the dashboard is down (OD7). */
         public bool $fallback = false,
         public bool $allowPrivateHosts = false,
+        /** @var list<AlertDeliveryEvent> the deploy news it hears besides alerts (D124) */
+        public array $events = [],
     ) {}
 
     public static function fromChannel(AlertChannel $channel, bool $canManage): self
@@ -51,6 +54,7 @@ final class AlertChannelData extends Data
             $canManage,
             $channel->fallback,
             $channel->allow_private_hosts,
+            $channel->subscribedEvents(),
         );
     }
 }

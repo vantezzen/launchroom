@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\NodeStates;
 
+use App\Data\Services\ScheduleSettings;
 use App\Support\Cron\CronGrammar;
+use App\Support\Ingress\RouteRules;
 use App\Support\Protocol\Grammar;
 use App\Support\Protocol\Limits;
 use Opis\JsonSchema\Errors\ErrorFormatter;
@@ -500,12 +502,20 @@ final class NodeStateValidator
                 $this->add("{$p}.schedule.timeZone", "unknown time zone \"{$zone}\"");
             }
 
+            $timeout = $w['schedule']['timeoutSeconds'] ?? null;
+
+            if ($timeout !== null && (! is_int($timeout) || $timeout < ScheduleSettings::MIN_TIMEOUT_SECONDS || $timeout > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
+                $this->add("{$p}.schedule.timeoutSeconds", 'must be between '.ScheduleSettings::MIN_TIMEOUT_SECONDS.' and '.ScheduleSettings::MAX_TIMEOUT_SECONDS);
+            }
+
             if (($w['restart'] ?? null) !== 'no') {
                 $this->add("{$p}.schedule", 'requires restart "no"');
             } elseif (isset($w['port']) || isset($w['health']) || isset($w['publishOnMesh'])) {
                 $this->add("{$p}.schedule", 'is only allowed without port, health and publishOnMesh');
             }
         }
+
+        $this->runtimeOptions($w, $p);
 
         // Point-in-time recovery: the WAL archive directory lies in a writable mount (docs/14 §10.2).
         if (is_array($w['walArchive'] ?? null)) {
@@ -580,11 +590,19 @@ final class NodeStateValidator
 
         $upstreams = [];
         $count = count($this->list($route['upstreams'] ?? []));
+        $redirectTo = is_array($route['redirect'] ?? null) ? $route['redirect'] : null;
+        $stopped = ($route['stopped'] ?? false) === true;
 
-        // A stopped route (D68) answers with the edge's page and has no upstreams.
-        if (($route['stopped'] ?? false) === true ? $count !== 0 : $count === 0) {
-            $this->add("{$p}.upstreams", ($route['stopped'] ?? false) === true ? 'a stopped route has no upstreams' : 'must have at least 1 item');
+        // A stopped route (D68) and a redirect route (D126) answer by themselves and have no upstreams.
+        if ($stopped || $redirectTo !== null ? $count !== 0 : $count === 0) {
+            $this->add("{$p}.upstreams", match (true) {
+                $stopped => 'a stopped route has no upstreams',
+                $redirectTo !== null => 'a redirect route has no upstreams',
+                default => 'must have at least 1 item',
+            });
         }
+
+        $this->routeRules($p, $route, $redirectTo, $stopped);
 
         foreach ($this->list($route['upstreams'] ?? []) as $j => $upstream) {
             $workload = $upstream['workload'] ?? null;
@@ -607,6 +625,10 @@ final class NodeStateValidator
         foreach ((is_array($route['headers'] ?? null) ? $route['headers'] : []) as $name => $value) {
             if (is_string($value) && (str_contains($value, '{') || str_contains($value, '}'))) {
                 $this->add("{$p}.headers[\"{$name}\"]", 'must not contain { or }');
+            }
+
+            if (RouteRules::deniedHeader((string) $name)) {
+                $this->add("{$p}.headers[\"{$name}\"]", 'is a header a route may not set');
             }
         }
 
@@ -658,6 +680,62 @@ final class NodeStateValidator
                 } elseif (! is_string($constraints) || ! str_contains($constraints, 'CA:TRUE')) {
                     $this->add("{$p}.clientAuth.caCertificates[{$j}]", 'is not a CA certificate');
                 }
+            }
+        }
+    }
+
+    /**
+     * Typed routing (D126-D128, the rules of `state.RouteSpec.validate`
+     * the schema can't express): redirect targets, path prefixes without
+     * dot segments and unique, allow-list ranges, protection exceptions.
+     *
+     * @param  array<array-key, mixed>  $route
+     * @param  array<array-key, mixed>|null  $redirect
+     */
+    private function routeRules(string $p, array $route, ?array $redirect, bool $stopped): void
+    {
+        if ($redirect !== null) {
+            $url = $this->str($redirect['url'] ?? null);
+            $keepPath = ($redirect['keepPath'] ?? false) === true;
+
+            if (RouteRules::redirectUrl($url, $keepPath) !== $url) {
+                $this->add("{$p}.redirect.url", 'is not a valid redirect target');
+            }
+
+            foreach (['paths', 'protection', 'clientAuth', 'waf'] as $field) {
+                if (isset($route[$field])) {
+                    $this->add("{$p}.{$field}", 'is never sent with redirect');
+                }
+            }
+
+            if ($stopped) {
+                $this->add("{$p}.stopped", 'is never sent with redirect');
+            }
+        }
+
+        $prefixes = [];
+
+        foreach ($this->list($route['paths'] ?? []) as $j => $path) {
+            $prefix = $this->str($path['prefix'] ?? null);
+
+            if (RouteRules::pathPrefix($prefix) !== $prefix) {
+                $this->add("{$p}.paths[{$j}].prefix", 'is not a valid path prefix');
+            }
+
+            $this->unique("{$p}.paths.prefix", $j, strtolower($prefix), $prefixes);
+        }
+
+        foreach ($this->strings($route['allowFrom'] ?? []) as $j => $range) {
+            if (RouteRules::allowedRange($range) !== $range) {
+                $this->add("{$p}.allowFrom[{$j}]", 'is not an allowed range');
+            }
+        }
+
+        $protection = is_array($route['protection'] ?? null) ? $route['protection'] : [];
+
+        foreach ($this->strings($protection['except'] ?? []) as $j => $exception) {
+            if (RouteRules::pathPrefix($exception) !== $exception) {
+                $this->add("{$p}.protection.except[{$j}]", 'is not a valid path prefix');
             }
         }
     }
@@ -771,5 +849,60 @@ final class NodeStateValidator
         $at = count($parts) >= 2 && ctype_digit($parts[1]) ? [$parts[0], (int) $parts[1]] : null;
 
         return [$path === '' ? 'document' : $path, $at];
+    }
+
+    /**
+     * Go `validateRuntimeOptions` (D130): /dev/shm and the tmpfs sizes each
+     * within the memory limit, tmpfs targets clean, allowed, unique and off
+     * every volume mount.
+     *
+     * @param  array<array-key, mixed>  $w
+     */
+    private function runtimeOptions(array $w, string $p): void
+    {
+        $memory = is_array($w['resources'] ?? null) && is_int($w['resources']['memoryMb'] ?? null) ? $w['resources']['memoryMb'] : 0;
+        $shm = $w['shmSizeMb'] ?? 0;
+
+        if (! is_int($shm) || $shm < 0 || $shm > $memory) {
+            $this->add("{$p}.shmSizeMb", "must be between 0 and the memory limit ({$memory} MB)");
+        }
+
+        $tmpfs = $this->list($w['tmpfs'] ?? []);
+
+        if (count($tmpfs) > Limits::TMPFS_MOUNTS) {
+            $this->add("{$p}.tmpfs", 'at most '.Limits::TMPFS_MOUNTS.' entries');
+        }
+
+        $total = 0;
+        $seen = [];
+
+        foreach ($tmpfs as $i => $entry) {
+            $target = is_string($entry['target'] ?? null) ? $entry['target'] : '';
+            $size = is_int($entry['sizeMb'] ?? null) ? $entry['sizeMb'] : 0;
+            $total += $size;
+
+            if (preg_match(Grammar::CONTAINER_PATH, $target) !== 1 || array_any(explode('/', $target), static fn (string $seg): bool => $seg === '.' || $seg === '..')
+                || array_any(Grammar::FORBIDDEN_MOUNT_TARGETS, static fn (string $f): bool => $target === $f || str_starts_with($target, $f.'/'))) {
+                $this->add("{$p}.tmpfs[{$i}].target", "invalid container path \"{$target}\"");
+            }
+
+            foreach ($this->list($w['mounts'] ?? []) as $mount) {
+                $mt = is_string($mount['target'] ?? null) ? $mount['target'] : '';
+
+                if ($mt !== '' && ($target === $mt || str_starts_with($target, $mt.'/') || str_starts_with($mt, $target.'/') || $mt === '/')) {
+                    $this->add("{$p}.tmpfs[{$i}].target", "overlaps the volume mount at {$mt}");
+                }
+            }
+
+            if (isset($seen[$target])) {
+                $this->add("{$p}.tmpfs.target", "duplicate \"{$target}\"");
+            }
+
+            $seen[$target] = true;
+        }
+
+        if ($total > $memory) {
+            $this->add("{$p}.tmpfs", "sizes add up to {$total} MB, more than the memory limit ({$memory} MB)");
+        }
     }
 }

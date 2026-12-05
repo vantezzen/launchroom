@@ -104,8 +104,8 @@ function RepositoryPicker({
                 <div className="flex flex-col items-start gap-3 py-4">
                     <p className="max-w-[60ch] type-body text-muted-foreground">
                         {search
-                            ? 'No repository matches. The GitHub App only sees the repositories you granted it.'
-                            : 'No repositories yet. Connect GitHub and grant the app access to the repositories you deploy.'}
+                            ? 'No repository matches. launchroom only sees the repositories you gave it access to.'
+                            : 'No repositories yet. Connect GitHub, GitLab or Gitea and give launchroom access to the repositories you deploy.'}
                     </p>
                     <Button asChild variant="outline" size="sm">
                         <Link href={gitSettings()}>Git settings</Link>
@@ -150,7 +150,7 @@ function RepositoryPicker({
 }
 
 /**
- * GitHub repository → branch + root directory → "We detected…" → add.
+ * Git repository → branch + root directory → "We detected…" → add.
  */
 export function GitHubForm({
     project,

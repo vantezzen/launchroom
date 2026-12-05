@@ -134,11 +134,61 @@ func due(specs []state.WorkloadSpec, observedBy map[state.WorkloadID]docker.Cont
 	return runs, skipped
 }
 
+// overdueRun is one running scheduled container past its timeout.
+type overdueRun struct {
+	workload   state.WorkloadID
+	deployment state.DeploymentID
+	container  docker.Container
+}
+
+// overdue lists the scheduled workloads whose run is still going
+// ScheduleSpec.timeoutSeconds after it started (D131). It is pure. Draining
+// workloads count too: a run outlives its deployment only until the drain
+// stops it, but a timeout still applies.
+func overdue(specs []state.WorkloadSpec, observedBy map[state.WorkloadID]docker.Container, now time.Time) []overdueRun {
+	var out []overdueRun
+	for i := range specs {
+		s := &specs[i]
+		if s.Schedule == nil || s.Schedule.TimeoutSeconds <= 0 {
+			continue
+		}
+		c, ok := observedBy[s.ID]
+		if !ok || !c.Running() || c.StartedAt.IsZero() {
+			continue
+		}
+		if now.Sub(c.StartedAt) >= time.Duration(s.Schedule.TimeoutSeconds)*time.Second {
+			out = append(out, overdueRun{workload: s.ID, deployment: s.Deployment, container: c})
+		}
+	}
+	return out
+}
+
+// stopOverdue stops the runs past their timeout (a launchroom stop: the
+// exit is byLaunchroom, the stopped event says timed_out). It reports
+// whether it stopped anything.
+func (r *Reconciler) stopOverdue(ctx context.Context, specs []state.WorkloadSpec, observedBy map[state.WorkloadID]docker.Container, now time.Time) bool {
+	runs := overdue(specs, observedBy, now)
+	for _, run := range runs {
+		r.o.Log.Info("scheduled run timed out", "workload", run.workload, "started", run.container.StartedAt)
+		r.markStopping(run.container.ID)
+		if err := r.o.Docker.StopContainer(ctx, run.container.ID, stopGrace(run.container, r.o.StopGrace)); err != nil {
+			r.o.Log.Warn("scheduled run could not be stopped after its timeout", "workload", run.workload, "err", err)
+			continue
+		}
+		r.emit(state.WorkloadEvent{
+			Workload: run.workload, Deployment: run.deployment, Kind: state.EventStopped, Reason: state.ReasonTimedOut,
+			Output: r.lastRun(ctx, run.container.ID),
+		})
+	}
+	return len(runs) > 0
+}
+
 // RunDue starts every scheduled workload due at now (call it once a minute,
 // shortly after the minute starts; never concurrently with itself). It
-// lists the containers itself, so a run still going is seen as running. It
-// reports whether it started anything (the caller then reconciles, which
-// refreshes the observed statuses).
+// lists the containers itself, so a run still going is seen as running.
+// First it stops runs past their timeout, so a due minute can start the
+// next one. It reports whether it started or stopped anything (the caller
+// then reconciles, which refreshes the observed statuses).
 func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
 	r.mu.Lock()
 	var specs []state.WorkloadSpec
@@ -153,6 +203,13 @@ func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
 	if err != nil {
 		r.o.Log.Warn("scheduled runs: list containers", "err", err)
 		return false
+	}
+	stopped := r.stopOverdue(ctx, specs, docker.WorkloadContainers(cs), now)
+	if stopped {
+		if cs, err = r.o.Docker.ListContainers(ctx, nil); err != nil {
+			r.o.Log.Warn("scheduled runs: list containers", "err", err)
+			return true
+		}
 	}
 	runs, skipped := due(specs, docker.WorkloadContainers(cs), now)
 	for _, msg := range skipped {
@@ -169,5 +226,5 @@ func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
 		}
 		r.clearNote(run.workload)
 	}
-	return len(runs) > 0
+	return stopped || len(runs) > 0
 }

@@ -13,7 +13,7 @@ use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Data;
 
 /**
- * Settings → Robot tokens → Create (docs/16 §1.4). The team is the current
+ * Settings → Tokens & CLI (For CI) → Create (docs/16 §1.4). The team is the current
  * team; without `project` the robot reaches every project, with `service`
  * (of that project) only that service.
  */

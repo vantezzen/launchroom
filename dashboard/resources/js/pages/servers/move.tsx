@@ -6,6 +6,7 @@ import { ChoiceTiles } from '@/components/patterns/choice-tiles';
 import { MetaDivider, MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
+import { Callout } from '@/components/patterns/callout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -20,7 +21,13 @@ import type { MoveBlockerData } from '@/features/moves/types';
 import { deviceStatus } from '@/features/servers/format';
 import { roleLabels, ServerStatus } from '@/features/servers/server-status';
 import { edit as moveLaunchroom } from '@/routes/move';
-import { create, index, move as moveRoute, show } from '@/routes/servers';
+import {
+    create,
+    index,
+    move as moveRoute,
+    replace as replaceRoute,
+    show,
+} from '@/routes/servers';
 import { cancel, retire, retry, stop, store } from '@/routes/servers/move';
 import { useLiveProps } from '@/hooks/use-live-props';
 import { formatEstimate, formatMemory } from '@/lib/format';
@@ -39,7 +46,7 @@ type Props = {
     retireBlockers?: MoveBlockerData[];
 };
 
-/** ["Runtime and Edge", "linux/amd64", "40 GB free"]. */
+/** ["Run apps and Serve traffic", "linux/amd64", "40 GB free"]. */
 function describe(server: App.Data.Moves.MoveServerData): string[] {
     return [
         new Intl.ListFormat('en', { type: 'conjunction' }).format(
@@ -86,6 +93,7 @@ export default function MoveServer({
         });
 
     const records = plan?.dns ?? dns ?? [];
+    const offline = vocabulary.ServerStatus[server.status].isDown;
 
     return (
         <>
@@ -275,7 +283,33 @@ export default function MoveServer({
                     </div>
                 )}
 
-                {!open && !server.isControlPlane && (
+                {/* A move copies data off a running server: an offline one is a Replace, said first (U37). */}
+                {!open && !server.isControlPlane && offline && (
+                    <Callout
+                        tone="error"
+                        title={`${server.name} is offline`}
+                        actions={
+                            <>
+                                <Button asChild size="sm">
+                                    <Link href={replaceRoute(server.id)}>
+                                        Replace server
+                                    </Link>
+                                </Button>
+                                <Button asChild size="sm" variant="ghost">
+                                    <Link href={show(server.id)}>
+                                        Back to {server.name}
+                                    </Link>
+                                </Button>
+                            </>
+                        }
+                    >
+                        A move copies data off a running server. For a server
+                        that is gone, Replace starts its apps on another server
+                        and brings its data back from backups.
+                    </Callout>
+                )}
+
+                {!open && !server.isControlPlane && !offline && (
                     <>
                         {move !== null && <hr className="border-border" />}
 
@@ -451,6 +485,10 @@ export default function MoveServer({
     );
 }
 
-MoveServer.layout = {
-    breadcrumbs: [{ title: 'Servers', href: index() }],
-};
+MoveServer.layout = (props: Props) => ({
+    breadcrumbs: [
+        { title: 'Servers', href: index() },
+        { title: props.server.name, href: show(props.server.id) },
+        { title: 'Move', href: moveRoute(props.server.id) },
+    ],
+});

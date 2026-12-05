@@ -358,10 +358,13 @@ func TestManagerTraceAndWafRefused(t *testing.T) {
 }
 
 func TestTraceSupported(t *testing.T) {
-	if !TraceSupported(map[string]string{LabelTrace: "1"}) {
-		t.Error("label 1 not supported")
+	if !TraceSupported(map[string]string{LabelTrace: "1"}) || TraceRaySupported(map[string]string{LabelTrace: "1"}) {
+		t.Error("label 1: trace without the ray placeholders")
 	}
-	for _, v := range []string{"", "0", "true", " 1"} {
+	if !TraceSupported(map[string]string{LabelTrace: "2"}) || !TraceRaySupported(map[string]string{LabelTrace: "2"}) {
+		t.Error("label 2: trace with the ray placeholders")
+	}
+	for _, v := range []string{"", "0", "true", " 1", "3"} {
 		if TraceSupported(map[string]string{LabelTrace: v}) {
 			t.Errorf("%q supported", v)
 		}

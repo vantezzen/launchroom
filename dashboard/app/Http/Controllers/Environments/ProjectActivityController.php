@@ -24,12 +24,15 @@ final class ProjectActivityController extends Controller
     public function __invoke(Project $project, ProjectActivityFilterData $data, TeamActivity $activity): Response
     {
         Gate::authorize('view', $project);
-        $filters = new ActivityFiltersData($project->public_id, $data->kind);
+        $filters = new ActivityFiltersData($project->public_id, $data->kind, $data->state, $data->limit);
+        $entries = $activity->get($project->team_id, $filters);
 
         return Inertia::render('projects/activity', [
             ...ProjectShell::props($project, null),
-            'entries' => $activity->get($project->team_id, $filters),
-            'filters' => ['project' => $project->public_id, 'kind' => $filters->kind, 'state' => $filters->state],
+            'entries' => array_slice($entries, 0, $filters->limit),
+            'hasMore' => count($entries) > $filters->limit,
+            'openAlerts' => $activity->openAlerts($project->team_id, $project->id),
+            'filters' => ['project' => $project->public_id, 'kind' => $filters->kind, 'state' => $filters->state, 'limit' => $filters->limit],
         ]);
     }
 }

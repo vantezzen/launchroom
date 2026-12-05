@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Alerts;
 
 use App\Enums\Alerts\AlertRule;
+use App\Enums\Alerts\AlertSeverity;
 use App\Models\Alerts\Alert;
 use Spatie\LaravelData\Data;
 
@@ -18,7 +19,7 @@ final class AlertRuleData extends Data
         public AlertRule $rule,
         public string $label,
         public string $description,
-        /** services | servers | data */
+        /** services | servers | data | security */
         public string $group,
         public bool $enabled,
         public ?float $threshold,
@@ -33,6 +34,14 @@ final class AlertRuleData extends Data
         public ?string $lastFiredAt = null,
         /** That alert's title ("orders-db is offline"). */
         public ?string $lastFiredTitle = null,
+        /** On in the Recommended preset (the rule's default). */
+        public bool $recommended = true,
+        /** Critical by default: the rules the "Only critical" preset keeps on. */
+        public bool $critical = false,
+        public ?float $thresholdDefault = null,
+        public ?int $durationDefault = null,
+        /** About launchroom itself: only the team of the dashboard's server gets it. */
+        public bool $forInstanceOwner = false,
     ) {}
 
     public static function fromResolved(ResolvedRule $resolved, ?Alert $last = null): self
@@ -56,6 +65,11 @@ final class AlertRuleData extends Data
             $duration['max'] ?? null,
             $last?->opened_at->toIso8601String(),
             $last?->title,
+            $rule->enabledByDefault(),
+            $rule->defaultSeverity() === AlertSeverity::Critical,
+            $threshold['default'] ?? null,
+            $duration['default'] ?? null,
+            $rule->forInstanceOwner(),
         );
     }
 }

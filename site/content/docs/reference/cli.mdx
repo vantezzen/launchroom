@@ -47,7 +47,7 @@ The request expires after 10 minutes. **Deny** ends it.
 
 The token lives in the macOS Keychain, the Secret Service on Linux or the Windows Credential Manager. Without a keychain (headless Linux, containers) it falls back to `~/.config/launchroom/credentials.json` with mode 0600. Set `LAUNCHROOM_CREDENTIALS_STORE=file` to use the file directly.
 
-`launchroom whoami` shows the user, team, abilities (or "Full access" with what it allows today) and expiry. `launchroom logout` forgets the token on this machine. Revoke it under **Settings → API tokens** to end it everywhere.
+`launchroom whoami` shows the user, team, abilities (or "Full access" with what it allows today) and expiry. `launchroom logout` forgets the token on this machine. Revoke it under **Settings → Tokens & CLI** to end it everywhere.
 
 ## Link a directory
 
@@ -72,7 +72,7 @@ Every command also accepts `--project`, `--environment` and `--service` to overr
 | `launchroom deploy` | Deploy and follow until live or failed |
 | `launchroom deployments [ls]` | The service's deployments, newest first (`--all`: every service) |
 | `launchroom rollback [DEPLOYMENT]` | Go back to the version that ran before the live one (or DEPLOYMENT) |
-| `launchroom redeploy [DEPLOYMENT]` | Deploy the live (or DEPLOYMENT's) commit again |
+| `launchroom redeploy [DEPLOYMENT] [--no-cache]` | Deploy the live (or DEPLOYMENT’s) commit again; `--no-cache` builds it from scratch, without cached layers or packages |
 | `launchroom cancel [DEPLOYMENT]` | Cancel the deployment in progress |
 | `launchroom fix [CODE]` | Why the last deployment failed, and apply the suggested fix |
 | `launchroom preview wait --pr N` | Wait for a pull request's preview, then print its URLs |
@@ -149,6 +149,7 @@ launchroom rollback --yes               # back to the version before the live on
 launchroom rollback dpl_… --yes         # back to one deployment
 launchroom rollback --resume            # let pushes go live again
 launchroom redeploy                     # the live commit again
+launchroom redeploy --no-cache          # build it again from scratch
 launchroom cancel                       # stop the deployment in progress
 ```
 
@@ -316,7 +317,7 @@ as plain JSON alone. `login --abilities` preselects permissions on the approval 
 
 ## In CI
 
-Create a token in **Settings → API tokens** with only the access the job needs (usually **Deploy**), and set two environment variables. They replace `login` and the dashboard address of the link:
+Create a robot token in **Settings → Tokens & CLI** (under **For CI**) with only the access the job needs (usually **Deploy**), and set two environment variables. They replace `login` and the dashboard address of the link:
 
 | Variable | |
 |---|---|

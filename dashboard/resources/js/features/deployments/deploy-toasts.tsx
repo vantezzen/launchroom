@@ -240,8 +240,11 @@ export function ProjectDeployToasts() {
  * their deployments' status changes. The app shell mounts it.
  */
 export function MyDeployToasts() {
-    const { realtime } = usePage().props;
-    const member = realtime?.member ?? null;
+    const props = usePage().props;
+    const member = props.realtime?.member ?? null;
+    // On a project's pages, another project's deploys stay in Activity (U10).
+    const openProject =
+        (props as { project?: { id?: string } | null }).project?.id ?? null;
 
     if (member === null) {
         return null;
@@ -249,6 +252,10 @@ export function MyDeployToasts() {
 
     const onEvent = (event: Update | null) => {
         if (!event || !event.statusChanged || event.projectId === null) {
+            return;
+        }
+
+        if (openProject !== null && event.projectId !== openProject) {
             return;
         }
 

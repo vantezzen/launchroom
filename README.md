@@ -44,7 +44,7 @@ Also included: HTTPS on every domain, encrypted variables, logs, metrics and ale
 On a Linux server with Docker Engine 24 or newer and the compose plugin (the installer installs Docker with Docker's official script if it's missing):
 
 ```bash
-curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --domain dash.example.com
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
 ```
 
 The [install guide](https://launchroom.vantezzen.io/docs/getting-started/install) covers requirements, DNS and your first deploy. Then [add a server](https://launchroom.vantezzen.io/docs/servers/add-a-server) or [deploy your first app](https://launchroom.vantezzen.io/docs/getting-started/first-deploy).

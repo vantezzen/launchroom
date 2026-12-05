@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Canvas\ServiceRuntimeFactsData;
 use App\Data\Deployments\ContainerExitData;
+use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Models\Deployment;
 use App\Models\Placement;
@@ -113,6 +114,15 @@ final class ServiceRuntimeFacts
     /** An exit worth telling: a non-zero code or out of memory. */
     private function failed(ContainerExitData $exit): bool
     {
+        // launchroom's own SIGTERM is a planned stop (a replaced or recreated
+        // container), not a problem of the live version; its kill after the
+        // stop timeout still is.
+        $signal = $exit->signal ?? ($exit->code !== null && $exit->code > 128 ? $exit->code - 128 : null);
+
+        if ($exit->byLaunchroom && ! $exit->oomKilled && ! $exit->failure instanceof WorkloadFailureCode && $signal === 15) {
+            return false;
+        }
+
         return $exit->oomKilled || ($exit->code !== null && $exit->code !== 0);
     }
 

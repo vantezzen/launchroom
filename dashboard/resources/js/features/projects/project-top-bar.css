@@ -1,0 +1,52 @@
+/*
+ * Where the project tabs go (U30, design-system §13.2 ProjectTopBar): inline
+ * in the bar while they fit beside the switchers, on a second row under
+ * them when they don't, and in a menu on narrow bars. The staged pill needs
+ * room too, so the bar keeps its tabs inline from a wider width while it
+ * shows. Fixed widths instead of measuring: nothing shifts while a page
+ * loads, and the names never collide with the tabs.
+ */
+.project-bar {
+    container: project-bar / inline-size;
+}
+
+.project-tabs-inline,
+.project-tabs-row {
+    display: none;
+}
+
+@container project-bar (min-width: 42rem) {
+    .project-tabs-menu {
+        display: none;
+    }
+
+    .project-tabs-row {
+        display: block;
+    }
+}
+
+@container project-bar (min-width: 64rem) {
+    .project-bar:not(:has([data-staged-pill])) .project-tabs-inline {
+        display: block;
+    }
+
+    .project-bar:not(:has([data-staged-pill])) .project-tabs-row {
+        display: none;
+    }
+}
+
+@container project-bar (min-width: 80rem) {
+    .project-bar .project-tabs-inline {
+        display: block;
+    }
+
+    .project-bar .project-tabs-row {
+        display: none;
+    }
+}
+
+/* With the pill showing, the attention words step back to their icon (the
+   popover still names them). */
+.project-bar:has([data-staged-pill]) .project-attention > span:last-child {
+    display: none;
+}

@@ -18,6 +18,7 @@ use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScheduleSettings;
+use App\Data\Services\TmpfsMount;
 use App\Data\Specs\DomainSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
@@ -49,12 +50,14 @@ use App\Services\Ingress\EdgeServers;
 use App\Services\Previews\PreviewRoutes;
 use App\Services\Previews\PreviewUrls;
 use App\Services\Security\WafRoutes;
+use App\Support\Cron\CronGrammar;
 use App\Support\Crypto\WorkloadEnvSealer;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Ingress\DomainRoute;
 use App\Support\Ingress\RouteId;
 use App\Support\Protocol\Limits;
 use App\Support\Variables\SystemVariables;
+use Closure;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -126,6 +129,11 @@ final readonly class NodeStateContent
         foreach ($placements as $placement) {
             // A stopped service runs nothing (D68); held ones wait for their hold to end (docs/14 §5.1).
             if (isset($held[$placement->service_instance_id]) || $placement->serviceInstance->stopped_at !== null) {
+                continue;
+            }
+
+            // Created once, with its mesh port (MeshLinks::for, awaitingPort).
+            if (in_array($placement->workload_id, $links['awaitingPort'], true)) {
                 continue;
             }
 
@@ -263,13 +271,8 @@ final readonly class NodeStateContent
             $mounts[] = ['volume' => $volume->public_id, 'target' => $recorded->mountPath];
         }
 
-        $argv = $effective->argv($effective->startCommand);
-        $entrypoint = $spec->deploy->entrypoint;
-
         // An explicit entrypoint (Compose imports, docs/17) replaces the image's; the start command is its args.
-        if ($entrypoint !== null && $entrypoint !== [] && ! $source instanceof DatabaseSource) {
-            $argv = ['command' => $entrypoint, 'args' => $effective->startCommand];
-        }
+        $argv = $effective->processArgv($source instanceof DatabaseSource ? null : $spec->deploy->entrypoint);
         $wal = $this->walArchive($server, $placement, $source, $mounts, $argv);
         $stop = $this->databaseStop($server, $source, $argv);
 
@@ -282,7 +285,14 @@ final readonly class NodeStateContent
         // Scheduled cron services (docs/04 §1): created, started by launchroomd
         // at every due minute, never restarted.
         $schedule = $spec->kind === ServiceKind::Cron && $spec->deploy->schedule instanceof ScheduleSettings && FeatureGate::accepts($server, NodeStateField::WorkloadSchedule)
-            ? ['cron' => $spec->deploy->schedule->cron, 'timeZone' => $spec->deploy->schedule->timeZone]
+            ? [
+                'cron' => CronGrammar::expand($spec->deploy->schedule->cron),
+                'timeZone' => $spec->deploy->schedule->timeZone,
+                // Older servers run without a timeout (D131).
+                ...($spec->deploy->schedule->timeoutSeconds !== null && FeatureGate::accepts($server, NodeStateField::WorkloadScheduleTimeout)
+                    ? ['timeoutSeconds' => $spec->deploy->schedule->timeoutSeconds]
+                    : []),
+            ]
             : null;
 
         if ($schedule !== null) {
@@ -325,6 +335,10 @@ final readonly class NodeStateContent
             stop: $stop,
             schedule: $schedule,
             files: $this->files($spec->deploy->files, $source),
+            // D130; FeatureGate drops them for servers without runtimeOptions.
+            shmSizeMb: $spec->deploy->shmSizeMb,
+            tmpfs: $source instanceof DatabaseSource || $spec->deploy->tmpfs === [] ? null : array_map(static fn (TmpfsMount $tmpfs): array => ['target' => $tmpfs->target, 'sizeMb' => $tmpfs->sizeMb], $spec->deploy->tmpfs),
+            user: $source instanceof DatabaseSource ? null : $spec->deploy->user,
         );
     }
 
@@ -612,6 +626,9 @@ final readonly class NodeStateContent
         $this->warnSkipped($server, $skipped);
 
         $routes = [];
+        // One feature (routeRules) gates every typed routing field (D126-D128).
+        $rules = FeatureGate::accepts($server, NodeStateField::RouteRedirect);
+        $targets = $this->pathTargets($byInstance);
 
         foreach ($byInstance as ['instance' => $instance, 'environment' => $environment, 'spec' => $spec, 'upstreams' => $upstreams, 'local' => $hasLocal, 'remote' => $hasRemote, 'servers' => $servers]) {
             $preferLocal = $hasLocal && $hasRemote && array_diff($edges, array_keys($servers)) === [];
@@ -624,7 +641,7 @@ final readonly class NodeStateContent
             }
 
             foreach ($this->routeGroups($spec) as [$canonical, $hosts]) {
-                $routes[$canonical->hostname] = DomainRoute::serving(
+                $route = DomainRoute::withRules(DomainRoute::serving(
                     RouteId::forDomain($canonical->id),
                     $canonical->hostname,
                     $hosts,
@@ -634,7 +651,11 @@ final readonly class NodeStateContent
                     protection: $protection,
                     loadBalancing: $preferLocal ? 'prefer_local' : null,
                     service: $instance->public_id,
-                );
+                ), $canonical, $targets($environment), $rules);
+
+                if ($route instanceof RouteSpec) {
+                    $routes[$canonical->hostname] = $route;
+                }
             }
         }
 
@@ -651,14 +672,18 @@ final readonly class NodeStateContent
                 }
 
                 foreach ($this->routeGroups($spec) as [$canonical, $hosts]) {
-                    $routes[$canonical->hostname] ??= DomainRoute::stopped(
+                    $route = isset($routes[$canonical->hostname]) ? null : DomainRoute::withRules(DomainRoute::stopped(
                         RouteId::forDomain($canonical->id),
                         $canonical->hostname,
                         $hosts,
                         onDemand: $canonical->kind === DomainKind::Custom,
                         indexed: $instance->environment->kind === EnvironmentKind::Production,
                         service: $instance->public_id,
-                    );
+                    ), $canonical, [], $rules);
+
+                    if ($route instanceof RouteSpec) {
+                        $routes[$canonical->hostname] = $route;
+                    }
                 }
             }
         }
@@ -681,6 +706,42 @@ final readonly class NodeStateContent
         ksort($routes);
 
         return array_values($routes);
+    }
+
+    /**
+     * Where a domain's path rules can send requests (D127): the web
+     * services of the same environment by `svc_` id, with their routed
+     * upstreams on this edge (none yet: the edge answers 503 for the
+     * prefix). Memoized per environment for one render.
+     *
+     * @param  array<int, array{instance: ServiceInstance, environment: Environment, spec: ServiceSpec, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, local: bool, remote: bool, servers: array<int, true>}>  $byInstance
+     * @return Closure(Environment): array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>}>
+     */
+    private function pathTargets(array $byInstance): Closure
+    {
+        $routed = [];
+
+        foreach ($byInstance as ['instance' => $instance, 'upstreams' => $upstreams]) {
+            $routed[$instance->environment_id][$instance->service->public_id] = ['instance' => $instance->public_id, 'upstreams' => $upstreams];
+        }
+
+        $memo = [];
+
+        return static function (Environment $environment) use ($routed, &$memo): array {
+            if (isset($memo[$environment->id])) {
+                return $memo[$environment->id];
+            }
+
+            $targets = [];
+
+            foreach ($environment->lastAppliedRevision->spec->services ?? [] as $serviceId => $service) {
+                if ($service->kind->isWeb()) {
+                    $targets[(string) $serviceId] = $routed[$environment->id][(string) $serviceId] ?? ['instance' => $service->instanceId, 'upstreams' => []];
+                }
+            }
+
+            return $memo[$environment->id] = $targets;
+        };
     }
 
     /**

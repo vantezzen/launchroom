@@ -235,7 +235,7 @@ func TestRenderStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(cfg, []byte("This app is stopped")) || !bytes.Contains(cfg, []byte(`"status_code": 503`)) {
+	if !bytes.Contains(cfg, []byte("This site is offline")) || !bytes.Contains(cfg, []byte(`"status_code": 503`)) {
 		t.Errorf("stopped page missing:\n%s", cfg)
 	}
 	if bytes.Contains(cfg, []byte("reverse_proxy")) || bytes.Contains(cfg, []byte("forward_auth")) {

@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Data\Services\DatabaseSource;
 use App\Drivers\DatabaseEngines\ConnectionPart;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\DatabaseFlavour;
 use App\Enums\HealthcheckType;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
@@ -135,4 +137,29 @@ test('import majors follow each engine\'s numbering', function (): void {
     expect($postgres?->major('17.2'))->toBe('17')
         ->and($postgres?->major('9.6.24'))->toBe('9.6')
         ->and($mysql?->major('8.4.1'))->toBe('8.4');
+});
+
+test('Postgres flavours have digest-pinned images for their versions, offered beside the plain engine (D132)', function (DatabaseFlavour $flavour): void {
+    $engines = DatabaseEngines::fromConfig();
+    $versions = $engines->versions(DatabaseEngine::Postgres, $flavour);
+
+    expect($versions)->not->toBe([])
+        ->and(array_diff($versions, $engines->versions(DatabaseEngine::Postgres)))->toBe([]);
+
+    foreach ($versions as $version) {
+        $image = $engines->image(new DatabaseSource(DatabaseEngine::Postgres, $version, $flavour));
+        expect($image->isPinned())->toBeTrue()
+            ->and($image->canonical())->not->toBe($engines->for(DatabaseEngine::Postgres)->image($version)->canonical());
+    }
+
+    $option = collect($engines->options())->firstWhere('engine', DatabaseEngine::Postgres);
+    expect(collect($option->flavours)->pluck('flavour')->all())->toContain($flavour)
+        ->and(collect($engines->options())->firstWhere('engine', DatabaseEngine::MySql)->flavours)->toBe([]);
+})->with(DatabaseFlavour::cases());
+
+test('a plain database source keeps its stored shape and a flavoured one names its flavour', function (): void {
+    expect(new DatabaseSource(DatabaseEngine::Postgres, '17')->toArray())->toBe(['engine' => 'postgres', 'version' => '17'])
+        ->and(new DatabaseSource(DatabaseEngine::Postgres, '17', DatabaseFlavour::Pgvector)->toArray())->toBe(['engine' => 'postgres', 'version' => '17', 'flavour' => 'pgvector'])
+        ->and(new DatabaseSource(DatabaseEngine::Postgres, '17', DatabaseFlavour::Postgis)->label())->toBe('PostgreSQL 17 with PostGIS')
+        ->and(fn (): ImageReference => DatabaseEngines::fromConfig()->image(new DatabaseSource(DatabaseEngine::MySql, '8.4', DatabaseFlavour::Pgvector)))->toThrow(InvalidArgumentException::class);
 });

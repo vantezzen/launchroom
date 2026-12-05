@@ -256,7 +256,7 @@ test('restoring to a point in time in place needs the typed name, a safety snaps
     $restore = RestoreRun::query()->sole();
     expect($restore->point_in_time)->toBeNull();
 
-    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 5, 'durationMs' => 1]]);
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 4096, 'durationMs' => 1]]);
     resolve(RunBackupTick::class)->handle();
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::Restoring);
 
@@ -273,7 +273,7 @@ test('restoring to a point in time in place needs the typed name, a safety snaps
 test('verification restores the newest backup into a throwaway container and the tab shows the result', function (): void {
     [$server, , $instance, $owner] = pitrPostgres();
     resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
-    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 10, 'durationMs' => 5]]);
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
 
     $viewer = memberOf($instance->team, TeamRole::Viewer);
     $this->actingAs($viewer)->postJson(route('backups.services.verify', $instance))->assertForbidden();
@@ -340,7 +340,7 @@ test('scheduled verification runs weekly at the instance’s minute, once it has
     expect(BackupVerification::query()->count())->toBe(0);
 
     resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
-    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 10, 'durationMs' => 5]]);
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
 
     $tickHour();
     expect(BackupVerification::query()->count())->toBe(1);
@@ -366,7 +366,7 @@ test('failed backups, failed verifications and WAL lag raise alerts once and res
         ->and($alert('backup')?->summary)->not->toContain('super-secret');
 
     resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
-    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 10, 'durationMs' => 5]]);
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
     resolve(EvaluateBackupAlerts::class)->handle();
     expect($alert('backup')?->status)->toBe(AlertStatus::Resolved);
 

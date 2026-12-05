@@ -1,0 +1,74 @@
+---
+title: Get a server
+description: launchroom runs on a server you rent or own. What to pick, how to rent one in a few minutes and how to open a terminal on it before you install.
+---
+
+launchroom runs on your own server. If you don't have one yet, rent a virtual server (a VPS) from any provider. It
+takes a few minutes and costs a few euros or dollars a month. You only need three things from it: its IP address, a
+way to log in, and a few minutes for the install.
+
+## What to pick
+
+Every provider asks the same questions when you create a server. Pick these:
+
+| Question | Pick |
+|---|---|
+| Operating system (image) | **Ubuntu 24.04 LTS**. Debian 12 or 13 works the same. |
+| Size | **2 vCPU and 4 GB of memory** to start. 2 GB is the minimum: the dashboard fits, builds are slower. |
+| Disk | 40 GB or more. Images and builds take room. |
+| Architecture | x86 (AMD or Intel) or Arm. Both work. |
+| Location | Close to the people who use your apps. |
+| Network | A public IPv4 address. IPv6 alone works for the dashboard, but some visitors can't reach it. |
+| Login | An SSH key if the provider asks for one, else a root password it shows or emails you. |
+
+Firewalls: if the provider has one in front of the server, allow incoming TCP 80 and 443 (and 443/UDP for HTTP/3).
+launchroom needs nothing else open: other servers connect out to it.
+
+Skip extras like managed databases, load balancers or a preinstalled control panel. launchroom brings its own, and a
+preinstalled web server would hold ports 80 and 443.
+
+## Open a terminal on the server
+
+The install is one command you paste into a terminal on the server. From your computer, log in with SSH:
+
+```sh title="On your computer"
+ssh root@203.0.113.10
+```
+
+Use your server's IP address from the provider's page. On Windows, the same command works in PowerShell or Windows
+Terminal. Some images log you in as `ubuntu` or `debian` instead of `root`; use the name the provider shows.
+
+No SSH key or password at hand? Most providers have a **console** button on the server's page that opens a terminal in
+the browser. That works too.
+
+The first login may ask you to confirm the server's fingerprint. Type `yes`.
+
+## Install
+
+You're in when the prompt shows the server's name, something like `root@my-server:~#`. Now run the installer:
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
+```
+
+The command starts with `sudo` so it works whether you're logged in as root or as the default user. Logged in as root
+on a system without `sudo`? Leave `sudo` out. [Install launchroom](/docs/getting-started/install) explains what
+happens next.
+
+## A server you already have
+
+A server you already use for something else works, with two things to check first:
+
+- **Ports 80 and 443 must be free.** launchroom serves the dashboard and your apps on them. If nginx, Apache or a
+  container holds them, the installer names it and stops before it changes anything.
+- **Docker from snap isn't supported.** Remove it first; the installer then installs Docker from Docker's own packages.
+
+A computer at home, a mini PC or a Raspberry Pi can join later as a second server, for builds or apps. See
+[Servers at home](/docs/servers/home-machines).
+
+## Next steps
+
+<Cards>
+  <Card title="Install launchroom" href="/docs/getting-started/install" description="One command on the server, then create your account in the browser." />
+  <Card title="Add a server" href="/docs/servers/add-a-server" description="More servers, at home or in the cloud, join with one command." />
+</Cards>

@@ -19,7 +19,7 @@ import {
 } from '@/routes/deployments';
 import { redeploy as redeployService } from '@/routes/deployments/service';
 import { shortSha } from '@/lib/format';
-import { RollbackRows } from './rollback-rows';
+import { ROLLBACK_CONSEQUENCE, RollbackRows } from './rollback-rows';
 import type { RollbackSide } from './rollback-rows';
 import { LIFECYCLE_CONSEQUENCE } from '@/features/service-lifecycle/lifecycle';
 import {
@@ -60,7 +60,12 @@ export type PendingAction =
           /** What serves now, shown above the target (DPL-8). */
           current?: RollbackSide | null;
       }
-    | { kind: 'redeploy'; deployment: Summary }
+    | {
+          kind: 'redeploy';
+          deployment: Summary;
+          /** Build the commit again without cache (D132). */
+          noCache?: boolean;
+      }
     | {
           kind: 'redeploy-service';
           project: string;
@@ -86,19 +91,27 @@ function describe(action: PendingAction): {
                     <RollbackRows
                         current={action.current ?? null}
                         target={action.deployment}
+                        deployment={deploymentArgs(action.deployment)}
                     />
                 ),
                 description: (
                     <>
-                        Traffic moves back to this deployment’s image and
-                        configuration right away, without a rebuild. Database
-                        migrations are not reverted. In production, new pushes
-                        stop going live until you resume auto-deploy.
+                        {ROLLBACK_CONSEQUENCE} In production, new pushes wait
+                        until you resume auto-deploy.
                     </>
                 ),
                 confirm: 'Roll back',
             };
         case 'redeploy':
+            if (action.noCache) {
+                return {
+                    title: `Rebuild ${action.deployment.serviceName} without cache?`,
+                    description:
+                        'Builds the same commit again from scratch, without cached layers or packages, then deploys it. Slower than a redeploy. Use it when a build seems to use something stale. Staged changes stay staged.',
+                    confirm: 'Rebuild without cache',
+                };
+            }
+
             return {
                 title: `Redeploy ${action.deployment.serviceName}?`,
                 description:
@@ -129,6 +142,11 @@ function describe(action: PendingAction): {
                 confirm: 'Promote',
             };
     }
+}
+
+/** A deployment built from a repository: it has a build cache to skip (D132). */
+export function canRebuildWithoutCache(deployment: Summary): boolean {
+    return deployment.commitSha !== null;
 }
 
 const FAILED: Record<PendingAction['kind'], string> = {
@@ -176,7 +194,7 @@ function submit(action: PendingAction) {
         case 'redeploy':
             router.post(
                 redeploy(deploymentArgs(action.deployment)).url,
-                {},
+                action.noCache ? { noCache: true } : {},
                 options,
             );
             break;

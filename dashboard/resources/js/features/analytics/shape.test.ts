@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { tickIndexes } from '@/components/charts/stacked-bars';
 import {
     agentRows,
+    errorFigure,
     pathRows,
     projectSeries,
     referrerRows,
@@ -156,6 +157,7 @@ const project = (
     blocked: 0,
     serverErrorSeries: [0, requests % 3],
     clientErrorSeries: [0, 0],
+    iconUrl: null,
 });
 
 describe('team project series', () => {
@@ -229,5 +231,27 @@ describe('team project series', () => {
 
     test('no projects, no series', () => {
         expect(projectSeries(team([]))).toEqual([]);
+    });
+});
+
+describe('error figures (D125)', () => {
+    test('under 50 requests the count out of the requests, never an alarming share', () => {
+        expect(errorFigure(1, 5)).toEqual({
+            value: '1',
+            unit: 'of 5 requests',
+            words: '1 of 5 requests',
+            enough: false,
+            alarming: false,
+        });
+        expect(errorFigure(0, 1).unit).toBe('of 1 request');
+    });
+
+    test('from 50 requests on the share, red only with errors', () => {
+        const figure = errorFigure(5, 200);
+
+        expect(figure.value).toBe(formatShare(2.5));
+        expect(figure.unit).toBe('of requests');
+        expect(figure.alarming).toBe(true);
+        expect(errorFigure(0, 50).alarming).toBe(false);
     });
 });

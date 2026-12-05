@@ -17,7 +17,11 @@ type Server = App.Data.Servers.ServerData;
 type MeshLink = App.Data.Servers.MeshLinkData;
 
 /** What a node does, as icons: its roles, plus the dashboard and image registry on the control plane. */
-type Duty = { key: string; icon: LucideIcon; label: string };
+type Duty = {
+    key: 'dashboard' | 'registry' | 'edge' | 'runtime' | 'build';
+    icon: LucideIcon;
+    label: string;
+};
 
 type Node =
     | { kind: 'internet'; id: 'internet' }
@@ -111,6 +115,15 @@ function duties(server: Server): Duty[] {
 
     return out;
 }
+
+/** One word per duty on a node (the icon carries the rest). */
+const dutyShort: Record<Duty['key'], string> = {
+    dashboard: 'Dashboard',
+    registry: 'Images',
+    edge: 'Traffic',
+    runtime: 'Apps',
+    build: 'Builds',
+};
 
 const pathWords: Record<'direct' | 'relay' | 'idle', string> = {
     direct: 'Direct',
@@ -649,14 +662,29 @@ function LegendItem({
     );
 }
 
+/**
+ * What a server does, as role icons with one word each ("Apps", "Traffic"),
+ * so a node never truncates its duties; the full words are the label.
+ */
 function DutyWords({ duties }: { duties: Duty[] }) {
     return (
-        <span className="line-clamp-2 type-small text-muted-foreground">
-            {duties
-                .map((duty, i) =>
-                    i === 0 ? duty.label : duty.label.toLowerCase(),
-                )
-                .join(', ')}
+        <span
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 type-small text-muted-foreground"
+            title={duties.map((duty) => duty.label).join(', ')}
+        >
+            {duties.map((duty) => {
+                const Icon = duty.icon;
+
+                return (
+                    <span
+                        key={duty.key}
+                        className="inline-flex items-center gap-1"
+                    >
+                        <Icon aria-hidden="true" className="size-3 shrink-0" />
+                        {dutyShort[duty.key]}
+                    </span>
+                );
+            })}
         </span>
     );
 }

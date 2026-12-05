@@ -53,5 +53,9 @@ final class DeploymentSummaryData extends Data
         public ?string $rollbackReason = null,
         /** Watched after going live until then; a crash loop rolls it back once (docs/04 §8). */
         public ?CarbonInterface $probationUntil = null,
+        /** What changed, in words ("GREETING added", "First deploy", D118); null: the commit or the trigger says it. */
+        public ?string $title = null,
+        /** launchroom rolled back from this version because it kept failing after it went live (probation): why. */
+        public ?string $rolledBackBecause = null,
     ) {}
 }

@@ -239,3 +239,27 @@ test('a lost task without completion fails the run on the next tick', function (
 
     expect($run->refresh()->status)->toBe(BackupRunStatus::Failed)->and($run->error)->toBe('lease expired');
 });
+
+test('an empty dump fails the run with "The backup was empty" (U48)', function (int $size, BackupRunStatus $status): void {
+    [$team, $server, , $instance] = Backups::runningPostgres();
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner);
+
+    $run = resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
+    completeBackupTask($server, leaseBackupTask($server), 'succeeded', ['backup' => [
+        'snapshotId' => str_repeat('cd', 32), 'sizeBytes' => $size, 'durationMs' => 40,
+    ]]);
+
+    $run->refresh();
+    expect($run->status)->toBe($status);
+
+    if ($status === BackupRunStatus::Failed) {
+        expect($run->error)->toStartWith('The backup was empty')
+            ->and($run->snapshot_id)->toBeNull()
+            ->and(resolve(BackupStatuses::class)->forEnvironment($instance->environment)[$instance->service->public_id]->status)->toBe(BackupHealth::Failing);
+    }
+})->with([
+    'nothing' => [0, BackupRunStatus::Failed],
+    'a truncated header' => [40, BackupRunStatus::Failed],
+    'an empty database (header only)' => [700, BackupRunStatus::Succeeded],
+]);

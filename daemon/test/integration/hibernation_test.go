@@ -409,7 +409,7 @@ func TestHibernation(t *testing.T) {
 	t.Run("a browser navigation sees the wake screen", func(t *testing.T) {
 		h.hibernateNow(t)
 		r := hibGet(t, "/", browserNav)
-		if r.code != 200 || !strings.Contains(r.body, "This app is waking up") || !strings.Contains(r.body, testHost) {
+		if r.code != 200 || !strings.Contains(r.body, "Starting up") || !strings.Contains(r.body, testHost) {
 			t.Fatalf("wake screen: %d %q", r.code, r.body)
 		}
 		if r.took < 900*time.Millisecond {

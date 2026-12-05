@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import {
+    ADD_SERVER_DESCRIPTION,
     ADD_SERVER_STEPS,
     MachineTiles,
+    NeedAServer,
     machine as findMachine,
     RolePicker,
 } from '@/features/servers/add-server';
@@ -84,7 +86,7 @@ export default function CreateServer({ serverCount, roleHints }: Props) {
             <Page size="narrow">
                 <PageHeader
                     title="Add a server"
-                    description="Any Linux machine or Mac with Docker. It connects out, so there’s nothing to open."
+                    description={ADD_SERVER_DESCRIPTION}
                 />
 
                 <Wizard
@@ -135,6 +137,7 @@ export default function CreateServer({ serverCount, roleHints }: Props) {
                                 value={form.data.machine}
                                 onChange={chooseMachine}
                             />
+                            <NeedAServer />
                         </div>
                     ) : (
                         <form
@@ -194,7 +197,7 @@ export default function CreateServer({ serverCount, roleHints }: Props) {
                                     value={form.data.name}
                                     maxLength={64}
                                     autoComplete="off"
-                                    placeholder="Its hostname"
+                                    placeholder="Leave empty to use its hostname"
                                     onChange={(e) =>
                                         form.setData('name', e.target.value)
                                     }

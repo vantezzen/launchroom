@@ -158,8 +158,9 @@ The Settings tab expands the panel to full width and shows a sidebar of pages:
 - **Volumes**: persistent storage (below).
 - **Backups** (databases and services with volumes): snapshots, restores and imports. See
   [Backups](/docs/databases/backups).
-- **Advanced**: the entrypoint, Linux capabilities from a short allow-list, and read-only ids and containers for
-  debugging.
+- **Advanced**: the entrypoint, Linux capabilities from a short allow-list, **Memory and user** (the size of
+  `/dev/shm` for Chromium or Puppeteer, in-memory folders, and the user the container runs as; shared memory and
+  folders count against the memory limit), and read-only ids and containers for debugging.
 - **Danger zone**: remove the service.
 
 <Screenshot id="service-settings" />

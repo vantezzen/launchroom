@@ -37,6 +37,11 @@ type WorkloadInput struct {
 	// named and labelled for the task instead of a workload (Spec.ID is
 	// unused), so the reconciler never treats it as one.
 	Task state.TaskID
+	// OwnInit: the image's entrypoint is its own init and must be PID 1
+	// (ImageConfig.OwnInit). Without a command override the container then
+	// runs without Docker's init, with a typed stop (SIGTERM, 10 s unless
+	// the spec sets one) as the policy floor requires.
+	OwnInit bool
 	// MeshIP is this server's mesh address; required if Spec.PublishOnMesh is set.
 	MeshIP netip.Addr
 }
@@ -118,6 +123,26 @@ func BuildContainer(in WorkloadInput, pc policy.Config) (*ContainerCreate, error
 		cfg.StopSignal = string(st.Signal)
 		cfg.StopTimeout = ptr(int(st.Timeout.Std() / time.Second))
 		hc.Init = ptr(!st.NoInit)
+	}
+
+	if in.OwnInit && len(spec.Command) == 0 && in.Task == "" {
+		hc.Init = ptr(false)
+		if cfg.StopSignal == "" {
+			cfg.StopSignal = string(state.SignalTerm)
+			cfg.StopTimeout = ptr(10)
+		}
+	}
+
+	// Runtime options (D130), bounded by policy.Check above.
+	cfg.User = string(spec.User)
+	if spec.ShmSizeMB > 0 {
+		hc.ShmSize = int64(spec.ShmSizeMB) << 20
+	}
+	for _, t := range spec.Tmpfs {
+		if hc.Tmpfs == nil {
+			hc.Tmpfs = map[string]string{}
+		}
+		hc.Tmpfs[string(t.Target)] = policy.TmpfsOptions(t.SizeMB)
 	}
 
 	for _, m := range spec.Mounts {

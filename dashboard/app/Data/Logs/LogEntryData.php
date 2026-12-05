@@ -36,5 +36,7 @@ final class LogEntryData extends Data
         public ?string $project = null,
         /** Server public id (the detail drawer links the server). */
         public ?string $serverId = null,
+        /** Printed by the web server inside the app's image, not the app (WebServerLine, D125). */
+        public bool $webServer = false,
     ) {}
 }

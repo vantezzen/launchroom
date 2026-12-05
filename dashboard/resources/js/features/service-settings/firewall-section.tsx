@@ -125,8 +125,8 @@ export function FirewallSection({ context }: { context: SettingsContext }) {
                             title={`Update ${listNames(outdated.map((edge) => edge.server))} to protect this service`}
                         >
                             {outdated.length === 1
-                                ? 'Its edge doesn’t include the firewall yet, so it serves this service’s requests unchecked whatever the mode below says.'
-                                : 'Their edges don’t include the firewall yet, so they serve this service’s requests unchecked whatever the mode below says.'}
+                                ? 'It doesn’t have the firewall yet, so it serves this service’s requests unchecked whatever the mode below says.'
+                                : 'They don’t have the firewall yet, so they serve this service’s requests unchecked whatever the mode below says.'}
                         </Callout>
                     )}
 

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Support\Ingress;
 
+use App\Data\Domains\DomainHeaderData;
+use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRedirectData;
 use App\Data\Protocol\V1\RouteSpec;
+use App\Data\Specs\DomainSpec;
 use App\Support\Hostname;
 
 /**
@@ -14,6 +18,7 @@ use App\Support\Hostname;
  * deployment URLs, ACME otherwise), the www redirect to the canonical host
  * and `X-Robots-Tag: noindex` on every non-production host (docs/06 §5).
  * `$service` is the `sin_` id the request trace names (docs/23 §5).
+ * {@see self::withRules()} adds a domain's typed routing (D126-D128).
  */
 final class DomainRoute
 {
@@ -22,7 +27,7 @@ final class DomainRoute
     /**
      * @param  list<string>  $hosts  the canonical host and its aliases
      * @param  list<array{workload: string, port: int}|array{address: string, server?: string}>  $upstreams
-     * @param  array{forwardAuth: array{url: string, stripHeaders?: list<string>}}|null  $protection
+     * @param  array{forwardAuth: array{url: string, stripHeaders?: list<string>}, except?: list<string>}|null  $protection
      */
     public static function serving(
         string $id,
@@ -60,6 +65,117 @@ final class DomainRoute
         $route->stopped = true;
 
         return $route;
+    }
+
+    /**
+     * A domain's typed routing on its route (D126-D128, docs/05 §5):
+     *
+     * - a redirect domain answers with its redirect and has no upstreams;
+     * - a second port proxies to that port of the replicas on this server
+     *   only (mesh publishes the main port), and has no route without one;
+     * - custom response headers, under launchroom's own (noindex, HSTS);
+     * - the IP allow-list;
+     * - path rules, longest prefix first, to services of the same
+     *   environment (`$targets` by `svc_` id: their `sin_` id and
+     *   upstreams; a service without a ready replica gets the edge's 503
+     *   page for its prefix; a removed one loses its rule).
+     *
+     * Edges without the `routeRules` feature (`$rules` false) fail closed:
+     * no route for a redirect or allow-listed domain, no path rules.
+     *
+     * @param  array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>}>  $targets
+     */
+    public static function withRules(RouteSpec $route, DomainSpec $domain, array $targets, bool $rules): ?RouteSpec
+    {
+        $route = clone $route;
+
+        if ($domain->headers !== []) {
+            $custom = [];
+
+            foreach ($domain->headers as $header) {
+                /** @var DomainHeaderData $header */
+                $custom[$header->name] = $header->value ?? '';
+            }
+
+            $route->headers = [...$custom, ...($route->headers ?? [])];
+        }
+
+        if ($domain->allowFrom !== []) {
+            if (! $rules) {
+                return null;
+            }
+
+            $route->allowFrom = $domain->allowFrom;
+        }
+
+        if ($domain->redirect instanceof DomainRedirectData) {
+            if (! $rules) {
+                return null;
+            }
+
+            $route->redirect = ['url' => $domain->redirect->url, 'status' => $domain->redirect->status, ...($domain->redirect->keepPath ? ['keepPath' => true] : [])];
+            $route->upstreams = [];
+            // Every host of the group (www too) goes straight to the target.
+            $route->redirectWwwTo = null;
+            $route->stopped = false;
+            $route->protection = null;
+            $route->loadBalancing = null;
+
+            return $route;
+        }
+
+        if ($domain->targetPort !== null && ! $route->stopped) {
+            $route->upstreams = self::onPort($route->upstreams, $domain->targetPort);
+            $route->loadBalancing = null;
+
+            if ($route->upstreams === []) {
+                return null;
+            }
+        }
+
+        if ($rules && ! $route->stopped && $domain->paths !== []) {
+            $paths = [];
+
+            foreach ($domain->paths as $path) {
+                /** @var DomainPathData $path */
+                $target = $targets[$path->service] ?? null;
+
+                if ($target === null) {
+                    continue;
+                }
+
+                $paths[] = array_filter([
+                    'prefix' => $path->prefix,
+                    'upstreams' => $target['upstreams'],
+                    'strip' => $path->strip ?: null,
+                    'service' => $target['instance'],
+                ], static fn (mixed $value): bool => $value !== null);
+            }
+
+            usort($paths, static fn (array $a, array $b): int => [strlen($b['prefix']), $a['prefix']] <=> [strlen($a['prefix']), $b['prefix']]);
+            $route->paths = $paths === [] ? null : $paths;
+        }
+
+        return $route;
+    }
+
+    /**
+     * The replicas on this server, on another port of theirs.
+     *
+     * @param  list<array{workload: string, port: int}|array{address: string, server?: string}>  $upstreams
+     * @return list<array{workload: string, port: int}>
+     */
+    private static function onPort(array $upstreams, int $port): array
+    {
+        $local = [];
+
+        foreach ($upstreams as $upstream) {
+            if (isset($upstream['workload'])) {
+                $local[] = ['workload' => $upstream['workload'], 'port' => $port];
+            }
+        }
+
+        return $local;
     }
 
     private static function tls(string $canonical, bool $onDemand): string

@@ -4,23 +4,27 @@ declare(strict_types=1);
 
 namespace App\Services\Dns;
 
+use App\Contracts\DnsZoneResolver;
 use App\Contracts\PublicDnsResolver;
 use App\Enums\Domains\DnsLookupStatus;
 use App\Support\Hostname;
 use App\Support\Network\DnsLookup;
+use App\Support\Network\DnsZone;
 
 /**
  * A minimal stub resolver: one UDP query per record type (A, AAAA) to the
  * configured public recursive resolvers (`launchroom.dns.resolvers`, tried
  * in order), each with `launchroom.dns.timeout_seconds`. Recursion is the
- * resolver's job; answers are parsed for A, AAAA and CNAME records only.
+ * resolver's job; answers are parsed for A, AAAA, CNAME and NS records only.
  *
  * Why not dns_get_record(): it uses the container's resolver (which may know
  * private names) and its timeout can't be bounded per request.
  */
-final class UdpDnsResolver implements PublicDnsResolver
+final class UdpDnsResolver implements DnsZoneResolver, PublicDnsResolver
 {
     private const int TYPE_A = 1;
+
+    private const int TYPE_NS = 2;
 
     private const int TYPE_CNAME = 5;
 
@@ -34,8 +38,7 @@ final class UdpDnsResolver implements PublicDnsResolver
             return DnsLookup::failed('Not a valid hostname.');
         }
 
-        /** @var list<string> $resolvers */
-        $resolvers = array_values(array_filter(config()->array('launchroom.dns.resolvers'), static fn (mixed $ip): bool => is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false));
+        $resolvers = $this->resolvers();
         $timeout = max(1, config()->integer('launchroom.dns.timeout_seconds'));
         $lastError = 'No DNS resolver is configured.';
 
@@ -63,7 +66,54 @@ final class UdpDnsResolver implements PublicDnsResolver
     }
 
     /**
-     * @return array{nxdomain: bool, addresses: list<string>, cnames: list<string>}|string the answer, or an error
+     * Walks up from the hostname ("shop.example.co.uk", "example.co.uk",
+     * "co.uk") until a name has NS records: that name is the zone. Stops
+     * before the top-level label. Null when no resolver answers.
+     */
+    public function zone(string $hostname): ?DnsZone
+    {
+        $hostname = Hostname::normalize($hostname);
+
+        if (! Hostname::isValid($hostname)) {
+            return null;
+        }
+
+        $timeout = max(1, config()->integer('launchroom.dns.timeout_seconds'));
+        $resolver = $this->resolvers()[0] ?? null;
+
+        if ($resolver === null) {
+            return null;
+        }
+
+        $labels = explode('.', $hostname);
+
+        for ($i = 0, $n = count($labels); $i < $n - 1; $i++) {
+            $name = implode('.', array_slice($labels, $i));
+            $answer = $this->query($resolver, $name, self::TYPE_NS, $timeout);
+
+            if (is_string($answer)) {
+                return null;
+            }
+
+            // A CNAME answer is the target's, not this name's zone.
+            if ($answer['cnames'] === [] && $answer['nameservers'] !== []) {
+                return new DnsZone($name, $answer['nameservers']);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function resolvers(): array
+    {
+        return array_values(array_filter(config()->array('launchroom.dns.resolvers'), static fn (mixed $ip): bool => is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false));
+    }
+
+    /**
+     * @return array{nxdomain: bool, addresses: list<string>, cnames: list<string>, nameservers: list<string>}|string the answer, or an error
      */
     private function query(string $resolver, string $hostname, int $type, int $timeout): array|string
     {
@@ -109,7 +159,7 @@ final class UdpDnsResolver implements PublicDnsResolver
     }
 
     /**
-     * @return array{nxdomain: bool, addresses: list<string>, cnames: list<string>}|null
+     * @return array{nxdomain: bool, addresses: list<string>, cnames: list<string>, nameservers: list<string>}|null
      */
     public static function parse(string $response, int $id): ?array
     {
@@ -127,7 +177,7 @@ final class UdpDnsResolver implements PublicDnsResolver
         $rcode = $header['flags'] & 0x000F;
 
         if ($rcode === 3) {
-            return ['nxdomain' => true, 'addresses' => [], 'cnames' => []];
+            return ['nxdomain' => true, 'addresses' => [], 'cnames' => [], 'nameservers' => []];
         }
 
         if ($rcode !== 0) {
@@ -146,6 +196,7 @@ final class UdpDnsResolver implements PublicDnsResolver
 
         $addresses = [];
         $cnames = [];
+        $nameservers = [];
 
         for ($i = 0; $i < min($header['an'], 64); $i++) {
             if (self::readName($response, $offset) === null || $offset + 10 > strlen($response)) {
@@ -167,19 +218,21 @@ final class UdpDnsResolver implements PublicDnsResolver
                 if (is_string($ip)) {
                     $addresses[] = $ip;
                 }
-            } elseif ($record['type'] === self::TYPE_CNAME) {
+            } elseif ($record['type'] === self::TYPE_CNAME || $record['type'] === self::TYPE_NS) {
                 $nameOffset = $offset;
                 $name = self::readName($response, $nameOffset);
 
-                if ($name !== null) {
+                if ($name !== null && $record['type'] === self::TYPE_CNAME) {
                     $cnames[] = $name;
+                } elseif ($name !== null) {
+                    $nameservers[] = $name;
                 }
             }
 
             $offset += $record['length'];
         }
 
-        return ['nxdomain' => false, 'addresses' => $addresses, 'cnames' => $cnames];
+        return ['nxdomain' => false, 'addresses' => $addresses, 'cnames' => $cnames, 'nameservers' => $nameservers];
     }
 
     /**

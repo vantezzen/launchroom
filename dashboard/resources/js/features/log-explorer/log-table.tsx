@@ -9,6 +9,7 @@ import {
     useFollowScroll,
 } from '@/features/logs/use-follow-scroll';
 import { LevelWord } from './level-badge';
+import { LEVEL_LABEL } from './types';
 import { structuredLine } from './structured';
 import type { LogEntry } from './types';
 
@@ -48,6 +49,23 @@ function splitTime(iso: string): { day: string; clock: string; ms: string } {
         clock: clockFormat.format(date),
         ms: String(date.getMilliseconds()).padStart(3, '0').slice(0, 2),
     };
+}
+
+/** The level word's colour on phones (the word is always there). */
+const LEVEL_TONE: Record<LogEntry['level'], string> = {
+    error: 'text-status-error',
+    warning: 'text-status-progress',
+    info: 'text-muted-foreground',
+    debug: 'text-faint',
+};
+
+/** Marks a line the web server inside the image printed, not the app (D125). */
+function WebServerTag() {
+    return (
+        <span className="mr-2 rounded-[4px] border px-1 font-sans text-[11px] font-medium text-muted-foreground">
+            Web server
+        </span>
+    );
 }
 
 /** Level as a 2 px left rule (warning and error only); info and debug stay quiet. */
@@ -120,7 +138,9 @@ const LogRow = memo(function LogRow({
     const error = entry.level === 'error';
     const message = (
         <>
-            <LevelWord level={entry.level} />
+            {/* Phones say the level on the first line, for every level. */}
+            {!twoLine && <LevelWord level={entry.level} />}
+            {entry.webServer && <WebServerTag />}
             <AnsiText
                 text={structuredLine(entry.message).summary}
                 highlight={highlight}
@@ -156,6 +176,14 @@ const LogRow = memo(function LogRow({
                     >
                         <span className="shrink-0 text-foreground tabular-nums">
                             {time.clock}
+                        </span>
+                        <span
+                            className={cn(
+                                'shrink-0 font-sans text-[11px] font-medium',
+                                LEVEL_TONE[entry.level],
+                            )}
+                        >
+                            {LEVEL_LABEL[entry.level]}
                         </span>
                         {!hideService && (
                             <span className="min-w-0 truncate">
@@ -268,7 +296,8 @@ type LogTableProps = {
  * service + replica, message as ANSI-toned text (never HTML); a JSON line
  * shows its `msg`. Level is a 2 px left rule plus the word before the
  * message for warnings and errors; errors keep a faint red wash. Phones
- * get two-line rows: time and source over the message. One tab stop: ↑/↓ move the selection and keep it
+ * get two-line rows: time, level word (every level) and source over the
+ * message. Lines of the image's web server carry a "Web server" tag. One tab stop: ↑/↓ move the selection and keep it
  * in view, Home/End jump. The caller draws the frame around it.
  */
 export function LogTable({

@@ -32,7 +32,10 @@ function serverState(server: App.Data.Updates.FleetServerData): {
     }
 
     if (server.outdated) {
-        return { state: 'warning', label: 'Update available' };
+        // An offline server can't take it now: say when it will (U37).
+        return vocabulary.ServerStatus[server.status].isDown
+            ? { state: 'idle', label: 'Updates when it’s back' }
+            : { state: 'warning', label: 'Update available' };
     }
 
     if (server.newer) {
@@ -68,10 +71,10 @@ function ConfirmServers({
                     Update {servers} to {version}?
                 </DialogTitle>
                 <DialogDescription>
-                    Servers update one at a time, with edge servers last.
-                    Running apps aren’t restarted. If the new version doesn’t
-                    start on a server, it goes back to its old version and the
-                    rollout stops.
+                    Servers update one at a time, the ones that serve traffic
+                    last. Running apps aren’t restarted. If the new version
+                    doesn’t start on a server, it goes back to its old version
+                    and the rollout stops.
                 </DialogDescription>
                 <Form
                     {...updateServers.form()}

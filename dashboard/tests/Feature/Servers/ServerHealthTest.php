@@ -114,7 +114,7 @@ test('healthy facts are ok; thresholds turn into warnings and critical states', 
         'build_cache' => HealthCheckState::Ok, 'cleanup' => HealthCheckState::Warning,
     ])->and($health->state)->toBe(HealthCheckState::Critical)
         ->and($byKey['disk']->label)->toBe('Disk (Docker)')
-        ->and($byKey['disk']->value)->toBe('4.9 GB free of 97.7 GB (5%)')
+        ->and($byKey['disk']->value)->toBe('4.9 GB free of 98 GB (5%)')
         ->and($byKey['clock']->value)->toBe('42.0 s ahead of the dashboard')
         ->and($byKey['inotify']->detail)->toContain('fs.inotify.max_user_watches')
         ->and($byKey['cleanup']->detail)->toBe('Partly failed: build cache: buildkitd went away');
@@ -152,5 +152,5 @@ test('the server page shows the health checks', function (): void {
             ->where('health.stale', false)
             ->where('health.checks.1.key', 'disk')
             ->where('health.checks.1.state', 'ok')
-            ->where('health.checks.1.value', '58.6 GB free of 97.7 GB (60%)'));
+            ->where('health.checks.1.value', '59 GB free of 98 GB (60%)'));
 });

@@ -1,4 +1,5 @@
 import {
+    ChevronRight,
     Eye,
     FileCode2,
     Rocket,
@@ -20,6 +21,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { vocabulary } from '@/lib/vocabulary';
 import { AGENT_ABILITIES, AGENT_CLIENTS, loginCommand } from './clients';
 
@@ -42,19 +44,26 @@ export function agentAbilities(
 }
 
 /**
- * Settings → AI agents (docs/16 §7.6): three steps to connect an editor's
+ * Settings → Tokens & CLI (For an AI agent) (docs/16 §7.6): three steps to connect an editor's
  * agent through `launchroom mcp`, what it can then do, and what to ask it.
  */
 export function AgentSetup({
     team,
     cliInstall,
+    cliAbove = false,
 }: {
     team: App.Data.Api.ApiTeamOptionData | null;
     cliInstall: string;
+    /**
+     * Tokens & CLI shows the install command once, in For you: step 1 points
+     * there, and what the agent can do folds into the card (D124).
+     */
+    cliAbove?: boolean;
 }) {
     const docs = useDocsUrl();
     const runAllowed = agentAbilities(team, true).includes('run');
     const [withRun, setWithRun] = useState(true);
+    const [more, setMore] = useState(false);
     const abilities = agentAbilities(team, withRun && runAllowed);
 
     return (
@@ -70,11 +79,30 @@ export function AgentSetup({
             >
                 <SettingsBody className="flex flex-col gap-7">
                     <Step number={1} title="Install the CLI">
-                        <p className="type-small text-muted-foreground">
-                            The agent talks to launchroom through it. For macOS
-                            and Linux.
-                        </p>
-                        <CopyValue value={cliInstall} label="install command" />
+                        {cliAbove ? (
+                            <p className="type-small text-muted-foreground">
+                                The agent talks to launchroom through it. The
+                                install command is under{' '}
+                                <a
+                                    href="#you"
+                                    className="font-medium text-signal underline-offset-4 hover:underline"
+                                >
+                                    Use the CLI
+                                </a>{' '}
+                                above.
+                            </p>
+                        ) : (
+                            <>
+                                <p className="type-small text-muted-foreground">
+                                    The agent talks to launchroom through it.
+                                    For macOS and Linux.
+                                </p>
+                                <CopyValue
+                                    value={cliInstall}
+                                    label="install command"
+                                />
+                            </>
+                        )}
                     </Step>
 
                     <Step number={2} title="Sign in with the agent's access">
@@ -133,60 +161,100 @@ export function AgentSetup({
                         <ClientPicker />
                     </Step>
                 </SettingsBody>
+                {cliAbove && (
+                    <SettingsBody className="py-0">
+                        <button
+                            type="button"
+                            aria-expanded={more}
+                            onClick={() => setMore((open) => !open)}
+                            className="flex h-12 w-full items-center gap-1.5 type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                            <ChevronRight
+                                aria-hidden="true"
+                                className={cn(
+                                    'size-4 transition-transform duration-fast',
+                                    more && 'rotate-90',
+                                )}
+                            />
+                            What the agent can do, and what to ask it
+                        </button>
+                    </SettingsBody>
+                )}
+                {cliAbove && more && <Capabilities />}
+                {cliAbove && more && <Prompts />}
             </SettingsCard>
 
-            <SettingsCard
-                title="What it can do"
-                setting="capabilities"
-                description="Each needs the permission shown with it."
-            >
-                <Capability
-                    icon={Eye}
-                    label="Understand your projects"
-                    description="Services and their status, deployments, logs, request metrics, and what happened to one request from its ray."
-                    ability="read"
-                />
-                <Capability
-                    icon={Rocket}
-                    label="Ship and follow"
-                    description="Deploy a branch or commit, watch it go live, redeploy, roll back or cancel."
-                    ability="deploy"
-                />
-                <Capability
-                    icon={Wrench}
-                    label="Fix what failed"
-                    description="Read why a deploy failed with the failing lines, apply the fix launchroom suggests, set a missing variable."
-                    ability="fix"
-                />
-                <Capability
-                    icon={SquareTerminal}
-                    label="Run commands"
-                    description="One-off commands in a copy of the live app, with the output and exit code."
-                    ability="run"
-                />
-                <Capability
-                    icon={FileCode2}
-                    label="Check launchroom.json"
-                    description="Validate the config file against an environment before you commit it."
-                    ability="read"
-                />
-            </SettingsCard>
-
-            <SettingsCard
-                title="Try asking"
-                setting="prompts"
-                description="In your editor's chat, once launchroom shows up as connected."
-            >
-                {PROMPTS.map((prompt) => (
-                    <SettingsRow
-                        key={prompt}
-                        label={<span className="font-normal">{prompt}</span>}
-                        inline
+            {!cliAbove && (
+                <>
+                    <SettingsCard
+                        title="What it can do"
+                        setting="capabilities"
+                        description="Each needs the permission shown with it."
                     >
-                        <CopyButton value={prompt} label="prompt" />
-                    </SettingsRow>
-                ))}
-            </SettingsCard>
+                        <Capabilities />
+                    </SettingsCard>
+                    <SettingsCard
+                        title="Try asking"
+                        setting="prompts"
+                        description="In your editor's chat, once launchroom shows up as connected."
+                    >
+                        <Prompts />
+                    </SettingsCard>
+                </>
+            )}
+        </>
+    );
+}
+
+function Capabilities() {
+    return (
+        <>
+            <Capability
+                icon={Eye}
+                label="Understand your projects"
+                description="Services and their status, deployments, logs, request metrics, and what happened to one request from its ray."
+                ability="read"
+            />
+            <Capability
+                icon={Rocket}
+                label="Ship and follow"
+                description="Deploy a branch or commit, watch it go live, redeploy, roll back or cancel."
+                ability="deploy"
+            />
+            <Capability
+                icon={Wrench}
+                label="Fix what failed"
+                description="Read why a deploy failed with the failing lines, apply the fix launchroom suggests, set a missing variable."
+                ability="fix"
+            />
+            <Capability
+                icon={SquareTerminal}
+                label="Run commands"
+                description="One-off commands in a copy of the live app, with the output and exit code."
+                ability="run"
+            />
+            <Capability
+                icon={FileCode2}
+                label="Check launchroom.json"
+                description="Validate the config file against an environment before you commit it."
+                ability="read"
+            />
+        </>
+    );
+}
+
+function Prompts() {
+    return (
+        <>
+            {PROMPTS.map((prompt) => (
+                <SettingsRow
+                    key={prompt}
+                    label={<span className="font-normal">{prompt}</span>}
+                    inline
+                >
+                    <CopyButton value={prompt} label="prompt" />
+                </SettingsRow>
+            ))}
         </>
     );
 }

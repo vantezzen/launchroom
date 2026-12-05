@@ -93,7 +93,7 @@ final class OpenAlerts
     public static function label(Alert $alert): string
     {
         return match ($alert->rule) {
-            AlertRule::DeployFailed => 'Deploy failed',
+            AlertRule::DeployFailed => $alert->kind === AlertKind::RolledBack ? AlertKind::RolledBack->label() : 'Deploy failed',
             AlertRule::ServiceUnhealthy => ($alert->kind ?? AlertKind::Unhealthy)->label(),
             AlertRule::ErrorRateHigh => self::withNumber('Errors', $alert->value, trim: true),
             AlertRule::ServerOffline => 'Offline',

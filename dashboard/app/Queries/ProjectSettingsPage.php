@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Backups\DeletionRequestData;
 use App\Data\Canvas\EnvironmentData;
+use App\Data\Domains\EnvironmentProtectionData;
 use App\Data\Environments\EnvironmentSettingsData;
 use App\Data\Logs\RuntimeLogRetentionData;
 use App\Data\Projects\ProjectDeletionData;
@@ -111,6 +112,8 @@ final readonly class ProjectSettingsPage
                 backupInFlight: $footprint['inFlight'],
                 pendingDeletion: DeletionRequestData::openFor(DeletionRequest::ENVIRONMENT, $environment->id, $user),
                 canSkipFinalBackup: $canSkip,
+                protection: $environment->kind === EnvironmentKind::Preview ? null : ($environment->protection ?? new EnvironmentProtectionData),
+                canProtect: $environment->kind !== EnvironmentKind::Preview && $gate->allows('update', $environment),
             );
         })->all());
     }

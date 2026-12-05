@@ -1,52 +1,117 @@
 import { Link } from '@inertiajs/react';
-import { Check, ChevronRight, Globe, Search, UserPlus } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, Globe, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PageHeader } from '@/components/patterns/page';
+import { serverStatus } from '@/components/status';
 import { DoneRing } from '@/components/steps/step-card';
-import { openCommandPalette } from '@/features/command-palette/command-palette';
-import { modShortcut } from '@/lib/platform';
+import { Button } from '@/components/ui/button';
 import services from '@/routes/projects/services';
+import { index as serversIndex, show as serverShow } from '@/routes/servers';
 import { edit as teamSettings } from '@/routes/team';
 
 type Progress = App.Data.Instance.OnboardingProgressData;
 type Step = App.Data.Instance.OnboardingStepData;
+type Server = App.Data.Servers.ServerData;
+
+/** "fra-2 and hel-1": up to three names joined in a sentence. */
+function names(list: string[]): string {
+    return list.length === 1
+        ? list[0]
+        : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+/**
+ * What the hero says when servers stopped reporting (U07): never "ready"
+ * beside a down server. One server names itself and its state; several are
+ * counted, with Open going to the server or the Servers page.
+ */
+export function downHeadline(
+    servers: Server[],
+    count: number,
+): { title: string; line: string; href: string; action: string } | null {
+    const first = servers[0];
+
+    if (count === 0 || !first) {
+        return null;
+    }
+
+    if (count === 1) {
+        const word = serverStatus[first.status].label.toLowerCase();
+
+        return {
+            title: `${first.name} needs a look`,
+            line: `It is ${word}, so apps on it may be offline.`,
+            href: serverShow(first.id).url,
+            action: `Open ${first.name}`,
+        };
+    }
+
+    const named = servers.map((server) => server.name);
+    const more = count - named.length;
+
+    return {
+        title: `${count} servers need a look`,
+        line: `${names(more > 0 ? [...named, `${more} more`] : named)} stopped reporting, so apps on them may be offline.`,
+        href: serversIndex().url,
+        action: 'Open Servers',
+    };
+}
 
 /**
  * Get started's hero (direction §9.12, D109): the ring counts done steps
  * only, so the words and the ring agree. Three states: steps left, only
- * optional (skipped) steps left, complete.
+ * optional (skipped) steps left, complete; a down server replaces the words
+ * in any of them (U07). A team owner's checklist talks about the team.
  */
 export function OnboardingHero({
     progress,
     projectPending,
+    untilFirstApp,
     serverName,
+    scope = 'instance',
+    downServers = [],
+    downServerCount = 0,
 }: {
     progress: Progress;
     projectPending: boolean;
+    /** Open steps up to and including the first app (default: all left). */
+    untilFirstApp?: number;
     serverName?: string;
+    scope?: App.Enums.Instance.OnboardingScope;
+    downServers?: Server[];
+    downServerCount?: number;
 }) {
     const left = progress.total - progress.done - progress.skipped;
+    const toApp = untilFirstApp ?? left;
+    const down = downHeadline(downServers, downServerCount);
+    const subject = scope === 'team' ? 'Your team' : 'Your launchroom';
 
     return (
         <PageHeader
             variant="display"
             title={
-                progress.complete
-                    ? 'You’re all set.'
-                    : progress.settled
-                      ? 'Your launchroom is ready.'
-                      : 'Your launchroom is up.'
+                down
+                    ? down.title
+                    : progress.complete
+                      ? 'You’re all set.'
+                      : progress.settled
+                        ? `${subject} is ready.`
+                        : scope === 'team'
+                          ? 'Get your team deploying.'
+                          : 'Your launchroom is up.'
             }
             description={
-                progress.complete
-                    ? undefined
-                    : progress.settled
-                      ? `${progress.done} of ${progress.total} done, ${progress.skipped} optional left.`
-                      : projectPending
-                        ? `${left} short ${left === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
-                        : left === 1
-                          ? 'One more step and you’re done.'
-                          : `${left} steps left. Nothing here is urgent.`
+                down
+                    ? down.line
+                    : progress.complete
+                      ? undefined
+                      : progress.settled
+                        ? `${progress.done} of ${progress.total} done, ${progress.skipped} optional left.`
+                        : projectPending
+                          ? `${toApp} short ${toApp === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
+                          : left === 1
+                            ? 'One more step and you’re done.'
+                            : `${left} steps left. Nothing here is urgent.`
             }
             actions={
                 <DoneRing
@@ -56,32 +121,40 @@ export function OnboardingHero({
                 />
             }
             className="flex-row items-center justify-between"
-        />
+        >
+            {down && (
+                <div className="pt-2">
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={down.href}>
+                            {down.action}
+                            <ArrowRight aria-hidden="true" />
+                        </Link>
+                    </Button>
+                </div>
+            )}
+        </PageHeader>
     );
 }
 
 const DONE_NAMES: Record<App.Enums.Instance.OnboardingStep, string> = {
-    server: 'Server',
-    github: 'GitHub',
-    domain: 'address',
+    server: 'server',
     project: 'first app',
+    domain: 'your domain',
+    github: 'deploys on push',
     backups: 'backups',
 };
 
-/** "Server, address and first app are set up": the done steps in one row. */
+/** "Server, first app and backups are set up": the done steps in one row. */
 export function DoneSummary({ steps }: { steps: Step[] }) {
-    const names = steps
+    const done = steps
         .filter((step) => step.status === 'done')
         .map((step) => DONE_NAMES[step.id]);
 
-    if (names.length === 0) {
+    if (done.length === 0) {
         return null;
     }
 
-    const list =
-        names.length === 1
-            ? names[0]
-            : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const list = names(done);
 
     return (
         <li className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-card">
@@ -91,7 +164,7 @@ export function DoneSummary({ steps }: { steps: Step[] }) {
             />
             <span className="type-body">
                 {list.charAt(0).toUpperCase() + list.slice(1)}{' '}
-                {names.length === 1 ? 'is' : 'are'} set up.
+                {done.length === 1 ? 'is' : 'are'} set up.
             </span>
         </li>
     );
@@ -102,12 +175,13 @@ type NextRow = {
     icon: LucideIcon;
     title: string;
     line: string;
-} & ({ href: string } | { onClick: () => void });
+    href: string;
+};
 
 /**
- * "What's next" (D109): a quiet card once the checklist has nothing
- * required left. The server decides what the owner may do; ⌘K is always
- * there.
+ * "What's next" (D109, U07): a quiet card once the checklist has nothing
+ * required left, with only real next steps the server says the owner may
+ * take (a domain for the first app, a teammate). Nothing to offer, no card.
  */
 export function WhatsNext({
     next,
@@ -122,8 +196,8 @@ export function WhatsNext({
                   {
                       key: 'domain',
                       icon: Globe,
-                      title: 'Use your own domain',
-                      line: `Give ${firstApp.serviceName} an address like app.example.com.`,
+                      title: `Add a domain to ${firstApp.serviceName}`,
+                      line: `Give ${firstApp.serviceName} an address like shop.example.com.`,
                       href: services.section({
                           project: firstApp.projectId,
                           environment: firstApp.environmentId,
@@ -144,14 +218,12 @@ export function WhatsNext({
                   },
               ]
             : []),
-        {
-            key: 'search',
-            icon: Search,
-            title: `Find anything with ${modShortcut('K')}`,
-            line: 'Projects, services, deployments and settings in one search.',
-            onClick: () => openCommandPalette(),
-        },
     ];
+
+    if (rows.length === 0) {
+        return null;
+    }
+
     const row =
         'group flex w-full items-center gap-4 px-5 py-4 text-left transition-colors duration-fast hover:bg-hover focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none focus-visible:ring-inset';
 
@@ -188,19 +260,9 @@ export function WhatsNext({
 
                     return (
                         <li key={item.key}>
-                            {'href' in item ? (
-                                <Link href={item.href} className={row}>
-                                    {content}
-                                </Link>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={item.onClick}
-                                    className={row}
-                                >
-                                    {content}
-                                </button>
-                            )}
+                            <Link href={item.href} className={row}>
+                                {content}
+                            </Link>
                         </li>
                     );
                 })}

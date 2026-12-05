@@ -10,6 +10,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { AddChannel } from '@/features/alerts/add-channel';
 import { ChannelRow } from '@/features/alerts/channel-row';
+import type { TestResult } from '@/features/alerts/channel-row';
 import { RulesCard } from '@/features/alerts/rules-card';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import SettingsLayout from '@/features/settings/settings-layout';
@@ -141,8 +142,10 @@ function OpenAlerts({
 
 /**
  * Settings → Notifications (docs/15 §3.6): how many alerts are open (they
- * live in Activity), where the team hears about alerts (a guided "Where should we tell you?" until the first
- * channel exists) and what it hears about.
+ * live in Activity), where the team hears about alerts (a guided "Where
+ * should we tell you?" until the first channel exists, then each channel
+ * with Send a test and its answer in place) and what it hears about, as a
+ * preset first (U40, D124).
  */
 export default function NotificationSettings({
     channels,
@@ -161,6 +164,7 @@ export default function NotificationSettings({
     const secret = useFlash<{ channel: string; secret: string }>(
         'alertSigningSecret',
     );
+    const tested = useFlash<TestResult>('alertTestResult');
 
     return (
         <>
@@ -222,7 +226,7 @@ export default function NotificationSettings({
             ) : (
                 <SettingsCard
                     title="Where we tell you"
-                    description="Every alert goes to each place below."
+                    description="Every alert goes to each place below. Deploy news goes only where you turn it on."
                     actions={
                         canManage && (
                             <Button
@@ -250,6 +254,9 @@ export default function NotificationSettings({
                             highlight={
                                 channel.id === created &&
                                 channel.lastDeliveryAt === null
+                            }
+                            testResult={
+                                tested?.channel === channel.id ? tested : null
                             }
                         />
                     ))}

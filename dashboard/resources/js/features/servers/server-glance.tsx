@@ -2,11 +2,10 @@ import { Link } from '@inertiajs/react';
 import { ChevronRight, Clock, Network } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Section } from '@/components/patterns/section';
-import { StatusIcon } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RoleHints } from '@/features/servers/role-hints';
-import { formatLatency, listNames } from '@/lib/format';
+import { formatLatency, listNames, plural, shortAge } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { roleIcons, roleTitles } from '@/features/servers/server-status';
 import { tab } from '@/routes/servers';
 
@@ -84,27 +83,29 @@ function median(values: number[]): number | null {
 
 /**
  * Overview → At a glance (docs/08 §14): four quiet facts that each open the
- * tab with the details (what it does, public traffic, the private network,
- * the last report), then what needs attention: retired volumes waiting for
- * an OK and the role hints. Amber only for something to act on.
+ * tab with the details: what it does, public traffic, the private network
+ * (naming the servers it can't reach yet) and the last report. What needs
+ * the owner sits at the top of the page (ServerAttention). An offline
+ * server's facts are as of its last report and say so.
  */
 export function ServerGlance({
     server,
     edge,
     mesh,
     peers,
-    retiredVolumes,
-    hints,
+    unconnected,
+    asOf = null,
 }: {
     server: Server;
     edge: App.Data.Ingress.EdgeIngressStatusData | null;
     mesh: App.Data.Servers.ServerMeshData;
     /** Deferred: undefined while it loads. */
     peers: App.Data.Servers.MeshPeerData[] | undefined;
-    retiredVolumes: App.Data.Servers.RetiredVolumeData[];
-    hints: App.Data.Servers.RoleHintData[];
+    /** Deferred with `peers`: the team's servers it has no link to yet. */
+    unconnected: string[] | undefined;
+    /** Offline: when these facts were last true. */
+    asOf?: string | null;
 }) {
-    const revoked = server.status === 'revoked';
     const settings = tab({ server: server.id, tab: 'settings' }).url;
     const network = tab({ server: server.id, tab: 'network' }).url;
     const Duty = roleIcons.runtime;
@@ -114,30 +115,42 @@ export function ServerGlance({
             .map((peer) => peer.quality?.latencyMs ?? null)
             .filter((ms): ms is number => ms !== null),
     );
-    const waiting = retiredVolumes.filter(
-        (volume) => volume.needsConfirmation && volume.status === 'retained',
-    ).length;
+    const missing = unconnected ?? [];
 
     let privateNetwork: ReactNode;
     let privateDetail: ReactNode = null;
 
     if (peers === undefined) {
         privateNetwork = <Skeleton className="my-1 h-4 w-32" />;
-    } else if (peers.length === 0) {
-        privateNetwork = mesh.state === 'off' ? 'Off' : 'No other servers';
+    } else if (mesh.state === 'off' && peers.length === 0) {
+        privateNetwork = 'Off';
         privateDetail =
-            mesh.state === 'off' ? 'Turns on with a second server' : null;
+            missing.length > 0 ? null : 'Turns on with a second server';
+    } else if (peers.length === 0) {
+        privateNetwork =
+            missing.length > 0 ? 'Not connected yet' : 'No other servers';
+        privateDetail = missing.length > 0 ? `to ${listNames(missing)}` : null;
     } else {
         privateNetwork = `Reaches ${peers.length === 1 ? 'one server' : `${peers.length} servers`}`;
         privateDetail =
-            latency !== null
-                ? `about ${formatLatency(latency)} round trip`
-                : null;
+            missing.length > 0
+                ? `not ${listNames(missing)} yet`
+                : latency !== null
+                  ? `about ${formatLatency(latency)} round trip`
+                  : null;
     }
 
     return (
-        <Section title="At a glance">
-            <ul className="grid gap-x-8 gap-y-6 rounded-xl border bg-card p-6 shadow-card sm:grid-cols-2 xl:grid-cols-4">
+        <Section
+            title="At a glance"
+            description={asOf ? `As of ${shortAge(asOf)}` : undefined}
+        >
+            <ul
+                className={cn(
+                    'grid gap-x-8 gap-y-6 rounded-xl border bg-card p-6 shadow-card sm:grid-cols-2 xl:grid-cols-4',
+                    asOf && 'opacity-60',
+                )}
+            >
                 <Fact
                     icon={<Duty className="size-3.5" />}
                     label="Does"
@@ -146,7 +159,7 @@ export function ServerGlance({
                         server.isControlPlane ? 'and runs this dashboard' : null
                     }
                 >
-                    {revoked ? 'Nothing, it was revoked' : duties(server.roles)}
+                    {duties(server.roles)}
                 </Fact>
                 <Fact
                     icon={<Edge className="size-3.5" />}
@@ -157,7 +170,7 @@ export function ServerGlance({
                             ? edge.state !== null && edge.state !== 'applied'
                                 ? edge.problemTitle
                                 : edge.routes !== null
-                                  ? `${edge.routes} ${edge.routes === 1 ? 'route' : 'routes'} applied`
+                                  ? `${plural(edge.routes, 'address', 'addresses')} served`
                                   : null
                             : null
                     }
@@ -196,33 +209,6 @@ export function ServerGlance({
                     <TimeAgo value={server.lastSeenAt} fallback="Never" />
                 </Fact>
             </ul>
-
-            {waiting > 0 && (
-                <Link
-                    href={settings}
-                    className="flex items-start gap-3.5 rounded-xl border bg-card px-4 py-3.5 transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
-                >
-                    <span
-                        aria-hidden="true"
-                        className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-recessed"
-                    >
-                        <StatusIcon state="warning" />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="type-body font-medium">
-                            {waiting === 1
-                                ? 'A retired volume needs your OK'
-                                : `${waiting} retired volumes need your OK`}
-                        </span>
-                        <span className="type-small text-muted-foreground">
-                            Its database had backups, so it’s only deleted once
-                            you agree. Review it in Settings.
-                        </span>
-                    </span>
-                </Link>
-            )}
-
-            <RoleHints hints={hints} />
         </Section>
     );
 }

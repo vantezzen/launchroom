@@ -1,14 +1,17 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-    CircleCheck,
-    CircleX,
+    ChevronDown,
     ExternalLink,
     MoreHorizontal,
+    RotateCw,
+    ShieldCheck,
+    TriangleAlert,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { CopyButton } from '@/components/copy-button';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { SheetSection, SidePanel } from '@/components/patterns/sheet';
 import { TimeAgo } from '@/components/time-ago';
@@ -27,6 +30,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { plural } from '@/lib/format';
 import { requestJson } from '@/lib/http';
 import { cn } from '@/lib/utils';
 import {
@@ -37,9 +41,10 @@ import {
 } from '@/routes/security/findings';
 import { DismissReasonFields } from './dismiss-reason';
 import { SeverityLine } from './finding-card';
-import { ECOSYSTEM_LABEL, longDate, SCOPE_LABEL } from './format';
+import { ECOSYSTEM_LABEL, longDate, SCOPE_LABEL, versionText } from './format';
 import { InvestigationReport } from './investigation-report';
 import { securityKeys } from './query-keys';
+import { byProject, riskFactors } from './shape';
 
 type Detail = App.Data.Security.FindingDetailData;
 
@@ -157,164 +162,108 @@ export function FindingDetailBody({
     return (
         <>
             <SheetSection>
-                <div className="flex flex-col gap-5">
-                    <div className="flex min-h-8 items-center gap-3">
-                        <SeverityLine
-                            severity={finding.severity}
-                            cvss={finding.cvss}
-                            knownExploited={finding.knownExploited}
-                            knownExploitedSince={finding.knownExploitedSince}
-                            className="type-body"
-                        />
-                        {finding.status === 'dismissed' && (
-                            <span className="type-body text-muted-foreground">
-                                Marked not affected
+                <div className="flex min-h-8 items-center gap-3">
+                    <SeverityLine
+                        severity={finding.severity}
+                        cvss={finding.cvss}
+                        knownExploited={finding.knownExploited}
+                        knownExploitedSince={finding.knownExploitedSince}
+                        className="type-body"
+                    />
+                    {finding.status === 'dismissed' && (
+                        <span className="type-body text-muted-foreground">
+                            Marked not affected
+                        </span>
+                    )}
+                    {menu && <div className="ml-auto">{menu}</div>}
+                </div>
+            </SheetSection>
+
+            <HowToFix detail={detail} />
+
+            <SheetSection>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                    <Fact label="Service">
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                            <Link
+                                href={finding.service.href}
+                                className="font-medium hover:underline"
+                            >
+                                {finding.service.name}
+                            </Link>
+                            <MetaLine className="type-small text-muted-foreground">
+                                {finding.service.projectName}
+                                {finding.service.environmentName}
+                            </MetaLine>
+                        </span>
+                    </Fact>
+                    <Fact label="Public on">
+                        {detail.domains.length > 0 ? (
+                            <span className="type-mono font-mono">
+                                {detail.domains.join(', ')}
+                            </span>
+                        ) : (
+                            <span className="text-muted-foreground">
+                                No public domain
                             </span>
                         )}
-                        {menu && <div className="ml-auto">{menu}</div>}
-                    </div>
-
-                    <div className="grid grid-cols-2 overflow-hidden rounded-lg bg-recessed sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                        <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
-                            <span className="type-small text-muted-foreground">
-                                Installed
+                    </Fact>
+                    <Fact label="Scope">
+                        {SCOPE_LABEL[detail.scope] ?? detail.scope}
+                        {detail.presence === 'bundled'
+                            ? ', bundled'
+                            : ', installed'}
+                        {detail.direct ? ', direct dependency' : ''}
+                        {detail.lockfile && (
+                            <span className="text-muted-foreground">
+                                {' '}
+                                ({detail.lockfile})
                             </span>
-                            <code className="truncate type-mono">
-                                {finding.package}{' '}
-                                <span className="text-muted-foreground">
-                                    {finding.version}
-                                </span>
-                            </code>
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-0.5 border-l px-4 py-3">
-                            <span className="type-small text-muted-foreground">
-                                Fixed in
-                            </span>
-                            <code className="truncate type-mono">
-                                {finding.fixedVersion ?? (
-                                    <span className="font-sans text-muted-foreground">
-                                        No fix yet
-                                    </span>
+                        )}
+                    </Fact>
+                    <Fact label="Ecosystem">
+                        {ECOSYSTEM_LABEL[finding.ecosystem] ??
+                            finding.ecosystem}
+                    </Fact>
+                    {detail.deployment && (
+                        <Fact label="Found in">
+                            <Link
+                                href={detail.deployment.href}
+                                className="hover:underline"
+                            >
+                                {detail.deployment.at ? (
+                                    <>
+                                        The deploy from{' '}
+                                        <TimeAgo value={detail.deployment.at} />
+                                    </>
+                                ) : (
+                                    'Its deployment'
                                 )}
-                            </code>
-                        </div>
-                        <div className="col-span-2 flex min-w-0 flex-col gap-0.5 border-t px-4 py-3 sm:col-span-1 sm:border-t-0 sm:border-l">
-                            <span className="type-small text-muted-foreground">
-                                First seen
-                            </span>
-                            <span className="type-body">
-                                <TimeAgo value={finding.firstSeenAt} />
-                            </span>
-                        </div>
-                    </div>
-
-                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                        <Fact label="Service">
-                            <span className="flex flex-wrap items-baseline gap-x-2">
-                                <Link
-                                    href={finding.service.href}
-                                    className="font-medium hover:underline"
-                                >
-                                    {finding.service.name}
-                                </Link>
-                                <MetaLine className="type-small text-muted-foreground">
-                                    {finding.service.projectName}
-                                    {finding.service.environmentName}
-                                </MetaLine>
-                            </span>
-                        </Fact>
-                        <Fact label="Public on">
-                            {detail.domains.length > 0 ? (
-                                <span className="type-mono font-mono">
-                                    {detail.domains.join(', ')}
-                                </span>
-                            ) : (
-                                <span className="text-muted-foreground">
-                                    No public domain
-                                </span>
-                            )}
-                        </Fact>
-                        <Fact label="Scope">
-                            {SCOPE_LABEL[detail.scope] ?? detail.scope}
-                            {detail.presence === 'bundled'
-                                ? ', bundled'
-                                : ', installed'}
-                            {detail.direct ? ', direct dependency' : ''}
-                            {detail.lockfile && (
+                            </Link>
+                            {detail.deployment.sha && (
                                 <span className="text-muted-foreground">
                                     {' '}
-                                    ({detail.lockfile})
+                                    (commit{' '}
+                                    <span className="font-mono">
+                                        {detail.deployment.sha}
+                                    </span>
+                                    )
                                 </span>
                             )}
                         </Fact>
-                        <Fact label="Ecosystem">
-                            {ECOSYSTEM_LABEL[finding.ecosystem] ??
-                                finding.ecosystem}
+                    )}
+                    {detail.otherServices.length > 0 && (
+                        <Fact label="Also in" wide>
+                            <AlsoIn services={detail.otherServices} />
                         </Fact>
-                        {detail.deployment && (
-                            <Fact label="Found in">
-                                <Link
-                                    href={detail.deployment.href}
-                                    className="hover:underline"
-                                >
-                                    Deployment{' '}
-                                    <span className="font-mono">
-                                        {detail.deployment.sha ??
-                                            detail.deployment.id}
-                                    </span>
-                                </Link>
-                            </Fact>
-                        )}
-                        {detail.otherServices.length > 0 && (
-                            <Fact label="Also in" wide>
-                                {detail.otherServices
-                                    .map(
-                                        (s) =>
-                                            `${s.name} (${s.environmentName})`,
-                                    )
-                                    .join(', ')}
-                            </Fact>
-                        )}
-                    </dl>
-                </div>
+                    )}
+                </dl>
             </SheetSection>
 
             <SheetSection
                 title={urgent ? 'Why it needs action' : 'Why it isn’t urgent'}
             >
-                <ul className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-                    {detail.checks.map((check) => (
-                        <li
-                            key={check.rule}
-                            className="flex items-start gap-2.5 type-body"
-                        >
-                            {check.passed ? (
-                                <CircleCheck
-                                    aria-hidden="true"
-                                    className={cn(
-                                        'mt-0.5 size-4 shrink-0',
-                                        urgent
-                                            ? 'text-foreground'
-                                            : 'text-muted-foreground',
-                                    )}
-                                />
-                            ) : (
-                                <CircleX
-                                    aria-hidden="true"
-                                    className="mt-0.5 size-4 shrink-0 text-faint"
-                                />
-                            )}
-                            <span>
-                                <span className="sr-only">
-                                    {check.passed
-                                        ? 'Applies: '
-                                        : 'Does not apply: '}
-                                </span>
-                                {check.label}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
+                <RiskFactors checks={detail.checks} />
                 {finding.status === 'dismissed' && detail.dismissedReason && (
                     <p className="mt-3 rounded-lg bg-recessed px-3 py-2 type-small text-muted-foreground">
                         Marked not affected
@@ -374,14 +323,24 @@ export function FindingDetailBody({
                                 ? `Published ${longDate(detail.advisory.published)}`
                                 : null}
                         </MetaLine>
+                        {detail.advisory.summary && (
+                            <p className="type-body font-medium [overflow-wrap:anywhere]">
+                                {detail.advisory.summary}
+                            </p>
+                        )}
                         {detail.advisory.details && (
                             <PlainText text={detail.advisory.details} />
                         )}
                         {(detail.advisory.cvssV3 || detail.advisory.cvssV4) && (
-                            <code className="type-mono-small break-all text-muted-foreground">
-                                {detail.advisory.cvssV3 ??
-                                    detail.advisory.cvssV4}
-                            </code>
+                            <details className="type-small text-muted-foreground">
+                                <summary className="cursor-pointer hover:text-foreground">
+                                    Score details
+                                </summary>
+                                <code className="mt-1.5 block type-mono-small break-all">
+                                    {detail.advisory.cvssV3 ??
+                                        detail.advisory.cvssV4}
+                                </code>
+                            </details>
                         )}
                         {detail.advisory.references.length > 0 && (
                             <ul className="flex flex-col gap-1.5 type-small">
@@ -414,6 +373,213 @@ export function FindingDetailBody({
 
             <FindingHistory detail={detail} />
         </>
+    );
+}
+
+/**
+ * "How to fix" (docs/22 §9.3, D125), the first thing under the severity:
+ * the one step in a sentence (FindingFixData), its button (Redeploy for
+ * an image service, the settings for a newer image, blocking at the
+ * firewall while no fix exists) or the command, then installed → fixed.
+ */
+export function HowToFix({ detail }: { detail: Detail }) {
+    const { fix, finding } = detail;
+    const [busy, setBusy] = useState(false);
+    const blockInstead =
+        fix.kind === 'none' &&
+        detail.domains.length > 0 &&
+        detail.wafMode !== 'block' &&
+        detail.canChangeFirewall;
+
+    const redeploy = () => {
+        if (!fix.redeployUrl) {
+            return;
+        }
+
+        setBusy(true);
+        router.post(fix.redeployUrl, {}, { onFinish: () => setBusy(false) });
+    };
+
+    return (
+        <SheetSection title="How to fix">
+            <div data-how-to-fix={fix.kind} className="flex flex-col gap-3">
+                <p className="type-body">{fix.text}</p>
+                {fix.command && (
+                    <div className="flex min-w-0 items-center gap-2 rounded-md bg-recessed py-1.5 pr-1.5 pl-3">
+                        <code className="min-w-0 flex-1 truncate type-mono-small">
+                            {fix.command}
+                        </code>
+                        <CopyButton value={fix.command} label="command" />
+                    </div>
+                )}
+                {(fix.redeployUrl || fix.settingsUrl || blockInstead) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {fix.redeployUrl && (
+                            <Button
+                                size="sm"
+                                disabled={busy}
+                                onClick={redeploy}
+                            >
+                                <RotateCw aria-hidden="true" />
+                                Redeploy {finding.service.name}
+                            </Button>
+                        )}
+                        {fix.settingsUrl && (
+                            <Button size="sm" variant="outline" asChild>
+                                <Link href={fix.settingsUrl}>
+                                    Open {finding.service.name}’s settings
+                                </Link>
+                            </Button>
+                        )}
+                        {blockInstead && (
+                            <Button size="sm" variant="outline" asChild>
+                                <Link href={detail.firewallUrl}>
+                                    Block attacks on {finding.service.name}
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                )}
+                {fix.kind !== 'fixed' && (
+                    <div className="grid grid-cols-2 overflow-hidden rounded-lg border sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+                            <span className="type-small text-muted-foreground">
+                                Installed
+                            </span>
+                            <code className="truncate type-mono">
+                                {finding.package}{' '}
+                                <span className="text-muted-foreground">
+                                    {versionText(finding.version)}
+                                </span>
+                            </code>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5 border-l px-4 py-3">
+                            <span className="type-small text-muted-foreground">
+                                Fixed in
+                            </span>
+                            <code className="truncate type-mono">
+                                {finding.fixedVersion ?? (
+                                    <span className="font-sans text-muted-foreground">
+                                        No fix yet
+                                    </span>
+                                )}
+                            </code>
+                        </div>
+                        <div className="col-span-2 flex min-w-0 flex-col gap-0.5 border-t px-4 py-3 sm:col-span-1 sm:border-t-0 sm:border-l">
+                            <span className="type-small text-muted-foreground">
+                                First seen
+                            </span>
+                            <span className="type-body">
+                                <TimeAgo value={finding.firstSeenAt} />
+                            </span>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </SheetSection>
+    );
+}
+
+/** The evaluated rules split into "Makes it riskier" and "Makes it safer". */
+function RiskFactors({ checks }: { checks: Detail['checks'] }) {
+    const { riskier, safer } = riskFactors(checks);
+    const column = (
+        title: string,
+        items: Detail['checks'],
+        Icon: typeof TriangleAlert,
+    ) =>
+        items.length > 0 && (
+            <div className="flex min-w-0 flex-col gap-2">
+                <h4 className="type-small text-muted-foreground">{title}</h4>
+                <ul className="flex flex-col gap-2">
+                    {items.map((check) => (
+                        <li
+                            key={check.rule}
+                            className="flex items-start gap-2.5 type-body"
+                        >
+                            <Icon
+                                aria-hidden="true"
+                                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                            />
+                            <span>{check.label}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        );
+
+    return (
+        <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            {column('Makes it riskier', riskier, TriangleAlert)}
+            {column('Makes it safer', safer, ShieldCheck)}
+        </div>
+    );
+}
+
+/** "Also in 40 services", grouped by project, collapsed until asked. */
+export function AlsoIn({
+    services,
+    defaultOpen = false,
+}: {
+    services: App.Data.Security.SecurityServiceRefData[];
+    defaultOpen?: boolean;
+}) {
+    const [open, setOpen] = useState(defaultOpen);
+    const projects = byProject(services);
+
+    return (
+        <div className="flex flex-col gap-2">
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen((value) => !value)}
+                className="inline-flex items-center gap-1.5 self-start rounded-md text-left hover:underline focus-visible:outline-2 focus-visible:outline-signal"
+            >
+                <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                        'size-4 shrink-0 text-muted-foreground transition-transform',
+                        !open && '-rotate-90',
+                    )}
+                />
+                {plural(services.length, 'more service')}
+                {projects.length > 1 && (
+                    <span className="text-muted-foreground">
+                        in {plural(projects.length, 'project')}
+                    </span>
+                )}
+            </button>
+            {open && (
+                <ul className="flex flex-col gap-2.5 border-l pl-3">
+                    {projects.map((group) => (
+                        <li key={group.project} className="flex flex-col gap-1">
+                            <span className="type-small text-muted-foreground">
+                                {group.project}
+                            </span>
+                            <ul className="flex flex-wrap gap-1.5">
+                                {group.services.map((service) => (
+                                    <li
+                                        key={service.id + service.environmentId}
+                                    >
+                                        <Link
+                                            href={service.href}
+                                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 type-small hover:bg-hover"
+                                        >
+                                            <span className="font-medium">
+                                                {service.name}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                                {service.environmentName}
+                                            </span>
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 
@@ -525,6 +691,8 @@ export function FindingActions({
             {detail.canInvestigate && finding.status !== 'resolved' && (
                 <Button
                     size="sm"
+                    // How to fix holds the page's primary action.
+                    variant="outline"
                     disabled={busy || running}
                     onClick={() => void investigate()}
                 >
@@ -700,9 +868,7 @@ export function FindingSheet({
             open={id !== null}
             onOpenChange={onOpenChange}
             size="lg"
-            title={
-                data ? (data.finding.title ?? data.finding.advisory) : 'Finding'
-            }
+            title={data ? data.headline : 'Finding'}
             description={data ? data.finding.advisory : undefined}
         >
             {data ? (

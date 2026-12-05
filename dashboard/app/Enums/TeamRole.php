@@ -62,7 +62,7 @@ enum TeamRole: string
         return match ($this) {
             self::Owner => 'Full access, including team settings',
             self::Admin => 'Manages servers, members, backups and projects',
-            self::Developer => 'Deploys and edits projects',
+            self::Developer => 'Deploys and edits projects. Can’t change servers, members or backups, or read secret values',
             self::Viewer => 'Can view everything but not change it',
         };
     }

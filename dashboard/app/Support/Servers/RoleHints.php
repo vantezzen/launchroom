@@ -180,8 +180,8 @@ final class RoleHints
         return new RoleHintData(
             'only-edge',
             RoleHintTone::Info,
-            'This is your only edge',
-            'All public traffic enters here. To move it, turn on Serve traffic on another server first, then point DNS there.',
+            'All public traffic enters through this server',
+            'To share it, turn on Serve traffic on another server with a public address, then point DNS at both.',
             'servers/high-availability-ingress',
         );
     }

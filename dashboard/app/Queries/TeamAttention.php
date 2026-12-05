@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
-use App\Data\AppUpdates\UpdateCandidateData;
 use App\Data\Attention\AttentionItemData;
+use App\Data\Attention\AttentionSummaryData;
 use App\Data\Canvas\ProjectSummaryData;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
@@ -18,6 +18,7 @@ use App\Enums\NodeStatusReason;
 use App\Enums\Permission;
 use App\Enums\Previews\PreviewStatus;
 use App\Enums\ServerStatus;
+use App\Enums\ServiceKind;
 use App\Enums\StatusTone;
 use App\Models\Alerts\Alert;
 use App\Models\AppUpdates\AppUpdateCheck;
@@ -28,8 +29,6 @@ use App\Models\Server;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Security\FixGroups;
-use App\Support\AppUpdates\UpdateChoice;
-use App\Support\Links;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -41,13 +40,19 @@ use Illuminate\Contracts\Database\Query\Builder;
  * status pass); then servers that are down, waiting for approval or almost
  * full, known problems live apps log (G12), backups that failed or are
  * overdue (open backup alerts; Backups sits in Settings since D114), open
- * security findings that need action, apps more than a year behind (D106),
- * staged changes waiting to
- * deploy, paused auto-deploy and fork pull requests waiting for approval.
- * Healthy, deploying and idle things never show up here.
+ * security findings that need action, app updates as one row (D106),
+ * staged changes waiting to deploy, paused auto-deploy and fork pull requests waiting for approval.
+ * Healthy, deploying and idle things never show up here, nor problems
+ * older than a week (U26); the page shows three rows and a count.
  */
 final readonly class TeamAttention
 {
+    /** Rows "Needs you" shows before its summary row (U26). */
+    public const int ROWS = 3;
+
+    /** Older problems are left to Activity. */
+    public const int MAX_AGE_DAYS = 7;
+
     public function __construct(
         private StagedChangesView $staged,
         private ServerHealth $health,
@@ -69,15 +74,40 @@ final readonly class TeamAttention
             ...$this->runtimeFindings($team),
             ...$this->backups($team),
             ...$this->security($team),
-            ...$this->outdated($team),
+            ...$this->updates($team),
             ...$this->environments($team),
             ...$this->previews($team),
         ];
+
+        // Nothing older than a week (U26): a problem that old is in Activity.
+        // A server that is down stays: it is the team's state right now.
+        $since = now()->subDays(self::MAX_AGE_DAYS);
+        $items = array_values(array_filter($items, static fn (AttentionItemData $item): bool => $item->kind === 'server' || ! $item->at instanceof CarbonInterface || $item->at->gte($since)));
 
         // Most urgent first, newest first within a state.
         usort($items, static fn (AttentionItemData $a, AttentionItemData $b): int => [$b->state->rank(), $b->at?->getTimestamp() ?? 0] <=> [$a->state->rank(), $a->at?->getTimestamp() ?? 0]);
 
         return $items;
+    }
+
+    /**
+     * The projects page's "Needs you": the three most urgent rows, the app
+     * updates row, and how many more there are (one summary row, U26).
+     *
+     * @param  list<ProjectSummaryData>  $summaries  ProjectSummaries::for($team)
+     */
+    public function summary(Team $team, User $user, array $summaries): AttentionSummaryData
+    {
+        $items = $this->for($team, $user, $summaries);
+        // App updates are one row that always shows (its list opens from it,
+        // Activity doesn't have it); the three most urgent problems come first.
+        $updates = array_values(array_filter($items, static fn (AttentionItemData $item): bool => $item->kind === 'update'));
+        $problems = array_values(array_filter($items, static fn (AttentionItemData $item): bool => $item->kind !== 'update'));
+
+        return new AttentionSummaryData(
+            items: [...array_slice($problems, 0, self::ROWS), ...$updates],
+            more: max(0, count($problems) - self::ROWS),
+        );
     }
 
     /**
@@ -293,50 +323,47 @@ final readonly class TeamAttention
     }
 
     /**
-     * Apps that run a version more than a year old while a newer one is
-     * out (D106). Newer releases of current apps stay on their service and
-     * in the App updates list; only an app that fell behind needs you.
+     * App updates (D106) as one row (U26): how many image services have a
+     * newer release, and whether one of them fell more than a year behind
+     * (then it is a warning, else a quiet row). The list itself opens from
+     * the row on the projects page.
      *
      * @return list<AttentionItemData>
      */
-    private function outdated(Team $team): array
+    private function updates(Team $team): array
     {
         $checks = AppUpdateCheck::query()
             ->where('team_id', $team->id)
             ->where('status', UpdateCheckStatus::Available->value)
-            ->where('running_published_at', '<=', now()->subYear())
-            ->whereHas('serviceInstance', static fn (Builder $query) => $query->whereNull('removed_at')->whereNull('stopped_at'))
-            ->with(['serviceInstance.service', 'serviceInstance.environment.project'])
-            ->oldest('running_published_at')
-            ->limit(5)
-            ->get();
-        $items = [];
+            ->whereHas('serviceInstance', static fn (Builder $query) => $query->whereNull('removed_at')
+                ->whereHas('service', static fn (Builder $service) => $service->where('kind', ServiceKind::Image->value))
+                ->whereHas('environment', static fn (Builder $environment) => $environment->where('kind', '!=', EnvironmentKind::Preview->value)))
+            ->get(['id', 'running_published_at']);
 
-        foreach ($checks as $check) {
-            $instance = $check->serviceInstance;
-            $environment = $instance->environment;
-            $newest = UpdateChoice::newest($check->candidates);
-            $running = UpdateChoice::runningVersion($check->image);
-            $age = $check->running_published_at?->diffForHumans(['parts' => 1, 'syntax' => CarbonInterface::DIFF_ABSOLUTE]);
+        $count = $checks->count();
 
-            if (! $newest instanceof UpdateCandidateData || $running === null || $age === null) {
-                continue;
-            }
-
-            $items[] = new AttentionItemData(
-                key: 'update:'.$instance->public_id,
-                kind: 'update',
-                state: StatusTone::Warning,
-                title: "{$instance->service->name} runs {$running}, published {$age} ago",
-                context: $environment->kind === EnvironmentKind::Production ? $environment->project->name : "{$environment->project->name}, {$environment->name}",
-                detail: "{$newest->version} is available.",
-                at: null,
-                href: Links::serviceSettings($instance, 'source', 'updates'),
-                action: 'Review',
-            );
+        if ($count === 0) {
+            return [];
         }
 
-        return $items;
+        $behind = $checks->filter(static fn (AppUpdateCheck $check): bool => $check->running_published_at !== null && $check->running_published_at->lte(now()->subYear()))->count();
+
+        return [new AttentionItemData(
+            key: 'updates',
+            kind: 'update',
+            state: $behind > 0 ? StatusTone::Warning : StatusTone::Idle,
+            title: $count === 1 ? '1 app has an update' : "{$count} apps have updates",
+            context: null,
+            detail: match (true) {
+                $behind === 0 => null,
+                $behind === 1 && $count === 1 => 'It runs a version more than a year old.',
+                $behind === 1 => 'One runs a version more than a year old.',
+                default => "{$behind} run versions more than a year old.",
+            },
+            at: null,
+            href: route('projects.index', ['updates' => 1], absolute: false),
+            action: 'Review',
+        )];
     }
 
     /**

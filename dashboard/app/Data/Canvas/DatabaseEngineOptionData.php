@@ -18,6 +18,7 @@ final class DatabaseEngineOptionData extends Data
     /**
      * @param  list<string>  $versions
      * @param  list<string>  $provides  every variable a connection can inject, in any style
+     * @param  list<DatabaseFlavourOptionData>  $flavours  images with extensions built in (D132)
      */
     public function __construct(
         public DatabaseEngine $engine,
@@ -27,9 +28,13 @@ final class DatabaseEngineOptionData extends Data
         public string $tagline = '',
         public array $provides = [],
         public DatabaseEngineCategory $category = DatabaseEngineCategory::Relational,
+        public array $flavours = [],
     ) {}
 
-    public static function fromDriver(DatabaseEngineDriver $driver): self
+    /**
+     * @param  list<DatabaseFlavourOptionData>  $flavours
+     */
+    public static function fromDriver(DatabaseEngineDriver $driver, array $flavours = []): self
     {
         $engine = $driver->engine();
         $provides = $driver->exportedKeys();
@@ -38,6 +43,6 @@ final class DatabaseEngineOptionData extends Data
             $provides = [...$provides, ...array_keys($driver->connectionVariables($style, 'db'))];
         }
 
-        return new self($engine, $engine->label(), $driver->versions(), $driver->defaultVersion(), $engine->tagline(), array_values(array_unique($provides)), $driver->category());
+        return new self($engine, $engine->label(), $driver->versions(), $driver->defaultVersion(), $engine->tagline(), array_values(array_unique($provides)), $driver->category(), $flavours);
     }
 }

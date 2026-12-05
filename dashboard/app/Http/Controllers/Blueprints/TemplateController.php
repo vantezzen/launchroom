@@ -16,6 +16,7 @@ use App\Http\Toast;
 use App\Models\Project;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\TemplateRoom;
 use App\Services\Templates\TemplateCatalog;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateDefinition;
@@ -33,13 +34,15 @@ use Inertia\Response;
  */
 final class TemplateController extends Controller
 {
-    public function index(TemplateCatalog $catalog, #[CurrentTeam] Team $team): Response
+    public function index(TemplateCatalog $catalog, TemplateRoom $room, #[CurrentTeam] Team $team): Response
     {
         Gate::authorize('create', [Project::class, $team]);
 
         return Inertia::render('projects/templates', [
             'templates' => $catalog->summaries(),
             'categories' => TemplateCompiler::CATEGORIES,
+            // Where it would go: "Fits on fra-1 (2.1 GB free)" (U27).
+            'room' => $room->for($team),
         ]);
     }
 

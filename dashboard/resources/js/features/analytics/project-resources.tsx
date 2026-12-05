@@ -39,7 +39,7 @@ const TOP = 3;
 const DESCRIPTION: Record<MetricKey, string> = {
     cpu: 'Processor time your services used, in cores.',
     memory: 'Memory your services held.',
-    latency: 'Time to answer a request: p50 is typical, p95 the slow end.',
+    latency: 'Time to answer a request: typical (p50) and slow requests (p95).',
     bandwidth: 'Data your services sent to visitors.',
 };
 
@@ -263,12 +263,15 @@ export function ProjectResources({
             ? [
                   {
                       key: 'latency' as const,
-                      label: 'Latency',
+                      label: 'Response time',
                       value:
                           traffic.totals.p95Ms != null
                               ? formatLatency(traffic.totals.p95Ms)
                               : null,
-                      unit: traffic.totals.p95Ms != null ? 'p95' : undefined,
+                      unit:
+                          traffic.totals.p95Ms != null
+                              ? 'slow requests (p95)'
+                              : undefined,
                       delta: delta(
                           traffic.totals.p95Ms,
                           traffic.previous?.p95Ms,
@@ -351,13 +354,13 @@ export function ProjectResources({
                     series: [
                         {
                             key: 'p50',
-                            label: 'p50',
+                            label: 'Typical (p50)',
                             slot: 1,
                             points: points(traffic?.p50Ms ?? [], times),
                         },
                         {
                             key: 'p95',
-                            label: 'p95',
+                            label: 'Slow requests (p95)',
                             slot: 2,
                             points: points(traffic?.p95Ms ?? [], times),
                         },
@@ -507,7 +510,9 @@ function ServiceRows({
                     const facts = [
                         cpu !== null ? `CPU ${formatCores(cpu)}` : null,
                         mem !== null ? formatMemory(mem) : null,
-                        p95 !== null ? `p95 ${formatLatency(p95)}` : null,
+                        p95 !== null
+                            ? `Slow requests ${formatLatency(p95)}`
+                            : null,
                     ];
                     const hasFacts = facts.some(Boolean);
 

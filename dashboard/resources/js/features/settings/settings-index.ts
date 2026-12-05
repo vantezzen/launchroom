@@ -58,14 +58,14 @@ export function accountSettingsIndex(
         },
 
         {
-            target: 'api-tokens',
+            target: 'tokens',
             label: 'Use the CLI',
             hint: 'Install and sign in',
             keywords: ['cli', 'terminal', 'install', 'login'],
             anchor: 'cli',
         },
         {
-            target: 'api-tokens',
+            target: 'tokens',
             label: 'Your tokens',
             hint: 'Create and revoke tokens',
             keywords: ['new token', 'revoke', 'personal access token'],
@@ -73,7 +73,7 @@ export function accountSettingsIndex(
         },
 
         {
-            target: 'ai-agents',
+            target: 'tokens',
             label: 'Connect your editor',
             hint: 'Let an AI agent deploy and fix',
             keywords: ['mcp', 'ai', 'agent', 'cursor', 'claude', 'editor'],
@@ -127,11 +127,25 @@ export function accountSettingsIndex(
             anchor: 'recovery-kit',
         },
         {
-            target: 'robot-tokens',
+            target: 'tokens',
             label: 'Robot tokens',
             hint: 'Team tokens for CI',
             keywords: ['robot', 'ci', 'github actions', 'rotate', 'bot'],
             anchor: 'robots',
+        },
+        {
+            target: 'tokens',
+            label: 'Deploy hooks',
+            hint: 'A URL that deploys an app',
+            keywords: [
+                'webhook',
+                'cms',
+                'deploy hook',
+                'contentful',
+                'sanity',
+                'trigger',
+            ],
+            anchor: 'deploy-hooks',
         },
 
         {

@@ -22,7 +22,7 @@ test('the document is OpenAPI 3.1 with every operation documented', function ():
             expect($operation)->toHaveKeys(['operationId', 'summary', 'tags', 'responses']);
             $ids[] = $operation['operationId'];
 
-            if (! in_array($path, ['/openapi.json', '/cli/sessions', '/cli/sessions/token', '/me'], true)) {
+            if (! in_array($path, ['/openapi.json', '/cli/sessions', '/cli/sessions/token', '/hooks/{hook}', '/me'], true)) {
                 expect(array_key_exists('x-launchroom-ability', $operation))->toBeTrue("{$method} {$path}");
             }
         }

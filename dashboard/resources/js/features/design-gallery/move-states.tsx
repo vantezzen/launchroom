@@ -93,6 +93,9 @@ function check(
         checkedAt: NOW,
         proxy: null,
         reachedOverHttp: false,
+        zone: null,
+        provider: null,
+        nextCheckAt: null,
     };
 }
 

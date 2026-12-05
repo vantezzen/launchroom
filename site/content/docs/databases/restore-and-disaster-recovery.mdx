@@ -80,7 +80,7 @@ The kit and the passphrase come from [backing up launchroom itself](/docs/databa
 On the new server, in the folder where launchroom should live:
 
 ```sh title="On the new server"
-curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --recovery-kit ./recovery-kit.txt
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --recovery-kit ./recovery-kit.txt
 ```
 
 `--recovery-kit FILE` implies `--restore`. Without a kit, use `--restore` and the installer asks for the destination, credentials, repository password and passphrase. For unattended runs, set them as environment variables instead:

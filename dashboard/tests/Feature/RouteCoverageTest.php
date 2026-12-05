@@ -115,6 +115,13 @@ const PUBLIC_ROUTES = [
     'POST api/v1/cli/sessions',
     'POST api/v1/cli/sessions/token',
 
+    // Deploy hooks (D124, docs/16 §1.5): the hook's 160-bit secret (only its
+    // SHA-256 stored, compared with hash_equals) is the credential, for one
+    // redeploy of one configured service; an unknown hook and a wrong secret
+    // both answer 404; throttled per hook and address
+    // (tests/Feature/Api/DeployHooksTest.php).
+    'POST api/v1/hooks/{hook}',
+
     // The new machine of a control-plane move (docs/14 §13.4, docs/09 R38):
     // the move token's 256-bit secret (compared by its SHA-256 with
     // hash_equals) is the credential, for that one move only; sealed values

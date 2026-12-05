@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -113,6 +114,10 @@ func dropConfigSecrets(p *rpplan.BuildPlan, buildEnv []string) {
 func planWithRailpack(dir string, env map[string]string, logf func(level, msg string)) (*railpackPlan, error) {
 	railpackMu.Lock()
 	defer railpackMu.Unlock()
+	if err := defaultMiseSetup().prepare(); err != nil && !errors.Is(err, errNoMiseShim) {
+		// Planning goes on with Railpack's own mise: only Python needs the shim.
+		logf("warn", "launchroom could not prepare mise: "+err.Error())
+	}
 	app, err := rpapp.NewApp(dir)
 	if err != nil {
 		return nil, fail(state.FailureConfig, "plan", err)

@@ -48,7 +48,7 @@ export function NetworkingSection({
                         <span className="hidden h-px flex-1 border-t border-dashed border-signal @xl/settings:block" />
                         <ArrowRight className="size-4 rotate-90 text-signal @xl/settings:rotate-0" />
                     </span>
-                    <span className="flex min-w-0 items-center gap-3 rounded-xl border bg-card py-2 pr-2 pl-3 shadow-card">
+                    <span className="flex max-w-full min-w-0 items-center gap-3 rounded-xl border bg-card py-2 pr-2 pl-3 shadow-card">
                         <ServiceGlyph logo={node.logo} size="sm" />
                         <code className="min-w-0 truncate type-mono font-medium">
                             {address}
@@ -70,9 +70,9 @@ export function NetworkingSection({
                         </IconTile>
                     }
                     label="Hostname"
-                    description="The service's slug. It never changes."
+                    description="The service’s internal name. It never changes."
                 >
-                    <code className="type-mono text-muted-foreground">
+                    <code className="min-w-0 type-mono break-all text-muted-foreground">
                         {settings.privateHost}
                     </code>
                 </SettingsRow>

@@ -8,6 +8,7 @@ use App\Data\Deployments\DeploymentSummaryData;
 use App\Data\Deployments\ServiceStoppedData;
 use App\Enums\CheckGateState;
 use App\Enums\DeploymentFilter;
+use App\Enums\DeploymentStatus;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
@@ -38,6 +39,8 @@ final class DeploymentSummaries
             'serviceInstance.service.project:id,public_id',
             'environment:id,public_id,name,slug,project_id',
             'rollbackOf:id,public_id',
+            // A version launchroom rolled back from says so (probation, D118).
+            'supersededBy:id,rollback_reason',
         ]);
     }
 
@@ -170,6 +173,10 @@ final class DeploymentSummaries
             stopped: $stopped,
             rollbackReason: $deployment->rollback_reason,
             probationUntil: $deployment->inProbation() ? $deployment->probation_until : null,
+            title: $deployment->title,
+            rolledBackBecause: $deployment->status === DeploymentStatus::Superseded && str_starts_with((string) $deployment->supersededBy?->rollback_reason, $deployment->public_id.' ')
+                ? $deployment->supersededBy?->rollback_reason
+                : null,
         );
     }
 

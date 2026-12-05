@@ -22,8 +22,19 @@ import { shortAge, shortDuration } from '@/lib/format';
 
 type Server = App.Data.Servers.ServerDetailData;
 
-/** ["Virtual machine", "Runs this dashboard", "Joined 21 days ago"]; the place is on the spec line. */
-function describe(server: Server): string[] {
+/**
+ * ["Virtual machine", "Runs this dashboard", "Joined 21 days ago"]; the
+ * place is on the spec line. A revoked server says when and what took
+ * over instead ("Revoked 34d ago", "Replaced by server-3").
+ */
+function describe(server: Server, replacedBy: string | null): string[] {
+    if (server.status === 'revoked') {
+        return [
+            server.revokedAt ? `Revoked ${shortAge(server.revokedAt)}` : null,
+            replacedBy ? `Replaced by ${replacedBy}` : null,
+        ].filter((part): part is string => part !== null);
+    }
+
     const what =
         server.device?.model && server.device.model !== 'Container'
             ? server.device.model
@@ -139,7 +150,17 @@ function LocationPrompt({ server }: { server: Server }) {
  * recessed stage, the name in `display`, one status pill, one line of
  * what/who/when, the role chips and the spec line with the place.
  */
-export function ServerHero({ server }: { server: Server }) {
+export function ServerHero({
+    server,
+    replacedBy = null,
+    overview = true,
+}: {
+    server: Server;
+    /** The server that took over a revoked one ("Replaced by server-3"). */
+    replacedBy?: string | null;
+    /** Overview only: the location question (banners stay off the other tabs). */
+    overview?: boolean;
+}) {
     const { state, label } = serverStatus[server.status];
     const down = vocabulary.ServerStatus[server.status].isDown;
     const now = useNow(down && server.lastSeenAt !== null, 10_000);
@@ -148,7 +169,7 @@ export function ServerHero({ server }: { server: Server }) {
     return (
         <>
             <header className="flex flex-col gap-6 md:flex-row md:items-center md:gap-10">
-                <div className="flex h-[200px] shrink-0 items-center justify-center rounded-2xl border bg-recessed md:h-[220px] md:w-[340px]">
+                <div className="hidden shrink-0 items-center justify-center rounded-2xl border bg-recessed md:flex md:h-[220px] md:w-[340px]">
                     <DeviceImage
                         device={deviceKind(server)}
                         status={deviceStatus(server.status)}
@@ -159,6 +180,14 @@ export function ServerHero({ server }: { server: Server }) {
                 <div className="flex min-w-0 flex-col gap-4">
                     <div className="flex flex-col gap-2">
                         <div className="flex flex-wrap items-center gap-3">
+                            {/* Phones: a 64 px thumbnail beside the name, so the page starts with the server, not its picture. */}
+                            <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border bg-recessed md:hidden">
+                                <DeviceImage
+                                    device={deviceKind(server)}
+                                    status={deviceStatus(server.status)}
+                                    size={56}
+                                />
+                            </span>
                             <h1 className="type-display break-words">
                                 {server.name}
                             </h1>
@@ -172,7 +201,7 @@ export function ServerHero({ server }: { server: Server }) {
                             />
                         </div>
                         <MetaLine className="type-body text-muted-foreground">
-                            {describe(server)}
+                            {describe(server, replacedBy)}
                         </MetaLine>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -193,7 +222,9 @@ export function ServerHero({ server }: { server: Server }) {
                     />
                 </div>
             </header>
-            <LocationPrompt server={server} />
+            {overview && !down && server.status !== 'revoked' && (
+                <LocationPrompt server={server} />
+            )}
         </>
     );
 }

@@ -9,9 +9,9 @@ import {
     History,
     Plus,
     Settings2,
-    TriangleAlert,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import './project-top-bar.css';
 import type { ReactNode } from 'react';
 import { PillTabs } from '@/components/patterns/pill-tabs';
 import type { PillTab } from '@/components/patterns/pill-tabs';
@@ -77,57 +77,6 @@ const COMMAND_CLASSES =
 
 /** Past this many environments the environment menu gets a filter field. */
 const FILTER_ENVIRONMENTS_FROM = 8;
-
-/**
- * "Never hide a single point of failure" (docs/02 §5): calm badge while all
- * public traffic goes through one server, with the fix one click away.
- */
-function SinglePointOfFailure({
-    overview,
-}: {
-    overview: App.Data.Ingress.EdgeOverviewData;
-}) {
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Single point of failure"
-                    className="gap-1.5 px-2 type-small text-muted-foreground"
-                >
-                    <TriangleAlert
-                        aria-hidden="true"
-                        className="size-3.5 text-status-progress"
-                    />
-                    {/* With a staged-changes pill in a narrower bar the
-                        words don't fit beside the tabs: the icon stays. */}
-                    <span className="hidden sm:inline @max-7xl:group-has-[[data-staged-pill]]/top-bar:hidden">
-                        Single point of failure
-                    </span>
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80 p-3">
-                <p className="type-small">
-                    All public traffic to this project goes through one server.
-                    If it goes down, your apps are unreachable.
-                </p>
-                <p className="mt-2 type-small text-muted-foreground">
-                    Give the edge role to 2–3 public servers and point DNS at
-                    all of them (health-checked DNS or a floating IP).
-                </p>
-                <a
-                    href={overview.guideUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-block type-small underline underline-offset-4"
-                >
-                    High-availability ingress guide
-                </a>
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
 
 /**
  * "staging has 6 changes not in production, Compare" (docs/06 §6.1),
@@ -218,28 +167,45 @@ function DeployIndicator({
 type Tab = PillTab;
 
 /**
- * The project tabs as one segmented row inside the top bar (direction
- * §3.2, `PillTabs`). The selected pill slides between tabs because the top
- * bar persists across project pages; narrow bars get a menu instead.
+ * The project tabs as one segmented row (direction §3.2, `PillTabs`): in
+ * the bar while they fit, else on a second row under it; narrow bars get a
+ * menu (`project-top-bar.css` picks one by the bar's width). The selected
+ * pill slides between tabs because the top bar persists across project
+ * pages.
  */
 function ProjectTabs({
     tabs,
     pageLabel,
+    placement,
 }: {
     tabs: Tab[];
     /** Pages outside the tabs (activity, promote): their own name. */
     pageLabel: string | null;
+    /** `inline` beside the switchers (with its menu), `row` under them. */
+    placement: 'inline' | 'row';
 }) {
     const active = tabs.find((tab) => tab.active);
     const current = active?.label ?? pageLabel ?? 'Canvas';
     const busy = tabs.some((tab) => tab.indicator);
 
+    if (placement === 'row') {
+        return (
+            <div className="project-tabs-row px-4 pb-2 sm:px-6">
+                <PillTabs tabs={tabs} label="Project" scroll />
+            </div>
+        );
+    }
+
     return (
         <>
+            <span
+                aria-hidden="true"
+                className="project-tabs-inline mx-1 h-4 w-px shrink-0 bg-border"
+            />
             <PillTabs
                 tabs={tabs}
                 label="Project"
-                className="hidden @4xl:block"
+                className="project-tabs-inline shrink-0"
             />
 
             {/* Narrow bars and phones: the tabs collapse into a menu. */}
@@ -248,7 +214,7 @@ function ProjectTabs({
                     <Button
                         variant="ghost"
                         size="sm"
-                        className="max-w-36 shrink-0 gap-1 px-2 type-label @4xl:hidden"
+                        className="project-tabs-menu max-w-36 shrink-0 gap-1 px-2 type-label"
                         aria-label={`Project page: ${current}`}
                     >
                         <span className="truncate">{current}</span>
@@ -308,9 +274,9 @@ function recentProjectIds(): string[] {
 
 /**
  * Project top bar (design-system §4.1, direction §3.2): one 52 px row with
- * `project ▾ / environment ▾`, the project tabs inline (Canvas,
- * Deployments, Logs, Analytics, Previews, Settings) and the staged-changes
- * button right. The environment switcher says when the open environment
+ * `project ▾ / environment ▾`, the project tabs (Canvas, Deployments, Logs,
+ * Analytics, Previews, Settings; inline while they fit, else a second row,
+ * U30) and the staged-changes button right. The environment switcher says when the open environment
  * needs you (failed, needs attention, not deployed); the Deployments tab
  * shows a running or failed deploy. Both switchers are small palettes:
  * type to filter, ↑↓ and ↵. Project activity lives in the project menu (the
@@ -326,7 +292,6 @@ export function ProjectTopBar() {
         environments,
         projects,
         abilities,
-        edgeOverview,
         projectStatuses,
         liveStatus,
         environmentStatuses,
@@ -568,11 +533,9 @@ export function ProjectTopBar() {
 
     return (
         <TopBar
+            className="project-bar"
             actions={
                 <>
-                    {edgeOverview?.singlePointOfFailure && (
-                        <SinglePointOfFailure overview={edgeOverview} />
-                    )}
                     {environment && !onPromote && (
                         <StagedChangesPill
                             project={project.id}
@@ -583,13 +546,20 @@ export function ProjectTopBar() {
                 </>
             }
             below={
-                environment?.autoDeployPaused ? (
-                    <AutoDeployPausedBanner
-                        project={project.id}
-                        environment={environment}
-                        canResume={abilities.deploy}
+                <>
+                    <ProjectTabs
+                        tabs={tabs}
+                        pageLabel={pageLabel}
+                        placement="row"
                     />
-                ) : undefined
+                    {environment?.autoDeployPaused && (
+                        <AutoDeployPausedBanner
+                            project={project.id}
+                            environment={environment}
+                            canResume={abilities.deploy}
+                        />
+                    )}
+                </>
             }
         >
             {environment && (
@@ -662,7 +632,9 @@ export function ProjectTopBar() {
                                 iconUrl={project.iconUrl}
                                 fallback="none"
                             />
-                            <span className="truncate">{project.name}</span>
+                            <span className="max-w-48 truncate">
+                                {project.name}
+                            </span>
                             <ChevronsUpDown
                                 aria-hidden="true"
                                 className="size-3.5 text-muted-foreground"
@@ -701,7 +673,9 @@ export function ProjectTopBar() {
                                     : undefined
                             }
                         >
-                            <span className="truncate">{environmentName}</span>
+                            <span className="max-w-40 truncate">
+                                {environmentName}
+                            </span>
                             {shownStatus && !attention && (
                                 <span
                                     className="flex min-w-0 items-center gap-1 type-small font-normal text-muted-foreground"
@@ -741,17 +715,12 @@ export function ProjectTopBar() {
                         environment={environment.id}
                         status={shownStatus}
                         canDeploy={abilities.deploy}
-                        className="shrink-0"
+                        className="project-attention shrink-0"
                     />
                 )}
             </nav>
 
-            <span
-                aria-hidden="true"
-                className="mx-1 hidden h-4 w-px bg-border @4xl:block"
-            />
-
-            <ProjectTabs tabs={tabs} pageLabel={pageLabel} />
+            <ProjectTabs tabs={tabs} pageLabel={pageLabel} placement="inline" />
         </TopBar>
     );
 }

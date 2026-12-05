@@ -1,6 +1,8 @@
 import { colorForSlot, OTHER, PALETTE_SIZE } from '@/components/charts/palette';
 import { REQUEST_CLASS } from '@/components/charts/request-breakdown';
 import type { StackedSeries } from '@/components/charts/stacked-bars';
+import { enoughRequests } from '@/features/metrics/format';
+import { formatCompact, formatShare } from '@/lib/format';
 
 type Analytics = App.Data.Analytics.AnalyticsData;
 type TeamAnalytics = App.Data.Analytics.TeamAnalyticsData;
@@ -110,7 +112,45 @@ export function share(part: number, total: number): number | null {
     return total > 0 ? (part / total) * 100 : null;
 }
 
-type PathRow = {
+/**
+ * How many of `requests` were errors, for a tile or a table cell (D125):
+ * the share from MIN_REQUESTS requests on; below that the count out of
+ * the requests ("1 of 5 requests"), never a share like "20%" that alarms
+ * for one failure. `alarming` says whether the figure may be red.
+ */
+export function errorFigure(
+    errors: number,
+    requests: number,
+): {
+    value: string;
+    unit: string;
+    /** "1 of 5 requests" in one phrase, for a cell's tooltip. */
+    words: string;
+    enough: boolean;
+    alarming: boolean;
+} {
+    const of = `of ${formatCompact(requests)} ${requests === 1 ? 'request' : 'requests'}`;
+
+    if (enoughRequests(requests)) {
+        return {
+            value: formatShare(share(errors, requests)),
+            unit: 'of requests',
+            words: `${formatCompact(errors)} ${of}`,
+            enough: true,
+            alarming: errors > 0,
+        };
+    }
+
+    return {
+        value: formatCompact(errors),
+        unit: of,
+        words: `${formatCompact(errors)} ${of}`,
+        enough: false,
+        alarming: false,
+    };
+}
+
+export type PathRow = {
     key: string;
     path: string;
     requests: number;
@@ -118,6 +158,8 @@ type PathRow = {
     sharePct: number;
     clientErrorPct: number | null;
     serverErrorPct: number | null;
+    status4xx: number;
+    status5xx: number;
     /** Requests to this path the web firewall refused. */
     blocked: number;
     other: boolean;
@@ -136,6 +178,8 @@ export function pathRows(data: Analytics): PathRow[] {
         sharePct: share(p.requests, total) ?? 0,
         clientErrorPct: share(p.status4xx, p.requests),
         serverErrorPct: share(p.status5xx, p.requests),
+        status4xx: p.status4xx,
+        status5xx: p.status5xx,
         blocked: p.blocked,
         other: false,
     }));
@@ -150,6 +194,8 @@ export function pathRows(data: Analytics): PathRow[] {
             sharePct: share(rest, total) ?? 0,
             clientErrorPct: null,
             serverErrorPct: null,
+            status4xx: 0,
+            status5xx: 0,
             blocked: 0,
             other: true,
         });

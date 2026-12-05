@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Contracts\DnsResolver;
+use App\Contracts\DnsZoneResolver;
 use App\Contracts\Git\TrackedRefs;
 use App\Contracts\ImageDigestResolver;
 use App\Contracts\PublicDnsResolver;
@@ -98,6 +99,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(SyslogConnector::class, TlsSyslogConnector::class);
         $this->app->bind(ImageDigestResolver::class, RegistryImageDigestResolver::class);
         $this->app->bind(PublicDnsResolver::class, UdpDnsResolver::class);
+        $this->app->bind(DnsZoneResolver::class, UdpDnsResolver::class);
         // Refs the GitHub polling fallback watches (docs/06 §2).
         $this->app->bind(TrackedRefs::class, ServiceTrackedRefs::class);
     }
@@ -110,6 +112,9 @@ final class AppServiceProvider extends ServiceProvider
 
         // Instance-level settings (platform domain, first-run checklist): instance owners.
         Gate::define('manageInstance', static fn (User $user): bool => $user->is_instance_owner === true);
+        // Get started (D117): instance owners, and whoever may add servers to the team.
+        Gate::define('onboard', static fn (User $user, ?Team $team = null): bool => $user->is_instance_owner === true
+            || ($team instanceof Team && Gate::forUser($user)->allows('create', [Server::class, $team])));
 
         $this->useDashboardOrigin();
 

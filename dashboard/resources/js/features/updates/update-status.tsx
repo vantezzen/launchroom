@@ -234,7 +234,7 @@ function Plan({
                 serverCount === 1
                     ? 'Update your other server'
                     : `Update ${serverCount} servers`,
-            detail: 'Servers update one at a time, with edge servers last. A server that can’t start the new version goes back to its old one.',
+            detail: 'Servers update one at a time, the ones that serve traffic last. A server that can’t start the new version goes back to its old one.',
         });
     }
 
@@ -277,7 +277,7 @@ function InstallByHand({ release }: { release: App.Data.Updates.ReleaseData }) {
                 {release.cannotInstallReason ??
                     'The release doesn’t pin its images by digest.'}{' '}
                 Check again in a few minutes, or install it with the installer:
-                on the main server, in the folder that contains{' '}
+                on the dashboard’s server, in the folder that contains{' '}
                 <code className="type-mono">launchroom/</code>, run
             </p>
             <CopyValue
@@ -410,15 +410,17 @@ export function UpdateHero(
                             <RefreshCw aria-hidden="true" className="size-5" />
                         </HeroIcon>
                     }
-                    title="Not checked for updates yet"
+                    title={
+                        <>
+                            You have launchroom{' '}
+                            <span className="type-mono">{currentVersion}</span>
+                        </>
+                    }
                     meta={
+                        // The release check hasn't run: say so as a fact, not
+                        // as the headline above servers that are behind (U37).
                         <MetaLine>
-                            <span>
-                                You have{' '}
-                                <span className="type-mono">
-                                    {currentVersion}
-                                </span>
-                            </span>
+                            <span>Not checked for newer releases yet</span>
                             {channelLabel(result.channel)}
                         </MetaLine>
                     }
@@ -603,7 +605,7 @@ function stalledFooter(
             ? 'launchroom’s background worker hasn’t started it.'
             : update.status === 'backing_up'
               ? 'The backup before the update stopped reporting progress. launchroom starts it again by itself if its worker stopped.'
-              : 'The main server hasn’t started installing it. It may be offline.';
+              : 'The dashboard’s server hasn’t started installing it. It may be offline.';
 
     return update.canCancel
         ? `${waiting} Nothing has changed yet, so you can cancel the update and try again.`
@@ -690,7 +692,7 @@ export function UpdateAttention({
               ? [
                     <>
                         The rollback didn’t finish. In the launchroom folder on
-                        the main server, run{' '}
+                        the dashboard’s server, run{' '}
                         <code className="type-mono">./launchroom doctor</code>{' '}
                         to finish it, then try the update again.
                     </>,
@@ -700,7 +702,7 @@ export function UpdateAttention({
                     <>
                         If something looks wrong, run{' '}
                         <code className="type-mono">./launchroom status</code>{' '}
-                        in the launchroom folder on the main server
+                        in the launchroom folder on the dashboard’s server
                         {update.backupStatus === 'succeeded' ? (
                             <>
                                 ; the backup taken at{' '}

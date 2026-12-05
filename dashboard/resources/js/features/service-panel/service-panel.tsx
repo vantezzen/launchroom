@@ -6,6 +6,7 @@ import { nodeCue, StatusPill } from '@/components/status';
 import { MetaDivider } from '@/components/patterns/meta-line';
 import { Button } from '@/components/ui/button';
 import {
+    PanelMoreMenu,
     ServiceControls,
     ServiceControlsPlaceholder,
 } from '@/features/service-panel/service-controls';
@@ -33,6 +34,9 @@ import { show as findingRoute } from '@/routes/security/findings';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { StagedChip } from '@/features/staged-changes/effects';
 import { statusDetail } from '@/features/service-status/live-status';
+import { PanelTabSkeleton } from './panel-tab-skeleton';
+import { panelTabs, PanelTabs } from './panel-tabs';
+import { SettingsPageProvider } from '@/features/service-settings/section';
 
 const EXPANDED_KEY = 'launchroom.panel.expanded';
 
@@ -60,22 +64,21 @@ const DataTab = lazy(() =>
         default: module.DataTab,
     })),
 );
-
-type Tab = {
-    id: App.Enums.ServicePanelTab | 'analytics';
-    label: string;
-    /** Opens another page instead of a panel tab. */
-    href?: string;
-};
+const VariablesTab = lazy(() =>
+    import('./variables-tab').then((module) => ({
+        default: module.VariablesTab,
+    })),
+);
 
 /**
  * The route-backed service panel over the canvas (docs/08 §1, direction
  * §9.5): a floating sheet 12 px in from the canvas edges so the
  * canvas visibly continues behind it. Header with the logo (it morphs from
  * the node, shared element `svc-<id>`), name, status and one meta line;
- * tabs Deployments, Logs and Settings (+ Commands, Console and Data with their
- * permission; Variables and Backups are settings pages), then Analytics,
- * a link to the project's Analytics page filtered to the service (D75).
+ * tabs Deployments, Logs, Variables and Settings (+ Commands, Console and
+ * Data with their permission; Backups is a settings page). Analytics, the
+ * project's Analytics page filtered to the service (D75), sits in the
+ * header's `⋯` menu (D121): a tab never leaves the panel.
  * Every tab has a URL (`/p/{project}/{env}/s/{service}/{tab}`); expanded it
  * covers the canvas.
  *
@@ -125,29 +128,16 @@ export function ServicePanel({
     const ref = useRef<HTMLElement>(null);
     const route: [string, string, string] = [project, environment, node.id];
     const scope = readScope(useLocationSearch());
-    const tabs: Tab[] = [
-        { id: 'deployments', label: 'Deployments' },
-        { id: 'logs', label: 'Logs' },
-        ...(panel.canCommands
-            ? [{ id: 'commands', label: 'Commands' } satisfies Tab]
-            : []),
-        ...(panel.canConsole
-            ? [{ id: 'console', label: 'Console' } satisfies Tab]
-            : []),
-        ...(panel.canData ? [{ id: 'data', label: 'Data' } satisfies Tab] : []),
-        { id: 'settings', label: 'Settings' },
-        {
-            id: 'analytics',
-            label: 'Analytics',
-            href: analyticsHref({
-                project,
-                environment,
-                service: node.id,
-                view: node.analyticsView,
-                range: scope.range,
-            }),
-        },
-    ];
+    const tabs = panelTabs(panel);
+    // Variables and Settings stage changes: the staged bar is where they apply.
+    const stagesChanges = settingsTab || panel.tab === 'variables';
+    const analytics = analyticsHref({
+        project,
+        environment,
+        service: node.id,
+        view: node.analyticsView,
+        range: scope.range,
+    });
     useEffect(() => {
         const cancelWarm = whenIdle(() => void loadSettingsTab());
         // The next click is often a deployment.
@@ -246,7 +236,12 @@ export function ServicePanel({
                                 service={node.id}
                                 name={node.name}
                                 controls={panel.controls}
+                                analyticsHref={analytics}
                             />
+                        </div>
+                    ) : panel.controls ? (
+                        <div className="col-span-2 col-start-2 row-start-3 mt-2 @[560px]/panel-header:col-span-1 @[560px]/panel-header:col-start-3 @[560px]/panel-header:row-start-1 @[560px]/panel-header:mt-0">
+                            <PanelMoreMenu analyticsHref={analytics} />
                         </div>
                     ) : (
                         reserveControls &&
@@ -257,9 +252,7 @@ export function ServicePanel({
                         )
                     )}
                     <div className="col-start-4 row-start-1 -mr-2 flex h-8 shrink-0 items-center">
-                        {(panel.controls
-                            ? panel.controls.canControl
-                            : reserveControls) && (
+                        {(panel.controls !== null || reserveControls) && (
                             <span
                                 aria-hidden="true"
                                 className="mr-1 hidden h-5 w-px bg-border @[560px]/panel-header:block"
@@ -302,80 +295,30 @@ export function ServicePanel({
                 {panel.update && <UpdateStrip service={panel.update} />}
                 <CronRuns runs={panel.cronRuns} />
 
-                <nav
-                    aria-label={`${node.name} sections`}
-                    className="-mb-px flex [scrollbar-width:none] gap-5 overflow-x-auto [mask-image:linear-gradient(to_right,black_85%,transparent)] pr-6 sm:[mask-image:none] sm:pr-0"
-                >
-                    {tabs.map((tab) =>
-                        tab.href ? (
-                            <Link
-                                key={tab.id}
-                                href={tab.href}
-                                className="inline-flex shrink-0 items-center gap-0.5 border-b-2 border-transparent pb-2.5 type-label text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:text-foreground focus-visible:outline-none"
-                            >
-                                {tab.label}
-                                <ArrowUpRight
-                                    aria-hidden="true"
-                                    className="size-3"
-                                />
-                            </Link>
-                        ) : (
-                            <Link
-                                key={tab.id}
-                                href={services.show(
-                                    {
-                                        project,
-                                        environment,
-                                        service: node.id,
-                                        tab: tab.id,
-                                    },
-                                    // Logs keeps the range (docs/08 §1).
-                                    tab.id === 'logs'
-                                        ? {
-                                              query: scopeQuery({
-                                                  range: scope.range,
-                                              }),
-                                          }
-                                        : undefined,
-                                )}
-                                only={['panel']}
-                                preserveState
-                                preserveScroll
-                                onClick={(event) => {
-                                    if (
-                                        !onSelectTab ||
-                                        event.button !== 0 ||
-                                        event.metaKey ||
-                                        event.ctrlKey ||
-                                        event.shiftKey ||
-                                        event.altKey
-                                    ) {
-                                        return;
-                                    }
-
-                                    event.preventDefault();
-                                    onSelectTab(
-                                        tab.id,
-                                        event.currentTarget.getAttribute(
-                                            'href',
-                                        ) ?? undefined,
-                                    );
-                                }}
-                                aria-current={
-                                    panel.tab === tab.id ? 'page' : undefined
-                                }
-                                className={cn(
-                                    'shrink-0 border-b-2 pb-2.5 type-label transition-colors duration-fast focus-visible:text-foreground focus-visible:outline-none',
-                                    panel.tab === tab.id
-                                        ? 'border-foreground text-foreground'
-                                        : 'border-transparent text-muted-foreground hover:text-foreground',
-                                )}
-                            >
-                                {tab.label}
-                            </Link>
-                        ),
-                    )}
-                </nav>
+                <PanelTabs
+                    label={`${node.name} sections`}
+                    tabs={tabs}
+                    current={panel.tab}
+                    hrefFor={(tab) =>
+                        services.show(
+                            {
+                                project,
+                                environment,
+                                service: node.id,
+                                tab,
+                            },
+                            // Logs keeps the range (docs/08 §1).
+                            tab === 'logs'
+                                ? {
+                                      query: scopeQuery({
+                                          range: scope.range,
+                                      }),
+                                  }
+                                : undefined,
+                        )
+                    }
+                    onSelectTab={onSelectTab}
+                />
             </header>
 
             {/* Positioned: inline StagedBar/UnsavedBar float over the panel. */}
@@ -387,10 +330,10 @@ export function ServicePanel({
                     <div
                         key={panel.tab}
                         className={cn(
-                            // Settings: room under the last row for the floating
-                            // save or staged bar (design-system §6).
+                            // Settings and Variables: room under the last row for
+                            // the floating save or staged bar (design-system §6).
                             'mx-auto flex w-full flex-col px-5 pt-6 md:px-6',
-                            settingsTab ? 'pb-32' : 'pb-24',
+                            stagesChanges ? 'pb-32' : 'pb-24',
                             'motion-safe:animate-in motion-safe:duration-base motion-safe:fade-in-0',
                             expanded
                                 ? settingsTab
@@ -401,7 +344,9 @@ export function ServicePanel({
                                 : 'max-w-none',
                         )}
                     >
-                        <Suspense fallback={null}>
+                        <Suspense
+                            fallback={<PanelTabSkeleton tab={panel.tab} />}
+                        >
                             {panel.tab === 'deployments' && (
                                 <DeploymentsTab
                                     project={project}
@@ -444,6 +389,19 @@ export function ServicePanel({
                                         service={node.id}
                                     />
                                 )}
+                            {panel.tab === 'variables' && (
+                                <SettingsPageProvider
+                                    id="variables"
+                                    active
+                                    route={route}
+                                    serviceName={node.name}
+                                >
+                                    <VariablesTab
+                                        key={`${node.id}-${environment}`}
+                                        route={route}
+                                    />
+                                </SettingsPageProvider>
+                            )}
                             {panel.tab === 'logs' && (
                                 <ServiceLogs
                                     project={project}
@@ -457,6 +415,10 @@ export function ServicePanel({
                                     }
                                 />
                             )}
+                            {/* Settings wait for the panel's answer: hold their shape meanwhile. */}
+                            {panel.tab === 'settings' && !panel.settings && (
+                                <PanelTabSkeleton tab="settings" />
+                            )}
                             {panel.tab === 'settings' && panel.settings && (
                                 <SettingsTab
                                     key={`${node.id}-${environment}`}
@@ -467,14 +429,16 @@ export function ServicePanel({
                                         settings: panel.settings,
                                         canUpdate: panel.canUpdate,
                                         canDelete: panel.canDelete,
+                                        canRun: panel.canCommands,
                                         update: panel.update,
+                                        origin: panel.origin,
                                     }}
                                 />
                             )}
                         </Suspense>
                     </div>
                 </div>
-                {panel.tab === 'settings' && (
+                {stagesChanges && (
                     <ServiceStagedBar
                         project={project}
                         environment={environment}
@@ -486,7 +450,7 @@ export function ServicePanel({
     );
 }
 
-/** Where "Action needed" leads (docs/22 §9.1): the finding, or the Security page for this service when there are several. */
+/** Where the security updates chip leads (docs/22 §9.1): the finding, or the Security page for this service when there are several. */
 function actionNeededHref(panel: App.Data.Canvas.ServicePanelData): string {
     return panel.actionNeededFinding
         ? findingRoute(panel.actionNeededFinding).url

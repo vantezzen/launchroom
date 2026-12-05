@@ -78,7 +78,7 @@ describe('fleetSummary', () => {
         ).toEqual([
             '3 servers in 2 places',
             '1 online',
-            '1 unreachable',
+            '1 offline',
             '1 waiting for approval',
         ]);
     });

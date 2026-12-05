@@ -8,6 +8,7 @@ use App\Data\Canvas\NodeStatusData;
 use App\Data\CommandPalette\PaletteData;
 use App\Data\CommandPalette\PaletteItemData;
 use App\Enums\AnalyticsView;
+use App\Enums\DeploymentStatus;
 use App\Enums\NodeStatusReason;
 use App\Enums\Sessions\InteractiveSessionKind;
 use App\Models\Deployment;
@@ -70,6 +71,21 @@ final readonly class CommandPalette
 
         $servers = Server::query()->where('team_id', $team->id)->orderBy('name')->get(['id', 'public_id', 'name', 'status']);
 
+        // Per shown environment and service: the newest earlier version that was live (Roll back …, D118).
+        $rollbackTo = [];
+
+        foreach (Deployment::query()
+            ->whereIn('environment_id', array_values(array_map(static fn (Environment $environment): int => $environment->id, $shown)))
+            ->where('status', DeploymentStatus::Superseded->value)
+            ->whereNotNull('went_live_at')
+            ->whereNull('image_pruned_at')
+            ->with('serviceInstance:id,service_id')
+            ->latest('id')
+            ->limit(500)
+            ->get(['id', 'public_id', 'environment_id', 'service_instance_id']) as $earlier) {
+            $rollbackTo[$earlier->environment_id.':'.$earlier->serviceInstance->service_id] ??= $earlier->public_id;
+        }
+
         $serviceItems = [];
 
         foreach ($services as $service) {
@@ -93,6 +109,7 @@ final readonly class CommandPalette
                 logo: $entry['logo'] ?? null,
                 serviceKind: $service->kind,
                 analyticsView: $entry === null ? null : AnalyticsView::forService($entry['domain'] !== null),
+                rollbackTo: $environment instanceof Environment ? ($rollbackTo[$environment->id.':'.$service->id] ?? null) : null,
             );
         }
 

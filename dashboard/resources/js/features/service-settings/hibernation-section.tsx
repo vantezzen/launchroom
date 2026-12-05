@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+    ChevronRight,
     CircleCheck,
     CircleDashed,
     CircleX,
@@ -8,9 +9,11 @@ import {
     Moon,
     TriangleAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Callout } from '@/components/patterns/callout';
+import { LearnMore } from '@/components/patterns/learn-more';
 import { OptionCards } from '@/components/patterns/option-cards';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import { StatusIcon } from '@/components/status';
@@ -32,16 +35,17 @@ import {
 import { hibernateNow, wakeNow } from '@/features/hibernation/actions';
 import {
     checkRows,
+    checksOnce,
     holdDescription,
     idleShort,
     memoryText,
-    modeBlocked,
     stateSummary,
     statusLine,
     turnedOnToast,
+    unavailable,
     wakesLine,
 } from '@/features/hibernation/hibernation';
-import type { CheckRow } from '@/features/hibernation/hibernation';
+import type { CheckRow, Unavailable } from '@/features/hibernation/hibernation';
 import { HibernationStrip } from '@/features/hibernation/hibernation-strip';
 import {
     hibernationQueryKey,
@@ -152,6 +156,7 @@ export function HibernationSettingsView({
     save,
     refresh,
     navigate,
+    whyOpen = false,
 }: {
     data: Data;
     name: string;
@@ -164,6 +169,8 @@ export function HibernationSettingsView({
     ) => Promise<void>;
     refresh: () => void;
     navigate: Navigate;
+    /** The design gallery shows "Why?" open. */
+    whyOpen?: boolean;
 }) {
     if (data.preview) {
         return (
@@ -181,7 +188,6 @@ export function HibernationSettingsView({
 
     const eligibility = data.eligibility;
     const on = data.mode !== 'off';
-    const general = eligibility.general;
     const setMode = (mode: Mode) => {
         if (saving || mode === data.mode || !data.canManage) {
             return;
@@ -199,10 +205,26 @@ export function HibernationSettingsView({
         );
     };
 
-    const blocked = (mode: Mode) =>
-        mode === 'off' ? null : modeBlocked(eligibility, mode);
     const schedulerOpen =
         eligibility.scheduler !== null && !eligibility.scheduler.acknowledged;
+    // Said once (R4 E11): on the cards, with "Why?" for the long reason.
+    const why = {
+        wake_screen: unavailable(eligibility, 'wake_screen', name),
+        hold: unavailable(eligibility, 'hold', name),
+    };
+    const shown = on ? null : (why.wake_screen ?? why.hold);
+    const onCard = (mode: 'wake_screen' | 'hold', description: string) => {
+        const reason = why[mode];
+
+        return {
+            description:
+                reason?.headline ??
+                (schedulerOpen
+                    ? 'Not available: confirm its scheduled jobs below first.'
+                    : description),
+            disabled: !data.canManage || reason !== null || schedulerOpen,
+        };
+    };
 
     return (
         <SettingsPage title="Hibernation" description={intro(name)}>
@@ -266,39 +288,29 @@ export function HibernationSettingsView({
                     {
                         value: 'wake_screen',
                         title: 'On, with a wake screen',
-                        description:
-                            'Visitors see a short waking-up page, then the app. API clients and bots wait for the app.',
                         media: <WakeScreenThumbnail host={host} />,
-                        disabled:
-                            !data.canManage ||
-                            blocked('wake_screen') !== null ||
-                            schedulerOpen,
+                        ...onCard(
+                            'wake_screen',
+                            'Visitors see a short waking-up page, then the app. API clients and bots wait for the app.',
+                        ),
                     },
                     {
                         value: 'hold',
                         title: 'On, requests wait',
-                        description: holdDescription(name, eligibility.startMs),
                         media: <WaitingThumbnail host={host} />,
-                        disabled:
-                            !data.canManage ||
-                            blocked('hold') !== null ||
-                            schedulerOpen,
+                        ...onCard(
+                            'hold',
+                            holdDescription(name, eligibility.startMs),
+                        ),
                     },
                 ]}
             />
 
-            {general && !on && (
-                <BlockedNote
-                    text={general.text}
-                    fix={general.fix}
+            {shown && (
+                <UnavailableWhy
+                    reason={shown}
                     navigate={navigate}
-                />
-            )}
-            {!general && !on && blocked('hold') && (
-                <BlockedNote
-                    text={blocked('hold') ?? ''}
-                    fix="health_check"
-                    navigate={navigate}
+                    defaultOpen={whyOpen}
                 />
             )}
             {schedulerOpen && eligibility.scheduler && (
@@ -368,34 +380,75 @@ export function HibernationSettingsView({
             )}
 
             <ChecksCard
-                rows={checkRows(eligibility, data.mode)}
+                rows={checksOnce(
+                    checkRows(eligibility, data.mode),
+                    eligibility,
+                    shown,
+                )}
                 navigate={navigate}
             />
         </SettingsPage>
     );
 }
 
-function intro(name: string): string {
-    return `Stop ${name} while nobody uses it and start it again on the next request. Its memory is free while it hibernates.`;
+function intro(name: string): ReactNode {
+    return (
+        <>
+            Stop {name} while nobody uses it and start it again on the next
+            request. Its memory is free while it hibernates.{' '}
+            <LearnMore page="projects/hibernation" />
+        </>
+    );
 }
 
-/** A blocking reason under the cards, with its fix. */
-function BlockedNote({
-    text,
-    fix,
+/**
+ * Under the cards when "On" can't be chosen: "Why?" opens the reason in
+ * plain words, with its fix beside it. The cards already say the short
+ * version, so nothing else on the page repeats it.
+ */
+function UnavailableWhy({
+    reason,
     navigate,
+    defaultOpen = false,
 }: {
-    text: string;
-    fix: App.Enums.Hibernation.HibernationFix;
+    reason: Unavailable;
     navigate: Navigate;
+    defaultOpen?: boolean;
 }) {
+    const [open, setOpen] = useState(defaultOpen);
+    const id = useId();
+
     return (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-dashed px-4 py-3 type-small text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <span className="flex items-start gap-2">
-                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {text}
-            </span>
-            <FixLink fix={fix} navigate={navigate} />
+        <div className="-mt-2 flex flex-col gap-2 type-small text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={id}
+                    onClick={() => setOpen((value) => !value)}
+                    className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                            'size-3.5 transition-transform duration-fast',
+                            open && 'rotate-90',
+                        )}
+                    />
+                    Why?
+                </button>
+                {reason.fix && reason.fix !== 'confirm' && (
+                    <FixLink fix={reason.fix} navigate={navigate} />
+                )}
+            </div>
+            {open && (
+                <p
+                    id={id}
+                    className="max-w-[65ch] rounded-lg bg-recessed px-3 py-2 break-words"
+                >
+                    {reason.explanation}
+                </p>
+            )}
         </div>
     );
 }

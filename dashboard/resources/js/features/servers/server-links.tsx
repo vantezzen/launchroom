@@ -9,7 +9,7 @@ import { formatLinkSpeed } from '@/features/servers/link-format';
 import { formatLatency, relativeTime } from '@/lib/format';
 import { ErrorDetails } from '@/features/servers/error-details';
 import { MeshStatus, pathLabels } from '@/features/servers/mesh-status';
-import { meshMemberProblems } from '@/features/servers/problems';
+import { meshMemberProblems, meshProblem } from '@/features/servers/problems';
 import { show } from '@/routes/servers';
 
 type Peer = App.Data.Servers.MeshPeerData;
@@ -148,12 +148,18 @@ export function ServerLinks({
     peers,
     measuring,
     mesh,
+    coordinatorError = null,
 }: {
     serverName: string;
     /** Deferred: undefined while it loads. */
     peers: Peer[] | undefined;
     measuring: boolean;
     mesh: App.Data.Servers.ServerMeshData;
+    /**
+     * The private network's coordinator failing (owners only): the real
+     * reason a server stays "Joining", named as on the Servers page.
+     */
+    coordinatorError?: string | null;
 }) {
     const measured = (peers ?? []).some((peer) => peer.quality !== null);
     const description =
@@ -189,6 +195,18 @@ export function ServerLinks({
                                 <Skeleton className="h-6 w-20" />
                             </div>
                         ))}
+                    </div>
+                ) : coordinatorError !== null &&
+                  (mesh.state === 'connecting' || mesh.state === 'error') ? (
+                    <div className="flex flex-col gap-2 rounded-xl border bg-card px-6 py-5 shadow-card">
+                        <p className="type-body font-medium">
+                            {meshProblem.title}
+                        </p>
+                        <p className="type-small text-muted-foreground">
+                            This server can’t join until it’s fixed. Connected
+                            servers keep reaching each other.
+                        </p>
+                        <ErrorDetails text={coordinatorError} />
                     </div>
                 ) : (
                     <div className="flex flex-col gap-2 rounded-xl border bg-card px-6 py-5 shadow-card">

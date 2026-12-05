@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { FileCode2, Plus, SquareDashed } from 'lucide-react';
+import { Container, FileCode2, Plus, SquareDashed } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/logo';
 import { cn } from '@/lib/utils';
@@ -13,8 +13,11 @@ const CARD =
 const DOTS =
     'bg-[radial-gradient(var(--border-strong)_1px,transparent_1.2px)] [background-size:12px_12px]';
 
+/** Phones: a row with the picture left; wider: a tile with the picture on top. */
+const START_CARD = 'flex-row sm:flex-col';
+
 const STAGE =
-    'flex w-[116px] shrink-0 items-center justify-center border-r bg-recessed sm:w-[124px]';
+    'flex w-[116px] shrink-0 items-center justify-center border-r bg-recessed sm:h-[88px] sm:w-full sm:border-r-0 sm:border-b';
 
 /**
  * "Start with a blank canvas": the empty canvas in miniature (three group
@@ -22,7 +25,11 @@ const STAGE =
  */
 export function BlankCanvasCard({ onStart }: { onStart: () => void }) {
     return (
-        <button type="button" onClick={onStart} className={CARD}>
+        <button
+            type="button"
+            onClick={onStart}
+            className={cn(CARD, START_CARD)}
+        >
             <span aria-hidden="true" className={cn(STAGE, 'gap-1.5', DOTS)}>
                 {[0, 1, 2].map((frame) => (
                     <span
@@ -46,7 +53,7 @@ export function BlankCanvasCard({ onStart }: { onStart: () => void }) {
  */
 export function ComposeCard({ href }: { href: string }) {
     return (
-        <Link href={href} className={CARD}>
+        <Link href={href} className={cn(CARD, START_CARD)}>
             <span aria-hidden="true" className={STAGE}>
                 <span className="flex flex-col rounded-[8px] border bg-card px-2.5 py-2 font-mono text-[10px] leading-[15px] text-muted-foreground shadow-card">
                     <span>
@@ -69,15 +76,44 @@ export function ComposeCard({ href }: { href: string }) {
 }
 
 /**
+ * "Deploy a Docker image" (U04): an image name with its mark, the way it
+ * appears in the field, beside the name and one line.
+ */
+export function DockerImageCard({ onStart }: { onStart: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onStart}
+            className={cn(CARD, START_CARD)}
+        >
+            <span aria-hidden="true" className={STAGE}>
+                <span className="flex items-center gap-1.5 rounded-[8px] border bg-card py-1.5 pr-2.5 pl-1.5 shadow-card">
+                    <Logo kind="docker" size={20} decorative />
+                    <span className="font-mono text-[11px] text-foreground">
+                        nginx:alpine
+                    </span>
+                </span>
+            </span>
+            <StartText
+                title="Deploy a Docker image"
+                line="Any public image, or a private one you signed in for."
+            />
+        </button>
+    );
+}
+
+/**
  * The rarer ways to start as one quiet row under repositories and templates
  * (PRJ-4): text buttons with a small icon each.
  */
 export function OtherWaysToStart({
     composeHref,
     onStartEmpty,
+    onImage,
 }: {
     composeHref: string;
     onStartEmpty: () => void;
+    onImage: () => void;
 }) {
     const item =
         'inline-flex items-center gap-1.5 rounded-sm type-label text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
@@ -92,6 +128,10 @@ export function OtherWaysToStart({
                 <SquareDashed aria-hidden="true" className="size-4" />
                 Blank canvas
             </button>
+            <button type="button" onClick={onImage} className={item}>
+                <Container aria-hidden="true" className="size-4" />
+                Docker image
+            </button>
             <Link href={composeHref} className={item}>
                 <FileCode2 aria-hidden="true" className="size-4" />
                 Compose file
@@ -102,7 +142,7 @@ export function OtherWaysToStart({
 
 function StartText({ title, line }: { title: string; line: string }) {
     return (
-        <span className="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-4">
+        <span className="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-4 sm:py-3.5">
             <span className="type-label text-[14px] text-foreground">
                 {title}
             </span>

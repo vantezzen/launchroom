@@ -244,7 +244,87 @@ type WorkloadSpec struct {
 	// mount target. They are config, not secrets: programs read secrets
 	// from the environment.
 	Files []ConfigFile `json:"files,omitzero" jsonschema:"nullable,maxItems=32" lr:"feature=configFiles"`
+	// ShmSizeMB sizes /dev/shm (Docker's default is 64 MB, too small for
+	// Chromium and larger Postgres); omitted: the default. At most
+	// resources.memoryMb: shared memory counts against the memory limit
+	// (daemon feature runtimeOptions, D130).
+	ShmSizeMB int `json:"shmSizeMb,omitzero" jsonschema:"minimum=0,maximum=1048576" lr:"feature=runtimeOptions"`
+	// Tmpfs are in-memory folders (nosuid, nodev, mode 1777), never on or
+	// inside a volume mount; their sizes add up to at most
+	// resources.memoryMb (daemon feature runtimeOptions, D130).
+	Tmpfs []TmpfsMount `json:"tmpfs,omitzero" jsonschema:"nullable,maxItems=8" lr:"feature=runtimeOptions"`
+	// User runs the container as this user instead of the image's: a name
+	// or uid[:gid] (daemon feature runtimeOptions, D130). Capabilities stay
+	// dropped either way.
+	User ContainerUser `json:"user,omitzero" lr:"feature=runtimeOptions"`
 }
+
+// Limits of the runtime options (D130).
+const (
+	MaxTmpfsMounts = 8
+	MaxTmpfsSizeMB = 1048576
+)
+
+// TmpfsMount is an in-memory folder of a workload.
+type TmpfsMount struct {
+	Target ContainerPath `json:"target"`
+	SizeMB int           `json:"sizeMb" jsonschema:"minimum=1,maximum=1048576"`
+}
+
+// ContainerUser is a user name or a numeric uid[:gid] (docker run --user).
+type ContainerUser string
+
+var reContainerUser = regexp.MustCompile(`^(?:[a-z_][a-z0-9_-]{0,31}|[0-9]{1,10}(?::[0-9]{1,10})?)$`)
+
+// ProtocolSchema implements SchemaDescriber.
+func (ContainerUser) ProtocolSchema() ScalarSchema { return strSchema(reContainerUser, 32) }
+
+// Validate checks the grammar.
+func (v ContainerUser) Validate() error {
+	return checkPattern("container user", string(v), reContainerUser, 32)
+}
+
+// CheckRuntimeOptions checks shmSizeMb, tmpfs and user against the memory
+// limit and the mounts (also the policy floor's check, internal/policy).
+func CheckRuntimeOptions(w *WorkloadSpec) error {
+	e := &errs{}
+	w.validateRuntimeOptions(e, "workload")
+	return e.err()
+}
+
+func (w *WorkloadSpec) validateRuntimeOptions(e *errs, p string) {
+	memory := w.Resources.MemoryMB
+	if w.ShmSizeMB < 0 || w.ShmSizeMB > memory {
+		e.addf(p+".shmSizeMb", "must be between 0 and the memory limit (%d MB)", memory)
+	}
+	if w.User != "" {
+		e.check(p+".user", w.User)
+	}
+	checkCount(e, p+".tmpfs", len(w.Tmpfs), 0, MaxTmpfsMounts)
+	total := 0
+	targets := make([]ContainerPath, 0, len(w.Tmpfs))
+	for i, t := range w.Tmpfs {
+		tp := idx(p+".tmpfs", i)
+		e.check(tp+".target", t.Target)
+		if t.SizeMB < 1 || t.SizeMB > MaxTmpfsSizeMB {
+			e.addf(tp+".sizeMb", "must be between 1 and %d", MaxTmpfsSizeMB)
+		}
+		total += t.SizeMB
+		for _, m := range w.Mounts {
+			if within(string(t.Target), string(m.Target)) || within(string(m.Target), string(t.Target)) {
+				e.addf(tp+".target", "overlaps the volume mount at %s", m.Target)
+			}
+		}
+		targets = append(targets, t.Target)
+	}
+	if total > memory {
+		e.addf(p+".tmpfs", "sizes add up to %d MB, more than the memory limit (%d MB)", total, memory)
+	}
+	unique(e, p+".tmpfs.target", targets)
+}
+
+// within reports whether path a is b or inside it.
+func within(a, b string) bool { return a == b || strings.HasPrefix(a, b+"/") || b == "/" }
 
 // CronExpr is a 5-field cron expression (package cronexpr's grammar).
 type CronExpr string
@@ -271,7 +351,19 @@ type ScheduleSpec struct {
 	// TimeZone is the IANA zone the expression is read in (e.g. "UTC",
 	// "Europe/Berlin").
 	TimeZone Timezone `json:"timeZone"`
+	// TimeoutSeconds stops a run that is still going this long after it
+	// started (60 s to 24 h; daemon feature "cronTimeout"). launchroomd
+	// checks once a minute, stops the container with its stop signal and
+	// grace period and reports a stopped event with reason timed_out.
+	// Omitted: a run may take as long as it needs.
+	TimeoutSeconds int `json:"timeoutSeconds,omitzero" jsonschema:"minimum=60,maximum=86400" lr:"feature=cronTimeout"`
 }
+
+// Bounds of ScheduleSpec.timeoutSeconds.
+const (
+	MinScheduleTimeoutSeconds = 60
+	MaxScheduleTimeoutSeconds = 24 * 60 * 60
+)
 
 func (s *ScheduleSpec) validate(e *errs, p string) {
 	e.check(p+".cron", s.Cron)
@@ -280,6 +372,9 @@ func (s *ScheduleSpec) validate(e *errs, p string) {
 		if _, err := cronexpr.LoadLocation(string(s.TimeZone)); err != nil {
 			e.addf(p+".timeZone", "%v", err)
 		}
+	}
+	if s.TimeoutSeconds != 0 && (s.TimeoutSeconds < MinScheduleTimeoutSeconds || s.TimeoutSeconds > MaxScheduleTimeoutSeconds) {
+		e.addf(p+".timeoutSeconds", "must be between %d and %d", MinScheduleTimeoutSeconds, MaxScheduleTimeoutSeconds)
 	}
 }
 
@@ -416,12 +511,29 @@ type RouteSpec struct {
 	// into the request trace (docs/23, daemon feature requestTrace).
 	// Omitted on the dashboard's own routes.
 	Service ServiceInstanceID `json:"service,omitzero" lr:"feature=requestTrace"`
+	// Redirect answers every request with a redirect instead of proxying (a
+	// "Redirect to URL" domain, D126; daemon feature routeRules). A redirect
+	// route has no upstreams, paths, protection, clientAuth or waf and is
+	// never stopped; headers and allowFrom are allowed.
+	Redirect *RouteRedirect `json:"redirect,omitzero" jsonschema:"nullable" lr:"feature=routeRules"`
+	// Paths send requests under a prefix to other upstreams (another service
+	// of the same environment, D127), longest prefix first; everything else
+	// goes to upstreams. Prefixes are unique.
+	Paths []RoutePath `json:"paths,omitzero" jsonschema:"maxItems=16" lr:"feature=routeRules"`
+	// AllowFrom limits the route to these client ranges (AccessPrefix
+	// grammar, docs/09 R39); other clients get the edge's 403 page (D128).
+	AllowFrom []AccessPrefix `json:"allowFrom,omitzero" jsonschema:"maxItems=64,uniqueItems=true" lr:"feature=routeRules"`
 }
 
 // RouteProtection guards a route.
 type RouteProtection struct {
 	// ForwardAuth asks the dashboard about every request before proxying it.
 	ForwardAuth ForwardAuth `json:"forwardAuth"`
+	// Except are path prefixes whose requests skip forward auth (webhooks,
+	// D128). Only a request target that is already canonical (no "%", no
+	// "." or ".." segment, no empty segment, no backslash) under a prefix
+	// skips it; anything else is checked.
+	Except []RoutePathPrefix `json:"except,omitzero" jsonschema:"maxItems=16,uniqueItems=true" lr:"feature=routeRules"`
 }
 
 // ForwardAuth is Caddy forward auth to the dashboard. A 2xx answer lets the
@@ -443,6 +555,11 @@ func (p RouteProtection) validate(e *errs, path string) {
 		e.check(idx(path+".forwardAuth.stripHeaders", i), h)
 	}
 	unique(e, path+".forwardAuth.stripHeaders", fa.StripHeaders)
+	checkCount(e, path+".except", len(p.Except), 0, MaxProtectionExceptions)
+	for i, x := range p.Except {
+		e.check(idx(path+".except", i), x)
+	}
+	unique(e, path+".except", p.Except)
 }
 
 // RouteUpstream is one upstream of a route. Exactly one form is used:
@@ -780,6 +897,7 @@ func (w *WorkloadSpec) validate(e *errs, p string, nets map[NetworkID]bool, vols
 		w.Stop.validate(e, p+".stop")
 	}
 	checkConfigFiles(e, p+".files", w.Files, w.Mounts)
+	w.validateRuntimeOptions(e, p)
 	if w.Schedule != nil {
 		w.Schedule.validate(e, p+".schedule")
 		switch {
@@ -852,7 +970,7 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 			e.addf(p+".redirectWwwTo", "must be one of the route's hosts")
 		}
 	}
-	if r.Stopped {
+	if r.Stopped || r.Redirect != nil {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 0, 0)
 	} else {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 1, 64)
@@ -864,12 +982,15 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 	if r.Service != "" {
 		e.check(p+".service", r.Service)
 	}
-	if len(r.Headers) > 32 {
-		e.addf(p+".headers", "at most 32 headers")
+	if len(r.Headers) > MaxRouteHeaders {
+		e.addf(p+".headers", "at most %d headers", MaxRouteHeaders)
 	}
 	for name, v := range r.Headers {
 		hp := fmt.Sprintf("%s.headers[%q]", p, truncate(string(name)))
 		e.check(hp, name)
+		if DeniedResponseHeader(string(name)) {
+			e.addf(hp, "launchroom sets or protects this header itself")
+		}
 		checkText(e, hp, v, maxHeaderValue)
 		for _, c := range v {
 			if c < 0x20 && c != '\t' || c == 0x7f {
@@ -894,4 +1015,5 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 	if r.Waf != nil {
 		r.Waf.validate(e, p+".waf")
 	}
+	r.validateRules(e, p, workloads)
 }

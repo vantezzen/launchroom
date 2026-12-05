@@ -50,7 +50,7 @@ test('a full-access token from Settings records the flag and lists every ability
         ->assertJsonPath('data.token.fullAccess', true)
         ->assertJsonPath('data.token.abilities', allAbilityValues());
 
-    $this->actingAs($owner)->get('/settings/api-tokens')
+    $this->actingAs($owner)->get('/settings/tokens')
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('tokens.0.fullAccess', true));
 });
 

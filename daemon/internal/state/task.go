@@ -266,6 +266,10 @@ type BuilderSpec struct {
 	// them through RAILPACK_PHP_EXTENSIONS; Dockerfile builds of a PHP app
 	// only get a warning. Valid for every builder kind.
 	PhpExtensions []PhpExtension `json:"phpExtensions,omitzero" jsonschema:"nullable,maxItems=8" lr:"feature=phpExtensions"`
+	// Target is the Dockerfile stage to build (BuildKit target); omitted:
+	// the last stage. Dockerfile builds only: a Railpack build ignores it
+	// with a warning (daemon feature buildOptions, D132).
+	Target StageName `json:"target,omitzero" lr:"feature=buildOptions"`
 }
 
 // validatePhpExtensions checks a list of PHP extensions: at most 8, each
@@ -320,6 +324,10 @@ type BuildInputs struct {
 	Platform  Platform  `json:"platform"`
 	// CacheKey namespaces BuildKit mount caches (usually the service id, lowercased).
 	CacheKey CacheKey `json:"cacheKey"`
+	// NoCache rebuilds without BuildKit's layer cache, imports no registry
+	// cache and starts with fresh cache mounts (daemon feature
+	// buildOptions, D132). The new cache is still exported.
+	NoCache bool `json:"noCache,omitzero" lr:"feature=buildOptions"`
 }
 
 func (b *BuildInputs) validate(e *errs) {
@@ -334,6 +342,9 @@ func (b *BuildInputs) validate(e *errs) {
 	}
 	bs := &b.Builder
 	e.check("builder.kind", bs.Kind)
+	if bs.Target != "" {
+		e.check("builder.target", bs.Target)
+	}
 	if bs.DockerfilePath != "" {
 		e.check("builder.dockerfilePath", bs.DockerfilePath)
 	}

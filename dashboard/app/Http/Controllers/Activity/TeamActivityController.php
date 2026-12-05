@@ -22,7 +22,8 @@ use Inertia\Response;
 /**
  * `/activity`: the team-wide activity feed in the sidebar (direction §3.1,
  * §5.4): deploys, rollbacks, promotions and changes across the current
- * team's projects, filterable by project and kind.
+ * team's projects, filterable by project and kind, with the alerts still
+ * firing pinned on top (U41).
  */
 final class TeamActivityController extends Controller
 {
@@ -34,20 +35,24 @@ final class TeamActivityController extends Controller
         $projects = Project::query()
             ->where('team_id', $team->id)
             ->orderBy('name')
-            ->get(['public_id', 'name']);
+            ->get(['id', 'public_id', 'name']);
 
         // A project of another team in the query reads as no project at all.
         if ($filters->project !== null && $projects->doesntContain('public_id', $filters->project)) {
             $filters->project = null;
         }
 
+        $entries = $activity->get($team->id, $filters);
+
         return Inertia::render('activity', [
             'projects' => $projects
                 ->map(static fn (Project $project): ProjectLinkData => new ProjectLinkData($project->public_id, $project->name))
                 ->values()
                 ->all(),
-            'entries' => $activity->get($team->id, $filters),
-            'filters' => ['project' => $filters->project, 'kind' => $filters->kind, 'state' => $filters->state],
+            'entries' => array_slice($entries, 0, $filters->limit),
+            'hasMore' => count($entries) > $filters->limit,
+            'openAlerts' => $activity->openAlerts($team->id, $projects->firstWhere('public_id', $filters->project)?->id),
+            'filters' => ['project' => $filters->project, 'kind' => $filters->kind, 'state' => $filters->state, 'limit' => $filters->limit],
             // "Audit log verified ✓ up to <time>" (docs/09 R34): instance-wide, no details.
             'auditVerification' => $user->is_instance_owner === true
                 ? InstanceSettings::current()->audit_verification

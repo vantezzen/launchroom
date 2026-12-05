@@ -90,8 +90,10 @@ test('the canvas runs a fixed number of queries', function (): void {
 
     $after = canvasQueries(fn () => $this->actingAs($this->developer)->get($url)->assertOk()->assertInertia(fn ($page) => $page->has('nodes', 6)));
 
+    // 49 since the nodes' security updates and last test restore (D120);
+    // 50 since Add database checks the team's server platforms for PostGIS (D132).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual(48)
+        ->and(count($after))->toBeLessThanOrEqual(50)
         ->and(specBuilds($after))->toBe(1);
 });
 
@@ -106,9 +108,11 @@ test('the service panel runs a fixed number of queries and builds the environmen
     $after = canvasQueries(fn () => $this->actingAs($this->developer)->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('panel.tab', $tab)));
 
     // Settings: 70 since the shell's open-alert count and server line (D87), one query each on every page;
-    // 71 since an image service's update check (D106); +2 for hibernation (D115): the services' groups and the header's Wake now.
+    // 71 since an image service's update check (D106); +2 for hibernation (D115): the services' groups and the header's Wake now;
+    // +1 for the nodes' security updates and last test restore (D120); +1 for Add database's
+    // PostGIS platform check (D132); settings +4 more for the service's deploy hooks (D124) and routing options (D127).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 73 : 57)
+        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 79 : 59)
         ->and(specBuilds($after))->toBe(1);
 })->with(['deployments', 'logs', 'settings']);
 

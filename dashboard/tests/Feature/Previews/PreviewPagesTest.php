@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Data\Services\GitSource;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\Previews\ForkPolicy;
 use App\Enums\PreviewStrategy;
 use App\Enums\TeamRole;
@@ -49,6 +51,30 @@ test('settings → previews shows the settings and the databases with their stra
             ->where('previewSettings.services.0.name', 'postgres')
             ->where('previewSettings.services.0.strategy', 'new_empty')
             ->missing('previewSettings.bypassNonce'));
+});
+
+test('previews say where pull requests come from, and that a public URL sends none', function (): void {
+    $viewer = memberOf($this->team, TeamRole::Viewer);
+    $provider = fn () => $this->actingAs($viewer)
+        ->get(route('projects.settings', ['project' => $this->project, 'section' => 'previews']))
+        ->viewData('page')['props']['previewSettings']['pullRequestProvider'];
+    $tab = fn () => $this->actingAs($viewer)
+        ->get(route('projects.previews', $this->project))
+        ->viewData('page')['props']['pullRequestProvider'];
+
+    // The fixture builds from a plain Git URL: nothing sends pull requests.
+    expect($provider())->toBeNull()->and($tab())->toBeNull();
+
+    $this->web->forceFill(['source' => new GitSource(repositoryId: 77, fullName: 'acme/shop', installationId: 12, provider: GitProviderKind::GitLab)])->save();
+    expect($provider())->toBe('gitlab')->and($tab())->toBe('gitlab');
+
+    $api = PreviewFlow::gitApp($this->project, 'api');
+    $api->forceFill(['source' => new GitSource(repositoryId: 78, fullName: 'acme/api', installationId: 3)])->save();
+    expect($provider())->toBe('github');
+
+    // A removed service doesn't count.
+    ServiceInstance::query()->whereIn('service_id', [$this->web->id, $api->id])->update(['removed_at' => now()]);
+    expect($provider())->toBeNull();
 });
 
 test('developers save preview settings; viewers can’t; production clones need an admin', function (): void {

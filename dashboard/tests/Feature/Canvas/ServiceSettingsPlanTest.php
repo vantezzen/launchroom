@@ -90,7 +90,8 @@ test('the Build section shows the plan preview while it runs and what it detecte
         ->where('panel.settings.detected.releaseCommand', 'php artisan migrate --force')
         ->where('panel.settings.detected.presets.0.decisions.0.id', 'run-migrations')
         // Defined, provided by the platform or set by the preset: not missing.
-        ->where('panel.settings.detected.missingVariables', ['APP_KEY'])
+        ->where('panel.settings.detected.unsetVariables.withoutDefault', ['APP_KEY'])
+        ->where('panel.settings.detected.unsetVariables.total', 1)
         ->where('panel.settings.detected.runtimeVariableCount', 1));
 
     // The canvas node names the framework from the preview.

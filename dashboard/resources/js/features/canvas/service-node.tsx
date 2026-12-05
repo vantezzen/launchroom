@@ -16,13 +16,11 @@ import type { MouseEvent, ReactNode } from 'react';
 import { AlertsChip } from '@/components/attention-chip';
 import { Sparkline } from '@/components/charts/sparkline';
 import { nodeCue, Status } from '@/components/status';
-import { secondarySignals } from '@/features/service-panel/panel-signals';
 import {
     Tooltip,
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { BackupHealthStatus } from '@/features/backups/backup-health';
 import { sharedElement } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { NODE_WIDTH } from './auto-layout';
@@ -34,6 +32,13 @@ import { StagedChip } from '@/features/staged-changes/effects';
 import { openStagedChanges } from '@/features/staged-changes/staged-changes-sheet';
 import { describeCron, parseCron } from '@/features/service-settings/cron';
 import { statusDetail } from '@/features/service-status/live-status';
+import { index as backupSettings } from '@/routes/backups';
+import { BackupFact } from './backup-fact';
+import { FirstDeployStrip } from './first-deploy-strip';
+import { brokenReferencesLabel, nodeSignals } from './node-facts';
+
+/** Settings → Backups, where storage is added (the setup card). */
+const BACKUP_STORAGE_HREF = `${backupSettings().url}#setup`;
 
 /**
  * What a node's toolbar can do, provided by the canvas (service-canvas.tsx):
@@ -44,6 +49,8 @@ export type NodeActions = {
     openService: (serviceId: string, tab?: string) => void;
     openMenu: (serviceId: string, position: { x: number; y: number }) => void;
     canConsole: boolean;
+    /** A service's Backups settings, opened as the panel (the node's backup line). */
+    backupsHref: (serviceId: string) => string;
 };
 
 export const NodeActionsContext = createContext<NodeActions | null>(null);
@@ -85,8 +92,10 @@ function scheduleLine(cron: string | null): string | null {
 
 /**
  * A service on the canvas (design-system §6 "Canvas node", direction §9.4):
- * logo, name and one subtitle; the status line with its open alerts as an
- * attention chip; one key fact (address or backup); a footer strip: for
+ * logo, name and one subtitle; the status line with its open alerts and
+ * security updates as one attention chip; broken references (they block
+ * Apply); a first deploy's steps and newest log line; one key fact (address,
+ * or the backup line with its last test restore); a footer strip: for
  * services with public traffic the requests of the last hour (sparkline,
  * req/min) and the error rate, else the CPU sparkline and memory; then
  * placement. Hovering, focusing or selecting a node shows its toolbar
@@ -103,6 +112,7 @@ export const ServiceNode = memo(function ServiceNode({
     const usage = useServiceMetrics(data.id);
     const actions = useContext(NodeActionsContext);
     const staged = data.staged !== null;
+    const brokenReferences = data.brokenReferences;
     const degraded = data.placementIssue !== null;
     const fact =
         data.domain ?? data.privateAddress?.replace(/^https?:\/\//, '');
@@ -196,19 +206,12 @@ export const ServiceNode = memo(function ServiceNode({
                             detail={statusDetail(data.status) ?? undefined}
                             className="min-w-0 type-small"
                         />
-                        {data.openAlerts.length > 0 && (
-                            <AlertsChip
-                                // Not the alert the status already says.
-                                alerts={secondarySignals(
-                                    data.status.reason,
-                                    data.openAlerts,
-                                    null,
-                                )}
-                                size="sm"
-                                className="nodrag nopan ml-auto"
-                                stopPropagation
-                            />
-                        )}
+                        <AlertsChip
+                            alerts={nodeSignals(data)}
+                            size="sm"
+                            className="nodrag nopan ml-auto"
+                            stopPropagation
+                        />
                     </div>
                     {data.removed ? (
                         <span className="type-small text-status-error">
@@ -236,11 +239,38 @@ export const ServiceNode = memo(function ServiceNode({
                             </button>
                         )
                     )}
+                    {brokenReferences > 0 && !data.removed && (
+                        <button
+                            type="button"
+                            title="Open the variables to fix the references"
+                            className="nodrag nopan inline-flex min-w-0 items-center gap-1.5 self-start rounded-sm type-small text-status-progress hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                actions?.openService(data.id, 'variables');
+                            }}
+                        >
+                            <TriangleAlert
+                                aria-hidden="true"
+                                className="size-3 shrink-0"
+                            />
+                            <span className="truncate">
+                                {brokenReferencesLabel(brokenReferences)}
+                            </span>
+                        </button>
+                    )}
+                    {data.firstDeploy && (
+                        <FirstDeployStrip
+                            deploy={data.firstDeploy}
+                            className="mt-1"
+                        />
+                    )}
                     {(data.kind === 'database' || data.volume !== null) &&
                     data.backup ? (
-                        <BackupHealthStatus
+                        <BackupFact
                             health={data.backup}
-                            className="type-small text-muted-foreground [&_svg]:size-3"
+                            restoreTestedAt={data.restoreTestedAt}
+                            backupsHref={actions?.backupsHref(data.id)}
+                            storageHref={BACKUP_STORAGE_HREF}
                         />
                     ) : (
                         fact && (

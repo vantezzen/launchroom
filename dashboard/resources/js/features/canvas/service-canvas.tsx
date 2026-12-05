@@ -23,6 +23,7 @@ import { analyticsHref } from '@/lib/links';
 import { requestJson } from '@/lib/http';
 import { RemoveServiceDialog } from '@/features/service-settings/remove-service-dialog';
 import { layout as layoutRoute } from '@/routes/projects';
+import services from '@/routes/projects/services';
 import { autoLayout, NODE_HEIGHT, NODE_WIDTH } from './auto-layout';
 import { StagedToolbarButton } from '@/features/staged-changes/staged-changes-pill';
 import { CanvasMap, useCanvasMap } from './canvas-map';
@@ -469,7 +470,11 @@ export function ServiceCanvas({
             position: { x: frame.x, y: frame.y },
             width: frame.width,
             height: frame.height,
-            data: { group: frame.id, count: frame.count },
+            data: {
+                group: frame.id,
+                count: frame.count,
+                framed: frame.framed,
+            },
             draggable: false,
             selectable: false,
             focusable: false,
@@ -903,8 +908,15 @@ export function ServiceCanvas({
             openService: onOpenService,
             openMenu: (id, position) => setMenu({ id, position }),
             canConsole,
+            backupsHref: (id) =>
+                services.section({
+                    project,
+                    environment,
+                    service: id,
+                    section: 'backups',
+                }).url,
         }),
-        [onOpenService, canConsole],
+        [onOpenService, canConsole, project, environment],
     );
     const restart = (node: App.Data.Canvas.CanvasNodeData) =>
         restartService({ project, environment, service: node.id }, node.name);
@@ -1001,15 +1013,10 @@ export function ServiceCanvas({
                     )}
                 </ReactFlow>
 
-                {nodes.length > 0 && (
-                    <div
-                        className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center motion-safe:transition-[padding] motion-safe:duration-slow"
-                        style={{
-                            paddingRight: activeServiceId
-                                ? `min(${PANEL_WIDTH + 24}px, calc(62% + 24px))`
-                                : 0,
-                        }}
-                    >
+                {/* The panel covers the toolbar's half of the canvas and
+                    brings its own Apply, so the toolbar steps aside (U30). */}
+                {nodes.length > 0 && !activeServiceId && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
                         <CanvasToolbar
                             onAdd={onAdd}
                             map={{ shown: map.shown, onToggle: map.toggle }}

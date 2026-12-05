@@ -6,7 +6,7 @@ description: The installer stopped or the dashboard didn't come up. Every instal
 The installer checks everything it needs before it changes anything, and stops with a message that starts with `launchroom: error:` when something is missing. Re-running it after a fix is always safe. This page lists those messages with their causes and fixes.
 
 ```sh
-curl -fsSL https://launchroom.vantezzen.io/install | sh
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
 ```
 
 <Screenshot id="setup" />
@@ -23,20 +23,50 @@ Re-running is also how you upgrade, so repeated runs are supported:
 
 If you installed into another folder, pass it again: `sh -s -- --dir /opt/launchroom`.
 
+## The installer needs root
+
+```text
+launchroom: error: the installer needs root: it sets up Docker and this server for launchroom. Nothing was changed. Run it with sudo:
+
+    curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
+```
+
+**Cause.** You ran the command without `sudo` as a user that isn't root, for example the default `ubuntu` user of a
+fresh server. The installer sets up Docker and the server, so it needs root. It stops before it changes anything.
+
+**Fix.** Run the command it prints. It is the same command with `sudo`, with your options kept. If the message says
+"This system has no sudo", log in as root (`ssh root@<server IP>`, or `su -`) and run the command without `sudo`.
+
+The command for another server says the same, with `sudo env LR_JOIN_TOKEN=… sh`. On a Mac it is the other way round:
+run the server command without `sudo`, because Docker belongs to your user there.
+
 ## Port 80 or 443 is already in use
 
 ```text
-launchroom: error: port 80 is already in use. launchroom's ingress (Caddy) needs 80 and 443. Stop the other web server, or pass --skip-port-check (the dashboard is then only reachable on 127.0.0.1:8000).
+launchroom: error: launchroom serves your apps and the dashboard on ports 80 and 443, and they are in use:
+    port 80: nginx (process 812)
+    port 443: nginx (process 812)
+  If nothing on this server needs it, stop it and run the installer again:
+    sudo systemctl disable --now nginx
+  To install anyway (the dashboard then only answers on 127.0.0.1:8000), add --skip-port-check.
+  Nothing was changed.
 ```
 
-**Cause.** Another web server (nginx, Apache, another reverse proxy, a container publishing port 80) holds the port. launchroom serves the dashboard and your apps through its own Caddy on 80 and 443.
+**Cause.** Another web server (nginx, Apache, another reverse proxy, a container publishing port 80) holds the port.
+launchroom serves the dashboard and your apps through its own Caddy on 80 and 443. The installer checks before it
+installs anything and names the program; for a container it names the container (`the Docker container web-1`) and
+suggests `docker stop`.
 
-**Fix.** Find and stop it:
+**Fix.** Run the command it suggests, or stop the program another way, then run the installer again. To see what
+listens yourself:
 
 ```sh
 sudo ss -ltnp 'sport = :80'
 sudo ss -ltnp 'sport = :443'
 ```
+
+When you add another server, its command only warns about taken ports and goes on: that server can still build and run
+apps, but can't serve public traffic until the ports are free.
 
 If you want to install anyway (for example to try launchroom next to an existing site), pass `--skip-port-check`. launchroom then can't serve anything publicly on this server. The dashboard is only reachable on `127.0.0.1:8000`, for example through an SSH tunnel:
 
@@ -52,7 +82,7 @@ Other ports the control plane binds: `127.0.0.1:8000` (dashboard), `127.0.0.1:50
 |---|---|
 | "Docker is not installed. Install Docker Engine >= 24 with the compose plugin" | You answered `n`, or ran with `--no-install-docker`. Install Docker Engine from docs.docker.com for your distribution, or run the installer again and answer `y`. |
 | "… To install it with Docker's official script (get.docker.com) instead, run this again with --install-docker." | The installer had no terminal to ask on (cloud-init, CI, `ssh host 'curl … \| sh'`). Install Docker first, or pass `--install-docker`. |
-| "Docker is not installed, and installing it needs root" | You aren't root and `sudo` is missing. Run the installer as root, or install Docker first. |
+| "Docker is not installed, and installing it needs root" | You re-ran an install you own as a user in the `docker` group, and `sudo` is missing. Run the installer as root, or install Docker first. |
 | "Docker's install script failed" | Docker's official script doesn't support this distribution or couldn't reach Docker's package repository. Its output above says which. Install Docker Engine by hand from docs.docker.com, then run the installer again. |
 | "Docker is installed. Your user can't use it yet" | Run the command it prints to add your user to the `docker` group, log out and back in, then run the installer again. |
 | "Docker Engine >= 24 is required (found 20.10.24)" | Distribution packages are often old. Install Docker Engine from Docker's own repository. |
@@ -119,7 +149,7 @@ them back without a reboot.
 **Fix.** Pass the dashboard's domain yourself. Point an A record for it at the server first, so the certificate can be issued:
 
 ```sh
-curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --domain dash.example.com
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
 ```
 
 If you don't want the installer to contact IP echo services, add `--no-public-ip-detect`. It then requires `--domain` ("pass --domain HOST (public IP detection is off)"). The domain must be a lowercase host name like `dash.example.com`.
@@ -177,6 +207,22 @@ Common causes:
 - **An interrupted earlier install** that left a half-written `.env`. If this is a fresh install with nothing in it yet, remove the folder and install again. Don't do that on an install that has data.
 
 When the dashboard is up but the installer says "the local launchroomd did not enroll within 3 minutes", run `./launchroom logs launchroomd`. It usually names the problem: Docker access, or the dashboard not answering on its local port.
+
+## A server doesn't connect
+
+The Add server page waits for the server, and after a few minutes says "Not connecting?". Check, in this order:
+
+1. **The command's output on the server.** It ends with "this server is connected" when it worked. An error there
+   says what's wrong, and this page explains each one.
+2. **The command ran with `sudo` on Linux, and without it on a Mac.** See [The installer needs root](#the-installer-needs-root).
+3. **The server reaches your dashboard over HTTPS.** Run `curl -I https://<your dashboard>/up` on the server. A
+   timeout or a certificate error means a firewall, a proxy or DNS is in the way. Only outgoing HTTPS is needed; you
+   open nothing on the new server.
+4. **The command is still valid.** It works once, for 30 minutes. If the page says it expired, get a new one.
+5. **The clock is right.** Servers sign every request with the time: `timedatectl` should say the clock is
+   synchronised.
+
+If the server shows up but waits for approval, approve it on the same page.
 
 ## The setup link doesn't work
 

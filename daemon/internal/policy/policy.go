@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -334,6 +335,10 @@ func Check(spec state.WorkloadSpec, cfg Config) error {
 	if err := state.CheckConfigFiles(spec.Files, spec.Mounts); err != nil {
 		add(violation("files", "%v", err))
 	}
+	// shm and tmpfs live in memory: bounded by the workload's own limit (D130).
+	if err := state.CheckRuntimeOptions(&spec); err != nil {
+		add(violation("runtime", "%v", err))
+	}
 	if st := spec.Stop; st != nil {
 		if err := st.Signal.Validate(); err != nil {
 			add(violation("stop", "%v", err))
@@ -451,8 +456,31 @@ func CheckContainer(cfg *container.Config, hc *container.HostConfig, pc Config) 
 			add("mounts", "%v", err)
 		}
 	}
-	if len(hc.Tmpfs) > 0 || len(hc.StorageOpt) > 0 || len(hc.Sysctls) > 0 {
-		add("host", "tmpfs, storage options and sysctls are not allowed")
+	if len(hc.StorageOpt) > 0 || len(hc.Sysctls) > 0 {
+		add("host", "storage options and sysctls are not allowed")
+	}
+	// In-memory folders and /dev/shm count against the memory limit, so
+	// together they stay within it; tmpfs options are launchroom's only (D130).
+	inMemory := hc.ShmSize
+	if cfg.User != "" && state.ContainerUser(cfg.User).Validate() != nil {
+		add("host", "user %q is not allowed", state.Shorten(cfg.User, 32))
+	}
+	if hc.ShmSize < 0 {
+		add("host", "a negative shm size is not allowed")
+	}
+	for target, opts := range hc.Tmpfs {
+		size, ok := TmpfsSize(opts)
+		if !ok {
+			add("host", "tmpfs options %q are not allowed", opts)
+			continue
+		}
+		if err := state.ContainerPath(target).Validate(); err != nil {
+			add("host", "tmpfs: %v", err)
+		}
+		inMemory += size
+	}
+	if hc.Memory > 0 && inMemory > hc.Memory {
+		add("host", "shm and tmpfs sizes exceed the memory limit")
 	}
 	if hc.MaskedPaths != nil || hc.ReadonlyPaths != nil {
 		add("host", "overriding masked/read-only paths is not allowed")
@@ -526,4 +554,25 @@ func CheckContainer(cfg *container.Config, hc *container.HostConfig, pc Config) 
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// TmpfsOptions are the options of a workload tmpfs of sizeMB (the only
+// form CheckContainer accepts).
+func TmpfsOptions(sizeMB int) string {
+	return fmt.Sprintf("size=%dm,mode=1777,nosuid,nodev", sizeMB)
+}
+
+var reTmpfsOptions = regexp.MustCompile(`^size=([0-9]{1,7})m,mode=1777,nosuid,nodev$`)
+
+// TmpfsSize parses TmpfsOptions back into bytes.
+func TmpfsSize(opts string) (int64, bool) {
+	m := reTmpfsOptions.FindStringSubmatch(opts)
+	if m == nil {
+		return 0, false
+	}
+	mb, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil || mb < 1 {
+		return 0, false
+	}
+	return mb << 20, true
 }

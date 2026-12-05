@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Previews;
 
+use App\Data\Domains\EnvironmentProtectionData;
 use App\Data\Protocol\V1\NetworkSpec;
 use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Specs\EnvironmentSpec;
@@ -39,7 +40,7 @@ use Illuminate\Support\Facades\Log;
  */
 final class PreviewRoutes
 {
-    /** @var array<int, array{forwardAuth: array{url: string, stripHeaders: list<string>}}|false|null> */
+    /** @var array<int, array{forwardAuth: array{url: string, stripHeaders: list<string>}, except?: list<string>}|false|null> */
     private array $protection = [];
 
     /** @var array<string, Environment|null> */
@@ -51,20 +52,26 @@ final class PreviewRoutes
     ) {}
 
     /**
-     * The route protection for hosts of $environment: null when unprotected,
+     * The route protection for hosts of $environment (previews by their
+     * project's settings, other environments by their own, D128): null when unprotected,
      * false when it must be protected but can't be (no valid auth URL): such
      * routes are not rendered at all (fail closed).
      *
-     * @return array{forwardAuth: array{url: string, stripHeaders: list<string>}}|false|null
+     * @return array{forwardAuth: array{url: string, stripHeaders: list<string>}, except?: list<string>}|false|null
      */
     public function protectionFor(Environment $environment): array|false|null
     {
-        if ($environment->kind !== EnvironmentKind::Preview) {
-            return null;
-        }
-
         if (array_key_exists($environment->id, $this->protection)) {
             return $this->protection[$environment->id];
+        }
+
+        // Other environments are protected when their owner turned it on (D128).
+        if ($environment->kind !== EnvironmentKind::Preview) {
+            $own = $environment->protection;
+
+            return $this->protection[$environment->id] = $own instanceof EnvironmentProtectionData && $own->enabled
+                ? $this->forwardAuth($own->exceptions)
+                : null;
         }
 
         $settings = PreviewSettings::query()->where('project_id', $environment->project_id)->first();
@@ -73,15 +80,29 @@ final class PreviewRoutes
             return $this->protection[$environment->id] = null;
         }
 
+        return $this->protection[$environment->id] = $this->forwardAuth($settings->protection_exceptions ?? []);
+    }
+
+    /**
+     * Forward auth to the dashboard, with the path prefixes that pass
+     * without sign-in (webhooks, D128); false without a valid auth URL.
+     *
+     * @param  list<string>  $exceptions
+     * @return array{forwardAuth: array{url: string, stripHeaders: list<string>}, except?: list<string>}|false
+     */
+    private function forwardAuth(array $exceptions): array|false
+    {
         $url = $this->authUrl();
 
         if ($url === null) {
-            Log::warning('Preview routes are not rendered: no valid forward-auth URL (launchroom.previews.auth_url / APP_URL).', ['server' => $this->server->public_id]);
+            Log::warning('Protected routes are not rendered: no valid forward-auth URL (launchroom.previews.auth_url / APP_URL).', ['server' => $this->server->public_id]);
 
-            return $this->protection[$environment->id] = false;
+            return false;
         }
 
-        return $this->protection[$environment->id] = ['forwardAuth' => ['url' => $url, 'stripHeaders' => [config()->string('launchroom.previews.bypass_header')]]];
+        $protection = ['forwardAuth' => ['url' => $url, 'stripHeaders' => [config()->string('launchroom.previews.bypass_header')]]];
+
+        return $exceptions === [] ? $protection : [...$protection, 'except' => $exceptions];
     }
 
     /**

@@ -115,12 +115,14 @@ test('a digest without a tag has nothing to compare', function (): void {
     $web = Projects::image($project);
     $instance = ServiceInstance::query()->where('service_id', $web->id)->sole();
     AppUpdates::deploy($instance, $server);
+    // The deploy reads the image's config once (D133); the check itself asks nothing.
+    $before = Http::recorded()->count();
 
     $check = resolve(CheckAppUpdates::class)->handle($instance->id);
 
     expect($check?->status)->toBe(UpdateCheckStatus::Unknown)
-        ->and($check?->reason)->toBe('Pinned by digest only, so there is no version to compare.');
-    Http::assertNotSent(static fn (Request $request): bool => str_contains($request->url(), 'docker.io'));
+        ->and($check?->reason)->toBe('Pinned by digest only, so there is no version to compare.')
+        ->and(Http::recorded()->slice($before)->filter(static fn (array $pair): bool => str_contains($pair[0]->url(), 'docker.io'))->all())->toBe([]);
 });
 
 test('due checks are queued for live image services only', function (): void {

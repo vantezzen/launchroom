@@ -13,7 +13,7 @@ Your launchroom serves the full interactive reference at **`/docs/api`** on your
 
 ## Tokens
 
-Create a token under **Settings → API tokens** (in the **You** group) with **Create token**.
+Create a token under **Settings → Tokens & CLI** (in **For you**) with **Create token**.
 
 - **One team.** A token acts as you inside the team that was current when you created it. Everything in your other teams answers `404`, as if it didn't exist.
 - **Access** narrows what the token can do. Pick **Deploy** (the default: `read`, `deploy`, `env:read`, `env:write` and `fix`), **Read only**, **Full access** or **Custom** to tick [abilities](#abilities) one by one. The effective rights are your role in the team **and** the token's abilities, whichever is less.
@@ -44,7 +44,7 @@ Actions taken with a token appear in the [audit log](/docs/teams-and-security/au
 
 ### Robot tokens
 
-A personal token stops working when its owner leaves the team. For CI, create a **robot token** under **Settings → Robot tokens** (in the **Team** group) instead: it belongs to the team and keeps working whoever comes and goes.
+A personal token stops working when its owner leaves the team. For CI, create a **robot token** under **Settings → Tokens & CLI** (in **For CI**) instead: it belongs to the team and keeps working whoever comes and goes.
 
 - Owners and admins create, rotate and revoke them. Everyone in the team sees them, with who created each one, when it was last used and from where.
 - Access and expiry work like a personal token's. A robot never gets more than its abilities: it can't manage servers, members or the team. A full-access robot gets later permissions too, still only inside what it **Reaches**.

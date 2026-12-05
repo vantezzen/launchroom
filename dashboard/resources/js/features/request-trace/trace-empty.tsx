@@ -1,6 +1,8 @@
 import { Box, Globe, Server } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Page, PageHeader } from '@/components/patterns/page';
+import { Section } from '@/components/patterns/section';
+import { TraceFindForm, TraceFindResult } from './trace-find';
 import { TracePasteForm } from './trace-paste';
 
 const GHOST: { key: string; icon: LucideIcon; label: string }[] = [
@@ -34,20 +36,27 @@ function GhostPath() {
 
 /**
  * The trace page without a trace (docs/23 §6): the paste field, with the
- * server's answer when the last paste couldn't be read.
+ * server's answer when the last paste couldn't be read, then "Find a
+ * recent request" for someone who has an address and a time but no ray
+ * (a visitor's complaint), with its answer under it.
  */
 export function TraceEmpty({
     error,
     input,
+    find,
+    findInput,
 }: {
     error?: string | null;
     input?: string | null;
+    /** The answer to a search; null when the address couldn't be read, absent without a search. */
+    find?: App.Data.Traces.TraceFindData | null;
+    findInput?: { url: string; at: string | null };
 }) {
     return (
         <Page size="narrow">
             <PageHeader
                 title="Paste a ray"
-                description="Every response through your edge servers carries a ray. Paste it to see where the request went."
+                description="See where a request went: which servers it passed, what the firewall decided and how your app answered."
             />
             <div className="flex flex-col gap-3">
                 <div className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-card">
@@ -65,9 +74,28 @@ export function TraceEmpty({
                 </div>
                 <p className="type-small text-muted-foreground">
                     A response without an X-Launchroom-Ray header didn’t pass
-                    through a launchroom edge server.
+                    through launchroom.
                 </p>
             </div>
+            <Section
+                id="find"
+                title="Find a recent request"
+                description="Without a ray, start from the address and roughly when it happened."
+                className="scroll-mt-20"
+            >
+                <div className="flex flex-col gap-4">
+                    <div className="rounded-xl border bg-card p-5 shadow-card">
+                        <TraceFindForm
+                            key={`${findInput?.url ?? ''}|${findInput?.at ?? ''}`}
+                            initialUrl={findInput?.url ?? ''}
+                            initialAt={findInput?.at ?? null}
+                        />
+                    </div>
+                    {findInput && find !== undefined && (
+                        <TraceFindResult find={find} input={findInput.url} />
+                    )}
+                </div>
+            </Section>
         </Page>
     );
 }

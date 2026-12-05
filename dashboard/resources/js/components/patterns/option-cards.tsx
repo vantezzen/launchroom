@@ -10,6 +10,8 @@ type OptionCard<T extends string> = {
     description: string;
     media?: ReactNode;
     disabled?: boolean;
+    /** A quiet tag beside the title, for the suggested choice ("Recommended"). */
+    badge?: string;
 };
 
 /**
@@ -81,7 +83,16 @@ export function OptionCards<T extends string>({
                         </span>
                         {option.media}
                         <span className="flex flex-col gap-1 pr-6">
-                            <span className="type-heading">{option.title}</span>
+                            <span className="flex flex-wrap items-center gap-2">
+                                <span className="type-heading">
+                                    {option.title}
+                                </span>
+                                {option.badge && (
+                                    <span className="inline-flex h-5 items-center rounded-full bg-hover px-2 type-small text-muted-foreground">
+                                        {option.badge}
+                                    </span>
+                                )}
+                            </span>
                             <span className="type-body text-muted-foreground">
                                 {option.description}
                             </span>

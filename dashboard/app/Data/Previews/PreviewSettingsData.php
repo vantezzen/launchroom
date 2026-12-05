@@ -6,6 +6,7 @@ namespace App\Data\Previews;
 
 use App\Data\Canvas\EnvironmentData;
 use App\Data\Forms\NumberRangeData;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\Hibernation\HibernationMode;
 use App\Enums\Previews\ForkPolicy;
 use Spatie\LaravelData\Data;
@@ -19,6 +20,7 @@ final class PreviewSettingsData extends Data
      * @param  list<EnvironmentData>  $baseOptions
      * @param  list<PreviewServiceData>  $services
      * @param  list<int>  $hibernationIdleOptions
+     * @param  list<string>  $protectionExceptions  path prefixes that pass without sign-in (webhooks, D128)
      */
     public function __construct(
         public bool $enabled,
@@ -33,6 +35,7 @@ final class PreviewSettingsData extends Data
         public NumberRangeData $expiryDaysRange,
         public ForkPolicy $forkPolicy,
         public bool $protection,
+        public array $protectionExceptions,
         public bool $allowProductionClone,
         public bool $hasBypassSecret,
         public string $bypassHeader,
@@ -47,5 +50,7 @@ final class PreviewSettingsData extends Data
         public int $hibernationIdleMinutes = 30,
         public HibernationMode $hibernationMode = HibernationMode::WakeScreen,
         public array $hibernationIdleOptions = [],
+        /** Where pull requests come from (GitHub, GitLab, Gitea); null: no service builds from a connected repository, so previews can't start (U31). */
+        public ?GitProviderKind $pullRequestProvider = null,
     ) {}
 }

@@ -17,7 +17,7 @@ export const gitConfig = {
 export const githubUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
 export const licenseUrl = `${githubUrl}/blob/${gitConfig.branch}/LICENSE`;
 
-export const installCommand = 'curl -fsSL https://launchroom.vantezzen.io/install | sh';
+export const installCommand = 'curl -fsSL https://launchroom.vantezzen.io/install | sudo sh';
 
 /**
  * The demo video slot (components/marketing/demo-video.tsx). Empty: the section

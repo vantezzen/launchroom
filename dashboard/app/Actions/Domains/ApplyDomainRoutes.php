@@ -46,7 +46,7 @@ final readonly class ApplyDomainRoutes
             $domains = [];
 
             foreach (Domain::query()->where('service_instance_id', $instance->id)->orderBy('hostname')->get() as $domain) {
-                $domains[$domain->hostname] = new DomainSpec($domain->public_id, $domain->hostname, $domain->kind, $domain->redirect_to);
+                $domains[$domain->hostname] = DomainSpec::fromDomain($domain);
             }
 
             if ($this->same($applied->domains, $domains)) {

@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Http\Routing\TeamScopedBindings;
 use App\Models\ApiToken;
+use App\Models\DeployHook;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,16 +41,21 @@ final class ApiServiceProvider extends ServiceProvider
             }
         });
 
-        // Settings → API tokens: only the signed-in user's own tokens resolve.
+        // Settings → Tokens & CLI: only the signed-in user's own tokens resolve.
         TeamScopedBindings::define('apiToken', ApiToken::class, static function (Builder $query, User $user): void {
             $query->ownedBy($user);
         });
 
-        // Settings → Robot tokens: robot tokens of the user's teams (docs/16 §1.4).
+        // Settings → Tokens & CLI (For CI): robot tokens of the user's teams (docs/16 §1.4).
         TeamScopedBindings::define('robotToken', ApiToken::class, static function (Builder $query, User $user): void {
             $query->whereIn('team_id', $user->teamIdsQuery())
                 ->where('tokenable_type', (new User)->getMorphClass())
                 ->whereIn('tokenable_id', User::query()->select('id')->whereColumn('users.robot_team_id', 'personal_access_tokens.team_id'));
+        });
+
+        // Tokens & CLI → Deploy hooks (D124): hooks of the user's current teams.
+        TeamScopedBindings::define('deployHook', DeployHook::class, static function (Builder $query, User $user): void {
+            $query->whereIn('team_id', $user->teamIdsQuery());
         });
 
         $limits = static fn (string $key): int => config()->integer('api.rate_limits.'.$key);
@@ -63,6 +69,11 @@ final class ApiServiceProvider extends ServiceProvider
         RateLimiter::for('api', static fn (Request $request): Limit => Limit::perMinute($limits('requests_per_minute'))->by($byToken($request)));
         RateLimiter::for('api-write', static fn (Request $request): Limit => Limit::perMinute($limits('writes_per_minute'))->by($byToken($request)));
         RateLimiter::for('api-cli-start', static fn (Request $request): Limit => Limit::perMinute($limits('cli_starts_per_minute'))->by((string) $request->ip()));
+        // A deploy hook deploys at most 6 times a minute; one address can't probe hooks quickly.
+        RateLimiter::for('deploy-hooks', static fn (Request $request): array => [
+            Limit::perMinute(6)->by('hook:'.(is_string($request->route('hook')) ? $request->route('hook') : '')),
+            Limit::perMinute(30)->by('hook-ip:'.$request->ip()),
+        ]);
         RateLimiter::for('api-cli-poll', static fn (Request $request): Limit => Limit::perMinute($limits('cli_polls_per_minute'))->by((string) $request->ip()));
     }
 }

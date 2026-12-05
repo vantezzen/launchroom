@@ -1,6 +1,6 @@
-import { useForm } from '@inertiajs/react';
-import { FolderTree, GitBranch, Package } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { Link, useForm } from '@inertiajs/react';
+import { ArrowUpRight, FolderTree, GitBranch, Package } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Logo } from '@/components/logo';
@@ -15,8 +15,14 @@ import { Input } from '@/components/ui/input';
 import { providerLabel, providerLogo } from '@/features/git/providers';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
-import { OverrideRow } from './override-row';
-import { SaveRow, SettingsPage } from './section';
+import { canvas } from '@/routes/projects';
+import {
+    applyAfterSave,
+    DialogSave,
+    SaveRow,
+    SettingsPage,
+    submitterApplies,
+} from './section';
 import type { SettingsContext } from './settings-context';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
@@ -43,7 +49,7 @@ function SourceHero({
     return (
         <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 shadow-card">
             {media}
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-1 basis-56 flex-col gap-2">
                 {eyebrow && (
                     <span className="-mb-1.5 type-small text-muted-foreground">
                         {eyebrow}
@@ -55,17 +61,18 @@ function SourceHero({
                     </span>
                     {copy && <CopyButton value={copy} label={copy} />}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex min-w-0 flex-wrap gap-1.5">
                     {chips.map((chip) => (
                         <span
                             key={chip.label}
                             className={cn(
-                                'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 type-small text-muted-foreground [&_svg]:size-3.5',
+                                'inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2 type-small text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0',
                                 chip.mono && 'type-mono-small',
                             )}
+                            title={chip.label}
                         >
                             {chip.icon}
-                            {chip.label}
+                            <span className="truncate">{chip.label}</span>
                         </span>
                     ))}
                 </div>
@@ -105,14 +112,20 @@ function ChangeImageDialog({
         }
     }, [open]);
 
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
+    const save = (apply: boolean) => {
         form.transform((data) => ({ image: data.image.trim() }));
         form.patch(services.image(context.route).url, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => onOpenChange(false),
+            onSuccess: () => {
+                onOpenChange(false);
+                applyAfterSave(context.route, apply);
+            },
         });
+    };
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        save(submitterApplies(event));
     };
 
     return (
@@ -123,8 +136,8 @@ function ChangeImageDialog({
                         <DialogTitle>Change image</DialogTitle>
                         <DialogDescription>
                             Every environment of this project runs the new image
-                            after its next deploy. Until then, the current one
-                            keeps running.
+                            once it applies. Until then, the current one keeps
+                            running.
                         </DialogDescription>
                     </div>
                     <div className="flex flex-col gap-2">
@@ -150,25 +163,15 @@ function ChangeImageDialog({
                             a digest when the deploy starts.
                         </p>
                     </div>
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => onOpenChange(false)}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={
-                                form.processing ||
-                                image === '' ||
-                                image === current
-                            }
-                        >
-                            Save for next deploy
-                        </Button>
-                    </div>
+                    <DialogSave
+                        route={context.route}
+                        name={context.node.name}
+                        stages="restart"
+                        disabled={image === '' || image === current}
+                        busy={form.processing}
+                        onCancel={() => onOpenChange(false)}
+                        onSave={save}
+                    />
                 </form>
             </DialogContent>
         </Dialog>
@@ -184,6 +187,7 @@ export function SourceSection({ context }: { context: SettingsContext }) {
     const { settings, canUpdate, node } = context;
     const source = settings.source;
     const [changingImage, setChangingImage] = useState(false);
+    const [changingRepository, setChangingRepository] = useState(false);
     const form = useForm<{ branchOverride: string | null }>({
         branchOverride: source.branchOverride,
     });
@@ -301,13 +305,23 @@ export function SourceSection({ context }: { context: SettingsContext }) {
         );
     }
 
+    const provider = providerLabel(source.provider ?? 'github');
+    const overridden = form.data.branchOverride !== null;
+    const branch = overridden
+        ? form.data.branchOverride || source.environmentBranch
+        : source.environmentBranch;
+    const repositoryHref =
+        context.origin?.kind === 'repository' ? context.origin.href : null;
+
     return (
         <SettingsPage
             title="Source"
             description={
                 source.parentName
                     ? `Runs the image built for ${source.parentName}, from the same repository and commit, with its own command.`
-                    : 'Pushes to the branch deploy this service in this environment.'
+                    : branch
+                      ? `Pushes to ${branch} deploy this service in this environment.`
+                      : 'Pick a branch to deploy this service from.'
             }
         >
             <SourceHero
@@ -315,11 +329,11 @@ export function SourceSection({ context }: { context: SettingsContext }) {
                     <Logo
                         kind={providerLogo(source.provider ?? 'github')}
                         size={44}
-                        name={providerLabel(source.provider ?? 'github')}
+                        name={provider}
                         decorative
                     />
                 }
-                eyebrow={providerLabel(source.provider ?? 'github')}
+                eyebrow={provider}
                 title={source.repository ?? 'Repository'}
                 chips={[
                     ...(source.branch
@@ -331,34 +345,63 @@ export function SourceSection({ context }: { context: SettingsContext }) {
                               },
                           ]
                         : []),
-                    {
-                        icon: <FolderTree />,
-                        label: source.rootDirectory || '/',
-                        mono: true,
-                    },
+                    ...(source.rootDirectory && source.rootDirectory !== '/'
+                        ? [
+                              {
+                                  icon: <FolderTree />,
+                                  label: source.rootDirectory,
+                                  mono: true,
+                              },
+                          ]
+                        : []),
                 ]}
+                action={
+                    <div className="flex flex-wrap gap-2">
+                        {repositoryHref && (
+                            <Button variant="outline" asChild>
+                                <a
+                                    href={repositoryHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    Open on {provider}
+                                    <ArrowUpRight aria-hidden="true" />
+                                </a>
+                            </Button>
+                        )}
+                        {canUpdate && !source.parentName && (
+                            <Button
+                                variant="outline"
+                                data-setting="repository"
+                                onClick={() => setChangingRepository(true)}
+                            >
+                                Change repository
+                            </Button>
+                        )}
+                    </div>
+                }
             />
             {!source.parentName && (
                 <form onSubmit={submit}>
-                    <SettingsCard title="Branch">
-                        <OverrideRow
-                            setting="branch"
-                            label="Deploys from"
-                            source="From the environment:"
-                            detected={source.environmentBranch}
-                            detectedFallback="No branch deploys this environment"
+                    <SettingsCard>
+                        <BranchRow
+                            environmentBranch={source.environmentBranch}
                             value={form.data.branchOverride}
-                            disabled={!canUpdate}
+                            canUpdate={canUpdate}
+                            error={form.errors.branchOverride}
                             onChange={(value) =>
                                 form.setData('branchOverride', value)
                             }
-                            error={form.errors.branchOverride}
-                            helper="Only this service follows this branch here; the others keep the environment's."
                         />
                         <SettingsRow
                             setting="root-directory"
                             label="Root directory"
-                            description="Where the app lives in the repository. Set when the service was added."
+                            description={
+                                !source.rootDirectory ||
+                                source.rootDirectory === '/'
+                                    ? 'launchroom builds the whole repository. A repository with several apps gets one service per folder.'
+                                    : 'The folder launchroom builds, for a repository with several apps. Each folder is its own service.'
+                            }
                         >
                             <code className="type-mono text-muted-foreground">
                                 {source.rootDirectory || '/'}
@@ -377,6 +420,182 @@ export function SourceSection({ context }: { context: SettingsContext }) {
                     )}
                 </form>
             )}
+            {canUpdate && !source.parentName && (
+                <ChangeRepositoryDialog
+                    context={context}
+                    open={changingRepository}
+                    onOpenChange={setChangingRepository}
+                />
+            )}
         </SettingsPage>
+    );
+}
+
+/**
+ * The branch this service deploys from (U35): "Branch main" with Edit.
+ * Inheritance shows only in the editor: the environment's branch by
+ * default, another one for this service alone.
+ */
+function BranchRow({
+    environmentBranch,
+    value,
+    canUpdate,
+    error,
+    onChange,
+}: {
+    environmentBranch: string | null;
+    /** null: follows the environment's branch. */
+    value: string | null;
+    canUpdate: boolean;
+    error?: string;
+    onChange: (value: string | null) => void;
+}) {
+    const [editing, setEditing] = useState(false);
+    const id = useId();
+    const overridden = value !== null;
+    const open = editing || overridden;
+    const shown = overridden ? value || environmentBranch : environmentBranch;
+
+    return (
+        <div data-setting="branch" className="flex flex-col gap-3 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="type-body font-medium">Branch</span>
+                    <span className="type-small text-muted-foreground">
+                        {overridden
+                            ? `Only this service deploys from it. The environment deploys ${environmentBranch ?? 'no branch'}.`
+                            : environmentBranch
+                              ? 'The branch of this environment.'
+                              : 'This environment deploys no branch yet.'}
+                    </span>
+                </div>
+                <div className="flex min-w-0 items-center gap-2">
+                    {shown && !open && (
+                        <code className="inline-flex h-7 min-w-0 items-center gap-1.5 truncate rounded-md border px-2 type-mono-small">
+                            <GitBranch
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                            />
+                            {shown}
+                        </code>
+                    )}
+                    {canUpdate && !open && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditing(true)}
+                        >
+                            Edit
+                        </Button>
+                    )}
+                </div>
+            </div>
+            {open && (
+                <div className="flex flex-col gap-2 motion-safe:animate-in motion-safe:duration-base motion-safe:fade-in-0">
+                    <label htmlFor={id} className="sr-only">
+                        Branch for this service
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Input
+                            id={id}
+                            autoFocus={editing && !overridden}
+                            value={value ?? ''}
+                            placeholder={environmentBranch ?? 'main'}
+                            disabled={!canUpdate}
+                            onChange={(event) => onChange(event.target.value)}
+                            className="font-mono text-[13px] sm:w-64"
+                            aria-invalid={error ? true : undefined}
+                            autoComplete="off"
+                            spellCheck={false}
+                        />
+                        {canUpdate && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    onChange(null);
+                                    setEditing(false);
+                                }}
+                            >
+                                {environmentBranch
+                                    ? `Use the environment's branch (${environmentBranch})`
+                                    : 'Cancel'}
+                            </Button>
+                        )}
+                    </div>
+                    <InputError message={error} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Another repository for a service: not an edit (its builds, plan and
+ * webhook belong to the repository), so the dialog says how: add the new
+ * repository as a service, then move the domains and variables over.
+ */
+function ChangeRepositoryDialog({
+    context,
+    open,
+    onOpenChange,
+}: {
+    context: SettingsContext;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
+    const [project, environment] = context.route;
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="gap-6 sm:max-w-lg">
+                <div className="flex flex-col gap-1.5">
+                    <DialogTitle>Change repository</DialogTitle>
+                    <DialogDescription>
+                        A service stays with the repository it was added from,
+                        so its builds and history stay together. To deploy
+                        another repository, add it as a new service.
+                    </DialogDescription>
+                </div>
+                <ol className="flex flex-col gap-3 rounded-xl bg-recessed p-4">
+                    {[
+                        'Add the other repository as a service.',
+                        `Move the domains and variables from ${context.node.name} to it.`,
+                        `Remove ${context.node.name} in its Danger zone.`,
+                    ].map((step, index) => (
+                        <li key={step} className="flex gap-3 type-body">
+                            <span
+                                aria-hidden="true"
+                                className="flex size-5 shrink-0 items-center justify-center rounded-full border type-small text-muted-foreground tabular-nums"
+                            >
+                                {index + 1}
+                            </span>
+                            {step}
+                        </li>
+                    ))}
+                </ol>
+                <div className="flex justify-end gap-2">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => onOpenChange(false)}
+                    >
+                        Cancel
+                    </Button>
+                    <Button asChild>
+                        <Link
+                            href={canvas(
+                                { project, environment },
+                                { query: { add: '1' } },
+                            )}
+                        >
+                            Add a service
+                        </Link>
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 }

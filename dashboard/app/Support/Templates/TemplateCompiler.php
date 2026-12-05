@@ -8,6 +8,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Templates\TemplateInputData;
+use App\Data\Templates\TemplateSignInData;
 use App\Drivers\DatabaseEngines\ConnectionPart;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\DatabaseEngine;
@@ -54,14 +55,14 @@ final class TemplateCompiler
         'content' => 'Content',
         'developer' => 'Developer tools',
         'storage' => 'Storage',
-        'search' => 'Search',
+        'search' => 'Site search',
         'monitoring' => 'Monitoring',
         'data' => 'Data',
     ];
 
     public const array INPUT_TYPES = ['text', 'email', 'domain', 'repository'];
 
-    private const array TOP_LEVEL = ['schema', 'id', 'name', 'tagline', 'description', 'category', 'logo', 'website', 'license', 'repositories', 'starter', 'notes', 'inputs', 'services', 'configs'];
+    private const array TOP_LEVEL = ['schema', 'id', 'name', 'tagline', 'description', 'category', 'logo', 'website', 'license', 'repositories', 'starter', 'signIn', 'notes', 'inputs', 'services', 'configs'];
 
     /** Upstream repositories that recommend this template when pasted (D70). */
     public const int MAX_REPOSITORIES = 4;
@@ -163,6 +164,27 @@ final class TemplateCompiler
             }
         }
 
+        // The first sign-in (U27): a default user and its published password or generated variable.
+        $signIn = null;
+
+        if (array_key_exists('signIn', $data)) {
+            $raw = $data['signIn'];
+            $user = is_array($raw) && is_string($raw['user'] ?? null) ? $raw['user'] : '';
+            $password = is_array($raw) && is_string($raw['password'] ?? null) ? $raw['password'] : null;
+            $variable = is_array($raw) && is_string($raw['passwordVariable'] ?? null) ? $raw['passwordVariable'] : null;
+            $extra = is_array($raw) ? array_diff(array_keys($raw), ['user', 'password', 'passwordVariable']) : [];
+
+            if (preg_match('/^[A-Za-z0-9._@+-]{1,64}$/D', $user) !== 1
+                || ($password === null) === ($variable === null)
+                || ($password !== null && preg_match('/^\S{1,64}$/D', $password) !== 1)
+                || ($variable !== null && ! VariableKey::isValid($variable))
+                || $extra !== []) {
+                $problems[] = 'signIn needs a user and either a password or a passwordVariable.';
+            } else {
+                $signIn = new TemplateSignInData($user, $password, $variable);
+            }
+        }
+
         $inputs = [];
 
         foreach (is_array($data['inputs'] ?? null) ? $data['inputs'] : [] as $index => $input) {
@@ -238,7 +260,7 @@ final class TemplateCompiler
             throw new TemplateInvalid($problems === [] ? ['The template is incomplete.'] : $problems);
         }
 
-        return new TemplateDefinition($id, $name, $tagline, $description, $category, $logo, $website, $license, $inputs, $services, YamlLineIndex::of($yaml), $notes, $configs, $repositories, is_string($starter) ? $starter : null);
+        return new TemplateDefinition($id, $name, $tagline, $description, $category, $logo, $website, $license, $inputs, $services, YamlLineIndex::of($yaml), $notes, $configs, $repositories, is_string($starter) ? $starter : null, $signIn);
     }
 
     /**

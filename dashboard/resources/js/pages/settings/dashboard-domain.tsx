@@ -1,10 +1,17 @@
 import { Form, Head, router } from '@inertiajs/react';
-import { Globe, LockKeyhole, Minus, RotateCcw } from 'lucide-react';
+import {
+    ChevronRight,
+    Globe,
+    LockKeyhole,
+    Minus,
+    RotateCcw,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { CopyValue } from '@/components/copy-value';
 import InputError from '@/components/input-error';
 import { MetaLine } from '@/components/patterns/meta-line';
+import { ReasonHint } from '@/components/patterns/reason-hint';
 import { StatusPill } from '@/components/status';
 import { StepMarker } from '@/components/steps/step-marker';
 import type { StepMarkerStatus } from '@/components/steps/step-marker';
@@ -114,17 +121,26 @@ export default function DashboardDomain({ settings }: { settings: Settings }) {
                     <GitHubApps settings={settings} />
                 )}
 
-            <SettingsCard
-                title="Locked out"
-                description="Run this on the main server to go back to the install address."
-            >
-                <SettingsBody>
+            {/* A safety net, not a task: a quiet disclosure at the end (U37). */}
+            <details className="group flex flex-col gap-3">
+                <summary className="inline-flex w-fit cursor-pointer list-none items-center gap-1 rounded-md type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                    <ChevronRight
+                        aria-hidden="true"
+                        className="size-3.5 transition-transform duration-fast group-open:rotate-90"
+                    />
+                    Locked out of the dashboard?
+                </summary>
+                <div className="mt-3 flex flex-col gap-2">
+                    <p className="type-small text-muted-foreground">
+                        Run this on the dashboard’s server to go back to the
+                        install address.
+                    </p>
                     <CopyValue
                         value={settings.resetCommand}
                         label="reset command"
                     />
-                </SettingsBody>
-            </SettingsCard>
+                </div>
+            </details>
         </>
     );
 }
@@ -188,20 +204,11 @@ function NewDomain({ settings }: { settings: Settings }) {
             }
             description="A name like dash.example.com, with HTTPS from Let’s Encrypt. Nothing changes until you switch."
             footer={
-                !settings.routable ? (
-                    <>
-                        This launchroom doesn’t route the dashboard through its
-                        main server yet, so the HTTPS test can’t pass here.
-                    </>
-                ) : (
-                    <>
-                        Use a different name than your apps’ domain, so apps
-                        can’t read the dashboard’s cookies.{' '}
-                        <LearnMore
-                            href={docsUrl('operations/dashboard-domain')}
-                        />
-                    </>
-                )
+                <>
+                    Use a different name than your apps’ domain, so apps can’t
+                    read the dashboard’s cookies.{' '}
+                    <LearnMore href={docsUrl('operations/dashboard-domain')} />
+                </>
             }
         >
             <SettingsBody>
@@ -231,10 +238,23 @@ function NewDomain({ settings }: { settings: Settings }) {
                                 />
                                 <InputError message={errors.hostname} />
                             </div>
-                            <Button type="submit" disabled={processing}>
-                                {processing && <Spinner />}
-                                Continue
-                            </Button>
+                            {/* Disabled with the reason beside it while the HTTPS test can't pass here (U37). */}
+                            <ReasonHint
+                                reason={
+                                    settings.routable
+                                        ? undefined
+                                        : 'This install doesn’t serve the dashboard through its own server yet, so HTTPS can’t be checked here.'
+                                }
+                                align="end"
+                            >
+                                <Button
+                                    type="submit"
+                                    disabled={processing || !settings.routable}
+                                >
+                                    {processing && <Spinner />}
+                                    Continue
+                                </Button>
+                            </ReasonHint>
                         </>
                     )}
                 </Form>
@@ -385,7 +405,7 @@ function DnsRecords({ settings }: { settings: Settings }) {
     if (settings.records.length === 0) {
         return (
             <p className="type-small text-muted-foreground">
-                The main server hasn’t reported a public address yet.
+                The dashboard’s server hasn’t reported a public address yet.
             </p>
         );
     }
@@ -397,12 +417,11 @@ function DnsRecords({ settings }: { settings: Settings }) {
                 {settings.records.length === 1
                     ? 'this record'
                     : 'these records'}{' '}
-                at your DNS provider. They point at the main server, which
-                serves the dashboard.
+                at your DNS provider. They point at the dashboard’s server.
             </p>
             <p className="type-small text-muted-foreground">
-                Use A records here, not a CNAME to your platform domain: that
-                name can lead to other edge servers, and only the main server
+                Use A records here, not a CNAME to your apps’ domain: that name
+                can lead to your other servers, and only the dashboard’s server
                 serves the dashboard.
             </p>
             {settings.records.map((record) => (

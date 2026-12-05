@@ -14,7 +14,7 @@ use App\Models\Team;
 use App\Models\User;
 
 /**
- * Settings → Robot tokens (docs/16 §1.4): the team's robot tokens and the
+ * Settings → Tokens & CLI (For CI) (docs/16 §1.4): the team's robot tokens and the
  * projects and services a new one can be scoped to.
  */
 final class RobotTokens

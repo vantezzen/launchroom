@@ -6,10 +6,13 @@ import ProjectLayout from '@/features/app-shell/project-layout';
 
 type Props = App.Data.Canvas.ProjectShellPropsData & {
     entries: App.Data.Activity.ActivityEntryData[];
+    hasMore: boolean;
+    openAlerts: App.Data.Activity.ActivityOpenAlertsData;
     filters: {
         project: string | null;
         kind: string | null;
         state?: string | null;
+        limit?: number;
     };
 };
 
@@ -17,7 +20,13 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
  * Project activity: the team feed filtered to this project (deploys,
  * rollbacks, promotions, environment copies, services added).
  */
-export default function ProjectActivity({ project, entries, filters }: Props) {
+export default function ProjectActivity({
+    project,
+    entries,
+    hasMore,
+    openAlerts,
+    filters,
+}: Props) {
     return (
         <>
             <Head title={`Activity - ${project.name}`} />
@@ -28,6 +37,8 @@ export default function ProjectActivity({ project, entries, filters }: Props) {
                 />
                 <ActivityFeed
                     entries={entries}
+                    hasMore={hasMore}
+                    openAlerts={openAlerts}
                     url={activity(project.id).url}
                     filters={filters}
                     teamKinds={false}

@@ -8,6 +8,7 @@ import { Section } from '@/components/patterns/section';
 import {
     roleDescriptions,
     roleIcons,
+    roleNeeds,
     roleTitles,
 } from '@/features/servers/server-status';
 import { RoleHints } from '@/features/servers/role-hints';
@@ -27,7 +28,7 @@ function removalConsequence(
     }
 
     if (role === 'edge') {
-        return `${name} stops receiving public traffic. Point DNS at your other edge servers first.`;
+        return `${name} stops receiving public traffic. Point DNS at your other servers that serve traffic first.`;
     }
 
     if (role === 'build') {
@@ -165,9 +166,18 @@ export function ServerRoles({
                 {editable.map((role) => {
                     const on = current.includes(role);
 
+                    // What each role needs from the machine, as in Add server (SRV-15).
+                    const needs = roleNeeds[role];
+
                     if (!canUpdate) {
                         return (
-                            <RoleCard key={role} role={role} on={on} disabled />
+                            <RoleCard
+                                key={role}
+                                role={role}
+                                on={on}
+                                disabled
+                                needs={needs}
+                            />
                         );
                     }
 
@@ -190,6 +200,7 @@ export function ServerRoles({
                                 role={role}
                                 on={false}
                                 disabled={busy}
+                                needs={needs}
                                 onToggle={() => void save([...current, role])}
                             />
                         );
@@ -214,14 +225,19 @@ export function ServerRoles({
                             }
                             align="center"
                         >
-                            <RoleCard role={role} on disabled={busy} />
+                            <RoleCard
+                                role={role}
+                                on
+                                disabled={busy}
+                                needs={needs}
+                            />
                         </ConfirmPopover>
                     );
                 })}
             </div>
             {roles.includes('registry') && (
                 <p className="type-small text-muted-foreground">
-                    Also stores built images (registry).
+                    Also stores built images.
                 </p>
             )}
             <InputError message={errors?.roles} />

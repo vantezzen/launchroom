@@ -29,6 +29,7 @@ use App\Models\Service;
 use App\Support\Logs\LogLevel;
 use App\Support\Logs\LogScope;
 use App\Support\Logs\LogSearchQuery;
+use App\Support\Logs\WebServerLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
@@ -240,6 +241,8 @@ final class LogSearch
 
         // launchroomd's machine-readable backup progress lines are for the Backups page, not for people.
         $q->whereRaw("coalesce(l.e->>'text', '') NOT LIKE '::progress:: %'");
+        // Blank lines (the gaps in multi-line output) say nothing and cost a row each.
+        $q->whereRaw("coalesce(l.e->>'text', '') ~ '[^[:space:]]'");
 
         foreach ($search->text as $term) {
             $q->whereRaw("l.e->>'text' ILIKE ?", ['%'.self::escapeLike($term).'%']);
@@ -408,12 +411,13 @@ final class LogSearch
             $environment = $row['environment_id'] === null ? null : $environments->get($row['environment_id']);
             $project = $row['project_id'] === null ? null : $projects->get($row['project_id']);
             $server = $servers->get($row['server_id']);
+            $source = ! $row['runtime'] && $row['source_kind'] === LogSourceKind::Task->value ? LogLineSource::Build : LogLineSource::Runtime;
 
             $entries[] = new LogEntryData(
                 id: $row['chunk_id'].'-'.($row['ord'] - 1),
                 time: is_string($line['time'] ?? null) ? $line['time'] : '',
                 level: LogLineLevel::from(LogLevel::of($line)),
-                source: ! $row['runtime'] && $row['source_kind'] === LogSourceKind::Task->value ? LogLineSource::Build : LogLineSource::Runtime,
+                source: $source,
                 service: $service instanceof Service ? $service->name : 'launchroom',
                 serviceId: $service instanceof Service ? $service->public_id : null,
                 replica: is_int($slot) ? (string) ($slot + 1) : null,
@@ -425,6 +429,7 @@ final class LogSearch
                 environment: is_string($environment) ? $environment : null,
                 project: is_string($project) ? $project : null,
                 serverId: $server instanceof Server ? $server->public_id : null,
+                webServer: $source === LogLineSource::Runtime && $service instanceof Service && WebServerLine::matches($text),
             );
         }
 

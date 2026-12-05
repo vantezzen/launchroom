@@ -9,6 +9,7 @@ use App\Data\Alerts\AlertChannelUpdateInput;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\Alerts\AlertChannelKind;
+use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertSeverity;
 use App\Enums\AuditAction;
 use App\Events\NodeStateInvalidated;
@@ -23,8 +24,9 @@ use App\Support\Webhooks\WebhookSignature;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Changes a channel: name, pause/resume, minimum severity, addresses, a new
- * URL, or a new webhook signing secret (returned once). A blank URL keeps
+ * Changes a channel: name, pause/resume, minimum severity, the deploy news
+ * it hears (D124), addresses, a new URL, or a new webhook signing secret
+ * (returned once). A blank URL keeps
  * the stored one.
  */
 final readonly class UpdateAlertChannel
@@ -65,6 +67,13 @@ final readonly class UpdateAlertChannel
             if ($input->minSeverity instanceof AlertSeverity) {
                 $channel->min_severity = $input->minSeverity;
                 $changed[] = 'minSeverity';
+            }
+
+            $events = $input->eventList();
+
+            if ($events !== null) {
+                $channel->events = array_map(static fn (AlertDeliveryEvent $event): string => $event->value, $events);
+                $changed[] = 'events';
             }
 
             if ($recipients !== null) {

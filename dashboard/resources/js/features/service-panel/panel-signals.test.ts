@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { failedDeployment, secondarySignals } from './panel-signals';
+import {
+    failedDeployment,
+    secondarySignals,
+    securityUpdatesLabel,
+} from './panel-signals';
 
 const alert = (
     rule: App.Enums.Alerts.AlertRule,
@@ -49,7 +53,7 @@ describe('secondarySignals', () => {
         ).toHaveLength(1);
     });
 
-    it('puts Action needed first and drops vulnerability alerts it counts', () => {
+    it('puts security updates first and drops vulnerability alerts they count', () => {
         const signals = secondarySignals(
             'live',
             [
@@ -60,9 +64,16 @@ describe('secondarySignals', () => {
         );
 
         expect(signals.map((signal) => signal.label)).toEqual([
-            'Action needed 2',
+            '2 security updates',
             'CPU 95%',
         ]);
+    });
+});
+
+describe('securityUpdatesLabel', () => {
+    it('counts in words, singular for one', () => {
+        expect(securityUpdatesLabel(1)).toBe('1 security update');
+        expect(securityUpdatesLabel(5)).toBe('5 security updates');
     });
 });
 

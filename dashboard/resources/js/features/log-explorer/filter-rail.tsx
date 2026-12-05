@@ -13,6 +13,8 @@ type FilterOption = {
     mono?: boolean;
     /** Tooltip when the label is shortened (long deployment ids). */
     title?: string;
+    /** Grey words after the label: where a service runs ("shop, blog"). */
+    hint?: string;
 };
 
 export type FilterGroup = {
@@ -176,6 +178,11 @@ export function FilterRail({
                                             )}
                                         >
                                             {option.label}
+                                            {option.hint && (
+                                                <span className="ml-1.5 type-small text-muted-foreground">
+                                                    {option.hint}
+                                                </span>
+                                            )}
                                         </span>
                                         <span className="type-small text-muted-foreground tabular-nums">
                                             {formatCompact(option.count)}

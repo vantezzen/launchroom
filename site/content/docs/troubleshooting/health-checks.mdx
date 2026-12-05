@@ -73,7 +73,9 @@ Open the deployment. While the step runs, it says what it is waiting for:
 
 Large images on a slow connection take longer the first time. Later deploys of the same service reuse unchanged layers, and servers keep the running image plus the previous two, so rollbacks need no download. A pull fails after 5 minutes without any progress or 45 minutes in total; the class is then `transient`. A redeploy usually succeeds, because launchroom's registry has copied the image by then.
 
-## Health check failed: your app listens on port 5173, not 3000
+## Health check failed: your app listens on another port
+
+The card says, for example, "Your app listens on port 5173, not 3000".
 
 **Cause.** launchroomd checks which ports the process opened. The service is configured for one port, the app listens on another, so the health check never got an answer. Common with Vite dev servers, a hard-coded `listen(3000)` or a Dockerfile `EXPOSE` that doesn't match the app.
 
@@ -89,11 +91,21 @@ For detected frameworks launchroom already sets the allowed hosts: Django gets t
 
 **Fix.** Add the domain to the app's allowed hosts, or read them from the variable launchroom sets (Settings → Variables lists it under System). Turning the framework's chip back on under Settings → Build also works. Then deploy again. The card quotes what the app answered under **The app answered:**.
 
-## Health check failed: your app answers with HTTP 404
+## Health check failed: your app answers with an error status
+
+The card says, for example, "Your app answers the health check with HTTP 404".
 
 **Cause.** The app runs, but the health path has no page that answers with 2xx or 3xx. This happens when a path you or a preset set doesn't exist. The default path `/` accepts a 404, so an app without a home page doesn't hit this.
 
 **Fix.** Point the health check at a page that exists (such as `/health` or `/up`) under Settings → Deploy → Health check, or click **Accept 4xx and redeploy**. An answer of 500 or higher means the page errors. The app's output under the card shows why.
+
+## Health check failed: your app asks the check to sign in
+
+The card says "Your app answers the health check with HTTP 401" (or 403, or 429).
+
+**Cause.** The app runs, but its sign-in or its rate limiter answered the health check. Usually a login wall or an auth middleware covers the checked path, or a rate limiter such as Rack::Attack counts the checks. launchroom can't tell that the app is ready, so it keeps the previous version serving.
+
+**Fix.** Click **Open Health check** on the card and point the check at a public page that answers without signing in, such as `/up` or `/health`. Or let the checked path through your auth middleware or rate limiter.
 
 ## Health check failed: your app doesn't answer HTTP on its port
 
@@ -118,7 +130,9 @@ launchroom sets `HOST=0.0.0.0` and `HOSTNAME=0.0.0.0` only for the JavaScript se
 
 **Fix.** Bind to `0.0.0.0` on the command line (`--host 0.0.0.0`, `--bind 0.0.0.0:$PORT` for gunicorn), or add the variable the app reads with the card's button (for example `HOST=0.0.0.0`). If a variable of yours sets `HOST` or `HOSTNAME`, check its value in the service's **Settings → Variables**.
 
-## Health check failed: nothing answered on port 3000
+## Health check failed: nothing answered on the port
+
+The card says, for example, "Nothing answered on port 3000".
 
 **Cause.** The container runs, but nothing accepts connections on the port the server checks. The app may still be starting, it may have failed after start without exiting, or it listens on a different interface.
 
@@ -172,6 +186,12 @@ When the container won't stay up long enough to look inside, open a recovery she
 ### A running service crash-loops
 
 When a service that was live starts crashing later, the service panel says how often it restarted since this version went live and why it last exited, for example "Exited with code 137: it ran out of memory." Docker restarts crashed containers automatically. Look at the service's **Logs** tab for the lines before each restart, and at the server's **Health** section: a server that is out of memory kills processes, which looks like random crashes. Turn on the **A running service crashes** alert to get a message when it happens.
+
+## Start failed: gunicorn or uvicorn isn't installed
+
+**Cause.** The start command runs a Python web server (`gunicorn` for Flask and Django, `uvicorn` for FastAPI), but it isn't in your dependencies, so the build didn't install it. The log shows `gunicorn: command not found`. Tutorials often start the development server instead, which isn't meant to serve real traffic.
+
+**Fix.** Add the server to `requirements.txt` (or `pyproject.toml`) and push: `gunicorn` for Flask and Django, `uvicorn` or `fastapi[standard]` for FastAPI. The next deploy installs it.
 
 ## The image or start command is wrong
 

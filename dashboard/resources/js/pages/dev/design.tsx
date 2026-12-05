@@ -35,6 +35,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import ChecksStates from '@/features/design-gallery/checks-states';
+import DeployFailureStates from '@/features/design-gallery/deploy-failure-states';
 import CommandStates from '@/features/design-gallery/command-states';
 import RobotTokenStates from '@/features/design-gallery/robot-token-states';
 import AiAgentStates from '@/features/design-gallery/ai-agent-states';
@@ -45,9 +46,71 @@ import {
     OnboardingProgressStates,
 } from '@/features/design-gallery/onboarding-analytics-states';
 import SecurityStates from '@/features/design-gallery/security-states';
+import ShellStates from '@/features/design-gallery/shell-states';
 import StatusStates from '@/features/design-gallery/status-states';
 import HibernationStates from '@/features/design-gallery/hibernation-states';
 import VisualPrimitives from '@/features/design-gallery/visual-primitives';
+import W2AuthStates, {
+    title as w2AuthTitle,
+} from '@/features/design-gallery/w2-auth-states';
+import W2NewProjectStates, {
+    title as w2NewProjectTitle,
+} from '@/features/design-gallery/w2-new-project-states';
+import W2OnboardingStates, {
+    title as w2OnboardingTitle,
+} from '@/features/design-gallery/w2-onboarding-states';
+import W2ProjectsStates, {
+    title as w2ProjectsTitle,
+} from '@/features/design-gallery/w2-projects-states';
+import W2TemplateStates, {
+    title as w2TemplateTitle,
+} from '@/features/design-gallery/w2-template-states';
+import AddServerStates from '@/features/design-gallery/add-server-states';
+import W6PanelStates, {
+    title as w6PanelTitle,
+} from '@/features/design-gallery/w6-panel-states';
+import W6ResourcesStates, {
+    title as w6ResourcesTitle,
+} from '@/features/design-gallery/w6-resources-states';
+import W6TabsStates, {
+    title as w6TabsTitle,
+} from '@/features/design-gallery/w6-tabs-states';
+import W7PromoteStates, {
+    title as w7PromoteTitle,
+} from '@/features/design-gallery/w7-promote-states';
+import W7VariablesStates, {
+    title as w7VariablesTitle,
+} from '@/features/design-gallery/w7-variables-states';
+import W5CanvasStates, {
+    title as w5CanvasTitle,
+} from '@/features/design-gallery/w5-canvas-states';
+import W5PreviewsStates, {
+    title as w5PreviewsTitle,
+} from '@/features/design-gallery/w5-previews-states';
+import W11DomainsStates, {
+    title as w11DomainsTitle,
+} from '@/features/design-gallery/w11-domains-states';
+import W8ServersStates, {
+    title as w8ServersTitle,
+} from '@/features/design-gallery/w8-servers-states';
+import W9SettingsStates, {
+    title as w9SettingsTitle,
+} from '@/features/design-gallery/w9-settings-states';
+import W10SecurityStates, {
+    title as w10SecurityTitle,
+} from '@/features/design-gallery/w10-security-states';
+import W10ObserveStates, {
+    title as w10ObserveTitle,
+} from '@/features/design-gallery/w10-observe-states';
+import W10ActivityLogsStates, {
+    title as w10ActivityLogsTitle,
+} from '@/features/design-gallery/w10-activity-logs-states';
+import W12CronStates, {
+    title as w12CronTitle,
+} from '@/features/design-gallery/w12-cron-states';
+import W12DatabaseFlavourStates, {
+    title as w12DatabaseFlavourTitle,
+} from '@/features/design-gallery/w12-database-flavour-states';
 
 function Swatch({ name, token }: { name: string; token: string }) {
     return (
@@ -88,7 +151,7 @@ const statuses: { state: StatusState; label: string; detail?: string }[] = [
         detail: 'still serving 3b7d5e1',
     },
     { state: 'failed', label: 'Unreachable', detail: 'for 8 min' },
-    { state: 'idle', label: 'Superseded' },
+    { state: 'idle', label: 'Replaced' },
 ];
 
 const logos = [
@@ -648,6 +711,9 @@ export default function DesignSheet() {
                     <CommandStates />
                 </Section>
 
+                <Section title="Deploys and failures" id="deploys">
+                    <DeployFailureStates />
+                </Section>
                 <Section title="Deploy after checks pass">
                     <ChecksStates />
                 </Section>
@@ -664,6 +730,89 @@ export default function DesignSheet() {
                     <OnboardingProgressStates />
                 </Section>
 
+                <Section title={w2OnboardingTitle} id="w2-get-started">
+                    <W2OnboardingStates />
+                </Section>
+
+                <Section title={w2NewProjectTitle} id="w2-new-project">
+                    <W2NewProjectStates />
+                </Section>
+
+                <Section title={w2TemplateTitle} id="w2-templates">
+                    <W2TemplateStates />
+                </Section>
+
+                <Section title={w2ProjectsTitle} id="w2-projects">
+                    <W2ProjectsStates />
+                </Section>
+
+                <Section title={w2AuthTitle} id="w2-auth">
+                    <W2AuthStates />
+                </Section>
+
+                <Section title={w6PanelTitle} id="w6-panel">
+                    <W6PanelStates />
+                </Section>
+
+                <Section title={w6TabsTitle} id="w6-tabs">
+                    <W6TabsStates />
+                </Section>
+
+                <Section title={w6ResourcesTitle} id="w6-resources">
+                    <W6ResourcesStates />
+                </Section>
+
+                <Section title={w12CronTitle} id="w12-cron">
+                    <W12CronStates />
+                </Section>
+
+                <Section
+                    title={w12DatabaseFlavourTitle}
+                    id="w12-database-flavours"
+                >
+                    <W12DatabaseFlavourStates />
+                </Section>
+
+                <Section title={w7PromoteTitle} id="w7-promote">
+                    <W7PromoteStates />
+                </Section>
+
+                <Section title={w7VariablesTitle} id="w7-variables">
+                    <W7VariablesStates />
+                </Section>
+
+                <Section title={w5CanvasTitle} id="w5-canvas">
+                    <W5CanvasStates />
+                </Section>
+
+                <Section title={w5PreviewsTitle} id="w5-previews">
+                    <W5PreviewsStates />
+                </Section>
+
+                <Section title={w8ServersTitle} id="w8-servers">
+                    <W8ServersStates />
+                </Section>
+
+                <Section title={w9SettingsTitle} id="w9-settings">
+                    <W9SettingsStates />
+                </Section>
+
+                <Section title={w11DomainsTitle} id="w11-domains">
+                    <W11DomainsStates />
+                </Section>
+
+                <Section title={w10SecurityTitle} id="w10-security">
+                    <W10SecurityStates />
+                </Section>
+
+                <Section title={w10ObserveTitle} id="w10-observe">
+                    <W10ObserveStates />
+                </Section>
+
+                <Section title={w10ActivityLogsTitle} id="w10-activity">
+                    <W10ActivityLogsStates />
+                </Section>
+
                 <Section title="Analytics empty states">
                     <AnalyticsEmptyStates />
                 </Section>
@@ -674,6 +823,14 @@ export default function DesignSheet() {
 
                 <Section title="Domains and variables: live checks and fixes">
                     <DomainVariableStates />
+                </Section>
+
+                <Section title="Attention, reasons and docs links" id="shell">
+                    <ShellStates />
+                </Section>
+
+                <Section title="Add a server" id="add-server">
+                    <AddServerStates />
                 </Section>
             </Page>
 

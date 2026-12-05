@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Deployments\Failures;
 
+use App\Data\Protocol\V1\RequiredSecret;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\WorkloadFailureCode;
 
@@ -15,6 +16,8 @@ final readonly class FailureContext
     /**
      * @param  list<string>  $hintCodes  known-error codes launchroomd attached: build hints (`pnpm-outdated-lockfile`), the port hint of the failed replica (PortHint), its probe hint (`host_not_allowed`, ProbeHint) and its typed start failure (WorkloadFailureCode)
      * @param  list<int>  $listening  ports the failed replica listened on (with a port hint)
+     * @param  list<RequiredSecret>  $missingSecrets
+     * @param  list<string>  $rootCandidates  folders that look like an app (BuildSummary.rootCandidates, hint app-in-subfolder)
      */
     public function __construct(
         public DeploymentFailureClass $class,
@@ -40,6 +43,16 @@ final readonly class FailureContext
         public ?string $imageUser = null,
         /** The first bytes of the failing health check's answer, masked. */
         public ?string $probeBody = null,
+        /** Required secrets the deployment stopped for (the Build step's `missingSecrets`, D118). */
+        public array $missingSecrets = [],
+        /** `ask` when the rollout stopped because its server has room for one copy only (D118). */
+        public ?string $shortGap = null,
+        /** Where memory was short: what one replica needs and the most a server had left. */
+        public ?int $needMb = null,
+        public ?int $freeMb = null,
+        public array $rootCandidates = [],
+        /** The provider Railpack detected before it gave up ("python"). */
+        public ?string $provider = null,
     ) {}
 
     public function text(): string

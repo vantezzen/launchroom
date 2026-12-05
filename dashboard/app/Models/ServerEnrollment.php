@@ -24,6 +24,7 @@ use Illuminate\Support\Collection;
  * @property string $token_hash
  * @property Collection<int, ServerRole> $roles
  * @property string|null $name
+ * @property string|null $machine
  * @property bool $is_control_plane
  * @property int|null $created_by
  * @property Carbon $expires_at
@@ -33,7 +34,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $updated_at
  * @property-read Server|null $server
  */
-#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'is_control_plane', 'created_by', 'expires_at'])]
+#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'machine', 'is_control_plane', 'created_by', 'expires_at'])]
 #[Hidden(['token_hash'])]
 final class ServerEnrollment extends Model
 {

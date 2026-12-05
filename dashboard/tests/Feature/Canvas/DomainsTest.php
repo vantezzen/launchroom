@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Data\Domains\DnsCheckData;
 use App\Enums\AuditAction;
+use App\Enums\CertStatus;
 use App\Enums\DomainKind;
 use App\Enums\Domains\DnsCheckStatus;
 use App\Enums\TeamRole;
@@ -12,6 +13,7 @@ use App\Models\AuditEvent;
 use App\Models\Domain;
 use App\Models\InstanceSettings;
 use App\Models\Team;
+use App\Queries\CanvasGraph;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -186,4 +188,26 @@ test('the periodic check queues domains that are due', function (): void {
 
     $queued = collect(Queue::pushed(VerifyDomainJob::class))->map(fn (VerifyDomainJob $job): string => Domain::query()->whereKey($job->domainId)->value('hostname'))->sort()->values()->all();
     expect($queued)->toBe(['never.example.com', 'ok-old.example.com', 'pending-old.example.com']);
+});
+
+test('the address stays the generated domain until a custom domain serves (D119)', function (): void {
+    $instance = $this->web->instances()->sole();
+    $generated = Domain::query()->where('service_instance_id', $instance->id)->where('kind', DomainKind::Generated)->sole()->hostname;
+    $custom = Domain::query()->create(['team_id' => $this->team->id, 'service_instance_id' => $instance->id, 'hostname' => 'shop.example.com', 'kind' => DomainKind::Custom]);
+    $address = fn (): ?string => CanvasGraph::primaryDomain($instance->refresh()->load('domains'));
+
+    // Just added: DNS and HTTPS aren't done, so the header, the node and ⌘K keep the working address.
+    expect($address())->toBe($generated);
+
+    $custom->forceFill(['cert_status' => CertStatus::Pending])->save();
+    expect($address())->toBe($generated);
+
+    // A certificate is issued: the custom domain serves and becomes the address.
+    $custom->forceFill(['cert_status' => CertStatus::Issued])->save();
+    expect($address())->toBe('shop.example.com');
+
+    // The project card follows the same rule.
+    $custom->forceFill(['cert_status' => CertStatus::Failed])->save();
+    $this->actingAs($this->developer)->get(route('projects.index'))
+        ->assertInertia(fn ($page) => $page->where('projects.0.primaryDomain', $generated));
 });

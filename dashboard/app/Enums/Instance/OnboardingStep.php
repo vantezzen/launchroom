@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Enums\Instance;
 
 /**
- * The first-run checklist (docs/08 §3.1), in the order of flows §1: the
- * first deploy comes before the optional backup. Stored skips in
- * `instance_settings.onboarding.skipped` hold these values.
+ * The first-run checklist (docs/08 §3.1, U07), in the order of flows §1:
+ * the server, then something running on its free address, then making it
+ * yours (your own domain, deploys on every push), then a backup off the
+ * server. Stored skips (`instance_settings.onboarding.skipped`, and per team
+ * in `teams[].skipped`) hold these values; the order is the case order.
  */
 enum OnboardingStep: string
 {
     case Server = 'server';
-    case Github = 'github';
-    case Domain = 'domain';
     case Project = 'project';
+    case Domain = 'domain';
+    case Github = 'github';
     case Backups = 'backups';
 
     public function skippable(): bool
@@ -23,10 +25,29 @@ enum OnboardingStep: string
     }
 
     /**
+     * Whether a scope shows the step: the platform domain is the instance's,
+     * so a team owner's checklist leaves it out.
+     */
+    public function shownIn(OnboardingScope $scope): bool
+    {
+        return $scope === OnboardingScope::Instance || $this !== self::Domain;
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function for(OnboardingScope $scope): array
+    {
+        return array_values(array_filter(self::cases(), static fn (self $step): bool => $step->shownIn($scope)));
+    }
+
+    /**
      * @return list<string>
      */
-    public static function skippableValues(): array
+    public static function skippableValues(?OnboardingScope $scope = null): array
     {
-        return array_values(array_map(static fn (self $step): string => $step->value, array_filter(self::cases(), static fn (self $step): bool => $step->skippable())));
+        $steps = $scope instanceof OnboardingScope ? self::for($scope) : self::cases();
+
+        return array_values(array_map(static fn (self $step): string => $step->value, array_filter($steps, static fn (self $step): bool => $step->skippable())));
     }
 }

@@ -42,6 +42,9 @@ final class BuildSettings extends Data
         /** A verified generated Dockerfile stored in launchroom (`dfg_…`, docs/20 §5); used when the builder is `dockerfile`. */
         #[ChangeAffects(ChangeEffect::Rebuild), Promotion(PromotionClass::Structural), Max(40)]
         public ?string $generatedDockerfile = null,
+        /** The Dockerfile stage to build (`FROM … AS <target>`, D132); null: the last stage. Railpack builds ignore it. */
+        #[ChangeAffects(ChangeEffect::Rebuild), Promotion(PromotionClass::Structural)]
+        public ?string $target = null,
     ) {}
 
     /**
@@ -53,6 +56,7 @@ final class BuildSettings extends Data
             'disabledDecisions' => ['array', 'max:64'],
             'disabledDecisions.*' => ['string', 'distinct', 'regex:'.Grammar::SLUG],
             'generatedDockerfile' => ['nullable', 'string', 'regex:'.PublicId::regex('dfg')],
+            'target' => ['nullable', 'string', 'max:64', 'regex:'.Grammar::STAGE_NAME],
         ];
     }
 }

@@ -72,7 +72,7 @@ final readonly class RegistryImageDigestResolver implements ImageDigestResolver
         }
 
         if ($response->status() === 404) {
-            throw new ImageResolutionFailed("{$name} was not found (only public images on ".RegistryLayout::mirroredList().' can be mirrored). Check the name and tag, or pin it with @sha256:… .');
+            throw new ImageResolutionFailed("{$name} was not found. Check the name and tag, or add sign-in details in Settings → Private registries if it’s private.");
         }
 
         $digest = $response->header('Docker-Content-Digest');

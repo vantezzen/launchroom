@@ -21,8 +21,14 @@ enum ServerRole: string
     /** Hosts the registry (Zot). */
     case Registry = 'registry';
 
+    /** The role card words (design-system §3.3): never "edge" or "runtime" in copy. */
     public function label(): string
     {
-        return ucfirst($this->value);
+        return match ($this) {
+            self::Runtime => 'Run apps',
+            self::Edge => 'Serve traffic',
+            self::Build => 'Build',
+            self::Registry => 'Store images',
+        };
     }
 }

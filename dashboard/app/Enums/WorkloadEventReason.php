@@ -18,4 +18,6 @@ enum WorkloadEventReason: string
     case Health = 'health';
     /** A `stopped` event: the service's hibernation group went to sleep (D115, docs/24). */
     case Hibernated = 'hibernated';
+    /** A `stopped` event: a scheduled run was still going after ScheduleSpec.timeoutSeconds (D131). */
+    case TimedOut = 'timed_out';
 }

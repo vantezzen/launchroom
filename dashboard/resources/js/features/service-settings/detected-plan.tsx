@@ -24,7 +24,13 @@ function planHeadline(plan: Plan): string[] {
             [plan.framework, plan.frameworkVersion].filter(Boolean).join(' '),
         plan.packageManager,
         plan.runtime &&
-            `${plan.runtime}${plan.runtimeSource ? ` (from ${plan.runtimeSource})` : ''}`,
+            `${plan.runtime}${
+                plan.runtimeSource === 'default'
+                    ? ' (default version)'
+                    : plan.runtimeSource
+                      ? ` (from ${plan.runtimeSource})`
+                      : ''
+            }`,
         plan.port !== null && `port ${plan.port}`,
     ].filter((part): part is string => Boolean(part));
 }
@@ -121,8 +127,8 @@ export function PlanJsonDialog({
             <DialogContent className="sm:max-w-3xl">
                 <DialogTitle>Build plan</DialogTitle>
                 <DialogDescription>
-                    The plan Railpack generated for this commit, with presets
-                    and overrides applied.
+                    The build plan for this commit, with presets and overrides
+                    applied.
                 </DialogDescription>
                 <pre className="max-h-[60vh] overflow-auto rounded-md border bg-muted p-3 type-mono-small">
                     {json}
@@ -224,12 +230,7 @@ export function DetectedPlan({
     const decisions = plan.presets.flatMap((preset) =>
         preset.decisions.map((decision) => ({ preset, decision })),
     );
-    const warnings = [
-        ...plan.missingVariables.map(
-            (key) => `${key} is referenced in code but not defined.`,
-        ),
-        ...plan.warnings,
-    ];
+    const warnings = plan.warnings;
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border p-4">
@@ -251,10 +252,7 @@ export function DetectedPlan({
                               ? vocabulary.Builds.BuilderReason[
                                     plan.builderReason
                                 ].label
-                              : 'with Railpack'}
-                        {plan.railpackVersion &&
-                            plan.builder === 'railpack' &&
-                            ` (Railpack ${plan.railpackVersion})`}
+                              : 'from your code'}
                     </p>
                 )}
             </div>

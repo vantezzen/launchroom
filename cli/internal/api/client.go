@@ -378,6 +378,17 @@ func (c *Client) DeploymentAction(ctx context.Context, id, action string) (Deplo
 	return d, c.do(ctx, request{method: http.MethodPost, path: "/deployments/" + seg(id) + "/" + action, idempotent: action != "cancel"}, &d, nil)
 }
 
+// Redeploy deploys a deployment's commit again; noCache builds it again
+// without cache, even when its image exists (D132).
+func (c *Client) Redeploy(ctx context.Context, id string, noCache bool) (Deployment, error) {
+	var d Deployment
+	var body any
+	if noCache {
+		body = map[string]any{"noCache": true}
+	}
+	return d, c.do(ctx, request{method: http.MethodPost, path: "/deployments/" + seg(id) + "/redeploy", body: body, idempotent: true}, &d, nil)
+}
+
 // DeploymentLogs is one page of a deployment's log after a cursor.
 func (c *Client) DeploymentLogs(ctx context.Context, id string, after int) ([]LogLine, LogMeta, error) {
 	var lines []LogLine

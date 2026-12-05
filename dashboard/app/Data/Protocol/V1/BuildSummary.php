@@ -6,6 +6,7 @@ namespace App\Data\Protocol\V1;
 
 use App\Enums\Builds\BuilderReason;
 use App\Enums\Builds\ChosenBuilder;
+use App\Support\Protocol\Grammar;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Data;
@@ -26,6 +27,7 @@ final class BuildSummary extends Data
      * @param  list<GeneratedSecret>|null  $generatedSecrets
      * @param  list<string>|null  $buildEnv
      * @param  list<string>|null  $envReferences
+     * @param  list<string>|null  $envDefaults
      * @param  list<BuildWarning>|null  $warnings
      * @param  list<PhpExtension>|null  $phpExtensions
      * @param  array<string, mixed>|null  $plan
@@ -35,6 +37,7 @@ final class BuildSummary extends Data
      * @param  list<PhpDependencyExtension>|null  $phpDependencyExtensions
      * @param  list<CommandSuggestion>|null  $commands
      * @param  list<SchedulerFact>|null  $schedulers
+     * @param  list<string>|null  $rootCandidates
      */
     public function __construct(
         public ChosenBuilder $builder,
@@ -90,6 +93,10 @@ final class BuildSummary extends Data
         public ?array $commands = null,
         /** Libraries that run scheduled jobs inside the app's process (docs/24 §3.3). */
         public ?array $schedulers = null,
+        /** The envReferences that have a fallback in code wherever they are read (`env('X', 'y')`); null from older servers. */
+        public ?array $envDefaults = null,
+        /** Folders that look like an app when the root directory couldn't be planned (hint app-in-subfolder), repo-relative. */
+        public ?array $rootCandidates = null,
     ) {}
 
     /**
@@ -107,6 +114,8 @@ final class BuildSummary extends Data
             'buildEnv.*' => ['string', 'max:256'],
             'envReferences' => ['nullable', 'array', 'max:256'],
             'envReferences.*' => ['string', 'max:256'],
+            'envDefaults' => ['nullable', 'array', 'max:256'],
+            'envDefaults.*' => ['string', 'max:256'],
             'phpExtensions' => ['nullable', 'array', 'max:8'],
             'envAliases' => ['nullable', 'array', 'max:16'],
             'requiredSecrets' => ['nullable', 'array', 'max:8'],
@@ -114,6 +123,8 @@ final class BuildSummary extends Data
             'phpDependencyExtensions' => ['nullable', 'array', 'max:32'],
             'commands' => ['nullable', 'array', 'max:16'],
             'schedulers' => ['nullable', 'array', 'max:16'],
+            'rootCandidates' => ['nullable', 'array', 'max:8'],
+            'rootCandidates.*' => ['string', 'max:1024', 'regex:'.Grammar::REL_PATH],
         ];
     }
 }

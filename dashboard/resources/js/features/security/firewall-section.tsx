@@ -63,11 +63,7 @@ export function FirewallSection({
             id={id}
             className="scroll-mt-20"
             title="Web firewall"
-            description={
-                firewall.ruleSet
-                    ? `${firewall.ruleSet} on every edge`
-                    : undefined
-            }
+            description="Checks every request to your public services before it reaches them."
         >
             <div className="flex flex-col gap-4">
                 {firewall.edges
@@ -88,8 +84,8 @@ export function FirewallSection({
                         title={`Update ${listNames(outdated.map((edge) => edge.server))} to run the web firewall`}
                     >
                         {outdated.length === 1
-                            ? 'This server’s edge doesn’t include the firewall yet, so it serves requests unchecked, whatever mode a service is set to.'
-                            : 'These servers’ edges don’t include the firewall yet, so they serve requests unchecked, whatever mode a service is set to.'}
+                            ? 'This server doesn’t include the firewall yet, so it passes requests on unchecked, whatever mode a service is set to.'
+                            : 'These servers don’t include the firewall yet, so they pass requests on unchecked, whatever mode a service is set to.'}
                     </Callout>
                 )}
 
@@ -114,6 +110,7 @@ export function FirewallSection({
                             <RecentBlocks
                                 events={firewall.recent}
                                 networks={firewall.networksVisible}
+                                range={firewall.range}
                                 onOpen={setEvent}
                                 className={
                                     firewall.services.length > 0
@@ -433,6 +430,9 @@ function Watching({
                     >
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="type-body">
+                                <span className="text-muted-foreground">
+                                    In watch mode,{' '}
+                                </span>
                                 <span className="font-medium">
                                     {w.service.name}
                                 </span>
@@ -441,8 +441,8 @@ function Watching({
                                     in {w.service.environmentName}{' '}
                                 </span>
                                 {w.detected > 0
-                                    ? `would have blocked ${plural(w.detected, 'request')} in the last 7 days`
-                                    : 'would have blocked nothing in the last 7 days'}
+                                    ? `would have blocked ${plural(w.detected, 'request')} in 7 days.`
+                                    : 'would have blocked 0 requests in 7 days. Safe to turn on.'}
                             </span>
                             {(w.categories.length > 0 || w.topPath) && (
                                 <MetaLine className="type-small text-muted-foreground">
@@ -482,13 +482,24 @@ function Watching({
 
 const RECENT_SHOWN = 8;
 
+/** Recent blocks follow the range, up to the 7 days events are kept. */
+function recentWords(range: string): string {
+    const words = rangeWords(range);
+
+    return words === 'last 30 days'
+        ? 'Last 7 days'
+        : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function RecentBlocks({
     events,
     networks,
+    range,
     onOpen,
     className,
 }: {
     events: WafEvent[];
+    range: string;
     networks: boolean;
     onOpen: (event: WafEvent) => void;
     className?: string;
@@ -504,8 +515,11 @@ function RecentBlocks({
                 className,
             )}
         >
-            <h3 className="px-5 pt-4 pb-2 type-label text-muted-foreground">
+            <h3 className="flex items-baseline justify-between gap-3 px-5 pt-4 pb-2 type-label text-muted-foreground">
                 Recent blocks
+                <span className="font-normal text-faint">
+                    {recentWords(range)}
+                </span>
             </h3>
             <ul className="flex flex-col pb-2">
                 {shown.map((event) => {

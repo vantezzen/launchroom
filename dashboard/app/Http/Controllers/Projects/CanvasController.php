@@ -78,6 +78,11 @@ final class CanvasController extends Controller
             return $this->toSection($request, $project, $environment, $service, $legacy, ['tab']);
         }
 
+        // Variables is a tab again (D121): the settings page and `?tab=variables` lead there.
+        if ($section === ServiceSettingsSection::Variables || ($legacy === ServiceSettingsSection::Variables && $tab !== ServicePanelTab::Variables)) {
+            return $this->toTab($request, $project, $environment, $service, ServicePanelTab::Variables, ['tab']);
+        }
+
         abort_if($section === ServiceSettingsSection::Backups && $service->kind !== ServiceKind::Database && ! $instance->volumes()->exists(), 404);
         $canConsole = Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Console]);
         $canData = $service->kind === ServiceKind::Database && Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Data]);
@@ -141,16 +146,26 @@ final class CanvasController extends Controller
     }
 
     /**
-     * The former Variables and Backups tabs (`/s/{service}/variables`,
-     * `/s/{service}/backups`): settings pages now. Their links live on in
-     * alerts, notifications and bookmarks, so they redirect with the query
-     * (`?add=NAME&value=`, `?before=`).
+     * The former Backups tab (`/s/{service}/backups`): a settings page now.
+     * Its links live on in alerts, notifications and bookmarks, so they
+     * redirect with the query (`?before=`).
      */
     public function movedTab(Request $request, Project $project, Environment $environment, Service $service, ServiceSettingsSection $tab): RedirectResponse
     {
         Gate::authorize('view', RouteScope::instance($project, $environment, $service));
 
         return $this->toSection($request, $project, $environment, $service, $tab);
+    }
+
+    /**
+     * @param  list<string>  $drop  query keys not to carry over
+     */
+    private function toTab(Request $request, Project $project, Environment $environment, Service $service, ServicePanelTab $tab, array $drop = []): RedirectResponse
+    {
+        $query = array_diff_key($request->query(), array_flip($drop));
+        $url = route('projects.services.show', [$project, $environment, $service, $tab]);
+
+        return redirect()->to($query === [] ? $url : $url.'?'.http_build_query($query), 301);
     }
 
     /**
@@ -211,7 +226,7 @@ final class CanvasController extends Controller
             'isPreview' => $environment->kind === EnvironmentKind::Preview,
             // Pull request context + shared/cloned database badges (docs/06 §5).
             'preview' => static fn (): ?PreviewCanvasData => resolve(PreviewCanvas::class)->for($environment),
-            'engines' => $engines->options(...),
+            'engines' => static fn (): array => $engines->options($project->team_id),
         ]);
     }
 }

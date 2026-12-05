@@ -25,6 +25,11 @@ import {
 } from '@/features/add-service/framework-logo';
 import { repositoryLogo } from '@/features/git/providers';
 import { DatabasePicker } from '@/features/new-project/database-picker';
+import { DetectedPort } from '@/features/new-project/detected-port';
+import { fillableKeys } from '@/features/new-project/env-example';
+import { EnvExampleInputs } from '@/features/new-project/env-example-inputs';
+import type { EnvValue } from '@/features/new-project/env-example-inputs';
+import { ImageImport } from '@/features/new-project/image-import';
 import {
     fallbackApplies,
     ImportPlanAsks,
@@ -32,6 +37,11 @@ import {
 } from '@/features/new-project/import-plan-asks';
 import type { DatabaseChoice } from '@/features/new-project/database-picker';
 import { NewProjectStart } from '@/features/new-project/new-project-start';
+import {
+    NoServerNotice,
+    needsServer,
+    noServerReason,
+} from '@/features/new-project/no-server-notice';
 import {
     failureMessage,
     useRepositoryBranches,
@@ -62,6 +72,10 @@ type Props = {
     canConnectGit: boolean;
     buildServerOnline: boolean;
     engines: Engine[];
+    /** Whether the team has a server to deploy to (U06). */
+    serverReadiness: App.Data.Projects.ServerReadinessData;
+    /** Where a template would go (U27). */
+    room?: App.Data.Templates.ServerRoomData | null;
     templates: App.Data.Templates.TemplateSummaryData[];
     categories: Record<string, string>;
 };
@@ -72,14 +86,58 @@ type AppChoice = {
     selected: boolean;
     /** Required secrets pasted here (RAILS_MASTER_KEY). */
     secrets?: Record<string, string>;
+    /** `.env.example` values filled in here (U09a). */
+    variables?: Record<string, EnvValue>;
+    /** The port typed over the detected one; null: use the detected port. */
+    port?: string | null;
 };
+
+/** What the import step reads first for each runtime, for the waiting line. */
+const MANIFESTS: Record<string, string> = {
+    node: 'package.json',
+    php: 'composer.json',
+    python: 'requirements.txt and pyproject.toml',
+    ruby: 'the Gemfile',
+    go: 'go.mod',
+    rust: 'Cargo.toml',
+    deno: 'deno.json',
+    docker: 'the Dockerfile',
+};
+
+function readingLine(runtime: string): string {
+    return MANIFESTS[runtime]
+        ? `Reading ${MANIFESTS[runtime]}…`
+        : 'Looking at the code…';
+}
+
+function validPort(value: string): number | null {
+    const port = Number(value);
+
+    return /^\d{1,5}$/.test(value) && port >= 1 && port <= 65535 ? port : null;
+}
+
+/** The port an app deploys with: the one typed over the detection, else the detected one. */
+function appPort(
+    choice: AppChoice,
+    plan: Preview['plan'] | null,
+): number | null {
+    return choice.port != null ? validPort(choice.port) : (plan?.port ?? null);
+}
 
 function query(): URLSearchParams {
     return new URLSearchParams(window.location.search);
 }
 
-function remember(repository: string | null, branch: string | null): void {
+function remember(
+    repository: string | null,
+    branch: string | null,
+    image: string | null = null,
+): void {
     const params = new URLSearchParams();
+
+    if (image !== null) {
+        params.set('image', image);
+    }
 
     if (repository) {
         params.set('repository', repository);
@@ -162,6 +220,7 @@ function AppCard({
     engines,
     buildServerOnline,
     error,
+    portError,
     skipped,
     onChange,
     onPlan,
@@ -176,6 +235,7 @@ function AppCard({
     engines: Engine[];
     buildServerOnline: boolean;
     error?: string;
+    portError?: string;
     /** Suggested processes the user unchecked. */
     skipped: string[];
     onChange: (choice: AppChoice) => void;
@@ -209,7 +269,7 @@ function AppCard({
         reportPlan(app.rootDirectory, preview);
     }, [preview, app.rootDirectory]);
 
-    const covered = app.envKeys.filter((key) =>
+    const provided = app.envKeys.filter((key) =>
         databases.some(
             (db) =>
                 db.selected &&
@@ -218,7 +278,12 @@ function AppCard({
                     .find((engine) => engine.engine === db.engine)
                     ?.provides.includes(key),
         ),
-    ).length;
+    );
+    const fillable = fillableKeys(
+        app.envKeys,
+        provided,
+        (plan?.requiredSecrets ?? []).map((secret) => secret.name),
+    );
 
     let detection: ReactNode;
 
@@ -232,7 +297,7 @@ function AppCard({
         detection = (
             <Status
                 state="progress"
-                label={preview?.message ?? 'Inspecting'}
+                label={preview?.message ?? readingLine(app.runtime)}
                 className="type-small text-muted-foreground"
             />
         );
@@ -325,30 +390,29 @@ function AppCard({
                             </p>
                         )}
                     </div>
-                    <dl className="flex shrink-0 gap-6 type-small sm:pb-2">
-                        {plan?.port && (
-                            <div className="flex flex-col">
-                                <dt className="text-muted-foreground">Port</dt>
-                                <dd className="type-mono">{plan.port}</dd>
-                            </div>
-                        )}
-                        {app.envKeys.length > 0 && (
-                            <div className="flex flex-col">
-                                <dt className="text-muted-foreground">
-                                    .env.example
-                                </dt>
-                                <dd>
-                                    {plural(app.envKeys.length, 'variable')}
-                                    {covered > 0 && (
-                                        <span className="text-muted-foreground">
-                                            , {covered} from databases
-                                        </span>
-                                    )}
-                                </dd>
-                            </div>
-                        )}
-                    </dl>
+                    {plan?.port != null && (
+                        <div className="sm:w-56">
+                            <DetectedPort
+                                id={`port-${app.rootDirectory || 'root'}`}
+                                detected={plan.port}
+                                source="Detected"
+                                value={choice.port ?? null}
+                                onChange={(port) =>
+                                    onChange({ ...choice, port })
+                                }
+                                error={portError}
+                            />
+                        </div>
+                    )}
                 </div>
+            )}
+
+            {choice.selected && provided.length > 0 && (
+                <p className="-mt-1 type-small text-muted-foreground">
+                    {provided.length === 1
+                        ? `${provided[0]} comes from the database.`
+                        : `${provided.length} settings from .env.example come from the database.`}
+                </p>
             )}
 
             {choice.selected && (
@@ -363,6 +427,16 @@ function AppCard({
                         engines,
                         app.rootDirectory,
                     )}
+                />
+            )}
+
+            {choice.selected && (
+                <EnvExampleInputs
+                    id={app.rootDirectory || 'root'}
+                    path={app.envExample}
+                    keys={fillable}
+                    values={choice.variables ?? {}}
+                    onChange={(variables) => onChange({ ...choice, variables })}
                 />
             )}
 
@@ -410,6 +484,8 @@ export default function ImportRepository({
     canConnectGit,
     buildServerOnline,
     engines,
+    serverReadiness,
+    room = null,
     templates,
     categories,
 }: Props) {
@@ -429,6 +505,15 @@ export default function ImportRepository({
     const [name, setName] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [deploying, setDeploying] = useState(false);
+    // "Deploy an image" (U04): `?image=…` keeps the step on reload and Back.
+    const [image, setImage] = useState<string | null>(() =>
+        typeof window === 'undefined' ? null : query().get('image'),
+    );
+
+    const openImage = (value: string) => {
+        setImage(value);
+        remember(null, null, value);
+    };
 
     const choose = (picked: Repository, pickedBranch?: string | null) => {
         const nextBranch = pickedBranch || picked.defaultBranch || 'main';
@@ -613,8 +698,15 @@ export default function ImportRepository({
                     return {
                         name: app.name,
                         rootDirectory: app.rootDirectory || null,
-                        port: plan?.port ?? null,
+                        port: appPort(app, plan),
                         framework: plan?.framework ?? null,
+                        variables: Object.entries(app.variables ?? {})
+                            .filter(([, entry]) => entry.value !== '')
+                            .map(([key, entry]) => ({
+                                key,
+                                value: entry.value,
+                                secret: entry.secret,
+                            })),
                         secrets: Object.fromEntries(
                             Object.entries(app.secrets ?? {}).filter(
                                 ([key, value]) =>
@@ -669,11 +761,31 @@ export default function ImportRepository({
     const errorFor = (index: number): string | undefined =>
         index >= 0 ? errors[`apps.${index}.name`] : undefined;
 
+    if (image !== null && !repository) {
+        return (
+            <>
+                <Head title="Deploy an image" />
+                <ImageImport
+                    initialImage={image}
+                    readiness={serverReadiness}
+                    onBack={() => {
+                        setImage(null);
+                        remember(null, null);
+                    }}
+                    onImageChange={(value) => remember(null, null, value)}
+                />
+            </>
+        );
+    }
+
     if (!repository) {
         return (
             <>
                 <Head title="New project" />
                 <NewProjectStart
+                    readiness={serverReadiness}
+                    room={room}
+                    onImage={openImage}
                     providers={providers}
                     installUrl={installUrl}
                     githubConnected={githubConnected}
@@ -687,6 +799,22 @@ export default function ImportRepository({
             </>
         );
     }
+
+    const badPort = selectedApps.some(
+        (app) => app.port != null && validPort(app.port) === null,
+    );
+    // Beside the disabled buttons (U06, U12): why they can't be pressed.
+    const createReason =
+        selectedApps.length === 0
+            ? 'Pick at least one app.'
+            : name.trim() === ''
+              ? 'Give the project a name.'
+              : badPort
+                ? 'Enter a port from 1 to 65535.'
+                : null;
+    const deployReason = needsServer(serverReadiness)
+        ? noServerReason(serverReadiness)
+        : null;
 
     const found = inspection
         ? [
@@ -724,6 +852,10 @@ export default function ImportRepository({
                         </Button>
                     }
                 />
+
+                {needsServer(serverReadiness) && (
+                    <NoServerNotice readiness={serverReadiness} />
+                )}
 
                 <Section
                     title="Apps"
@@ -819,6 +951,11 @@ export default function ImportRepository({
                                     error={errorFor(
                                         selectedApps.indexOf(apps[index]),
                                     )}
+                                    portError={
+                                        errors[
+                                            `apps.${selectedApps.indexOf(apps[index])}.port`
+                                        ]
+                                    }
                                     onChange={(next) =>
                                         setApps((current) =>
                                             current.map((item, i) =>
@@ -979,7 +1116,8 @@ export default function ImportRepository({
                                         disabled={
                                             deploying ||
                                             selectedApps.length === 0 ||
-                                            name.trim() === ''
+                                            name.trim() === '' ||
+                                            badPort
                                         }
                                     >
                                         Create without deploying
@@ -989,7 +1127,9 @@ export default function ImportRepository({
                                         disabled={
                                             deploying ||
                                             selectedApps.length === 0 ||
-                                            name.trim() === ''
+                                            name.trim() === '' ||
+                                            badPort ||
+                                            needsServer(serverReadiness)
                                         }
                                     >
                                         {deploying && <Spinner />}
@@ -997,6 +1137,14 @@ export default function ImportRepository({
                                     </Button>
                                 </div>
                             </div>
+                            {(createReason ?? deployReason) && (
+                                <p
+                                    aria-live="polite"
+                                    className="-mt-2 type-small text-muted-foreground sm:text-right"
+                                >
+                                    {createReason ?? deployReason}
+                                </p>
+                            )}
                         </div>
                     </Section>
                 )}

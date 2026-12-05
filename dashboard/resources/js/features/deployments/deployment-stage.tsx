@@ -257,7 +257,7 @@ function StoryCaption({
                             />
                         </>
                     ) : (
-                        'Superseded'
+                        'Replaced'
                     )}
                 </Caption>
             );

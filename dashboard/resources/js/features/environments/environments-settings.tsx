@@ -8,6 +8,7 @@ import { Section } from '@/components/patterns/section';
 import { Badge } from '@/components/ui/badge';
 import { TimeAgo } from '@/components/time-ago';
 import { PendingDeletion } from '@/features/backups/pending-deletion';
+import { EnvironmentProtection } from '@/features/domains/protection-controls';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -549,6 +550,14 @@ function EnvironmentRow({
                 <div className="px-5 pb-4">
                     <PendingDeletion request={environment.pendingDeletion} />
                 </div>
+            )}
+            {environment.protection !== null && (
+                <EnvironmentProtection
+                    project={project}
+                    environment={environment}
+                    protection={environment.protection}
+                    canEdit={environment.canProtect}
+                />
             )}
             <div className="mt-auto flex items-center justify-between gap-3 border-t bg-recessed px-5 py-2.5 type-small text-muted-foreground">
                 <span>

@@ -25,6 +25,8 @@ import {
     parseCron,
     toBuilder,
 } from './cron';
+import { timeoutLabel } from '@/features/commands/format';
+import { RunNowCard } from './run-now-card';
 import { ScheduleBuilder } from './schedule-builder';
 import { IconTile, SaveRow, SettingsPage } from './section';
 import type { SettingsContext } from './settings-context';
@@ -41,7 +43,12 @@ type ScheduleForm = {
     mode: Mode;
     cron: string;
     timeZone: string;
+    /** Seconds, or 'none': stop a run still going after this long (D131). */
+    timeout: string;
 };
+
+/** The timeout choices; a saved value outside them is offered too. */
+const TIMEOUTS = [300, 900, 1800, 3600, 7200, 21600, 43200, 86400];
 
 const FIELD_NAMES = ['minute', 'hour', 'day', 'month', 'weekday'];
 
@@ -96,6 +103,7 @@ function formatRun(date: Date, timeZone: string) {
  * schedule in words and its next five runs in the chosen time zone.
  * launchroomd keeps the schedule while the dashboard is unreachable; a run
  * still going when the next one is due makes that one skip (docs/04 §1).
+ * Run now and the run timeout: D131.
  */
 export function ScheduleSection({ context }: { context: SettingsContext }) {
     const { settings, canUpdate } = context;
@@ -104,7 +112,16 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
         mode: stored ? 'schedule' : 'continuous',
         cron: stored?.cron ?? '0 3 * * *',
         timeZone: stored?.timeZone ?? browserZone(),
+        timeout: stored?.timeoutSeconds
+            ? String(stored.timeoutSeconds)
+            : 'none',
     });
+    const timeoutOptions = Array.from(
+        new Set([
+            ...TIMEOUTS,
+            ...(stored?.timeoutSeconds ? [stored.timeoutSeconds] : []),
+        ]),
+    ).sort((a, b) => a - b);
     const data = form.data;
     const error = (key: string) =>
         (form.errors as Record<string, string | undefined>)[
@@ -145,7 +162,14 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                 ...settings.deploy,
                 schedule:
                     values.mode === 'schedule'
-                        ? { cron, timeZone: values.timeZone }
+                        ? {
+                              cron,
+                              timeZone: values.timeZone,
+                              timeoutSeconds:
+                                  values.timeout === 'none'
+                                      ? null
+                                      : Number(values.timeout),
+                          }
                         : null,
             },
         }));
@@ -162,6 +186,12 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
             description="When this job runs its command. Servers keep the schedule even while the dashboard is unreachable."
         >
             <form onSubmit={submit} className="flex flex-col gap-8">
+                {stored && (
+                    <RunNowCard
+                        context={context}
+                        timeoutSeconds={stored.timeoutSeconds}
+                    />
+                )}
                 <SettingsCard>
                     <SettingsRow
                         setting="schedule-mode"
@@ -313,6 +343,7 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                                     <>
                                         <ScheduleBuilder
                                             value={builder}
+                                            timeZone={zoneLabel(data.timeZone)}
                                             disabled={!canUpdate}
                                             onChange={(next) => {
                                                 form.setData(
@@ -336,7 +367,7 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                                 <SettingsRow
                                     setting="schedule-cron"
                                     label="Cron expression"
-                                    description="Minute, hour, day, month and weekday. Numbers, *, ranges (1-5), lists (1,15) and steps (*/10)."
+                                    description="Minute, hour, day, month and weekday. Numbers, *, ranges (1-5), lists (1,15) and steps (*/10), or @hourly, @daily, @weekly, @monthly and @yearly."
                                     htmlFor="schedule-cron"
                                     align="start"
                                 >
@@ -419,6 +450,49 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                                         </SelectContent>
                                     </Select>
                                     <InputError message={error('timeZone')} />
+                                </div>
+                            </SettingsRow>
+
+                            <SettingsRow
+                                setting="schedule-timeout"
+                                label="Timeout"
+                                description={
+                                    data.timeout === 'none'
+                                        ? 'A run may take as long as it needs.'
+                                        : 'A run still going after this long is stopped and counts as failed. Checked once a minute.'
+                                }
+                            >
+                                <div className="flex flex-col gap-1">
+                                    <Select
+                                        value={data.timeout}
+                                        disabled={!canUpdate}
+                                        onValueChange={(timeout) =>
+                                            form.setData('timeout', timeout)
+                                        }
+                                    >
+                                        <SelectTrigger
+                                            className="w-full sm:w-64"
+                                            aria-label="Timeout"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">
+                                                No limit
+                                            </SelectItem>
+                                            {timeoutOptions.map((seconds) => (
+                                                <SelectItem
+                                                    key={seconds}
+                                                    value={String(seconds)}
+                                                >
+                                                    {`Stop after ${timeoutLabel(seconds)}`}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <InputError
+                                        message={error('timeoutSeconds')}
+                                    />
                                 </div>
                             </SettingsRow>
                         </SettingsCard>
@@ -514,6 +588,7 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                             mode: ['Schedule', 'schedule-mode'],
                             cron: ['Schedule', 'schedule'],
                             timeZone: ['Time zone', 'schedule-time-zone'],
+                            timeout: ['Timeout', 'schedule-timeout'],
                         }}
                     />
                 )}

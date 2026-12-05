@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Plus, TriangleAlert } from 'lucide-react';
 import { AlertsChip } from '@/components/attention-chip';
 import { nodeCue, Status } from '@/components/status';
 import { Button } from '@/components/ui/button';
@@ -6,10 +6,13 @@ import { GROUPS, groupOf } from './groups';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { StagedChip } from '@/features/staged-changes/effects';
 import { statusDetail } from '@/features/service-status/live-status';
+import { FirstDeployStrip } from './first-deploy-strip';
+import { brokenReferencesLabel, nodeSignals } from './node-facts';
 
 /**
  * The canvas on phones (design-system §4.3): services as cards grouped
- * Public / App / Data, with their open alerts; a tap opens the panel full
+ * Public / Internal / Data, with their open alerts and security updates,
+ * broken references and a first deploy's progress; a tap opens the panel full
  * screen. Doubles as the
  * accessible alternative to the canvas.
  */
@@ -75,14 +78,31 @@ export function CanvasList({
                                                     }
                                                     className="min-w-0 type-small"
                                                 />
-                                                {node.openAlerts.length > 0 && (
-                                                    <AlertsChip
-                                                        alerts={node.openAlerts}
-                                                        size="sm"
-                                                        linked={false}
-                                                    />
-                                                )}
+                                                <AlertsChip
+                                                    alerts={nodeSignals(node, {
+                                                        backupLine: false,
+                                                    })}
+                                                    size="sm"
+                                                    linked={false}
+                                                />
                                             </span>
+                                            {node.brokenReferences > 0 && (
+                                                <span className="inline-flex items-center gap-1.5 type-small text-status-progress">
+                                                    <TriangleAlert
+                                                        aria-hidden="true"
+                                                        className="size-3 shrink-0"
+                                                    />
+                                                    {brokenReferencesLabel(
+                                                        node.brokenReferences,
+                                                    )}
+                                                </span>
+                                            )}
+                                            {node.firstDeploy && (
+                                                <FirstDeployStrip
+                                                    deploy={node.firstDeploy}
+                                                    className="mt-1.5"
+                                                />
+                                            )}
                                         </span>
                                         <ChevronRight
                                             aria-hidden="true"

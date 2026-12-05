@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Logo } from '@/components/logo';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { SidePanel } from '@/components/patterns/sheet';
-import { NewProjectTabs } from '@/features/blueprints/new-project-tabs';
 import { TemplateGallery } from '@/features/templates/template-gallery';
 import { TemplateSetup } from '@/features/templates/template-setup';
 import {
@@ -23,9 +22,12 @@ type Template = App.Data.Templates.TemplateSummaryData;
 export default function Templates({
     templates,
     categories,
+    room,
 }: {
     templates: Template[];
     categories: Record<string, string>;
+    /** Where it would go (U27); null when no server runs apps. */
+    room: App.Data.Templates.ServerRoomData | null;
 }) {
     const [open, setOpen] = useState<Template | null>(null);
     const [shown, setShown] = useState<Template | null>(null);
@@ -38,10 +40,10 @@ export default function Templates({
                     title="Start from a template"
                     description="Apps and stacks that are ready to run. launchroom generates the secrets and starts the first deploy."
                 />
-                <NewProjectTabs current="template" />
                 <TemplateGallery
                     templates={templates}
                     categories={categories}
+                    room={room}
                     onOpen={(template) => {
                         setShown(template);
                         setOpen(template);
@@ -72,6 +74,7 @@ export default function Templates({
                         url={store(shown.id).url}
                         askName
                         submitLabel="Create and deploy"
+                        room={room}
                     />
                 )}
             </SidePanel>

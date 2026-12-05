@@ -26,5 +26,7 @@ final class CreateDeploymentInput extends Data
         #[Regex(Grammar::GIT_SHA)]
         public ?string $sha = null,
         public bool $redeploy = false,
+        /** With `redeploy`: build again without cache (D132). */
+        public bool $noCache = false,
     ) {}
 }

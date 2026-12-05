@@ -34,11 +34,12 @@ import { show as stagedChanges } from '@/routes/staged-changes';
 import type { PendingAction } from './deployment-actions';
 import {
     DeploymentActionDialog,
+    canRebuildWithoutCache,
     deploymentArgs,
     deploymentUrl,
 } from './deployment-actions';
 import { DeploymentLink } from './deployment-link';
-import { RollbackRows } from './rollback-rows';
+import { ROLLBACK_CONSEQUENCE, RollbackRows } from './rollback-rows';
 import { deploymentLogsHref } from './related-cards';
 import {
     branchName,
@@ -70,6 +71,7 @@ import {
     notServingSentence,
 } from '@/features/service-status/live-status';
 import { useServiceStatus } from '@/features/service-status/store';
+import { ServiceWhyCard } from '@/features/service-status/service-why';
 
 export { serviceDeploymentsKey } from './service-deployments';
 
@@ -154,9 +156,17 @@ export function DeploymentsTab({
     const live = data?.deployments.find((item) => item.isActive) ?? null;
     // The live deployment says what the service does (D108): never "Live"
     // while the header says "Not running".
-    const serviceStatus = liveDeploymentStatus(
-        useServiceStatus(environment, service),
-    );
+    const status = useServiceStatus(environment, service);
+    const serviceStatus = liveDeploymentStatus(status);
+    // "See why" (D118): a problem other than a failed deploy is explained
+    // on top, with its fix and the logs after it.
+    const why =
+        status !== null &&
+        (status.state === 'failed' || status.state === 'warning') &&
+        status.reason !== 'deploy_failed' &&
+        status.reason !== 'last_deploy_failed'
+            ? status
+            : null;
     const runtimeLogs =
         serviceStatus && head?.isActive
             ? services.show({ project, environment, service, tab: 'logs' }).url
@@ -239,6 +249,34 @@ export function DeploymentsTab({
 
             {data && head !== null && (
                 <>
+                    {why && (
+                        <ServiceWhyCard
+                            status={why}
+                            name={head.serviceName}
+                            logsHref={
+                                services.show({
+                                    project,
+                                    environment,
+                                    service,
+                                    tab: 'logs',
+                                }).url
+                            }
+                            remedy={
+                                data.canDeploy && why.remedy ? (
+                                    <RemedyButton
+                                        remedy={why.remedy}
+                                        target={{
+                                            project,
+                                            environment,
+                                            service,
+                                            name: head.serviceName,
+                                            deployment: why.deploymentId,
+                                        }}
+                                    />
+                                ) : null
+                            }
+                        />
+                    )}
                     {/* The current deployment, pinned (DPL-9): in progress,
                         else live, else the newest. */}
                     <section
@@ -254,6 +292,8 @@ export function DeploymentsTab({
                                 logo={logo}
                                 serviceStatus={serviceStatus}
                                 remedy={
+                                    // The card above offers it.
+                                    !why &&
                                     data.canDeploy &&
                                     serviceStatus?.remedy &&
                                     head.isActive ? (
@@ -701,8 +741,14 @@ function RowMenu({
             {rollbackOnHover && deployment.canRollback && (
                 <ConfirmPopover
                     title={`Roll back to ${sha ?? 'this deployment'}?`}
-                    body={<RollbackRows current={live} target={deployment} />}
-                    consequence="Traffic switches back within seconds. Database migrations are not reverted, and new pushes to production wait until you resume auto-deploy."
+                    body={
+                        <RollbackRows
+                            current={live}
+                            target={deployment}
+                            deployment={deploymentArgs(deployment)}
+                        />
+                    }
+                    consequence={`${ROLLBACK_CONSEQUENCE} New pushes to production wait until you resume auto-deploy.`}
                     confirmLabel="Roll back"
                     onConfirm={() =>
                         router.post(
@@ -765,6 +811,20 @@ function RowMenu({
                             Redeploy this version
                         </DropdownMenuItem>
                     )}
+                    {!isInProgress(deployment.status) &&
+                        canRebuildWithoutCache(deployment) && (
+                            <DropdownMenuItem
+                                onSelect={() =>
+                                    onAction({
+                                        kind: 'redeploy',
+                                        deployment,
+                                        noCache: true,
+                                    })
+                                }
+                            >
+                                Rebuild without cache
+                            </DropdownMenuItem>
+                        )}
                     {isCancellable(deployment.status) && (
                         <DropdownMenuItem
                             variant="destructive"

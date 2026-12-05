@@ -35,7 +35,7 @@ enum FindingReason: string
             self::BundledUnknown => 'In the app bundle; launchroom can’t tell if the server runs it',
             self::UnknownScope => 'Scope unknown (no lockfile)',
             self::OsPackage => 'Operating system package',
-            self::TlsAtEdge => 'TLS ends at launchroom’s edge',
+            self::TlsAtEdge => 'HTTPS ends before requests reach the app',
             self::ThirdPartyImage => 'Part of the image, waiting for a fixed version from its maintainers',
             self::LowSeverity => 'Low or medium severity',
             self::SeverityUnknown => 'No severity published',

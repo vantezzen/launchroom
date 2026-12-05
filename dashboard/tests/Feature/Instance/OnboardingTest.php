@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\AuditAction;
 use App\Enums\DomainKind;
 use App\Enums\ServerRole;
+use App\Enums\ServerStatus;
 use App\Enums\TeamRole;
 use App\Models\AuditEvent;
 use App\Models\InstanceSettings;
@@ -28,15 +29,101 @@ function stepStatuses(array $steps): array
     return collect($steps)->mapWithKeys(fn (array $step): array => [$step['id'] => $step['status']])->all();
 }
 
-test('only instance owners see the checklist and its sidebar progress', function (): void {
-    $this->actingAs($this->admin)->get(route('onboarding.show'))->assertForbidden();
-    $this->actingAs($this->admin)->patch(route('onboarding.update'), ['dismissed' => true])->assertForbidden();
+test('the checklist is the instance owner\'s or a server-managing team owner\'s, nobody else\'s', function (): void {
+    $developer = memberOf($this->team, TeamRole::Developer);
+
+    // Developers can't add servers: no checklist, no sidebar entry.
+    $this->actingAs($developer)->get(route('onboarding.show'))->assertForbidden();
+    $this->actingAs($developer)->patch(route('onboarding.update'), ['dismissed' => true])->assertForbidden();
+    $this->actingAs($developer)->post(route('onboarding.two-factor.dismiss'))->assertForbidden();
+    $this->actingAs($developer)->getJson(route('onboarding.first-app'))->assertForbidden();
+    $this->actingAs($developer)->get(route('projects.index'))->assertInertia(fn ($page) => $page->where('onboardingProgress', null));
+
+    // An admin may add servers: the team's checklist, without the platform domain.
+    $this->actingAs($this->admin)->get(route('onboarding.show'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('onboarding.scope', 'team')
+            ->where('onboarding.steps', fn ($steps): bool => array_column($steps->all(), 'id') === ['server', 'project', 'github', 'backups'])
+            ->where('onboarding.serverReadiness', ['hasServer' => false, 'waitingForApproval' => 0, 'canAddServer' => true]));
+    $this->actingAs($this->admin)->get(route('projects.index'))
+        ->assertInertia(fn ($page) => $page->where('onboardingProgress', ['done' => 0, 'skipped' => 0, 'total' => 4, 'settled' => false, 'complete' => false, 'dismissed' => false]));
+
+    // The platform domain stays the instance owner's.
     $this->actingAs($this->admin)->put(route('onboarding.domain'), ['appsDomain' => 'apps.example.com'])->assertForbidden();
     $this->actingAs($this->admin)->postJson(route('onboarding.domain.check'), ['domain' => 'apps.example.com'])->assertForbidden();
-    $this->actingAs($this->admin)->get(route('projects.index'))->assertInertia(fn ($page) => $page->where('onboardingProgress', null));
+    $this->actingAs($this->admin)->post(route('onboarding.domain.confirm'), ['anyway' => true])->assertForbidden();
 
+    $this->actingAs($this->owner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page->where('onboarding.scope', 'instance')->where('onboarding.steps', fn ($steps): bool => count($steps) === 5));
     $this->actingAs($this->owner)->get(route('projects.index'))
         ->assertInertia(fn ($page) => $page->where('onboardingProgress', ['done' => 0, 'skipped' => 0, 'total' => 5, 'settled' => false, 'complete' => false, 'dismissed' => false]));
+});
+
+test('a team owner\'s checklist counts the team\'s own servers and keeps its choices apart', function (): void {
+    $other = Team::factory()->create();
+    $teamOwner = memberOf($other, TeamRole::Owner);
+
+    $this->actingAs($teamOwner)->get(route('onboarding.show'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('onboarding.server', null)
+            ->where('onboarding.serverReadiness.hasServer', false)
+            ->where('onboarding.steps.0.status', 'pending'));
+    // Fresh and without a server: lands on Get started after sign-in.
+    $this->actingAs($teamOwner)->get(route('dashboard'))->assertRedirect(route('onboarding.show'));
+
+    // Another team's server (the instance owner's) doesn't count.
+    [$control] = Projects::server($this->team, ip: '203.0.113.7');
+    $control->forceFill(['is_control_plane' => true])->save();
+    [$own] = Projects::server($other, ip: '198.51.100.9');
+
+    $this->actingAs($teamOwner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page
+            ->where('onboarding.server.id', $own->public_id)
+            ->where('onboarding.freeWildcard', '*.198-51-100-9.sslip.io')
+            ->where('onboarding.steps.0.status', 'done'));
+
+    // The platform domain can't be skipped from a team's checklist; its skips are its own.
+    $this->actingAs($teamOwner)->patch(route('onboarding.update'), ['skip' => 'domain'])->assertRedirect();
+    $this->actingAs($teamOwner)->patch(route('onboarding.update'), ['skip' => 'github'])->assertRedirect();
+    $this->actingAs($teamOwner)->patch(route('onboarding.update'), ['dismissed' => true])->assertRedirect(route('projects.index'));
+
+    $stored = InstanceSettings::current()->onboarding;
+    expect($stored?->skipped)->toBe([])
+        ->and($stored?->dismissedAt)->toBeNull()
+        ->and($stored?->forTeam($other->id)->skipped)->toBe(['github'])
+        ->and($stored?->forTeam($other->id)->dismissedAt)->toBeString();
+
+    $this->actingAs($teamOwner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page->where('onboarding.steps.2.status', 'skipped')->where('onboarding.progress.dismissed', true));
+    $this->actingAs($this->owner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page->where('onboarding.progress.skipped', 0)->where('onboarding.progress.dismissed', false));
+});
+
+test('a team that deploys isn\'t sent back to its checklist', function (): void {
+    $world = DeploymentUi::make();
+    $admin = $world->member(TeamRole::Admin);
+
+    // Its server is online and web is live: no sidebar entry, no redirect, the page still opens.
+    $this->actingAs($admin)->get(route('projects.index'))->assertInertia(fn ($page) => $page->where('onboardingProgress', null));
+    $this->actingAs($admin)->get(route('dashboard'))->assertRedirect(route('projects.index'));
+    $this->actingAs($admin)->get(route('onboarding.show'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('onboarding.steps.0.status', 'done')->where('onboarding.steps.1.status', 'done'));
+});
+
+test('servers that stopped reporting are named for the hero', function (): void {
+    [$control] = Projects::server($this->team, ip: '203.0.113.7');
+    $control->forceFill(['is_control_plane' => true])->save();
+    [$down] = Projects::server($this->team, ip: '203.0.113.8');
+    $down->forceFill(['status' => ServerStatus::Unreachable, 'name' => 'hel-1'])->save();
+
+    $this->actingAs($this->owner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page
+            ->where('onboarding.downServerCount', 1)
+            ->where('onboarding.downServers.0.name', 'hel-1')
+            ->where('onboarding.downServers.0.status', 'unreachable'));
 });
 
 test('steps are derived from real state', function (): void {
@@ -44,7 +131,7 @@ test('steps are derived from real state', function (): void {
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('onboarding')
             ->where('onboarding.server', null)
-            ->where('onboarding.steps', fn ($steps): bool => stepStatuses($steps->all()) === ['server' => 'pending', 'github' => 'pending', 'domain' => 'pending', 'project' => 'pending', 'backups' => 'pending'])
+            ->where('onboarding.steps', fn ($steps): bool => stepStatuses($steps->all()) === ['server' => 'pending', 'project' => 'pending', 'domain' => 'pending', 'github' => 'pending', 'backups' => 'pending'])
             ->where('onboarding.canCreateProject', true));
 
     [$server] = Projects::server($this->team, ip: '203.0.113.7');
@@ -70,14 +157,15 @@ test('steps are derived from real state', function (): void {
             ->where('onboarding.projectCount', 1)
             // A project alone isn't a live app (FirstAppTest covers the rest).
             ->where('onboarding.firstApp', null)
-            ->where('onboarding.steps', fn ($steps): bool => stepStatuses($steps->all()) === ['server' => 'done', 'github' => 'done', 'domain' => 'done', 'project' => 'pending', 'backups' => 'pending'])
+            ->where('onboarding.steps', fn ($steps): bool => stepStatuses($steps->all()) === ['server' => 'done', 'project' => 'pending', 'domain' => 'done', 'github' => 'done', 'backups' => 'pending'])
             ->where('onboarding.progress.done', 3));
 });
 
-test('steps follow the first-run journey: server, GitHub, address, first app, then the optional backup', function (): void {
+test('steps follow the first-run journey: server, first app, your own domain, deploys on push, then the optional backup', function (): void {
     $this->actingAs($this->owner)->get(route('onboarding.show'))
         ->assertInertia(fn ($page) => $page
-            ->where('onboarding.steps', fn ($steps): bool => array_column($steps->all(), 'id') === ['server', 'github', 'domain', 'project', 'backups'])
+            ->where('onboarding.steps', fn ($steps): bool => array_column($steps->all(), 'id') === ['server', 'project', 'domain', 'github', 'backups'])
+            ->where('onboarding.steps.1.skippable', false)
             ->where('onboarding.steps.4.skippable', true)
             ->where('githubManifest', null)
             ->where('onboarding.githubInstallUrl', null)

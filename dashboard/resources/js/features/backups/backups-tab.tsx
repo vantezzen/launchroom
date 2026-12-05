@@ -44,7 +44,11 @@ import { RequestFailed, requestJson } from '@/lib/http';
 import { BackupHealthStatus } from '@/features/backups/backup-health';
 import { BackupTrend } from '@/features/backups/backup-trend';
 import { PointInTimeCard, pointLabel } from '@/features/backups/point-in-time';
-import { reasonLabel, zonedTime } from '@/features/backups/format';
+import {
+    clockWithZone,
+    reasonLabel,
+    zonedTime,
+} from '@/features/backups/format';
 import { groupByDay } from '@/features/backups/timeline';
 import { ActionReason } from '@/features/backups/action-reason';
 import { runButtonLabel } from '@/features/backups/overview-model';
@@ -588,7 +592,7 @@ export function ServiceBackups({
                         'swap',
                         swapping.swapUrl,
                         { confirmation },
-                        'Swap staged. Review the changes and deploy to apply them.',
+                        'Swap staged. It goes live when you apply.',
                     );
 
                     if (ok) {
@@ -1088,17 +1092,14 @@ function SwapDialog({
     );
 }
 
-/** "Today, 05:08" · "Yesterday, 05:08" · "17 Oct, 05:08". */
+/** "today, 05:08 CET", "yesterday, 05:08 CET", "17 Oct, 05:08 CET". */
 function snapshotTime(iso: string): string {
     const date = new Date(iso);
     const now = new Date();
     const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
-    const time = date.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    const time = clockWithZone(date);
 
     if (diff === 0) {
         return `today, ${time}`;
@@ -1251,8 +1252,14 @@ function ProtectionCard({
                 </div>
             )}
             {data.status.lastError !== null && (
-                <p className="border-t px-5 py-3 type-mono-small break-words text-status-error">
-                    {data.status.lastError}
+                <p className="flex items-start gap-2 border-t px-5 py-3 type-body break-words">
+                    <StatusIcon state="failed" className="mt-[3px]" />
+                    <span>
+                        <span className="font-medium text-status-error">
+                            Last backup failed.
+                        </span>{' '}
+                        {data.status.lastError}
+                    </span>
                 </p>
             )}
             <dl className="grid grid-cols-1 gap-3 border-t bg-recessed px-5 py-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1261,7 +1268,7 @@ function ProtectionCard({
                         <dt className="type-small text-muted-foreground">
                             {fact.label}
                         </dt>
-                        <dd className="truncate type-body">{fact.value}</dd>
+                        <dd className="type-body break-words">{fact.value}</dd>
                     </div>
                 ))}
             </dl>
@@ -1382,12 +1389,9 @@ function VerificationItem({ verification }: { verification: Verification }) {
     );
 }
 
-/** "05:08": a restore point's time inside its day group. */
+/** "05:08 CET": a restore point's time inside its day group. */
 function clockTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    return clockWithZone(new Date(iso));
 }
 
 /**

@@ -14,6 +14,8 @@ import {
     memoryAmount,
     memoryText,
     modeBlocked,
+    unavailable,
+    checksOnce,
     readyText,
     stateSummary,
     statusLine,
@@ -337,6 +339,81 @@ describe('checks', () => {
             state: 'info',
             label: 'Uptime monitors',
         });
+    });
+});
+
+describe('unavailable, said once', () => {
+    const consumer = eligibility({
+        general: {
+            code: 'private_consumers',
+            text: 'worker connects to web over the private network (WEB_URL). That traffic doesn’t pass the domain, so it couldn’t wake web.',
+            fix: 'canvas',
+        },
+        checks: [
+            {
+                kind: 'network',
+                ok: false,
+                text: 'worker connects to web over the private network (WEB_URL). That traffic doesn’t pass the domain, so it couldn’t wake web.',
+                reason: {
+                    code: 'private_consumers',
+                    text: 'worker connects to web over the private network (WEB_URL). That traffic doesn’t pass the domain, so it couldn’t wake web.',
+                    fix: 'canvas',
+                },
+            },
+        ],
+    });
+
+    it('puts a short reason on the cards and the long one behind Why?', () => {
+        const reason = unavailable(consumer, 'hold', 'web');
+
+        expect(reason?.headline).toBe(
+            'Not available: another service talks to it directly.',
+        );
+        expect(reason?.explanation).toContain('through its domain');
+        expect(reason?.explanation).toContain('WEB_URL');
+        expect(reason?.fix).toBe('canvas');
+        expect(unavailable(consumer, 'off', 'web')).toBeNull();
+        expect(unavailable(eligibility(), 'hold', 'web')).toBeNull();
+    });
+
+    it('names a slow start for the mode that can’t wait', () => {
+        const slow = eligibility({
+            modes: [
+                {
+                    mode: 'hold',
+                    available: false,
+                    reason: 'web took 34 s to pass its health check.',
+                    note: null,
+                },
+                {
+                    mode: 'wake_screen',
+                    available: true,
+                    reason: null,
+                    note: null,
+                },
+            ],
+        });
+
+        expect(unavailable(slow, 'hold', 'web')).toMatchObject({
+            headline: 'Not available: it takes too long to start.',
+            fix: 'health_check',
+        });
+        expect(unavailable(slow, 'wake_screen', 'web')).toBeNull();
+    });
+
+    it('shortens the blocking check row instead of repeating it', () => {
+        const shown = unavailable(consumer, 'hold', 'web');
+        const rows = checksOnce(checkRows(consumer, 'off'), consumer, shown);
+        const network = rows.find((row) => row.key === 'network');
+
+        expect(network).toMatchObject({
+            state: 'blocked',
+            text: 'Another service talks to it directly.',
+            fix: 'canvas',
+        });
+        expect(checksOnce(checkRows(consumer, 'off'), consumer, null)).toEqual(
+            checkRows(consumer, 'off'),
+        );
     });
 });
 

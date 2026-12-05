@@ -8,6 +8,14 @@ import { Spinner } from '@/components/ui/spinner';
 import { requestJson, RequestFailed } from '@/lib/http';
 import { cn } from '@/lib/utils';
 import { addUrl, checkUrl } from '@/routes/projects/import';
+import { imageLogo } from './image-import';
+import {
+    looksComplete,
+    parseImageReference,
+    shortImageName,
+    startKind,
+} from './image-reference';
+import { useImageInspection } from './queries';
 import { parseRepositoryUrl } from './repository-url';
 
 type Checked = App.Data.Git.PublicRepositoryData;
@@ -70,28 +78,55 @@ function isTyping(target: EventTarget | null): boolean {
     );
 }
 
+/** The value a moment after typing stops, for registry lookups. */
+function useSettled(value: string, ms = 700): string {
+    const [settled, setSettled] = useState(value);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setSettled(value), ms);
+
+        return () => window.clearTimeout(timer);
+    }, [value, ms]);
+
+    return settled;
+}
+
 /**
- * "Paste a Git URL" (docs/19 §4.3): the hero field of New project. Live
- * grammar check and provider mark while typing; the repository is read
- * (branches, default branch, template match) when a URL is pasted, after a
- * pause on a complete URL, or on Enter. Continue adds it as a plain git
- * repository and hands it to the import flow. `/` focuses the field.
+ * "Paste a Git URL or an image" (docs/19 §4.3, U04): the hero field of New
+ * project. Live grammar check and provider mark while typing; the
+ * repository is read (branches, default branch, template match) when a URL
+ * is pasted, after a pause on a complete URL, or on Enter. Continue adds it
+ * as a plain git repository and hands it to the import flow. A Docker image
+ * (`nginx:alpine`, `ghcr.io/…`) is recognised instead: its registry is read
+ * after a pause (found, the port it declares) and Continue opens the image
+ * step. `/` focuses the field.
  */
 export function RepositoryUrlField({
     templates,
     onContinue,
     onUseTemplate,
+    onImage,
 }: {
     templates: Template[];
     onContinue: (repository: Repository, branch: string | null) => void;
     onUseTemplate: (template: Template) => void;
+    onImage: (image: string) => void;
 }) {
     const input = useRef<HTMLInputElement>(null);
     const [value, setValue] = useState('');
     const [state, setState] = useState<State>({ kind: 'idle' });
     const [showError, setShowError] = useState(false);
+    const isImage = startKind(value) === 'image';
+    const image = isImage ? parseImageReference(value.trim()) : null;
+    const settled = useSettled(value.trim());
+    const imageQuery = useImageInspection(
+        isImage && settled === value.trim() && looksComplete(settled)
+            ? settled
+            : null,
+    );
+    const imageCheck = isImage ? (imageQuery.data ?? null) : null;
     const parsed = useMemo(() => parseRepositoryUrl(value), [value]);
-    const checkedFor = parsed.ok ? parsed.fullName : null;
+    const checkedFor = parsed.ok && !isImage ? parsed.fullName : null;
     const current = 'url' in state && state.url === checkedFor ? state : null;
     const result =
         current?.kind === 'checked' || current?.kind === 'continuing'
@@ -229,6 +264,12 @@ export function RepositoryUrlField({
     };
 
     const submit = () => {
+        if (isImage) {
+            onImage(value.trim());
+
+            return;
+        }
+
         if (!parsed.ok) {
             setShowError(true);
 
@@ -256,15 +297,23 @@ export function RepositoryUrlField({
         });
     };
 
-    const mark = parsed.ok
-        ? parsed.provider
-        : (parsed.provider ?? (value.trim() === '' ? null : 'git'));
-    const busy = current?.kind === 'checking' || current?.kind === 'continuing';
-    const invalid = !parsed.ok && parsed.error !== '' && showError;
-    const problem =
-        current?.kind === 'failed'
-            ? current.message
-            : (result?.problem ?? null);
+    const mark = isImage
+        ? imageLogo(image)
+        : parsed.ok
+          ? parsed.provider
+          : (parsed.provider ?? (value.trim() === '' ? null : 'git'));
+    const busy =
+        !isImage &&
+        (current?.kind === 'checking' || current?.kind === 'continuing');
+    const invalid = !isImage && !parsed.ok && parsed.error !== '' && showError;
+    const problem = isImage
+        ? imageCheck?.status === 'not_found' ||
+          imageCheck?.status === 'needs_sign_in'
+            ? imageCheck.message
+            : null
+        : current?.kind === 'failed'
+          ? current.message
+          : (result?.problem ?? null);
 
     return (
         <div className="flex flex-col gap-3">
@@ -296,7 +345,7 @@ export function RepositoryUrlField({
                     )}
                 </span>
                 <label htmlFor="repository-url" className="sr-only">
-                    Git repository URL
+                    Git repository URL or Docker image
                 </label>
                 <input
                     ref={input}
@@ -308,7 +357,7 @@ export function RepositoryUrlField({
                     autoCorrect="off"
                     spellCheck={false}
                     value={value}
-                    placeholder="https://github.com/owner/app"
+                    placeholder="https://github.com/owner/app or nginx:alpine"
                     aria-invalid={invalid || problem ? true : undefined}
                     aria-describedby="repository-url-status"
                     onChange={(event) => {
@@ -322,7 +371,10 @@ export function RepositoryUrlField({
                             event.preventDefault();
                             setValue(pasted.trim());
                             setShowError(true);
-                            void check(pasted.trim());
+
+                            if (startKind(pasted) !== 'image') {
+                                void check(pasted.trim());
+                            }
                         }
                     }}
                     onBlur={() => value.trim() !== '' && setShowError(true)}
@@ -355,7 +407,16 @@ export function RepositoryUrlField({
                 aria-live="polite"
                 className="flex min-h-5 items-center gap-2 px-1 type-small text-muted-foreground"
             >
-                {invalid ? (
+                {isImage && image ? (
+                    <ImageLine
+                        name={shortImageName(image)}
+                        check={imageCheck}
+                        reading={
+                            looksComplete(value.trim()) &&
+                            (settled !== value.trim() || imageQuery.isFetching)
+                        }
+                    />
+                ) : invalid ? (
                     <>
                         <StatusIcon state="failed" />
                         <span className="text-status-error">
@@ -416,7 +477,7 @@ export function RepositoryUrlField({
                 ) : (
                     <span>
                         Any public repository on GitHub, GitLab, Codeberg or
-                        your own git server.
+                        your own git server, or a Docker image.
                     </span>
                 )}
             </p>
@@ -431,6 +492,66 @@ export function RepositoryUrlField({
                 />
             )}
         </div>
+    );
+}
+
+/**
+ * The status line for an image: what Continue does, then what the registry
+ * said (public on Docker Hub, the port it listens on) or the problem.
+ */
+function ImageLine({
+    name,
+    check,
+    reading,
+}: {
+    name: string;
+    check: App.Data.Projects.ImageInspectionData | null;
+    reading: boolean;
+}) {
+    if (check?.status === 'not_found' || check?.status === 'needs_sign_in') {
+        return (
+            <>
+                <StatusIcon state="failed" />
+                <span className="text-status-error">{check.message}</span>
+            </>
+        );
+    }
+
+    if (reading && !check) {
+        return (
+            <>
+                <Spinner className="size-3.5" />
+                Reading{' '}
+                <span className="truncate font-mono text-foreground">
+                    {name}
+                </span>
+            </>
+        );
+    }
+
+    if (check?.status === 'found') {
+        return (
+            <MetaLine className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-foreground">
+                    <StatusIcon state="active" />
+                    {check.private ? 'Private' : 'Public'} image on{' '}
+                    {check.registryLabel}
+                </span>
+                <span>
+                    {check.port !== null
+                        ? `Listens on port ${check.port}`
+                        : 'Declares no port'}
+                </span>
+                <span>Press Enter to deploy it</span>
+            </MetaLine>
+        );
+    }
+
+    return (
+        <span>
+            Press Enter to deploy the image{' '}
+            <span className="font-mono text-foreground">{name}</span>
+        </span>
     );
 }
 

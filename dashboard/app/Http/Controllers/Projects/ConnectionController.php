@@ -71,7 +71,7 @@ final class ConnectionController extends Controller
 
         $deleteConnection->handle($connection, $this->auditActor($request, $user));
 
-        Toast::success('Connection removed with its variables. Deploy to apply it.');
+        Toast::success('Connection removed with its variables. It goes away when you apply.');
 
         return back();
     }

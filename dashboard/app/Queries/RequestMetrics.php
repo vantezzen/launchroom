@@ -27,6 +27,14 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class RequestMetrics
 {
+    /**
+     * Below this many requests an error share says nothing (1 failure in 5
+     * requests is not "20 % errors"). The same rule in
+     * resources/js/features/metrics/format.ts (`MIN_REQUESTS`) and the
+     * deployment page's comparison (D125).
+     */
+    public const int MIN_REQUESTS = 50;
+
     private const string SUMS = 'sum(requests) as requests, sum(status_2xx) as s2, sum(status_3xx) as s3, sum(status_4xx) as s4, sum(status_5xx) as s5, sum(bytes_in) as bytes_in, sum(bytes_out) as bytes_out';
 
     /**
@@ -122,6 +130,22 @@ final readonly class RequestMetrics
     public static function rate(int $part, int $total): ?float
     {
         return $total > 0 ? round($part / $total * 100, 2) : null;
+    }
+
+    /** Whether $requests are enough to show or compare a share of them. */
+    public static function enough(?int $requests): bool
+    {
+        return $requests !== null && $requests >= self::MIN_REQUESTS;
+    }
+
+    /**
+     * An error share for display (Analytics): rate() from MIN_REQUESTS
+     * requests on, null below, so the page says "Too few requests" instead
+     * of a share that alarms for no reason.
+     */
+    public static function share(int $part, int $total): ?float
+    {
+        return self::enough($total) ? self::rate($part, $total) : null;
     }
 
     /**

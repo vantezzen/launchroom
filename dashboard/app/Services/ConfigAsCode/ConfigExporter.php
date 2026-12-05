@@ -210,6 +210,12 @@ final readonly class ConfigExporter
         unset($current['healthcheck'], $default['healthcheck'], $current['files'], $default['files']);
 
         $out = SettingsMap::changed($current, $default);
+
+        // An unset timeout is left out, as the file's schema has no null there (D131).
+        if (is_array($out['schedule'] ?? null)) {
+            $out['schedule'] = array_filter($out['schedule'], static fn (mixed $value): bool => $value !== null);
+        }
+
         $healthcheck = SettingsMap::changed(Arrays::assoc($health), Arrays::assoc($defaults->healthcheck->toArray()));
 
         if ($healthcheck !== []) {

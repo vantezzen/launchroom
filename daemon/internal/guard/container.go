@@ -179,6 +179,9 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		hostAllowed = append(hostAllowed, "GroupAdd")
 	case classAccessHelper:
 		hostAllowed = append(hostAllowed, "ReadonlyRootfs")
+	case classWorkload:
+		// Bounded by policy.CheckContainer (D130).
+		hostAllowed = append(hostAllowed, "ShmSize", "Tmpfs")
 	default:
 		if sh, ok := shapes[cls]; ok {
 			hostAllowed = append(hostAllowed, sh.extraHost...)

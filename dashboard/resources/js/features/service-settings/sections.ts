@@ -14,7 +14,6 @@ import {
     ShieldCheck,
     SlidersHorizontal,
     TriangleAlert,
-    Variable,
     Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -37,8 +36,8 @@ export type SettingsArea = SettingsNavGroup<SectionId>;
 
 /**
  * The Settings tab's structure for one service (docs/08 §16): which pages
- * exist depends on the kind. Variables sit right under Source (what the
- * service is made of), Backups beside Volumes (its data).
+ * exist depends on the kind. Backups sit beside Volumes (its data).
+ * Variables are a panel tab of their own (D121), not a page here.
  */
 export function settingsAreas(context: SettingsContext): SettingsArea[] {
     const { node, settings, canUpdate, canDelete } = context;
@@ -68,7 +67,6 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
             label: 'Build & deploy',
             pages: [
                 ...page('source', 'Source', sourceIcon),
-                ...page('variables', 'Variables', Variable),
                 ...page('build', 'Build', Boxes, kind === 'app'),
                 ...page('deploy', 'Deploy', Rocket, kind !== 'database'),
                 ...page('schedule', 'Schedule', CalendarClock, kind === 'cron'),

@@ -16,6 +16,25 @@ import { requestJson, RequestFailed } from '@/lib/http';
 import { recheck, webhook } from '@/routes/git/servers';
 import { vocabulary } from '@/lib/vocabulary';
 
+/**
+ * A plain git server reached over SSH: only those pin a host key and use a
+ * deploy key (the server's rule: `PlainGitProvider`, `ssh://` URLs). HTTPS
+ * connections, such as public repositories imported by URL, have neither.
+ */
+export function usesSsh(connection: App.Data.Git.GitConnectionData): boolean {
+    return connection.provider === 'git' && connection.url.startsWith('ssh://');
+}
+
+/** An SSH connection whose host key someone has to check before builds run. */
+export function needsHostKeyCheck(
+    connection: App.Data.Git.GitConnectionData,
+): boolean {
+    return (
+        usesSsh(connection) &&
+        (connection.status === 'pending' || !connection.hostKeysConfirmed)
+    );
+}
+
 function health(connection: App.Data.Git.GitConnectionData): {
     state: StatusState;
     label: string;
@@ -29,19 +48,17 @@ function health(connection: App.Data.Git.GitConnectionData): {
         case 'pending':
             return {
                 state: 'idle',
-                label:
-                    connection.provider === 'git'
-                        ? 'Waiting for you to check the host key and add the deploy key'
-                        : 'Not finished: sign in to connect',
+                label: usesSsh(connection)
+                    ? 'Waiting for you to check the host key and add the deploy key'
+                    : connection.provider === 'git'
+                      ? 'Not finished yet'
+                      : 'Not finished: sign in to connect',
             };
         default:
-            if (
-                connection.provider === 'git' &&
-                !connection.hostKeysConfirmed
-            ) {
+            if (usesSsh(connection) && !connection.hostKeysConfirmed) {
                 return {
                     state: 'warning',
-                    label: 'Host key changed: builds wait for you',
+                    label: 'Host key changed: check it so builds can continue',
                 };
             }
 
@@ -62,16 +79,36 @@ function health(connection: App.Data.Git.GitConnectionData): {
  * One GitLab, Gitea/Forgejo or plain git connection (docs/19 §4): logo,
  * name, where it is, one health line and the one action that matters now.
  */
+/** The one action a connection needs now, if any (the page gives one of them the primary button). */
+export function needsAction(
+    connection: App.Data.Git.GitConnectionData,
+): boolean {
+    return (
+        connection.canManage &&
+        (connection.status === 'needs_reauth' ||
+            (connection.status === 'pending' &&
+                connection.provider !== 'git') ||
+            needsHostKeyCheck(connection))
+    );
+}
+
 export function GitConnectionCard({
     connection,
     onSignInAgain,
+    primary = false,
+    explainWebhook = true,
 }: {
     connection: App.Data.Git.GitConnectionData;
     onSignInAgain: (connection: App.Data.Git.GitConnectionData) => void;
+    /** One primary button per page (design-system §6): the first card that needs you. */
+    primary?: boolean;
+    /** The poll-webhook sentence shows once on the page, on the first plain git card. */
+    explainWebhook?: boolean;
 }) {
+    const actionVariant = primary ? 'default' : 'outline';
     const line = health(connection);
     const plain = connection.provider === 'git';
-    const ssh = plain && connection.url.startsWith('ssh://');
+    const ssh = usesSsh(connection);
     const shown = plain ? connection.name : connection.serverLabel;
     const repos = `${connection.repositoriesCount} ${connection.repositoriesCount === 1 ? 'repository' : 'repositories'}`;
 
@@ -117,6 +154,7 @@ export function GitConnectionCard({
                             (connection.status === 'pending' && !plain)) && (
                             <Button
                                 size="sm"
+                                variant={actionVariant}
                                 onClick={() => onSignInAgain(connection)}
                             >
                                 {connection.status === 'pending'
@@ -124,22 +162,20 @@ export function GitConnectionCard({
                                     : 'Sign in again'}
                             </Button>
                         )}
-                        {plain &&
-                            (connection.status === 'pending' ||
-                                !connection.hostKeysConfirmed) && (
-                                <Button size="sm" asChild>
-                                    <Link
-                                        href={
-                                            edit({
-                                                query: { setup: connection.id },
-                                            }).url
-                                        }
-                                        preserveScroll
-                                    >
-                                        Continue setup
-                                    </Link>
-                                </Button>
-                            )}
+                        {needsHostKeyCheck(connection) && (
+                            <Button size="sm" variant={actionVariant} asChild>
+                                <Link
+                                    href={
+                                        edit({
+                                            query: { setup: connection.id },
+                                        }).url
+                                    }
+                                    preserveScroll
+                                >
+                                    Continue setup
+                                </Link>
+                            </Button>
+                        )}
                         {ssh &&
                             connection.status === 'active' &&
                             connection.hostKeysConfirmed && (
@@ -205,7 +241,9 @@ export function GitConnectionCard({
             </div>
             {connection.provider === 'git' &&
                 connection.status === 'active' &&
-                connection.canManage && <PollWebhook id={connection.id} />}
+                connection.canManage && (
+                    <PollWebhook id={connection.id} explain={explainWebhook} />
+                )}
         </section>
     );
 }
@@ -216,7 +254,7 @@ type WebhookDetails = { url: string; header: string; secret: string };
  * The optional "poll now" webhook of a plain git server (docs/19 §4.2): the
  * secret is fetched on request (audited), never part of the page.
  */
-function PollWebhook({ id }: { id: string }) {
+function PollWebhook({ id, explain }: { id: string; explain: boolean }) {
     const [details, setDetails] = useState<WebhookDetails | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -234,10 +272,12 @@ function PollWebhook({ id }: { id: string }) {
     if (details === null) {
         return (
             <div className="flex flex-wrap items-center gap-3 border-t px-5 py-3">
-                <p className="type-small text-muted-foreground">
-                    Let your git server notify launchroom after each push
-                    instead of waiting for the next check.
-                </p>
+                {explain && (
+                    <p className="type-small text-muted-foreground">
+                        Let your git server notify launchroom after each push
+                        instead of waiting for the next check.
+                    </p>
+                )}
                 <Button variant="ghost" size="sm" onClick={reveal}>
                     Set up a webhook
                 </Button>

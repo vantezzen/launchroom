@@ -1,0 +1,20 @@
+schema: launchroom.template/v1
+id: postgres-pgvector
+name: Postgres with pgvector
+tagline: Vector search for AI apps, with backups.
+description: >-
+    A managed PostgreSQL with the pgvector extension built in, for embeddings
+    and similarity search. Connect your app to it and run
+    CREATE EXTENSION vector once. Backups and point-in-time recovery work like
+    any other Postgres.
+category: data
+logo: postgres
+website: https://github.com/pgvector/pgvector
+license: PostgreSQL
+repositories:
+    - https://github.com/pgvector/pgvector
+services:
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18', flavour: pgvector }

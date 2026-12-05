@@ -53,6 +53,9 @@ function check(
         checkedAt: '2026-11-19T09:30:00Z',
         proxy: null,
         reachedOverHttp: false,
+        zone: null,
+        provider: null,
+        nextCheckAt: null,
     };
 }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Templates;
 
 use App\Data\Templates\TemplateInputData;
+use App\Data\Templates\TemplateSignInData;
 use App\Support\Compose\YamlLineIndex;
 use App\Support\Images\CuratedPin;
 use App\Support\Images\ImageReference;
@@ -39,6 +40,8 @@ final readonly class TemplateDefinition
         public array $configs = [],
         public array $repositories = [],
         public ?string $starter = null,
+        /** The first sign-in of the app (U27). */
+        public ?TemplateSignInData $signIn = null,
     ) {}
 
     public function input(string $id): ?TemplateInputData

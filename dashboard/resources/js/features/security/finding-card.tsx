@@ -41,12 +41,27 @@ export function SeverityText({
     );
 }
 
-/** "⚠ Known exploited since 3 Oct" */
+/**
+ * "⚠ Attackers use this now, since 3 Oct": a known exploited advisory
+ * (CISA KEV) says why it leads the list, in words a newcomer acts on.
+ */
 export function KnownExploited({ since }: { since: string | null }) {
     return (
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+        <span
+            className="inline-flex items-center gap-1.5 font-medium text-foreground"
+            title={
+                since
+                    ? `On the known exploited list since ${shortDate(since)}`
+                    : 'On the known exploited list'
+            }
+        >
             <StatusIcon state="warning" />
-            Known exploited{since ? ` since ${shortDate(since)}` : ''}
+            Attackers use this now
+            {since && (
+                <span className="font-normal text-muted-foreground">
+                    since {shortDate(since)}
+                </span>
+            )}
         </span>
     );
 }

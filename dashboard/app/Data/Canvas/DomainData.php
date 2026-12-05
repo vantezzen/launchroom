@@ -6,13 +6,20 @@ namespace App\Data\Canvas;
 
 use App\Data\Domains\CertificateData;
 use App\Data\Domains\DnsCheckData;
+use App\Data\Domains\DomainHeaderData;
+use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRedirectData;
 use App\Enums\DomainKind;
+use App\Enums\Domains\DnsProvider;
 use Spatie\LaravelData\Data;
 
 final class DomainData extends Data
 {
     /**
      * @param  list<DnsRecordData>  $dnsRecords  what to point at us (custom domains only)
+     * @param  list<DomainHeaderData>  $headers
+     * @param  list<string>  $allowFrom
+     * @param  list<DomainPathData>  $paths
      */
     public function __construct(
         public string $id,
@@ -44,5 +51,18 @@ final class DomainData extends Data
         public bool $hsts = false,
         /** The HSTS toggle applies (custom, not itself a redirect). */
         public bool $canSetHsts = false,
+        /** A "Redirect to URL" domain (D126): no app behind it. */
+        public ?DomainRedirectData $redirect = null,
+        /** A second port of the service (D127); null: the main port. */
+        public ?int $targetPort = null,
+        public array $headers = [],
+        public array $allowFrom = [],
+        public array $paths = [],
+        /** The routing editor applies (custom domain, not a www alias). */
+        public bool $canRoute = false,
+        /** The DNS zone ("example.co.uk"): the last check's, else a guess from the name. */
+        public ?string $zone = null,
+        /** Where the zone's DNS is managed, from its nameservers (null: unknown). */
+        public ?DnsProvider $dnsProvider = null,
     ) {}
 }

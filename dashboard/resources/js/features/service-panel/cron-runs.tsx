@@ -4,7 +4,8 @@ import { formatDuration, relativeTime } from '@/lib/format';
 /**
  * A cron service's recent runs, newest first (G19): when each started, how
  * long it took and how it ended, in words for a failed run ("Exited with
- * code 1"). Each state has its own icon and word, not only a colour.
+ * code 1"). Each state has its own icon and word, not only a colour. A
+ * run started with Run now says so (D131).
  */
 export function CronRuns({ runs }: { runs: App.Data.Services.CronRunData[] }) {
     if (runs.length === 0) {
@@ -44,8 +45,9 @@ function RunIcon({ run }: { run: App.Data.Services.CronRunData }) {
 }
 
 function describe(run: App.Data.Services.CronRunData): string {
+    const verb = run.manual ? 'Run now' : 'Started';
     const when = run.startedAt
-        ? `Started ${relativeTime(run.startedAt)}`
+        ? `${verb} ${relativeTime(run.startedAt)}`
         : null;
     const took =
         run.startedAt && run.finishedAt
@@ -62,12 +64,12 @@ function describe(run: App.Data.Services.CronRunData): string {
             : null;
 
     if (run.running) {
-        return `${when ?? 'Started'}, still running`;
+        return `${when ?? verb}, still running`;
     }
 
     const outcome = run.failed
         ? `failed${run.exitMeaning ? `: ${run.exitMeaning}` : ''}`
-        : 'succeeded';
+        : (run.exitMeaning ?? 'succeeded');
     const head = when ?? `Ended ${relativeTime(run.finishedAt ?? '')}`;
 
     return `${head}, ${outcome}${took ? ` after ${took}` : ''}`;

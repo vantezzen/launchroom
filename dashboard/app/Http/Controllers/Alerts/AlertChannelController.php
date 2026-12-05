@@ -11,9 +11,8 @@ use App\Actions\Alerts\SetFallbackChannel;
 use App\Actions\Alerts\UpdateAlertChannel;
 use App\Data\Alerts\AlertChannelInput;
 use App\Data\Alerts\AlertChannelUpdateInput;
-use App\Data\Inertia\ToastData;
+use App\Enums\Alerts\AlertChannelKind;
 use App\Enums\Alerts\AlertDeliveryStatus;
-use App\Enums\ToastType;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\CurrentTeam;
 use App\Http\Toast;
@@ -93,11 +92,26 @@ final class AlertChannelController extends Controller
         Gate::authorize('test', $alertChannel);
 
         $delivery = $send->handle($alertChannel);
+        $sent = $delivery->status === AlertDeliveryStatus::Sent;
 
-        Toast::show($delivery->status === AlertDeliveryStatus::Sent
-            ? new ToastData(ToastType::Success, "Test sent to {$alertChannel->name}.")
-            : new ToastData(ToastType::Error, $delivery->error ?? 'The test could not be sent.'));
+        // Shown in the channel's row, where the button was (docs/15 §3.6).
+        Inertia::flash('alertTestResult', [
+            'channel' => $alertChannel->public_id,
+            'ok' => $sent,
+            'message' => $sent ? $this->sentLine($alertChannel) : ($delivery->error ?? 'The test could not be sent.'),
+        ]);
 
         return back();
+    }
+
+    /** "Sent. Check #ops in Slack." in the reader's words for each kind. */
+    private function sentLine(AlertChannel $channel): string
+    {
+        return match ($channel->kind) {
+            AlertChannelKind::Email => 'Sent. Check the inbox, and the spam folder if it isn’t there in a minute.',
+            AlertChannelKind::Slack => 'Sent. Check the Slack channel this webhook posts to.',
+            AlertChannelKind::Discord => 'Sent. Check the Discord channel this webhook posts to.',
+            AlertChannelKind::Webhook => 'Sent. Your receiver answered with a success code.',
+        };
     }
 }

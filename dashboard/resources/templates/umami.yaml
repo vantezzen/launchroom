@@ -3,12 +3,14 @@ id: umami
 name: Umami
 tagline: Privacy-friendly website analytics.
 description: >-
-    See visitors, pages and referrers without cookies or tracking banners. Sign
-    in with admin / umami the first time, then change the password.
+    See visitors, pages and referrers without cookies or tracking banners.
 category: analytics
 logo: umami
 website: https://umami.is
 license: MIT
+signIn:
+    user: admin
+    password: umami
 repositories:
     - https://github.com/umami-software/umami
 inputs:

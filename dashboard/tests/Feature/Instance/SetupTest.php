@@ -7,6 +7,7 @@ use App\Models\InstanceSettings;
 use App\Models\Server;
 use App\Models\Team;
 use App\Models\User;
+use App\Support\Auth\PasswordHint;
 use Illuminate\Support\Facades\Artisan;
 
 function ownerPayload(string $token): array
@@ -83,11 +84,21 @@ test('setup requires the right, unexpired token', function (): void {
 });
 
 test('setup is gone once a user exists', function (): void {
-    User::factory()->create();
+    $user = User::factory()->create();
 
-    $this->get(route('setup.show'))->assertNotFound();
+    // Re-opening the installer's link says so and points at sign-in (U28).
+    $this->get(route('setup.show', ['token' => 'lr_setup_old']))->assertOk()
+        ->assertInertia(fn ($page) => $page->component('setup')->where('done', true)->missing('token')->missing('server'));
     $this->post(route('setup.store'), ownerPayload('anything'))->assertNotFound();
     $this->artisan('launchroom:setup-token')->assertFailed();
+
+    // Signed in, it goes home instead.
+    $this->actingAs($user)->get(route('setup.show'))->assertRedirect(route('dashboard'));
+});
+
+test('setup states the password rule under the field (U28)', function (): void {
+    $this->get(route('setup.show'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('done', false)->where('passwordHint', PasswordHint::for()));
 });
 
 test('two-factor is recommended for instance owners, never required (D33)', function (): void {

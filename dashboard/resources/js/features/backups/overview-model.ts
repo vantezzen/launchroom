@@ -17,6 +17,7 @@ export function whenLabel(iso: string, now: Date = new Date()): string {
     const time = at.toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
+        hourCycle: 'h23',
     });
     const startOf = (d: Date) =>
         new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -68,7 +69,7 @@ export function heroTitle(
 ): string {
     switch (summary.state) {
         case 'unconfigured':
-            return 'Nothing is backed up off your servers yet.';
+            return 'Not protected yet. Nothing is backed up off your servers.';
         case 'running': {
             const waiting = summary.queued;
             const head =
@@ -86,8 +87,8 @@ export function heroTitle(
         }
         case 'attention':
             return summary.attention.length === 1
-                ? `${summary.attention[0].name} needs you.`
-                : `${plural(summary.attention.length, 'item')} need you.`;
+                ? `${summary.attention[0].name} needs you. ${summary.ok} of ${summary.total} are backed up.`
+                : `${summary.attention.length} backups need you. ${summary.ok} of ${summary.total} are backed up.`;
         case 'waiting':
             if (summary.lastSucceededAt === null) {
                 return summary.nextRunAt !== null
@@ -410,3 +411,123 @@ export function batchOutcome(batch: BackupBatch): string | null {
 
     return `${batch.succeeded} of ${batch.total} backed up. ${failedPart}`;
 }
+
+/**
+ * Why an item is on the "Needs you" list, or null (U38, D124): a failed or
+ * overdue backup, storage that was removed, or a first backup that can't
+ * happen yet (the database isn't deployed, its server is offline). A
+ * paused item was paused on purpose and stays off the list.
+ */
+export function attentionTone(
+    item: BackupItem,
+): 'error' | 'warning' | 'info' | null {
+    if (item.run !== null) {
+        return null;
+    }
+
+    if (item.state === 'failed' || item.storageRemoved) {
+        return 'error';
+    }
+
+    if (item.state === 'overdue') {
+        return 'warning';
+    }
+
+    const blocked = item.backUp.disabled?.code;
+
+    return item.state === 'waiting' &&
+        (blocked === 'not_deployed' || blocked === 'server_offline')
+        ? 'info'
+        : null;
+}
+
+const toneOrder = { error: 0, warning: 1, info: 2 } as const;
+
+/** Every item that needs the reader, the worst first, then by project. */
+export function needsYou(items: BackupItem[]): BackupItem[] {
+    return items
+        .filter((item) => attentionTone(item) !== null)
+        .sort((a, b) => {
+            const tone =
+                toneOrder[attentionTone(a) ?? 'info'] -
+                toneOrder[attentionTone(b) ?? 'info'];
+
+            return tone !== 0
+                ? tone
+                : (a.projectName ?? '').localeCompare(b.projectName ?? '');
+        });
+}
+
+/** "postgres in shop", "/app/data of api in shop (staging)", "launchroom itself". */
+export function itemTitle(item: BackupItem): string {
+    if (item.kind === 'control_plane') {
+        return 'launchroom itself';
+    }
+
+    const what =
+        item.kind === 'volume' && item.serviceName !== null
+            ? `${item.mountPath ?? item.name} of ${item.serviceName}`
+            : item.name;
+    const where = item.projectName !== null ? ` in ${item.projectName}` : '';
+    const environment =
+        item.environmentName !== null && item.environmentKind !== 'production'
+            ? ` (${item.environmentName})`
+            : '';
+
+    return `${what}${where}${environment}`;
+}
+
+/**
+ * The cause as one sentence, in the reader's words: the server's reason
+ * for a blocked backup, the first line of a failure, or how late it is.
+ */
+export function attentionDetail(
+    item: BackupItem,
+    now: Date = new Date(),
+): string {
+    if (item.storageRemoved) {
+        return 'Its backup storage was removed. Pick new storage to keep backing it up.';
+    }
+
+    if (item.state === 'overdue') {
+        return item.lastSucceededAt !== null
+            ? `The last backup is from ${agoLabel(item.lastSucceededAt, now.getTime())}. The next one hasn’t run.`
+            : 'No backup has run yet.';
+    }
+
+    if (item.state === 'failed') {
+        return item.lastError ?? 'The last backup failed.';
+    }
+
+    return item.backUp.disabled?.message ?? 'Waiting for its first backup.';
+}
+
+/**
+ * "3 of the last 14 failed": the run strip in words, so a green "Backed
+ * up" over a red strip never stands alone. Null when nothing failed.
+ */
+export function failureLine(
+    days: { status: string }[],
+    window = 14,
+): string | null {
+    const recent = days.filter((day) => day.status !== 'none').slice(-window);
+    const failed = recent.filter((day) => day.status === 'failed').length;
+
+    if (failed === 0) {
+        return null;
+    }
+
+    return failed === recent.length
+        ? `The last ${plural(recent.length, 'backup')} failed`
+        : `${failed} of the last ${recent.length} failed`;
+}
+
+/** Whether a project group can fold to one line: nothing in it needs the reader. */
+export function groupIsCalm(items: BackupItem[]): boolean {
+    return items.every(
+        (item) => attentionTone(item) === null && item.run === null,
+    );
+}
+
+/** Few items read fine in full; more than this fold the calm groups. */
+export const FOLD_FROM_ITEMS = 8;

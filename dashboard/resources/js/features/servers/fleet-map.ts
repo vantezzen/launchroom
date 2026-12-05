@@ -19,7 +19,7 @@ export function fleetSummary(servers: Server[], places: number): string[] {
             : plural(servers.length, 'server'),
         online > 0 && online < servers.length ? `${online} online` : null,
         online === servers.length && servers.length > 0 ? 'All online' : null,
-        down > 0 ? `${down} unreachable` : null,
+        down > 0 ? `${down} offline` : null,
         waiting > 0 ? `${waiting} waiting for approval` : null,
     ].filter((part): part is string => part !== null);
 }

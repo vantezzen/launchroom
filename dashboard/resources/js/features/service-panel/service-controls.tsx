@@ -1,4 +1,5 @@
-import { Moon, MoreHorizontal, Sunrise } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { ChartLine, Moon, MoreHorizontal, Sunrise } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
@@ -8,6 +9,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -51,7 +53,8 @@ type MenuAction = 'redeploy' | 'restart' | 'stop' | 'hibernate';
  *   they run.
  * - `⋯`: Redeploy… (apps and images), Restart… and Stop…. They never
  *   disappear; one that can't run now stays in the menu, disabled, with the
- *   reason on its second line.
+ *   reason on its second line. Under a hairline, Analytics: the project's
+ *   Analytics page for this service (a link, not a tab, D121).
  *
  * Everything that changes the service asks first in a confirm popover
  * anchored to the cluster; Stop in the destructive tone. Every action is
@@ -63,12 +66,15 @@ export function ServiceControls({
     service,
     name,
     controls,
+    analyticsHref,
 }: {
     project: string;
     environment: string;
     service: string;
     name: string;
     controls: Controls;
+    /** The project's Analytics page filtered to this service. */
+    analyticsHref?: string;
 }) {
     const [busy, setBusy] = useState(false);
     const [processes, setProcesses] = useState(true);
@@ -330,10 +336,62 @@ export function ServiceControls({
                             destructive
                             onSelect={() => ask('stop')}
                         />
+                        {analyticsHref && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <AnalyticsItem href={analyticsHref} />
+                            </>
+                        )}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
         </ConfirmPopover>
+    );
+}
+
+/**
+ * The `⋯` menu for someone who can't change the service: Analytics only,
+ * in the place the actions take for everyone else.
+ */
+export function PanelMoreMenu({ analyticsHref }: { analyticsHref: string }) {
+    return (
+        <DropdownMenu>
+            <Tooltip>
+                <DropdownMenuTrigger asChild>
+                    <TooltipTrigger asChild>
+                        <Button
+                            size="icon-sm"
+                            variant="outline"
+                            aria-label="More"
+                            className="size-8"
+                        >
+                            <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                    </TooltipTrigger>
+                </DropdownMenuTrigger>
+                <TooltipContent>More</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="w-64">
+                <AnalyticsItem href={analyticsHref} />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+/** Analytics of the service: requests, errors and resources, on the project's page. */
+function AnalyticsItem({ href }: { href: string }) {
+    return (
+        <DropdownMenuItem asChild className="items-start">
+            <Link href={href}>
+                <ChartLine aria-hidden="true" className="mt-0.5" />
+                <span className="flex flex-col">
+                    <span>Analytics</span>
+                    <span className="type-small text-muted-foreground">
+                        Requests, errors and resources over time
+                    </span>
+                </span>
+            </Link>
+        </DropdownMenuItem>
     );
 }
 

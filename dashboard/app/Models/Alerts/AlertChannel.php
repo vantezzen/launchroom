@@ -6,6 +6,7 @@ namespace App\Models\Alerts;
 
 use App\Contracts\Crypto\SealedRow;
 use App\Enums\Alerts\AlertChannelKind;
+use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertSeverity;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
@@ -28,6 +29,7 @@ use InvalidArgumentException;
  * @property AlertChannelKind $kind
  * @property string $name
  * @property list<string>|null $recipients
+ * @property list<string> $events subscribable AlertDeliveryEvent values: deploy news besides alerts (D124)
  * @property string|null $target_hint
  * @property string|null $secret
  * @property string|null $wrapped_dek
@@ -56,6 +58,7 @@ final class AlertChannel extends Model implements SealedRow
         'min_severity' => 'warning',
         'fallback' => false,
         'allow_private_hosts' => false,
+        'events' => '[]',
     ];
 
     public static function publicIdPrefix(): string
@@ -71,6 +74,23 @@ final class AlertChannel extends Model implements SealedRow
     /**
      * Records the outcome of the last message (Settings shows it).
      */
+    /**
+     * Whether the channel subscribed to this deploy news (alerts reach every
+     * channel by severity instead, {@see self::wants()}).
+     */
+    public function hears(AlertDeliveryEvent $event): bool
+    {
+        return $event->isSubscribable() && in_array($event->value, $this->events, true);
+    }
+
+    /**
+     * @return list<AlertDeliveryEvent>
+     */
+    public function subscribedEvents(): array
+    {
+        return array_values(array_filter(array_map(AlertDeliveryEvent::tryFrom(...), $this->events), static fn (?AlertDeliveryEvent $event): bool => $event?->isSubscribable() ?? false));
+    }
+
     public function recordDelivery(bool $ok, ?string $error = null): void
     {
         $this->forceFill([
@@ -96,6 +116,7 @@ final class AlertChannel extends Model implements SealedRow
         return [
             'kind' => AlertChannelKind::class,
             'recipients' => 'array',
+            'events' => 'array',
             'enabled' => 'boolean',
             'min_severity' => AlertSeverity::class,
             'last_delivery_at' => 'datetime',

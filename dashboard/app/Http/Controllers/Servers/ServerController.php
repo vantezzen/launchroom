@@ -49,9 +49,17 @@ final class ServerController extends Controller
         return redirect()->to($query === [] ? $url : $url.'?'.http_build_query($query), 301);
     }
 
-    public function show(Server $server, #[CurrentUser] User $user, ServerPages $pages, ?ServerTab $tab = null): Response
+    public function show(Request $request, Server $server, #[CurrentUser] User $user, ServerPages $pages, ?ServerTab $tab = null): Response|RedirectResponse
     {
         Gate::authorize('view', $server);
+
+        // Resources folded into Overview under "More charts" (U36): old
+        // links (alerts, bookmarks) land there with their range.
+        if ($tab === ServerTab::Resources) {
+            $query = $request->query();
+
+            return redirect()->to(route('servers.show', $server, false).($query === [] ? '' : '?'.http_build_query($query)).'#charts');
+        }
 
         return Inertia::render('servers/show', $pages->show($server, $user, $tab ?? ServerTab::Overview));
     }

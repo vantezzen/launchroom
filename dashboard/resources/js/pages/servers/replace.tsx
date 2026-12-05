@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { deviceStatus } from '@/features/servers/format';
 import { roleLabels, ServerStatus } from '@/features/servers/server-status';
-import { create, index, show } from '@/routes/servers';
+import { create, index, replace as replaceRoute, show } from '@/routes/servers';
 import { store } from '@/routes/servers/replace';
 import {
     ReplacementProgress,
@@ -256,9 +256,9 @@ export default function ReplaceServer({
                                             ? `${server.name}’s key is revoked. If it comes back online, it stops its apps. Its disk isn’t touched.`
                                             : 'Pick a server first.'}
                                     </p>
+                                    {/* The rescue path: primary, the key sentence beside it says what ends (U37). */}
                                     <Button
                                         type="submit"
-                                        variant="destructive"
                                         disabled={processing || target === ''}
                                     >
                                         {processing && <Spinner />}
@@ -274,6 +274,10 @@ export default function ReplaceServer({
     );
 }
 
-ReplaceServer.layout = {
-    breadcrumbs: [{ title: 'Servers', href: index() }],
-};
+ReplaceServer.layout = (props: Props) => ({
+    breadcrumbs: [
+        { title: 'Servers', href: index() },
+        { title: props.server.name, href: show(props.server.id) },
+        { title: 'Replace', href: replaceRoute(props.server.id) },
+    ],
+});

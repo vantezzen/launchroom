@@ -9,7 +9,7 @@ request trace (`TraceCodec`, `trace_keys`, `lr_trace`, feature `requestTrace`, `
 Nothing per request is stored. The ray lives in the response; whoever has the response has its ray. This keeps the
 rule of docs/15 §1 (request metrics are aggregates, no per-request log) and of D63 (no addresses, bodies or query strings).
 
-Decisions: D102 (docs/README.md).
+Decisions: D102, D125 (docs/README.md).
 
 ## 1. Goals and limits
 
@@ -213,8 +213,22 @@ All three are dropped for servers without the feature (`NodeStateField`, `DropFi
   services.", the same answer as an unreadable ray.
 - **Page** `GET /trace?t=<header>` (route `trace`, `throttle:30,1`, Inertia page `trace` with `trace?`, `error?`,
   `input?`): with `t` the server decodes it and passes `RequestTraceData` as props, so a link to a ray can be shared
-  with a teammate. Without `t` it shows the paste field ("Paste a ray"); a decoded ray is always titled "Ray" (§7). The server computes the summary sentence, the request class and where
+  with a teammate. Without `t` it shows the paste field ("Paste a ray", with the one-line hint "The X-Launchroom-Ray
+  header on every response." under the field here and in every paste popover, D125); a decoded ray is always titled "Ray" (§7). The server computes the summary sentence, the request class and where
   the path ends (`TraceStop`: edge, firewall, app server, service); the page renders them.
+- **Find a recent request** (D125, `App\Queries\Traces\FindRecentRequest`, `GET /trace?url=<address>&at=<ISO time>`, the
+  page's props `find` and `findInput`): for someone with an address and a time but no ray (a visitor's complaint). Since
+  nothing per request is stored, it answers where to look instead of listing rays: the address is parsed (scheme
+  optional; the host must match the hostname grammar, the path is cut to URL characters that need no quoting and
+  normalised like the edge does, `App\Support\Traces\RequestPath`, a port of `traffic.NormalizePath` run against
+  `paths.json`), the host is looked up among the **team's** domains (generated, custom and deployment URLs) and the
+  service must pass View. The answer: the service ("web answers at shop.example.com", project and environment) with
+  **Logs around 14:05** (the service's logs 5 minutes on each side of `at`, or the last hour) and **Open web**; what the
+  web firewall recorded for the path or anything under it in that window (`waf_events`, at most 10, Blocked or Would
+  block, each opening the logs searched for its request id); and **Get a ray for this address now**: a copyable
+  `curl -sI 'https://<host><path>'` whose output the paste field reads, or the header from the browser's network tab.
+  A host none of the team's services answers says so; input that isn't an address gets one sentence. Same route and
+  rate limit as the page.
 - **API and CLI** (D111): `POST /api/v1/traces/decode {value}` (ability `read`, `Api\V1\TraceController`) runs the same
   decode and access check for the token's team and gives the same single answer as a `rule_violation`; it answers
   `ApiTraceData` (the page's facts without its links and device renders, plus `logsFrom`/`logsTo`, the ±60 s window of
@@ -261,7 +275,7 @@ the thing it belongs to; there is no separate details table.
   blocked (and "Blocked web's response" when it refused the app's response).
 - **Lines**: solid where the request went, dashed beyond, red dashed with ✕ and the failure where the edge couldn't
   connect (✕ alone when the row is tight). Times are not on the lines: each card says its own ("Time here") and the
-  TTFB bar adds them up.
+  time-to-first-byte bar adds them up.
 - **Motion**: everything renders in its final state at once (no entrance animation). The only motion is the flying
   dot.
 - **Flying dot**: a 5 px dot in the foreground colour at low emphasis travels the lines the request took, 1.6 s per
@@ -270,10 +284,15 @@ the thing it belongs to; there is no separate details table.
   where the request ended; a blocking mark (the firewall's ✕, a failed line's ✕) pulses once as it arrives. Web
   Animations on one shared cycle, paused while the tab is hidden, none with reduced motion. This is the one looping
   animation in the dashboard (docs/design-system.md §8).
-- **TTFB** in the canvas card's footer: "TTFB" with an info tooltip ("Time to first byte: from the edge receiving the
-  request until it sent the response headers."), the total large on the right, one segmented bar (Edge grey, the
+- **Time to first byte** in the canvas card's footer: the words, not "TTFB" (D125), with an info tooltip ("From the edge
+  receiving the request until it sent the response headers."), the total large on the right, one segmented bar (Edge grey, the
   service signal blue) with each segment named with its duration above it ("3 attempts" on the service's when the edge
   retried) and ticks below for Received, Sent to web, First byte. One segment when nothing upstream answered.
+- **What to do next** (D125, `features/request-trace/trace-next.ts`) under the path card, only when the request didn't go
+  fine and wasn't the firewall's (its own actions cover those): an unhealthy service → "See why web is unhealthy" (its
+  panel's Deployments tab, where the why card is) and "Open web"; refused, timed out or broken connections → "See why
+  web isn't answering" with the likely cause in one line; a stopped service → "Start web"; a 5xx from the app → "web's
+  recent deploys".
 - **Rules that matched** (`#trace-rules`): the decision mark and "Score 10 in Block mode." in the header with "Allow
   requests like this" (primary) on the right; each rule a row with its id (mono, muted), the CRS message and its
   category as a chip with an icon.

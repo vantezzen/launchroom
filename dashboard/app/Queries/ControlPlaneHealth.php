@@ -315,7 +315,7 @@ final readonly class ControlPlaneHealth
             $checks[] = $this->check('jobs.failed', 'Failed jobs', SystemCheckStatus::Ok, 'None in the last 24 hours.');
         } else {
             $total = array_sum(array_map(static fn (SystemFailedJobData $job): int => $job->count, $failed));
-            $checks[] = $this->check('jobs.failed', 'Failed jobs', SystemCheckStatus::Warn, "{$total} ".($total === 1 ? 'job' : 'jobs').' failed in the last 24 hours. Background jobs in Settings → System shows why.',
+            $checks[] = $this->check('jobs.failed', 'Failed jobs', SystemCheckStatus::Warn, "{$total} ".($total === 1 ? 'job' : 'jobs').' failed in the last 24 hours. Background jobs, below, names them.',
                 array_map(static fn (SystemFailedJobData $job): string => "{$job->job}: {$job->count}", $failed));
         }
 
@@ -358,19 +358,19 @@ final readonly class ControlPlaneHealth
             $settings = InstanceSettings::current();
             $destination = BackupDestination::forInstance();
         } catch (Throwable) {
-            return [$this->check('backup', 'Control-plane backup', SystemCheckStatus::Skip, 'The backup state can’t be read.')];
+            return [$this->check('backup', 'Dashboard backup', SystemCheckStatus::Skip, 'The backup state can’t be read.')];
         }
 
         $last = $status->lastSuccessfulAt;
         $ago = $last instanceof CarbonInterface ? $this->ago($last, $now) : null;
 
         $backup = match ($status->status) {
-            BackupHealth::Unconfigured => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Warn, 'Off: without a backup destination, losing this server loses every project’s settings. Set it up in Settings → Backups.'),
-            BackupHealth::Failing => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Fail, 'The latest backup failed'.($ago === null ? '.' : ", the last good one is {$ago} old."), $status->lastError === null ? [] : [mb_substr($status->lastError, 0, 200)]),
-            BackupHealth::Stale => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Warn, 'No backup succeeded for '.($ago ?? 'a long time').'.'),
-            BackupHealth::None => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Ok, 'Scheduled; no backup has run yet.'),
-            BackupHealth::Running => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Ok, 'A backup is running.'),
-            BackupHealth::Ok => $this->check('backup', 'Control-plane backup', SystemCheckStatus::Ok, 'The last backup is '.($ago ?? 'recent').' old.'),
+            BackupHealth::Unconfigured => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Warn, 'Off: without a backup destination, losing this server loses every project’s settings. Set it up in Settings → Backups.'),
+            BackupHealth::Failing => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Fail, 'The latest backup failed'.($ago === null ? '.' : ", the last good one is {$ago} old."), $status->lastError === null ? [] : [mb_substr($status->lastError, 0, 200)]),
+            BackupHealth::Stale => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Warn, 'No backup succeeded for '.($ago ?? 'a long time').'.'),
+            BackupHealth::None => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Ok, 'Scheduled; no backup has run yet.'),
+            BackupHealth::Running => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Ok, 'A backup is running.'),
+            BackupHealth::Ok => $this->check('backup', 'Dashboard backup', SystemCheckStatus::Ok, 'The last backup is '.($ago ?? 'recent').' old.'),
         };
 
         if (! $destination instanceof BackupDestination) {
@@ -385,18 +385,18 @@ final readonly class ControlPlaneHealth
     private function serverCheck(?Server $server, CarbonImmutable $now): SystemCheckData
     {
         if (! $server instanceof Server) {
-            return $this->check('server', 'This server', SystemCheckStatus::Warn, 'The server launchroom runs on isn’t connected. Apps can’t run on it until it is.');
+            return $this->check('server', 'The dashboard’s server', SystemCheckStatus::Warn, 'The server launchroom runs on isn’t connected. Apps can’t run on it until it is.');
         }
 
         $seen = $server->last_seen_at;
 
         if ($seen === null || $seen->lessThan($now->subSeconds(self::SERVER_SILENT_SECONDS))) {
-            return $this->check('server', 'This server', SystemCheckStatus::Fail, $seen === null
+            return $this->check('server', 'The dashboard’s server', SystemCheckStatus::Fail, $seen === null
                 ? 'This server never checked in.'
                 : 'This server last checked in '.$this->ago($seen, $now).' ago.');
         }
 
-        return $this->check('server', 'This server', SystemCheckStatus::Ok, 'It checks in.');
+        return $this->check('server', 'The dashboard’s server', SystemCheckStatus::Ok, 'It checks in.');
     }
 
     private function diskCheck(?Server $server): SystemCheckData
@@ -429,7 +429,7 @@ final readonly class ControlPlaneHealth
 
         return $offline === []
             ? $this->check('servers', 'Servers', SystemCheckStatus::Ok, 'All servers are connected.')
-            : $this->check('servers', 'Servers', SystemCheckStatus::Warn, count($offline).' '.(count($offline) === 1 ? 'server doesn’t' : 'servers don’t').' check in.', array_slice($offline, 0, 10));
+            : $this->check('servers', 'Servers', SystemCheckStatus::Warn, count($offline).' '.(count($offline) === 1 ? 'server is' : 'servers are').' offline.', array_slice($offline, 0, 10));
     }
 
     private function certificateCheck(CarbonImmutable $now): SystemCheckData

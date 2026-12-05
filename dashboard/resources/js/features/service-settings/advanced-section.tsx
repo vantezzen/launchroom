@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
-import { Box, Plus, X } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Box, ChevronRight, LifeBuoy, Plus, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Status } from '@/components/status';
@@ -17,7 +18,8 @@ import {
     SettingsRow,
 } from '@/components/settings/settings-card';
 import { CopyButton } from '@/components/copy-button';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, plural } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 function Value({
     value,
@@ -281,6 +283,261 @@ function ContainerSettings({ context }: { context: SettingsContext }) {
     );
 }
 
+type RuntimeForm = {
+    /** '' = Docker's default (64 MB). */
+    shmSizeMb: string;
+    tmpfs: { target: string; sizeMb: string }[];
+    user: string;
+};
+
+const MAX_TMPFS = 8;
+
+function megabytes(value: string): number {
+    const parsed = Number.parseInt(value, 10);
+
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
+ * Shared memory, in-memory folders and the user (D130). /dev/shm and every
+ * folder live in memory, so together they stay within the memory limit;
+ * launchroomd checks the same rules again. A restart, no rebuild.
+ */
+function RuntimeSettings({ context }: { context: SettingsContext }) {
+    const { settings, canUpdate } = context;
+    const memoryMb = settings.scaling.memoryMb;
+    const form = useForm<RuntimeForm>({
+        shmSizeMb:
+            settings.deploy.shmSizeMb == null
+                ? ''
+                : String(settings.deploy.shmSizeMb),
+        tmpfs: (settings.deploy.tmpfs ?? []).map((folder) => ({
+            target: folder.target,
+            sizeMb: String(folder.sizeMb),
+        })),
+        user: settings.deploy.user ?? '',
+    });
+    const data = form.data;
+    const errors = form.errors as Record<string, string | undefined>;
+    const errorFor = (prefix: string) =>
+        Object.entries(errors).find(([key]) => key.startsWith(prefix))?.[1];
+    const inMemory =
+        megabytes(data.shmSizeMb) +
+        data.tmpfs.reduce((sum, folder) => sum + megabytes(folder.sizeMb), 0);
+    const over = inMemory > memoryMb;
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((values) => ({
+            deploy: {
+                ...settings.deploy,
+                shmSizeMb:
+                    values.shmSizeMb.trim() === ''
+                        ? null
+                        : megabytes(values.shmSizeMb),
+                tmpfs: values.tmpfs
+                    .filter((folder) => folder.target.trim() !== '')
+                    .map((folder) => ({
+                        target: folder.target.trim(),
+                        sizeMb: megabytes(folder.sizeMb),
+                    })),
+                user: values.user.trim() === '' ? null : values.user.trim(),
+            },
+        }));
+        form.patch(services.settings(context.route).url, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => form.setDefaults(),
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="flex flex-col gap-8">
+            <SettingsCard
+                setting="memory-and-user"
+                title="Memory and user"
+                description={`Shared memory and in-memory folders use the service’s memory: ${inMemory > 0 ? `${inMemory} MB of ${memoryMb} MB` : `up to ${memoryMb} MB`}.`}
+                footer={
+                    over ? (
+                        <InputError
+                            message={`Together they need ${inMemory} MB, more than the memory limit of ${memoryMb} MB. Make them smaller or raise the memory under Scaling.`}
+                        />
+                    ) : undefined
+                }
+            >
+                <SettingsRow
+                    label="Shared memory"
+                    description="The size of /dev/shm. Chromium, Puppeteer and some databases need more than Docker’s 64 MB."
+                    htmlFor="runtime-shm"
+                >
+                    <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-2">
+                            <Input
+                                id="runtime-shm"
+                                inputMode="numeric"
+                                value={data.shmSizeMb}
+                                disabled={!canUpdate}
+                                placeholder="64"
+                                aria-invalid={
+                                    errorFor('deploy.shmSizeMb') !== undefined
+                                }
+                                className="w-24 text-right tabular-nums"
+                                onChange={(event) =>
+                                    form.setData(
+                                        'shmSizeMb',
+                                        event.target.value.replace(/\D/g, ''),
+                                    )
+                                }
+                            />
+                            <span className="type-small text-muted-foreground">
+                                MB
+                            </span>
+                        </div>
+                        <InputError message={errorFor('deploy.shmSizeMb')} />
+                    </div>
+                </SettingsRow>
+                <SettingsRow
+                    label="In-memory folders"
+                    description="Fast scratch space, empty again after every restart. Never on a volume."
+                >
+                    <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto">
+                        {data.tmpfs.map((folder, index) => (
+                            <div
+                                key={index}
+                                className="flex min-w-0 items-center gap-2"
+                            >
+                                <Input
+                                    value={folder.target}
+                                    disabled={!canUpdate}
+                                    aria-label={`Folder ${index + 1}`}
+                                    placeholder="/tmp/cache"
+                                    spellCheck={false}
+                                    autoComplete="off"
+                                    className="min-w-0 flex-1 font-mono text-[13px] sm:w-48"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'tmpfs',
+                                            data.tmpfs.map((item, i) =>
+                                                i === index
+                                                    ? {
+                                                          ...item,
+                                                          target: event.target
+                                                              .value,
+                                                      }
+                                                    : item,
+                                            ),
+                                        )
+                                    }
+                                />
+                                <Input
+                                    value={folder.sizeMb}
+                                    disabled={!canUpdate}
+                                    inputMode="numeric"
+                                    aria-label={`Size of folder ${index + 1} in MB`}
+                                    placeholder="64"
+                                    className="w-20 text-right tabular-nums"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'tmpfs',
+                                            data.tmpfs.map((item, i) =>
+                                                i === index
+                                                    ? {
+                                                          ...item,
+                                                          sizeMb: event.target.value.replace(
+                                                              /\D/g,
+                                                              '',
+                                                          ),
+                                                      }
+                                                    : item,
+                                            ),
+                                        )
+                                    }
+                                />
+                                <span className="type-small text-muted-foreground">
+                                    MB
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={!canUpdate}
+                                    aria-label={`Remove folder ${index + 1}`}
+                                    onClick={() =>
+                                        form.setData(
+                                            'tmpfs',
+                                            data.tmpfs.filter(
+                                                (_, i) => i !== index,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    <X />
+                                </Button>
+                            </div>
+                        ))}
+                        <div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                    !canUpdate || data.tmpfs.length >= MAX_TMPFS
+                                }
+                                onClick={() =>
+                                    form.setData('tmpfs', [
+                                        ...data.tmpfs,
+                                        { target: '', sizeMb: '64' },
+                                    ])
+                                }
+                            >
+                                <Plus /> Add folder
+                            </Button>
+                        </div>
+                        <InputError message={errorFor('deploy.tmpfs')} />
+                    </div>
+                </SettingsRow>
+                <SettingsRow
+                    label="Run as user"
+                    description="A user name or uid, like node or 1000:1000. Empty runs as the image’s own user. Capabilities stay dropped either way."
+                    htmlFor="runtime-user"
+                >
+                    <div className="flex flex-col items-end gap-1">
+                        <Input
+                            id="runtime-user"
+                            value={data.user}
+                            disabled={!canUpdate}
+                            placeholder="Image default"
+                            spellCheck={false}
+                            autoComplete="off"
+                            aria-invalid={errorFor('deploy.user') !== undefined}
+                            className="w-40 font-mono text-[13px]"
+                            onChange={(event) =>
+                                form.setData('user', event.target.value)
+                            }
+                        />
+                        <InputError message={errorFor('deploy.user')} />
+                    </div>
+                </SettingsRow>
+            </SettingsCard>
+
+            {canUpdate && (
+                <SaveRow
+                    dirty={form.isDirty}
+                    processing={form.processing}
+                    onReset={() => form.reset()}
+                    stages="restart"
+                    fields={form.data}
+                    labels={{
+                        shmSizeMb: ['Shared memory', 'memory-and-user'],
+                        tmpfs: ['In-memory folders', 'memory-and-user'],
+                        user: ['Run as user', 'memory-and-user'],
+                    }}
+                />
+            )}
+        </form>
+    );
+}
+
 function byteSize(text: string): string {
     return formatBytes(new TextEncoder().encode(text).length);
 }
@@ -330,102 +587,215 @@ export function AdvancedSection({ context }: { context: SettingsContext }) {
             title="Advanced"
             description={
                 container
-                    ? 'Container start options, plus the ids and containers behind this service for debugging and support.'
+                    ? 'How the container starts. The ids and containers behind this service sit under Details for support.'
                     : 'The ids and containers behind this service, for debugging and support.'
             }
         >
             {container && <ContainerSettings context={context} />}
 
+            {container && <RuntimeSettings context={context} />}
+
             {container && context.settings.deploy.files.length > 0 && (
                 <ConfigFiles files={context.settings.deploy.files} />
             )}
 
-            <SettingsCard setting="identifiers" title="Identifiers">
-                <SettingsRow label="Service">
-                    <Value value={advanced.serviceId} />
-                </SettingsRow>
-                <SettingsRow
-                    label="Instance"
-                    description="This service in this environment."
-                >
-                    <Value value={advanced.instanceId} />
-                </SettingsRow>
-                <SettingsRow label="Environment">
-                    <Value value={advanced.environmentId} />
-                </SettingsRow>
-                <SettingsRow label="Active deployment">
-                    <Value value={advanced.activeDeploymentId} />
-                </SettingsRow>
-            </SettingsCard>
-
-            <SettingsCard setting="runtime" title="Runtime">
-                <SettingsRow label="Docker network">
-                    <Value value={advanced.networkName} />
-                </SettingsRow>
-                {advanced.imageRepository !== null && (
-                    <SettingsRow label="Image repository">
-                        <Value value={advanced.imageRepository} />
-                    </SettingsRow>
+            <SupportDetails
+                summary={supportSummary(
+                    advanced.workloads.length,
+                    volumes.length,
                 )}
-                <SettingsRow label="Running image">
-                    <Value value={advanced.image} />
-                </SettingsRow>
-                {volumes.map((volume) => (
-                    <SettingsRow
-                        key={volume.id}
-                        label="Docker volume"
-                        description={volume.mountPath}
-                    >
-                        <Value value={volume.dockerName} />
-                    </SettingsRow>
-                ))}
-            </SettingsCard>
-
-            <SettingsCard
-                setting="containers"
-                title="Containers"
-                description={
-                    advanced.workloads.length === 0
-                        ? 'None running in this environment.'
-                        : `${advanced.workloads.length} for the active deployment.`
-                }
             >
-                {advanced.workloads.length === 0 ? (
+                <SettingsCard setting="identifiers" title="Identifiers">
+                    <SettingsRow label="Service">
+                        <Value value={advanced.serviceId} />
+                    </SettingsRow>
                     <SettingsRow
-                        label="Nothing running"
-                        description="Containers appear here after a deploy."
-                    />
-                ) : (
-                    advanced.workloads.map((workload) => (
-                        <SettingsRow
-                            key={workload.id}
-                            media={
-                                <IconTile>
-                                    <Box />
-                                </IconTile>
-                            }
-                            label={
-                                <code className="type-mono-small">
-                                    {workload.id}
-                                </code>
-                            }
-                            description={
-                                <MetaLine>
-                                    {workload.server}
-                                    {`container ${workload.containerId?.slice(0, 12) ?? 'not created'}`}
-                                    {`${workload.restartCount} ${workload.restartCount === 1 ? 'restart' : 'restarts'}`}
-                                </MetaLine>
-                            }
-                            inline
-                        >
-                            <Status
-                                state={phaseState[workload.phase] ?? 'idle'}
-                                label={workload.phase}
-                            />
+                        label="Instance"
+                        description="This service in this environment."
+                    >
+                        <Value value={advanced.instanceId} />
+                    </SettingsRow>
+                    <SettingsRow label="Environment">
+                        <Value value={advanced.environmentId} />
+                    </SettingsRow>
+                    <SettingsRow label="Active deployment">
+                        <Value value={advanced.activeDeploymentId} />
+                    </SettingsRow>
+                </SettingsCard>
+
+                <SettingsCard setting="runtime" title="Runtime">
+                    <SettingsRow label="Docker network">
+                        <Value value={advanced.networkName} />
+                    </SettingsRow>
+                    {advanced.imageRepository !== null && (
+                        <SettingsRow label="Image repository">
+                            <Value value={advanced.imageRepository} />
                         </SettingsRow>
-                    ))
-                )}
-            </SettingsCard>
+                    )}
+                    <SettingsRow label="Running image">
+                        <Value value={advanced.image} />
+                    </SettingsRow>
+                    {volumes.map((volume) => (
+                        <SettingsRow
+                            key={volume.id}
+                            label="Docker volume"
+                            description={volume.mountPath}
+                        >
+                            <Value value={volume.dockerName} />
+                        </SettingsRow>
+                    ))}
+                </SettingsCard>
+
+                <SettingsCard
+                    setting="containers"
+                    title="Containers"
+                    description={
+                        advanced.workloads.length === 0
+                            ? 'None running in this environment.'
+                            : `${advanced.workloads.length} for the active deployment.`
+                    }
+                >
+                    {advanced.workloads.length === 0 ? (
+                        <SettingsRow
+                            label="Nothing running"
+                            description="Containers appear here after a deploy."
+                        />
+                    ) : (
+                        advanced.workloads.map((workload) => (
+                            <SettingsRow
+                                key={workload.id}
+                                media={
+                                    <IconTile>
+                                        <Box />
+                                    </IconTile>
+                                }
+                                label={
+                                    <code className="type-mono-small">
+                                        {workload.id}
+                                    </code>
+                                }
+                                description={
+                                    <MetaLine>
+                                        {workload.server}
+                                        {`container ${workload.containerId?.slice(0, 12) ?? 'not created'}`}
+                                        {`${workload.restartCount} ${workload.restartCount === 1 ? 'restart' : 'restarts'}`}
+                                    </MetaLine>
+                                }
+                                inline
+                            >
+                                <Status
+                                    state={phaseState[workload.phase] ?? 'idle'}
+                                    label={workload.phase}
+                                />
+                            </SettingsRow>
+                        ))
+                    )}
+                </SettingsCard>
+            </SupportDetails>
         </SettingsPage>
+    );
+}
+
+/** "4 ids, the running image and 2 containers": what the disclosure holds. */
+export function supportSummary(containers: number, volumes: number): string {
+    const parts = [
+        '4 ids',
+        'the running image',
+        ...(volumes > 0 ? [plural(volumes, 'volume')] : []),
+        ...(containers > 0 ? [plural(containers, 'container')] : []),
+    ];
+
+    return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * The ids, the runtime and the containers behind a service, folded (docs/08
+ * §16): support asks for them, the page opens on what a user changes. The
+ * cards stay in the DOM, so settings search and `?focus=` still find their
+ * `data-setting` anchors: when one of them is revealed, the disclosure
+ * opens and brings it into view.
+ */
+export function SupportDetails({
+    summary,
+    defaultOpen = false,
+    children,
+}: {
+    summary: string;
+    defaultOpen?: boolean;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(defaultOpen);
+    const body = useRef<HTMLDivElement>(null);
+    const id = useId();
+
+    useEffect(() => {
+        const element = body.current;
+
+        if (!element) {
+            return;
+        }
+
+        const observer = new MutationObserver((records) => {
+            const revealed = records
+                .map((record) => record.target)
+                .find(
+                    (target): target is HTMLElement =>
+                        target instanceof HTMLElement &&
+                        target.hasAttribute('data-setting-flash'),
+                );
+
+            if (revealed) {
+                setOpen(true);
+                window.requestAnimationFrame(() =>
+                    revealed.scrollIntoView({ block: 'center' }),
+                );
+            }
+        });
+        observer.observe(element, {
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-setting-flash'],
+        });
+
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <section className="flex flex-col gap-8">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => setOpen((value) => !value)}
+                className="group flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card px-5 py-4 text-left shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+                <IconTile>
+                    <LifeBuoy />
+                </IconTile>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="type-body font-medium">
+                        Details for support
+                    </span>
+                    <span className="type-small text-muted-foreground">
+                        {summary}
+                    </span>
+                </span>
+                <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                        'size-4 shrink-0 text-muted-foreground transition-transform duration-fast',
+                        open && 'rotate-90',
+                    )}
+                />
+            </button>
+            <div
+                ref={body}
+                id={id}
+                hidden={!open}
+                className="flex flex-col gap-8"
+            >
+                {children}
+            </div>
+        </section>
     );
 }

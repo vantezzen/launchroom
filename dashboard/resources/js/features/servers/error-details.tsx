@@ -8,9 +8,12 @@ import { cn } from '@/lib/utils';
  */
 export function ErrorDetails({
     text,
+    label = 'Details',
     className,
 }: {
     text: string | null | undefined;
+    /** The disclosure's words ("Which jobs"); "Details" by default. */
+    label?: string;
     className?: string;
 }) {
     if (!text) {
@@ -24,10 +27,10 @@ export function ErrorDetails({
                     aria-hidden="true"
                     className="size-3.5 transition-transform duration-fast group-open:rotate-90"
                 />
-                Details
+                {label}
             </summary>
             <div className="mt-2 flex items-start gap-2 rounded-md border bg-recessed px-3 py-2">
-                <code className="min-w-0 flex-1 type-mono-small break-all text-foreground">
+                <code className="min-w-0 flex-1 type-mono-small break-all whitespace-pre-wrap text-foreground">
                     {text}
                 </code>
                 <CopyButton value={text} label="error" size="xs" />

@@ -8,12 +8,14 @@ use App\Data\Security\AdvisoryDetailData;
 use App\Data\Security\FindingCardData;
 use App\Data\Security\FindingDeploymentData;
 use App\Data\Security\FindingDetailData;
+use App\Data\Security\FindingFixData;
 use App\Data\Security\InvestigatedReplicaData;
 use App\Data\Security\InvestigationDetailData;
 use App\Data\Security\InvestigationLineData;
 use App\Data\Security\InvestigationLinkData;
 use App\Data\Security\InvestigationReplicaData;
 use App\Data\Security\InvestigationReportData;
+use App\Enums\Security\InventorySource;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Models\Deployment;
 use App\Models\Security\Advisory;
@@ -23,10 +25,13 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Support\Links;
 use App\Support\Metrics\Cast;
+use App\Support\Security\FindingFix;
+use App\Support\Security\FindingTitle;
 use App\Support\Security\Lockfiles;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Gate as Gates;
 
 /**
  * A finding's detail (docs/22 §9.3): facts, the evaluated rules, the
@@ -54,7 +59,7 @@ final readonly class FindingDetail
         $instance = $refs->instance($finding->service_instance_id);
         abort_if(! $card instanceof FindingCardData || ! $instance instanceof ServiceInstance, 404);
 
-        $gate = Gate::forUser($user);
+        $gate = Gates::forUser($user);
         $networks ??= $gate->allows('viewClientNetworks', [SecurityFinding::class, $finding->team]);
 
         // More services of the team that run this version.
@@ -72,9 +77,12 @@ final readonly class FindingDetail
         $refs->load($finding->team_id, $others);
 
         $lockfile = Lockfiles::evidence($finding->ecosystem, $finding->kind, $finding->inventory->lockfiles ?? []);
+        $advisory = $this->advisory($finding);
 
         return new FindingDetailData(
             finding: $card,
+            headline: FindingTitle::for($finding->name, $advisory->cwe ?? [], $card->service->name, $finding->severity),
+            fix: $this->fix($finding, $card, $instance, $lockfile, $gate),
             kind: $finding->kind,
             scope: $finding->scope,
             presence: $finding->presence,
@@ -87,7 +95,7 @@ final readonly class FindingDetail
             dismissedNote: $finding->dismiss_note,
             dismissedBy: $finding->dismisser?->name,
             dismissedAt: $finding->dismissed_at?->toIso8601ZuluString(),
-            advisory: $this->advisory($finding),
+            advisory: $advisory,
             investigation: $investigation === null ? null : $this->investigation($investigation, $networks),
             wafMode: $instance->waf_mode->value,
             canDismiss: $gate->allows('dismiss', $finding),
@@ -98,6 +106,34 @@ final readonly class FindingDetail
             lastSeenAt: $finding->last_seen_at->toIso8601ZuluString(),
             resolvedAt: $finding->resolved_at?->toIso8601ZuluString(),
         );
+    }
+
+    /**
+     * "How to fix" (D125) with the button's target: Redeploy only for an
+     * image service and a user who may deploy its environment.
+     */
+    private function fix(SecurityFinding $finding, FindingCardData $card, ServiceInstance $instance, ?string $lockfile, Gate $gate): FindingFixData
+    {
+        $fix = FindingFix::for(
+            ecosystem: $finding->ecosystem,
+            package: $finding->name,
+            fixedVersion: $finding->fixed_version,
+            builtImage: $finding->inventory?->source === InventorySource::Built,
+            serviceKind: $card->service->kind,
+            service: $card->service->name,
+            lockfile: $lockfile,
+            resolved: $finding->status === SecurityFindingStatus::Resolved,
+        );
+
+        if ($fix->kind === 'redeploy' && $gate->allows('deploy', $instance->environment)) {
+            $fix->redeployUrl = route('deployments.service.redeploy', [$card->service->projectId, $card->service->environmentId, $card->service->id], false);
+        }
+
+        if ($fix->kind === 'new_image') {
+            $fix->settingsUrl = Links::serviceSettings($instance, 'source');
+        }
+
+        return $fix;
     }
 
     private function deployment(SecurityFinding $finding): ?FindingDeploymentData
@@ -113,6 +149,7 @@ final readonly class FindingDetail
             $deployment->public_id,
             $deployment->commit_sha === null ? null : substr($deployment->commit_sha, 0, 7),
             Links::deployment($deployment),
+            $deployment->queued_at->toIso8601ZuluString(),
         );
     }
 

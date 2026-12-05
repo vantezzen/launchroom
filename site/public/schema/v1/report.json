@@ -3022,7 +3022,8 @@
             "duplicate",
             "port_not_bound",
             "health",
-            "hibernated"
+            "hibernated",
+            "timed_out"
           ],
           "description": "Reason is set on stopped and removed events, and on restarted events\nlaunchroomd caused itself (health)."
         },

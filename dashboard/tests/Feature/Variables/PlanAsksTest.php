@@ -49,7 +49,7 @@ test('required secrets are asked for until the service has them', function (): v
     expect($preview->missingSecrets)->toBe(['RAILS_MASTER_KEY'])
         ->and($missing->missingSecrets)->toBe(['RAILS_MASTER_KEY'])
         // Asked once, not again as "referenced but not defined".
-        ->and($missing->missingVariables)->toBe([])
+        ->and($missing->unsetVariables?->total)->toBe(0)
         ->and($set->missingSecrets)->toBe([])
         ->and($set->requiredSecrets[0]->reason)->toBe('the contents of config/master.key')
         ->and($set->volumeSuggestions[0]->path)->toBe('/rails/storage');

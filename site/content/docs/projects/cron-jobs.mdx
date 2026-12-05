@@ -52,9 +52,12 @@ An expression has five fields separated by single spaces:
 30 3 * * 1-5
 ```
 
-Each field takes numbers, `*`, ranges (`1-5`), lists (`1,15`) and steps (`*/10`). Names like `MON` or `JAN` and macros
-like `@daily` aren't supported. When both the day-of-month and the day-of-week field are restricted, a day matching
-either one runs, as in classic cron.
+Each field takes numbers, `*`, ranges (`1-5`), lists (`1,15`) and steps (`*/10`). Names like `MON` or `JAN` aren't
+supported. When both the day-of-month and the day-of-week field are restricted, a day matching either one runs, as in
+classic cron.
+
+The macros `@hourly`, `@daily` (or `@midnight`), `@weekly`, `@monthly` and `@yearly` (or `@annually`) work too.
+launchroom saves them as their five fields, so `@daily` shows as `0 0 * * *` afterwards.
 
 | Expression | Runs |
 |---|---|
@@ -74,6 +77,25 @@ UTC. It follows that zone's clock, including daylight saving time:
 - When clocks go forward, a minute that doesn't exist doesn't run.
 
 The Next runs list shows times in the schedule's zone, with your own time next to them when it differs.
+
+## Timeout
+
+**Timeout** stops a run that is still going after a set time, from 5 minutes to 24 hours (any value from 1 minute to 24
+hours in launchroom.json). The server checks once a minute, so a run stops within a minute after its timeout. It gets
+the same stop signal and grace period as any stop. A run stopped this way counts as failed, shows as "ran past its
+timeout" in **Recent runs** and triggers a failed-job alert. Without a timeout, a run may take as long as it needs; a
+run that hangs then makes the following runs skip.
+
+## Run now
+
+**Run now** at the top of the **Schedule** page runs the job's command once, right away, in the live version, with the
+job's variables and volumes. Use it to test a new job or to run a nightly job early. It stops after the job's timeout,
+at most after an hour. The schedule goes on unchanged.
+
+The page shows how the run goes. It also appears in the job's **Recent runs** as "Run now", and in its **Commands** tab
+with its output. Run now needs the permission to run commands, like the Console. Through the API it is
+`POST /api/v1/environments/{environment}/services/{service}/command-runs` with `{"scheduled": true}` and a token with the
+`run` ability.
 
 ## How runs work
 
@@ -111,7 +133,7 @@ Cron jobs can live in [launchroom.json](/docs/config-as-code) next to your code:
       "of": "api",
       "deploy": {
         "startCommand": ["php", "artisan", "reports:nightly"],
-        "schedule": { "cron": "30 3 * * 1-5", "timeZone": "America/New_York" }
+        "schedule": { "cron": "30 3 * * 1-5", "timeZone": "America/New_York", "timeoutSeconds": 1800 }
       }
     }
   }

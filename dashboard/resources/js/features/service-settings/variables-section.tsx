@@ -1,6 +1,8 @@
+import { router } from '@inertiajs/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ChevronRight,
+    Database,
     FileCode2,
     Hammer,
     KeyRound,
@@ -11,9 +13,11 @@ import {
     Plug,
     Plus,
     Search,
+    TriangleAlert,
     Wrench,
     X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -46,7 +50,9 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { Callout } from '@/components/patterns/callout';
 import { EmptyState } from '@/components/patterns/empty-state';
+import { LearnMore } from '@/components/patterns/learn-more';
 import { SettingsPage, useSettingsPage } from './section';
 import {
     stagedChangesKey,
@@ -62,6 +68,13 @@ import { ImportDialog } from '@/features/variables/import-dialog';
 import { RawEditor } from '@/features/variables/raw-editor';
 import { MASK, RevealValue } from '@/features/variables/reveal-value';
 import { VariableDialog } from '@/features/variables/variable-dialog';
+import { serviceVariablesKey } from '@/features/variables/links';
+import {
+    referenceSources,
+    systemNote,
+} from '@/features/variables/system-notes';
+import { stagedVariableEffect } from '@/features/variables/value-check';
+import { store as storeConnection } from '@/routes/projects/connections';
 import {
     applyFix,
     brokenSummary,
@@ -78,10 +91,6 @@ type VariablesSectionProps = {
 
 type Data = App.Data.Variables.ServiceVariablesData;
 type Row = App.Data.Variables.VariableRowData;
-
-function serviceVariablesKey(environment: string, service: string) {
-    return ['service-variables', environment, service] as const;
-}
 
 function Hint({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -128,54 +137,99 @@ function BuildHint({
     );
 }
 
-/** Quiet icon cues with tooltips (direction §9.5): secret, reference, build, connection. */
-function Badges({ row }: { row: Row }) {
+/** A word beside a key (U32): what the icon alone used to hint at. */
+function Tag({
+    icon: Icon,
+    label,
+    title,
+}: {
+    icon: LucideIcon;
+    label: string;
+    title: string;
+}) {
     return (
-        <span className="flex shrink-0 items-center gap-0.5">
-            {row.managedByFile && (
-                <Hint
-                    label={
-                        row.type === 'secret'
-                            ? 'launchroom.json requires this secret. Its value stays here.'
-                            : 'Set in launchroom.json. Edit it there, because the next push overwrites changes made here.'
-                    }
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span
+                    tabIndex={0}
+                    className="inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md bg-hover px-1.5 type-small text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                    <FileCode2 aria-hidden="true" />
-                </Hint>
-            )}
+                    <Icon aria-hidden="true" className="size-3 shrink-0" />
+                    <span className="truncate">{label}</span>
+                    <span className="sr-only">: {title}</span>
+                </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-72">{title}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+/**
+ * The words beside a key (direction §9.5, U32): secret, where the value
+ * comes from ("from postgres"), build time, launchroom.json. Each has its
+ * full sentence as a tooltip.
+ */
+function Tags({ row }: { row: Row }) {
+    const sources = referenceSources(row.references);
+
+    return (
+        <span className="flex flex-wrap items-center gap-1">
             {row.type === 'secret' && (
-                <Hint label="Secret: write-only after saving and masked in logs. Revealing it is audited.">
-                    <Lock aria-hidden="true" />
-                </Hint>
+                <Tag
+                    icon={Lock}
+                    label="Secret"
+                    title="Write-only after saving and masked in logs. Revealing it is recorded."
+                />
             )}
-            {row.references.length > 0 && (
-                <Hint
-                    label={`References ${row.references.join(', ')}. Resolved per environment when deploying.`}
-                >
-                    <Link2 aria-hidden="true" />
-                </Hint>
-            )}
-            <BuildHint
-                exposure={row.exposure}
-                browserInlined={row.browserInlined}
-            />
-            {row.connection === null && row.inheritedFrom !== null && (
-                <Hint
-                    label={`Set on ${row.inheritedFrom}. This service runs ${row.inheritedFrom}'s code, so it gets the same value. Change it on ${row.inheritedFrom}, or override it here.`}
-                >
-                    <Layers aria-hidden="true" />
-                </Hint>
-            )}
-            {row.connection !== null && (
-                <Hint
-                    label={
+            {row.connection !== null ? (
+                <Tag
+                    icon={Plug}
+                    label={`from ${row.connection}`}
+                    title={
                         row.inheritedFrom !== null
                             ? `Comes from the connection of ${row.inheritedFrom} to ${row.connection}, because this runs ${row.inheritedFrom}'s code. Change it on ${row.inheritedFrom}.`
                             : `Added by the connection to ${row.connection}. Remove the connection on the canvas to remove it.`
                     }
-                >
-                    <Plug aria-hidden="true" />
-                </Hint>
+                />
+            ) : row.inheritedFrom !== null ? (
+                <Tag
+                    icon={Layers}
+                    label={`from ${row.inheritedFrom}`}
+                    title={`Set on ${row.inheritedFrom}. This service runs ${row.inheritedFrom}'s code, so it gets the same value. Change it on ${row.inheritedFrom}, or override it here.`}
+                />
+            ) : (
+                sources.map((source) => (
+                    <Tag
+                        key={source}
+                        icon={Link2}
+                        label={`from ${source}`}
+                        title={`Uses ${row.references.join(', ')}. Resolved per environment when applying.`}
+                    />
+                ))
+            )}
+            {row.exposure !== 'runtime' && (
+                <Tag
+                    icon={Hammer}
+                    label={row.browserInlined ? 'Public, build' : 'Build'}
+                    title={
+                        row.browserInlined
+                            ? 'Baked into the browser bundle at build time and visible to anyone. Changing it needs a new build.'
+                            : row.exposure === 'build'
+                              ? 'Only available while building. Changing it needs a new build.'
+                              : 'Available while building and at runtime. Changing it needs a new build.'
+                    }
+                />
+            )}
+            {row.managedByFile && (
+                <Tag
+                    icon={FileCode2}
+                    label="launchroom.json"
+                    title={
+                        row.type === 'secret'
+                            ? 'launchroom.json requires this secret. Its value stays here.'
+                            : 'Set in launchroom.json. Edit it there, because the next push overwrites changes made here.'
+                    }
+                />
             )}
         </span>
     );
@@ -234,6 +288,7 @@ export function VariablesSection({
     const [rawMode, setRawMode] = useState(false);
     const [search, setSearch] = useState('');
     const [fixing, setFixing] = useState<string | null>(null);
+    const [connecting, setConnecting] = useState<string | null>(null);
 
     useEffect(() => {
         if (fixing === null) {
@@ -332,8 +387,8 @@ export function VariablesSection({
             ? ` Also used by ${data.usedBy.join(', ')}.`
             : '';
     const description = canWrite
-        ? `Changes apply with the next deploy.${usedBy} Paste a .env anywhere on this page to import it.`
-        : `Changes apply with the next deploy.${usedBy}`;
+        ? `Changes go live when you apply.${usedBy} Paste a .env anywhere on this page to import it.`
+        : `Changes go live when you apply.${usedBy}`;
 
     if (isPending) {
         return (
@@ -371,7 +426,7 @@ export function VariablesSection({
                 'delete',
                 destroy({ project, environment, variable: row.id }).url,
             );
-            changed(`${row.key} removed. Deploy to apply it.`);
+            changed(`${row.key} is removed when you apply.`);
         } catch (failure) {
             toast.error(
                 failure instanceof Error
@@ -390,8 +445,8 @@ export function VariablesSection({
             );
             changed(
                 used
-                    ? 'Shared variable added to this service. Deploy to apply it.'
-                    : 'Shared variable removed from this service. Deploy to apply it.',
+                    ? 'Shared variable added to this service. It goes live when you apply.'
+                    : 'Shared variable removed from this service when you apply.',
             );
         } catch (failure) {
             toast.error(
@@ -440,6 +495,25 @@ export function VariablesSection({
             },
         });
     const usedShared = data.shared.filter((row) => row.used).length;
+    const notLive = data.variables.filter(
+        (row) => row.notLive && !stagedKinds.has(row.id),
+    ).length;
+
+    const connect = (database: App.Data.Variables.ConnectableDatabaseData) => {
+        setConnecting(database.id);
+        router.post(
+            storeConnection({ project, environment }).url,
+            { from: service, to: database.id },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    void queryClient.invalidateQueries({ queryKey: key });
+                },
+                onFinish: () => setConnecting(null),
+            },
+        );
+    };
     // The Environments column only when some row reaches past this one.
     const showTargets = data.variables.some(
         (row) =>
@@ -527,6 +601,17 @@ export function VariablesSection({
                                 </Button>
                             )}
                         </div>
+                    )}
+
+                    {notLive > 0 && !rawMode && (
+                        <Callout
+                            tone="warning"
+                            title={`${plural(notLive, 'variable')} not live yet`}
+                        >
+                            The last deploy failed, so the running version still
+                            uses the earlier values. They go live with the next
+                            deploy that succeeds.
+                        </Callout>
                     )}
 
                     {rawMode ? (
@@ -668,6 +753,40 @@ export function VariablesSection({
                     )}
                 </section>
 
+                {canWrite && data.databases.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3.5">
+                        <span
+                            aria-hidden="true"
+                            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-recessed text-muted-foreground"
+                        >
+                            <Database className="size-4" />
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="type-label">
+                                Trying to connect a database?
+                            </span>
+                            <span className="type-small text-muted-foreground">
+                                Connect it and launchroom adds the address, user
+                                and password as variables.
+                            </span>
+                        </span>
+                        <span className="flex flex-wrap gap-2">
+                            {data.databases.slice(0, 2).map((database) => (
+                                <Button
+                                    key={database.id}
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={connecting !== null}
+                                    onClick={() => connect(database)}
+                                >
+                                    <Plug aria-hidden="true" />
+                                    Connect {database.name}
+                                </Button>
+                            ))}
+                        </span>
+                    </div>
+                )}
+
                 <SettingsCard
                     title="Shared variables"
                     description={
@@ -748,11 +867,12 @@ export function VariablesSection({
                     <CollapsibleTrigger className="group flex w-full items-center gap-3 px-5 py-4 text-left transition-colors duration-fast hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal">
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="type-body font-medium">
-                                System variables
+                                {plural(data.system.length, 'variable')} added
+                                by launchroom
                             </span>
                             <span className="type-small text-muted-foreground">
-                                {data.system.length} set by launchroom on every
-                                deployment, read-only
+                                Set on every deploy. Your own variable with the
+                                same name wins.
                             </span>
                         </span>
                         <ChevronRight
@@ -762,9 +882,8 @@ export function VariablesSection({
                     </CollapsibleTrigger>
                     <CollapsibleContent className="border-t">
                         <p className="max-w-[65ch] px-5 pt-4 pb-2 type-small text-muted-foreground">
-                            Your variables with the same name take precedence.
-                            To use one while building, add it as a variable with
-                            Build and runtime availability.
+                            To use one while building, add it as a variable
+                            available at build and runtime.
                         </p>
                         <dl className="divide-y px-5 pb-2">
                             {data.system.map((row) => (
@@ -791,9 +910,12 @@ export function VariablesSection({
                                                 Replaced by your variable
                                             </span>
                                         ) : (
-                                            row.note && (
+                                            systemNote(row.key, row.note) && (
                                                 <span className="type-small text-muted-foreground">
-                                                    {row.note}
+                                                    {systemNote(
+                                                        row.key,
+                                                        row.note,
+                                                    )}
                                                 </span>
                                             )
                                         )}
@@ -804,6 +926,12 @@ export function VariablesSection({
                     </CollapsibleContent>
                 </Collapsible>
             </div>
+
+            <p className="type-small text-muted-foreground">
+                <LearnMore page="projects/variables">
+                    How variables work
+                </LearnMore>
+            </p>
 
             {dialog && (
                 <VariableDialog
@@ -982,18 +1110,31 @@ function VariableRow({
             )}
         >
             <td className="py-3 pr-3 pl-5">
-                <div className="flex min-w-0 flex-col gap-1">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate type-mono" title={row.key}>
-                            {row.key}
-                        </span>
-                        <Badges row={row} />
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className="truncate type-mono" title={row.key}>
+                        {row.key}
                     </span>
-                    {staged !== undefined && (
-                        <span className="type-small text-signal">
-                            {staged === 'added' ? 'New' : 'Changed'}
+                    <Tags row={row} />
+                    {staged !== undefined ? (
+                        <span className="type-small">
+                            <span className="text-signal">
+                                {staged === 'added' ? 'New' : 'Changed'}
+                            </span>
                             <span className="sr-only"> (staged)</span>
+                            <span className="text-muted-foreground">
+                                , {stagedVariableEffect(row)}
+                            </span>
                         </span>
+                    ) : (
+                        row.notLive && (
+                            <span className="flex items-center gap-1 type-small">
+                                <TriangleAlert
+                                    aria-hidden="true"
+                                    className="size-3 shrink-0 text-status-progress"
+                                />
+                                Not live yet
+                            </span>
+                        )
                     )}
                     {row.overridden && (
                         <span className="type-small">

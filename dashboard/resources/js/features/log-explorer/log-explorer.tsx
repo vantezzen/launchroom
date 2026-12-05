@@ -76,6 +76,7 @@ import {
     toggleFilter,
 } from '@/features/log-explorer/query';
 import { QueryBar } from '@/features/log-explorer/query-bar';
+import { isQuietWebServerLine } from '@/features/log-explorer/types';
 import type { LogEntry, LogLevel } from '@/features/log-explorer/types';
 import type { QueryKey } from '@/features/log-explorer/query';
 
@@ -136,6 +137,7 @@ function toEntry(entry: Entry): LogEntry & {
         source: entry.source,
         deploymentId: entry.deploymentId,
         serverId: entry.serverId ?? null,
+        webServer: entry.webServer,
     };
 }
 
@@ -245,6 +247,9 @@ export function LogExplorer({
         span: ObserveWindow | null;
     } | null>(null);
     const [filtersOpen, setFiltersOpen] = useState(false);
+    // The image's web server talks a lot at start-up (D125): its notes and
+    // warnings wait behind a toggle, its errors always show.
+    const [showWebServer, setShowWebServer] = useState(false);
     const [messageOpen, setMessageOpen] = useState(true);
     const cursor = useRef(0);
     const args = { project: project ?? '', environment: environment ?? '' };
@@ -454,6 +459,10 @@ export function LogExplorer({
                     return false;
                 }
 
+                if (!showWebServer && isQuietWebServerLine(row)) {
+                    return false;
+                }
+
                 if (span === null) {
                     return true;
                 }
@@ -462,7 +471,11 @@ export function LogExplorer({
 
                 return at >= span.from && at <= span.to;
             }),
-        [rows, parsed, span],
+        [rows, parsed, span, showWebServer],
+    );
+    const webServerLines = useMemo(
+        () => rows.filter(isQuietWebServerLine).length,
+        [rows],
     );
     // Counts come from the loaded lines; a selected value stays listed (at
     // its count) so it can be unselected after the server narrowed them.
@@ -766,6 +779,27 @@ export function LogExplorer({
         <EmptyState icon={ScrollText} variant="plain" className="py-16">
             {error}
         </EmptyState>
+    ) : !showWebServer &&
+      webServerLines > 0 &&
+      rows.every(isQuietWebServerLine) &&
+      parsed.filters.length === 0 &&
+      parsed.text.length === 0 ? (
+        <EmptyState
+            icon={ScrollText}
+            variant="plain"
+            className="py-16"
+            action={
+                <Button
+                    variant="outline"
+                    onClick={() => setShowWebServer(true)}
+                >
+                    Show web server messages
+                </Button>
+            }
+        >
+            Nothing from your app in this range, only notes from the web server
+            in its image.
+        </EmptyState>
     ) : rows.length > 0 ||
       parsed.filters.length > 0 ||
       parsed.text.length > 0 ? (
@@ -1025,6 +1059,15 @@ export function LogExplorer({
                                     : following === 0
                                       ? 'no running service to follow'
                                       : `following ${following} ${following === 1 ? 'replica' : 'replicas'}`)}
+                            {webServerLines > 0 && (
+                                <WebServerToggle
+                                    count={webServerLines}
+                                    shown={showWebServer}
+                                    onToggle={() =>
+                                        setShowWebServer((value) => !value)
+                                    }
+                                />
+                            )}
                         </MetaLine>
                     </p>
                     {live && tailNotes.length > 0 && (
@@ -1137,5 +1180,34 @@ export function LogExplorer({
                 </SidePanel>
             )}
         </div>
+    );
+}
+
+/**
+ * "Show web server messages (12)": the start-up notes and warnings of the
+ * web server in the app's image (FrankenPHP, nginx, Apache), hidden by
+ * default so they don't read as the app's problems (D125).
+ */
+export function WebServerToggle({
+    count,
+    shown,
+    onToggle,
+}: {
+    count: number;
+    shown: boolean;
+    onToggle: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            aria-pressed={shown}
+            onClick={onToggle}
+            title="Notes and warnings from the web server inside your app's image. Its errors always show."
+            className="rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-(--signal)"
+        >
+            {shown
+                ? 'Hide web server messages'
+                : `Show web server messages (${count.toLocaleString('en')})`}
+        </button>
     );
 }

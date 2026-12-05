@@ -1,9 +1,9 @@
 ---
 title: Add a server
-description: One command on any Linux machine or Mac with Docker. It connects out, joins the private network and is ready for apps, traffic or builds.
+description: One command on any Linux machine or Mac. It installs what it needs, connects out, joins the private network and is ready for apps, traffic or builds.
 ---
 
-Any Linux machine with Docker can join your launchroom, for example a second VPS or a mini PC at home. So can a Mac,
+Any Linux machine can join your launchroom, for example a second VPS or a mini PC at home. So can a Mac,
 as a build server and with OrbStack or Colima for apps too. Pick what it
 should do in the dashboard and run one command on the machine. It shows up under **Servers** a few seconds later and can
 take work. You don't open ports between servers, exchange SSH keys or configure a VPN.
@@ -14,11 +14,16 @@ take work. You don't open ports between servers, exchange SSH keys or configure 
   see [Mac servers](/docs/servers/macos).
 - **Docker Engine 24 or newer** with the compose plugin. Docker installed from snap is not supported. On Linux, when
   Docker is missing, the command asks whether to install it with Docker's official script (get.docker.com).
-- Run the command as **root or a user in the `docker` group**. For Docker in rootless mode, see
-  [Rootless Docker](/docs/servers/rootless-docker).
+- On Linux the command runs as **root**: it starts with `sudo`, so the default user of a fresh server can paste it as
+  it is. Run it without `sudo` and it stops before changing anything and shows the command with `sudo`. Logged in as
+  root on a system without `sudo`? Leave `sudo env` out. On a Mac it runs as your user, without `sudo`. For Docker in
+  rootless mode, see [Rootless Docker](/docs/servers/rootless-docker).
 - **Outbound HTTPS** to your dashboard's address, and to GitHub and the container registries for the release and
   images.
-- For the **Serve traffic** role only: a public IP with ports 80 and 443 reachable from the internet.
+- For the **Serve traffic** role only: a public IP with ports 80 and 443 reachable from the internet. If another
+  program holds them, the command names it and how to stop it, and goes on: the server can still build and run apps.
+
+No server yet? [Get a server](/docs/getting-started/get-a-server) covers renting one.
 
 Like the first install, everything the command writes lives in one folder: `./launchroomd`, created where you run it
 (on a Mac, `~/launchroom`). On Linux there are three exceptions, and the command asks before each, as the
@@ -68,7 +73,8 @@ Pick the kind of machine:
 - a Mac
 - a small board such as a Raspberry Pi
 
-The kind only affects suggestions and the picture on its card.
+The kind sets the suggested roles, the picture on its card and the command (a Mac's runs without `sudo`). No
+server yet? The link under the tiles opens [Get a server](/docs/getting-started/get-a-server).
 </Step>
 <Step>
 ### What it does
@@ -82,11 +88,17 @@ Give it a name or keep the generated one. You can change roles later without tou
 <Step>
 ### Connect
 
-Copy the command and run it on the machine. The command is the same on every platform. What to have ready first:
+Pick **Linux** or **Mac** above the command (preselected from the kind of machine), copy it and run it on the machine.
+What to have ready first:
 
-- **Ubuntu or Debian**: nothing. The command installs Docker if it's missing, after asking.
-- **Other Linux**: Docker Engine 24 or newer with the compose plugin.
-- **Mac**: start OrbStack, Colima or Docker Desktop. With Docker Desktop the Mac only builds.
+- **Linux**: log in to the server, for example with `ssh root@your-server-ip` or your provider's web console. Ubuntu
+  and Debian need nothing else: the command installs Docker if it's missing, after asking. On other Linux, install
+  Docker Engine 24 or newer with the compose plugin first.
+- **Mac**: start OrbStack, Colima or Docker Desktop, and run the command in Terminal without `sudo`. With Docker
+  Desktop the Mac only builds.
+
+The command installs what's missing, connects out to your dashboard and takes 1 to 3 minutes. It prints numbered steps
+(`[1/3] Checking this server`, `[2/3] Downloading launchroom`, `[3/3] Connecting to …`).
 
 The join token in the command is masked so it doesn't leak in a screenshot or screen share. The eye button shows it,
 and **Copy** always copies the full command.
@@ -101,7 +113,7 @@ the private network (when you have other servers) and that it is ready for its r
 The command looks like this:
 
 ```sh title="On the new server"
-curl -fsSL https://dash.example.com/install/server.sh | LR_JOIN_TOKEN=lr_jt_… sh
+curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_… LR_CP_KEY=… LR_CONTROL_PLANE_URL=… sh
 ```
 
 The join token:

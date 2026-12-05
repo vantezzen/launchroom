@@ -155,6 +155,7 @@ final readonly class ApplyBlueprint
                 'port' => $service->port,
                 'engine' => $service->database?->engine,
                 'version' => $service->database?->version,
+                'flavour' => $service->database?->flavour,
                 'parentServiceId' => $service->parent !== null ? ($created[$service->parent]->public_id ?? null) : null,
                 'startCommand' => $service->startCommand,
                 'position' => $position,
@@ -191,8 +192,8 @@ final readonly class ApplyBlueprint
         $deploy = $instance->deploy;
 
         $settings = new UpdateServiceSettingsData(
-            build: $service->build?->dockerfile !== null
-                ? new BuildSettings(builder: 'dockerfile', dockerfilePath: $service->build->dockerfile)
+            build: $service->build?->dockerfile !== null || $service->build?->target !== null
+                ? new BuildSettings(builder: 'dockerfile', dockerfilePath: $service->build->dockerfile, target: $service->build->target)
                 : new Optional,
             deploy: new DeploySettings(
                 port: $service->port ?? $deploy->port,
@@ -208,6 +209,9 @@ final readonly class ApplyBlueprint
                 stopTimeoutSeconds: $service->stopTimeoutSeconds ?? $deploy->stopTimeoutSeconds,
                 stopSignal: $service->stopSignal ?? $deploy->stopSignal,
                 overlapOnVolumes: $deploy->overlapOnVolumes,
+                shmSizeMb: $service->shmSizeMb ?? $deploy->shmSizeMb,
+                tmpfs: $service->tmpfs !== [] ? $service->tmpfs : $deploy->tmpfs,
+                user: $service->user ?? $deploy->user,
             ),
             scaling: $service->scaling instanceof BlueprintScaling && ! $service->scaling->isEmpty()
                 ? new ScalingSettings(

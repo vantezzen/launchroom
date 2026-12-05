@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { ChevronLeft } from 'lucide-react';
 import { Fragment, createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -109,7 +110,9 @@ export function TopBar({ children, actions, below, className }: TopBarProps) {
 
 /**
  * Breadcrumb for team pages: `Servers / fra-1`. The last item is the page.
- * Phones drop a one-item breadcrumb: the page's title says the same.
+ * Phones (below md, where the bottom bar shows) get an app bar instead:
+ * the page's name, and on a page inside another one a back link to its
+ * parent ("‹ Servers").
  */
 export function TopBarBreadcrumbs({
     breadcrumbs,
@@ -121,59 +124,83 @@ export function TopBarBreadcrumbs({
     }
 
     return (
-        <nav
-            aria-label="Breadcrumb"
-            className={cn(
-                'min-w-0',
-                breadcrumbs.length === 1 && 'hidden md:block',
-            )}
-        >
-            <ol className="flex min-w-0 items-center gap-1.5 type-label">
-                {breadcrumbs.map((item, index) => {
-                    const last = index === breadcrumbs.length - 1;
+        <>
+            <PhoneTitle breadcrumbs={breadcrumbs} />
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">
+                <ol className="flex min-w-0 items-center gap-1.5 type-label">
+                    {breadcrumbs.map((item, index) => {
+                        const last = index === breadcrumbs.length - 1;
 
-                    return (
-                        <Fragment key={index}>
-                            <li
-                                className={cn(
-                                    'min-w-0 truncate',
-                                    // Phones keep the current page and its parent only.
-                                    index < breadcrumbs.length - 2 &&
-                                        'hidden sm:block',
-                                )}
-                            >
-                                {last ? (
-                                    <span
-                                        aria-current="page"
-                                        className="text-foreground"
-                                    >
-                                        {item.title}
-                                    </span>
-                                ) : (
-                                    <Link
-                                        href={item.href}
-                                        className="rounded-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
-                                    >
-                                        {item.title}
-                                    </Link>
-                                )}
-                            </li>
-                            {!last && (
-                                <li
-                                    aria-hidden="true"
-                                    className={cn(
-                                        'text-faint',
-                                        index < breadcrumbs.length - 2 &&
-                                            'hidden sm:block',
+                        return (
+                            <Fragment key={index}>
+                                <li className="min-w-0 truncate">
+                                    {last ? (
+                                        <span
+                                            aria-current="page"
+                                            className="text-foreground"
+                                        >
+                                            {item.title}
+                                        </span>
+                                    ) : (
+                                        <Link
+                                            href={item.href}
+                                            className="rounded-sm text-muted-foreground transition-colors duration-fast hover:text-foreground"
+                                        >
+                                            {item.title}
+                                        </Link>
                                     )}
-                                >
-                                    /
                                 </li>
-                            )}
-                        </Fragment>
-                    );
-                })}
-            </ol>
-        </nav>
+                                {!last && (
+                                    <li
+                                        aria-hidden="true"
+                                        className="text-faint"
+                                    >
+                                        /
+                                    </li>
+                                )}
+                            </Fragment>
+                        );
+                    })}
+                </ol>
+            </nav>
+        </>
+    );
+}
+
+/**
+ * The phone app bar's middle (U41): back to the parent page when there is
+ * one, then the current page's name.
+ */
+function PhoneTitle({ breadcrumbs }: { breadcrumbs: BreadcrumbItem[] }) {
+    const current = breadcrumbs[breadcrumbs.length - 1];
+    const parent =
+        breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
+
+    return (
+        <div className="flex min-w-0 items-center gap-1 md:hidden">
+            {parent && (
+                <Link
+                    href={parent.href}
+                    aria-label={`Back to ${parent.title}`}
+                    className="-ml-1 flex h-11 shrink-0 items-center gap-0.5 rounded-md pr-1.5 pl-0.5 type-label text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+                >
+                    <ChevronLeft aria-hidden="true" className="size-5" />
+                    <span className="max-w-[9rem] truncate" aria-hidden="true">
+                        {parent.title}
+                    </span>
+                </Link>
+            )}
+            {parent && (
+                <span aria-hidden="true" className="text-faint">
+                    /
+                </span>
+            )}
+            <p
+                aria-current="page"
+                className="min-w-0 truncate pl-1 type-label text-foreground"
+            >
+                {current.title}
+            </p>
+        </div>
     );
 }

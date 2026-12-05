@@ -66,7 +66,7 @@ function AccessChip({ token }: { token: Token }) {
 }
 
 /**
- * One robot token in Settings → Robot tokens (docs/16 §1.4): name, hint,
+ * One robot token on Tokens & CLI → For CI (docs/16 §1.4): name, hint,
  * access and scope, who created it, last use and expiry; Rotate and Revoke
  * for owners and admins.
  */
@@ -143,7 +143,11 @@ export function RobotTokenRow({
                         confirmLabel="Rotate"
                         onConfirm={onRotate}
                     >
-                        <Button variant="outline" size="sm">
+                        {/* About to expire: rotating is the thing to do now. */}
+                        <Button
+                            variant={expiry.soon ? 'default' : 'outline'}
+                            size="sm"
+                        >
                             Rotate
                         </Button>
                     </ConfirmPopover>

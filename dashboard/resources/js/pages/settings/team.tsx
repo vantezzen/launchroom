@@ -55,6 +55,7 @@ import {
     SettingsRow,
 } from '@/components/settings/settings-card';
 import SettingsLayout from '@/features/settings/settings-layout';
+import { RoleChip, SignInFacts } from '@/features/team/member-facts';
 
 type Props = {
     team: App.Data.Teams.TeamData;
@@ -124,14 +125,6 @@ function defaultRole(assignable: App.Enums.TeamRole[]): App.Enums.TeamRole {
     return assignable.includes('developer')
         ? 'developer'
         : ordered(assignable)[0];
-}
-
-function RoleChip({ role }: { role: App.Enums.TeamRole }) {
-    return (
-        <span className="inline-flex h-6 items-center rounded-full bg-hover px-2.5 type-small text-foreground">
-            {roleLabel(role)}
-        </span>
-    );
 }
 
 function MemberAvatar({ name }: { name: string }) {
@@ -604,7 +597,12 @@ export default function TeamSettings({
                                 )}
                             </span>
                         }
-                        description={member.email}
+                        description={
+                            <MetaLine>
+                                <span className="truncate">{member.email}</span>
+                                <SignInFacts member={member} />
+                            </MetaLine>
+                        }
                         className="py-3.5"
                         inline
                     >

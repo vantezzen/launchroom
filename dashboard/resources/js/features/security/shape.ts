@@ -186,3 +186,96 @@ export function commonVerdict(
         count,
     };
 }
+
+/**
+ * The hero's verdict in the words table's terms: "4 security updates"
+ * when every thing to fix has a fixed version, else "4 things to fix"
+ * (a known exploited package without a fix yet isn't an update).
+ */
+export function fixVerdict(groups: FixGroup[]): string {
+    const n = groups.length;
+
+    if (n === 0) {
+        return 'Nothing needs you';
+    }
+
+    return groups.every((g) => g.fixedVersion !== null)
+        ? `${n} security ${n === 1 ? 'update' : 'updates'}`
+        : `${n} ${n === 1 ? 'thing' : 'things'} to fix`;
+}
+
+export type ProjectNeed = { id: string; name: string; count: number };
+
+/**
+ * "Your apps": the projects with something to fix and how many things to
+ * fix touch each (one per package, like the hero's count), most first.
+ */
+export function projectsNeedingFixes(groups: FixGroup[]): ProjectNeed[] {
+    const byId = new Map<string, ProjectNeed>();
+
+    for (const group of groups) {
+        const seen = new Set<string>();
+
+        for (const { service } of group.services) {
+            if (seen.has(service.projectId)) {
+                continue;
+            }
+
+            seen.add(service.projectId);
+            const need = byId.get(service.projectId) ?? {
+                id: service.projectId,
+                name: service.projectName,
+                count: 0,
+            };
+            need.count += 1;
+            byId.set(service.projectId, need);
+        }
+    }
+
+    return [...byId.values()].sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+}
+
+type Check = App.Data.Security.FindingCheckData;
+
+/**
+ * The evaluated rules as what makes a finding riskier (the rule holds:
+ * public, reachable over the network, runs with the app) and what makes
+ * it safer (it doesn't). A4, "a fixed version exists", is the fix, shown
+ * in How to fix, so it is neither.
+ */
+export function riskFactors(checks: Check[]): {
+    riskier: Check[];
+    safer: Check[];
+} {
+    const relevant = checks.filter((check) => check.rule !== 'A4');
+
+    return {
+        riskier: relevant.filter((check) => check.passed),
+        safer: relevant.filter((check) => !check.passed),
+    };
+}
+
+type ServiceRef = App.Data.Security.SecurityServiceRefData;
+
+/** Services grouped by project (first seen order), for "Also in 40 services". */
+export function byProject(
+    services: ServiceRef[],
+): { project: string; services: ServiceRef[] }[] {
+    const groups = new Map<
+        string,
+        { project: string; services: ServiceRef[] }
+    >();
+
+    for (const service of services) {
+        const group = groups.get(service.projectId) ?? {
+            project: service.projectName,
+            services: [],
+        };
+        group.services.push(service);
+        groups.set(service.projectId, group);
+    }
+
+    return [...groups.values()];
+}

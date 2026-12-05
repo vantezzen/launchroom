@@ -74,8 +74,8 @@ test('image references are validated like everywhere else', function (): void {
     $this->actingAs(memberOf($this->team, TeamRole::Viewer))->patch($this->url, ['image' => 'nginx:1.27'])->assertForbidden();
     $this->actingAs($this->developer)->patch($this->url, ['image' => 'NOT VALID'])->assertSessionHasErrors('image');
     $this->actingAs($this->developer)->patch($this->url, ['image' => 'nginx@sha256:short'])->assertSessionHasErrors('image');
-    $this->actingAs($this->developer)->patch($this->url, ['image' => 'quay.io/acme/web:1'])
-        ->assertSessionHasErrors(['image' => 'Images from quay.io can’t be pulled yet: launchroom mirrors Docker Hub and GitHub Container Registry.']);
+    $this->actingAs($this->developer)->patch($this->url, ['image' => 'nas.local/acme/web:1'])
+        ->assertSessionHasErrors(['image' => 'nas.local isn’t a public registry address. Add sign-in details for it in Settings → Private registries first.']);
 
     expect(AuditEvent::query()->where('action', AuditAction::ServiceImageChanged->value)->exists())->toBeFalse();
 });

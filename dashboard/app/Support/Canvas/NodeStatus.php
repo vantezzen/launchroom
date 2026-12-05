@@ -166,7 +166,7 @@ final class NodeStatus
         if ($starting instanceof Placement) {
             // Waiting this long for its server is not "starting" anymore.
             return $starting->created_at !== null && $starting->created_at->lt(now()->subMinutes(self::STARTING_MINUTES))
-                ? self::make(NodeStatusReason::NotRunning, $starting->created_at, $active->public_id, cause: 'waiting for '.$starting->server->name)
+                ? self::make(NodeStatusReason::NotRunning, $starting->created_at, $active->public_id, cause: 'sent to '.$starting->server->name)
                 : self::make(NodeStatusReason::Starting, $starting->created_at, $active->public_id);
         }
 
@@ -294,12 +294,20 @@ final class NodeStatus
     /**
      * The most urgent of several statuses (for an environment summary).
      *
+     * A queued deployment counts as deploying here: the environment is busy,
+     * not "Not deployed", while its previous version keeps serving (D119).
+     *
      * @param  list<NodeStatusData>  $statuses
      */
     public static function aggregate(array $statuses): NodeStatusData
     {
         if ($statuses === []) {
             return self::make(NodeStatusReason::NoServices);
+        }
+
+        if (array_any($statuses, static fn (NodeStatusData $status): bool => $status->reason === NodeStatusReason::Queued)
+            && ! array_any($statuses, static fn (NodeStatusData $status): bool => $status->state->rank() > StatusTone::Progress->rank())) {
+            return self::make(NodeStatusReason::Deploying);
         }
 
         $worst = $statuses[0];

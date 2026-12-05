@@ -15,22 +15,31 @@ use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\StagedChanges;
 use App\Enums\AnalyticsView;
+use App\Enums\Backups\VerificationStatus;
 use App\Enums\CanvasEdgeType;
+use App\Enums\CertStatus;
 use App\Enums\ChangeEffect;
 use App\Enums\DomainKind;
+use App\Enums\ServiceKind;
+use App\Exceptions\UnresolvedReferences;
+use App\Models\Backups\BackupVerification;
 use App\Models\CanvasLayout;
 use App\Models\Connection;
 use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\Placement;
+use App\Models\Security\SecurityFinding;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Models\VolumeMount;
 use App\Queries\Backups\BackupStatuses;
 use App\Queries\Backups\LiveVolumeSizes;
+use App\Queries\Canvas\FirstDeployProgress;
+use App\Services\Variables\SpecVariableResolver;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Changes\ChangeTally;
 use App\Support\Changes\SpecDiff;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -44,6 +53,8 @@ final readonly class CanvasGraph
         private CurrentEnvironmentSpec $currentSpec,
         private BackupStatuses $backups,
         private OpenAlerts $alerts,
+        private SpecVariableResolver $resolver,
+        private FirstDeployProgress $firstDeploys,
     ) {}
 
     /**
@@ -63,10 +74,15 @@ final readonly class CanvasGraph
         $latest = ServiceStatusIndex::latestDeployments($instances);
         $placements = ServiceStatusIndex::activePlacements($instances);
         $statuses = ServiceStatusIndex::statuses($instances, $latest, $placements);
-        $changes = SpecDiff::between($environment->lastAppliedRevision?->spec, $current ?? $this->currentSpec->get($environment));
+        $current ??= $this->currentSpec->get($environment);
+        $changes = SpecDiff::between($environment->lastAppliedRevision?->spec, $current);
         $positions = $environment->canvasLayout instanceof CanvasLayout ? $environment->canvasLayout->positions : [];
         $backups = $this->backups->forEnvironment($environment);
         $alerts = $this->alerts->forEnvironment($environment->team_id, $environment->id);
+        $broken = $changes->items === [] ? [] : $this->brokenReferences($environment, $current);
+        $security = $this->securityUpdates($environment, $instances);
+        $restoreTests = $this->restoreTests($environment, $instances);
+        $firstDeploys = $this->firstDeploys->for($instances, $latest);
 
         $nodes = [];
         $present = [];
@@ -115,6 +131,11 @@ final readonly class CanvasGraph
                 analyticsView: AnalyticsView::forService($domain !== null),
                 stagedSummary: ChangeTally::summary(array_values(array_filter($changes->items, static fn (ChangeItem $item): bool => $item->serviceId === $service->public_id))),
                 schedule: $instance->deploy->schedule?->cron,
+                brokenReferences: $instance->removed_at === null ? ($broken[$service->slug] ?? 0) : 0,
+                securityUpdates: $security[$instance->id]['count'] ?? 0,
+                securityFinding: $security[$instance->id]['finding'] ?? null,
+                restoreTestedAt: $restoreTests[$instance->id] ?? null,
+                firstDeploy: $firstDeploys[$instance->id] ?? null,
             );
         }
 
@@ -125,14 +146,115 @@ final readonly class CanvasGraph
         ];
     }
 
+    /**
+     * The address a service is shown with (header, node, ⌘K, project card):
+     * the first custom domain that serves, else the generated one. A custom
+     * domain still waiting for DNS or its certificate shows only in Domains,
+     * so the address people click always works (D119).
+     */
     public static function primaryDomain(ServiceInstance $instance): ?string
     {
         /** @var Domain|null $custom */
-        $custom = $instance->domains->where('kind', DomainKind::Custom)->whereNull('redirect_to')->sortBy('id')->first();
+        $custom = $instance->domains->where('kind', DomainKind::Custom)->whereNull('redirect_to')->filter(self::serves(...))->sortBy('id')->first();
         /** @var Domain|null $generated */
         $generated = $instance->domains->where('kind', DomainKind::Generated)->sortBy('id')->first();
 
         return $custom->hostname ?? $generated?->hostname;
+    }
+
+    /** A custom domain serves once an edge holds a certificate for it (DNS points at launchroom and HTTPS works). */
+    public static function serves(Domain $domain): bool
+    {
+        return $domain->cert_status === CertStatus::Issued;
+    }
+
+    /**
+     * Broken references per service slug (docs/06 §3.1): what Apply would
+     * refuse, shown on the node before anyone presses it. Only staged
+     * changes can break a reference (every applied revision resolved), so
+     * callers skip this without them.
+     *
+     * @return array<string, int> service slug => count
+     */
+    private function brokenReferences(Environment $environment, EnvironmentSpec $spec): array
+    {
+        try {
+            $this->resolver->resolveAll($environment->project, $spec);
+        } catch (UnresolvedReferences $e) {
+            $counts = [];
+
+            foreach ($e->errors as $error) {
+                $counts[$error->scope] = ($counts[$error->scope] ?? 0) + 1;
+            }
+
+            return $counts;
+        }
+
+        return [];
+    }
+
+    /**
+     * Open "Action needed" findings per instance: the node's "5 security
+     * updates" chip (design-system §3.3), and the finding when there is one.
+     *
+     * @param  Collection<int, ServiceInstance>  $instances
+     * @return array<int, array{count: int, finding: string|null}> instance id => findings
+     */
+    private function securityUpdates(Environment $environment, Collection $instances): array
+    {
+        $rows = SecurityFinding::query()
+            ->where('team_id', $environment->team_id)
+            ->whereIn('service_instance_id', $instances->modelKeys())
+            ->actionNeeded()
+            ->groupBy('service_instance_id')
+            ->selectRaw('service_instance_id, count(*) as findings, min(public_id) as finding')
+            ->get();
+        $out = [];
+
+        foreach ($rows as $row) {
+            $count = is_numeric($findings = $row->getAttribute('findings')) ? (int) $findings : 0;
+            $finding = $row->getAttribute('finding');
+            $out[$row->service_instance_id] = [
+                'count' => $count,
+                'finding' => $count === 1 && is_string($finding) ? $finding : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * When each instance's backups were last proven restorable (a passed
+     * test restore, docs/14 §10.4): "restore tested" on the node.
+     *
+     * @param  Collection<int, ServiceInstance>  $instances
+     * @return array<int, CarbonImmutable> instance id => finished at
+     */
+    private function restoreTests(Environment $environment, Collection $instances): array
+    {
+        $backedUp = $instances->filter(static fn (ServiceInstance $instance): bool => $instance->service->kind === ServiceKind::Database || $instance->volumes->isNotEmpty());
+
+        if ($backedUp->isEmpty()) {
+            return [];
+        }
+
+        $times = BackupVerification::query()
+            ->where('team_id', $environment->team_id)
+            ->whereIn('service_instance_id', $backedUp->modelKeys())
+            ->where('status', VerificationStatus::Passed->value)
+            ->groupBy('service_instance_id')
+            ->selectRaw('service_instance_id, max(finished_at) as tested_at')
+            ->pluck('tested_at', 'service_instance_id')
+            ->all();
+        $out = [];
+
+        foreach ($times as $instanceId => $time) {
+            if (is_string($time) || $time instanceof \DateTimeInterface) {
+                $out[(int) $instanceId] = CarbonImmutable::parse($time);
+            }
+        }
+
+        return $out;
     }
 
     /**

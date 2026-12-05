@@ -91,4 +91,12 @@ enum DaemonFeature: string
     case CommandRuns = 'commandRuns';
     /** `NodeState.hibernation`, the `hibernation` task, phase `hibernating`, `Report.hibernation` and `Report.hibernationEvents` (D115, docs/24). */
     case Hibernation = 'hibernation';
+    /** `RouteSpec.redirect`, `.paths`, `.allowFrom` and `.protection.except`: typed routing per domain (D126-D128, docs/05 §5). */
+    case RouteRules = 'routeRules';
+    /** `WorkloadSpec.schedule.timeoutSeconds`: a scheduled run still going after it is stopped (D131). */
+    case CronTimeout = 'cronTimeout';
+    /** `BuildInputs.noCache` and `BuilderSpec.target`: rebuild without cache and build one Dockerfile stage (D132). */
+    case BuildOptions = 'buildOptions';
+    /** `WorkloadSpec.shmSizeMb`, `.tmpfs` and `.user`: shared memory, in-memory folders and the container user (D130). */
+    case RuntimeOptions = 'runtimeOptions';
 }

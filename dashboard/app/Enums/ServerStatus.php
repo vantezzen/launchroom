@@ -88,7 +88,9 @@ enum ServerStatus: string implements HasTransitionTable
         return match ($this) {
             self::PendingApproval => 'Waiting for approval',
             self::Online => 'Online',
-            self::Unreachable => 'Unreachable',
+            // One word for a server that stopped reporting, however long
+            // (design-system §3.3): the duration says how long.
+            self::Unreachable => 'Offline',
             self::Offline => 'Offline',
             self::Revoked => 'Revoked',
         };

@@ -16,5 +16,7 @@ final class FindingDeploymentData extends Data
         /** Short commit SHA, or null for an image without a commit. */
         public ?string $sha,
         public string $href,
+        /** When it was queued, so the page says "the deploy from 5 days ago". */
+        public ?string $at = null,
     ) {}
 }

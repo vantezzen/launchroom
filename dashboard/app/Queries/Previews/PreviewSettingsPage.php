@@ -31,6 +31,7 @@ final readonly class PreviewSettingsPage
     public function __construct(
         private PreviewGate $gate,
         private PreviewDatabases $databases,
+        private PullRequestSource $pullRequests,
     ) {}
 
     public function for(Project $project, User $user): PreviewSettingsData
@@ -89,6 +90,7 @@ final readonly class PreviewSettingsPage
             expiryDaysRange: NumberRangeData::of(PreviewSettingsInput::class, 'expiryDays'),
             forkPolicy: $settings->fork_policy,
             protection: $settings->protection,
+            protectionExceptions: $settings->protection_exceptions ?? [],
             allowProductionClone: $settings->allow_production_clone,
             hasBypassSecret: $settings->bypass_nonce !== null,
             bypassHeader: config()->string('launchroom.previews.bypass_header'),
@@ -106,6 +108,7 @@ final readonly class PreviewSettingsPage
             hibernationIdleMinutes: $settings->hibernation_idle_minutes,
             hibernationMode: $settings->hibernation_mode,
             hibernationIdleOptions: WakeDuration::IDLE_OPTIONS,
+            pullRequestProvider: $this->pullRequests->for($project),
         );
     }
 }

@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import {
     Ban,
     Check,
+    ChevronRight,
     CodeXml,
     Coffee,
     Cookie,
@@ -54,6 +55,7 @@ import { statusState, statusWords } from './trace-model';
 import type { RequestTrace } from './trace-model';
 import { DecisionIcon, TraceCanvas } from './trace-path';
 import { TracePastePopover } from './trace-paste';
+import { nextSteps } from './trace-next';
 import { TtfbBar } from './trace-ttfb';
 
 const exactTime = new Intl.DateTimeFormat('en-GB', {
@@ -141,6 +143,8 @@ export function TraceView({ trace }: { trace: RequestTrace }) {
 
             <TracePathCard trace={trace} />
 
+            <NextSteps trace={trace} />
+
             {firewall && firewall.rules.length > 0 && (
                 <Section
                     id="trace-rules"
@@ -195,6 +199,43 @@ export function TraceView({ trace }: { trace: RequestTrace }) {
                 </Section>
             )}
         </Page>
+    );
+}
+
+/** Where to look next (trace-next.ts), as rows under the path; nothing for a request that went fine. */
+export function NextSteps({ trace }: { trace: RequestTrace }) {
+    const steps = nextSteps(trace);
+
+    if (steps.length === 0) {
+        return null;
+    }
+
+    return (
+        <Section title="What to do next">
+            <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
+                {steps.map((step) => (
+                    <li key={step.key}>
+                        <Link
+                            href={step.href}
+                            className="flex items-center gap-4 px-5 py-3.5 hover:bg-(--hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--signal)"
+                        >
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="type-body font-medium">
+                                    {step.title}
+                                </span>
+                                <span className="type-small text-muted-foreground">
+                                    {step.line}
+                                </span>
+                            </span>
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-4 shrink-0 text-muted-foreground"
+                            />
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </Section>
     );
 }
 

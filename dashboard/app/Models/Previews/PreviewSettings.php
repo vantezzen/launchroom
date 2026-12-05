@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property int $expiry_days
  * @property ForkPolicy $fork_policy
  * @property bool $protection
+ * @property list<string>|null $protection_exceptions path prefixes that skip the sign-in (webhooks, D128)
  * @property bool $allow_production_clone
  * @property bool $hibernation_enabled previews hibernate while nobody opens them (docs/24 §2.2)
  * @property int $hibernation_idle_minutes
@@ -40,7 +41,7 @@ use Illuminate\Support\Carbon;
  * @property-read Project $project
  * @property-read Environment|null $baseEnvironment
  */
-#[Fillable(['team_id', 'project_id', 'enabled', 'base_environment_id', 'target_branches', 'required_label', 'max_concurrent', 'expiry_days', 'fork_policy', 'protection', 'allow_production_clone', 'hibernation_enabled', 'hibernation_idle_minutes', 'hibernation_mode'])]
+#[Fillable(['team_id', 'project_id', 'enabled', 'base_environment_id', 'target_branches', 'required_label', 'max_concurrent', 'expiry_days', 'fork_policy', 'protection', 'protection_exceptions', 'allow_production_clone', 'hibernation_enabled', 'hibernation_idle_minutes', 'hibernation_mode'])]
 #[Hidden(['bypass_nonce'])]
 #[Table(name: 'preview_settings')]
 final class PreviewSettings extends Model
@@ -104,6 +105,7 @@ final class PreviewSettings extends Model
             'expiry_days' => 'integer',
             'fork_policy' => ForkPolicy::class,
             'protection' => 'boolean',
+            'protection_exceptions' => 'array',
             'allow_production_clone' => 'boolean',
             'hibernation_enabled' => 'boolean',
             'hibernation_idle_minutes' => 'integer',

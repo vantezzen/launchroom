@@ -38,7 +38,7 @@ export function DangerZone({ context }: { context: SettingsContext }) {
     return (
         <SettingsPage
             title="Danger zone"
-            description="These changes are staged and apply with the next deploy."
+            description="Both apply with the next deploy. Until then, Discard in the staged changes undoes them."
         >
             <SettingsCard>
                 {context.canUpdate && (

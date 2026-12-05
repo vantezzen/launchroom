@@ -372,7 +372,7 @@ final readonly class ConfigFileValidator
             return;
         }
 
-        if (is_string($schedule['cron'] ?? null) && ($problem = CronGrammar::error($schedule['cron'])) !== null) {
+        if (is_string($schedule['cron'] ?? null) && ($problem = CronGrammar::error(CronGrammar::expand($schedule['cron']))) !== null) {
             $errors[] = $problems->at($service->pointerFor('deploy', 'schedule', 'cron'), $problem, 'For example "*/5 * * * *" (every 5 minutes) or "0 3 * * *" (daily at 03:00).');
         }
 

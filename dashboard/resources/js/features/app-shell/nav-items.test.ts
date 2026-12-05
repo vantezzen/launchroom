@@ -118,3 +118,20 @@ describe('badge', () => {
         expect(badge(100)).toBe('99+');
     });
 });
+
+describe('phoneNav counts (U41)', () => {
+    it('shows the open alerts on More, not the other counts', () => {
+        expect(phoneNav(teamNavItems(signals())).moreCount).toBeUndefined();
+        expect(
+            phoneNav(teamNavItems(signals({ securityActionNeeded: 4 })))
+                .moreCount,
+        ).toBeUndefined();
+        expect(
+            phoneNav(
+                teamNavItems(
+                    signals({ openAlertCount: 51, securityActionNeeded: 4 }),
+                ),
+            ).moreCount,
+        ).toBe('51');
+    });
+});

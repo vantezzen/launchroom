@@ -20,6 +20,7 @@ import {
     deviceKind,
     deviceStatus,
     formatUsedOf,
+    offlineAction,
     placeLabel,
     serverAlerts,
     specParts,
@@ -104,14 +105,41 @@ function Usage({
     );
 }
 
-function WhatToCheck({ server }: { server: Server }) {
+function ReplaceButton({
+    server,
+    primary = false,
+}: {
+    server: Server;
+    primary?: boolean;
+}) {
+    return (
+        <Button
+            asChild
+            size="sm"
+            variant={primary ? 'default' : 'ghost'}
+            className="relative z-10"
+        >
+            <Link href={replaceRoute(server.id)}>Replace server</Link>
+        </Button>
+    );
+}
+
+function WhatToCheck({
+    server,
+    quiet = false,
+}: {
+    server: Server;
+    quiet?: boolean;
+}) {
     return (
         <Popover>
             <PopoverTrigger asChild>
                 <Button
                     size="sm"
-                    variant="outline"
-                    className="relative z-10 bg-card"
+                    variant={quiet ? 'ghost' : 'outline'}
+                    className={
+                        quiet ? 'relative z-10' : 'relative z-10 bg-card'
+                    }
                 >
                     What to check
                 </Button>
@@ -158,6 +186,8 @@ function UnreachableNote({
     canReplace: boolean;
 }) {
     const replicas = server.workloads;
+    const replaceFirst =
+        canReplace && offlineAction(server.lastSeenAt) === 'replace';
 
     return (
         <div className="flex flex-col gap-3 rounded-lg bg-recessed p-3.5">
@@ -166,19 +196,18 @@ function UnreachableNote({
                     ? `${replicas} ${replicas === 1 ? 'replica was' : 'replicas were'} placed here.`
                     : 'Nothing was placed here.'}
             </p>
+            {/* The likely step leads (U36): a short outage is checked, a long one replaced. */}
             <div className="flex flex-wrap gap-2">
-                <WhatToCheck server={server} />
-                {canReplace && (
-                    <Button
-                        asChild
-                        size="sm"
-                        variant="ghost"
-                        className="relative z-10"
-                    >
-                        <Link href={replaceRoute(server.id)}>
-                            Replace server
-                        </Link>
-                    </Button>
+                {replaceFirst ? (
+                    <>
+                        <ReplaceButton server={server} primary />
+                        <WhatToCheck server={server} quiet />
+                    </>
+                ) : (
+                    <>
+                        <WhatToCheck server={server} />
+                        {canReplace && <ReplaceButton server={server} />}
+                    </>
                 )}
             </div>
         </div>
@@ -387,7 +416,7 @@ export function AddServerCard({ children }: { children?: ReactNode }) {
                 </span>
                 <span className="max-w-[30ch] type-small text-muted-foreground">
                     {children ??
-                        'For builds, more capacity or a second edge. A machine at home works too.'}
+                        'For builds, more room or a second server for public traffic. A machine at home works too.'}
                 </span>
             </span>
         </Link>

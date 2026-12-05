@@ -20,6 +20,9 @@ use Spatie\LaravelData\Optional;
  */
 final class PreviewSettingsInput extends Data
 {
+    /**
+     * @param  list<string>|Optional  $protectionExceptions
+     */
     public function __construct(
         public bool $enabled,
         /** Null: staging if it exists, else production. */
@@ -45,5 +48,7 @@ final class PreviewSettingsInput extends Data
         public int|Optional $hibernationIdleMinutes = new Optional,
         #[In([HibernationMode::WakeScreen->value, HibernationMode::Hold->value])]
         public HibernationMode|Optional $hibernationMode = new Optional,
+        /** Path prefixes that skip the sign-in (webhooks, D128); checked by RouteRules. */
+        public array|Optional $protectionExceptions = new Optional,
     ) {}
 }

@@ -198,8 +198,8 @@ test('the live status is one snapshot with a version, its health and the problem
     expect($snapshot)->toBeInstanceOf(EnvironmentLiveStatusData::class)
         ->and($snapshot->version)->toBeGreaterThanOrEqual($before)
         ->and($snapshot->health->status->state)->toBe(StatusTone::Failed)
-        ->and($web->problem?->link)->toBe('Open servers')
-        ->and($web->problem?->href)->toBe(route('servers.index', absolute: false));
+        ->and($web->problem?->link)->toBe('See why')
+        ->and($web->problem?->href)->toBe(route('projects.services.show', [$world->project->public_id, $world->production->public_id, $world->web->public_id, 'deployments'], absolute: false));
 });
 
 test('members read an environment\'s live status; other teams never do', function (): void {
@@ -254,4 +254,17 @@ test('a hold starting nudges its services', function (): void {
     Holds::changed(HoldKind::Restore, [statusInstance($world)->id]);
 
     Event::assertDispatched(ServiceStatusChanged::class, static fn (ServiceStatusChanged $event): bool => $event->serviceIds === [$world->web->public_id]);
+});
+
+test('a live environment with a queued deploy reads deploying, never "Not deployed" (D119)', function (): void {
+    $world = DeploymentUi::make();
+    $queued = $world->latest($world->web)->replicate();
+    $queued->forceFill(['public_id' => PublicId::generate(Deployment::publicIdPrefix()), 'status' => DeploymentStatus::Queued, 'queued_at' => now(), 'started_at' => null, 'finished_at' => null])->save();
+
+    expect(liveEntry($world)->reason)->toBe(NodeStatusReason::Queued);
+
+    $health = resolve(EnvironmentLiveStatus::class)->for($world->production)->health;
+    expect($health->status->reason)->toBe(NodeStatusReason::Deploying)
+        ->and($health->status->state)->toBe(StatusTone::Progress)
+        ->and($health->deploying)->toBeTrue();
 });

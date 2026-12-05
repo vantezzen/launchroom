@@ -12,6 +12,10 @@ namespace App\Support\Protocol;
  */
 final class Grammar
 {
+    public const string ACCESS_PREFIX = '/^[0-9a-f.:]{2,45}\\/[0-9]{1,3}$/D';
+
+    public const string ACCESS_PREFIX_BODY = '[0-9a-f.:]{2,45}/[0-9]{1,3}';
+
     public const string BACKUP_TAG = '/^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,128}$/D';
 
     public const string BACKUP_TAG_BODY = '[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,128}';
@@ -31,6 +35,10 @@ final class Grammar
     public const string CONTAINER_PATH = '/^\\/[A-Za-z0-9._@+=,-]+(?:\\/[A-Za-z0-9._@+=,-]+)*$/D';
 
     public const string CONTAINER_PATH_BODY = '/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*';
+
+    public const string CONTAINER_USER = '/^(?:[a-z_][a-z0-9_-]{0,31}|[0-9]{1,10}(?::[0-9]{1,10})?)$/D';
+
+    public const string CONTAINER_USER_BODY = '(?:[a-z_][a-z0-9_-]{0,31}|[0-9]{1,10}(?::[0-9]{1,10})?)';
 
     public const string CRON = '/^[0-9*,\\/-]+( [0-9*,\\/-]+){4}$/D';
 
@@ -112,6 +120,10 @@ final class Grammar
 
     public const string PUBLIC_ID_BODY = '[a-z]{2,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}';
 
+    public const string REDIRECT_URL = '/^https?:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::[1-9][0-9]{0,4})?(?:\\/[A-Za-z0-9._~!$&\'()*+,;=:@%\\/-]*)?(?:\\?[A-Za-z0-9._~!$&\'()*+,;=:@%\\/?-]*)?$/D';
+
+    public const string REDIRECT_URL_BODY = 'https?://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::[1-9][0-9]{0,4})?(?:/[A-Za-z0-9._~!$&\'()*+,;=:@%/-]*)?(?:\\?[A-Za-z0-9._~!$&\'()*+,;=:@%/?-]*)?';
+
     public const string REGION = '/^[a-z0-9-]{1,32}$/D';
 
     public const string REGION_BODY = '[a-z0-9-]{1,32}';
@@ -119,6 +131,10 @@ final class Grammar
     public const string REL_PATH = '/^[A-Za-z0-9._@+=,-]+(?:\\/[A-Za-z0-9._@+=,-]+)*$/D';
 
     public const string REL_PATH_BODY = '[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*';
+
+    public const string ROUTE_PATH_PREFIX = '/^\\/[A-Za-z0-9._~-]+(?:\\/[A-Za-z0-9._~-]+)*$/D';
+
+    public const string ROUTE_PATH_PREFIX_BODY = '/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*';
 
     public const string S3_ENDPOINT = '/^https?:\\/\\/[a-z0-9.-]+(?::[0-9]{1,5})?$/D';
 
@@ -147,6 +163,10 @@ final class Grammar
     public const string SSH_FINGERPRINT = '/^SHA256:[A-Za-z0-9+\\/]{43}$/D';
 
     public const string SSH_FINGERPRINT_BODY = 'SHA256:[A-Za-z0-9+/]{43}';
+
+    public const string STAGE_NAME = '/^[a-z][a-z0-9_.-]{0,63}$/D';
+
+    public const string STAGE_NAME_BODY = '[a-z][a-z0-9_.-]{0,63}';
 
     public const string TEAM_MIRROR_REPOSITORY = '/^(?:mirror\\/team_[0-7][0-9a-hjkmnp-tv-z]{25}\\/[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:\\/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)+)$/D';
 

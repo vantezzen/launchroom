@@ -5,6 +5,68 @@ import type {
 } from '@/components/devices/device-image';
 import { formatCores, formatMemory } from '@/lib/format';
 
+/**
+ * Sizes on server pages (design-system §3.3 "Numbers"): one decimal under
+ * 10, none from 10, so the same disk reads "278 GB" on every surface.
+ */
+export function formatSize(mb: number | null | undefined): string {
+    return formatMemory(mb);
+}
+
+/** "73 GB free of 278 GB" (the Usage tile, the host check, the disk). */
+export function formatFreeOf(freeMb: number, totalMb: number): string {
+    return `${formatSize(Math.max(0, freeMb))} free of ${formatSize(totalMb)}`;
+}
+
+/** "45 seconds", "1 minute", "3 hours", "26 days": how long a server has been offline, in words. */
+export function offlineFor(
+    lastSeenAt: string | null,
+    now: number = Date.now(),
+): string | null {
+    if (lastSeenAt === null) {
+        return null;
+    }
+
+    const seconds = Math.max(
+        0,
+        Math.round((now - new Date(lastSeenAt).getTime()) / 1000),
+    );
+    const units: [string, number][] = [
+        ['day', 86_400],
+        ['hour', 3_600],
+        ['minute', 60],
+        ['second', 1],
+    ];
+
+    for (const [unit, size] of units) {
+        if (seconds >= size || unit === 'second') {
+            const count = Math.floor(seconds / size);
+
+            return `${count} ${unit}${count === 1 ? '' : 's'}`;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The likely next step for an offline server (U36): a short outage is
+ * usually a reboot or a network blip ("What to check"); after a day the
+ * machine is more likely gone ("Replace").
+ */
+export function offlineAction(
+    lastSeenAt: string | null,
+    now: number = Date.now(),
+): 'check' | 'replace' {
+    if (lastSeenAt === null) {
+        return 'replace';
+    }
+
+    return now - new Date(lastSeenAt).getTime() >= 86_400_000
+        ? 'replace'
+        : 'check';
+}
+
 /** "used / total GB" with one unit ("5.1 / 8 GB"). */
 export function formatUsedOf(usedMb: number, totalMb: number): string {
     const unitGb = totalMb >= 1024;

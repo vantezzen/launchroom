@@ -10,6 +10,18 @@ A failed deployment never replaces the live version. The previous one keeps serv
 Open the deployment. When launchroom recognises the failure, the card at the top says what failed, why, and what to
 do, in plain words: a missing variable, the app listening on another port, a lockfile out of date, a full disk. Under
 it are the failed step's last log lines with the error line marked, and **Jump to line** opens the full log there.
+**Learn more** on the card opens the troubleshooting section for that failure.
+
+The page's title says the outcome ("Live on fra-1", "Failed at Build"), and the line under it says what the deployment
+was about: what changed ("GREETING added", "3 variables changed", "First deploy") or the commit.
+
+Some deployments stop before anything runs, and the card asks instead of failing later:
+
+- **A secret the app needs is missing**: paste it into the field on the card and click **Save and deploy**. See
+  [A secret the app needs is missing](/docs/troubleshooting/builds#a-secret-the-app-needs-is-missing).
+- **The server has room for one copy**: **Apply with a short gap** stops the running copy first, a few seconds
+  offline. The card lists what uses the server's memory. See
+  [Not enough memory](/docs/troubleshooting/builds#not-enough-memory-to-start-the-new-version).
 
 The CLI prints the same explanation when `launchroom deploy` ends with a failure:
 
@@ -32,8 +44,9 @@ Secret values are masked in every log line before it's stored, so the excerpt is
 ## Apply the suggested fix
 
 Many explanations come with a fix launchroom can apply for you: use the port the app listens on, give it longer to
-start, check over TCP, accept 4xx answers on the health path, or free disk space on the server. In the dashboard it's
-the button on the card. From the CLI, run the command the explanation printed:
+start, check over TCP, accept 4xx answers on the health path, deploy with a short gap, or free disk space on the
+server. When the fix is a setting only you can choose, the button opens that setting. In the dashboard it's the button
+on the card. From the CLI, run the command the explanation printed:
 
 ```sh
 launchroom fix use_tcp_healthcheck

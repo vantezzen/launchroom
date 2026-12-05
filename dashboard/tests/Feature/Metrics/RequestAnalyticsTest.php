@@ -14,6 +14,7 @@ use App\Enums\TeamRole;
 use App\Models\Domain;
 use App\Models\Server;
 use App\Models\Team;
+use App\Queries\RequestMetrics;
 use App\Support\Ingress\RouteId;
 use App\Support\Metrics\AnalyticsRow;
 use Carbon\CarbonImmutable;
@@ -492,4 +493,36 @@ test('a removed server keeps its own row in the server split, marked removed, ev
             ->and(array_column($servers, 'removed'))->toBe([true, false])
             ->and(array_column($servers, 'requests'))->toBe([300, 100]);
     }
+});
+
+test('error shares need 50 requests: under that the share is null, the counts stay (D125)', function (): void {
+    requestRow($this, 1, '2026-10-20 11:59:00+00', ['requests' => 5, 'status_2xx' => 4, 'status_3xx' => 0, 'status_4xx' => 0, 'status_5xx' => 1]);
+    requestRow($this, 10, '2026-10-12 08:10:00+00', ['requests' => 20, 'status_2xx' => 18, 'status_3xx' => 0, 'status_4xx' => 0, 'status_5xx' => 2]);
+    $viewer = memberOf($this->team, TeamRole::Viewer);
+
+    $project = $this->actingAs($viewer)->getJson("/p/{$this->project->public_id}/-/analytics?range=7d")->assertOk();
+    $team = $this->actingAs($viewer)->getJson('/analytics/-/data?range=7d')->assertOk();
+
+    expect($project->json('totals'))->toMatchArray(['requests' => 5, 'status5xx' => 1, 'errorRatePct' => null, 'previousRequests' => 20, 'previousErrorRatePct' => null])
+        ->and($project->json('services.0.errorRatePct'))->toBeNull()
+        ->and($team->json('totals.errorRatePct'))->toBeNull()
+        ->and($team->json('projects.0'))->toMatchArray(['requests' => 5, 'errorRatePct' => null, 'clientErrorPct' => null])
+        ->and(RequestMetrics::share(1, 49))->toBeNull()
+        ->and(RequestMetrics::share(1, 50))->toBe(2.0)
+        ->and(RequestMetrics::enough(RequestMetrics::MIN_REQUESTS))->toBeTrue();
+});
+
+test('launchroom\'s own paths stay out of the top paths', function (): void {
+    requestRow($this, 1, '2026-10-20 11:59:00+00');
+    analyticsRow($this, 10, '2026-10-20 11:50:00+00', [
+        'paths' => json_encode([['p' => '/.well-known/launchroom/wake', 'r' => 70, 'e4' => 0, 'e5' => 0], ['p' => '/', 'r' => 30, 'e4' => 0, 'e5' => 0]]),
+        'other_requests' => 0, 'other_4xx' => 0,
+    ]);
+    $viewer = memberOf($this->team, TeamRole::Viewer);
+
+    $project = $this->actingAs($viewer)->getJson("/p/{$this->project->public_id}/-/analytics?range=7d")->assertOk();
+    $team = $this->actingAs($viewer)->getJson('/analytics/-/data?range=7d')->assertOk();
+
+    expect(array_column($project->json('paths'), 'path'))->toBe(['/'])
+        ->and(array_column($team->json('paths'), 'path'))->toBe(['/']);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Backups;
 
 use App\Data\Backups\BackupVerificationCheckData;
+use App\Data\Services\DatabaseSource;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\DestinationErrorKind;
@@ -13,6 +14,7 @@ use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\Backups\VerificationStatus;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
+use App\Enums\DatabaseEngine;
 use App\Enums\HoldKind;
 use App\Events\Backups\BackupRunFinished;
 use App\Events\Backups\RestoreRunFinished;
@@ -20,9 +22,11 @@ use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupVerification;
 use App\Models\Backups\RestoreRun;
 use App\Models\DaemonTask;
+use App\Models\ServiceInstance;
 use App\Services\Backups\SnapshotCache;
 use App\Services\Holds\Holds;
 use App\Services\Holds\RestoreHolds;
+use App\Support\Backups\SnapshotFloor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -95,6 +99,17 @@ final readonly class SyncBackupTasks
                     return;
                 }
 
+                $engine = $this->engine($run);
+
+                // A dump below its engine's floor holds nothing to restore (U48).
+                if (SnapshotFloor::isEmpty($run->subject, $engine, $result->sizeBytes)) {
+                    $run->forceFill(['size_bytes' => $result->sizeBytes, 'duration_ms' => $result->durationMs]);
+                    $run->transitionTo(BackupRunStatus::Failed, SnapshotFloor::message($result->sizeBytes));
+                    event(new BackupRunFinished($run->id, $run->team_id));
+
+                    return;
+                }
+
                 $run->forceFill([
                     'snapshot_id' => $result->snapshotId,
                     'size_bytes' => $result->sizeBytes,
@@ -118,6 +133,17 @@ final readonly class SyncBackupTasks
                 }
             }
         });
+    }
+
+    private function engine(BackupRun $run): ?DatabaseEngine
+    {
+        if ($run->subject !== BackupSubject::Database || $run->service_instance_id === null) {
+            return null;
+        }
+
+        $source = ServiceInstance::query()->whereKey($run->service_instance_id)->with('service')->first()?->service->source;
+
+        return $source instanceof DatabaseSource ? $source->engine : null;
     }
 
     private function restore(DaemonTask $task): void

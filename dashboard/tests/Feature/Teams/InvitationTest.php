@@ -94,7 +94,8 @@ test('invitations are single use', function (): void {
     $this->post(route('invitations.accept', $token), $payload)->assertRedirect();
     auth()->logout();
 
-    $this->get(route('invitations.show', $token))->assertNotFound();
+    $this->get(route('invitations.show', $token))->assertStatus(410)
+        ->assertInertia(fn ($page) => $page->where('state', 'unusable')->where('invitedBy', $this->admin->name)->missing('invitation'));
     $this->post(route('invitations.accept', $token), $payload)->assertSessionHasErrors('token');
 });
 
@@ -103,7 +104,58 @@ test('invitations expire', function (): void {
     auth()->logout();
     $this->travel(8)->days();
 
-    $this->get(route('invitations.show', $token))->assertNotFound();
+    // A page that says so and who to ask, never a 404 (U28).
+    $this->get(route('invitations.show', $token))->assertStatus(410)
+        ->assertInertia(fn ($page) => $page->component('invitations/show')->where('state', 'unusable')->where('invitedBy', $this->admin->name));
+});
+
+test('an unknown or revoked invitation names nobody', function (): void {
+    inviteAndCaptureToken($this, $this->admin, 'new@example.com', TeamRole::Viewer);
+    TeamInvitation::query()->delete();
+    auth()->logout();
+
+    $this->get(route('invitations.show', 'lr_inv_'.str_repeat('a', 43)))->assertStatus(410)
+        ->assertInertia(fn ($page) => $page->where('state', 'unusable')->where('invitedBy', null));
+});
+
+test('someone with an account signs in and lands back on the invitation (U28)', function (): void {
+    $invitee = User::factory()->create(['email' => 'member@example.com']);
+    $token = inviteAndCaptureToken($this, $this->admin, 'member@example.com', TeamRole::Viewer);
+    auth()->logout();
+
+    $this->get(route('invitations.show', $token))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('state', 'open')->where('invitation.hasAccount', true)->where('signedInAs', null));
+
+    $this->post(route('login.store'), ['email' => 'member@example.com', 'password' => 'password'])
+        ->assertRedirect(route('invitations.show', $token));
+
+    $this->get(route('invitations.show', $token))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('signedInAs', 'member@example.com'));
+    $this->post(route('invitations.accept', $token))->assertRedirect(route('dashboard'));
+    expect($invitee->fresh()?->roleIn($this->team))->toBe(TeamRole::Viewer);
+});
+
+test('the invitation e-mail names the team, the inviter and what the role can do (U28)', function (): void {
+    $this->actingAs($this->admin)
+        ->post(route('team.invitations.store'), ['email' => 'new@example.com', 'role' => 'developer'])
+        ->assertSessionHasNoErrors();
+
+    Notification::assertSentOnDemand(TeamInvitationNotification::class, function (TeamInvitationNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool {
+        $mail = $notification->toMail($notifiable);
+        $html = (string) $mail->render();
+        $text = view($mail->view['text'], $mail->data())->render();
+        $team = $this->team->name;
+
+        expect($mail->subject)->toBe("{$this->admin->name} invited you to {$team} on launchroom")
+            ->and($mail->introLines)->toContain("{$this->admin->name} invited you to join {$team} as a developer.")
+            ->and($mail->introLines)->toContain('As a developer you can deploy and edit projects.')
+            ->and(implode(' ', $mail->introLines))->toContain('launchroom is where')
+            ->and($mail->actionText)->toBe("Join {$team}")
+            ->and($html)->toContain(e("Join {$team}"))->not->toContain('Hello!')->not->toContain('trouble clicking')
+            ->and($text)->toContain((string) $mail->actionUrl)->not->toContain('#')->not->toContain('Hello!');
+
+        return true;
+    });
 });
 
 test('an existing user accepts while signed in, only with the invited e-mail', function (): void {
@@ -145,7 +197,7 @@ test('a new invitation for the same e-mail replaces the previous token', functio
     inviteAndCaptureToken($this, $this->admin, 'new@example.com', TeamRole::Developer);
     auth()->logout();
 
-    $this->get(route('invitations.show', $first))->assertNotFound();
+    $this->get(route('invitations.show', $first))->assertStatus(410);
     expect(TeamInvitation::query()->count())->toBe(1);
 });
 

@@ -13,7 +13,10 @@ use App\Support\Protocol\Grammar;
  * - BuildKit caches: `<registry>/cache/<service id lowercased>` (launchroomd);
  * - upstream images through Zot's pull-through mirror:
  *   `<registry>/mirror/<upstream registry>/<repository>@sha256:…`, only for
- *   the registries in {@see MIRRORED}.
+ *   the registries in {@see MIRRORED};
+ * - images of every other registry, copied by the dashboard into the team's
+ *   mirror path `mirror/team_<id>/<host>/<repository>` (D91 with the team's
+ *   sign-in details, D129 anonymously for public hosts).
  *
  * Enrollment, Zot's config (sync destinations, retention), registry token
  * scopes and manifest lookups all derive from here, so they can't disagree.
@@ -73,9 +76,42 @@ final class RegistryLayout
         return strtolower(self::MIRROR.'/'.$reference->registry.'/'.$reference->repository);
     }
 
-    /** "docker.io and ghcr.io", for messages. */
-    public static function mirroredList(): string
+    /**
+     * Name suffixes that never belong to a public registry (D129): local
+     * names, the reserved test and documentation domains, reverse DNS.
+     */
+    private const array PRIVATE_SUFFIXES = ['localhost', 'local', 'internal', 'lan', 'home', 'corp', 'intranet', 'private', 'home.arpa', 'arpa', 'test', 'example', 'invalid', 'onion'];
+
+    /**
+     * Whether launchroom may read images from $host without sign-in details
+     * (D129): a public DNS name with a dot and no port, never an IP address or
+     * a local name. Only the name is judged here; every request still goes
+     * through SafeHttpClient, which refuses names that resolve to private,
+     * loopback or link-local addresses.
+     */
+    public static function isPublicHost(string $host): bool
     {
-        return implode(' and ', array_keys(self::MIRRORED));
+        $host = strtolower($host);
+
+        if (strlen($host) > 253 || preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $host) !== 1) {
+            return false;
+        }
+
+        // The last label is a top-level domain: never all digits (an IPv4 address).
+        if (preg_match('/\.[a-z][a-z0-9-]*$/D', $host) !== 1) {
+            return false;
+        }
+
+        return array_all(self::PRIVATE_SUFFIXES, static fn (string $suffix): bool => $host !== $suffix && ! str_ends_with($host, '.'.$suffix));
+    }
+
+    /**
+     * Whether an image on $host without the team's sign-in details is
+     * copied anonymously into the team's mirror path (D129): public hosts
+     * the pull-through mirror doesn't serve.
+     */
+    public static function copiesAnonymously(string $host): bool
+    {
+        return ! isset(self::MIRRORED[strtolower($host)]) && self::isPublicHost($host);
     }
 }

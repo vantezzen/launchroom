@@ -87,7 +87,7 @@ final readonly class ShellSignals
         }
 
         if ($down > 0) {
-            return $fleet(StatusTone::Failed, $this->servers($down).' down');
+            return $fleet(StatusTone::Failed, $this->servers($down).' offline');
         }
 
         $full = $servers->filter(fn (Server $server): bool => $server->status === ServerStatus::Online && $this->diskAlmostFull($server))->values();

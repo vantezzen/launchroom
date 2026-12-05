@@ -4,6 +4,25 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Route rules: redirects, paths, allow-lists, auth exceptions (2026-11-22, D126-D128)
+
+Additive. New daemon feature `routeRules`, announced unconditionally (plain Caddy matchers, no module).
+
+- `RouteSpec.redirect?: {url: RedirectURL, status: 301|308, keepPath?: bool}`: a "Redirect to URL" route. No upstreams (like a stopped route), no paths, protection, clientAuth or waf, not stopped; with `keepPath` the URL has no query and no trailing `/`.
+- `RouteSpec.paths?: [{prefix: RoutePathPrefix, upstreams: [RouteUpstream] (0–64), strip?: bool, service?: ServiceInstanceID (feature requestTrace)}]` (≤ 16, unique prefixes): longest prefix first; not on stopped or clientAuth routes.
+- `RouteSpec.allowFrom?: [AccessPrefix]` (≤ 64, unique): clients outside get the edge's 403 page.
+- `RouteProtection.except?: [RoutePathPrefix]` (≤ 16, unique): canonical request targets under a prefix skip forward auth.
+- `RouteSpec.headers` refuses the deny-list `deniedResponseHeaders` (case-insensitive; no feature, the dashboard never sent these).
+- vocabulary.json: grammars `routePathPrefix`, `redirectUrl`, `accessPrefix`; limits `routePaths`, `routeAllowFrom`, `routeHeaders`, `protectionExceptions`, `headerValueBytes`; new top-level list `deniedResponseHeaders` (lowercase names plus `x-launchroom-*`).
+- Edge pages (not protocol): the launchroom-caddy label `io.vantezzen.launchroom.trace=2` means the trace module fills `{lr_trace.ray…}` placeholders, so error pages show the ray as their reference.
+- Fixtures: `node-state.route-rules.json`; invalid `node-state.redirect-with-upstreams`, `.redirect-url-placeholder`, `.redirect-keep-path-query`, `.route-path-dot-segment`, `.route-path-duplicate`, `.route-header-denied`, `.route-header-launchroom`, `.route-allow-from-too-wide`, `.protection-except-dot-segment`. Design: docs/05 §4.
+
+### Env references with defaults (2026-11-21, D122)
+
+Additive, launchroomd → dashboard only, so no daemon feature: an older launchroomd never sends it, and the dashboard then treats every reference as having no default.
+
+- `BuildSummary.envDefaults?: [EnvName]` (≤ 256, each also in `envReferences`): the referenced variables that have a fallback value at every place the code reads them (PHP `env('X', …)`, `getenv('X') ?: …`; JS `process.env.X ?? …`/`|| …`, `import.meta.env.X ?? …`; Python `os.environ.get('X', …)`, `os.getenv('X', …)`, `… or …`; Ruby `ENV.fetch('X', …)`, `ENV.fetch('X') { … }`, `ENV['X'] || …`). The reference scan now also reads `.rb` files (`ENV['X']`, `ENV.fetch('X')`). The dashboard only warns about references without a default (docs/04 §4).
+
 ### Request trace (2026-11-19, D102)
 
 Additive. New daemon feature `requestTrace`, announced while the edge's Caddy image carries the trace module (label `io.vantezzen.launchroom.trace=1`); the dashboard renders all three fields only for servers that announce it.

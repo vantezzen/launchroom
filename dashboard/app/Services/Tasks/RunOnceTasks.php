@@ -59,19 +59,23 @@ final readonly class RunOnceTasks
      * bytes (feature `commandRuns`). It belongs to no deployment's
      * timeline, so it never advances one.
      *
+     * $scheduled runs a cron service's own command (Run now, D131): its
+     * start command after its entrypoint, exactly as its scheduled
+     * container runs them ($argv is ignored).
+     *
      * @param  list<string>  $argv
      * @param  list<RunOnceMount>  $mounts
      */
-    public function oneOff(Deployment $deployment, ServiceSpec $spec, array $argv, Server $server, int $timeoutSeconds, int $outputLimit, array $mounts = []): ?DaemonTask
+    public function oneOff(Deployment $deployment, ServiceSpec $spec, array $argv, Server $server, int $timeoutSeconds, int $outputLimit, array $mounts = [], bool $scheduled = false): ?DaemonTask
     {
-        return $this->inImage($deployment, $spec, $argv, $server, DaemonTaskPurpose::CommandRun, $timeoutSeconds, null, $mounts, $outputLimit);
+        return $this->inImage($deployment, $spec, $argv, $server, DaemonTaskPurpose::CommandRun, $timeoutSeconds, null, $mounts, $outputLimit, $scheduled);
     }
 
     /**
      * @param  list<string>  $command
      * @param  list<RunOnceMount>  $mounts
      */
-    private function inImage(Deployment $deployment, ServiceSpec $spec, array $command, Server $server, DaemonTaskPurpose $purpose, int $timeout, ?int $deploymentId, array $mounts, ?int $outputLimit = null): ?DaemonTask
+    private function inImage(Deployment $deployment, ServiceSpec $spec, array $command, Server $server, DaemonTaskPurpose $purpose, int $timeout, ?int $deploymentId, array $mounts, ?int $outputLimit = null, bool $scheduled = false): ?DaemonTask
     {
         $deployment->loadMissing(['environment.project', 'serviceInstance.service', 'revision']);
 
@@ -80,7 +84,8 @@ final readonly class RunOnceTasks
         }
 
         $mask = $this->resolver->taint($deployment->environment->project, $deployment->revision->spec)->taintedKeys($spec->slug);
-        $argv = EffectiveDeploy::for($spec, $deployment)->argv($command);
+        $effective = EffectiveDeploy::for($spec, $deployment);
+        $argv = $scheduled ? $effective->processArgv($spec->deploy->entrypoint) : $effective->argv($command);
 
         return $this->tasks->create(
             $deployment->team_id,

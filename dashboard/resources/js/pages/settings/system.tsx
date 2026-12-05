@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { Meter } from '@/components/charts/usage-meter';
 import { CopyValue } from '@/components/copy-value';
@@ -12,6 +13,7 @@ import {
     SettingsCard,
     SettingsRow,
 } from '@/components/settings/settings-card';
+import { ErrorDetails } from '@/features/servers/error-details';
 import SettingsLayout from '@/features/settings/settings-layout';
 import { formatBytes, formatMemory } from '@/lib/format';
 
@@ -42,25 +44,47 @@ const backupState: Record<string, { state: StatusState; label: string }> = {
     unconfigured: { state: 'idle', label: 'Off' },
 };
 
-function Summary({ checks }: { checks: Check[] }) {
-    const failed = checks.filter((check) => check.status === 'fail').length;
+/** Services that aren't running as they should (they count in the summary too). */
+function brokenServices(
+    system: System,
+): App.Data.Instance.System.SystemServiceData[] {
+    return (system.services ?? []).filter(
+        (service) => service.state !== 'running',
+    );
+}
+
+/**
+ * The page's one line, never greener than its worst row (U37): failed
+ * checks and services that aren't running count as broken, warnings as
+ * "needs a look".
+ */
+export function systemHeadline(system: System): [StatusState, string] {
+    const checks = system.checks;
+    const failed =
+        checks.filter((check) => check.status === 'fail').length +
+        brokenServices(system).length;
     const warned = checks.filter((check) => check.status === 'warn').length;
-    const [state, label]: [StatusState, string] =
-        failed > 0
-            ? [
-                  'failed',
-                  failed === 1
-                      ? 'Something is broken'
-                      : `${failed} things are broken`,
-              ]
-            : warned > 0
-              ? [
-                    'warning',
-                    warned === 1
-                        ? 'One thing needs a look'
-                        : `${warned} things need a look`,
-                ]
-              : ['active', 'Everything is working'];
+
+    return failed > 0
+        ? [
+              'failed',
+              failed === 1
+                  ? 'Something is broken'
+                  : `${failed} things are broken`,
+          ]
+        : warned > 0
+          ? [
+                'warning',
+                warned === 1
+                    ? 'One thing needs a look'
+                    : `${warned} things need a look`,
+            ]
+          : ['active', 'Everything is working'];
+}
+
+function Summary({ system }: { system: System }) {
+    const checks = system.checks;
+    const [state, label] = systemHeadline(system);
 
     return (
         <section className="flex flex-col gap-4">
@@ -85,14 +109,26 @@ function Summary({ checks }: { checks: Check[] }) {
                     >
                         <div className="flex flex-col gap-2.5">
                             <p>{check.summary}</p>
-                            {check.detail.length > 0 && (
-                                <ul className="flex flex-col gap-0.5 type-small text-muted-foreground">
-                                    {check.detail.map((line) => (
-                                        <li key={line} className="break-words">
-                                            {line}
-                                        </li>
-                                    ))}
-                                </ul>
+                            {check.detail.length > 0 &&
+                            check.id === 'jobs.failed' ? (
+                                // Job class names are for support (U37).
+                                <ErrorDetails
+                                    label="Which jobs"
+                                    text={check.detail.join('\n')}
+                                />
+                            ) : (
+                                check.detail.length > 0 && (
+                                    <ul className="flex flex-col gap-0.5 type-small text-muted-foreground">
+                                        {check.detail.map((line) => (
+                                            <li
+                                                key={line}
+                                                className="break-words"
+                                            >
+                                                {line}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )
                             )}
                             {check.fix && (
                                 <CopyValue
@@ -107,14 +143,61 @@ function Summary({ checks }: { checks: Check[] }) {
     );
 }
 
+function ServiceTile({
+    service,
+}: {
+    service: App.Data.Instance.System.SystemServiceData;
+}) {
+    const shown = serviceState[service.state] ?? {
+        state: 'idle' as StatusState,
+        label: service.state,
+    };
+
+    return (
+        <li className="flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3">
+            <span className="flex items-center gap-2 type-label">
+                <StatusIcon state={shown.state} />
+                <span className="truncate">{service.label}</span>
+            </span>
+            <span className="type-small text-muted-foreground">
+                {shown.label}
+                {service.state === 'running' && service.startedAt && (
+                    <>
+                        {', since '}
+                        <TimeAgo value={service.startedAt} />
+                    </>
+                )}
+            </span>
+            {(service.restarts > 0 || service.oomKilled) && (
+                <span className="type-small text-muted-foreground">
+                    {service.restarts > 0 &&
+                        `Restarted ${service.restarts} ${service.restarts === 1 ? 'time' : 'times'}`}
+                    {service.restarts > 0 && service.oomKilled && ', '}
+                    {service.oomKilled && 'last stopped for lack of memory'}
+                </span>
+            )}
+        </li>
+    );
+}
+
+/**
+ * The dashboard's own services: the ones that aren't running first, the
+ * running ones as one line with "Show all" (U37).
+ */
 function Services({ system }: { system: System }) {
+    const [all, setAll] = useState(false);
+    const services = system.services ?? [];
+    const broken = brokenServices(system);
+    const running = services.length - broken.length;
+    const shown = all ? services : broken;
+
     return (
         <SettingsCard
             title="Services"
             description={
                 system.servicesCheckedAt ? (
                     <>
-                        Checked by the main server{' '}
+                        Checked by the dashboard’s server{' '}
                         <TimeAgo value={system.servicesCheckedAt} />
                     </>
                 ) : undefined
@@ -123,61 +206,53 @@ function Services({ system }: { system: System }) {
             {system.services === null ? (
                 <SettingsBody>
                     <p className="type-body text-muted-foreground">
-                        The main server shows its services here once it runs
-                        this version of launchroom.
+                        The dashboard’s server shows its services here once it
+                        runs this version of launchroom.
                     </p>
                 </SettingsBody>
             ) : (
-                <SettingsBody>
-                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {system.services.map((service) => {
-                            const shown = serviceState[service.state] ?? {
-                                state: 'idle',
-                                label: service.state,
-                            };
-
-                            return (
-                                <li
-                                    key={service.name}
-                                    className="flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3"
-                                >
-                                    <span className="flex items-center gap-2 type-label">
-                                        <StatusIcon state={shown.state} />
-                                        <span className="truncate">
-                                            {service.label}
-                                        </span>
-                                    </span>
-                                    <span className="type-small text-muted-foreground">
-                                        {shown.label}
-                                        {service.state === 'running' &&
-                                            service.startedAt && (
-                                                <>
-                                                    {', since '}
-                                                    <TimeAgo
-                                                        value={
-                                                            service.startedAt
-                                                        }
-                                                    />
-                                                </>
-                                            )}
-                                    </span>
-                                    {(service.restarts > 0 ||
-                                        service.oomKilled) && (
-                                        <span className="type-small text-muted-foreground">
-                                            {service.restarts > 0 &&
-                                                `Restarted ${service.restarts} ${service.restarts === 1 ? 'time' : 'times'}`}
-                                            {service.restarts > 0 &&
-                                                service.oomKilled &&
-                                                ', '}
-                                            {service.oomKilled &&
-                                                'last stopped for lack of memory'}
-                                        </span>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </SettingsBody>
+                <>
+                    <SettingsRow
+                        label={
+                            <span className="inline-flex items-center gap-2">
+                                <StatusIcon
+                                    state={
+                                        broken.length > 0 ? 'failed' : 'active'
+                                    }
+                                />
+                                {broken.length === 0
+                                    ? `All ${services.length} running`
+                                    : `${running} of ${services.length} running`}
+                            </span>
+                        }
+                        inline
+                    >
+                        {running > 0 && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setAll((value) => !value)}
+                                aria-expanded={all}
+                            >
+                                {all
+                                    ? 'Show less'
+                                    : `Show all ${services.length}`}
+                            </Button>
+                        )}
+                    </SettingsRow>
+                    {shown.length > 0 && (
+                        <SettingsBody>
+                            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                {shown.map((service) => (
+                                    <ServiceTile
+                                        key={service.name}
+                                        service={service}
+                                    />
+                                ))}
+                            </ul>
+                        </SettingsBody>
+                    )}
+                </>
             )}
         </SettingsCard>
     );
@@ -189,7 +264,7 @@ function Events({ events }: { events: System['events'] }) {
     }
 
     return (
-        <SettingsCard title="What the main server did on its own">
+        <SettingsCard title="What the dashboard’s server did on its own">
             {events.map((event) => (
                 <SettingsRow
                     key={`${event.at}-${event.text}`}
@@ -242,7 +317,7 @@ function Jobs({ system }: { system: System }) {
             {system.queues === null ? (
                 <SettingsRow
                     label="Queues"
-                    description="Can’t be read while the cache is down."
+                    description="Can’t be read while the cache isn’t running."
                 />
             ) : (
                 system.queues.map((queue) => (
@@ -267,11 +342,15 @@ function Jobs({ system }: { system: System }) {
             <SettingsRow
                 label="Failed in the last 24 hours"
                 description={
-                    system.failedJobs && system.failedJobs.length > 0
-                        ? system.failedJobs
-                              .map((job) => `${job.job} (${job.count})`)
-                              .join(', ')
-                        : undefined
+                    system.failedJobs && system.failedJobs.length > 0 ? (
+                        // Job class names are for support, behind Details (U37).
+                        <ErrorDetails
+                            label="Which jobs"
+                            text={system.failedJobs
+                                .map((job) => `${job.job}: ${job.count}`)
+                                .join('\n')}
+                        />
+                    ) : undefined
                 }
                 inline
             >
@@ -314,7 +393,7 @@ function Storage({ system }: { system: System }) {
             : null;
 
     return (
-        <SettingsCard title="Storage on the main server">
+        <SettingsCard title="Storage on the dashboard’s server">
             {system.diskTotalMb !== null && used !== null ? (
                 <SettingsBody className="flex flex-col gap-2.5">
                     <div className="flex items-baseline justify-between gap-3">
@@ -362,7 +441,7 @@ function Protection({ system }: { system: System }) {
     return (
         <SettingsCard title="Protection">
             <SettingsRow
-                label="Control-plane backup"
+                label="Dashboard backup"
                 description={
                     system.backupLastSuccessAt ? (
                         <>
@@ -401,22 +480,47 @@ const checkWord: Record<Check['status'], string> = {
     skip: 'Not checked',
 };
 
+/**
+ * Every check, collapsed to "13 of 15 pass" (U37): the ones that need
+ * something are already at the top of the page with their fix.
+ */
 function Checks({ checks }: { checks: Check[] }) {
+    const [open, setOpen] = useState(false);
+    const passing = checks.filter((check) => check.status === 'ok').length;
+
     return (
         <SettingsCard title="All checks">
-            {checks.map((check) => (
-                <SettingsRow
-                    key={check.id}
-                    label={check.title}
-                    description={check.summary}
-                    inline
+            <SettingsRow
+                label={
+                    passing === checks.length
+                        ? `All ${checks.length} pass`
+                        : `${passing} of ${checks.length} pass`
+                }
+                inline
+            >
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setOpen((value) => !value)}
+                    aria-expanded={open}
                 >
-                    <Status
-                        state={checkState[check.status]}
-                        label={checkWord[check.status]}
-                    />
-                </SettingsRow>
-            ))}
+                    {open ? 'Show less' : `Show all ${checks.length}`}
+                </Button>
+            </SettingsRow>
+            {open &&
+                checks.map((check) => (
+                    <SettingsRow
+                        key={check.id}
+                        label={check.title}
+                        description={check.summary}
+                        inline
+                    >
+                        <Status
+                            state={checkState[check.status]}
+                            label={checkWord[check.status]}
+                        />
+                    </SettingsRow>
+                ))}
         </SettingsCard>
     );
 }
@@ -424,7 +528,7 @@ function Checks({ checks }: { checks: Check[] }) {
 function Versions({ system }: { system: System }) {
     const rows: [string, string | null][] = [
         ['launchroom', system.version],
-        ['Main server', system.serverVersion],
+        ['The dashboard’s server', system.serverVersion],
         ['Database', system.databaseVersion],
         ['Cache', system.cacheVersion],
     ];
@@ -451,7 +555,7 @@ export default function SystemSettings({ system }: { system: System }) {
     return (
         <>
             <Head title="System" />
-            <Summary checks={system.checks} />
+            <Summary system={system} />
             <Services system={system} />
             <Events events={system.events} />
             <Jobs system={system} />

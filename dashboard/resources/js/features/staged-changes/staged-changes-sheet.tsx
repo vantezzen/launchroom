@@ -1,14 +1,22 @@
 import { router } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
-import { TriangleAlert, Undo2 } from 'lucide-react';
+import { ChevronRight, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
+import { Callout } from '@/components/patterns/callout';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
+import { ReasonHint } from '@/components/patterns/reason-hint';
 import { SidePanel } from '@/components/patterns/sheet';
 import { Button } from '@/components/ui/button';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { StagedConfigNote } from '@/features/config-as-code/staged-config-note';
+import { variablesHref } from '@/features/variables/links';
 import { requestJson } from '@/lib/http';
 import { cn } from '@/lib/utils';
 import { deploy, discard, summary } from '@/routes/staged-changes';
@@ -18,6 +26,7 @@ import { diffValues } from './value-diff';
 import type { StagedChanges } from './use-staged-changes';
 import { effectSummary, stagedBlockersKey } from './use-staged-changes';
 import { effectLabel } from '@/features/staged-changes/effects';
+import { applyLabel, discardLabel, shortGapLines } from './review-words';
 
 /* Open state, shared by the top-bar pill, the panel StagedBar and `/changes`. */
 let sheetOpen = false;
@@ -82,6 +91,8 @@ export function deployStaged(
     options: {
         message?: string | null;
         stage?: boolean;
+        /** Services whose old copy may stop first (the review's short gap). */
+        shortGap?: string[];
         onFinish?: () => void;
         onSuccess?: () => void;
         onError?: (message: string) => void;
@@ -92,6 +103,7 @@ export function deployStaged(
         {
             message: options.message?.trim() ? options.message.trim() : null,
             stage: options.stage ?? false,
+            shortGap: options.shortGap ?? [],
             stay: true,
         },
         {
@@ -304,6 +316,9 @@ export function StagedChangesSheet({
     const effects = data ? effectSummary(data) : '';
     const nothing =
         data !== undefined && data.count === 0 && !data.neverDeployed;
+    const gaps =
+        data && !(canStage && stage) ? shortGapLines(data.shortGaps) : null;
+    const blocked = data !== undefined && data.blockers.length > 0;
 
     const title = !data
         ? 'Staged changes'
@@ -338,27 +353,46 @@ export function StagedChangesSheet({
                                 id="staged-message"
                                 value={message}
                                 maxLength={500}
-                                placeholder="What changed? (optional)"
+                                placeholder="Describe the change (optional)"
                                 onChange={(event) =>
                                     setMessage(event.target.value)
                                 }
                             />
                         </div>
                         {canStage && (
-                            <StageOption checked={stage} onChange={setStage} />
+                            <Collapsible defaultOpen={stage}>
+                                <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-md type-label text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                                    <ChevronRight
+                                        aria-hidden="true"
+                                        className="size-3.5 transition-transform duration-fast group-data-[state=open]:rotate-90"
+                                    />
+                                    More options
+                                    {stage && (
+                                        <span className="font-normal text-faint">
+                                            Staged without traffic
+                                        </span>
+                                    )}
+                                </CollapsibleTrigger>
+                                <CollapsibleContent className="pt-3">
+                                    <StageOption
+                                        checked={stage}
+                                        onChange={setStage}
+                                    />
+                                </CollapsibleContent>
+                            </Collapsible>
                         )}
                         {error && (
                             <p className="type-small text-status-error">
                                 {error}
                             </p>
                         )}
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
                             {canDiscard ? (
                                 <ConfirmPopover
                                     align="start"
-                                    title={`Discard all ${data.count} changes?`}
-                                    consequence={`Everything goes back to how revision ${data.revision ?? 0} left it. New secrets you entered are lost.`}
-                                    confirmLabel="Discard all"
+                                    title={`${discardLabel(data)}?`}
+                                    consequence={`Everything goes back to how the last apply left it. New secrets you entered are lost.`}
+                                    confirmLabel="Discard"
                                     tone="destructive"
                                     onConfirm={() =>
                                         discardStaged(
@@ -368,40 +402,59 @@ export function StagedChangesSheet({
                                         )
                                     }
                                 >
-                                    <Button variant="ghost">Discard all</Button>
+                                    <Button variant="ghost">
+                                        {discardLabel(data)}
+                                    </Button>
                                 </ConfirmPopover>
                             ) : (
                                 <span />
                             )}
-                            <Button
-                                disabled={
-                                    processing || data.blockers.length > 0
-                                }
-                                title={
-                                    data.blockers.length > 0
-                                        ? 'Fix the broken references first'
+                            <ReasonHint
+                                align="end"
+                                reason={
+                                    blocked
+                                        ? 'Fix the broken reference first.'
                                         : undefined
                                 }
-                                onClick={() => {
-                                    setProcessing(true);
-                                    setError(null);
-                                    deployStaged(project, environment, {
-                                        message,
-                                        stage: canStage && stage,
-                                        onSuccess: () => {
-                                            setMessage('');
-                                            setOpen(false);
-                                        },
-                                        onError: setError,
-                                        onFinish: () => setProcessing(false),
-                                    });
-                                }}
+                                fix={
+                                    blocked && data.blockerServiceId
+                                        ? {
+                                              label: 'Open its variables',
+                                              href: variablesHref([
+                                                  project,
+                                                  environment,
+                                                  data.blockerServiceId,
+                                              ]),
+                                          }
+                                        : undefined
+                                }
                             >
-                                {processing && <Spinner />}
-                                {data.neverDeployed
-                                    ? 'Deploy'
-                                    : `Apply ${data.count} ${data.count === 1 ? 'change' : 'changes'}`}
-                            </Button>
+                                <Button
+                                    disabled={processing || blocked}
+                                    onClick={() => {
+                                        setProcessing(true);
+                                        setError(null);
+                                        deployStaged(project, environment, {
+                                            message,
+                                            stage: canStage && stage,
+                                            shortGap: gaps?.ask ?? [],
+                                            onSuccess: () => {
+                                                setMessage('');
+                                                setOpen(false);
+                                            },
+                                            onError: setError,
+                                            onFinish: () =>
+                                                setProcessing(false),
+                                        });
+                                    }}
+                                >
+                                    {processing && <Spinner />}
+                                    {applyLabel(
+                                        data,
+                                        (gaps?.ask.length ?? 0) > 0,
+                                    )}
+                                </Button>
+                            </ReasonHint>
                         </div>
                     </div>
                 ) : undefined
@@ -416,6 +469,20 @@ export function StagedChangesSheet({
                     {data.blockers.length > 0 && (
                         <section className="px-5 pt-5">
                             <Blockers blockers={data.blockers} />
+                        </section>
+                    )}
+                    {gaps && (gaps.ask.length > 0 || gaps.allowed !== null) && (
+                        <section className="flex flex-col gap-2 px-5 pt-5">
+                            {gaps.ask.length > 0 && (
+                                <Callout tone="warning" title={gaps.title}>
+                                    {gaps.body}
+                                </Callout>
+                            )}
+                            {gaps.allowed && (
+                                <p className="type-small text-muted-foreground">
+                                    {gaps.allowed}
+                                </p>
+                            )}
                         </section>
                     )}
                     {data.configFile && (

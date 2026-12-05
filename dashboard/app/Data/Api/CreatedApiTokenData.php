@@ -7,7 +7,7 @@ namespace App\Data\Api;
 use Spatie\LaravelData\Data;
 
 /**
- * A token just created in Settings → API tokens: the plaintext is in this
+ * A token just created in Settings → Tokens & CLI: the plaintext is in this
  * one response body and nowhere else (docs/16 §1.1).
  */
 final class CreatedApiTokenData extends Data

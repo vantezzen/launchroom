@@ -49,15 +49,7 @@ final class FixGroup
      */
     public static function impact(array $cweIds): ?string
     {
-        $ids = array_map(strtoupper(...), $cweIds);
-        $kinds = [];
-
-        foreach (self::IMPACTS as $words => $cwes) {
-            if (array_intersect($cwes, $ids) !== []) {
-                $kinds[] = $words;
-            }
-        }
-
+        $kinds = self::kinds($cweIds);
         $first = $kinds[0] ?? null;
         $second = $kinds[1] ?? null;
 
@@ -70,6 +62,27 @@ final class FixGroup
             count($kinds) === 2 => "{$first} or {$second}",
             default => "{$first}, {$second} and more",
         }.'.';
+    }
+
+    /**
+     * What an attacker could do (the IMPACTS keys, "run code on the
+     * server"), most serious first; empty when no CWE is mapped.
+     *
+     * @param  list<string>  $cweIds
+     * @return list<string>
+     */
+    public static function kinds(array $cweIds): array
+    {
+        $ids = array_map(strtoupper(...), $cweIds);
+        $kinds = [];
+
+        foreach (self::IMPACTS as $words => $cwes) {
+            if (array_intersect($cwes, $ids) !== []) {
+                $kinds[] = $words;
+            }
+        }
+
+        return $kinds;
     }
 
     /**

@@ -108,7 +108,7 @@ test('every authenticated API route declares an ability, except /me', function (
     $missing = [];
 
     foreach (apiRoutes() as [$route, $method, $ability]) {
-        $public = in_array($route->uri(), ['api/v1/openapi.json', 'api/v1/cli/sessions', 'api/v1/cli/sessions/token'], true);
+        $public = in_array($route->uri(), ['api/v1/openapi.json', 'api/v1/cli/sessions', 'api/v1/cli/sessions/token', 'api/v1/hooks/{hook}'], true);
 
         if (! $public && $route->uri() !== 'api/v1/me' && $ability === null) {
             $missing[] = "{$method} {$route->uri()}";

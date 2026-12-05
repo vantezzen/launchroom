@@ -19,10 +19,10 @@ test('the page lists your tokens and what your role allows', function (): void {
     Api::token($world->member(TeamRole::Owner), $world->team);
 
     $this->actingAs($developer)
-        ->get('/settings/api-tokens')
+        ->get('/settings/tokens')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->component('settings/api-tokens')
+            ->component('settings/tokens')
             ->has('tokens', 1)
             ->missing('tokens.0.token')
             ->where('teamOptions.0.role', 'developer')

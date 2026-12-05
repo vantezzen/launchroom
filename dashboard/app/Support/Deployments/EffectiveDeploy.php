@@ -77,6 +77,24 @@ final readonly class EffectiveDeploy
     }
 
     /**
+     * How the service's own process runs: its start command, after an
+     * explicit entrypoint when it has one (Compose imports, docs/17), which
+     * replaces the image's. The NodeState workload of an app and a cron's
+     * Run now (D131) use the same.
+     *
+     * @param  list<string>|null  $entrypoint
+     * @return array{command: list<string>|null, args: list<string>|null}
+     */
+    public function processArgv(?array $entrypoint): array
+    {
+        if ($entrypoint !== null && $entrypoint !== []) {
+            return ['command' => $entrypoint, 'args' => $this->startCommand];
+        }
+
+        return $this->argv($this->startCommand);
+    }
+
+    /**
      * Presets whose servers read HOST/HOSTNAME to choose the interface they
      * listen on (OD12): the Node servers that got them as system variables
      * before (Astro's standalone server listens on localhost without).

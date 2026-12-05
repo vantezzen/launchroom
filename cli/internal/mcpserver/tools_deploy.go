@@ -301,7 +301,7 @@ func (s *server) applyStaged(ctx context.Context, req *mcp.Request, in ApplyStag
 // ApplyFixIn names the failed deployment and the suggested fix.
 type ApplyFixIn struct {
 	Deployment string `json:"deployment" pattern:"^dpl_[0-7][0-9A-HJKMNP-TV-Z]{25}$" desc:"The failed deployment (dpl_…)."`
-	Code       string `json:"code" enum:"set_port,raise_health_timeout,add_variable,generate_dockerfile,use_tcp_healthcheck,accept_4xx,add_capabilities,fix_volume_owner,free_disk" desc:"The fix's code from get_deployment_failure."`
+	Code       string `json:"code" enum:"set_port,raise_health_timeout,add_variable,generate_dockerfile,use_tcp_healthcheck,accept_4xx,add_capabilities,fix_volume_owner,free_disk,provide_secrets,short_gap,set_root_directory,open_setting" desc:"The fix's code from get_deployment_failure. provide_secrets and open_setting can't be applied here: ask the user for the secret values and use set_variable, or change the setting the failure names."`
 	Port       *int   `json:"port,omitempty" min:"1" max:"65535" desc:"set_port: the port the app listens on, instead of the suggestion."`
 	Seconds    *int   `json:"seconds,omitempty" min:"1" max:"3600" desc:"raise_health_timeout: the start period, instead of the suggestion."`
 	WaitIn

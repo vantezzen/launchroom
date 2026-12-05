@@ -8,6 +8,7 @@ import {
     Search,
 } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { useFloatingBarSpace } from '@/components/patterns/floating-bar-space';
 import { openCommandPalette } from '@/features/command-palette/command-palette';
 import { prefersReducedMotion } from '@/lib/motion';
 import { modShortcut } from '@/lib/platform';
@@ -43,6 +44,7 @@ function Divider() {
  * The floating canvas toolbar (direction §9.4, Laravel Cloud): Add, Fit,
  * Tidy, zoom and ⌘K, bottom centre of the visible canvas; with staged
  * changes it ends in "N changes" and "Review & apply" (design-system §13.9).
+ * Hidden while a service panel is open (U30): the panel has its own Apply.
  */
 export function CanvasToolbar({
     onAdd,
@@ -62,9 +64,12 @@ export function CanvasToolbar({
     const flow = useReactFlow();
     const { zoom } = useViewport();
     const duration = prefersReducedMotion() ? 0 : 180;
+    // Toasts stack above the toolbar, never over Review & apply (U10).
+    const barSpace = useFloatingBarSpace();
 
     return (
         <div
+            ref={barSpace}
             role="toolbar"
             aria-label="Canvas"
             className={cn(

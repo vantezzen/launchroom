@@ -27,8 +27,31 @@ test('both registry prefixes start with the protocol registry address', function
     $reference = ImageReference::tryParse('ghcr.io/acme/tool:1') ?? throw new RuntimeException('unparsable');
 
     expect(RegistryLayout::mirrorRepository($reference))->toBe('mirror/ghcr.io/acme/tool')
-        ->and(RegistryLayout::mirroredList())->toBe('docker.io and ghcr.io')
         ->and(RegistryLayout::registry())->toBe(Grammar::REGISTRY_ADDRESS.'/')
         ->and(RegistryLayout::appsPrefix())->toBe(RegistryLayout::registry().'apps/')
         ->and(RegistryLayout::mirrorPrefix())->toBe(RegistryLayout::registry().'mirror');
 });
+
+test('only public registry names are read without sign-in details', function (string $host, bool $public, bool $copied): void {
+    expect(RegistryLayout::isPublicHost($host))->toBe($public)
+        ->and(RegistryLayout::copiesAnonymously($host))->toBe($copied);
+})->with([
+    'lscr.io' => ['lscr.io', true, true],
+    'quay.io' => ['quay.io', true, true],
+    'mcr' => ['mcr.microsoft.com', true, true],
+    'gitlab' => ['registry.gitlab.com', true, true],
+    'ecr public' => ['public.ecr.aws', true, true],
+    'docker hub (mirrored)' => ['docker.io', true, false],
+    'ghcr (mirrored)' => ['ghcr.io', true, false],
+    'ipv4' => ['10.0.0.5', false, false],
+    'public ipv4' => ['1.1.1.1', false, false],
+    'with port' => ['registry.example.org:5000', false, false],
+    'localhost' => ['localhost', false, false],
+    'single label' => ['registry', false, false],
+    'internal' => ['registry.launchroom.internal', false, false],
+    'mdns' => ['nas.local', false, false],
+    'home.arpa' => ['registry.home.arpa', false, false],
+    'lan' => ['box.lan', false, false],
+    'test domain' => ['registry.test', false, false],
+    'reverse dns' => ['5.0.0.10.in-addr.arpa', false, false],
+]);

@@ -241,3 +241,44 @@ test('secrets the plan asked for are saved as secret variables of the app, never
         ->and($variable->targets->pluck('environment_id')->all())->toBe([$production->id])
         ->and(resolve(VariableStore::class)->plaintext($variable->project, $variable))->toBe('c0ffee'.str_repeat('0', 26));
 });
+
+test('.env.example values filled in on import become variables of the app, secret by choice, never flashed', function (): void {
+    Queue::fake();
+    $payload = [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [['name' => 'web', 'port' => 3000, 'variables' => [
+            ['key' => 'APP_NAME', 'value' => 'Shop', 'secret' => false],
+            ['key' => 'STRIPE_SECRET_KEY', 'value' => 'sk_test_123', 'secret' => true],
+            // Browser-inlined keys are never secret, whatever the switch said.
+            ['key' => 'NEXT_PUBLIC_STRIPE_KEY', 'value' => 'pk_test_123', 'secret' => true],
+            // Empty inputs stay unset.
+            ['key' => 'MAIL_HOST', 'value' => '', 'secret' => false],
+        ]]],
+    ];
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [...$payload, 'apps' => [[...$payload['apps'][0], 'variables' => [['key' => 'not a name', 'value' => 'leak-me', 'secret' => true]]]]])
+        ->assertSessionHasErrors('apps.0.variables.0.key');
+    expect(json_encode(session()->getOldInput()))->not->toContain('leak-me')
+        ->and(Project::query()->count())->toBe(0);
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+    $web = Service::query()->where('name', 'web')->sole();
+    $variables = Variable::query()->where('service_id', $web->id)->orderBy('key')->get()->keyBy('key');
+    $store = resolve(VariableStore::class);
+
+    expect($variables->keys()->all())->toBe(['APP_NAME', 'NEXT_PUBLIC_STRIPE_KEY', 'STRIPE_SECRET_KEY'])
+        ->and($variables['APP_NAME']->type)->toBe(VariableType::Config)
+        ->and($variables['STRIPE_SECRET_KEY']->type)->toBe(VariableType::Secret)
+        ->and($variables['NEXT_PUBLIC_STRIPE_KEY']->type)->toBe(VariableType::Config)
+        ->and($store->plaintext($web->project, $variables['STRIPE_SECRET_KEY']))->toBe('sk_test_123');
+});
+
+test('the secret switch on import starts where VariableType suggests it', function (): void {
+    /** @var list<array{key: string, secret: bool}> $vectors */
+    $vectors = json_decode((string) file_get_contents(__DIR__.'/../../Fixtures/secret-key-vectors.json'), true, flags: JSON_THROW_ON_ERROR);
+
+    foreach ($vectors as $vector) {
+        expect(VariableType::suggestFor($vector['key']) === VariableType::Secret)->toBe($vector['secret'], $vector['key']);
+    }
+});

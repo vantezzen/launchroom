@@ -7,6 +7,7 @@ namespace App\Data\Canvas;
 use App\Data\Attributes\PublicIdOf;
 use App\Data\Services\DatabaseSource;
 use App\Enums\DatabaseEngine;
+use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
 use App\Support\Git\GitRef;
 use App\Support\Protocol\Grammar;
@@ -45,6 +46,8 @@ final class AddServiceData extends Data
         public ?DatabaseEngine $engine = null,
         #[Regex(DatabaseSource::VERSION)]
         public ?string $version = null,
+        /** Databases: an image with extensions built in (D132). */
+        public ?DatabaseFlavour $flavour = null,
         #[PublicIdOf('svc')]
         public ?string $parentServiceId = null,
         public ?array $startCommand = null,
@@ -62,6 +65,7 @@ final class AddServiceData extends Data
             'image' => ['required_if:kind,image'],
             'engine' => ['required_if:kind,database'],
             'version' => ['required_if:kind,database'],
+            'flavour' => ['nullable', 'prohibited_unless:kind,database'],
             'parentServiceId' => ['required_if:kind,worker,cron'],
             'startCommand' => ['nullable', 'array', 'min:1', 'max:256', 'required_if:kind,worker,cron'],
             'startCommand.*' => ['string', 'max:4096'],

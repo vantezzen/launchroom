@@ -18,6 +18,7 @@ use App\Models\Previews\PreviewSettings;
 use App\Models\Project;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Support\Ingress\RouteRules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Spatie\LaravelData\Optional;
@@ -76,7 +77,13 @@ final readonly class UpdatePreviewSettings
                 }
             }
 
+            if (! $input->protectionExceptions instanceof Optional) {
+                $exceptions = RouteRules::exceptions($input->protectionExceptions, 'protectionExceptions');
+                $settings->protection_exceptions = $exceptions === [] ? null : $exceptions;
+            }
+
             $hibernationChanged = $settings->isDirty(['hibernation_enabled', 'hibernation_idle_minutes', 'hibernation_mode']);
+            $exceptionsChanged = $settings->isDirty('protection_exceptions');
             $changed = array_keys($settings->getDirty());
             $settings->save();
 
@@ -89,6 +96,11 @@ final readonly class UpdatePreviewSettings
                     subjectId: $project->public_id,
                     meta: ['changed' => $changed],
                 ));
+            }
+
+            if ($exceptionsChanged) {
+                // Every edge routes every preview: they render the new exceptions.
+                NodeStateInvalidated::edges($project->team_id);
             }
 
             if ($hibernationChanged) {

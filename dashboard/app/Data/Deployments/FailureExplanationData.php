@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Data\Deployments;
 
+use App\Data\Protocol\V1\RequiredSecret;
 use App\Enums\FailureFixAction;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
@@ -18,12 +20,16 @@ use Spatie\LaravelData\Data;
  * - add_variable: `name`, optional `value` (a suggestion), `buildTime` ("1" when the build needs it), `type` ("secret")
  * - fix_volume_owner: `uid` (the image's user)
  * - free_disk: `server` (public id), `serverName`
+ * - provide_secrets: `name` (the first; `secrets` lists them all)
+ * - open_setting: `section` (ServiceSettingsSection), `label`, optional `field` (focused on open)
+ * - short_gap: `serverName`
  * - use_tcp_healthcheck, accept_4xx, add_capabilities: none
  */
 final class FailureExplanationData extends Data
 {
     /**
      * @param  array<string, string|int>  $params
+     * @param  list<RequiredSecret>  $secrets
      */
     public function __construct(
         public string $key,
@@ -34,5 +40,12 @@ final class FailureExplanationData extends Data
         public array $params = [],
         /** The start of the app's answer to the health check, masked (ProbeStatus.body). */
         public ?string $answer = null,
+        /** The docs page that explains this failure, relative to the docs root ("troubleshooting/builds#memory", D118). */
+        public ?string $docs = null,
+        /** The secrets the card asks for (`provide_secrets`): names and why, never values. */
+        #[DataCollectionOf(RequiredSecret::class)]
+        public array $secrets = [],
+        /** Where memory was short and what uses it (placement failures). */
+        public ?MemoryUsageData $memory = null,
     ) {}
 }

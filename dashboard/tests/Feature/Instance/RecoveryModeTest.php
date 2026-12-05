@@ -51,7 +51,8 @@ test('bootstrap-local --recovery keeps the previous control-plane server for the
     $this->actingAs($this->owner)->get(route('projects.index'))->assertInertia(fn ($page) => $page->where('recoveryMode', true));
 
     $member = memberOf($this->team, TeamRole::Admin);
-    $this->actingAs($member)->get(route('dashboard'))->assertRedirect(route('projects.index'));
+    // Not the recovery checklist: a team admin gets Get started until the team deploys (D117).
+    $this->actingAs($member)->get(route('dashboard'))->assertRedirect(route('onboarding.show'));
     $this->actingAs($member)->get(route('recovery.show'))->assertForbidden();
 });
 

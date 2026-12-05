@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Ban, ShieldCheck } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { RangeSelect } from '@/components/charts/time-range-select';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmAction } from '@/components/confirm-action';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { Page } from '@/components/patterns/page';
@@ -13,6 +13,7 @@ import { ServerCharts } from '@/features/metrics/server-charts';
 import { TypedConfirm } from '@/features/moves/typed-confirm';
 import { RemovePendingButton } from '@/features/servers/remove-pending';
 import { roleLabels } from '@/features/servers/server-status';
+import { vocabulary } from '@/lib/vocabulary';
 import { RetiredVolumes } from '@/features/servers/retired-volumes';
 import {
     EdgeTraffic,
@@ -27,7 +28,16 @@ import { ServerNotices } from '@/features/servers/server-notices';
 import { ServerRoles } from '@/features/servers/server-roles';
 import { ServerRuntime } from '@/features/servers/server-runtime';
 import { ServerSettings } from '@/features/servers/server-settings';
-import { ServerUsage, WhatRunsHere } from '@/features/servers/server-usage';
+import {
+    hasUsage,
+    ServerUsage,
+    WhatRunsHere,
+} from '@/features/servers/server-usage';
+import {
+    OfflineCallout,
+    RevokedNote,
+    ServerAttention,
+} from '@/features/servers/server-attention';
 import { SmallServerHint } from '@/features/servers/small-server-hint';
 import {
     ServerMetricsLiveUpdates,
@@ -69,6 +79,12 @@ type Props = {
     smallServerHint?: App.Data.Servers.SmallServerHintData | null;
     /** Overview, Network (deferred). */
     meshPeers?: App.Data.Servers.MeshPeerData[];
+    /** Overview, Network (deferred with meshPeers): the team's servers it has no link to yet. */
+    meshUnconnected?: string[];
+    /** Overview, Network: the installer once more (no join token); null without the right to change the server. */
+    reconnectCommand?: string | null;
+    /** Network: why joining the private network is stuck (owners only). */
+    meshCoordinatorError?: string | null;
     /** Network. */
     measureLinks?: boolean;
     runtime?: App.Data.Servers.ServerRuntimeData | null;
@@ -122,12 +138,48 @@ function ApprovalCallout({
     );
 }
 
+/** Resources lives on Overview under "More charts" (U36); its URL redirects there. */
 const TAB_LABELS: Record<App.Enums.ServerTab, string> = {
     overview: 'Overview',
-    resources: 'Resources',
+    resources: 'Charts',
     network: 'Network',
     settings: 'Settings',
 };
+
+/**
+ * "More charts" under the Usage tiles: every host chart of the range,
+ * opened by itself when an old Resources link (alerts) lands on #charts.
+ */
+function MoreCharts({
+    metrics,
+    range,
+}: {
+    metrics: Parameters<typeof ServerCharts>[0]['metrics'];
+    range: Parameters<typeof ServerCharts>[0]['range'];
+}) {
+    const [open, setOpen] = useState(
+        () =>
+            typeof window !== 'undefined' && window.location.hash === '#charts',
+    );
+
+    return (
+        <div id="charts" className="flex scroll-mt-20 flex-col gap-6">
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen((value) => !value)}
+                className="inline-flex w-fit items-center gap-1 rounded-md type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+            >
+                <ChevronRight
+                    aria-hidden="true"
+                    className={`size-3.5 transition-transform duration-fast ${open ? 'rotate-90' : ''}`}
+                />
+                {open ? 'Fewer charts' : 'More charts'}
+            </button>
+            {open && <ServerCharts metrics={metrics} range={range} />}
+        </div>
+    );
+}
 
 /** What runs on a server, per project environment ("shop / production, 3 replicas"). */
 function placedHere(
@@ -172,7 +224,7 @@ function DangerZone({
 
     if (server.status === 'pending_approval') {
         return (
-            <SettingsCard title="Danger zone">
+            <SettingsCard id="danger" title="Danger zone">
                 <SettingsRow
                     label={`Remove ${server.name}`}
                     description="It was never approved and runs nothing. Its key stops working."
@@ -197,11 +249,15 @@ function DangerZone({
         occupied && !server.isControlPlane && server.status !== 'revoked';
 
     return (
-        <SettingsCard title="Danger zone">
+        <SettingsCard id="danger" title="Danger zone">
             <MoveRow server={server} />
             <SettingsRow
                 label={`Revoke ${server.name}`}
-                description="Its key is rejected immediately. To bring it back, add it again with a new install command."
+                description={
+                    server.isControlPlane
+                        ? 'This is the dashboard’s own server. Revoking it stops every app on it and cuts the dashboard off from the machine it runs on. To change machines, use Move instead.'
+                        : 'Its key is rejected immediately. To bring it back, add it again with a new install command.'
+                }
             >
                 <TypedConfirm
                     trigger="Revoke"
@@ -229,9 +285,11 @@ function DangerZone({
                     ]}
                     description={
                         <span className="text-status-error">
-                            {occupied
-                                ? 'Apps here stop until they run somewhere else.'
-                                : 'It stops receiving apps and tasks.'}
+                            {server.isControlPlane
+                                ? 'The dashboard loses its own server: apps here stop and the dashboard can’t deploy to it again.'
+                                : occupied
+                                  ? 'Apps here stop until they run somewhere else.'
+                                  : 'It stops receiving apps and tasks.'}
                         </span>
                     }
                     secondary={
@@ -325,6 +383,9 @@ export default function ShowServer({
     canConfirmVolumeDeletion,
     mesh,
     meshPeers,
+    meshUnconnected,
+    reconnectCommand = null,
+    meshCoordinatorError = null,
     measureLinks,
     runtime,
     capabilities,
@@ -341,8 +402,12 @@ export default function ShowServer({
     // so an alert's `?range=1h` and the project pages agree.
     const { range, setRange } = useObserveScope(RANGE_SETS.resources);
     const revoked = server.status === 'revoked';
-    // Usage tiles (Overview) and charts (Resources) share one query and range.
+    const down = vocabulary.ServerStatus[server.status].isDown;
+    // Usage tiles and "More charts" share one query and range.
     const metrics = useServerMetrics(server.id, range);
+    const usage = !revoked && hasUsage(metrics.data);
+    // An offline server's numbers are from its last report (U36).
+    const asOf = down ? server.lastSeenAt : null;
     const barRef = useRef<HTMLDivElement>(null);
 
     // Switching tabs keeps the scroll position; from far down a long tab,
@@ -355,9 +420,7 @@ export default function ShowServer({
         }
     }, [tab]);
 
-    const tabs: App.Enums.ServerTab[] = revoked
-        ? ['overview', 'network', 'settings']
-        : ['overview', 'resources', 'network', 'settings'];
+    const tabs: App.Enums.ServerTab[] = ['overview', 'network', 'settings'];
 
     return (
         <>
@@ -372,7 +435,7 @@ export default function ShowServer({
                         </Link>
                     </Button>
                 )}
-                {replace.available && (
+                {replace.available && tab !== 'overview' && (
                     <Button asChild size="sm">
                         <Link href={replaceRoute(server.id)}>
                             Replace server
@@ -383,14 +446,44 @@ export default function ShowServer({
 
             <Page className="gap-12">
                 <div className="flex flex-col gap-8">
-                    <ServerHero server={server} />
+                    <ServerHero
+                        server={server}
+                        replacedBy={replace.replacedBy}
+                        overview={tab === 'overview'}
+                    />
 
                     {server.canApprove && <ApprovalCallout server={server} />}
 
-                    <ServerNotices
-                        notices={server.notices}
-                        diskHref={`${show(server.id).url}#disk`}
-                    />
+                    {/* What happened and what needs the owner: Overview only, right under the hero (U36). */}
+                    {tab === 'overview' && (
+                        <>
+                            {down && (
+                                <OfflineCallout
+                                    server={server}
+                                    command={reconnectCommand}
+                                    canReplace={replace.available}
+                                />
+                            )}
+                            {revoked && (
+                                <RevokedNote
+                                    server={server}
+                                    replacedBy={replace.replacedBy}
+                                />
+                            )}
+                            <ServerNotices
+                                notices={server.notices}
+                                diskHref={`${show(server.id).url}#disk`}
+                            />
+                            <ServerAttention
+                                server={server}
+                                retiredVolumes={retiredVolumes ?? []}
+                                hints={revoked ? [] : (roleHints ?? [])}
+                            />
+                            {smallServerHint && !revoked && (
+                                <SmallServerHint hint={smallServerHint} />
+                            )}
+                        </>
+                    )}
 
                     <div ref={barRef} className="scroll-mt-4 border-b pb-3">
                         <PillTabs
@@ -412,19 +505,20 @@ export default function ShowServer({
                     </div>
                 </div>
 
-                {tab === 'overview' && (
+                {tab === 'overview' && !revoked && (
                     <>
-                        {smallServerHint && !revoked && (
-                            <SmallServerHint hint={smallServerHint} />
-                        )}
-
-                        {!revoked && (
+                        {usage && (
                             <ServerUsage
                                 metrics={metrics.data}
                                 specs={server.specs}
                                 range={range}
                                 onRangeChange={setRange}
-                            />
+                            >
+                                <MoreCharts
+                                    metrics={metrics.data}
+                                    range={range}
+                                />
+                            </ServerUsage>
                         )}
 
                         <div className="grid gap-12 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-8">
@@ -436,11 +530,21 @@ export default function ShowServer({
                                     hibernation={hibernation}
                                 />
                             )}
-                            {health && <ServerHealth health={health} />}
+                            {health && (
+                                <ServerHealth
+                                    health={health}
+                                    serverDown={down}
+                                />
+                            )}
                         </div>
 
                         {disk && (
-                            <ServerDisk serverId={server.id} disk={disk} />
+                            <ServerDisk
+                                serverId={server.id}
+                                disk={disk}
+                                showTotal={!usage}
+                                asOf={asOf}
+                            />
                         )}
 
                         <ServerGlance
@@ -448,24 +552,10 @@ export default function ShowServer({
                             edge={edge}
                             mesh={mesh}
                             peers={meshPeers}
-                            retiredVolumes={retiredVolumes ?? []}
-                            hints={revoked ? [] : (roleHints ?? [])}
+                            unconnected={meshUnconnected}
+                            asOf={asOf}
                         />
                     </>
-                )}
-
-                {tab === 'resources' && (
-                    <ServerCharts
-                        metrics={metrics.data}
-                        range={range}
-                        actions={
-                            <RangeSelect
-                                page="resources"
-                                value={range}
-                                onChange={setRange}
-                            />
-                        }
-                    />
                 )}
 
                 {tab === 'network' && (
@@ -482,6 +572,7 @@ export default function ShowServer({
                                 peers={meshPeers}
                                 measuring={measureLinks ?? true}
                                 mesh={mesh}
+                                coordinatorError={meshCoordinatorError}
                             />
                         )}
 
@@ -489,6 +580,7 @@ export default function ShowServer({
                             <ServerRuntime
                                 runtime={runtime ?? null}
                                 capabilities={capabilities ?? []}
+                                fixCommand={reconnectCommand}
                             />
                         )}
 
@@ -523,7 +615,11 @@ export default function ShowServer({
                         )}
 
                         {retiredVolumes && retiredVolumes.length > 0 && (
-                            <Section title="Storage">
+                            <Section
+                                id="storage"
+                                className="scroll-mt-20"
+                                title="Storage"
+                            >
                                 <RetiredVolumes
                                     serverId={server.id}
                                     volumes={retiredVolumes}
@@ -553,6 +649,10 @@ export default function ShowServer({
     );
 }
 
-ShowServer.layout = {
-    breadcrumbs: [{ title: 'Servers', href: index() }],
-};
+/** Servers / server-2: on phones the app bar shows the server's name with a way back (U41). */
+ShowServer.layout = (props: Props) => ({
+    breadcrumbs: [
+        { title: 'Servers', href: index() },
+        { title: props.server.name, href: show(props.server.id) },
+    ],
+});

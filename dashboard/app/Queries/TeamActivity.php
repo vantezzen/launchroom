@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Activity\ActivityEntryData;
 use App\Data\Activity\ActivityFiltersData;
+use App\Data\Activity\ActivityOpenAlertsData;
 use App\Enums\ActorType;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
@@ -47,7 +48,8 @@ use Illuminate\Support\Collection;
  */
 final class TeamActivity
 {
-    private const int LIMIT = 150;
+    /** Open alerts sent with the pinned group (its count is exact). */
+    public const int OPEN_SHOWN = 20;
 
     /** Security alerts opened this many seconds apart belong to one scan (one row). */
     private const int SECURITY_BURST = 1800;
@@ -56,10 +58,14 @@ final class TeamActivity
     private const int GROUP_WINDOW = 600;
 
     /**
+     * The feed, newest first: at most `$filters->limit + 1` entries, so the
+     * page knows whether "Load older" has anything to load.
+     *
      * @return list<ActivityEntryData>
      */
     public function get(int $teamId, ActivityFiltersData $filters): array
     {
+        $limit = $filters->limit + 1;
         $projects = Project::query()
             ->where('team_id', $teamId)
             ->when($filters->project !== null, static fn ($q) => $q->where('public_id', $filters->project))
@@ -69,10 +75,10 @@ final class TeamActivity
         $kinds = $filters->kind === null ? null : ActivityFiltersData::GROUPS[$filters->kind];
         $wants = static fn (string $kind): bool => $kinds === null || in_array($kind, $kinds, true);
         // Alerts (docs/15 §3.6) include servers, so they don't need a project.
-        $alerts = $wants('alert') ? $this->alerts($teamId, $projects, $filters->project !== null, $filters->state === 'open') : [];
+        $alerts = $wants('alert') ? $this->alerts($teamId, $projects, $filters->project !== null, $filters->state === 'open', $limit) : [];
 
         if ($projects->isEmpty()) {
-            return $alerts;
+            return array_slice($alerts, 0, $limit);
         }
 
         $environments = Environment::query()
@@ -83,32 +89,66 @@ final class TeamActivity
         $entries = $alerts;
 
         if ($wants('deploy') || $wants('rollback') || $wants('redeploy')) {
-            array_push($entries, ...$this->deployments($environments, $projects, $wants));
+            array_push($entries, ...$this->deployments($environments, $projects, $wants, $limit));
         }
 
         if ($wants('update')) {
-            array_push($entries, ...$this->updates($environments, $projects));
+            array_push($entries, ...$this->updates($environments, $projects, $limit));
         }
 
         if ($wants('copy')) {
-            array_push($entries, ...$this->copies($environments, $projects));
+            array_push($entries, ...$this->copies($environments, $projects, $limit));
         }
 
         if ($wants('promotion') || $wants('created')) {
-            array_push($entries, ...$this->promotions($environments, $projects, $wants));
+            array_push($entries, ...$this->promotions($environments, $projects, $wants, $limit));
         }
 
         if ($wants('service') || $wants('project') || $wants('server') || $wants('member')) {
-            array_push($entries, ...$this->audit($teamId, $projects, $filters->project !== null, $wants));
+            array_push($entries, ...$this->audit($teamId, $projects, $filters->project !== null, $wants, $limit));
         }
 
         if ($wants('service')) {
-            array_push($entries, ...$this->hibernation($teamId, $environments, $projects));
+            array_push($entries, ...$this->hibernation($teamId, $environments, $projects, $limit));
         }
 
         usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => [$b->at, $b->id] <=> [$a->at, $a->id]);
 
-        return array_slice($this->mergeServices($entries), 0, self::LIMIT);
+        return array_slice($this->mergeServices($entries), 0, $limit);
+    }
+
+    /**
+     * The alerts still firing (U41): the pinned group above the feed. The
+     * most urgent first (critical, then newest); security alerts fold into
+     * one "N security updates" row per scan, as in the feed. The newest
+     * OPEN_SHOWN × 5 are enough to find the most urgent rows.
+     */
+    public function openAlerts(int $teamId, ?int $projectId = null): ActivityOpenAlertsData
+    {
+        $firing = static fn () => Alert::query()
+            ->where('team_id', $teamId)
+            ->where('status', AlertStatus::Firing->value)
+            // An available update (D106) is news, not a problem (as in ShellSignals).
+            ->where('rule', '!=', AlertRule::UpdateAvailable->value)
+            ->when($projectId !== null, static fn ($q) => $q->where('project_id', $projectId));
+
+        $alerts = $firing()
+            ->with(['project:id,public_id,name', 'environment:id,public_id,name'])
+            ->latest('opened_at')
+            ->limit(self::OPEN_SHOWN * 5)
+            ->get();
+
+        $entries = array_map(
+            fn (array $burst): ActivityEntryData => count($burst) > 1 ? $this->securityEntry($burst) : $this->alertEntry($burst[0]),
+            $this->securityBursts($alerts),
+        );
+        usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => [$b->severity === 'critical', $b->at] <=> [$a->severity === 'critical', $a->at]);
+
+        // The count is alerts, like the sidebar's and More's; the rows fold scans.
+        return new ActivityOpenAlertsData(
+            total: $firing()->count(),
+            entries: array_slice($entries, 0, self::OPEN_SHOWN),
+        );
     }
 
     /**
@@ -117,7 +157,7 @@ final class TeamActivity
      * @param  callable(string): bool  $wants
      * @return list<ActivityEntryData>
      */
-    private function deployments(Collection $environments, Collection $projects, callable $wants): array
+    private function deployments(Collection $environments, Collection $projects, callable $wants, int $limit): array
     {
         $deployments = Deployment::query()
             ->whereIn('environment_id', $environments->keys()->all())
@@ -125,7 +165,7 @@ final class TeamActivity
             ->latest('id')
             // An app update's deployment shows as its update (D106).
             ->where('trigger', '!=', DeploymentTrigger::Update->value)
-            ->limit(self::LIMIT * 3)
+            ->limit($limit * 3)
             ->get(['id', 'public_id', 'service_instance_id', 'environment_id', 'revision_id', 'trigger', 'commit_sha', 'commit_message', 'commit_author', 'status', 'actor_id', 'queued_at']);
 
         /** @var list<list<Deployment>> $groups */
@@ -217,13 +257,13 @@ final class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function updates(Collection $environments, Collection $projects): array
+    private function updates(Collection $environments, Collection $projects, int $limit): array
     {
         $updates = AppUpdate::query()
             ->whereIn('environment_id', $environments->keys()->all())
             ->with(['serviceInstance.service:id,name', 'actor:id,name', 'deployment'])
             ->latest('id')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get();
 
         $entries = [];
@@ -275,13 +315,13 @@ final class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function copies(Collection $environments, Collection $projects): array
+    private function copies(Collection $environments, Collection $projects, int $limit): array
     {
         $copies = DataCopyRun::query()
             ->whereIn('target_service_instance_id', ServiceInstance::query()->select('id')->whereIn('environment_id', $environments->keys()->all()))
             ->with(['target.service', 'target.environment.project', 'source', 'actor:id,name', 'targetVolume'])
             ->latest('id')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get();
 
         $entries = [];
@@ -332,14 +372,14 @@ final class TeamActivity
      * @param  callable(string): bool  $wants
      * @return list<ActivityEntryData>
      */
-    private function promotions(Collection $environments, Collection $projects, callable $wants): array
+    private function promotions(Collection $environments, Collection $projects, callable $wants, int $limit): array
     {
         $entries = [];
         $promotions = EnvironmentPromotion::query()
             ->whereIn('project_id', $projects->keys()->all())
             ->with('actor:id,name')
             ->latest('id')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get(['id', 'public_id', 'project_id', 'from_environment_id', 'to_environment_id', 'kind', 'items', 'images', 'actor_id', 'created_at']);
 
         foreach ($promotions as $promotion) {
@@ -380,7 +420,7 @@ final class TeamActivity
      * @param  callable(string): bool  $wants
      * @return list<ActivityEntryData>
      */
-    private function audit(int $teamId, Collection $projects, bool $projectOnly, callable $wants): array
+    private function audit(int $teamId, Collection $projects, bool $projectOnly, callable $wants, int $limit): array
     {
         $actions = array_values(array_filter([
             $wants('project') ? AuditAction::ProjectCreated : null,
@@ -397,7 +437,7 @@ final class TeamActivity
             ->where('team_id', $teamId)
             ->whereIn('action', array_map(static fn (AuditAction $action): string => $action->value, $actions))
             ->latest('id')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get(['id', 'actor_type', 'actor_id', 'action', 'subject_type', 'subject_id', 'meta', 'created_at']);
 
         $users = User::query()
@@ -461,7 +501,7 @@ final class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function hibernation(int $teamId, Collection $environments, Collection $projects): array
+    private function hibernation(int $teamId, Collection $environments, Collection $projects, int $limit): array
     {
         $byPublicId = $environments->keyBy('public_id');
         $entries = [];
@@ -469,7 +509,7 @@ final class TeamActivity
             ->where('team_id', $teamId)
             ->whereIn('action', [AuditAction::ServiceHibernationChanged->value, AuditAction::ServiceWoken->value, AuditAction::ServiceHibernated->value])
             ->latest('id')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get(['id', 'actor_type', 'actor_id', 'action', 'subject_type', 'subject_id', 'meta', 'created_at']);
         $users = User::query()
             ->whereIn('id', $events->where('actor_type', ActorType::User)->pluck('actor_id')->filter()->unique()->all())
@@ -513,6 +553,7 @@ final class TeamActivity
                 href: Links::environment($environment),
                 projectId: $project->public_id,
                 projectName: $project->name,
+                topic: 'hibernation',
             );
         }
 
@@ -522,7 +563,7 @@ final class TeamActivity
             ->where('kind', HibernationEventKind::WakeRefused->value)
             ->with('serviceInstance.service:id,name')
             ->latest('at')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get();
 
         foreach ($refused as $event) {
@@ -554,6 +595,7 @@ final class TeamActivity
                 projectId: $project->public_id,
                 projectName: $project->name,
                 status: 'failed',
+                topic: 'hibernation',
             );
         }
 
@@ -563,13 +605,15 @@ final class TeamActivity
     /**
      * Alerts as activity (docs/15 §3.6): when each opened, open or resolved,
      * with its summary (or how long it lasted); security alerts of one scan
-     * fold into one row (D107). A project filter keeps the project's alerts
-     * only; `$openOnly` the ones still firing.
+     * fold into one row (D107), and alerts closed because their project or
+     * environment was deleted into one row at the deletion (U41). A project
+     * filter keeps the project's alerts only; `$openOnly` the ones still
+     * firing.
      *
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function alerts(int $teamId, Collection $projects, bool $projectOnly, bool $openOnly): array
+    private function alerts(int $teamId, Collection $projects, bool $projectOnly, bool $openOnly, int $limit): array
     {
         $alerts = Alert::query()
             ->where('team_id', $teamId)
@@ -577,16 +621,94 @@ final class TeamActivity
             ->when($projectOnly, static fn ($q) => $q->whereIn('project_id', $projects->keys()->all()))
             ->with(['project:id,public_id,name', 'environment:id,public_id,name'])
             ->latest('opened_at')
-            ->limit(self::LIMIT)
+            ->limit($limit)
             ->get();
+
+        $closed = [];
+        $open = [];
+
+        foreach ($alerts as $alert) {
+            if ($this->closedByDeletion($alert)) {
+                $closed[$alert->resolve_reason.'@'.$alert->resolved_at?->format('Y-m-d H:i')][] = $alert;
+            } else {
+                $open[] = $alert;
+            }
+        }
 
         $entries = [];
 
-        foreach ($this->securityBursts($alerts) as $burst) {
+        foreach ($this->securityBursts(collect($open)) as $burst) {
             $entries[] = count($burst) > 1 ? $this->securityEntry($burst) : $this->alertEntry($burst[0]);
         }
 
+        foreach ($closed as $group) {
+            $entries[] = $this->closedEntry($group);
+        }
+
         return $entries;
+    }
+
+    /**
+     * Deleting a project or environment closes its open alerts with "The
+     * project was deleted." (DetachAlerts); a server's removal closes its
+     * offline alert with "server-3 was removed.". Those rows tell nothing new.
+     */
+    private function closedByDeletion(Alert $alert): bool
+    {
+        return $alert->status === AlertStatus::Resolved
+            && $alert->resolve_reason !== null
+            && (str_ends_with($alert->resolve_reason, ' was deleted.') || str_ends_with($alert->resolve_reason, ' was removed.'));
+    }
+
+    /**
+     * "Closed 3 alerts: the project was deleted.", at the deletion, with
+     * the alerts' titles under it.
+     *
+     * @param  non-empty-list<Alert>  $alerts
+     */
+    private function closedEntry(array $alerts): ActivityEntryData
+    {
+        $head = $alerts[0];
+        $count = count($alerts);
+        $reason = lcfirst(rtrim((string) $head->resolve_reason, '.'));
+        $titles = array_values(array_unique(array_map(static fn (Alert $a): string => $a->title, $alerts)));
+
+        return new ActivityEntryData(
+            id: 'closed-'.$head->public_id,
+            kind: 'alert',
+            at: ($head->resolved_at ?? $head->opened_at)->toIso8601String(),
+            actor: null,
+            title: $count === 1 ? "Closed an alert: {$reason}" : "Closed {$count} alerts: {$reason}",
+            detail: implode(', ', array_slice($titles, 0, 3)).(count($titles) > 3 ? ' and '.(count($titles) - 3).' more' : ''),
+            environmentId: null,
+            environmentName: null,
+            href: null,
+            status: 'resolved',
+            severity: $head->severity->value,
+            topic: 'closed',
+        );
+    }
+
+    /**
+     * Which icon an alert gets in the feed.
+     */
+    private function topic(AlertRule $rule): string
+    {
+        return match ($rule) {
+            AlertRule::DeployFailed => 'deploy',
+            AlertRule::ServiceUnhealthy, AlertRule::ServiceCrashed => 'health',
+            AlertRule::ErrorRateHigh => 'traffic',
+            AlertRule::ServerOffline, AlertRule::IngressDown => 'server',
+            AlertRule::CpuHigh, AlertRule::MemoryHigh => 'resources',
+            AlertRule::DiskFull => 'disk',
+            AlertRule::CertificateExpiring, AlertRule::CertificateFailed => 'certificate',
+            AlertRule::BackupFailed => 'backup',
+            AlertRule::Vulnerability => 'security',
+            AlertRule::WafUnavailable => 'firewall',
+            AlertRule::CronFailed => 'cron',
+            AlertRule::ControlPlaneDegraded, AlertRule::QueueBacklog => 'launchroom',
+            AlertRule::UpdateAvailable => 'update',
+        };
     }
 
     private function alertEntry(Alert $alert): ActivityEntryData
@@ -608,6 +730,7 @@ final class TeamActivity
             projectName: $alert->project?->name,
             status: $resolved ? 'resolved' : 'firing',
             severity: $alert->severity->value,
+            topic: $this->topic($alert->rule),
         );
     }
 
@@ -647,8 +770,9 @@ final class TeamActivity
     }
 
     /**
-     * "Security updates needed for lodash, next and node", the most urgent
-     * alert's title under it, linking to the Security page.
+     * "3 security updates: lodash, next and node" (the words table's "N
+     * security updates"), the most urgent alert's title under it, linking
+     * to the Security page.
      *
      * @param  non-empty-list<Alert>  $alerts  newest first
      */
@@ -685,7 +809,11 @@ final class TeamActivity
             kind: 'alert',
             at: $newest,
             actor: null,
-            title: $list === null ? count($alerts).' security alerts' : "Security updates needed for {$list}",
+            title: match (true) {
+                $list === null => count($alerts).' security updates',
+                count($names) === 1 => "1 security update: {$list}",
+                default => count($names)." security updates: {$list}",
+            },
             detail: 'Most urgent: '.$alerts[0]->title,
             environmentId: null,
             environmentName: null,
@@ -694,6 +822,7 @@ final class TeamActivity
             projectName: $project?->name,
             status: $firing ? 'firing' : 'resolved',
             severity: array_any($alerts, static fn (Alert $a): bool => $a->severity === AlertSeverity::Critical) ? 'critical' : 'warning',
+            topic: 'security',
         );
     }
 

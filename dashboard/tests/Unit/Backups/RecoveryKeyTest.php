@@ -71,7 +71,7 @@ test('the recovery kit renders and parses without the passphrase', function (): 
     $destination = new BackupDestination(['endpoint' => 'https://fsn1.your-objectstorage.com', 'bucket' => 'lr-backups', 'region' => 'fsn1', 'prefix' => 'cp']);
     $document = RecoveryKitDocument::render($destination, new DestinationCredentials('AKIA1', 'secret-2', 'repo-password-3'), 'https://dash.example.com');
 
-    expect($document)->toContain('launchroom recovery kit')->toContain('install | sh -s -- --restore');
+    expect($document)->toContain('launchroom recovery kit')->toContain('install | sudo sh -s -- --restore');
 
     expect(RecoveryKitDocument::parse($document))->toMatchArray([
         'version' => '1',

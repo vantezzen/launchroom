@@ -164,7 +164,7 @@ function List({ tokens, canManage }: { tokens: Token[]; canManage: boolean }) {
 }
 
 /**
- * Settings → Robot tokens (docs/16 §1.4) in every state: all projects, one
+ * Settings → Tokens & CLI (For CI) (docs/16 §1.4) in every state: all projects, one
  * service expiring soon, one project never used with its creator gone, a
  * member's read-only view, empty, the create dialog and the show-once view.
  */

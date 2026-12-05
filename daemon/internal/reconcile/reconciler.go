@@ -224,7 +224,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	if r.o.Hibernation != nil {
 		r.o.Hibernation.SetNodeState(ns)
 	}
-	desired, creates := r.desired(ns)
+	desired, creates := r.desired(ctx, ns)
 	actual, err := r.observe(ctx, desired)
 	if err != nil {
 		return r.endPass(fmt.Errorf("reconcile: observe: %w", err), true)
@@ -300,7 +300,7 @@ func (r *Reconciler) routes(ns *state.NodeState) []state.RouteSpec {
 }
 
 // desired builds container specs (policy-checked, env opened) for every workload.
-func (r *Reconciler) desired(ns *state.NodeState) (Desired, map[state.WorkloadID]*docker.ContainerCreate) {
+func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired, map[state.WorkloadID]*docker.ContainerCreate) {
 	d := Desired{Networks: ns.Networks, Volumes: ns.Volumes, Skipped: map[state.WorkloadID]string{}}
 	creates := map[state.WorkloadID]*docker.ContainerCreate{}
 	nets := make(map[state.NetworkID]state.HostName, len(ns.Networks))
@@ -331,7 +331,7 @@ func (r *Reconciler) desired(ns *state.NodeState) (Desired, map[state.WorkloadID
 			}
 			continue
 		}
-		cc, err := r.build(ns.ServerID, &spec, nets, vols, meshIP)
+		cc, err := r.build(ctx, ns.ServerID, &spec, nets, vols, meshIP)
 		if err != nil {
 			d.Skipped[spec.ID] = err.Error()
 			r.setNote(spec.ID, state.PhaseFailed, err.Error())
@@ -359,7 +359,7 @@ func (r *Reconciler) desired(ns *state.NodeState) (Desired, map[state.WorkloadID
 	return d, creates
 }
 
-func (r *Reconciler) build(server state.ServerID, spec *state.WorkloadSpec, nets map[state.NetworkID]state.HostName, vols map[state.VolumeID]state.HostName, meshIP netip.Addr) (*docker.ContainerCreate, error) {
+func (r *Reconciler) build(ctx context.Context, server state.ServerID, spec *state.WorkloadSpec, nets map[state.NetworkID]state.HostName, vols map[state.VolumeID]state.HostName, meshIP netip.Addr) (*docker.ContainerCreate, error) {
 	if err := policy.Check(*spec, r.o.Policy); err != nil {
 		return nil, err
 	}
@@ -370,8 +370,12 @@ func (r *Reconciler) build(server state.ServerID, spec *state.WorkloadSpec, nets
 	if err != nil {
 		return nil, fmt.Errorf("cannot open env: %w", err)
 	}
+	// An image whose entrypoint must be PID 1 (s6-overlay): read from the
+	// pulled image (cached); an image not pulled yet isn't created yet either.
+	img, known := r.imageConfig(ctx, spec.Image)
 	return docker.BuildContainer(docker.WorkloadInput{
 		ServerID: server, Spec: *spec, Env: env, Networks: nets, Volumes: vols, MeshIP: meshIP,
+		OwnInit: known && img.OwnInit(),
 	}, r.o.Policy)
 }
 

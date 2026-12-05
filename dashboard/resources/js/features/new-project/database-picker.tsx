@@ -1,6 +1,8 @@
-import { Check } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 import { Logo } from '@/components/logo';
 import { MetaLine } from '@/components/patterns/meta-line';
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
 type Engine = App.Data.Canvas.DatabaseEngineOptionData;
@@ -56,10 +58,12 @@ function recommendedEngines(
 }
 
 /**
- * "Databases" on the import step (docs/08 §13): what the repository asks
- * for on top (detected, connected for you), then every engine launchroom
- * runs as a tile. One click adds a database connected to the picked apps;
- * a second click takes it out again.
+ * "Databases" on the import step (docs/08 §13, U27): what the repository
+ * asks for on top (detected, connected for you, a switch to leave it out).
+ * When the code asks for one, the other engines stay behind "Use a
+ * different database" so the grid doesn't read as a required decision;
+ * otherwise every engine launchroom runs is a tile. One click adds a
+ * database connected to the picked apps; a second click takes it out again.
  */
 export function DatabasePicker({
     engines,
@@ -78,6 +82,13 @@ export function DatabasePicker({
 }) {
     const selectedApps = apps.filter((app) => app.selected);
     const detected = databases.filter((db) => db.reason !== null);
+    const [browsing, setBrowsing] = useState(false);
+    const added = databases.filter((db) => db.selected);
+    // Something added from the grid keeps the grid open.
+    const showGrid =
+        detected.length === 0 ||
+        browsing ||
+        added.some((db) => db.reason === null);
     const recommended = recommendedEngines(
         engines,
         frameworks,
@@ -124,7 +135,6 @@ export function DatabasePicker({
         );
     };
 
-    const added = databases.filter((db) => db.selected);
     const connectsTo = selectedApps.map((app) => app.name).join(', ');
 
     return (
@@ -164,78 +174,110 @@ export function DatabasePicker({
                                     {db.reason}
                                 </MetaLine>
                             </div>
+                            <Switch
+                                checked={db.selected}
+                                onCheckedChange={() =>
+                                    onChange(
+                                        databases.map((item) =>
+                                            item === db
+                                                ? {
+                                                      ...item,
+                                                      selected: !item.selected,
+                                                  }
+                                                : item,
+                                        ),
+                                    )
+                                }
+                                aria-label={`Add ${labelOf(db.engine)}`}
+                            />
                         </li>
                     ))}
                 </ul>
             )}
 
-            <ul
-                aria-label={
-                    detected.length > 0 ? 'Other databases' : 'Databases'
-                }
-                className="grid grid-cols-2 gap-3 md:grid-cols-3"
-            >
-                {engines.map((engine) => {
-                    const on = isOn(engine.engine);
-                    const pick = recommended.includes(engine.engine);
+            {!showGrid && (
+                <button
+                    type="button"
+                    onClick={() => setBrowsing(true)}
+                    aria-expanded={false}
+                    className="inline-flex items-center gap-1 self-start rounded-sm type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    {detected.length === 1
+                        ? 'Use a different database'
+                        : 'Add another database'}
+                    <ChevronDown aria-hidden="true" className="size-3.5" />
+                </button>
+            )}
 
-                    return (
-                        <li key={engine.engine}>
-                            <button
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => toggle(engine)}
-                                className={cn(
-                                    'group relative flex h-full w-full flex-col overflow-hidden rounded-[14px] border bg-card text-left shadow-card transition-[border-color,box-shadow] duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                                    on &&
-                                        'border-foreground ring-[0.5px] ring-foreground hover:border-foreground',
-                                )}
-                            >
-                                <span
-                                    aria-hidden="true"
-                                    className="relative flex h-[68px] items-center justify-center border-b bg-recessed"
+            {showGrid && (
+                <ul
+                    aria-label={
+                        detected.length > 0 ? 'Other databases' : 'Databases'
+                    }
+                    className="grid grid-cols-2 gap-3 md:grid-cols-3"
+                >
+                    {engines.map((engine) => {
+                        const on = isOn(engine.engine);
+                        const pick = recommended.includes(engine.engine);
+
+                        return (
+                            <li key={engine.engine}>
+                                <button
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() => toggle(engine)}
+                                    className={cn(
+                                        'group relative flex h-full w-full flex-col overflow-hidden rounded-[14px] border bg-card text-left shadow-card transition-[border-color,box-shadow] duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
+                                        on &&
+                                            'border-foreground ring-[0.5px] ring-foreground hover:border-foreground',
+                                    )}
                                 >
-                                    <Logo
-                                        kind={engine.engine}
-                                        name={engine.label}
-                                        size={44}
-                                        decorative
-                                        className="shadow-card"
-                                    />
                                     <span
-                                        className={cn(
-                                            'absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full border transition-colors duration-fast',
-                                            on
-                                                ? 'border-foreground bg-foreground text-background'
-                                                : 'border-border-strong bg-card text-transparent',
-                                        )}
+                                        aria-hidden="true"
+                                        className="relative flex h-[68px] items-center justify-center border-b bg-recessed"
                                     >
-                                        <Check
-                                            className="size-3"
-                                            strokeWidth={3}
+                                        <Logo
+                                            kind={engine.engine}
+                                            name={engine.label}
+                                            size={44}
+                                            decorative
+                                            className="shadow-card"
                                         />
-                                    </span>
-                                </span>
-                                <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3">
-                                    <span className="flex min-w-0 items-center gap-2">
-                                        <span className="truncate type-label text-foreground">
-                                            {engine.label}
+                                        <span
+                                            className={cn(
+                                                'absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full border transition-colors duration-fast',
+                                                on
+                                                    ? 'border-foreground bg-foreground text-background'
+                                                    : 'border-border-strong bg-card text-transparent',
+                                            )}
+                                        >
+                                            <Check
+                                                className="size-3"
+                                                strokeWidth={3}
+                                            />
                                         </span>
-                                        {pick && !on && (
-                                            <span className="shrink-0 rounded-full border px-1.5 text-[11px] leading-[18px] text-muted-foreground">
-                                                Recommended
+                                    </span>
+                                    <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3">
+                                        <span className="flex min-w-0 items-center gap-2">
+                                            <span className="truncate type-label text-foreground">
+                                                {engine.label}
                                             </span>
-                                        )}
+                                            {pick && !on && (
+                                                <span className="shrink-0 rounded-full border px-1.5 text-[11px] leading-[18px] text-muted-foreground">
+                                                    Recommended
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className="line-clamp-1 type-small text-muted-foreground">
+                                            {engine.tagline}
+                                        </span>
                                     </span>
-                                    <span className="line-clamp-1 type-small text-muted-foreground">
-                                        {engine.tagline}
-                                    </span>
-                                </span>
-                            </button>
-                        </li>
-                    );
-                })}
-            </ul>
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
 
             <p aria-live="polite" className="type-small text-muted-foreground">
                 {added.length === 0

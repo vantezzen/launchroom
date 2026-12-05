@@ -80,8 +80,9 @@ export function EverythingButton({
 
 /**
  * The state as the page's headline (docs/design/flows.md §14): one
- * sentence with an icon and the items that need you as links. Settings →
- * Backups shows it as its description; nothing before storage is connected.
+ * sentence with an icon. What needs you is listed right under it (Needs
+ * you), not in this sentence. Settings → Backups shows it as its
+ * description; nothing before storage is connected.
  */
 export function BackupsHeadline({ summary }: { summary: BackupsSummary }) {
     const tone = tones[summary.state];
@@ -96,30 +97,7 @@ export function BackupsHeadline({ summary }: { summary: BackupsSummary }) {
             aria-live="polite"
         >
             <StatusIcon state={tone} className="mt-[3px]" />
-            <span>
-                {heroTitle(summary)}
-                {summary.state === 'attention' &&
-                    summary.attention.length > 1 && (
-                        <span className="text-muted-foreground">
-                            {' '}
-                            {summary.attention.map((item, index) => (
-                                <span key={item.id}>
-                                    {index > 0 &&
-                                        (index === summary.attention.length - 1
-                                            ? ' and '
-                                            : ', ')}
-                                    <a
-                                        href={`#backup-${item.id}`}
-                                        className="text-signal underline-offset-4 hover:underline"
-                                    >
-                                        {item.name}
-                                    </a>
-                                </span>
-                            ))}
-                            .
-                        </span>
-                    )}
-            </span>
+            <span>{heroTitle(summary)}</span>
         </span>
     );
 }

@@ -8,6 +8,8 @@ export type DnsRecordRow = {
     value: string;
     /** What the last check saw: found, not yet, or unknown (no check for this name). */
     found?: boolean | null;
+    /** A second line under the name ("or www.example.com, depending on your provider"). */
+    nameHint?: string;
 };
 
 /**
@@ -92,6 +94,7 @@ export function DnsRecordTable({
                             <Cell
                                 label="Name"
                                 value={record.name}
+                                hint={record.nameHint}
                                 copyLabel={`${record.type} record name`}
                             />
                             <Cell
@@ -132,11 +135,14 @@ export function DnsRecordTable({
 function Cell({
     label,
     value,
+    hint,
     copyLabel,
     className,
 }: {
     label: string;
+    /** Empty: the provider wants the field left empty (the domain itself). */
     value: string;
+    hint?: string;
     copyLabel: string;
     className?: string;
 }) {
@@ -147,11 +153,24 @@ function Cell({
                     <span className="type-small text-muted-foreground @lg:sr-only">
                         {label}
                     </span>
-                    <code className="pt-1 type-mono-small break-all">
-                        {value}
-                    </code>
+                    {value === '' ? (
+                        <span className="pt-1 type-small text-muted-foreground italic">
+                            Leave empty
+                        </span>
+                    ) : (
+                        <code className="pt-1 type-mono-small break-all">
+                            {value}
+                        </code>
+                    )}
+                    {hint && (
+                        <span className="type-small text-muted-foreground">
+                            {hint}
+                        </span>
+                    )}
                 </span>
-                <CopyButton value={value} label={copyLabel} size="xs" />
+                {value !== '' && (
+                    <CopyButton value={value} label={copyLabel} size="xs" />
+                )}
             </span>
         </td>
     );

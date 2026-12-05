@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -319,6 +320,8 @@ type resolved struct {
 	dockerfileDir  string
 	dockerfileName string
 	dockerArgs     map[string]bool
+	// target is the Dockerfile stage to build (BuilderSpec.target; "" = the last).
+	target string
 	// contextDir is the BuildKit build context: the app folder, or the
 	// workspace root of a workspace app.
 	contextDir string
@@ -369,6 +372,9 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 	for _, n := range facts.EnvRefs {
 		if len(s.EnvReferences) < 256 {
 			s.EnvReferences = append(s.EnvReferences, state.EnvName(n))
+			if slices.Contains(facts.EnvDefaults, n) {
+				s.EnvDefaults = append(s.EnvDefaults, state.EnvName(n))
+			}
 		}
 	}
 
@@ -426,9 +432,17 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		if err != nil {
 			return nil, fail(state.FailureConfig, "plan", err)
 		}
-		df, err := readDockerfile(root, dfName)
+		df, err := readDockerfileTarget(root, dfName, string(bs.Target))
 		if err != nil {
+			var noStage errNoStage
+			if errors.As(err, &noStage) {
+				return nil, fail(state.FailureConfig, "plan", err)
+			}
 			return nil, fail(state.FailurePlan, "plan", fmt.Errorf("parse %s: %w", dfRel, err))
+		}
+		if bs.Target != "" {
+			r.target = string(bs.Target)
+			sink.Line("plan", state.StreamStdout, "Building the "+string(bs.Target)+" stage")
 		}
 		s.Builder = state.BuilderDockerfile
 		s.DockerfilePath = dfRel
@@ -457,6 +471,9 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		return nil, fail(state.FailureConfig, "plan", fmt.Errorf("railpack %s is not available on this server (its launchroomd ships railpack %s); update the service's builder version", bs.RailpackVersion, RailpackVersion))
 	}
 	sink.Line("plan", state.StreamStdout, "Planning with Railpack "+RailpackVersion)
+	if bs.Target != "" {
+		s.Warnings = append(s.Warnings, state.BuildWarning{Code: "target-ignored", Message: "The build target " + string(bs.Target) + " only applies to Dockerfile builds, and this app builds without a Dockerfile."})
+	}
 	var planLogs []string
 	rpEnv := railpackEnv(bs, envNames)
 	prePlan := presets.ResolvePrePlan(facts, string(bs.Preset), disabled)
@@ -499,9 +516,14 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		return nil, perr
 	}
 	if rp == nil {
-		e := fail(state.FailurePlan, "plan", errors.New("railpack could not plan this app (see the plan log); set build/start commands, add a Dockerfile, or pick another root directory"))
-		e.Hints = append([]state.FailureHint{{Code: state.HintRailpackCannotPlan, Message: "Railpack could not detect how to build this app. Set build and start commands, add a Dockerfile, or pick another root directory."}},
-			hintsFor(strings.Join(planLogs, "\n"))...)
+		var subfolders []subfolderApp
+		if ws == nil {
+			subfolders = appSubfolders(root.FS())
+		}
+		e := cannotPlan(strings.Join(planLogs, "\n"), subfolders)
+		for _, sub := range subfolders {
+			s.RootCandidates = append(s.RootCandidates, state.RelPath(path.Join(string(job.Inputs.RootDir), sub.Dir)))
+		}
 		s.Builder = state.BuilderRailpack
 		s.RailpackVersion = RailpackVersion
 		if s.BuilderReason == "" {
@@ -685,6 +707,9 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 		req.Frontend = "dockerfile.v0"
 		req.Locals = map[string]string{"context": r.contextDir, "dockerfile": r.dockerfileDir}
 		attrs["filename"] = r.dockerfileName
+		if r.target != "" {
+			attrs["target"] = r.target
+		}
 		for _, n := range job.Inputs.BuildArgs {
 			if v, ok := job.Env[string(n)]; ok && r.dockerArgs[string(n)] {
 				attrs["build-arg:"+string(n)] = v.Reveal()
@@ -704,8 +729,19 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 		attrs["source"] = RailpackFrontend
 		attrs["filename"] = "railpack-plan.json"
 		attrs["build-arg:cache-key"] = string(job.Inputs.CacheKey)
+		if job.Inputs.NoCache {
+			// Fresh cache mounts too (package manager caches): a key of their own.
+			attrs["build-arg:cache-key"] = string(job.Inputs.CacheKey) + "-nocache-" + strings.ToLower(string(job.Inputs.Deployment))
+		}
 		attrs["build-arg:secrets-hash"] = string(SecretsHash(job.Env))
 		req.StepOf = railpackStepper(r.steps)
+	}
+	if job.Inputs.NoCache {
+		// Rebuild without cache (D132): no layer cache, nothing imported;
+		// the cache export still refreshes the next build's cache.
+		attrs["no-cache"] = ""
+		req.NoCacheImport = true
+		sink.Line("setup", state.StreamStdout, "Building without cache")
 	}
 	req.FrontendAttrs = attrs
 	sink.Line("setup", state.StreamStdout, "Building "+pushName)

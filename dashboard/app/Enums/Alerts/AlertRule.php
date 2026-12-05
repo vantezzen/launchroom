@@ -46,7 +46,7 @@ enum AlertRule: string
     public function label(): string
     {
         return match ($this) {
-            self::DeployFailed => 'A deploy fails',
+            self::DeployFailed => 'A deploy fails or is rolled back',
             self::ServiceUnhealthy => 'A service keeps crashing or fails its health check',
             self::ErrorRateHigh => 'Requests start failing',
             self::ServerOffline => 'A server goes offline',
@@ -74,7 +74,7 @@ enum AlertRule: string
     public function description(): string
     {
         return match ($this) {
-            self::DeployFailed => 'Production and other persistent environments. Previews don’t send alerts.',
+            self::DeployFailed => 'Production and other lasting environments, also when launchroom puts the previous version back after a new one failed. Previews don’t send alerts.',
             self::ServiceUnhealthy => 'A replica is down, unhealthy or restarting again and again for 3 minutes.',
             self::ErrorRateHigh => 'Server errors (5xx) out of all requests, once there are at least 50.',
             self::ServerOffline => 'No contact for 5 minutes. You get another message when it is back.',
@@ -89,8 +89,8 @@ enum AlertRule: string
             self::CertificateFailed => '30 minutes after the domain’s DNS is correct, or right away when the certificate authority’s limit is reached.',
             self::ServiceCrashed => 'A replica exits with an error while it serves. At most one message an hour per service.',
             self::CronFailed => 'A run exits with an error, or a scheduled run didn’t start.',
-            self::ControlPlaneDegraded => 'The dashboard stopped answering, or one of launchroom’s services was restarted or stayed down for 5 minutes. Goes to the main server’s team.',
-            self::QueueBacklog => 'The oldest waiting background job is older than 5 minutes. Goes to the main server’s team.',
+            self::ControlPlaneDegraded => 'The dashboard stopped answering, or one of launchroom’s services was restarted or stayed down for 5 minutes. Goes to the team of the dashboard’s server.',
+            self::QueueBacklog => 'The oldest waiting background job is older than 5 minutes. Goes to the team of the dashboard’s server.',
             self::UpdateAvailable => 'Image services and apps from templates. One message lists them all, at most once a week.',
         };
     }
@@ -114,6 +114,15 @@ enum AlertRule: string
     public function enabledByDefault(): bool
     {
         return ! in_array($this, [self::ServiceCrashed, self::CronFailed], true);
+    }
+
+    /**
+     * Rules about launchroom itself: they only fire for the team of the
+     * dashboard's server, so Settings marks them "For the instance owner".
+     */
+    public function forInstanceOwner(): bool
+    {
+        return in_array($this, [self::ControlPlaneDegraded, self::QueueBacklog], true);
     }
 
     public function defaultSeverity(): AlertSeverity

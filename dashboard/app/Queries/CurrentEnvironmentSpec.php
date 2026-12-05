@@ -127,7 +127,7 @@ final readonly class CurrentEnvironmentSpec
 
             foreach ($instance->domains->sortBy('hostname') as $domain) {
                 /** @var Domain $domain */
-                $domains[$domain->hostname] = new DomainSpec($domain->public_id, $domain->hostname, $domain->kind, $domain->redirect_to);
+                $domains[$domain->hostname] = DomainSpec::fromDomain($domain);
             }
 
             $volumes = [];

@@ -9,6 +9,7 @@ use App\Data\Backups\ServiceBackupStatusData;
 use App\Enums\AnalyticsView;
 use App\Enums\ChangeEffect;
 use App\Enums\ServiceKind;
+use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
 /**
@@ -61,5 +62,15 @@ final class CanvasNodeData extends Data
         public ?string $stagedSummary = null,
         /** Crons: the cron expression they run on. */
         public ?string $schedule = null,
+        /** Variables of this service whose references point nowhere (staged changes only; Apply refuses them). */
+        public int $brokenReferences = 0,
+        /** Open "Action needed" findings ("5 security updates", design-system §3.3). */
+        public int $securityUpdates = 0,
+        /** The finding's public id when there is exactly one (the chip opens it). */
+        public ?string $securityFinding = null,
+        /** Databases and volumes: the last test restore that passed (docs/14 §10.4). */
+        public ?CarbonInterface $restoreTestedAt = null,
+        /** The first deploy while it runs: steps and the newest log line (U30). */
+        public ?FirstDeployData $firstDeploy = null,
     ) {}
 }

@@ -421,7 +421,7 @@ launchroomd listens on `LR_INGRESS_WAKE_ADDR` (default `127.0.0.1:2024`, loopbac
 - `wait=1` long-polls until the route is awake (at most 25 s); calls for one route share one wake.
 - `gen` is the edge table generation; the module ignores a dial set older than the one it holds. The module treats an
 `awake` answer without dials as an error and asks again a second later, so an awake group whose members aren't running
-(a crash) holds requests until `hold` and then answers "This app is starting".
+(a crash) holds requests until `hold` and then answers "Still starting".
 
 ### 6.3 Edge table
 
@@ -479,13 +479,13 @@ Answers the edge makes itself (constant text, `Cache-Control: no-store`):
 
 | Case | Status | Browser (Accept text/html) | Others |
 |---|---|---|---|
-| Held 30 s, still waking | 503, `Retry-After: 5` | page "This app is starting" (error page style, refresh 5 s) | `launchroom: this app is starting. Try again in a moment.\n` |
-| Refused (memory) | 503, `Retry-After: 30` | wake screen in the refused state | `launchroom: this app can't start right now because its server is short on memory. Try again in a few minutes.\n` |
-| launchroomd unreachable for the whole hold | 503, `Retry-After: 5` | "This app is starting" | as held |
-| Too many waiting | 503, `Retry-After: 5` | "This app is starting" | as held |
+| Held 30 s, still waking | 503, `Retry-After: 5` | page "Still starting" (error page style, refresh 5 s) | `launchroom: this site is starting. Try again in a moment.\n` |
+| Refused (memory) | 503, `Retry-After: 30` | wake screen in the refused state | `launchroom: this site can't start right now because its server is short on memory. Try again in a few minutes.\n` |
+| launchroomd unreachable for the whole hold | 503, `Retry-After: 5` | "Still starting" | as held |
+| Too many waiting | 503, `Retry-After: 5` | "Still starting" | as held |
 
-The page "This app is starting": title "This app is starting", text "It was hibernating and is taking longer than
-usual to start. This page refreshes automatically." with the host box, built from `errorPage` (`refresh` 5 s).
+The page "Still starting": the host line, "Error 503", title "Still starting", text "This is taking longer than usual.
+This page refreshes by itself." and "Served by launchroom", in the edge error pages' style (refresh 5 s).
 
 Trace (docs/23): the module sets `lr_origin = hibernating` (new origin 9) on every answer it makes, and the vars
 `lr_wake` (1 held and woke, 2 wake screen, 3 refused, 4 timed out, 5 health answer) and `lr_wake_ms`; the trace adds tag
@@ -506,53 +506,14 @@ The script polls the status path every 500 ms for 10 s, then every second, and c
 on `awake`, so the address bar never changed and Back never returns to this page. After 20 s it shows the slow text; on
 `refused` the refused text; after 150 s the failed text. Without JavaScript the `noscript` refresh reloads every 3 s.
 
-Exact markup (CSS from the edge error pages, `pageCSS` in `daemon/internal/ingress/caddy/errorpages.go`, plus the
-bar):
-
-```html
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<noscript><meta http-equiv="refresh" content="3"></noscript>
-<title>Waking up</title><style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#171717;--mu:#4d4d4d;--bd:#ebebeb;--rc:#fafafa;--tr:#ebebeb}
-@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#ededed;--mu:#a1a1a1;--bd:#1f1f1f;--rc:#111;--tr:#1f1f1f}}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px;background:var(--bg);color:var(--fg);font:400 14px/20px Geist,"Geist Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:420px}
-header{display:flex;align-items:center;gap:8px;margin-bottom:40px;font-size:15px;font-weight:600;letter-spacing:-.01em}
-svg{width:24px;height:24px;flex:none}
-h1{margin:0 0 8px;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
-p{margin:0;color:var(--mu)}
-.h{margin-top:24px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--rc);color:var(--fg);font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
-.t{position:relative;height:2px;margin-top:24px;overflow:hidden;border-radius:1px;background:var(--tr)}
-.t i{position:absolute;inset:0 auto 0 0;width:30%;background:var(--fg);animation:m 1.6s cubic-bezier(.4,0,.2,1) infinite}
-@keyframes m{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
-@media (prefers-reduced-motion:reduce){.t i{animation:none;width:100%;opacity:.35}}
-[hidden]{display:none}
-button{margin-top:24px;height:32px;padding:0 12px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-weight:500;cursor:pointer}
-</style></head><body><main>
-<header>{{MARK}}launchroom</header>
-<h1 id="t">This app is waking up</h1>
-<p id="d" role="status" aria-live="polite">It was hibernating while nobody used it. The page opens by itself in a few seconds.</p>
-<div class="h">{{HOST}}</div>
-<div class="t" id="b" aria-hidden="true"><i></i></div>
-<button id="r" type="button" hidden>Try again</button>
-</main><script>
-(function(){var s=Date.now(),t=document.getElementById("t"),d=document.getElementById("d"),b=document.getElementById("b"),r=document.getElementById("r");
-r.onclick=function(){location.replace(location.href)};
-function end(h,x){t.textContent=h;d.textContent=x;b.hidden=true;r.hidden=false}
-function poll(){var e=Date.now()-s;if(e>150000){end("This app didn't start","It's taking longer than expected. Try again in a moment.");return}
-if(e>20000){d.textContent="Still starting. Larger apps can take up to a minute."}
-fetch("/.well-known/launchroom/wake",{cache:"no-store",credentials:"same-origin"}).then(function(x){return x.json()}).then(function(j){
-if(j.state==="awake"){location.replace(location.href);return}
-if(j.state==="refused"){end("This app can't start right now","Its server is short on memory. Try again in a few minutes.");return}
-setTimeout(poll,e<10000?500:1000)}).catch(function(){setTimeout(poll,1000)})}
-setTimeout(poll,500)})();
-</script></body></html>
-```
-
-`{{MARK}}` is `pageMark` from `errorpages.go`. The refused state is served with the same markup and the refused texts
-already in place (`hidden` swapped), so it works without JavaScript too.
+Markup: `wakeHTML` in `deploy/images/caddy/lrwake/pages.go` (CSS from the edge error pages plus the bar). Visitors of
+the app see it, so it talks to them, not to the owner (U45, D126): the request's host as a small mono line at the top,
+H1 "Starting up", "This takes a few seconds." (`role="status"`, `aria-live="polite"`), the bar, and "Served by
+launchroom" small at the bottom (no big mark). After 20 s: "Still starting. Larger sites can take up to a minute.";
+refused: "This site can't start right now" / "Its server is short on memory. Try again in a few minutes." with a Try
+again button and no bar (also without JavaScript); after 150 s: "This site didn't start" / "It's taking longer than
+expected. Try again in a moment.". The footer's mark is `pageMark` from `errorpages.go`. The refused state is served
+with the same markup and the refused texts already in place (`hidden` swapped), so it works without JavaScript too.
 
 ### 6.6 Route rendering and the proxy hold fix (all routes)
 

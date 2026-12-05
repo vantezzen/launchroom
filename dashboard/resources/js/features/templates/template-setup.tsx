@@ -1,23 +1,58 @@
 import { router } from '@inertiajs/react';
-import { ArrowUpRight, DatabaseZap, Info, KeyRound } from 'lucide-react';
+import {
+    ArrowUpRight,
+    ChevronRight,
+    DatabaseZap,
+    Info,
+    KeyRound,
+} from 'lucide-react';
 import { useState } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import { logoLabel } from '@/components/logo';
+import { Callout } from '@/components/patterns/callout';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { SheetSection } from '@/components/patterns/sheet';
+import { StatusIcon } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { BlueprintCanvas } from '@/features/blueprints/blueprint-canvas';
+import { plural } from '@/lib/format';
+import { requestJson, RequestFailed } from '@/lib/http';
+import { addUrl } from '@/routes/projects/import';
+import { fitWords, memoryWords, templateFit } from './fit';
 import { RepositoryField } from './repository-field';
 import type { RepositoryChoice } from './repository-field';
 
 type Template = App.Data.Templates.TemplateSummaryData;
+type Room = App.Data.Templates.ServerRoomData;
+type Repository = App.Data.Git.GitRepositoryData;
 
-function memoryLabel(megabytes: number): string {
-    return megabytes >= 1024
-        ? `${Number((megabytes / 1024).toFixed(1))} GB`
-        : `${megabytes} MB`;
+function cpuLabel(cpus: number): string {
+    return String(Number(cpus.toFixed(2)));
+}
+
+/**
+ * Why the primary action is disabled, said beside it (U12): a disabled
+ * button takes no pointer events, so a tooltip can't carry it.
+ */
+export function blockedReason({
+    askName,
+    name,
+    needsRepository,
+    hasSource,
+}: {
+    askName: boolean;
+    name: string;
+    needsRepository: boolean;
+    hasSource: boolean;
+}): string | null {
+    if (askName && name.trim() === '') {
+        return 'Name the project first.';
+    }
+
+    return needsRepository && !hasSource ? 'Pick a repository first.' : null;
 }
 
 /**
@@ -31,6 +66,7 @@ export function TemplateSetup({
     askName,
     submitLabel,
     onDone,
+    room,
 }: {
     template: Template;
     url: string;
@@ -38,6 +74,8 @@ export function TemplateSetup({
     askName: boolean;
     submitLabel: string;
     onDone?: () => void;
+    /** Where it would go: "Fits on fra-1 (2.1 GB free)" (U27). */
+    room?: Room | null;
 }) {
     const [name, setName] = useState(template.name);
     const [inputs, setInputs] = useState<Record<string, string>>(() =>
@@ -51,6 +89,18 @@ export function TemplateSetup({
         ),
     );
     const [repository, setRepository] = useState<RepositoryChoice | null>(null);
+    // A stack with a public starter starts from it, so it deploys as it opens (U12).
+    const [useStarter, setUseStarter] = useState(
+        template.needsRepository && template.starter !== null,
+    );
+    const starter = template.starter
+        ? {
+              url: template.starter,
+              framework: logoLabel(template.logo),
+              logo: template.logo,
+          }
+        : null;
+    const hasSource = useStarter || repository !== null;
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
     const generated = template.preview.services.flatMap((service) =>
@@ -69,16 +119,31 @@ export function TemplateSetup({
         ([key]) => !['name', 'repository', 'branch'].includes(key),
     )?.[1];
 
-    const submit = (deployNow: boolean) => {
-        setProcessing(true);
+    const blocked = blockedReason({
+        askName,
+        name,
+        needsRepository: template.needsRepository,
+        hasSource,
+    });
+    const fit = fitWords(templateFit(template.preview, room));
+    const services = template.preview.services;
+    const source = template.website
+        ? null
+        : useStarter && starter
+          ? `Built from the ${starter.framework} starter`
+          : repository
+            ? `Built from ${repository.repository.fullName}`
+            : null;
+
+    const post = (deployNow: boolean, choice: RepositoryChoice | null) => {
         router.post(
             url,
             {
                 ...(askName ? { name } : {}),
                 inputs,
                 deploy: deployNow,
-                repository: repository?.repository.id ?? null,
-                branch: repository?.branch ?? null,
+                repository: choice?.repository.id ?? null,
+                branch: choice?.branch ?? null,
             },
             {
                 onSuccess: () => onDone?.(),
@@ -86,6 +151,35 @@ export function TemplateSetup({
                 onFinish: () => setProcessing(false),
             },
         );
+    };
+
+    const submit = (deployNow: boolean) => {
+        setProcessing(true);
+        setErrors({});
+
+        if (!(useStarter && starter)) {
+            post(deployNow, repository);
+
+            return;
+        }
+
+        // The starter is added like a pasted URL only when it is used.
+        requestJson<Repository>('post', addUrl().url, { url: starter.url })
+            .then((added) =>
+                post(deployNow, {
+                    repository: added,
+                    branch: added.defaultBranch ?? 'main',
+                }),
+            )
+            .catch((failure: unknown) => {
+                setProcessing(false);
+                setErrors({
+                    repository:
+                        failure instanceof RequestFailed
+                            ? failure.message
+                            : 'The starter couldn’t be added. Try again.',
+                });
+            });
     };
 
     return (
@@ -100,7 +194,7 @@ export function TemplateSetup({
                 <BlueprintCanvas
                     preview={template.preview}
                     pending={
-                        template.needsRepository && repository === null
+                        template.needsRepository && !hasSource
                             ? {
                                   keys: template.preview.services
                                       .filter(
@@ -147,11 +241,13 @@ export function TemplateSetup({
                 </SheetSection>
             )}
 
+            {template.signIn && <SignInCallout signIn={template.signIn} />}
+
             <SheetSection title="Resources">
                 <dl className="grid grid-cols-3 overflow-hidden rounded-xl border bg-recessed">
                     {[
-                        ['CPU', `${Number(template.preview.cpus.toFixed(2))}`],
-                        ['Memory', memoryLabel(template.preview.memoryMb)],
+                        ['CPU', cpuLabel(template.preview.cpus)],
+                        ['Memory', memoryWords(template.preview.memoryMb)],
                         ['Volumes', String(template.preview.volumes)],
                     ].map(([label, value], index) => (
                         <div
@@ -171,8 +267,73 @@ export function TemplateSetup({
                     ))}
                 </dl>
                 <p className="type-small text-muted-foreground">
-                    Limits per service. You can change them after it deploys.
+                    {services.length > 1
+                        ? `The most all ${services.length} services together can use. They rarely reach it, and you can change it after it deploys.`
+                        : 'The most it can use. Services rarely reach it, and you can change it after it deploys.'}
                 </p>
+                {services.length > 1 && (
+                    <details className="group">
+                        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm type-small text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-3.5 transition-transform duration-fast group-open:rotate-90"
+                            />
+                            Per service
+                        </summary>
+                        <ul className="mt-2 divide-y rounded-xl border">
+                            {services.map((service) => (
+                                <li
+                                    key={service.key}
+                                    className="flex items-baseline justify-between gap-4 px-3 py-2 type-small"
+                                >
+                                    <span className="min-w-0 truncate">
+                                        {service.name}
+                                        {service.replicas > 1 && (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                (
+                                                {plural(
+                                                    service.replicas,
+                                                    'replica',
+                                                )}
+                                                )
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                                        {plural(
+                                            Number(cpuLabel(service.cpus)),
+                                            'CPU',
+                                        )}
+                                        , {memoryWords(service.memoryMb)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </details>
+                )}
+                {fit &&
+                    (fit.tone === 'warning' ? (
+                        <Callout tone="warning" title={fit.title}>
+                            {fit.line}
+                        </Callout>
+                    ) : (
+                        <div className="flex items-start gap-2 type-small">
+                            <span className="mt-0.5 shrink-0">
+                                <StatusIcon state="active" />
+                            </span>
+                            <span className="flex flex-col gap-0.5">
+                                <span className="text-foreground">
+                                    {fit.title}
+                                </span>
+                                {fit.line && (
+                                    <span className="text-muted-foreground">
+                                        {fit.line}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                    ))}
             </SheetSection>
 
             <SheetSection title="Set it up">
@@ -203,17 +364,9 @@ export function TemplateSetup({
                                 value={repository}
                                 onChange={setRepository}
                                 error={errors.repository ?? errors.branch}
-                                starter={
-                                    template.starter
-                                        ? {
-                                              url: template.starter,
-                                              framework: logoLabel(
-                                                  template.logo,
-                                              ),
-                                              logo: template.logo,
-                                          }
-                                        : null
-                                }
+                                starter={starter}
+                                useStarter={useStarter}
+                                onUseStarter={setUseStarter}
                             />
                         </div>
                     )}
@@ -288,7 +441,7 @@ export function TemplateSetup({
             {/* The actions stay in view on a long sheet (-bottom-16 cancels the scroll area's bottom padding). */}
             <SheetSection className="sticky -bottom-16 z-10 border-t bg-card">
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <MetaLine className="type-small text-muted-foreground">
+                    <MetaLine className="min-w-0 type-small text-muted-foreground">
                         {template.license}
                         {template.website ? (
                             <a
@@ -304,39 +457,101 @@ export function TemplateSetup({
                                 />
                             </a>
                         ) : (
-                            'Built from your code'
+                            source && <span className="truncate">{source}</span>
                         )}
                     </MetaLine>
-                    <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                        {askName && (
+                    <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                        <div className="flex flex-wrap gap-2 sm:justify-end">
+                            {askName && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => submit(false)}
+                                    disabled={processing || blocked !== null}
+                                >
+                                    Create without deploying
+                                </Button>
+                            )}
                             <Button
-                                variant="outline"
-                                onClick={() => submit(false)}
-                                disabled={
-                                    processing ||
-                                    name.trim() === '' ||
-                                    (template.needsRepository &&
-                                        repository === null)
+                                onClick={() => submit(true)}
+                                disabled={processing || blocked !== null}
+                                aria-describedby={
+                                    blocked ? 'template-blocked' : undefined
                                 }
                             >
-                                Create without deploying
+                                {processing && <Spinner />}
+                                {submitLabel}
                             </Button>
+                        </div>
+                        {blocked && (
+                            <p
+                                id="template-blocked"
+                                className="type-small text-muted-foreground"
+                            >
+                                {blocked}
+                            </p>
                         )}
-                        <Button
-                            onClick={() => submit(true)}
-                            disabled={
-                                processing ||
-                                (askName && name.trim() === '') ||
-                                (template.needsRepository &&
-                                    repository === null)
-                            }
-                        >
-                            {processing && <Spinner />}
-                            {submitLabel}
-                        </Button>
                     </div>
                 </div>
             </SheetSection>
         </>
+    );
+}
+
+/**
+ * The first sign-in (U27): the default user and password with copy buttons,
+ * or where the generated password lives, and the nudge to change it.
+ */
+function SignInCallout({
+    signIn,
+}: {
+    signIn: App.Data.Templates.TemplateSignInData;
+}) {
+    return (
+        <SheetSection>
+            <Callout icon={<KeyRound />} title="Your first sign-in">
+                <dl className="flex flex-col gap-1.5">
+                    <Credential label="User" value={signIn.user} />
+                    {signIn.password !== null ? (
+                        <Credential label="Password" value={signIn.password} />
+                    ) : (
+                        signIn.passwordVariable && (
+                            <div className="flex items-baseline gap-3">
+                                <dt className="w-20 shrink-0 type-small text-muted-foreground">
+                                    Password
+                                </dt>
+                                <dd className="type-small">
+                                    Generated, in the{' '}
+                                    <code className="type-mono-small">
+                                        {signIn.passwordVariable}
+                                    </code>{' '}
+                                    variable
+                                </dd>
+                            </div>
+                        )
+                    )}
+                </dl>
+                {signIn.password !== null && (
+                    <p>Change the password after the first sign-in.</p>
+                )}
+            </Callout>
+        </SheetSection>
+    );
+}
+
+function Credential({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="flex items-center gap-3">
+            <dt className="w-20 shrink-0 type-small text-muted-foreground">
+                {label}
+            </dt>
+            <dd className="flex min-w-0 items-center gap-1">
+                <code className="truncate type-mono">{value}</code>
+                <CopyButton
+                    value={value}
+                    label={label.toLowerCase()}
+                    size="xs"
+                />
+            </dd>
+        </div>
     );
 }

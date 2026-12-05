@@ -67,7 +67,10 @@ final class WorkloadSpec extends Data
          * A scheduled cron service (daemon feature `cronSchedule`): launchroomd
          * starts the created container at every due minute (docs/04 §1).
          *
-         * @var array{cron: string, timeZone: string}|null
+         * `timeoutSeconds` (daemon feature `cronTimeout`, D131) stops a run
+         * still going after that long.
+         *
+         * @var array{cron: string, timeZone: string, timeoutSeconds?: int}|null
          */
         public ?array $schedule = null,
         /**
@@ -77,6 +80,16 @@ final class WorkloadSpec extends Data
          * @var list<array{path: string, content: string}>|null
          */
         public ?array $files = null,
+        /** /dev/shm in MB (daemon feature `runtimeOptions`, D130); null: Docker's default. */
+        public ?int $shmSizeMb = null,
+        /**
+         * In-memory folders (daemon feature `runtimeOptions`, D130).
+         *
+         * @var list<array{target: string, sizeMb: int}>|null
+         */
+        public ?array $tmpfs = null,
+        /** The container user, a name or uid[:gid] (daemon feature `runtimeOptions`, D130). */
+        public ?string $user = null,
     ) {}
 
     /**
@@ -135,10 +148,16 @@ final class WorkloadSpec extends Data
             schedule: ($schedule = Wire::object($wire, 'schedule')) === null ? null : [
                 'cron' => Wire::string($schedule, 'cron'),
                 'timeZone' => Wire::string($schedule, 'timeZone'),
+                ...(is_int($schedule->timeoutSeconds ?? null) ? ['timeoutSeconds' => $schedule->timeoutSeconds] : []),
             ],
             files: is_array($wire->files ?? null)
                 ? array_map(static fn (object $file): array => ['path' => Wire::string($file, 'path'), 'content' => Wire::string($file, 'content')], Wire::objects($wire, 'files'))
                 : null,
+            shmSizeMb: is_int($wire->shmSizeMb ?? null) && $wire->shmSizeMb > 0 ? $wire->shmSizeMb : null,
+            tmpfs: is_array($wire->tmpfs ?? null)
+                ? array_map(static fn (object $tmpfs): array => ['target' => Wire::string($tmpfs, 'target'), 'sizeMb' => Wire::int($tmpfs, 'sizeMb')], Wire::objects($wire, 'tmpfs'))
+                : null,
+            user: Wire::nullableString($wire, 'user'),
         );
     }
 
@@ -252,6 +271,18 @@ final class WorkloadSpec extends Data
 
         if ($this->schedule !== null) {
             $wire['schedule'] = $this->schedule;
+        }
+
+        if ($this->shmSizeMb !== null) {
+            $wire['shmSizeMb'] = $this->shmSizeMb;
+        }
+
+        if ($this->tmpfs !== null && $this->tmpfs !== []) {
+            $wire['tmpfs'] = $this->tmpfs;
+        }
+
+        if ($this->user !== null) {
+            $wire['user'] = $this->user;
         }
 
         return $wire;

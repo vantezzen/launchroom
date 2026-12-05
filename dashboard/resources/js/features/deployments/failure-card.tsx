@@ -1,9 +1,16 @@
 import { Link, router } from '@inertiajs/react';
-import { CircleX } from 'lucide-react';
+import { CircleX, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { LearnMore } from '@/components/patterns/learn-more';
 import { Button } from '@/components/ui/button';
-import { fix } from '@/routes/deployments';
-import { section as serviceSection } from '@/routes/projects/services';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { fix, secrets as provideSecrets } from '@/routes/deployments';
+import { index as registries } from '@/routes/registry-credentials';
+import {
+    section as serviceSection,
+    show as serviceShow,
+} from '@/routes/projects/services';
 import { shortSha } from '@/lib/format';
 import { CopyButton } from '@/components/copy-button';
 import { cn } from '@/lib/utils';
@@ -31,6 +38,7 @@ type FixAction = {
  * `raise_health_timeout`, `use_tcp_healthcheck`, `accept_4xx`,
  * `add_capabilities` stage the setting and redeploy (POST …/fix);
  * `fix_volume_owner` redeploys; `free_disk` frees space on the server;
+ * `set_root_directory` builds from the folder the plan found an app in;
  * `add_variable` opens the service's variables with the name filled in;
  * `generate_dockerfile` opens Settings → Build with the guided sheet.
  */
@@ -108,12 +116,13 @@ export function fixAction(detail: Detail, canFix: boolean): FixAction | null {
         }
         case 'add_variable': {
             const name = String(params.name ?? '');
-            const href = serviceSection(
+            // The panel's Variables tab (D121).
+            const href = serviceShow(
                 {
                     project: deployment.projectId,
                     environment: deployment.environmentId,
                     service: deployment.serviceId,
-                    section: 'variables',
+                    tab: 'variables',
                 },
                 {
                     query: {
@@ -145,6 +154,39 @@ export function fixAction(detail: Detail, canFix: boolean): FixAction | null {
                     router.post(fix(args).url, { action }, { onFinish: done }),
             };
         }
+        case 'short_gap':
+            return {
+                label: 'Apply with a short gap',
+                run: (done) =>
+                    router.post(
+                        fix(args).url,
+                        { action: 'short_gap' },
+                        { onFinish: done },
+                    ),
+            };
+        case 'open_setting': {
+            const section = String(params.section ?? 'general');
+            const href =
+                section === 'registries'
+                    ? registries().url
+                    : serviceSection(
+                          {
+                              project: deployment.projectId,
+                              environment: deployment.environmentId,
+                              service: deployment.serviceId,
+                              section,
+                          },
+                          params.field
+                              ? { query: { focus: String(params.field) } }
+                              : undefined,
+                      ).url;
+
+            return {
+                label: `Open ${String(params.label ?? 'settings')}`,
+                href,
+                run: () => router.visit(href),
+            };
+        }
         case 'free_disk': {
             const server = String(params.server ?? '');
 
@@ -156,6 +198,21 @@ export function fixAction(detail: Detail, canFix: boolean): FixAction | null {
                               fix(args).url,
                               { action: 'free_disk', server },
                               { onFinish: done, preserveScroll: true },
+                          ),
+                  }
+                : null;
+        }
+        case 'set_root_directory': {
+            const directory = String(params.directory ?? '');
+
+            return directory
+                ? {
+                      label: `Build from ${directory}/ and redeploy`,
+                      run: (done) =>
+                          router.post(
+                              fix(args).url,
+                              { action: 'set_root_directory', directory },
+                              { onFinish: done },
                           ),
                   }
                 : null;
@@ -219,6 +276,14 @@ export function FailureCard({
 
     const title = explanation?.title ?? failure.title;
     const command = explanation ? commandIn(explanation.fix) : null;
+    // Nothing broke: launchroom stopped to ask (D118). Amber, not red.
+    const asks = explanation?.key === 'short_gap';
+    const Icon = asks ? TriangleAlert : CircleX;
+    const docs = explanation?.docs ?? failure.docs;
+    const asksSecrets =
+        canFix &&
+        explanation?.action === 'provide_secrets' &&
+        explanation.secrets.length > 0;
     const serving = detail.serving
         ? `Your site is still serving ${shortSha(detail.serving.commitSha) ?? 'the previous version'}.`
         : null;
@@ -229,14 +294,23 @@ export function FailureCard({
             aria-labelledby="failure-title"
             className="flex gap-4 rounded-[14px] border bg-card p-5 shadow-card"
         >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-status-error-soft text-status-error max-sm:hidden">
-                <CircleX aria-hidden="true" className="size-[18px]" />
+            <span
+                className={cn(
+                    'flex size-9 shrink-0 items-center justify-center rounded-full max-sm:hidden',
+                    asks
+                        ? 'bg-status-progress-soft text-status-progress'
+                        : 'bg-status-error-soft text-status-error',
+                )}
+            >
+                <Icon aria-hidden="true" className="size-[18px]" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <div className="flex items-start justify-between gap-x-4">
                     <h2 id="failure-title" className="type-heading">
                         {explanation
-                            ? `${failureVerb(failure.class)}: ${lower(title)}`
+                            ? asks
+                                ? title
+                                : `${failureVerb(failure.class)}: ${lower(title)}`
                             : title}
                     </h2>
                     {/* The failure class and the raw message, for a bug
@@ -317,9 +391,22 @@ export function FailureCard({
                         })}
                     </pre>
                 )}
-                {(action || errorLine !== null || command) && (
+                {explanation?.memory && (
+                    <MemoryUsers memory={explanation.memory} />
+                )}
+                {asksSecrets && (
+                    <SecretsForm
+                        detail={detail}
+                        secrets={explanation.secrets}
+                    />
+                )}
+                {((action && !asksSecrets) ||
+                    errorLine !== null ||
+                    command ||
+                    docs) && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                         {action &&
+                            !asksSecrets &&
                             (action.href ? (
                                 <Button size="sm" asChild>
                                     <Link href={action.href}>
@@ -359,6 +446,12 @@ export function FailureCard({
                                 />
                             </span>
                         )}
+                        {docs && (
+                            <LearnMore
+                                page={docs}
+                                className="ml-1 type-small"
+                            />
+                        )}
                     </div>
                 )}
             </div>
@@ -366,9 +459,190 @@ export function FailureCard({
     );
 }
 
-/** Lowercases a leading ordinary word; names such as BuildKit or GitHub keep their case. */
+/** "512 MB", "1.5 GB" (PlacementFailed::mb). */
+export function formatMb(mb: number): string {
+    return mb >= 1024
+        ? `${(Math.round((mb / 1024) * 10) / 10).toString()} GB`
+        : `${mb} MB`;
+}
+
+/**
+ * What uses the memory where the new version didn't fit (D118): the
+ * biggest services on that server with a link each, "Hibernate" where
+ * hibernation would free it (D115), and the server's page.
+ */
+export function MemoryUsers({
+    memory,
+}: {
+    memory: App.Data.Deployments.MemoryUsageData;
+}) {
+    return (
+        <div className="flex flex-col overflow-hidden rounded-lg border bg-recessed">
+            <p className="px-3 pt-2.5 pb-1.5 type-small text-muted-foreground">
+                Using the most memory on {memory.serverName}
+            </p>
+            {memory.users.length === 0 ? (
+                <p className="px-3 pb-2.5 type-small text-muted-foreground">
+                    No measurements from the last hour yet.
+                </p>
+            ) : (
+                <ul className="flex flex-col">
+                    {memory.users.map((user) => (
+                        <li
+                            key={user.href}
+                            className="flex items-center gap-3 border-t px-3 py-2 first:border-t-0"
+                        >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <Link
+                                    href={user.href}
+                                    className="truncate type-label hover:underline"
+                                >
+                                    {user.name}
+                                </Link>
+                                <span className="truncate type-small text-muted-foreground">
+                                    {user.projectName}, {user.environmentName}
+                                </span>
+                            </span>
+                            {user.hibernateHref && (
+                                <Button variant="ghost" size="sm" asChild>
+                                    <Link href={user.hibernateHref}>
+                                        Hibernate
+                                    </Link>
+                                </Button>
+                            )}
+                            <span className="w-16 shrink-0 text-right type-small tabular-nums">
+                                {formatMb(user.memoryMb)}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
+                <span className="type-small text-muted-foreground">
+                    {memory.more > 0
+                        ? `${memory.more} more ${memory.more === 1 ? 'service' : 'services'} on this server`
+                        : `${formatMb(memory.freeMb)} free, one copy needs ${formatMb(memory.needMb)}`}
+                </span>
+                <Button variant="outline" size="sm" asChild>
+                    <Link href={memory.serverHref}>
+                        Open {memory.serverName}
+                    </Link>
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The secrets a deployment stopped for, asked right in the card (D118):
+ * one field per name, saved as secret variables, then deployed.
+ */
+export function SecretsForm({
+    detail,
+    secrets,
+}: {
+    detail: Detail;
+    secrets: App.Data.Protocol.V1.RequiredSecret[];
+}) {
+    const deployment = detail.deployment;
+    const [values, setValues] = useState<Record<string, string>>({});
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const filled = secrets.every((secret) => values[secret.name]?.trim());
+
+    return (
+        <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+                event.preventDefault();
+
+                if (!filled) {
+                    return;
+                }
+
+                setPending(true);
+                router.post(
+                    provideSecrets({
+                        project: deployment.projectId,
+                        environment: deployment.environmentId,
+                        deployment: deployment.id,
+                    }).url,
+                    { values },
+                    {
+                        preserveScroll: true,
+                        onError: (errors) =>
+                            setError(
+                                Object.values(errors)[0] ??
+                                    'Couldn’t save the secret.',
+                            ),
+                        onFinish: () => setPending(false),
+                    },
+                );
+            }}
+        >
+            {secrets.map((secret) => {
+                const id = `secret-${secret.name}`;
+
+                return (
+                    <div key={secret.name} className="flex flex-col gap-1.5">
+                        <Label htmlFor={id} className="type-mono">
+                            {secret.name}
+                        </Label>
+                        <Input
+                            id={id}
+                            type="password"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="max-w-md font-mono"
+                            value={values[secret.name] ?? ''}
+                            onChange={(event) =>
+                                setValues({
+                                    ...values,
+                                    [secret.name]: event.target.value,
+                                })
+                            }
+                        />
+                        {secret.reason && (
+                            <p className="type-small text-muted-foreground">
+                                {sentence(secret.reason)}
+                            </p>
+                        )}
+                    </div>
+                );
+            })}
+            {error && (
+                <p role="alert" className="type-small text-status-error">
+                    {error}
+                </p>
+            )}
+            <div>
+                <Button type="submit" size="sm" disabled={!filled || pending}>
+                    Save and deploy
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+/** Product names the catalogue's titles start with ("Rails can't read …"). */
+const NAMES = new Set([
+    'Rails',
+    'Django',
+    'Docker',
+    'Java',
+    'Phoenix',
+    'Prisma',
+    'Railpack',
+    'Gunicorn',
+    'Laravel',
+    'Node',
+]);
+
+/** Lowercases a leading ordinary word; names such as BuildKit, GitHub or Rails keep their case. */
 function lower(text: string): string {
-    return /^[A-Z](?![A-Za-z0-9]*[A-Z])[a-z]*\b/.test(text)
+    const first = /^[A-Za-z]+/.exec(text)?.[0] ?? '';
+
+    return /^[A-Z](?![A-Za-z0-9]*[A-Z])[a-z]*\b/.test(text) && !NAMES.has(first)
         ? text.charAt(0).toLowerCase() + text.slice(1)
         : text;
 }
@@ -385,9 +659,20 @@ function failureVerb(failureClass: App.Enums.DeploymentFailureClass): string {
         case 'health_timeout':
         case 'port_mismatch':
             return 'Health check failed';
+        case 'placement_error':
+            return 'Not deployed';
         case 'runtime_error':
             return 'Start failed';
+        case 'config_error':
+            return 'Not deployed';
         default:
             return 'Deploy failed';
     }
+}
+
+/** A build's reason as one sentence: capitalised, one full stop. */
+function sentence(text: string): string {
+    const trimmed = text.trim().replace(/\.+$/, '');
+
+    return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}.`;
 }

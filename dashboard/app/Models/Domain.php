@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Data\Domains\DnsCheckData;
+use App\Data\Domains\DomainHeaderData;
+use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRedirectData;
 use App\Enums\CertFailureKind;
 use App\Enums\CertStatus;
 use App\Enums\DomainKind;
@@ -14,6 +17,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Spatie\LaravelData\DataCollection;
 
 /**
  * A hostname routed to a service instance (docs/05 §5).
@@ -37,11 +41,16 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $cert_checked_at
  * @property int|null $cert_server_id the edge that reported it
  * @property bool $hsts Strict-Transport-Security once the certificate is issued (custom domains)
+ * @property DomainRedirectData|null $redirect a "Redirect to URL" domain: answers every request with a redirect, no upstream (D126)
+ * @property int|null $target_port a second port of the service instead of its main port (D127)
+ * @property DataCollection<int, DomainHeaderData>|null $headers response headers it sets (D127)
+ * @property list<string>|null $allow_from client ranges allowed in; null or empty: everyone (D128)
+ * @property DataCollection<int, DomainPathData>|null $paths path rules to other services of the environment (D127)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceInstance $serviceInstance
  */
-#[Fillable(['team_id', 'service_instance_id', 'hostname', 'kind', 'redirect_to'])]
+#[Fillable(['team_id', 'service_instance_id', 'hostname', 'kind', 'redirect_to', 'redirect', 'target_port', 'headers', 'allow_from', 'paths'])]
 final class Domain extends Model
 {
     use BelongsToTeam, HasPublicId;
@@ -49,6 +58,14 @@ final class Domain extends Model
     public static function publicIdPrefix(): string
     {
         return 'dom';
+    }
+
+    /**
+     * A "Redirect to URL" domain serves no app (D126).
+     */
+    public function redirects(): bool
+    {
+        return $this->redirect instanceof DomainRedirectData;
     }
 
     /**
@@ -76,6 +93,11 @@ final class Domain extends Model
             'cert_retry_after' => 'datetime',
             'cert_checked_at' => 'datetime',
             'hsts' => 'boolean',
+            'redirect' => DomainRedirectData::class,
+            'target_port' => 'integer',
+            'headers' => DataCollection::class.':'.DomainHeaderData::class,
+            'allow_from' => 'array',
+            'paths' => DataCollection::class.':'.DomainPathData::class,
         ];
     }
 }

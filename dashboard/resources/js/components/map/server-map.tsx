@@ -152,7 +152,7 @@ export function ServerMap({
                                     )}
                                 >
                                     {down
-                                        ? 'Unreachable'
+                                        ? 'Offline'
                                         : `${location.servers} ${location.servers === 1 ? 'server' : 'servers'}`}
                                 </span>
                             </li>
@@ -187,7 +187,7 @@ export function ServerMap({
                                         aria-hidden="true"
                                         className="mx-1.5 size-2.5 rounded-[2px] border-[1.5px] border-foreground"
                                     />
-                                    Edge: receives public traffic
+                                    Serves public traffic
                                 </li>
                             )}
                         </ul>
@@ -272,7 +272,7 @@ export function ServerMap({
                                         onPointerLeave={() => setHover(null)}
                                     >
                                         <title>
-                                            {`${location.label}: ${down ? 'unreachable' : `${location.servers} ${location.servers === 1 ? 'server' : 'servers'}`}`}
+                                            {`${location.label}: ${down ? 'offline' : `${location.servers} ${location.servers === 1 ? 'server' : 'servers'}`}`}
                                         </title>
                                         {down ? (
                                             <circle

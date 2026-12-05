@@ -37,7 +37,7 @@ import { cn } from '@/lib/utils';
 import { dismissMany } from '@/routes/security/findings';
 import { DismissReasonFields } from './dismiss-reason';
 import { KnownExploited, SeverityText } from './finding-card';
-import { card } from './format';
+import { card, versionText } from './format';
 import {
     commonVerdict,
     fixTitle,
@@ -172,7 +172,7 @@ export function FixGroupCard({
                         <span className="whitespace-nowrap">
                             Installed:{' '}
                             <code className="type-mono-small text-foreground">
-                                {group.versions.join(', ')}
+                                {group.versions.map(versionText).join(', ')}
                             </code>
                         </span>
                     </p>
@@ -385,7 +385,7 @@ function ServiceRow({
                     </MetaLine>
                 </span>
                 <code className="col-start-2 truncate type-mono-small text-muted-foreground lg:col-start-auto">
-                    {row.version}
+                    {versionText(row.version)}
                     {row.fixedVersion ? ` → ${row.fixedVersion}` : ''}
                 </code>
                 <span

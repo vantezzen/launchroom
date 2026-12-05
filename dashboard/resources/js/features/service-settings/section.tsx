@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
-import { TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import { createContext, useContext, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import {
     FloatingBar,
     FloatingBarButton,
@@ -9,6 +9,14 @@ import {
 } from '@/components/patterns/unsaved-bar';
 import type { SaveChoice } from '@/components/patterns/unsaved-bar';
 import { revealSetting } from '@/components/settings/settings-shell';
+import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import { SettingsPage as SharedSettingsPage } from '@/components/settings/settings-page';
 import { deployStaged } from '@/features/staged-changes/staged-changes-sheet';
 import { useStagedChanges } from '@/features/staged-changes/use-staged-changes';
@@ -279,6 +287,44 @@ export function SaveRow({
     );
 }
 
+/**
+ * What "Save and apply" does for this service right now, or why it can't:
+ * the shared wording of the floating bar and the dialogs' save button.
+ */
+function useApplyChoice(
+    route: readonly [string, string, string],
+    name: string,
+    stages: 'restart' | 'rebuild',
+): { blocked: string | null; hint: string; applyFirst: boolean } {
+    const [project, environment] = route;
+    const { data } = useStagedChanges(project, environment);
+    const others = data?.count ?? 0;
+    const blocked = !data
+        ? 'Checking what is staged'
+        : !data.canDeploy
+          ? 'Applying changes needs the developer role'
+          : data.blockers.length > 0
+            ? 'Fix the broken references first'
+            : null;
+    const hint =
+        blocked ??
+        (data?.neverDeployed
+            ? 'Deploys this environment for the first time.'
+            : `${name} ${stages === 'rebuild' ? 'rebuilds' : 'restarts'} now${
+                  others > 0
+                      ? `, and ${others === 1 ? 'the other staged change applies' : `the ${others} other staged changes apply`} too.`
+                      : '.'
+              }`);
+
+    return {
+        blocked,
+        hint,
+        applyFirst: blocked === null && !data?.neverDeployed,
+    };
+}
+
+const LATER_HINT = 'It applies with the next deploy, or when you apply.';
+
 /** The two ways to save a staged change, worded for this service. */
 function StagingSave({
     route,
@@ -295,48 +341,155 @@ function StagingSave({
     onApply: () => void;
     onSave: () => void;
 }) {
-    const [project, environment] = route;
-    const { data } = useStagedChanges(project, environment);
-    const others = data?.count ?? 0;
-    const blocked = !data
-        ? 'Checking what is staged'
-        : !data.canDeploy
-          ? 'Applying changes needs the developer role'
-          : data.blockers.length > 0
-            ? 'Fix the broken references first'
-            : null;
-    const applyHint =
-        blocked ??
-        (data?.neverDeployed
-            ? 'Deploys this environment for the first time.'
-            : `${name} ${stages === 'rebuild' ? 'rebuilds' : 'restarts'} now${
-                  others > 0
-                      ? `, and ${others === 1 ? 'the other staged change applies' : `the ${others} other staged changes apply`} too.`
-                      : '.'
-              }`);
+    const { blocked, hint, applyFirst } = useApplyChoice(route, name, stages);
     const apply: SaveChoice = {
         id: 'apply',
         label: 'Save and apply',
-        hint: applyHint,
+        hint,
         disabled: blocked !== null,
         onSelect: onApply,
     };
     const later: SaveChoice = {
         id: 'later',
         label: 'Save for later',
-        hint: 'It applies with the next deploy, or when you apply.',
+        hint: LATER_HINT,
         onSelect: onSave,
     };
 
     return (
         <FloatingSaveSplit
             choices={[apply, later]}
-            defaultId={
-                blocked !== null || data?.neverDeployed ? 'later' : 'apply'
-            }
+            defaultId={applyFirst ? 'apply' : 'later'}
             busy={busy}
         />
     );
+}
+
+/**
+ * The save button of a dialog that stages a change (volumes, the image):
+ * the same two choices as the floating bar (U33, D121), "Save and apply"
+ * or "Save for later", as a split button with the leading choice's
+ * consequence beside it. The leading choice is the form's submit button
+ * (Enter picks it; read it with `submitterApplies`), the menu calls
+ * `onSave(apply)`. The caller applies after a successful save with
+ * `applyAfterSave`.
+ */
+export function DialogSave({
+    route,
+    name,
+    stages,
+    verb = 'Save',
+    disabled = false,
+    busy = false,
+    onCancel,
+    onSave,
+}: {
+    route: readonly [string, string, string];
+    name: string;
+    stages: 'restart' | 'rebuild';
+    /** "Add and apply" / "Add for later" in a dialog that adds something. */
+    verb?: 'Save' | 'Add';
+    /** Nothing to save yet (empty or unchanged input). */
+    disabled?: boolean;
+    busy?: boolean;
+    onCancel: () => void;
+    onSave: (apply: boolean) => void;
+}) {
+    const { blocked, hint, applyFirst } = useApplyChoice(route, name, stages);
+    const choices = [
+        {
+            apply: true,
+            label: `${verb} and apply`,
+            hint,
+            disabled: blocked !== null,
+        },
+        { apply: false, label: `${verb} for later`, hint: LATER_HINT },
+    ];
+    const main = applyFirst ? choices[0] : choices[1];
+
+    return (
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="type-small text-muted-foreground">{main.hint}</p>
+            <div className="flex shrink-0 justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={onCancel}>
+                    Cancel
+                </Button>
+                <span className="inline-flex">
+                    <Button
+                        type="submit"
+                        data-apply={main.apply ? '1' : '0'}
+                        className="rounded-r-none"
+                        disabled={disabled || busy || main.disabled}
+                    >
+                        {main.label}
+                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                type="button"
+                                aria-label="More ways to save"
+                                className="rounded-l-none border-l border-l-background/20 px-2"
+                                disabled={disabled || busy}
+                            >
+                                <ChevronDown aria-hidden="true" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-72">
+                            {choices.map((choice) => (
+                                <DropdownMenuItem
+                                    key={choice.label}
+                                    disabled={choice.disabled}
+                                    onSelect={() => onSave(choice.apply)}
+                                    className="items-start data-[disabled]:opacity-100"
+                                >
+                                    <Check
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'mt-0.5',
+                                            choice !== main && 'invisible',
+                                        )}
+                                    />
+                                    <span className="flex flex-col">
+                                        <span
+                                            className={cn(
+                                                choice.disabled &&
+                                                    'text-muted-foreground',
+                                            )}
+                                        >
+                                            {choice.label}
+                                        </span>
+                                        <span className="type-small text-muted-foreground">
+                                            {choice.hint}
+                                        </span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </span>
+            </div>
+        </div>
+    );
+}
+
+/** Whether the submit came from a `DialogSave` choice that applies. */
+export function submitterApplies(event: FormEvent): boolean {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+
+    return submitter instanceof HTMLElement && submitter.dataset.apply === '1';
+}
+
+/** After a dialog's save went through: apply everything staged when asked to. */
+export function applyAfterSave(
+    route: readonly [string, string, string],
+    apply: boolean,
+    onDone?: () => void,
+): void {
+    if (apply) {
+        deployStaged(route[0], route[1], { onFinish: onDone });
+    } else {
+        onDone?.();
+    }
 }
 
 /** A label above a value, for read-only facts. */

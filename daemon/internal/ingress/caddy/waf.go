@@ -243,8 +243,9 @@ func wafHandlers(id state.RouteID, directives string, trace bool) []any {
 // pageBlocked answers a request the firewall refused (403), with Coraza's
 // transaction id as the reference (docs/22 §6.3).
 var pageBlocked = errorPage{
-	title:     "This request was blocked by the web firewall",
-	text:      "It looked like an attack on this app. If it was a normal request, send the reference below to the app's owner.",
+	title:     "This request was blocked",
+	text:      "It looked like an attack on this site. If you were doing something normal, send the reference below to the site’s owner.",
+	owner:     "If this is your site: paste the reference into Ray in launchroom.",
 	plain:     "launchroom: this request was blocked by the web firewall. Reference: " + wafReferencePlaceholder + "\n",
 	host:      true,
 	reference: true,
@@ -255,10 +256,10 @@ var pageBlocked = errorPage{
 const wafReferencePlaceholder = "{http.error.id}"
 
 // wafErrorRoute answers 403 errors of firewalled hosts with pageBlocked.
-func wafErrorRoute(hosts []string) obj {
+func (o Options) wafErrorRoute(hosts []string) obj {
 	return obj{
 		"match":    []any{obj{"host": hosts, "vars": obj{errorStatusPlaceholder: []string{"403"}}}},
-		"handle":   []any{pageBlocked.handler(403)},
+		"handle":   []any{o.page(pageBlocked, 403)},
 		"terminal": true,
 	}
 }

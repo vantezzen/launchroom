@@ -34,6 +34,8 @@ func TestScheduleValidation(t *testing.T) {
 		"unknown zone":   {func(w *WorkloadSpec) { w.Schedule.TimeZone = "Mars/Olympus" }, "unknown time zone"},
 		"restart policy": {func(w *WorkloadSpec) { w.Restart = RestartUnlessStopped }, `requires restart "no"`},
 		"port":           {func(w *WorkloadSpec) { w.Port = &port }, "without port"},
+		"short timeout":  {func(w *WorkloadSpec) { w.Schedule.TimeoutSeconds = 59 }, "between 60 and 86400"},
+		"long timeout":   {func(w *WorkloadSpec) { w.Schedule.TimeoutSeconds = 86401 }, "between 60 and 86400"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ns := cronFixture(t)

@@ -36,5 +36,12 @@ final class ActivityEntryData extends Data
         public ?string $sha = null,
         /** Alerts: warning | critical. */
         public ?string $severity = null,
+        /**
+         * What an alert or a service row is about, for its icon: deploy,
+         * health, traffic, server, resources, disk, certificate, backup,
+         * security, firewall, cron, launchroom, update, hibernation, closed
+         * (alerts closed because their project or environment was deleted).
+         */
+        public ?string $topic = null,
     ) {}
 }

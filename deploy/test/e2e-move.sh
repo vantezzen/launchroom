@@ -212,12 +212,15 @@ sql() {
 	# shellcheck disable=SC2016 # expanded by the container's shell
 	on "$1" docker exec -e SQL="$2" "$cid" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$SQL"'
 }
-# web_file VPS TEXT: the app's volume holds TEXT as its index page.
+# web_file VPS TEXT: the app's volume holds TEXT as its index page. Written
+# as the image's own user (101): launchroom gives the fresh volume to it
+# (D93 initOwner, known before the first start since D133), and root in the
+# container has no DAC_OVERRIDE (a non-root image gets no capabilities).
 web_file() {
 	cid="$(container_of "$1" web)"
 	[ -n "$cid" ] || return 1
 	# shellcheck disable=SC2016 # expanded by the container's shell
-	on "$1" docker exec -u 0 -e TEXT="$2" "$cid" sh -c 'printf "%s\n" "$TEXT" > /usr/share/nginx/html/data/index.html'
+	on "$1" docker exec -e TEXT="$2" "$cid" sh -c 'printf "%s\n" "$TEXT" > /usr/share/nginx/html/data/index.html'
 }
 # served VPS HOST: what the app answers through that VPS's edge.
 # (The volume is mounted at data/, so nginx's own page answers the health check.)
@@ -350,7 +353,7 @@ step "./launchroom move continue on B finishes the move"
 # shellcheck disable=SC2046 # the -e flags split on purpose
 docker exec -w "$LR" $(install_env) "$B" ./launchroom move continue >"$TMP/continue.log" 2>&1 ||
 	{ cat "$TMP/continue.log"; fail "./launchroom move continue failed"; }
-grep -q 'the control plane is running' "$TMP/continue.log" || { cat "$TMP/continue.log"; fail "the continued move did not finish"; }
+grep -q 'launchroom is running at' "$TMP/continue.log" || { cat "$TMP/continue.log"; fail "the continued move did not finish"; }
 on "$B" test ! -e "$LR/.move" || fail "B kept the move's state (.move)"
 # The secret check below reads both runs' output.
 cat "$TMP/continue.log" >>"$TMP/move-first.log"

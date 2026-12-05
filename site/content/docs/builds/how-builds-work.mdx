@@ -114,6 +114,7 @@ An app with its own lockfile, or with a non-Node manifest such as `composer.json
 | Start command, port | Settings → Deploy | Changes restart the service without a rebuild. |
 | Release command | Settings → Deploy | Runs once per deploy before traffic switches, such as migrations. |
 | Dockerfile path | Settings → Build | Shown when the builder is Dockerfile. Defaults to `Dockerfile` in the root directory. |
+| Build stage | Settings → Build | For a multi-stage Dockerfile: the stage to build (`FROM … AS production`). The port and start command come from that stage. Defaults to the last stage. |
 | Watch paths | Settings → Build → When to build | Only pushes that touch these paths deploy. Comma-separated globs. Apps in a workspace have defaults. |
 | Railpack version | Settings → Build | Pinned per service, so a Railpack update never changes a build you didn't ask to change. |
 
@@ -227,6 +228,12 @@ Every server cleans up once a day, and sooner when its disk passes 85 %:
 A build that runs out of disk runs the same cleanup at once. When it freed space, the deployment is retried once. A failed deployment that ran out of disk also offers **Free space** on its failure card.
 
 Volumes are never pruned. Cleanup never touches anything outside launchroom's own labels and registry.
+
+### Rebuild without cache
+
+A redeploy of the same commit reuses its image. When a build seems to use something stale, open the deployment's `⋯`
+menu and choose **Rebuild without cache**: launchroom builds the commit again from scratch, without cached layers or
+packages, and deploys it. From a terminal: `launchroom redeploy --no-cache`.
 
 ## Next steps
 

@@ -58,6 +58,15 @@ test('137 without the out of memory flag is not called out of memory', function 
     'by launchroom' => [true, 'Restarted once since this version went live (stopped by launchroom after its stop timeout)'],
 ]);
 
+test('launchroom stopping a container on purpose is not a problem of the live version', function (): void {
+    $world = DeploymentUi::make();
+    Placement::query()->where('deployment_id', $world->latest($world->web)->id)->firstOrFail()->forceFill([
+        'last_exit' => new ContainerExitData(at: now()->toIso8601String(), code: 143, signal: 15, byLaunchroom: true),
+    ])->save();
+
+    expect(factsOf($world))->toBeNull();
+});
+
 test('a clean exit without restarts says nothing', function (): void {
     $world = DeploymentUi::make();
     Placement::query()->where('deployment_id', $world->latest($world->web)->id)->firstOrFail()->forceFill([

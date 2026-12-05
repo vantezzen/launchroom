@@ -4,6 +4,10 @@ import type { EdgeProps } from '@xyflow/react';
 import { cn } from '@/lib/utils';
 import type { ConnectionFlowEdge } from './types';
 
+/** Narrowest a label chip gets, and the room it leaves on each side of the gap. */
+const LABEL_MIN_WIDTH = 88;
+const LABEL_GAP_MARGIN = 32;
+
 /**
  * "DATABASE_URL", or "DB_* (6)" when a connection injects a family of
  * variables.
@@ -51,6 +55,12 @@ export function ConnectionEdge({
     });
 
     const inherited = data?.type === 'inherited';
+    // The chip stays inside the gap between the two services instead of
+    // hiding half under a node (U30); the full names are its tooltip.
+    const maxWidth = Math.max(
+        LABEL_MIN_WIDTH,
+        Math.abs(targetX - sourceX) - LABEL_GAP_MARGIN,
+    );
     const label =
         data && (data.type === 'connection' || data.type === 'inherited')
             ? edgeLabel(data.variables)
@@ -76,7 +86,9 @@ export function ConnectionEdge({
                         )}
                         style={{
                             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+                            maxWidth,
                         }}
+                        title={data.variables.join(', ')}
                         aria-label={`${inherited ? 'Connection of its app' : 'Connection'}: ${data.variables.join(', ')}${data.staged ? ' (staged)' : ''}${data.badge ? ` (${data.badge.label})` : ''}`}
                         onClick={(event) => {
                             const rect =
@@ -87,7 +99,7 @@ export function ConnectionEdge({
                             });
                         }}
                     >
-                        {label}
+                        <span className="max-w-full truncate">{label}</span>
                         {data.badge && (
                             <span
                                 className={cn(

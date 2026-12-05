@@ -14,8 +14,8 @@ use LogicException;
 use Throwable;
 
 /**
- * Copies one private image, pinned by digest, from its registry into
- * launchroom's registry under the team's mirror path (D91, docs/05 §6):
+ * Copies one image, pinned by digest, from its registry into launchroom's
+ * registry under the team's mirror path (D91, D129, docs/05 §6):
  * `mirror/team_<id>/<host>/<repository>`. Runs in the dashboard, so the
  * team's password or token stays in this process: nothing reaches a server,
  * a task or Zot's config.
@@ -33,6 +33,13 @@ final readonly class PrivateImageCopier
     /** The most one copy moves (all platforms together). */
     public const int MAX_TOTAL_BYTES = 20 * 1024 * 1024 * 1024;
 
+    /**
+     * The most an anonymous copy of a public image moves (D129): anyone in
+     * the team can paste a public name, so it gets a smaller budget than an
+     * image the team signed in for.
+     */
+    public const int MAX_PUBLIC_BYTES = 8 * 1024 * 1024 * 1024;
+
     public function __construct(
         private UpstreamRegistry $upstream,
         private HttpFactory $http,
@@ -44,10 +51,10 @@ final readonly class PrivateImageCopier
      *
      * @throws UpstreamRegistryError
      */
-    public function copy(UpstreamAuth $auth, string $repository, string $reference, string $target): array
+    public function copy(UpstreamAuth $auth, string $repository, string $reference, string $target, int $maxBytes = self::MAX_TOTAL_BYTES): array
     {
         if (preg_match(Grammar::TEAM_MIRROR_REPOSITORY, $target) !== 1) {
-            throw new LogicException('Private images are only copied into a team mirror repository.');
+            throw new LogicException('Images are only copied into a team mirror repository.');
         }
 
         $root = $this->upstream->manifest($auth, $repository, $reference);
@@ -61,11 +68,11 @@ final readonly class PrivateImageCopier
                     throw new UpstreamRegistryError(UpstreamRegistryError::INVALID, "{$repository} nests image lists, which launchroom doesn’t copy.");
                 }
 
-                $bytes += $this->copyBlobs($auth, $repository, $manifest, $target, $bytes);
+                $bytes += $this->copyBlobs($auth, $repository, $manifest, $target, $bytes, $maxBytes);
                 $this->putManifest($target, $manifest);
             }
         } else {
-            $bytes += $this->copyBlobs($auth, $repository, $root, $target, $bytes);
+            $bytes += $this->copyBlobs($auth, $repository, $root, $target, $bytes, $maxBytes);
         }
 
         $this->putManifest($target, $root);
@@ -76,7 +83,7 @@ final readonly class PrivateImageCopier
     /**
      * @throws UpstreamRegistryError
      */
-    private function copyBlobs(UpstreamAuth $auth, string $repository, UpstreamManifest $manifest, string $target, int $copiedSoFar): int
+    private function copyBlobs(UpstreamAuth $auth, string $repository, UpstreamManifest $manifest, string $target, int $copiedSoFar, int $maxBytes): int
     {
         $bytes = 0;
 
@@ -85,11 +92,15 @@ final readonly class PrivateImageCopier
                 continue;
             }
 
+            if ($copiedSoFar + $bytes >= $maxBytes) {
+                throw new UpstreamRegistryError(UpstreamRegistryError::INVALID, "{$repository} is larger than launchroom copies (".intdiv($maxBytes, 1024 ** 3).' GB).');
+            }
+
             // A random name in the temp directory (the blob stream creates it).
             $path = sys_get_temp_dir().'/lr-copy-'.bin2hex(random_bytes(16));
 
             try {
-                $size = $this->upstream->downloadBlob($auth, $repository, $digest, $path, self::MAX_TOTAL_BYTES - $copiedSoFar - $bytes);
+                $size = $this->upstream->downloadBlob($auth, $repository, $digest, $path, $maxBytes - $copiedSoFar - $bytes);
                 $this->uploadBlob($target, $digest, $path, $size);
                 $bytes += $size;
             } finally {

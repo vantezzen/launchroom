@@ -7,6 +7,7 @@ namespace App\Listeners\Alerts;
 use App\Actions\Alerts\RaiseAlert;
 use App\Actions\Alerts\ResolveAlert;
 use App\Data\Alerts\AlertSignal;
+use App\Enums\Alerts\AlertKind;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
 use App\Enums\AppUpdates\AppUpdateStatus;
@@ -84,6 +85,7 @@ final readonly class RaiseDeployFailedAlerts
                 serviceInstance: $instance,
                 facts: ['Now live' => $sha ?? $deployment->public_id],
                 occurrence: $deployment->public_id,
+                kind: AlertKind::RolledBack,
             ));
 
             return;

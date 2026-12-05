@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Domains;
 
 use App\Enums\Domains\DnsCheckStatus;
+use App\Enums\Domains\DnsProvider;
 use Spatie\LaravelData\Data;
 
 /**
@@ -29,5 +30,11 @@ final class DnsCheckData extends Data
         public ?string $proxy = null,
         /** The HTTP check reached one of our servers (proxy, NAT port forward). */
         public bool $reachedOverHttp = false,
+        /** The DNS zone the name lives in ("example.co.uk"), from its NS records. */
+        public ?string $zone = null,
+        /** Where that zone's DNS is managed, when its nameservers are known ones. */
+        public ?DnsProvider $provider = null,
+        /** When launchroom checks again by itself (docs/05 §5). */
+        public ?string $nextCheckAt = null,
     ) {}
 }

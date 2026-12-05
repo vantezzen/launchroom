@@ -142,7 +142,7 @@ export function JoinMoment({ className }: { className?: string }) {
                 <div className="mx-auto w-full max-w-[560px] rounded-control border border-border bg-card px-4 py-3 font-mono text-[12px] leading-5 shadow-card">
                     <span className="text-muted-foreground">home-tower $ </span>
                     <span className="lr-j-type break-all text-foreground">
-                        curl -fsSL https://launch.acme.dev/install/server.sh | sh
+                        curl -fsSL https://launch.acme.dev/install/server.sh | sudo env LR_JOIN_TOKEN=… sh
                     </span>
                 </div>
 

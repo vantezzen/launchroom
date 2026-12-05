@@ -8,11 +8,12 @@ use App\Actions\Mesh\AllocateMeshPorts;
 use App\Actions\Registry\MirrorPrivateImage;
 use App\Actions\Servers\RenderNodeState;
 use App\Actions\Transfers\EndDatabasePreparation;
-use App\Actions\Variables\CheckRequiredSecrets;
 use App\Actions\Variables\GenerateDeclaredSecrets;
 use App\Contracts\ImageDigestResolver;
 use App\Data\Deployments\StepOutcome;
 use App\Data\Holds\Hold;
+use App\Data\Protocol\V1\ImageFacts;
+use App\Data\Protocol\V1\RequiredSecret;
 use App\Data\Registry\PrivateImageResult;
 use App\Data\Services\ImageSource;
 use App\Data\Specs\ServiceSpec;
@@ -21,6 +22,7 @@ use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentStepName;
 use App\Enums\DeploymentStepStatus;
+use App\Enums\ShortGapPolicy;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
@@ -33,8 +35,13 @@ use App\Models\Deployment;
 use App\Models\DeploymentStep;
 use App\Models\Placement;
 use App\Models\Registry\RegistryCredential;
+use App\Models\Registry\RegistryImageCopy;
 use App\Models\Server;
+use App\Queries\MissingRequiredSecrets;
+use App\Scheduling\MemoryShortfall;
 use App\Scheduling\PlacementFailed;
+use App\Scheduling\PlacementPlan;
+use App\Services\AppUpdates\ImageRegistry;
 use App\Services\Builds\BuildOrchestrator;
 use App\Services\Deployments\Placer;
 use App\Services\Deployments\ReleaseRunner;
@@ -43,6 +50,7 @@ use App\Services\Deployments\RolloutStatus;
 use App\Services\Holds\Holds;
 use App\Services\Ingress\EdgeServers;
 use App\Services\NodeStates\MeshReadiness;
+use App\Services\Registry\UpstreamAuth;
 use App\Support\Deployments\DetectedPort;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Deployments\PrefetchedInputs;
@@ -150,10 +158,11 @@ final readonly class AdvanceDeployment
         private EndDatabasePreparation $endPreparation,
         private AllocateMeshPorts $meshPorts,
         private GenerateDeclaredSecrets $generatedSecrets,
-        private CheckRequiredSecrets $requiredSecrets,
+        private MissingRequiredSecrets $requiredSecrets,
         private CheckProbation $probation,
         private AdoptDetectedPort $adoptPort,
         private MirrorPrivateImage $privateImages,
+        private ImageRegistry $registry,
     ) {}
 
     public function handle(int $deploymentId): void
@@ -282,20 +291,65 @@ final readonly class AdvanceDeployment
         $source = $spec->source();
         $reference = $source instanceof ImageSource ? ImageReference::tryParse($source->reference) : null;
 
-        if ($deployment->image !== null || ! $reference instanceof ImageReference) {
+        if (! $reference instanceof ImageReference) {
             return new PrefetchedInputs;
         }
 
-        // A private image is copied into the team's mirror path (D91); the
-        // public registry lookup would only fail on it.
-        if (RegistryCredential::forImage($deployment->team_id, $reference) instanceof RegistryCredential) {
-            return new PrefetchedInputs;
+        // An image copied into the team's mirror path (the team's sign-in
+        // details, D91, or a public registry the mirror doesn't serve, D129):
+        // the public lookup would only fail on it. Its facts are read once the
+        // copy has a digest; the deployment waits for the copy anyway.
+        if (RegistryCredential::forImage($deployment->team_id, $reference) instanceof RegistryCredential || ! isset(RegistryLayout::MIRRORED[$reference->registry])) {
+            $copy = $deployment->image === null ? RegistryImageCopy::succeededFor($deployment->team_id, $reference) : null;
+            $runs = $copy?->image();
+
+            return new PrefetchedInputs(imageFacts: $copy instanceof RegistryImageCopy && $runs !== null
+                ? $this->registryImageFacts($deployment, $reference->withDigest((string) $copy->digest), $runs)
+                : null);
+        }
+
+        // A digest-pinned image is set when the deployment is created.
+        if ($deployment->image !== null) {
+            return new PrefetchedInputs(imageFacts: $deployment->image_facts === null && $reference->isPinned() ? $this->registryImageFacts($deployment, $reference) : null);
         }
 
         try {
-            return new PrefetchedInputs(image: $this->digests->resolve($reference));
+            $image = $this->digests->resolve($reference);
         } catch (ImageResolutionFailed $e) {
             return new PrefetchedInputs(imageError: $e->getMessage());
+        }
+
+        return new PrefetchedInputs(image: $image, imageFacts: $this->registryImageFacts($deployment, $image));
+    }
+
+    /**
+     * The image's user and ports from its registry config, read only when no
+     * deployment of the team has facts for this image yet (D133): a stock
+     * image that starts as root (nginx, postgres-style entrypoints) then
+     * gets the capabilities to switch users on its first start. Best
+     * effort: without them the server's report fills them in after the first
+     * start, as before.
+     */
+    private function registryImageFacts(Deployment $deployment, ImageReference $image, ?string $runs = null): ?ImageFacts
+    {
+        if ($image->digest === null || $this->knownImageFacts($deployment, $runs ?? $image->mirrored(RegistryLayout::mirrorPrefix())) instanceof Deployment) {
+            return null;
+        }
+
+        $auth = $this->registry->auth($deployment->team_id, $image);
+        // A registry that didn't answer isn't asked again on every advance.
+        $missed = 'launchroom:image-facts-missed:'.hash('sha256', $image->canonical());
+
+        if (! $auth instanceof UpstreamAuth || Cache::has($missed)) {
+            return null;
+        }
+
+        try {
+            return $this->registry->imageFacts($auth, $image, $image->digest);
+        } catch (Throwable) {
+            Cache::put($missed, true, now()->addMinutes(10));
+
+            return null;
         }
     }
 
@@ -443,6 +497,15 @@ final readonly class AdvanceDeployment
 
         if ($deployment->image === null && $spec->kind->isBuilt()) {
             $this->beginStep($deployment, DeploymentStepName::Build);
+
+            // A secret the service's last build asked for that nobody set
+            // (RAILS_MASTER_KEY): stop now, not after the build (D118).
+            $missing = $this->requiredSecrets->beforeBuild($deployment);
+
+            if ($missing !== []) {
+                return $this->missingSecrets($deployment, $missing);
+            }
+
             $deployment->transitionTo(DeploymentStatus::Building);
 
             return true;
@@ -487,7 +550,7 @@ final readonly class AdvanceDeployment
             }
         }
 
-        $this->carryImageFacts($deployment);
+        $this->carryImageFacts($deployment, $prefetched->imageFacts);
 
         return $this->releaseOrRollOut($deployment, $spec);
     }
@@ -531,16 +594,31 @@ final readonly class AdvanceDeployment
 
             // A secret the app can't start without that nobody set
             // (RAILS_MASTER_KEY): fail with the ask instead of a crash loop.
-            $missing = $this->requiredSecrets->handle($deployment);
+            $missing = $this->requiredSecrets->afterBuild($deployment);
 
-            if ($missing !== null) {
-                return $this->fail($deployment, DeploymentFailureClass::ConfigError, $missing);
+            if ($missing !== []) {
+                return $this->missingSecrets($deployment, $missing);
             }
 
             return $this->releaseOrRollOut($deployment, $spec);
         }
 
         return $this->beginRollOut($deployment);
+    }
+
+    /**
+     * Fails with the ask for required secrets (MissingRequiredSecrets); the
+     * Build step keeps their names (`missingSecrets`) for the failure
+     * card's inline fields (D118).
+     *
+     * @param  non-empty-list<RequiredSecret>  $missing
+     */
+    private function missingSecrets(Deployment $deployment, array $missing): bool
+    {
+        $message = (string) $this->requiredSecrets->message($deployment, $missing);
+        $this->stepMeta($deployment, DeploymentStepName::Build, ['missingSecrets' => array_map(static fn (RequiredSecret $secret): array => array_filter(['name' => $secret->name, 'reason' => $secret->reason]), $missing)]);
+
+        return $this->fail($deployment, DeploymentFailureClass::ConfigError, $message);
     }
 
     private function releaseOrRollOut(Deployment $deployment, ServiceSpec $spec): bool
@@ -572,7 +650,11 @@ final readonly class AdvanceDeployment
             return $this->waitForRollOut($deployment, $spec);
         }
 
-        if ($deployment->serviceInstance->stopsBeforeStart($spec)) {
+        // Services with data, and a stateless one allowed a short gap
+        // because its server has room for one copy only (D118).
+        $stopsFirst = $deployment->short_gap || $deployment->serviceInstance->stopsBeforeStart($spec);
+
+        if ($stopsFirst) {
             $stopped = $this->previousStopped($deployment, $spec);
 
             if ($stopped !== true) {
@@ -591,10 +673,14 @@ final readonly class AdvanceDeployment
                 $servers = [$serverId];
                 $this->stepMeta($deployment, DeploymentStepName::Rollout, ['rolling' => true, 'drained' => []]);
             } else {
-                $servers = $this->placer->place($deployment, $spec);
+                $servers = $this->placer->place($deployment, $spec, afterStop: $deployment->short_gap);
             }
         } catch (PlacementFailed $e) {
-            $this->finishStep($deployment, DeploymentStepName::Rollout, DeploymentStepStatus::Failed, ['message' => $e->getMessage()]);
+            if (! $stopsFirst && $e->memory instanceof MemoryShortfall && $this->shortGap($deployment, $spec, $e->memory)) {
+                return true;
+            }
+
+            $this->finishStep($deployment, DeploymentStepName::Rollout, DeploymentStepStatus::Failed, ['message' => $e->getMessage(), ...$this->memoryMeta($deployment, $e->memory)]);
 
             return $this->fail($deployment, DeploymentFailureClass::PlacementError, $e->getMessage());
         }
@@ -604,6 +690,61 @@ final readonly class AdvanceDeployment
         $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($servers), 'versions' => (object) $versions]);
 
         return $servers === [] && $this->completeRollOut($deployment);
+    }
+
+    /**
+     * No room for the new copy next to the old one (D118). When the server
+     * has room once the old copy stops, the service's short-gap policy
+     * decides: `allow` stops it first (a few seconds offline) and the
+     * rollout goes on; `ask` fails with the ask, and "Apply with a short
+     * gap" deploys again with it (ApplyFailureFix). True when it handled
+     * the failure either way; false for `never` or when it wouldn't fit.
+     */
+    private function shortGap(Deployment $deployment, ServiceSpec $spec, MemoryShortfall $memory): bool
+    {
+        $policy = $spec->deploy->shortGap;
+
+        if ($policy === ShortGapPolicy::Never || ! $this->placer->shortGapPlan($deployment, $spec) instanceof PlacementPlan) {
+            return false;
+        }
+
+        if ($policy === ShortGapPolicy::Allow) {
+            $deployment->forceFill(['short_gap' => true])->save();
+            $this->stepMeta($deployment, DeploymentStepName::Rollout, ['shortGap' => 'allowed']);
+
+            return true;
+        }
+
+        $meta = $this->memoryMeta($deployment, $memory);
+        $server = $meta['memory']['serverName'] ?? null;
+        $name = $deployment->serviceInstance->service->name;
+        $message = "There isn't enough free memory for a second copy of {$name} while the current one runs. "
+            .(is_string($server) ? "{$server} has room for one copy" : 'The server has room for one copy')
+            .': the update can stop the current one first, with a few seconds offline.';
+
+        $this->finishStep($deployment, DeploymentStepName::Rollout, DeploymentStepStatus::Failed, ['message' => $message, 'shortGap' => 'ask', ...$meta]);
+        $this->fail($deployment, DeploymentFailureClass::PlacementError, $message);
+
+        return true;
+    }
+
+    /**
+     * Where memory was short, for the failure card's list of what uses it
+     * (FailureExplanations): the server with the most room and the numbers.
+     *
+     * @return array{memory?: array{server: string, serverName: string, needMb: int, freeMb: int}}
+     */
+    private function memoryMeta(Deployment $deployment, ?MemoryShortfall $memory): array
+    {
+        if (! $memory instanceof MemoryShortfall || $memory->serverId === null) {
+            return [];
+        }
+
+        $server = Server::query()->where('team_id', $deployment->team_id)->whereKey($memory->serverId)->first(['id', 'public_id', 'name']);
+
+        return $server instanceof Server
+            ? ['memory' => ['server' => $server->public_id, 'serverName' => $server->name, 'needMb' => $memory->needMb, 'freeMb' => $memory->mostFreeMb]]
+            : [];
     }
 
     private function waitForRollOut(Deployment $deployment, ServiceSpec $spec): bool
@@ -748,6 +889,7 @@ final readonly class AdvanceDeployment
     private function startsRolling(Deployment $deployment, ServiceSpec $spec): bool
     {
         return ! $deployment->serviceInstance->stopsBeforeStart($spec)
+            && ! $deployment->short_gap
             && ! $deployment->hold_traffic
             && $spec->scaling->replicas > 1
             && Placement::query()
@@ -778,7 +920,7 @@ final readonly class AdvanceDeployment
         try {
             $serverId = $this->placer->plan($deployment, $spec, 1, $newServers)->serverIds[0];
         } catch (PlacementFailed $e) {
-            $this->finishStep($deployment, DeploymentStepName::Health, DeploymentStepStatus::Failed, ['message' => $e->getMessage()]);
+            $this->finishStep($deployment, DeploymentStepName::Health, DeploymentStepStatus::Failed, ['message' => $e->getMessage(), ...$this->memoryMeta($deployment, $e->memory)]);
 
             return $this->fail($deployment, DeploymentFailureClass::PlacementError, $e->getMessage());
         }
@@ -1163,22 +1305,31 @@ final readonly class AdvanceDeployment
      * it (its user, for capabilities and volume owners): a new deployment
      * of the same image starts with the facts of the last one.
      */
-    private function carryImageFacts(Deployment $deployment): void
+    private function carryImageFacts(Deployment $deployment, ?ImageFacts $fromRegistry = null): void
     {
         if ($deployment->image_facts !== null || $deployment->image === null || $deployment->plan?->summary !== null) {
             return;
         }
 
-        $known = Deployment::query()
-            ->where('service_instance_id', $deployment->service_instance_id)
-            ->where('image', $deployment->image)
+        $facts = $this->knownImageFacts($deployment, $deployment->image)->image_facts ?? $fromRegistry;
+
+        if ($facts instanceof ImageFacts) {
+            $deployment->forceFill(['image_facts' => $facts])->save();
+        }
+    }
+
+    /**
+     * The newest deployment of the team that knows the facts of $image (the
+     * digest-pinned reference, so the facts are the same).
+     */
+    private function knownImageFacts(Deployment $deployment, string $image): ?Deployment
+    {
+        return Deployment::query()
+            ->where('team_id', $deployment->team_id)
+            ->where('image', $image)
             ->whereNotNull('image_facts')
             ->latest('id')
             ->first(['id', 'image_facts']);
-
-        if ($known instanceof Deployment) {
-            $deployment->forceFill(['image_facts' => $known->image_facts])->save();
-        }
     }
 
     private function spec(Deployment $deployment): ?ServiceSpec

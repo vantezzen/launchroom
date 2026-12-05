@@ -38,12 +38,16 @@ Route::middleware(['web', 'auth', 'verified'])
             ->middleware('throttle:600,1')
             ->name('deployments.logs');
         Route::post('p/{project}/{environment}/d/{deployment}/rollback', [DeploymentController::class, 'rollback'])->name('deployments.rollback');
+        // What a rollback changes, for its dialog (D118).
+        Route::get('p/{project}/{environment}/d/{deployment}/-/rollback-preview', [DeploymentController::class, 'rollbackPreview'])->name('deployments.rollback-preview');
         Route::post('p/{project}/{environment}/d/{deployment}/redeploy', [DeploymentController::class, 'redeploy'])->name('deployments.redeploy');
         Route::post('p/{project}/{environment}/d/{deployment}/cancel', [DeploymentController::class, 'cancel'])->name('deployments.cancel');
         // Deploy now on a push waiting for its commit's checks (D111).
         Route::post('p/{project}/{environment}/d/{deployment}/skip-checks', [DeploymentController::class, 'skipChecks'])->name('deployments.skip-checks');
         // One-click fix of an explained failure.
         Route::post('p/{project}/{environment}/d/{deployment}/fix', [DeploymentController::class, 'fix'])->name('deployments.fix');
+        // "Save and deploy" for the required secrets a deployment stopped for (D118).
+        Route::post('p/{project}/{environment}/d/{deployment}/secrets', [DeploymentController::class, 'provideSecrets'])->name('deployments.secrets');
 
         Route::get('p/{project}/{environment}/changes', [StagedChangesController::class, 'show'])->name('staged-changes.show');
         Route::post('p/{project}/{environment}/changes/discard', [StagedChangesController::class, 'discard'])->name('staged-changes.discard');

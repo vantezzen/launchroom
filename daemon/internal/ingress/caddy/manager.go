@@ -683,7 +683,9 @@ func (m *Manager) traceConfig(routes []Route, p *tlsPlan, render Options, c dock
 		return fallback, render, ""
 	}
 	traced := render
-	traced.Trace = p.trace
+	trace := *p.trace
+	trace.Ray = TraceRaySupported(c.Labels)
+	traced.Trace = &trace
 	cfg, err := RenderTLS(routes, p.tls, traced)
 	if err != nil {
 		m.o.Log.Warn("request trace config not rendered; serving the routes without it", "err", err)

@@ -11,7 +11,7 @@ import (
 
 var update = flag.Bool("update", false, "rewrite protocol/fixtures/cli/mcp-clients.json from Clients")
 
-// fixturePath is the editor table as the dashboard's Settings → AI agents
+// fixturePath is the editor table as the dashboard's Settings → Tokens & CLI (For an AI agent)
 // page must show it (features/ai-agents/clients.test.ts reads it too).
 const fixturePath = "../../../protocol/fixtures/cli/mcp-clients.json"
 

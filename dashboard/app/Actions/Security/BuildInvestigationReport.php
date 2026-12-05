@@ -203,7 +203,7 @@ final readonly class BuildInvestigationReport
         $connections = [];
         $hrefs = [
             'deployments' => Links::service($instance, ServicePanelTab::Deployments->value),
-            'variables' => Links::serviceSettings($instance, ServiceSettingsSection::Variables->value),
+            'variables' => Links::service($instance, ServicePanelTab::Variables->value),
             'source' => Links::serviceSettings($instance, ServiceSettingsSection::Source->value),
             'docs:responding' => DocsUrl::to('security/responding-to-a-vulnerability'),
         ];

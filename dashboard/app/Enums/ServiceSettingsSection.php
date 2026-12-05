@@ -12,6 +12,7 @@ enum ServiceSettingsSection: string
 {
     case General = 'general';
     case Source = 'source';
+    /** A panel tab since D121: this page redirects there (`/s/{service}/variables`). */
     case Variables = 'variables';
     case Build = 'build';
     case Deploy = 'deploy';
@@ -29,13 +30,14 @@ enum ServiceSettingsSection: string
     case Danger = 'danger';
 
     /**
-     * Former panel tabs that are settings pages now (D69): their old links
-     * (`/s/{service}/variables`, `?tab=backups`) redirect here.
+     * A former panel tab that is a settings page now (D69): its old links
+     * (`/s/{service}/backups`, `?tab=backups`) redirect here. Variables went
+     * the other way (D121): `/settings/variables` redirects to its tab.
      *
      * @return list<self>
      */
     public static function formerTabs(): array
     {
-        return [self::Variables, self::Backups];
+        return [self::Backups];
     }
 }

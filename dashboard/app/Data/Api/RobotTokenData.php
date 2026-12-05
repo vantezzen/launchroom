@@ -10,7 +10,7 @@ use App\Models\User;
 use Spatie\LaravelData\Data;
 
 /**
- * A robot token in Settings → Robot tokens (docs/16 §1.4), never its secret.
+ * A robot token in Settings → Tokens & CLI (For CI) (docs/16 §1.4), never its secret.
  * `project`/`service` are its scope (null: every project).
  */
 final class RobotTokenData extends Data

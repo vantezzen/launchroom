@@ -313,7 +313,8 @@ export function ServerPlacementCard({
                     {limits.length > 0 && (
                         <p className="type-small text-muted-foreground">
                             Limits of other services add up to{' '}
-                            {limits.join(' and ')}.
+                            {limits.join(' and ')}. That’s normal: services
+                            rarely use their full limit.
                         </p>
                     )}
                 </div>

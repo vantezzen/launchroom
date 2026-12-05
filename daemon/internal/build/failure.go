@@ -283,3 +283,28 @@ func plural(n int64, unit string) string {
 	}
 	return strconv.FormatInt(n, 10) + " " + unit + "s"
 }
+
+// reToolchain is Railpack failing to look up a toolchain version through mise
+// (core/mise: "failed to get latest version for package `python` …").
+var reToolchain = regexp.MustCompile("failed to (?:get latest version for package|resolve version [^ ]+ of) `?([A-Za-z0-9._/-]{1,64})`?")
+
+// cannotPlan classifies a plan Railpack gave up on (Success false). A
+// toolchain lookup that failed says nothing about the app: transient, so it
+// is retried. Otherwise the app wasn't recognised; subfolders that look like
+// an app are named so the dashboard can offer them as the root directory.
+func cannotPlan(logs string, subfolders []subfolderApp) *Error {
+	if m := reToolchain.FindStringSubmatch(logs); m != nil {
+		e := fail(state.FailureTransient, "plan", fmt.Errorf("railpack could not look up the %s version (see the plan log)", m[1]))
+		e.Hints = append([]state.FailureHint{{Code: state.HintToolchainVersion, Message: state.Clip("Railpack detected the app but couldn't look up the "+m[1]+" version to install. This is usually a network or GitHub rate limit problem on the build server; retry the deploy, and set GITHUB_TOKEN as a build variable if it keeps happening.", 1024)}},
+			hintsFor(logs)...)
+		return e
+	}
+	e := fail(state.FailurePlan, "plan", errors.New("railpack could not plan this app (see the plan log); set build/start commands, add a Dockerfile, or pick another root directory"))
+	e.Hints = []state.FailureHint{{Code: state.HintRailpackCannotPlan, Message: "Railpack could not detect how to build this app. Set build and start commands, add a Dockerfile, or pick another root directory."}}
+	if len(subfolders) > 0 {
+		sub := subfolders[0]
+		e.Hints = append(e.Hints, state.FailureHint{Code: state.HintAppInSubfolder, Message: state.Clip("The root directory has nothing to build, but "+sub.Dir+"/ has a "+sub.Marker+". Set the root directory to "+sub.Dir+".", 1024)})
+	}
+	e.Hints = append(e.Hints, hintsFor(logs)...)
+	return e
+}

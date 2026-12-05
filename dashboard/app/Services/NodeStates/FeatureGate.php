@@ -85,9 +85,45 @@ final class FeatureGate
                     }, $route->upstreams);
                 }),
                 NodeStateField::Hibernation => $state->hibernation = [],
+                NodeStateField::RoutePaths => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->paths = null;
+                }),
+                NodeStateField::RoutePathService => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->paths = $route->paths === null ? null : array_map(static function (array $path): array {
+                        unset($path['service']);
+
+                        return $path;
+                    }, $route->paths);
+                }),
+                NodeStateField::RoutePathUpstreamServer => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->paths = $route->paths === null ? null : array_map(static function (array $path): array {
+                        $path['upstreams'] = array_map(static function (array $upstream): array {
+                            unset($upstream['server']);
+
+                            return $upstream;
+                        }, $path['upstreams']);
+
+                        return $path;
+                    }, $route->paths);
+                }),
+                NodeStateField::ProtectionExcept => self::eachRoute($state, static function (RouteSpec $route): void {
+                    if ($route->protection !== null) {
+                        unset($route->protection['except']);
+                    }
+                }),
+                NodeStateField::WorkloadShmSize => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
+                    $workload->shmSizeMb = null;
+                }),
+                NodeStateField::WorkloadTmpfs => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
+                    $workload->tmpfs = null;
+                }),
+                NodeStateField::WorkloadUser => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
+                    $workload->user = null;
+                }),
                 // RenderWithout: the renderer already asked accepts() while building.
-                NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule,
-                NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider => null,
+                NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,
+                NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider,
+                NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom => null,
             };
         }
 

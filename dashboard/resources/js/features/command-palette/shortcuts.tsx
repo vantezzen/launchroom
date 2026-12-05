@@ -216,11 +216,11 @@ export function useShortcuts({
                 case 'v':
                     if (project && environment && service) {
                         router.visit(
-                            services.section({
+                            services.show({
                                 project,
                                 environment,
                                 service,
-                                section: 'variables',
+                                tab: 'variables',
                             }).url,
                         );
                     } else {

@@ -340,7 +340,7 @@ test('stateful services are never moved: degraded until their server returns', f
     expect(Placement::query()->sole()->workload_id)->toBe($placement->workload_id)
         ->and($instance->placement_issue?->kind)->toBe(PlacementIssueKind::StatefulServerDown)
         ->and($instance->placement_issue?->serverId)->toBe($two->public_id)
-        ->and($node->status->label)->toBe('Server down')
+        ->and($node->status->label)->toBe('Server offline')
         ->and($node->placementIssue?->kind)->toBe(PlacementIssueKind::StatefulServerDown)
         ->and(AuditEvent::query()->where('action', AuditAction::ServiceDegraded->value)->count())->toBe(1);
 

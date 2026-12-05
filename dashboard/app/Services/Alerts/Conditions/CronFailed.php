@@ -98,10 +98,20 @@ final readonly class CronFailed extends AlertCondition
             ->where('service_instance_id', $instance->id)
             ->whereNotNull('finished_at')
             ->latest('finished_at')
-            ->first(['finished_at', 'exit_code', 'oom_killed']);
+            ->first(['finished_at', 'exit_code', 'oom_killed', 'timed_out']);
 
         if ($run === null) {
             return null;
+        }
+
+        $finished = ['Finished' => CarbonImmutable::parse(is_string($run->finished_at ?? null) ? $run->finished_at : 'now')->format('j M H:i').' UTC'];
+
+        if ((bool) ($run->timed_out ?? false)) {
+            return [
+                'title' => "{$instance->service->name} ran past its timeout in {$instance->environment->name}",
+                'summary' => 'launchroom stopped the run when its timeout passed. Make the job finish sooner, or raise the timeout in its schedule settings.',
+                'facts' => $finished,
+            ];
         }
 
         $code = is_numeric($run->exit_code ?? null) ? (int) $run->exit_code : null;
@@ -116,7 +126,7 @@ final readonly class CronFailed extends AlertCondition
         return [
             'title' => "{$name} failed in {$instance->environment->name}",
             'summary' => mb_substr(ExitMeaning::summary($code, $oom).' '.(ExitMeaning::advice($code, $oom) ?? 'Its logs usually say why.'), 0, 1000),
-            'facts' => ['Finished' => CarbonImmutable::parse(is_string($run->finished_at ?? null) ? $run->finished_at : 'now')->format('j M H:i').' UTC'],
+            'facts' => $finished,
         ];
     }
 

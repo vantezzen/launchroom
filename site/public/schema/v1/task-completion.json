@@ -477,6 +477,22 @@
             }
           ]
         },
+        "envDefaults": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$"
+              },
+              "type": "array",
+              "maxItems": 256,
+              "description": "EnvDefaults are the EnvReferences that have a fallback value at every\nplace the code reads them (env('X', 'y'), process.env.X ?? 'y',\nos.getenv('X', 'y'), ENV.fetch('X', 'y')); the dashboard only warns\nabout the others."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "warnings": {
           "oneOf": [
             {
@@ -612,6 +628,23 @@
               "type": "array",
               "maxItems": 16,
               "description": "Schedulers are libraries that run scheduled jobs inside the app's\nown process, found in its manifests and sources (docs/24 §3.3): they\nwould not run while the app hibernates."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootCandidates": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "maxLength": 1024,
+                "pattern": "^[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$"
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "RootCandidates are folders that look like an app (a package.json,\nrequirements.txt, … inside), repo-relative, nearest first, when\nRailpack could not plan the root directory (plan_error with hint\napp-in-subfolder). The dashboard offers them as the root directory."
             },
             {
               "type": "null"

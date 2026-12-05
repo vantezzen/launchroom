@@ -196,6 +196,7 @@ final class TemplateCatalog
             needsRepository: $template->needsRepository(),
             notes: $template->notes,
             starter: $template->starter,
+            signIn: $template->signIn,
         );
     }
 }

@@ -72,7 +72,8 @@ const spoken = (item: TeamNavItem) =>
  * Phones (below md, D114): a fixed bottom bar with the daily pages
  * (Projects, Servers, Logs; Analytics without Logs), Search (⌘K) and More,
  * a sheet with every other page in sidebar order. Counts stay on their
- * page; More carries a mark while something inside it has one. 56 px plus
+ * page; More shows the open alerts as a count (U41), else a mark while
+ * something inside it has one. 56 px plus
  * the safe-area inset; `--phone-nav-h` (app.css) keeps page content,
  * floating bars and toasts above it. Sheets and dialogs sit above it
  * (z-50). The mark in the top bar still opens the full navigation sheet
@@ -82,7 +83,7 @@ export function PhoneNav() {
     const props = usePage().props;
     const { currentUrl } = useCurrentUrl();
     const [more, setMore] = useState(false);
-    const { bar, more: rest } = phoneNav(teamNavItems(props));
+    const { bar, more: rest, moreCount } = phoneNav(teamNavItems(props));
 
     const isActive = (item: TeamNavItem) => {
         if (item.external) {
@@ -163,6 +164,7 @@ export function PhoneNav() {
                         icon={Ellipsis}
                         label="More"
                         active={moreActive}
+                        count={moreCount}
                         dot={moreMarked.length > 0}
                     />
                 </button>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { diffValues, keyLabel } from './value-diff';
+import { diffColumns, diffValues, keyLabel } from './value-diff';
 
 test('lists only the changed leaves of two objects', () => {
     const before = JSON.stringify({
@@ -56,4 +56,28 @@ test('leaves scalars and arrays to the one-line display', () => {
 
 test('turns keys into words', () => {
     expect(keyLabel('startPeriodSeconds')).toBe('Start period seconds');
+});
+
+test('diffColumns shows each version of the fields that differ', () => {
+    const staging = JSON.stringify({
+        branch: null,
+        checksTimeoutMinutes: 30,
+        push: true,
+    });
+    const production = JSON.stringify({
+        branch: 'main',
+        checksTimeoutMinutes: 30,
+        push: true,
+    });
+    const base = JSON.stringify({
+        branch: 'dev',
+        checksTimeoutMinutes: 30,
+        push: false,
+    });
+
+    expect(diffColumns([staging, production, base])).toEqual([
+        { key: 'branch', label: 'Branch', values: ['default', 'main', 'dev'] },
+        { key: 'push', label: 'Push', values: ['true', 'true', 'false'] },
+    ]);
+    expect(diffColumns(['"a"', '"b"'])).toBeNull();
 });

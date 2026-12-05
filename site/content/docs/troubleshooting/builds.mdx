@@ -16,7 +16,7 @@ A failed build never takes your site down. The previous deployment keeps serving
 
 ## Build failed: launchroom couldn't detect how to build this app
 
-**Cause.** Railpack, the builder launchroom uses when there is no Dockerfile, found nothing that tells it which language or framework this is. Typical reasons: the app lives in a subfolder (see the root directory below), the repository has no `package.json`, `requirements.txt`, `go.mod` or similar at that folder, or it uses a stack Railpack doesn't support.
+**Cause.** Railpack, the builder launchroom uses when there is no Dockerfile, found nothing that tells it which language or framework this is. Typical reasons: the app lives in a subfolder (launchroom then names the folder, see below), the repository has no `package.json`, `requirements.txt`, `go.mod` or similar at that folder, or it uses a stack Railpack doesn't support.
 
 **Fix.** Pick one:
 
@@ -27,15 +27,27 @@ A failed build never takes your site down. The previous deployment keeps serving
 
 launchroom never switches builders on its own. If you add a Dockerfile later, it takes over from the next build.
 
+## Build failed: your app is in a subfolder
+
+**Cause.** The folder launchroom builds from (the repository root, unless you set a root directory) has nothing it can build, but a folder below it looks like an app: it has a `package.json`, `requirements.txt`, `composer.json`, `Dockerfile` or similar. Repositories that keep the app in `web/`, `app/` or `frontend/` look like this.
+
+**Fix.** Use **Build from web/ and redeploy** on the card. launchroom sets that folder as the **Root directory** and deploys again. You can change it any time under Settings → Source.
+
+## Build failed: launchroom couldn't look up the language version
+
+**Cause.** The build recognised the language (the log says "Detected Python", for example), but looking up which version to install failed, so it stopped before building. The lookup goes to GitHub, so a network problem or GitHub's rate limit on the build server is the usual reason. Nothing is wrong with your repository.
+
+**Fix.** Deploy again. launchroom retries this kind of failure once on its own. If it keeps happening, add a `GITHUB_TOKEN` build variable (a token without any scopes is enough) so the lookups aren't rate limited.
+
 ## Nothing says how to start this app
 
 **Cause.** The build succeeded, but there is no start script, Procfile or start command.
 
 **Fix.** Add a `start` script (Node), a Procfile, or a start command under Settings → Deploy. Generating a Dockerfile also works, since launchroom verifies it by starting the app.
 
-## Build failed: pnpm-lock.yaml is out of date
+## Build failed: the lockfile is out of date
 
-The same card exists for `package-lock.json` (from `npm ci`) and `yarn.lock`.
+The card names the file: `pnpm-lock.yaml`, `package-lock.json` (from `npm ci`) or `yarn.lock`.
 
 **Cause.** Builds install what the lockfile specifies (`pnpm install --frozen-lockfile`, `npm ci`, the Yarn equivalent). Someone changed `package.json` without updating the lockfile, so the install refuses to guess.
 
@@ -104,13 +116,50 @@ The card says **Configuration error** and the message names the folder.
 
 **Fix.** Update **Root directory** under Settings → Source (no leading slash, for example `apps/web`). In a monorepo the root directory points at the app. When the app belongs to a pnpm, npm, Yarn or Bun workspace, launchroom builds from the workspace root with a filtered build (Turborepo and Nx included), so packages in `packages/` resolve. An app with its own lockfile builds on its own. A Dockerfile path is resolved inside the root directory.
 
-## A variable is missing at build time
+## A variable is missing
 
 The card reads "The variable NEXT_PUBLIC_API_URL is missing" or the log shows `import.meta.env.VITE_… is undefined`, `KeyError: '…'` or "environment variable … is not set".
 
 **Cause.** The app reads the variable while it is built, but the build did not get it. Variables are runtime-only unless launchroom detects otherwise from the name (`NEXT_PUBLIC_*`, `VITE_*` and similar browser prefixes are build-time automatically) or you say so.
 
 **Fix.** Click **Add NAME** on the card, or open the variable in the service's **Settings → Variables**, then under **Advanced → Available at** choose **Build only** or **Build and runtime**. Build-time values reach the build as secrets, never as plain build arguments, and changing one rebuilds the service. See [Variables](/docs/projects/variables).
+
+## A secret the app needs is missing
+
+The card says, for example, "Not deployed: RAILS_MASTER_KEY is missing" and shows a field for it.
+
+**Cause.** The build found that the app can't start without a secret launchroom can't generate for you, such as Rails's `RAILS_MASTER_KEY`, and the environment doesn't have it. Once a build has said so, the next deployment without it stops before it builds, in a few seconds, so you don't wait for a full build to learn it.
+
+**Fix.** Paste the value into the field on the card and click **Save and deploy**. launchroom saves it as a secret variable of the service in this environment and deploys again. When other changes are staged too, it only saves the secret and opens the staged changes, so you apply everything together. For Rails, the value is the content of `config/master.key` in your repository's working copy (the file is not committed).
+
+From the CLI: `launchroom env set RAILS_MASTER_KEY=<value> --secret --apply`.
+
+## Not enough memory to start the new version
+
+The class is `placement_error`, during **Roll out**. The card names the server and lists what uses the most memory there, with **Hibernate** beside services that get little traffic.
+
+**Cause.** An update starts the new version next to the running one and switches over once the new one is healthy, so nobody sees a gap. That needs memory for two copies for a moment. On a small server that is already full (a 2 GB VPS with a database and a few apps), there may be room for one copy only. launchroom checks the memory the server really has free, not the limits you set.
+
+**Fix.**
+
+- When the server has room for one copy, the card says "fra-1 has room for one copy" and offers **Apply with a short gap**. The running copy stops first and the new one starts in its place, usually a few seconds offline. Nothing is lost: if the new version doesn't come up, the old one starts again.
+- Each service has a short-gap setting under Settings → Deploy: **Ask** (the default, this card), **Allow a short gap** (take it without asking) or **Never**.
+- Free memory: stop a service you don't need, turn on [Hibernation](/docs/projects/hibernation) for one that gets little traffic, or lower another service's memory limit.
+- Add a server, or move apps to a bigger one. See [Add a server](/docs/servers/add-a-server).
+
+The version that is running keeps serving the whole time. A service with a volume (a database, uploads) always stops before it starts, so it never needs room for two copies.
+
+## BuildKit didn't start
+
+**Cause.** BuildKit, which builds images on the server, kept restarting or didn't answer in time. launchroom waited and retried once. Low memory or a full disk on the build server are the usual reasons.
+
+**Fix.** Redeploy. If it fails the same way, read BuildKit's last lines in the build log and check the server's memory and disk on its page.
+
+## A module isn't found during the build
+
+**Cause.** The build imports a package or file that isn't there: a dependency missing from `package.json`, a path with the wrong case (Linux file names are case-sensitive, macOS usually isn't), or a file that is ignored by git.
+
+**Fix.** Add the dependency, fix the import's case, or commit the file, then push.
 
 ## Deploy is disabled because of a broken reference
 

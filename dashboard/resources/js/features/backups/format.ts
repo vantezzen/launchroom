@@ -68,3 +68,29 @@ export function zoneLine(at: Date = new Date()): string {
 
     return `${zone} (UTC${sign}${hh}:${mm})`;
 }
+
+/**
+ * "05:08 CET": a time of day in the viewer's zone, 24 h like every settings
+ * page, with the zone named so it never reads as the schedule's UTC.
+ */
+export function clockWithZone(date: Date): string {
+    const parts = new Intl.DateTimeFormat([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZoneName: 'short',
+    }).formatToParts(date);
+    const time = parts
+        .filter(
+            (part) =>
+                part.type === 'hour' ||
+                part.type === 'minute' ||
+                part.type === 'literal',
+        )
+        .map((part) => part.value)
+        .join('')
+        .trim();
+    const zone = parts.find((part) => part.type === 'timeZoneName')?.value;
+
+    return zone !== undefined ? `${time} ${zone}` : time;
+}

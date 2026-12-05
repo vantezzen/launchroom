@@ -8,13 +8,18 @@ use App\Data\Specs\ChangeItem;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\StagedChanges\PromotedImageData;
+use App\Data\StagedChanges\ShortGapData;
 use App\Data\StagedChanges\StagedChangesData;
 use App\Data\StagedChanges\StagedServiceData;
 use App\Enums\ChangeEffect;
+use App\Enums\ShortGapPolicy;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Environment;
 use App\Models\EnvironmentPromotion;
+use App\Models\Server;
+use App\Models\ServiceInstance;
 use App\Services\ConfigAsCode\ManagedPaths;
+use App\Services\Deployments\Placer;
 use App\Services\Variables\SpecVariableResolver;
 use App\Support\Changes\SpecDiff;
 use App\Support\Variables\ReferenceError;
@@ -30,6 +35,7 @@ final readonly class StagedChangesView
     public function __construct(
         private CurrentEnvironmentSpec $currentSpec,
         private SpecVariableResolver $resolver,
+        private Placer $placer,
     ) {}
 
     public function get(Environment $environment, bool $withBlockers = false): StagedChangesData
@@ -78,6 +84,8 @@ final readonly class StagedChangesView
         }
 
         $images = $this->promotedImages($environment, $current);
+        $blockers = $withBlockers ? $this->blockers($environment, $current) : null;
+        $blockerScope = $blockers[0]->scope ?? null;
 
         return new StagedChangesData(
             projectId: $environment->project->public_id,
@@ -88,12 +96,58 @@ final readonly class StagedChangesView
             neverDeployed: $base === null,
             revision: $environment->lastAppliedRevision?->number,
             groups: $groups,
-            blockers: $withBlockers ? $this->blockers($environment, $current) : [],
+            blockers: $blockers === null ? [] : array_map(static fn (ReferenceError $error): string => $error->message(), $blockers),
             canDeploy: Gate::allows('deploy', $environment),
             environmentKind: $environment->kind,
             promotedImages: $images,
             configFile: ManagedPaths::staged($environment, $current, $changes->items),
+            shortGaps: $withBlockers ? $this->shortGaps($environment, $current, $groups) : [],
+            blockerServiceId: $blockerScope === null ? null : $this->serviceIdBySlug($current, $blockerScope),
         );
+    }
+
+    /**
+     * Services whose update replaces running copies and fits only when the
+     * old copy stops first (docs/04 §8, D118). Services set to Never are
+     * left out: their deploy fails with the memory explanation instead.
+     *
+     * @param  list<StagedServiceData>  $groups
+     * @return list<ShortGapData>
+     */
+    private function shortGaps(Environment $environment, EnvironmentSpec $current, array $groups): array
+    {
+        $specs = [];
+
+        foreach ($groups as $group) {
+            $spec = $group->serviceId === null ? null : $current->service($group->serviceId);
+
+            if ($spec instanceof ServiceSpec && in_array($group->effect, [ChangeEffect::Restart, ChangeEffect::Rebuild], true) && $spec->deploy->shortGap !== ShortGapPolicy::Never) {
+                $specs[$spec->instanceId] = $spec;
+            }
+        }
+
+        if ($specs === []) {
+            return [];
+        }
+
+        $instances = ServiceInstance::query()
+            ->where('environment_id', $environment->id)
+            ->whereIn('public_id', array_keys($specs))
+            ->whereNotNull('active_deployment_id')
+            ->get();
+        $gaps = [];
+
+        foreach ($instances as $instance) {
+            $spec = $specs[$instance->public_id];
+            $serverId = $this->placer->shortGapNeeded($instance, $spec);
+            $server = $serverId === null ? null : Server::query()->whereKey($serverId)->first(['id', 'name']);
+
+            if ($server instanceof Server) {
+                $gaps[] = new ShortGapData($spec->id, $spec->name, $server->name, $spec->deploy->shortGap === ShortGapPolicy::Allow);
+            }
+        }
+
+        return $gaps;
     }
 
     /**
@@ -130,16 +184,27 @@ final readonly class StagedChangesView
     }
 
     /**
-     * @return list<string>
+     * @return list<ReferenceError>
      */
     private function blockers(Environment $environment, EnvironmentSpec $spec): array
     {
         try {
             $this->resolver->resolveAll($environment->project, $spec);
         } catch (UnresolvedReferences $e) {
-            return array_map(static fn (ReferenceError $error): string => $error->message(), $e->errors);
+            return $e->errors;
         }
 
         return [];
+    }
+
+    private function serviceIdBySlug(EnvironmentSpec $spec, string $slug): ?string
+    {
+        foreach ($spec->services as $service) {
+            if ($service->slug === $slug) {
+                return $service->id;
+            }
+        }
+
+        return null;
     }
 }

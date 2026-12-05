@@ -1,5 +1,5 @@
 {
-  "description": "launchroomd's cron grammar (daemon/internal/cronexpr): expressions it runs and refuses, next runs in a zone, and time zone names. Read by the Go cronexpr test, the dashboard's CronGrammarTest (PHP) and cron.test.ts (TS).",
+  "description": "launchroomd's cron grammar (daemon/internal/cronexpr): expressions it runs and refuses, the macros the dashboard expands before they reach launchroomd (UTC next runs), next runs in a zone, and time zone names. Read by the Go cronexpr test, the dashboard's CronGrammarTest (PHP) and cron.test.ts (TS).",
   "accept": [
     "* * * * *", "*/5 * * * *", "0 3 * * *", "0 9 * * 1-5", "30 2 1 * *", "0 0 * * 7",
     "0,15,30,45 * * * *", "5/10 * * * *", "0 8-18/2 * * *", "0 0 29 2 *"
@@ -9,6 +9,15 @@
     "* * 0 * *", "* * * 13 *", "* * * * 8", "*/0 * * * *", "5-1 * * * *", "@daily",
     "MON * * * *", "* * * JAN *", "? * * * *", "1,,2 * * * *", "-1 * * * *", "001 * * * *",
     "* * L * *", "*/60 * * * *", "1-2-3 * * * *"
+  ],
+  "macros": [
+    { "macro": "@yearly", "cron": "0 0 1 1 *", "from": "2026-10-19T10:00:00Z", "runs": ["2027-01-01T00:00:00Z", "2028-01-01T00:00:00Z"] },
+    { "macro": "@annually", "cron": "0 0 1 1 *", "from": "2026-10-19T10:00:00Z", "runs": ["2027-01-01T00:00:00Z", "2028-01-01T00:00:00Z"] },
+    { "macro": "@monthly", "cron": "0 0 1 * *", "from": "2026-10-19T10:00:00Z", "runs": ["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"] },
+    { "macro": "@weekly", "cron": "0 0 * * 0", "from": "2026-10-19T10:00:00Z", "runs": ["2026-10-25T00:00:00Z", "2026-11-01T00:00:00Z"] },
+    { "macro": "@daily", "cron": "0 0 * * *", "from": "2026-10-19T10:00:00Z", "runs": ["2026-10-20T00:00:00Z", "2026-10-21T00:00:00Z"] },
+    { "macro": "@midnight", "cron": "0 0 * * *", "from": "2026-10-19T10:00:00Z", "runs": ["2026-10-20T00:00:00Z", "2026-10-21T00:00:00Z"] },
+    { "macro": "@hourly", "cron": "0 * * * *", "from": "2026-10-19T10:03:00Z", "runs": ["2026-10-19T11:00:00Z", "2026-10-19T12:00:00Z"] }
   ],
   "next": [
     {

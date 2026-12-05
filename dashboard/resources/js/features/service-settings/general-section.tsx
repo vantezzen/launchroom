@@ -166,7 +166,7 @@ function glances(context: SettingsContext): Glance[] {
 
 /**
  * General: the service at a glance (one tile per area that matters for
- * this kind, each opening its page), then the name and the slug.
+ * this kind, each opening its page), then the name and the internal name.
  */
 export function GeneralSection({
     context,
@@ -197,13 +197,13 @@ export function GeneralSection({
                 </MetaLine>
             }
         >
-            <ul className="grid gap-3 @xl/settings:grid-cols-2">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 @xl/settings:grid-cols-[repeat(2,minmax(0,1fr))]">
                 {glances(context).map((item) => (
-                    <li key={item.section}>
+                    <li key={item.section} className="min-w-0">
                         <button
                             type="button"
                             onClick={() => navigate(item.section)}
-                            className="group flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            className="group flex h-full w-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
                             <span className="flex items-center justify-between gap-2 type-label text-muted-foreground">
                                 {item.label}
@@ -260,13 +260,13 @@ export function GeneralSection({
                     </SettingsRow>
                     <SettingsRow
                         setting="slug"
-                        label="Slug"
-                        description="Used as its private hostname and in generated domains, so it can’t be changed."
+                        label="Internal name"
+                        description="Other services reach it at this name, and generated addresses use it, so it can’t be changed."
                     >
-                        <span className="type-mono text-muted-foreground">
+                        <span className="min-w-0 type-mono break-all text-muted-foreground">
                             {node.slug}
                         </span>
-                        <CopyButton value={node.slug} label="slug" />
+                        <CopyButton value={node.slug} label="internal name" />
                     </SettingsRow>
                 </SettingsCard>
                 {canUpdate && (

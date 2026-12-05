@@ -27,6 +27,7 @@ case "$*" in
 "version --format {{.Server.Version}}") printf '28.5.1\n' ;;
 "compose version") printf 'Docker Compose version v2.40.0\n' ;;
 "ps -q"*) ;;
+"ps --filter publish="*) printf '%s\n' "${STUB_PUBLISHER:-}" ;;
 *"bootstrap-key --check"*) exit 1 ;;
 info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
 "image inspect "*) [ "${STUB_IMAGE:-}" = 1 ] ;;
@@ -105,6 +106,11 @@ cat >"$STUBS/df" <<'EOF'
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/vda1 60000000 1000 %s 1%% /\n' "${STUB_DF_KB:-50000000}"
 EOF
 chmod +x "$STUBS"/*
+# sudo exists only where a test says so (STUB_SUDO=1); it is never run.
+mkdir -p "$WORK/sudo-bin"
+# shellcheck disable=SC2016 # expanded by the stub
+printf '#!/bin/sh\nprintf "sudo %%s\\n" "$*" >>"$STUB_LOG"\nexit 1\n' >"$WORK/sudo-bin/sudo"
+chmod +x "$WORK/sudo-bin/sudo"
 for tool in curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp "$STUBS/$tool" "$WORK/nodocker/"; done
 
 # run NAME [args…]: runs install.sh in $WORK/NAME. Output in $WORK/NAME.out,
@@ -118,6 +124,13 @@ for tool in curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp 
 #   STUB_MEM_KB    MemTotal in /proc/meminfo (unset: no meminfo, the swap step skips)
 #   STUB_SWAP_KB   SwapTotal (default 0)
 #   STUB_SWAPS     a line for /proc/swaps after its header (default none)
+#   STUB_UID       the user id (default 0, root)
+#   STUB_OWNED     1 = the install folder exists with a .env this user can
+#                  write (a re-run of an install made from the docker group)
+#   STUB_SUDO      1 = sudo is installed
+#   STUB_PORTS     "PORT:NAME:PID …": programs listening on ports, in a fake
+#                  /proc/net/tcp with their /proc/PID/comm and socket fd; set,
+#                  the port check runs (else --skip-port-check is passed)
 # Without --bundle in the args, a missing bundle stops the run right after
 # the host checks.
 run() {
@@ -135,6 +148,25 @@ run() {
 		printf 'Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n%s' "${STUB_SWAPS:+$STUB_SWAPS
 }" >"$case/root/proc/swaps"
 	fi
+	[ "${STUB_OWNED:-}" != 1 ] || { mkdir -p "$case/lr" && : >"$case/lr/.env"; }
+	skip=--skip-port-check
+	if [ -n "${STUB_PORTS:-}" ]; then
+		skip=""
+		mkdir -p "$case/root/proc/net"
+		printf '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n' >"$case/root/proc/net/tcp"
+		: >"$case/root/proc/net/tcp6"
+		sock=0
+		for entry in $STUB_PORTS; do
+			p_port="${entry%%:*}" p_rest="${entry#*:}"
+			p_name="${p_rest%%:*}" p_pid="${p_rest#*:}"
+			sock=$((sock + 1))
+			printf '   %s: 00000000:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 %s 1 0000000000000000 100 0 0 10 0\n' \
+				"$sock" "$p_port" "$((4200 + sock))" >>"$case/root/proc/net/tcp"
+			mkdir -p "$case/root/proc/$p_pid/fd"
+			printf '%s\n' "$p_name" >"$case/root/proc/$p_pid/comm"
+			ln -sf "socket:[$((4200 + sock))]" "$case/root/proc/$p_pid/fd/$sock"
+		done
+	fi
 	tty="$case/no-tty"
 	if [ -n "${STUB_TTY+set}" ]; then
 		tty="$case/tty"
@@ -142,10 +174,11 @@ run() {
 	fi
 	path="$STUBS:/bin:/usr/bin:/sbin:/usr/sbin"
 	[ "${STUB_NO_DOCKER:-}" != 1 ] || path="$case/late:$WORK/nodocker:/bin:/usr/bin:/sbin:/usr/sbin"
+	[ "${STUB_SUDO:-}" != 1 ] || path="$WORK/sudo-bin:$path"
 	STATUS=0
 	(cd "$case" && PATH="$path" STUB_LOG="$case/log" STUB_DOCKER="$STUBS/docker" STUB_LATE="$case/late" \
 		LR_TEST_TTY="$tty" LR_TEST_ROOT="$case/root" \
-		sh "$SCRIPT" --dir "$case/lr" --domain test.example.com --no-public-ip-detect --skip-port-check "$@") \
+		sh "$SCRIPT" --dir "$case/lr" --domain test.example.com --no-public-ip-detect $skip "$@") \
 		>"$WORK/$name.out" 2>&1 || STATUS=$?
 	touch "$case/log"
 }
@@ -205,10 +238,84 @@ STUB_NO_DOCKER=1 STUB_TTY=y LR_NO_INSTALL_DOCKER=1 run docker-never-env --instal
 refused docker-never-env 'Docker is not installed'
 lacks "$WORK/docker-never-env/log" 'get.docker.com'
 
-# Not root and no sudo: refused before asking.
-STUB_NO_DOCKER=1 STUB_TTY=y STUB_UID=1000 run docker-no-sudo --bundle /missing
+# A re-run as the user that owns the install (docker group), without sudo:
+# refused before asking.
+STUB_NO_DOCKER=1 STUB_TTY=y STUB_UID=1000 STUB_OWNED=1 run docker-no-sudo --bundle /missing
 refused docker-no-sudo 'installing it needs root'
 not_asked docker-no-sudo
+
+# --- not root (D116) -------------------------------------------------------
+# Stops before anything else, with the command to run instead (its options
+# kept), and changes nothing: no folder, no prompt, no Docker install.
+nothing_changed() {
+	[ ! -e "$WORK/$1/lr" ] || fail "$1 created the install folder"
+	not_asked "$1"
+	lacks "$WORK/$1/log" 'get.docker.com'
+	lacks "$WORK/$1/log" '^docker'
+	lacks "$WORK/$1/log" '^sudo'
+	has "$WORK/$1.out" 'Nothing was changed'
+	lacks "$WORK/$1.out" '\[1/'
+}
+STUB_NO_DOCKER=1 STUB_TTY=y STUB_UID=1000 STUB_SUDO=1 run user-sudo --unstable
+refused user-sudo 'the installer needs root'
+has "$WORK/user-sudo.out" "^    sudo sh $SCRIPT --dir $WORK/user-sudo/lr --domain test.example.com --no-public-ip-detect --skip-port-check --unstable\$"
+nothing_changed user-sudo
+
+# From a pipe ($0 is not a file): the curl command with sudo, options after -s --.
+STATUS=0
+(cd "$WORK" && PATH="$WORK/sudo-bin:$STUBS:/bin:/usr/bin" STUB_UID=1000 STUB_LOG="$WORK/pipe.log" LR_TEST_TTY="$WORK/no-tty" \
+	sh -s -- --domain 'dash.example.com' --dir "my dir" <"$SCRIPT") >"$WORK/pipe.out" 2>&1 || STATUS=$?
+[ "$STATUS" != 0 ] || fail "pipe should have been refused"
+has "$WORK/pipe.out" "^    curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com --dir 'my dir'\$"
+[ ! -e "$WORK/my dir" ] || fail "pipe created the install folder"
+
+# No sudo on the system: log in as root.
+STUB_NO_DOCKER=1 STUB_TTY=y STUB_UID=1000 run user-no-sudo
+refused user-no-sudo 'This system has no sudo: log in as root'
+nothing_changed user-no-sudo
+
+# Root through sudo: commands printed for the user carry sudo (finish, fixes).
+STUB_TTY=y SUDO_USER=me STUB_PORTS="80:nginx:812" run sudo-port --bundle /missing
+refused sudo-port 'port 80: nginx (process 812)'
+has "$WORK/sudo-port.out" '^    sudo systemctl disable --now nginx$'
+
+# An update supervisor's run (in a container) is never stopped.
+STUB_UID=1000 LR_BUNDLE_VERIFIED=1 run user-supervisor --bundle /missing
+checked user-supervisor
+
+# --- ports 80 and 443 (docs/11 §2.1d) ----------------------------------------
+# Taken: stops before Docker is installed, names the program and the fix.
+STUB_NO_DOCKER=1 STUB_TTY=y STUB_PORTS="80:nginx:812 443:nginx:812" run port-nginx --bundle /missing
+refused port-nginx 'launchroom serves your apps and the dashboard on ports 80 and 443, and they are in use:'
+has "$WORK/port-nginx.out" '^    port 80: nginx (process 812)$'
+has "$WORK/port-nginx.out" '^    port 443: nginx (process 812)$'
+has "$WORK/port-nginx.out" '^    systemctl disable --now nginx$'
+[ "$(grep -c 'systemctl disable' "$WORK/port-nginx.out")" = 1 ] || fail "port-nginx repeats the fix"
+has "$WORK/port-nginx.out" 'add --skip-port-check'
+has "$WORK/port-nginx.out" 'Nothing was changed'
+not_asked port-nginx
+lacks "$WORK/port-nginx/log" 'get.docker.com'
+
+# A Docker container: named by the container, stopped with docker.
+STUB_PORTS="443:docker-proxy:900" STUB_PUBLISHER=old-proxy run port-container --bundle /missing
+refused port-container '^    port 443: the Docker container old-proxy$'
+has "$WORK/port-container.out" '^    docker update --restart=no old-proxy && docker stop old-proxy$'
+
+# Something else: the program and its process, no command guessed.
+STUB_PORTS="80:node:77" run port-other --bundle /missing
+refused port-other '^    port 80: node (process 77)$'
+has "$WORK/port-other.out" 'Stop it, then run the installer again.'
+
+# Free ports: no word about them.
+STUB_PORTS="8080:node:77" run port-free --bundle /missing
+checked port-free
+lacks "$WORK/port-free.out" 'in use'
+
+# --- progress and the first question ------------------------------------------
+checked docker-yes-y
+has "$WORK/docker-yes-y.out" '^launchroom: \[1/5\] Checking this server$'
+has "$WORK/docker-yes-y.out" '^launchroom: \[2/5\] Downloading launchroom$'
+asked docker-yes-y 'Enter accepts the recommended choice.'
 
 # --- inotify limits -------------------------------------------------------
 INOTIFY_Q="This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? \[Y/n\]"
@@ -257,7 +364,7 @@ not_asked inotify-env
 has "$WORK/inotify-env/root$CONF" '^fs.inotify.max_user_watches = 524288$'
 
 # Not root: the sudo commands, nothing written, no prompt.
-STUB_WATCHES=8192 STUB_INSTANCES=128 STUB_TTY=y STUB_UID=1000 run inotify-user --raise-inotify --bundle /missing
+STUB_WATCHES=8192 STUB_INSTANCES=128 STUB_TTY=y STUB_UID=1000 STUB_OWNED=1 run inotify-user --raise-inotify --bundle /missing
 checked inotify-user
 not_asked inotify-user
 [ ! -e "$WORK/inotify-user/root$CONF" ] || fail "inotify-user wrote $CONF"
@@ -300,6 +407,8 @@ asked both "$DOCKER_Q"
 asked both "$INOTIFY_Q"
 has "$WORK/both/log" 'get.docker.com ran'
 has "$WORK/both/root$CONF" '^fs.inotify.max_user_instances = 512$'
+# The Enter hint comes once, before the first question.
+[ "$(grep -c 'Enter accepts the recommended choice' "$WORK/both/tty")" = 1 ] || fail "both: the Enter hint is not there once"
 
 # --- AppArmor profile for BuildKit (D58) ---------------------------------
 AA=/etc/apparmor.d/launchroom-buildkit
@@ -348,7 +457,7 @@ lacks "$WORK/aa-env/tty" 'user namespaces'
 has "$WORK/aa-env/root$AA" '^  userns,$'
 
 # Not root: the sudo commands, nothing written, no prompt.
- STUB_USERNS=1 STUB_TTY=y STUB_UID=1000 run aa-user --allow-buildkit-userns --bundle /missing
+ STUB_USERNS=1 STUB_TTY=y STUB_UID=1000 STUB_OWNED=1 run aa-user --allow-buildkit-userns --bundle /missing
 checked aa-user
 [ ! -e "$WORK/aa-user/root$AA" ] || fail "aa-user wrote $AA"
 lacks "$WORK/aa-user/log" 'apparmor_parser'
@@ -478,7 +587,7 @@ no_swap_made swap-no-tty
 has "$WORK/swap-no-tty.out" 'run this again with --create-swap'
 has "$WORK/swap-no-tty.out" "^    mkswap $SW\$"
 
-STUB_MEM_KB=$SMALL STUB_TTY=y STUB_UID=1000 run swap-user --create-swap --bundle /missing
+STUB_MEM_KB=$SMALL STUB_TTY=y STUB_UID=1000 STUB_OWNED=1 run swap-user --create-swap --bundle /missing
 checked swap-user
 not_asked swap-user
 no_swap_made swap-user
@@ -661,7 +770,7 @@ STUB_IMAGE=1 STUB_PROBE=1 LR_BUNDLE_VERIFIED=1 LR_INSTALL_SUPERVISED=1 run inner
 lacks "$WORK/inner/log" 'update-local'
 has "$WORK/inner.out" 'updating from the bundle the installer checked'
 has "$WORK/inner/lr/.env" '^LR_PUBLIC_IP_DETECT=off$'
-lacks "$WORK/inner.out" 'the control plane is running'
+lacks "$WORK/inner.out" 'launchroom is running at'
 
 # --- the helper: ./launchroom doctor and status ---------------------------
 helper() {

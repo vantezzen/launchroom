@@ -1,8 +1,10 @@
 import { useForm } from '@inertiajs/react';
+import { MessageCircleQuestion, ShieldCheck, TimerReset } from 'lucide-react';
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { TimeRangeSelect } from '@/components/charts/time-range-select';
+import { OptionCards } from '@/components/patterns/option-cards';
 import { Stepper } from '@/components/patterns/stepper';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -10,7 +12,8 @@ import { formatArgv, parseArgv } from '@/lib/argv';
 import services from '@/routes/projects/services';
 import { autoHealthTimeout } from './health-timeout';
 import { OverrideRow } from './override-row';
-import { SaveRow, SettingsPage } from './section';
+import { DeployHooksCard } from '@/features/deploy-hooks/deploy-hooks-card';
+import { IconTile, SaveRow, SettingsPage } from './section';
 import type { FieldLabels } from './section';
 import type { SettingsContext } from './settings-context';
 import {
@@ -39,6 +42,8 @@ type DeployForm = {
     restartMinutes: number;
     stopTimeout: number;
     overlapOnVolumes: boolean;
+    /** What an update does when the server has no room for a second copy (D118). */
+    shortGap: App.Enums.ShortGapPolicy;
 };
 
 /** What the unsaved bar calls each field, and the row it lives in. */
@@ -60,7 +65,86 @@ const DEPLOY_FIELDS: FieldLabels = {
     restartMinutes: ['Restart after', 'health-restart'],
     stopTimeout: ['Stop timeout', 'stop-timeout'],
     overlapOnVolumes: ['Two copies during a deploy', 'volume-overlap'],
+    shortGap: ['When memory is short', 'short-gap'],
 };
+
+/** The three answers to "no room for a second copy" (D118, docs/04 §8). */
+const SHORT_GAP_OPTIONS: {
+    value: App.Enums.ShortGapPolicy;
+    title: string;
+    description: string;
+    media: ReactNode;
+}[] = [
+    {
+        value: 'ask',
+        title: 'Ask',
+        description:
+            'The update waits for you. One click applies it with a few seconds offline.',
+        media: (
+            <IconTile>
+                <MessageCircleQuestion />
+            </IconTile>
+        ),
+    },
+    {
+        value: 'allow',
+        title: 'Allow a short gap',
+        description:
+            'The running copy stops first, then the new one starts. A few seconds offline.',
+        media: (
+            <IconTile>
+                <TimerReset />
+            </IconTile>
+        ),
+    },
+    {
+        value: 'never',
+        title: 'Never',
+        description:
+            'The update fails until the server has room. Free memory or pick a bigger server.',
+        media: (
+            <IconTile>
+                <ShieldCheck />
+            </IconTile>
+        ),
+    },
+];
+
+/**
+ * "When memory is short" (D118, D121): what an update of a service without
+ * volumes does when its server has no room for the new copy next to the
+ * running one. Three cards, Ask by default.
+ */
+export function ShortGapCard({
+    value,
+    disabled,
+    onChange,
+}: {
+    value: App.Enums.ShortGapPolicy;
+    disabled: boolean;
+    onChange: (value: App.Enums.ShortGapPolicy) => void;
+}) {
+    return (
+        <SettingsCard
+            setting="short-gap"
+            title="When memory is short"
+            description="An update starts the new version next to the running one, so for a moment the server needs room for both."
+        >
+            <SettingsBody>
+                <OptionCards<App.Enums.ShortGapPolicy>
+                    label="When memory is short"
+                    className="sm:grid-cols-1 @2xl/settings:grid-cols-3"
+                    value={value}
+                    onChange={(next) => !disabled && onChange(next)}
+                    options={SHORT_GAP_OPTIONS.map((option) => ({
+                        ...option,
+                        disabled,
+                    }))}
+                />
+            </SettingsBody>
+        </SettingsCard>
+    );
+}
 
 /** The stop timeout without a setting: 10 s for web services, 30 s for workers and crons. */
 function defaultStopTimeout(
@@ -107,6 +191,7 @@ function fromSettings(
         stopTimeout:
             deploy.stopTimeoutSeconds ?? defaultStopTimeout(limits, web),
         overlapOnVolumes: deploy.overlapOnVolumes,
+        shortGap: deploy.shortGap,
     };
 }
 
@@ -234,6 +319,7 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                         ? null
                         : values.stopTimeout,
                 overlapOnVolumes: values.overlapOnVolumes,
+                shortGap: values.shortGap,
             },
         }));
         form.patch(services.settings(context.route).url, {
@@ -325,7 +411,16 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                         <SettingsRow
                             setting="release-command"
                             label="Release command"
-                            description="Runs once per deploy before traffic switches, such as migrations."
+                            description={
+                                <>
+                                    Runs once per deploy before traffic
+                                    switches, such as migrations (
+                                    <code className="type-mono-small">
+                                        php artisan migrate --force
+                                    </code>
+                                    ).
+                                </>
+                            }
                             htmlFor="deploy-release"
                             align="start"
                         >
@@ -334,7 +429,7 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                                     id="deploy-release"
                                     value={data.release}
                                     disabled={!canUpdate}
-                                    placeholder="php artisan migrate --force"
+                                    placeholder="None"
                                     className="font-mono text-[13px]"
                                     onChange={(event) =>
                                         form.setData(
@@ -624,6 +719,14 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                     </SettingsRow>
                 </SettingsCard>
 
+                {!keepsData && node.kind !== 'database' && (
+                    <ShortGapCard
+                        value={data.shortGap}
+                        disabled={!canUpdate}
+                        onChange={(value) => form.setData('shortGap', value)}
+                    />
+                )}
+
                 {canUpdate && (
                     <SaveRow
                         dirty={form.isDirty}
@@ -638,6 +741,20 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                     />
                 )}
             </form>
+
+            {context.settings.deployHooks && (
+                <DeployHooksCard
+                    service
+                    hooks={context.settings.deployHooks.hooks}
+                    targets={
+                        context.settings.deployHooks.target
+                            ? [context.settings.deployHooks.target]
+                            : []
+                    }
+                    canManage={context.settings.deployHooks.canManage}
+                    unavailable={context.settings.deployHooks.unavailable}
+                />
+            )}
         </SettingsPage>
     );
 }

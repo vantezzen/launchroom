@@ -204,6 +204,9 @@ type Route struct {
 	// Wake marks a route of a hibernation group (set by the Manager); it
 	// gets lr_wake only while Options.Wake is set.
 	Wake *RouteWake
+	// PathDial are the dial addresses of Spec.Paths, by index (empty: that
+	// path answers 503).
+	PathDial [][]string
 }
 
 // emptyFingerprint is what {http.request.tls.client.fingerprint} expands to
@@ -268,7 +271,7 @@ func (o Options) clientAuthRoutes(a *state.RouteClientAuth) []any {
 				"vars": obj{clientAuthVar: []string{""}},
 				"not":  []any{obj{"path": []string{state.EnrollPath, state.ClientCertificatePath}}},
 			}},
-			"handle":   o.withTraceVars([]any{pageClientCertRequired.handler(401)}, traceOriginVar, traceOriginRefused),
+			"handle":   o.withTraceVars([]any{o.page(pageClientCertRequired, 401)}, traceOriginVar, traceOriginRefused),
 			"terminal": true,
 		})
 	}
@@ -318,46 +321,58 @@ func clientAuthPolicies(routes []Route, o Options) []any {
 func ResolveRoutes(routes []state.RouteSpec, resolve ingress.Resolver) []Route {
 	out := make([]Route, 0, len(routes))
 	for _, r := range routes {
-		var serving, draining, remote, unreadyServing, unreadyDraining []string
-		for _, u := range r.Upstreams {
-			if u.Address != "" {
-				remote = append(remote, string(u.Address))
-				continue
-			}
-			ep, ok := resolve(u.Workload)
-			if !ok || !ep.Addr.IsValid() || !ep.Ready && !ep.Running {
-				continue
-			}
-			dial := netip.AddrPortFrom(ep.Addr, uint16(u.Port)).String() //nolint:gosec // validated 1-65535
-			switch {
-			case ep.Ready && ep.Serving:
-				serving = append(serving, dial)
-			case ep.Ready:
-				draining = append(draining, dial)
-			case ep.Serving:
-				unreadyServing = append(unreadyServing, dial)
-			default:
-				unreadyDraining = append(unreadyDraining, dial)
+		route := Route{Spec: r, Dial: resolveDials(r.Upstreams, r.LoadBalancing, resolve)}
+		if len(r.Paths) > 0 {
+			route.PathDial = make([][]string, len(r.Paths))
+			for i, p := range r.Paths {
+				route.PathDial[i] = resolveDials(p.Upstreams, r.LoadBalancing, resolve)
 			}
 		}
-		local := serving
-		if len(local) == 0 {
-			local = draining
-		}
-		if len(local) == 0 && len(remote) == 0 {
-			local = unreadyServing
-			if len(local) == 0 {
-				local = unreadyDraining
-			}
-		}
-		dial := append(local, remote...)
-		if r.LoadBalancing == state.LBPreferLocal && len(local) > 0 {
-			// Mesh upstreams only while no replica on this edge is ready.
-			dial = local
-		}
-		out = append(out, Route{Spec: r, Dial: dial})
+		out = append(out, route)
 	}
 	return out
+}
+
+// resolveDials resolves one upstream list (a route's or a path's).
+func resolveDials(upstreams []state.RouteUpstream, lbPolicy state.LoadBalancing, resolve ingress.Resolver) []string {
+	var serving, draining, remote, unreadyServing, unreadyDraining []string
+	for _, u := range upstreams {
+		if u.Address != "" {
+			remote = append(remote, string(u.Address))
+			continue
+		}
+		ep, ok := resolve(u.Workload)
+		if !ok || !ep.Addr.IsValid() || !ep.Ready && !ep.Running {
+			continue
+		}
+		dial := netip.AddrPortFrom(ep.Addr, uint16(u.Port)).String() //nolint:gosec // validated 1-65535
+		switch {
+		case ep.Ready && ep.Serving:
+			serving = append(serving, dial)
+		case ep.Ready:
+			draining = append(draining, dial)
+		case ep.Serving:
+			unreadyServing = append(unreadyServing, dial)
+		default:
+			unreadyDraining = append(unreadyDraining, dial)
+		}
+	}
+	local := serving
+	if len(local) == 0 {
+		local = draining
+	}
+	if len(local) == 0 && len(remote) == 0 {
+		local = unreadyServing
+		if len(local) == 0 {
+			local = unreadyDraining
+		}
+	}
+	dial := append(local, remote...)
+	if lbPolicy == state.LBPreferLocal && len(local) > 0 {
+		// Mesh upstreams only while no replica on this edge is ready.
+		dial = local
+	}
+	return dial
 }
 
 type obj = map[string]any
@@ -501,6 +516,9 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		// HTTPS: www ↔ apex redirect, web firewall, forward auth, headers,
 		// compression, proxy.
 		sub := append([]any{}, o.traceRoute(traceRouteVar, string(r.Spec.ID))...)
+		if allow := allowFromRoute(r.Spec, o); allow != nil {
+			sub = append(sub, allow)
+		}
 		if len(others) > 0 {
 			sub = append(sub, obj{
 				"match":    []any{obj{"host": others}},
@@ -508,16 +526,22 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 				"terminal": true,
 			})
 		}
-		if r.Spec.Stopped {
+		if r.Spec.Redirect != nil {
+			// A "Redirect to URL" domain (D126): nothing to proxy.
+			if hdr := headersHandler(r.Spec.Headers); hdr != nil {
+				sub = append(sub, obj{"handle": []any{hdr}})
+			}
+			sub = append(sub, obj{"handle": o.withTraceVars([]any{redirectTo(*r.Spec.Redirect)}, traceOriginVar, traceOriginRedirect)})
+		} else if r.Spec.Stopped {
 			// The service was stopped in launchroom (D68): nothing to proxy.
-			sub = append(sub, obj{"handle": o.withTraceVars([]any{pageStopped.handler(503)}, traceOriginVar, traceOriginStopped)})
+			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageStopped, 503)}, traceOriginVar, traceOriginStopped)})
 		} else if r.Spec.Protection != nil && !o.forwardAuthAllowed(r.Spec.Protection) {
 			// Fail closed: a protected route is never served without its check.
-			sub = append(sub, obj{"handle": o.withTraceVars([]any{pageRefusedAuth.handler(403)}, traceOriginVar, traceOriginRefused)})
+			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageRefusedAuth, 403)}, traceOriginVar, traceOriginRefused)})
 		} else if r.Spec.ClientAuth != nil && !o.clientAuthAllowed(r) {
 			// Fail closed: client certificates are only checked for the
 			// dashboard's loopback upstream, never another route.
-			sub = append(sub, obj{"handle": o.withTraceVars([]any{pageRefusedClientAuth.handler(403)}, traceOriginVar, traceOriginRefused)})
+			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageRefusedClientAuth, 403)}, traceOriginVar, traceOriginRefused)})
 		} else {
 			if r.Spec.ClientAuth != nil {
 				sub = append(sub, o.clientAuthRoutes(r.Spec.ClientAuth)...)
@@ -545,7 +569,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			"terminal": true,
 		})
 	}
-	notFound := obj{"handle": o.withTraceVars([]any{pageNotFound.handler(404)}, traceOriginVar, traceOriginNoRoute), "terminal": true}
+	notFound := obj{"handle": o.withTraceVars([]any{o.page(pageNotFound, 404)}, traceOriginVar, traceOriginNoRoute), "terminal": true}
 	httpsRoutes = append(httpsRoutes, notFound)
 	httpRoutes = append(httpRoutes, notFound)
 
@@ -650,11 +674,15 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 func (o Options) appRoutes(r Route) []any {
 	var sub []any
 	if r.Spec.Protection != nil {
-		sub = append(sub, o.traceRoute(traceStageVar, traceStageAuth)...)
-		sub = append(sub, obj{"handle": []any{forwardAuthHandler(r.Spec.Protection.ForwardAuth)}})
+		sub = append(sub, protectionRoutes(r.Spec.Protection, o)...)
 	}
 	if hdr := headersHandler(r.Spec.Headers); hdr != nil {
 		sub = append(sub, obj{"handle": []any{hdr}})
+	}
+	if len(r.Spec.Paths) > 0 {
+		// Compression first, so it wraps the paths' proxies too.
+		sub = append(sub, encodeRoute())
+		sub = append(sub, o.pathRoutes(r)...)
 	}
 	wake := o.wakeRoute(r)
 	if wake != nil {
@@ -663,8 +691,35 @@ func (o Options) appRoutes(r Route) []any {
 		// module's edge table, so a wake never changes the config.
 		sub = append(sub, obj{"handle": []any{wake.handler(o.Wake, r.Spec.ID)}})
 	} else if len(r.Dial) == 0 {
-		return append(sub, obj{"handle": o.withTraceVars([]any{pageUnavailable.handler(503)}, traceOriginVar, traceOriginUnavailable)})
+		return append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageUnavailable, 503)}, traceOriginVar, traceOriginUnavailable)})
 	}
+	proxy := o.proxyHandler(r.Dial, wake == nil)
+	if wake != nil {
+		proxy["dynamic_upstreams"] = obj{"source": wakeModule, "route": string(r.Spec.ID)}
+		lb := proxy["load_balancing"].(obj) //nolint:forcetypeassert // set by proxyHandler
+		lb["try_duration"], lb["try_interval"] = "10s", "100ms"
+	}
+	if r.Spec.ClientAuth != nil {
+		// The verified identity and the edge secret for the dashboard
+		// (docs/03 §4.3); set, so whatever a client sent is overwritten.
+		set := proxy["headers"].(obj)["request"].(obj)["set"].(obj) //nolint:forcetypeassert // set by proxyHandler
+		set[state.ClientCertHeader] = []string{"{http.vars." + clientAuthVar + "}"}
+		set[state.EdgeSecretHeader] = []string{"{file." + r.EdgeSecretFile + "}"}
+	}
+	if len(r.Spec.Paths) > 0 {
+		return append(sub, obj{"handle": o.withTraceVars([]any{proxy}, traceStageVar, traceStageApp)})
+	}
+	return append(sub, encodeRoute(), obj{"handle": o.withTraceVars([]any{proxy}, traceStageVar, traceStageApp)})
+}
+
+// encodeRoute compresses responses (zstd, gzip).
+func encodeRoute() obj {
+	return obj{"handle": []any{obj{"handler": "encode", "encodings": obj{"zstd": obj{}, "gzip": obj{}}, "prefer": []string{"zstd", "gzip"}}}}
+}
+
+// proxyHandler is the reverse proxy to dials (static: with upstreams; the
+// wake handler's routes take theirs from the module instead).
+func (o Options) proxyHandler(dials []string, static bool) obj {
 	proxy := obj{
 		"handler":        "reverse_proxy",
 		"flush_interval": -1, // streaming / SSE / WebSocket pass-through
@@ -675,17 +730,13 @@ func (o Options) appRoutes(r Route) []any {
 	// app answering 502/503/504 itself) it would mark the only upstream down
 	// and answer 502 while the app is coming up.
 	lb := obj{"selection_policy": obj{"policy": o.selectionPolicy()}, "try_duration": "5s", "try_interval": "250ms"}
-	switch {
-	case wake != nil:
-		proxy["dynamic_upstreams"] = obj{"source": wakeModule, "route": string(r.Spec.ID)}
-		lb["try_duration"], lb["try_interval"] = "10s", "100ms"
-	default:
-		ups := make([]any, 0, len(r.Dial))
-		for _, d := range r.Dial {
+	if static {
+		ups := make([]any, 0, len(dials))
+		for _, d := range dials {
 			ups = append(ups, obj{"dial": d})
 		}
 		proxy["upstreams"] = ups
-		if len(r.Dial) >= 2 {
+		if len(dials) >= 2 {
 			proxy["health_checks"] = obj{"passive": obj{"fail_duration": "2s", "max_fails": 1}}
 		}
 	}
@@ -694,18 +745,8 @@ func (o Options) appRoutes(r Route) []any {
 	// it instead of X-Forwarded-For. Set, so whatever a client sent is
 	// overwritten, like X-Forwarded-For (no trusted proxies are configured,
 	// so client_ip is the connection's address).
-	set := obj{RealIPHeader: []string{"{http.vars.client_ip}"}}
-	if r.Spec.ClientAuth != nil {
-		// The verified identity and the edge secret for the dashboard
-		// (docs/03 §4.3); set, so whatever a client sent is overwritten.
-		set[state.ClientCertHeader] = []string{"{http.vars." + clientAuthVar + "}"}
-		set[state.EdgeSecretHeader] = []string{"{file." + r.EdgeSecretFile + "}"}
-	}
-	proxy["headers"] = obj{"request": obj{"set": set}}
-	return append(sub,
-		obj{"handle": []any{obj{"handler": "encode", "encodings": obj{"zstd": obj{}, "gzip": obj{}}, "prefer": []string{"zstd", "gzip"}}}},
-		obj{"handle": o.withTraceVars([]any{proxy}, traceStageVar, traceStageApp)},
-	)
+	proxy["headers"] = obj{"request": obj{"set": obj{RealIPHeader: []string{"{http.vars.client_ip}"}}}}
+	return proxy
 }
 
 // selectionPolicy is round robin, counted by the trace module when on.

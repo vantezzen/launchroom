@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Deployments;
 
 use App\Enums\DeploymentFailureClass;
+use App\Support\Deployments\Failures\FailureDocs;
 use Spatie\LaravelData\Data;
 
 /**
@@ -17,6 +18,8 @@ final class DeploymentFailureData extends Data
         public string $title,
         public ?string $message,
         public string $hint,
+        /** The docs page for its class ("Learn more", D118). */
+        public ?string $docs = null,
     ) {}
 
     public static function for(DeploymentFailureClass $class, ?string $message): self
@@ -30,10 +33,10 @@ final class DeploymentFailureData extends Data
             DeploymentFailureClass::RuntimeError => ['The app exited', 'The container stopped while starting. The last runtime log lines usually say why.'],
             DeploymentFailureClass::PortMismatch => ['The app listens on another port', 'Update the port in the service settings to the one the app listens on.'],
             DeploymentFailureClass::HealthTimeout => ['Health check timed out', 'The app did not answer its health check in time. Check the health check path and start period in the service settings.'],
-            DeploymentFailureClass::ConfigError => ['Configuration error', 'Fix the configuration named in the message and deploy again.'],
+            DeploymentFailureClass::ConfigError => ['Configuration error', 'Change what the message names, then deploy again.'],
             DeploymentFailureClass::PlacementError => ['No server can run this service', 'Check server roles and free memory, or bring the server that holds the volume back online.'],
         };
 
-        return new self($class, $title, $message, $hint);
+        return new self($class, $title, $message, $hint, FailureDocs::forClass($class));
     }
 }

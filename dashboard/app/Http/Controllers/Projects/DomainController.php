@@ -8,8 +8,10 @@ use App\Actions\Domains\AddDomain;
 use App\Actions\Domains\RemoveDomain;
 use App\Actions\Domains\SetDomainHsts;
 use App\Actions\Domains\SetWwwRedirect;
+use App\Actions\Domains\UpdateDomainRouting;
 use App\Actions\Domains\VerifyDomain;
 use App\Data\Canvas\AddDomainData;
+use App\Data\Domains\DomainRoutingData;
 use App\Data\Domains\UpdateDomainData;
 use App\Enums\Domains\DnsCheckStatus;
 use App\Enums\ToastType;
@@ -28,7 +30,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Custom domains of a service instance (Settings → Networking, docs/05 §5):
- * add (with its DNS records), live DNS verification, www redirect, remove.
+ * add (with its DNS records), live DNS verification, www redirect, typed
+ * routing (D126-D128), remove.
  */
 final class DomainController extends Controller
 {
@@ -37,9 +40,11 @@ final class DomainController extends Controller
         $instance = RouteScope::editable(RouteScope::instance($project, $environment, $service));
         Gate::authorize('create', [Domain::class, $instance]);
 
-        $domain = $addDomain->handle($instance, $data->hostname, $this->auditActor($request, $user), $data->redirectTo);
+        $domain = $addDomain->handle($instance, $data->hostname, $this->auditActor($request, $user), $data->redirectTo, $data->withWww, $data->redirect);
 
-        Toast::success("{$domain->hostname} added. It goes live with a certificate once its DNS points at your server.");
+        Toast::success($domain->redirects()
+            ? "{$domain->hostname} added. It redirects once its DNS points at your server."
+            : "{$domain->hostname} added. It goes live with a certificate once its DNS points at your server.");
 
         return back();
     }
@@ -71,6 +76,23 @@ final class DomainController extends Controller
         Toast::success($enabled
             ? "www.{$domain->hostname} now redirects to {$domain->hostname}."
             : "www.{$domain->hostname} no longer redirects.");
+
+        return back();
+    }
+
+    /**
+     * The domain's typed routing (D126-D128): second port, headers, IP
+     * allow-list, path rules, or a redirect domain's target. Applies at once.
+     */
+    public function routing(Request $request, Project $project, Environment $environment, Service $service, Domain $domain, DomainRoutingData $data, #[CurrentUser] User $user, UpdateDomainRouting $updateRouting): RedirectResponse
+    {
+        $instance = RouteScope::editable(RouteScope::instance($project, $environment, $service));
+        RouteScope::domain($instance, $domain);
+        Gate::authorize('update', $domain);
+
+        $updateRouting->handle($domain, $data, $this->auditActor($request, $user));
+
+        Toast::success("Routing of {$domain->hostname} saved. It applies without a deploy.");
 
         return back();
     }

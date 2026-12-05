@@ -28,11 +28,11 @@ The installer checks all of this. When the port setting is missing, it stops and
 
 ## Install
 
-Add the server in the dashboard as usual (**Servers → Add server**) and copy the command. Then run it as the user that
+Add the server in the dashboard as usual (**Servers → Add server**) and copy the command. Leave out `sudo` and run it as the user that
 owns the rootless Docker daemon, with `--rootless` added:
 
 ```sh title="On the server, as your user"
-curl -fsSL https://dash.example.com/install/server.sh | LR_JOIN_TOKEN=lr_jt_… sh -s -- --rootless
+curl -fsSL https://dash.example.com/install/server.sh | env LR_JOIN_TOKEN=lr_jt_… sh -s -- --rootless
 ```
 
 The script detects rootless Docker itself:

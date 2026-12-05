@@ -17,7 +17,8 @@ import {
 import { BackupItemRow, ItemGroup } from './item-row';
 import { LaunchroomHistory } from './launchroom-history';
 import { NotBackedUp } from './not-backed-up';
-import { groupSummary } from './overview-model';
+import { BackupsNeedsYou } from './needs-you';
+import { FOLD_FROM_ITEMS, groupIsCalm, groupSummary } from './overview-model';
 import type { BackupsPage } from './page-types';
 import { RecoveryKitCard } from './recovery-kit';
 import { SetupSheet } from './setup-sheet';
@@ -49,15 +50,15 @@ function ConnectStorage({
                 ))}
             </div>
             <div className="flex max-w-md flex-col gap-1">
-                <p className="type-heading">Keep a copy off your servers</p>
+                <p className="type-heading">Not protected yet</p>
                 <p className="type-body text-muted-foreground">
                     {ready.length > 0
-                        ? `Connect any S3-compatible bucket and your ${listNames(ready)} are backed up every day.`
-                        : 'Connect any S3-compatible bucket. Every database and volume you add is backed up every day.'}
+                        ? `Add backup storage, any S3-compatible bucket, and your ${listNames(ready)} are copied off your servers every day.`
+                        : 'Add backup storage, any S3-compatible bucket, and every database and volume you add is backed up every day.'}
                 </p>
             </div>
             {add.url !== null ? (
-                <Button onClick={onConnect}>Connect storage</Button>
+                <Button onClick={onConnect}>Add backup storage</Button>
             ) : (
                 add.disabled !== null && <ActionReason reason={add.disabled} />
             )}
@@ -67,9 +68,10 @@ function ConnectStorage({
 
 /**
  * Settings → Backups (D114, docs/design/flows.md §14): the state as the
- * page's description with Back up everything now, one row per thing that holds
- * data grouped by project, what isn't backed up and why, where backups go
- * and the recovery kit. It stays live: Reverb nudges, and polling while
+ * page's description with Back up everything now, then what needs you
+ * (U38, D124), one row per thing that holds data grouped by project (calm
+ * projects folded to one line on a long page), what isn't backed up and
+ * why, where backups go and the recovery kit. It stays live: Reverb nudges, and polling while
  * something runs or a test is pending.
  */
 export function BackupsOverview({ page }: { page: BackupsPage }) {
@@ -79,6 +81,9 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
     const launchroom = page.launchroom;
     const kit = launchroom?.isOwner ? launchroom.recoveryKit : null;
     const unconfigured = page.summary.state === 'unconfigured';
+    const items = page.groups.flatMap((group) => group.items);
+    // A long page folds the project groups where nothing needs the reader.
+    const fold = items.length > FOLD_FROM_ITEMS;
 
     const openSetup = useCallback((start: SetupStart) => {
         setSetupKey((key) => key + 1);
@@ -141,6 +146,14 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
             >
                 <BatchOutcome everything={page.everything} />
 
+                {!unconfigured && (
+                    <BackupsNeedsYou
+                        items={items}
+                        total={page.summary.total}
+                        ok={page.summary.ok}
+                    />
+                )}
+
                 {unconfigured ? (
                     <ConnectStorage
                         page={page}
@@ -149,7 +162,11 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
                 ) : (
                     <Section
                         title="What’s protected"
-                        description={plural(page.summary.total, 'item')}
+                        description={
+                            fold
+                                ? `${plural(page.summary.total, 'item')} in ${plural(page.groups.filter((group) => group.kind !== 'launchroom').length, 'project')}. Open a project to see its items.`
+                                : plural(page.summary.total, 'item')
+                        }
                     >
                         <div className="overflow-hidden rounded-xl border bg-card shadow-card">
                             {page.groups.map((group) => (
@@ -161,6 +178,9 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
                                             : group.name
                                     }
                                     summary={groupSummary(group.items)}
+                                    defaultOpen={
+                                        !fold || !groupIsCalm(group.items)
+                                    }
                                 >
                                     {group.items.map((item) => (
                                         <BackupItemRow

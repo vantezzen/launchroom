@@ -53,7 +53,6 @@ final class DetectedPlanData extends Data
      * @param  list<AppliedPreset>  $presets  presets with their removable decisions
      * @param  list<string>  $buildVariables  variables baked in at build time
      * @param  list<string>  $envReferences  variables the code references
-     * @param  list<string>  $missingVariables  referenced in code but not defined
      * @param  list<string>  $generatedSecrets  secrets launchroom creates at deploy when the service has none (D86)
      * @param  list<string>  $warnings
      * @param  array<string, mixed>|null  $planJson  Railpack's build plan (View plan JSON)
@@ -89,7 +88,6 @@ final class DetectedPlanData extends Data
         public array $buildVariables = [],
         public int $runtimeVariableCount = 0,
         public array $envReferences = [],
-        public array $missingVariables = [],
         public array $generatedSecrets = [],
         public array $warnings = [],
         public ?array $planJson = null,
@@ -103,6 +101,8 @@ final class DetectedPlanData extends Data
         public array $volumeSuggestions = [],
         /** A Laravel app with no database connected runs on a SQLite file that every deploy resets. */
         public ?string $sqliteWarning = null,
+        /** Settings the code reads that the service doesn't set, grouped (null while no service exists). */
+        public ?UnsetVariablesData $unsetVariables = null,
     ) {}
 
     /** Warnings that only matter with more than one replica (G56). */
@@ -177,10 +177,6 @@ final class DetectedPlanData extends Data
             buildVariables: $buildVariables,
             runtimeVariableCount: count($summary->runtimeEnv ?? []),
             envReferences: $references,
-            missingVariables: $definedKeys === null ? [] : array_values(array_filter(
-                array_diff($references, $definedKeys, self::PROVIDED, array_keys($summary->runtimeEnv ?? []), $generated, $provided),
-                static fn (string $name): bool => ! str_starts_with($name, 'LAUNCHROOM_'),
-            )),
             generatedSecrets: $definedKeys === null ? $generated : array_values(array_diff($generated, $definedKeys)),
             warnings: array_map(static fn (BuildWarning $warning): string => $warning->message, $warnings),
             planJson: $summary->plan,
@@ -193,6 +189,13 @@ final class DetectedPlanData extends Data
             sqliteWarning: $laravel && $definedKeys !== null && array_intersect(self::LARAVEL_DATABASE_KEYS, $definedKeys) === []
                 ? 'This Laravel app keeps its data in a SQLite file inside the container. Every deploy starts it empty, and pages that use sessions fail. Connect a database, or keep the file on a volume.'
                 : null,
+            unsetVariables: $definedKeys === null ? null : UnsetVariablesData::group(
+                array_values(array_filter(
+                    array_diff($references, $definedKeys, self::PROVIDED, array_keys($summary->runtimeEnv ?? []), $generated, $provided),
+                    static fn (string $name): bool => ! str_starts_with($name, 'LAUNCHROOM_'),
+                )),
+                $summary->envDefaults === null ? null : self::names($summary->envDefaults),
+            ),
         );
     }
 
@@ -220,10 +223,15 @@ final class DetectedPlanData extends Data
 
     /**
      * Railpack's version sources ("package.json > engines > node",
-     * "RAILPACK_NODE_VERSION", "railpack default").
+     * "RAILPACK_NODE_VERSION", "railpack default" as "default").
      */
     private static function source(?string $source): ?string
     {
-        return $source === null || $source === '' ? null : mb_substr($source, 0, 256);
+        if ($source === null || $source === '') {
+            return null;
+        }
+
+        // The build tool's own fallback reads as "default" (design-system §3.3 words).
+        return strtolower($source) === 'railpack default' ? 'default' : mb_substr($source, 0, 256);
     }
 }

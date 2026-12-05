@@ -39,6 +39,7 @@ final readonly class CreateEnrollment
                 'token_hash' => OpaqueToken::hash($token),
                 'roles' => $roles,
                 'name' => $data->name,
+                'machine' => $data->machine,
                 'is_control_plane' => $controlPlane,
                 'created_by' => $createdBy?->id,
                 'expires_at' => now()->addMinutes(config()->integer('launchroom.daemon.enrollment_ttl_minutes')),

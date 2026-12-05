@@ -275,11 +275,11 @@ func (a *App) cancelCmd() *cobra.Command {
 }
 
 func (a *App) redeployCmd() *cobra.Command {
-	var detach bool
+	var detach, noCache bool
 	cmd := &cobra.Command{
 		Use:   "redeploy [DEPLOYMENT]",
 		Short: "Deploy a deployment's commit again (default: the live one)",
-		Long:  "Builds and rolls out the commit of DEPLOYMENT again with the environment's current configuration (default: the linked service's live deployment).",
+		Long:  "Builds and rolls out the commit of DEPLOYMENT again with the environment's current configuration (default: the linked service's live deployment). With --no-cache it builds from scratch, without cached layers or packages, even when the commit's image exists.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -299,18 +299,23 @@ func (a *App) redeployCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d, err := s.Client.DeploymentAction(ctx, from.ID, "redeploy")
+			d, err := s.Client.Redeploy(ctx, from.ID, noCache)
 			if err != nil {
 				return err
 			}
 			if !a.Printer.JSON {
-				a.Printer.Info("Redeploying %s %s", a.Printer.Bold(d.ServiceName), a.Printer.Dim(describeCommit(d)))
+				verb := "Redeploying"
+				if noCache {
+					verb = "Rebuilding without cache"
+				}
+				a.Printer.Info("%s %s %s", verb, a.Printer.Bold(d.ServiceName), a.Printer.Dim(describeCommit(d)))
 				a.Printer.Info(a.Printer.Dim(d.DashboardURL))
 			}
 			return a.finishDeployments(ctx, s, []api.Deployment{d}, detach)
 		},
 	}
 	cmd.Flags().BoolVar(&detach, "detach", false, "don't wait for the deployment to finish")
+	cmd.Flags().BoolVar(&noCache, "no-cache", false, "build again from scratch, without cached layers or packages")
 	return cmd
 }
 

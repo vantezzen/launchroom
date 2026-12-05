@@ -15,6 +15,7 @@ use App\Data\Blueprints\BlueprintVariablePreviewData;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Blueprints\ServiceChoiceData;
 use App\Data\Services\ScalingSettings;
+use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Variables\GeneratedValues;
@@ -105,7 +106,7 @@ final class BlueprintPreview
     private static function subtitle(BlueprintService $service, ProjectBlueprint $blueprint): string
     {
         return match ($service->kind) {
-            ServiceKind::Database => $service->database instanceof BlueprintDatabase ? 'Managed '.$service->database->engine->label().' '.$service->database->version : 'Database',
+            ServiceKind::Database => $service->database instanceof BlueprintDatabase ? 'Managed '.$service->database->engine->label().' '.$service->database->version.($service->database->flavour instanceof DatabaseFlavour ? ' with '.$service->database->flavour->label() : '') : 'Database',
             ServiceKind::Image => ServiceGlyph::shortImage((string) $service->image),
             ServiceKind::Worker => 'Worker of '.($blueprint->service((string) $service->parent)->name ?? 'an app'),
             ServiceKind::Cron => 'Cron',

@@ -28,7 +28,10 @@ export function fetchTab(
 
 export function startRun(
     ref: ServiceRef,
-    body: { argv?: string[]; name?: string; timeoutSeconds: number },
+    body:
+        | { argv?: string[]; name?: string; timeoutSeconds: number }
+        // A cron's Run now (D131): its own command and timeout.
+        | { scheduled: true },
 ): Promise<Run> {
     return requestJson('post', services.run(ref).url, body);
 }

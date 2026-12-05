@@ -8,6 +8,7 @@ use App\Data\Protocol\V1\AmbassadorSpec;
 use App\Data\Protocol\V1\MeshAllowRule;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\Mesh\MeshMode;
+use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Models\Placement;
 use App\Models\Server;
@@ -61,12 +62,20 @@ final readonly class MeshLinks
      * The mesh links of $server: published ports of its workloads (by
      * workload id), its mesh allow-list and its ambassadors.
      *
+     * `awaitingPort` lists the workloads of new placements here that will be
+     * reached over the mesh but have no port yet: the render leaves them out
+     * until AllocateMeshPorts gives them one right after the deployment's
+     * transaction, so their container is created once, with the port
+     * published, instead of being recreated a second later. Only for
+     * {@see self::AWAIT_PORT_SECONDS} after the placement was created, so a
+     * disagreement with AllocateMeshPorts can only delay a workload.
+     *
      * @param  list<Placement>  $placements  this server's placements
-     * @return array{publish: array<string, int>, meshAllow: list<MeshAllowRule>, ambassadors: list<AmbassadorSpec>}
+     * @return array{publish: array<string, int>, meshAllow: list<MeshAllowRule>, ambassadors: list<AmbassadorSpec>, awaitingPort: list<string>}
      */
     public function for(Server $server, array $placements): array
     {
-        $none = ['publish' => [], 'meshAllow' => [], 'ambassadors' => []];
+        $none = ['publish' => [], 'meshAllow' => [], 'ambassadors' => [], 'awaitingPort' => []];
 
         if (! $this->active() || Mesh::ip($server->mesh_ip) === null || $placements === []) {
             return $none;
@@ -77,7 +86,7 @@ final readonly class MeshLinks
         /** @var list<Placement> $all */
         $all = array_values(Placement::query()
             ->whereIn('service_instance_id', ServiceInstance::query()->select('id')->whereIn('environment_id', $environmentIds))
-            ->with(['server', 'deployment.revision', 'serviceInstance.service', 'serviceInstance.environment'])
+            ->with(['server', 'deployment.revision', 'deployment.environment', 'serviceInstance.service', 'serviceInstance.environment'])
             ->orderBy('id')
             ->get()
             ->all());
@@ -121,7 +130,40 @@ final readonly class MeshLinks
             'publish' => $this->published($server, $all),
             'meshAllow' => $this->allowList($server, $all, $peers, $edges),
             'ambassadors' => $this->ambassadors($ambassadorCandidates),
+            'awaitingPort' => $this->awaitingPort($server, $all, $peers, $edges),
         ];
+    }
+
+    /** How long a new placement's workload waits for its mesh port. */
+    public const int AWAIT_PORT_SECONDS = 60;
+
+    /**
+     * The same rule as AllocateMeshPorts: a port is needed when another
+     * server hosts a placement of the environment, or for web services when
+     * the team has another edge.
+     *
+     * @param  list<Placement>  $all
+     * @param  array<int, array<int, string|null>>  $peers
+     * @param  list<string>  $edges
+     * @return list<string> workload ids
+     */
+    private function awaitingPort(Server $server, array $all, array $peers, array $edges): array
+    {
+        $since = now()->subSeconds(self::AWAIT_PORT_SECONDS);
+        $awaiting = [];
+
+        foreach ($all as $placement) {
+            if ($placement->server_id !== $server->id || $placement->mesh_port !== null || $placement->phase !== WorkloadPhase::Pending
+                || $placement->created_at === null || $placement->created_at->lt($since) || self::containerPort($placement) === null) {
+                continue;
+            }
+
+            if (($peers[$placement->serviceInstance->environment_id] ?? []) !== [] || ($edges !== [] && self::isWeb($placement))) {
+                $awaiting[] = $placement->workload_id;
+            }
+        }
+
+        return $awaiting;
     }
 
     /**

@@ -71,6 +71,13 @@ func TestRuntimeContractRules(t *testing.T) {
 		"command name grammar": {func(s *BuildSummary) {
 			s.Commands = []CommandSuggestion{{Name: "Migrate DB", Label: "x", Args: []string{"migrate"}}}
 		}, "s.commands[0].name"},
+		"env default without reference": {func(s *BuildSummary) {
+			s.EnvReferences = []EnvName{"APP_NAME"}
+			s.EnvDefaults = []EnvName{"MAIL_HOST"}
+		}, "s.envDefaults[0]"},
+		"env default grammar": {func(s *BuildSummary) {
+			s.EnvDefaults = []EnvName{"1BAD"}
+		}, "s.envDefaults[0]"},
 		"too many commands": {func(s *BuildSummary) {
 			for i := range 17 {
 				s.Commands = append(s.Commands, CommandSuggestion{Name: Slug("c" + strconv.Itoa(i)), Label: "x", Args: []string{"x"}})

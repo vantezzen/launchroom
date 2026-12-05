@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Deployments;
 
+use App\Data\Services\DatabaseSource;
 use App\Data\Services\ScalingSettings;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\EnvironmentKind;
@@ -17,6 +18,7 @@ use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
+use App\Scheduling\MemoryShortfall;
 use App\Scheduling\PlacementFailed;
 use App\Scheduling\PlacementPlan;
 use App\Scheduling\PlacementRequest;
@@ -50,9 +52,9 @@ final class Placer
      *
      * @throws PlacementFailed
      */
-    public function place(Deployment $deployment, ServiceSpec $spec): array
+    public function place(Deployment $deployment, ServiceSpec $spec, bool $afterStop = false): array
     {
-        $plan = $this->plan($deployment, $spec);
+        $plan = $this->plan($deployment, $spec, afterStop: $afterStop);
 
         foreach ($plan->serverIds as $slot => $serverId) {
             $this->createPlacement($deployment, $spec, $slot, $serverId);
@@ -66,10 +68,11 @@ final class Placer
      * rows. Pins a stateful service's unpinned volumes to the chosen server.
      *
      * @param  list<int>  $existingServerIds  replicas of the set that stay running
+     * @param  bool  $afterStop  the set's previous copies stopped for this rollout (the short gap): their memory is free
      *
      * @throws PlacementFailed
      */
-    public function plan(Deployment $deployment, ServiceSpec $spec, ?int $replicas = null, array $existingServerIds = []): PlacementPlan
+    public function plan(Deployment $deployment, ServiceSpec $spec, ?int $replicas = null, array $existingServerIds = [], bool $afterStop = false): PlacementPlan
     {
         $instance = $deployment->loadMissing('serviceInstance')->serviceInstance;
         $instance->loadMissing(['volumes', 'service', 'environment']);
@@ -82,7 +85,8 @@ final class Placer
         }
 
         $request = $this->request($instance, $spec->scaling, $deployment, $replicas ?? $spec->scaling->replicas, $existingServerIds);
-        $plan = Scheduler::place($this->servers($instance->team_id, $instance->id), $request);
+        $servers = $this->servers($instance->team_id, $instance->id);
+        $plan = Scheduler::place($afterStop ? $this->freeingStopped($deployment, $servers) : $servers, $request);
         $mounted = MountedVolumes::for($instance);
 
         if ($plan->serverIds !== [] && MountedVolumes::shared($instance)->isNotEmpty() && ($first = Server::query()->whereKey($plan->serverIds[0])->first()) instanceof Server && ! FeatureGate::accepts($first, NodeStateField::SharedVolume)) {
@@ -96,6 +100,138 @@ final class Placer
         }
 
         return $plan;
+    }
+
+    /**
+     * The plan when the replica set's serving copies stop before the new
+     * ones start (the short gap, docs/04 §8, D118): each server gets back
+     * what those copies are expected to use. Null when it still doesn't
+     * fit, when nothing of the set runs yet, or when the service stops
+     * first anyway (volumes, databases) or keeps the old copies serving (a
+     * staged deployment).
+     */
+    public function shortGapPlan(Deployment $deployment, ServiceSpec $spec): ?PlacementPlan
+    {
+        $instance = $deployment->loadMissing('serviceInstance')->serviceInstance;
+
+        if ($deployment->hold_traffic || $instance->stopsBeforeStart($spec)) {
+            return null;
+        }
+
+        $servers = $this->freeingServing($instance, $this->servers($instance->team_id, $instance->id), $deployment->id);
+
+        if ($servers === null) {
+            return null;
+        }
+
+        try {
+            return Scheduler::place($servers, $this->request($instance, $spec->scaling, $deployment, $spec->scaling->replicas));
+        } catch (PlacementFailed) {
+            return null;
+        }
+    }
+
+    /**
+     * Before Apply (the review sheet, U02/U33): whether the next rollout of
+     * $instance with $spec fits only with the short gap. The id of the
+     * server it would use then; null when it fits as it is, doesn't fit
+     * either way, or stops first anyway (volumes, databases). Creates
+     * nothing.
+     */
+    public function shortGapNeeded(ServiceInstance $instance, ServiceSpec $spec): ?int
+    {
+        if ($instance->active_deployment_id === null || $instance->stopsBeforeStart($spec)) {
+            return null;
+        }
+
+        $request = $this->request($instance, $spec->scaling, null, $spec->scaling->replicas);
+        $servers = $this->servers($instance->team_id, $instance->id);
+
+        try {
+            Scheduler::place($servers, $request);
+
+            return null;
+        } catch (PlacementFailed $e) {
+            if (! $e->memory instanceof MemoryShortfall) {
+                return null;
+            }
+        }
+
+        $freed = $this->freeingServing($instance, $servers);
+
+        try {
+            return $freed === null ? null : (Scheduler::place($freed, $request)->serverIds[0] ?? null);
+        } catch (PlacementFailed) {
+            return null;
+        }
+    }
+
+    /**
+     * $servers with the memory of the set's serving copies given back, as
+     * if they stopped (the short gap). Null when nothing of the set serves.
+     *
+     * @param  list<SchedulableServer>  $servers
+     * @param  int|null  $exceptDeploymentId  the rollout's own deployment
+     * @return list<SchedulableServer>|null
+     */
+    private function freeingServing(ServiceInstance $instance, array $servers, ?int $exceptDeploymentId = null): ?array
+    {
+        $serving = Placement::query()
+            ->where('service_instance_id', $instance->id)
+            ->when($exceptDeploymentId !== null, static fn (Builder $query) => $query->where('deployment_id', '!=', $exceptDeploymentId))
+            ->where('role', WorkloadRole::Serving->value)
+            ->get(['server_id', 'memory_mb']);
+
+        if ($serving->isEmpty()) {
+            return null;
+        }
+
+        $peak = $this->measuredMemory([$instance->id])[$instance->id] ?? null;
+        $freed = [];
+
+        foreach ($serving as $placement) {
+            $freed[$placement->server_id] = ($freed[$placement->server_id] ?? 0) + $this->expected($placement->memory_mb, $peak);
+        }
+
+        return array_map(static fn (SchedulableServer $server): SchedulableServer => $server->freeing($freed[$server->id] ?? 0), $servers);
+    }
+
+    /**
+     * $servers with the memory of the set's copies this rollout stopped
+     * added back where the server's last measurement still counts them
+     * (launchroomd measures every few minutes, D72).
+     *
+     * @param  list<SchedulableServer>  $servers
+     * @return list<SchedulableServer>
+     */
+    private function freeingStopped(Deployment $deployment, array $servers): array
+    {
+        $stopped = Placement::query()
+            ->where('service_instance_id', $deployment->service_instance_id)
+            ->where('deployment_id', '!=', $deployment->id)
+            ->where('role', WorkloadRole::Draining->value)
+            ->get(['server_id', 'memory_mb', 'phase_changed_at', 'updated_at']);
+
+        if ($stopped->isEmpty()) {
+            return $servers;
+        }
+
+        $peak = $this->measuredMemory([$deployment->service_instance_id])[$deployment->service_instance_id] ?? null;
+        $measuredAt = Server::query()->whereKey($stopped->pluck('server_id')->unique()->all())->get()
+            ->mapWithKeys(static fn (Server $server): array => [$server->id => $server->availableMemory()[1] ?? null])
+            ->all();
+        $freed = [];
+
+        foreach ($stopped as $placement) {
+            $at = $measuredAt[$placement->server_id] ?? null;
+            $since = $placement->phase_changed_at ?? $placement->updated_at;
+
+            if ($at !== null && $since !== null && $at->lessThan($since)) {
+                $freed[$placement->server_id] = ($freed[$placement->server_id] ?? 0) + $this->expected($placement->memory_mb, $peak);
+            }
+        }
+
+        return array_map(static fn (SchedulableServer $server): SchedulableServer => $server->freeing($freed[$server->id] ?? 0), $servers);
     }
 
     public function createPlacement(Deployment $deployment, ServiceSpec $spec, int $slot, int $serverId): Placement
@@ -281,7 +417,11 @@ final class Placer
                 }
             }
         }
-        $platform = $deployment?->plan?->platform;
+        $source = $instance->service->source;
+        // A built image has one platform; so has a flavour image published
+        // for one only (PostGIS: amd64, D132).
+        $platform = $deployment?->plan->platform
+            ?? ($source instanceof DatabaseSource ? $source->flavour?->onlyPlatform() : null);
 
         /** @var list<int> $previous */
         $previous = $instance->active_deployment_id === null ? [] : Placement::query()

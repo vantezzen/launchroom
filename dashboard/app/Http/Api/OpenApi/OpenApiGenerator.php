@@ -65,7 +65,7 @@ final readonly class OpenApiGenerator
                 'title' => 'launchroom API',
                 'version' => '1',
                 'summary' => 'Deploy, inspect and configure launchroom projects from scripts, CI and the launchroom CLI.',
-                'description' => 'Bearer tokens from Settings → API tokens (or `launchroom login`). A token is bound to one team and acts as its owner there, narrowed to its abilities. Errors are `{"error": {"code", "message"}}`; lists are `{"data": [...], "meta": {"nextCursor"}}`.',
+                'description' => 'Bearer tokens from Settings → Tokens & CLI (or `launchroom login`). A token is bound to one team and acts as its owner there, narrowed to its abilities. Errors are `{"error": {"code", "message"}}`; lists are `{"data": [...], "meta": {"nextCursor"}}`.',
                 'license' => ['name' => 'MIT', 'identifier' => 'MIT'],
             ],
             'jsonSchemaDialect' => 'https://spec.openapis.org/oas/3.1/dialect/base',

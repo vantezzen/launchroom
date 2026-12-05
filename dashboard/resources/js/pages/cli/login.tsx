@@ -93,7 +93,7 @@ export default function CliLogin({
                 }
             >
                 Go back to your terminal. You can revoke this sign-in any time
-                in Settings → API tokens.
+                in Settings → Tokens & CLI.
             </Outcome>
         );
     }

@@ -102,7 +102,7 @@ test('the team line says how the servers are', function (): void {
 
     expect($signals->fleet($viewer, $world->team))
         ->state->toBe(StatusTone::Failed)
-        ->label->toBe('1 server down');
+        ->label->toBe('1 server offline');
 
     $emptyTeam = Team::factory()->create();
     $empty = memberOf($emptyTeam, TeamRole::Owner);

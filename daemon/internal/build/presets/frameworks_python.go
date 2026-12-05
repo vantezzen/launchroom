@@ -12,10 +12,11 @@ type django struct{}
 
 func (django) Name() string { return "django" }
 
-// Version 3: proxy trust, allowed hosts (alias or settings shim, OD11),
-// WhiteNoise, SQLite hints and the Celery stop timeout. Version 2: SECRET_KEY
-// is generated when the settings read it from the environment.
-func (django) Version() int { return 3 }
+// Version 4: gunicorn is installed when the app doesn't list it. Version 3:
+// proxy trust, allowed hosts (alias or settings shim, OD11), WhiteNoise,
+// SQLite hints and the Celery stop timeout. Version 2: SECRET_KEY is
+// generated when the settings read it from the environment.
+func (django) Version() int { return 4 }
 
 func (django) Match(f Facts, _ Info) bool {
 	return f.Files["manage.py"] && f.PythonDeps["django"]
@@ -55,8 +56,8 @@ func (django) Propose(f Facts, i Info) Proposal {
 			Detail: "python manage.py migrate runs as the release command; the container only starts the app server.",
 			Effect: Effect{Plan: PlanPatch{StartCommand: start}, ReleaseCommand: []string{"python", "manage.py", "migrate", "--noinput"}},
 		})
-		if !f.PythonDeps["gunicorn"] && strings.HasPrefix(start, "gunicorn") {
-			p.Warnings = append(p.Warnings, Warning{Code: "gunicorn-missing", Message: "gunicorn is not in your dependencies; add it so the production server can start."})
+		if strings.HasPrefix(start, "gunicorn") {
+			addGunicorn(&p, f)
 		}
 	} else {
 		p.Warnings = append(p.Warnings, Warning{Code: "wsgi-not-found", Message: "Could not find WSGI_APPLICATION; keeping Railpack's start command."})
@@ -106,9 +107,31 @@ func (django) Propose(f Facts, i Info) Proposal {
 	return p
 }
 
+// GunicornVersion is the gunicorn launchroom installs for a Django or Flask
+// app that doesn't list one (25+ reads CIDRs in FORWARDED_ALLOW_IPS).
+const GunicornVersion = "27.0.1"
+
+// installGunicorn adds gunicorn to the app's virtual environment after its
+// own dependencies. uv's environments have no pip, so uv installs it there.
+const installGunicorn = "if command -v uv >/dev/null 2>&1; then uv pip install gunicorn==" + GunicornVersion +
+	"; else python -m pip install --no-cache-dir gunicorn==" + GunicornVersion + "; fi"
+
+// addGunicorn makes a gunicorn start command work when the app doesn't list
+// gunicorn. A Dockerfile build drops it with the other plan changes.
+func addGunicorn(p *Proposal, f Facts) {
+	if f.PythonDeps["gunicorn"] {
+		return
+	}
+	p.Decisions = append(p.Decisions, Decision{
+		ID: "install-gunicorn", Title: "Install gunicorn",
+		Detail: "gunicorn " + GunicornVersion + " is installed as the production server, since your dependencies don't list one. Add gunicorn to them to choose the version.",
+		Effect: Effect{Plan: PlanPatch{AppendBuildCommands: []string{installGunicorn}}},
+	})
+}
+
 // trustProxyDecision lets gunicorn and uvicorn take the scheme and client
 // address from launchroom's proxy headers (both read FORWARDED_ALLOW_IPS;
-// gunicorn 22+ and uvicorn 0.30+ accept CIDRs).
+// gunicorn 25+ and uvicorn 0.30+ accept CIDRs).
 var trustProxyDecision = Decision{
 	ID: "trust-proxy", Title: "Trust launchroom's proxy",
 	Detail: "FORWARDED_ALLOW_IPS names the addresses requests arrive from, so the app knows the request was HTTPS and who sent it.",
@@ -220,8 +243,9 @@ type pythonASGI struct{}
 
 func (pythonASGI) Name() string { return "python-web" }
 
+// Version 3: gunicorn is installed for Flask when the app doesn't list it.
 // Version 2: FORWARDED_ALLOW_IPS.
-func (pythonASGI) Version() int { return 2 }
+func (pythonASGI) Version() int { return 3 }
 
 func (pythonASGI) Match(f Facts, _ Info) bool {
 	if f.Files["manage.py"] {
@@ -274,9 +298,7 @@ func (pythonASGI) Propose(f Facts, _ Info) Proposal {
 			dirFlag = " --chdir " + appDir
 		}
 		start = fmt.Sprintf("gunicorn%s --bind 0.0.0.0:${PORT:-8000} %s:%s", dirFlag, mod, app.Variable)
-		if !f.PythonDeps["gunicorn"] {
-			p.Warnings = append(p.Warnings, Warning{Code: "gunicorn-missing", Message: "gunicorn is not in your dependencies; add it so the production server can start."})
-		}
+		addGunicorn(&p, f)
 	default:
 		start = fmt.Sprintf("uvicorn%s %s:%s --host 0.0.0.0 --port ${PORT:-8000}", dirFlag, mod, app.Variable)
 		if !f.PythonDeps["uvicorn"] {

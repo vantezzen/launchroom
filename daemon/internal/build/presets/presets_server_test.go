@@ -196,7 +196,7 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_ORIGINS", default=[])`), nil), py, "django
 		if r.Plan.DeployFiles != nil || r.RuntimeEnv["DJANGO_SETTINGS_MODULE"] != "" {
 			t.Fatalf("no shim when the settings read the hosts: %+v %v", r.Plan.DeployFiles, r.RuntimeEnv)
 		}
-		if r.Applied.Version != 3 {
+		if r.Applied.Version != 4 {
 			t.Fatalf("django version %d", r.Applied.Version)
 		}
 	})
@@ -274,7 +274,7 @@ MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware"]`, "whitenoise"), nil
 	})
 	t.Run("python-web trusts the proxy", func(t *testing.T) {
 		r := mustResolve(t, repo(t, "fastapi"), py, "python-web")
-		if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyCIDRs || r.Applied.Version != 2 {
+		if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyCIDRs || r.Applied.Version != 3 {
 			t.Fatalf("aliases = %+v", r.EnvAliases)
 		}
 	})

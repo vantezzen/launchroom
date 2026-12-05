@@ -126,15 +126,22 @@ test('one server is not a single point of failure warning, only a gentle hint', 
         ->and($overview->singleServer)->toBeTrue()
         ->and($overview->servers)->toBe(1);
 
-    // A second server that could take traffic too: now one edge is a real risk.
+    // A build box at home (no public address, builds only) can't take traffic: still no warning (D119).
+    Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => [ServerRole::Build]]);
     Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => [ServerRole::Runtime]]);
+    $overview = resolve(EdgeOverview::class)->for($this->team->id);
+    expect($overview->singlePointOfFailure)->toBeFalse()
+        ->and($overview->singleServer)->toBeFalse();
+
+    // A second server with a public address that runs apps could take traffic too: now one edge is a real risk.
+    Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => [ServerRole::Runtime], 'public_ipv4' => '203.0.113.7']);
     $overview = resolve(EdgeOverview::class)->for($this->team->id);
     expect($overview->singlePointOfFailure)->toBeTrue()
         ->and($overview->singleServer)->toBeFalse();
 
     // Two edges: fine again.
     $only->forceFill(['roles' => [ServerRole::Edge]])->save();
-    Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => [ServerRole::Edge]]);
+    Server::factory()->online()->create(['team_id' => $this->team->id, 'roles' => [ServerRole::Edge], 'public_ipv4' => '203.0.113.8']);
     expect(resolve(EdgeOverview::class)->for($this->team->id)->singlePointOfFailure)->toBeFalse();
 });
 

@@ -191,13 +191,17 @@ test('email channels send one calm message per address', function (): void {
 test('send a test: success and failure are reported right away, without the URL', function (): void {
     $channel = Alerts::channel($this->team, $this->admin);
 
-    $this->actingAs($this->admin)->post(route('notifications.channels.test', $channel))->assertRedirect();
+    $this->actingAs($this->admin)->post(route('notifications.channels.test', $channel))
+        ->assertRedirect()
+        ->assertInertiaFlash('alertTestResult', ['channel' => $channel->public_id, 'ok' => true, 'message' => 'Sent. Check the Slack channel this webhook posts to.']);
     expect(AlertDelivery::query()->sole()->status)->toBe(AlertDeliveryStatus::Sent);
     Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'launchroom can reach you here'));
 
     // A webhook URL that resolves to a private address is refused (SSRF).
     $internal = Alerts::channel($this->team, $this->admin, AlertChannelKind::Webhook, url: 'https://internal.example.com/hook');
-    $this->actingAs($this->admin)->post(route('notifications.channels.test', $internal))->assertRedirect();
+    $this->actingAs($this->admin)->post(route('notifications.channels.test', $internal))
+        ->assertRedirect()
+        ->assertInertiaFlash('alertTestResult.ok', false);
 
     $failed = AlertDelivery::query()->where('channel_id', $internal->id)->sole();
     expect($failed->status)->toBe(AlertDeliveryStatus::Failed)

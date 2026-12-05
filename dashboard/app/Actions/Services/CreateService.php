@@ -15,6 +15,7 @@ use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ServiceSource;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\AuditAction;
+use App\Enums\DatabaseFlavour;
 use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
 use App\Exceptions\DomainRuleViolation;
@@ -25,6 +26,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Projects\ServiceProvisioner;
+use App\Support\Databases\FlavourAvailability;
 use App\Support\Slug;
 use Illuminate\Support\Facades\DB;
 
@@ -54,7 +56,7 @@ final readonly class CreateService
             Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
 
             $parent = $this->parent($project, $data);
-            $source = $this->source($data, $parent);
+            $source = $this->source($project, $data, $parent);
 
             $service = Service::query()->create([
                 'team_id' => $project->team_id,
@@ -126,7 +128,7 @@ final readonly class CreateService
         return $parent;
     }
 
-    private function source(CreateServiceData $data, ?Service $parent): ServiceSource
+    private function source(Project $project, CreateServiceData $data, ?Service $parent): ServiceSource
     {
         if ($parent instanceof Service) {
             return $parent->source;
@@ -142,8 +144,22 @@ final readonly class CreateService
             $source->assertUsable();
         }
 
-        if ($source instanceof DatabaseSource && ! in_array($source->version, $this->engines->for($source->engine)->versions(), true)) {
-            throw DomainRuleViolation::on('source', "{$source->engine->label()} {$source->version} is not available. Choose one of: ".implode(', ', $this->engines->for($source->engine)->versions()).'.');
+        if ($source instanceof DatabaseSource) {
+            if ($source->flavour instanceof DatabaseFlavour && $source->flavour->engine() !== $source->engine) {
+                throw DomainRuleViolation::on('source', "{$source->flavour->label()} is a {$source->flavour->engine()->label()} flavour, not one of {$source->engine->label()}.");
+            }
+
+            $unavailable = $source->flavour instanceof DatabaseFlavour ? FlavourAvailability::reason($source->flavour, $project->team_id) : null;
+
+            if ($unavailable !== null) {
+                throw DomainRuleViolation::on('source', $unavailable);
+            }
+
+            $versions = $this->engines->versions($source->engine, $source->flavour);
+
+            if (! in_array($source->version, $versions, true)) {
+                throw DomainRuleViolation::on('source', "{$source->label()} is not available. Choose one of: ".implode(', ', $versions).'.');
+            }
         }
 
         return $source;

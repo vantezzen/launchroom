@@ -130,7 +130,25 @@ test('the file must follow the schema', function (string $from, string $to, stri
     ['category: analytics', 'category: analytics'."\nrepositories: https://github.com/acme/app", 'repositories must be a list'],
     ['category: analytics', "category: analytics\nstarter: https://github.com/Acme/App.git", 'starter must be a canonical'],
     ['category: analytics', "category: analytics\nstarter: https://github.com/acme/app", 'starter only applies to templates with a repository input'],
+    ['category: analytics', "category: analytics\nsignIn: {user: admin}", 'signIn needs a user and either'],
+    ['category: analytics', "category: analytics\nsignIn: {user: admin, password: a, passwordVariable: B}", 'signIn needs a user and either'],
+    ['category: analytics', "category: analytics\nsignIn: {user: 'two words', password: a}", 'signIn needs a user and either'],
+    ['category: analytics', "category: analytics\nsignIn: {user: admin, passwordVariable: 'not-a-key'}", 'signIn needs a user and either'],
 ]);
+
+test('a template says how to sign in the first time, as data instead of prose (U27)', function (): void {
+    $summaries = collect(resolve(TemplateCatalog::class)->summaries());
+    $umami = $summaries->firstWhere('id', 'umami');
+    $listmonk = $summaries->firstWhere('id', 'listmonk');
+
+    expect($umami?->signIn?->user)->toBe('admin')
+        ->and($umami?->signIn?->password)->toBe('umami')
+        ->and($umami?->description)->not->toContain('admin')
+        ->and($listmonk?->signIn?->passwordVariable)->toBe('LISTMONK_ADMIN_PASSWORD')
+        ->and($listmonk?->signIn?->password)->toBeNull()
+        ->and($summaries->firstWhere('id', 'ghost')?->signIn)->toBeNull()
+        ->and(tplParse(str_replace('category: analytics', "category: analytics\nsignIn: {user: admin, password: umami}", TPL_DEMO))->signIn?->password)->toBe('umami');
+});
 
 test('stacks can name a public starter repository to deploy without your own code', function (): void {
     $summary = collect(resolve(TemplateCatalog::class)->summaries())->firstWhere('id', 'laravel-mysql-redis');

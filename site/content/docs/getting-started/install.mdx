@@ -1,9 +1,15 @@
 ---
 title: Install launchroom
-description: One command on a Linux server with Docker. launchroom is Docker containers and one folder, and nothing is written outside that folder unless you agree to it.
+description: One command on a Linux server. launchroom is Docker containers and one folder, and nothing is written outside that folder unless you agree to it.
 ---
 
-launchroom installs with one command on any Linux server that runs Docker. After a few minutes:
+<Callout title="No server yet?">
+launchroom runs on a server you rent or own. [Get a server](/docs/getting-started/get-a-server) shows what to pick
+(Ubuntu 24.04, 2 vCPU and 4 GB of memory) and how to open a terminal on it with `ssh root@<its IP>`.
+</Callout>
+
+launchroom installs with one command on any Linux server. The command installs Docker if it's missing. After a few
+minutes:
 
 - the dashboard runs on its own HTTPS address,
 - the server can build and run your apps,
@@ -26,9 +32,9 @@ Every install follows two rules:
 |---|---|
 | Operating system | Linux, x86_64 or arm64. Debian and Ubuntu are first-class; any distribution with a recent Docker Engine should work. |
 | Docker | Docker Engine 24 or newer with the compose plugin. Docker installed from snap is not supported. The installer can install it for you. |
-| User | root, or a user in the `docker` group. |
-| Memory | 2 vCPU and 2 GB RAM for the control plane, small apps and builds on the same server. 1 GB works when builds run on a separate build server. |
-| Ports | 80 and 443 (TCP) free and reachable from the internet, plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. |
+| User | root. The command runs the installer with `sudo`, so the default user of a fresh server works too. |
+| Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. |
+| Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. |
 | Kernel | inotify limits of at least 65,536 watches (`fs.inotify.max_user_watches`) and 256 instances (`fs.inotify.max_user_instances`). The installer can raise them for you. On Ubuntu 23.10 and later, builds need launchroom's AppArmor profile; the installer can load it for you. |
 | Outbound | HTTPS to GitHub (the release bundle) and to the container registries the images come from. |
 
@@ -45,7 +51,7 @@ launchroom: Docker is not installed. Install it now with Docker's official scrip
 Enter or `y` runs Docker's official script ([get.docker.com](https://get.docker.com)), which adds Docker Engine and the
 compose plugin from Docker's package repository. `n` stops with a link to Docker's install instructions.
 
-The question is asked on the terminal, so it works with `curl … | sh`. Without a terminal (cloud-init, CI, other
+The question is asked on the terminal, so it works with `curl … | sudo sh`. Without a terminal (cloud-init, CI, other
 automation), the installer stops instead, unless you pass `--install-docker`. `--no-install-docker` never installs
 Docker.
 
@@ -112,11 +118,46 @@ sudo rm /etc/apparmor.d/launchroom-buildkit
 ## Run the installer
 
 ```sh title="On the server"
-curl -fsSL https://launchroom.vantezzen.io/install | sh
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
 ```
+
+The installer runs as root: it sets up Docker and the server. Run it without `sudo` and it stops before changing
+anything and shows the command with `sudo`. Logged in as root on a system without `sudo`? Leave `sudo` out.
 
 The folder is created where you run the command. Run it in the directory you want `launchroom/` to live in, for
 example your home directory.
+
+The installer prints numbered steps and asks before it changes anything outside its folder. Enter accepts the
+recommended choice. A fresh install on a 2 vCPU server looks like this:
+
+```text
+launchroom: [1/5] Checking this server
+launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.
+launchroom: Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
+launchroom: This server has 1.9 GB of memory and no swap, so builds can run out of memory. Create a 2 GB swap file (/swapfile-launchroom)? [Y/n]
+launchroom: created a 2 GB swap file (/swapfile-launchroom, vm.swappiness=10)
+launchroom: [2/5] Downloading launchroom
+launchroom: download verified: launchroom 0.2.0, signed by its release on GitHub
+launchroom: [3/5] Preparing the install folder
+launchroom: [4/5] Starting launchroom (2 to 5 minutes the first time)
+launchroom: [5/5] Connecting this server
+
+launchroom: launchroom is running at https://203-0-113-10.sslip.io
+
+  Create your account with this link. It works once, for 60 minutes:
+
+    https://203-0-113-10.sslip.io/setup?token=lr_setup_…
+
+  If the page shows a certificate warning, wait a minute and reload.
+  Link expired? Run: sudo /home/ubuntu/launchroom/launchroom setup-token
+
+  The keys that decrypt your secrets are in /home/ubuntu/launchroom/.env and /home/ubuntu/launchroom/data/keys/.
+  Get started in the dashboard sets up an off-server backup that covers them.
+
+  Manage this install: sudo /home/ubuntu/launchroom/launchroom status | doctor | logs | update | backup | uninstall
+```
+
+Add `--verbose` to see what happens inside each step.
 
 ### Your own domain or the automatic address
 
@@ -127,7 +168,7 @@ If you already have a name for the dashboard, pass it with `--domain` and point 
 first:
 
 ```sh title="On the server"
-curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --domain dash.example.com
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
 ```
 
 Use a stable name if you have one. If the server has to be rebuilt from a backup, you only change DNS and every other
@@ -146,7 +187,7 @@ It checks for:
 - Docker Engine 24 or newer, not from snap (offers to install it when it's missing)
 - the compose plugin
 - at least 2 GB of RAM (warning only)
-- ports 80 and 443 are free
+- ports 80 and 443 are free, before anything is installed (it names the program that holds them and how to stop it)
 - the kernel's inotify limits (offers to raise them when they are low)
 - whether AppArmor restricts user namespaces (offers to load launchroom's build profile)
 - free disk space and whether the clock is synchronised (warns, never stops)
@@ -182,7 +223,8 @@ The installer starts `launchroomd` on this server and connects it to the dashboa
 <Step>
 ### Prints your links
 
-It prints the dashboard address, a one-time setup link valid for 60 minutes and a reminder to back up two things.
+It prints the dashboard address, a one-time setup link valid for 60 minutes, where the keys are and the helper
+command.
 </Step>
 </Steps>
 
@@ -198,14 +240,14 @@ install and asks for your name, email and a password. This account becomes the i
 
 <Screenshot id="setup" />
 
-If the setup link expired, run `./launchroom setup-token` in the install folder for a new one.
+If the setup link expired, run `sudo ./launchroom setup-token` in the install folder for a new one. If the browser
+shows a certificate warning, the HTTPS certificate is still being issued: wait a minute and reload.
 
 After sign-in, **Get started** guides you through the remaining steps:
 
-1. Connect GitHub.
-2. Set an address for your apps.
-3. Deploy the first app.
-4. Set up backups.
+1. Deploy the first app, on a free address that works right away.
+2. Make it yours: your own domain, and GitHub for deploys on every push.
+3. Set up backups to storage off this server.
 
 Get started also recommends two-factor authentication. It is optional. The first app counts as deployed once it is
 live, not when its project exists. When every step is done or skipped, the done steps collapse into one line and
@@ -233,7 +275,7 @@ Put local changes to the stack in `compose.override.yml`. `compose.yml` is repla
 
 ## The `./launchroom` helper
 
-Run these from inside the install folder.
+Run these from inside the install folder, with `sudo` unless you're logged in as root (the folder belongs to root).
 
 | Command | What it does |
 |---|---|
@@ -268,12 +310,13 @@ Run these from inside the install folder.
 | `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |
 | `--allow-buildkit-userns` | On hosts that restrict user namespaces, load launchroom's AppArmor profile for builds without asking. Also `LR_BUILDKIT_APPARMOR=1`. |
 | `--skip-port-check` | Install even though 80 or 443 are taken. The dashboard is then only reachable on `127.0.0.1:8000`, for example through an SSH tunnel. |
+| `--verbose` | Also print what happens inside each step, and the output of `docker compose`. |
 | `--allow-unsigned` | Accept a downloaded bundle without a signature (development builds only). A signature that is present but does not verify is always refused. |
 | `--restore` | Rebuild the control plane from a backup. See [Restore and disaster recovery](/docs/databases/restore-and-disaster-recovery). |
 | `--recovery-kit FILE` | The recovery kit for `--restore` (implies `--restore`). |
 | `--restore-allow-http` | Accept a plain-HTTP backup endpoint for `--restore` (LAN or test storage only). |
 
-Pass options after `sh -s --`, for example `curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --dir /srv/launchroom`.
+Pass options after `sh -s --`, for example `curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/launchroom`.
 
 ## Upgrading is re-running the installer
 
@@ -291,7 +334,7 @@ server, and rolls back if the new version doesn't come up. See [Updates](/docs/o
 ## Uninstall
 
 ```sh title="In the install folder"
-./launchroom uninstall
+sudo ./launchroom uninstall
 ```
 
 The command asks twice:

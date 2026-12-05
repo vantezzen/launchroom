@@ -1,5 +1,4 @@
-import { aiAgents as editAiAgents } from '@/routes';
-import { index as editApiTokens } from '@/routes/api-tokens';
+import { tokens as editTokens } from '@/routes';
 import { edit as editAppearance } from '@/routes/appearance';
 import { index as editBackups } from '@/routes/backups';
 import { edit as editDashboardDomain } from '@/routes/dashboard-domain';
@@ -11,7 +10,6 @@ import { edit as editNetwork } from '@/routes/network-settings';
 import { edit as editNotifications } from '@/routes/notifications';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editRegistry } from '@/routes/registry-settings';
-import { index as editRobotTokens } from '@/routes/robot-tokens';
 import { edit as editSecurity } from '@/routes/security';
 import { edit as editTeam } from '@/routes/team';
 import { edit as editUpdates } from '@/routes/updates';
@@ -46,16 +44,11 @@ export const SETTINGS_PAGES: SettingsPageEntry[] = [
         keywords: 'password two-factor 2fa passkeys security',
     },
     {
-        label: 'API tokens',
+        label: 'Tokens & CLI',
         group: 'Account',
-        url: () => editApiTokens().url,
-        keywords: 'cli token api access',
-    },
-    {
-        label: 'AI agents',
-        group: 'Account',
-        url: () => editAiAgents().url,
-        keywords: 'mcp ai agent editor cursor claude connect',
+        url: () => editTokens().url,
+        keywords:
+            'cli token api access robot ci github actions deploy hook webhook mcp ai agent editor cursor claude connect',
     },
     {
         label: 'Appearance',
@@ -75,12 +68,6 @@ export const SETTINGS_PAGES: SettingsPageEntry[] = [
         url: () => editBackups().url,
         keywords:
             'backup restore snapshots storage bucket s3 r2 recovery kit passphrase',
-    },
-    {
-        label: 'Robot tokens',
-        group: 'Team',
-        url: () => editRobotTokens().url,
-        keywords: 'robot ci token github actions bot automation',
     },
     {
         label: 'Git',
@@ -122,10 +109,10 @@ export const SETTINGS_PAGES: SettingsPageEntry[] = [
         ownerOnly: true,
     },
     {
-        label: 'Registry',
+        label: 'Image storage',
         group: 'This launchroom',
         url: () => editRegistry().url,
-        keywords: 'images bucket s3 storage',
+        keywords: 'registry images bucket s3 storage',
         ownerOnly: true,
     },
     {

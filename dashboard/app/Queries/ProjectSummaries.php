@@ -233,12 +233,17 @@ final readonly class ProjectSummaries
             ->whereIn('kind', [DomainKind::Custom->value, DomainKind::Generated->value])
             ->whereNull('redirect_to')
             ->orderBy('id')
-            ->get(['id', 'service_instance_id', 'hostname', 'kind']);
+            ->get(['id', 'service_instance_id', 'hostname', 'kind', 'cert_status']);
 
         foreach ($rows as $domain) {
             $projectId = $projectOf[$domain->service_instance_id];
 
             if ($domain->kind === DomainKind::Custom) {
+                // Pending custom domains stay in Domains (CanvasGraph::primaryDomain).
+                if (! CanvasGraph::serves($domain)) {
+                    continue;
+                }
+
                 $custom[$projectId] ??= $domain->hostname;
             } else {
                 $generated[$projectId] ??= $domain->hostname;

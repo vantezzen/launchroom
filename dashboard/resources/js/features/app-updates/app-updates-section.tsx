@@ -38,8 +38,11 @@ export const appUpdateKeys = {
  */
 export function AppUpdatesSection({
     project = null,
+    bare = false,
 }: {
     project?: string | null;
+    /** Without the section heading (inside a sheet that has its own title). */
+    bare?: boolean;
 }) {
     const client = useQueryClient();
     const key = appUpdateKeys.list(project);
@@ -63,6 +66,7 @@ export function AppUpdatesSection({
     return (
         <AppUpdatesList
             updates={data}
+            bare={bare}
             onStarted={() => void client.invalidateQueries({ queryKey: key })}
         />
     );
@@ -72,9 +76,11 @@ export function AppUpdatesSection({
 export function AppUpdatesList({
     updates,
     onStarted,
+    bare = false,
 }: {
     updates: ServiceUpdate[];
     onStarted?: () => void;
+    bare?: boolean;
 }) {
     const [expanded, setExpanded] = useState(false);
     const shown = expanded ? updates : updates.slice(0, ROWS);
@@ -83,36 +89,45 @@ export function AppUpdatesList({
         (update) => update.recommended && !(update.run && isOpen(update.run)),
     ).length;
 
-    return (
-        <Section
-            id="app-updates"
-            title="App updates"
-            description={
-                waiting === 0
-                    ? 'Updating now.'
-                    : `${waiting} ${waiting === 1 ? 'app has a newer version' : 'apps have newer versions'}. launchroom backs up first and watches each update.`
-            }
-        >
-            <div className="overflow-hidden rounded-xl border bg-card shadow-card">
-                <ul className="divide-y">
-                    {shown.map((update) => (
-                        <UpdateRow
-                            key={`${update.serviceId}-${update.environmentId}`}
-                            update={update}
-                            onStarted={onStarted}
-                        />
-                    ))}
-                </ul>
-                {(hidden > 0 || expanded) && updates.length > ROWS && (
-                    <button
-                        type="button"
-                        onClick={() => setExpanded((value) => !value)}
-                        className="w-full border-t bg-recessed px-5 py-2.5 text-left type-small text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                        {expanded ? 'Show fewer' : `Show ${hidden} more`}
-                    </button>
-                )}
+    const description =
+        waiting === 0
+            ? 'Updating now.'
+            : `${waiting} ${waiting === 1 ? 'app has a newer version' : 'apps have newer versions'}. launchroom backs up first and watches each update.`;
+    const list = (
+        <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+            <ul className="divide-y">
+                {shown.map((update) => (
+                    <UpdateRow
+                        key={`${update.serviceId}-${update.environmentId}`}
+                        update={update}
+                        onStarted={onStarted}
+                    />
+                ))}
+            </ul>
+            {(hidden > 0 || expanded) && updates.length > ROWS && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded((value) => !value)}
+                    className="w-full border-t bg-recessed px-5 py-2.5 text-left type-small text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    {expanded ? 'Show fewer' : `Show ${hidden} more`}
+                </button>
+            )}
+        </div>
+    );
+
+    if (bare) {
+        return (
+            <div className="flex flex-col gap-3.5">
+                <p className="type-body text-muted-foreground">{description}</p>
+                {list}
             </div>
+        );
+    }
+
+    return (
+        <Section id="app-updates" title="App updates" description={description}>
+            {list}
         </Section>
     );
 }

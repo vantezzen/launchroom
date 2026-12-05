@@ -111,7 +111,7 @@ test('the preview starts one plan task, waits for it and shows what was detected
         ->assertJsonPath('plan.presets.0.decisions.0.id', 'standalone-output')
         ->assertJsonPath('plan.envReferences', ['NEXT_PUBLIC_API_URL', 'PORT'])
         // Nothing is "missing" before the service exists.
-        ->assertJsonPath('plan.missingVariables', [])
+        ->assertJsonPath('plan.unsetVariables', null)
         ->assertJsonPath('plan.warnings', ['No lockfile found.'])
         ->assertJsonPath('plan.planJson', ['steps' => []]);
 

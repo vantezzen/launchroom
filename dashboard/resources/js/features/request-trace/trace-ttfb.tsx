@@ -44,20 +44,20 @@ export function TtfbBar({ trace }: { trace: RequestTrace }) {
         <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
             <div className="flex items-baseline justify-between gap-4">
                 <span className="inline-flex items-center gap-1.5 type-label">
-                    TTFB
+                    Time to first byte
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <button
                                 type="button"
-                                aria-label="About TTFB"
+                                aria-label="About time to first byte"
                                 className="inline-flex size-4 items-center justify-center rounded-sm text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal"
                             >
                                 <Info aria-hidden="true" className="size-3.5" />
                             </button>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-64">
-                            Time to first byte: from the edge receiving the
-                            request until it sent the response headers.
+                            From the edge receiving the request until it sent
+                            the response headers.
                         </TooltipContent>
                     </Tooltip>
                 </span>

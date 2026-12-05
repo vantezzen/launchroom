@@ -161,7 +161,7 @@ func TestRenderWafGolden(t *testing.T) {
 		t.Error("the firewall logger is not excluded from Caddy's log")
 	}
 	// Blocked requests get the firewall page with the reference id, only on firewalled hosts.
-	if !bytes.Contains(cfg, []byte("This request was blocked by the web firewall")) || !bytes.Contains(cfg, []byte("Reference {http.error.id}")) {
+	if !bytes.Contains(cfg, []byte("This request was blocked")) || !bytes.Contains(cfg, []byte(`\u003ccode\u003e{http.error.id}`)) {
 		t.Error("no blocked page")
 	}
 }

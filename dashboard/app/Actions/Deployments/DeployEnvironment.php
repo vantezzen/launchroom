@@ -10,6 +10,7 @@ use App\Data\Audit\AuditEntryData;
 use App\Data\Deployments\DeploymentCommit;
 use App\Data\Deployments\DeployResult;
 use App\Data\Git\CommitData;
+use App\Data\Specs\ChangeItem;
 use App\Enums\AuditAction;
 use App\Enums\Backups\DeletionRequestStatus;
 use App\Enums\ChangeEffect;
@@ -31,6 +32,7 @@ use App\Services\Ingress\EdgeServers;
 use App\Services\Variables\ProductionSecretPolicy;
 use App\Services\Variables\SpecVariableResolver;
 use App\Support\Changes\SpecDiff;
+use App\Support\Deployments\DeploymentTitles;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -62,10 +64,11 @@ final readonly class DeployEnvironment
 
     /**
      * @param  array<string, array{commit: CommitData, ref: string}>  $commits  service public id → the pushed commit it deploys (a push with launchroom.json changes, docs/18 §3.4)
+     * @param  list<string>  $shortGap  service public ids whose old copy may stop first (the review's "Apply with a short gap")
      */
-    public function handle(Environment $environment, ?User $user, AuditActor $actor, ?string $message = null, DeploymentTrigger $trigger = DeploymentTrigger::Config, bool $holdTraffic = false, array $commits = []): DeployResult
+    public function handle(Environment $environment, ?User $user, AuditActor $actor, ?string $message = null, DeploymentTrigger $trigger = DeploymentTrigger::Config, bool $holdTraffic = false, array $commits = [], array $shortGap = []): DeployResult
     {
-        [$result, $servers] = DB::transaction(function () use ($environment, $user, $actor, $message, $trigger, $holdTraffic, $commits): array {
+        [$result, $servers] = DB::transaction(function () use ($environment, $user, $actor, $message, $trigger, $holdTraffic, $commits, $shortGap): array {
             $environment = Environment::query()->whereKey($environment->id)->with(['project', 'lastAppliedRevision'])->lockForUpdate()->firstOrFail();
             $project = $environment->project;
 
@@ -139,7 +142,19 @@ final readonly class DeployEnvironment
                     default => [new DeploymentCommit($pin->commitSha, $pin->gitRef), DeploymentTrigger::Promote],
                 };
 
-                $deployments[] = $this->factory->create($project, $instance, $revision, $spec, $service, $envs[$id], $deployTrigger, $user, $commit, $holdTraffic);
+                $title = DeploymentTitles::forChanges(
+                    array_values(array_filter($changes->items, static fn (ChangeItem $item): bool => $item->serviceId === $id)),
+                    first: $instance->active_deployment_id === null,
+                );
+
+                $deployment = $this->factory->create($project, $instance, $revision, $spec, $service, $envs[$id], $deployTrigger, $user, $commit, $holdTraffic, title: $title);
+
+                // "Apply with a short gap" from the review (docs/04 §8, D122): the old copy stops first.
+                if (! $holdTraffic && in_array($id, $shortGap, true)) {
+                    $deployment->forceFill(['short_gap' => true])->save();
+                }
+
+                $deployments[] = $deployment;
             }
 
             // Services gone from the intent (staged removal or deleted); a

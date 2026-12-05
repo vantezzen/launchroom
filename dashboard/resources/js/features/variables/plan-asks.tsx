@@ -1,8 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { HardDrive, KeyRound, Plus, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import services from '@/routes/projects/services';
 import { store as storeVolume } from '@/routes/projects/services/volumes';
+import { variablesHref } from './links';
 
 type Plan = App.Data.Canvas.DetectedPlanData;
 type Route = [project: string, environment: string, service: string];
@@ -12,24 +12,29 @@ type Route = [project: string, environment: string, service: string];
  * secrets launchroom can't generate (RAILS_MASTER_KEY), a Laravel app on a
  * SQLite file every deploy resets, and folders whose files should outlive a
  * deploy. With `route` (the service exists) each one is a link or a
- * one-click volume; without (a plan preview) they are listed.
+ * one-click volume; without (a plan preview) they are listed. Build's
+ * settings card shows the required secrets itself (`withRequired={false}`).
  */
 export function PlanAsks({
     plan,
     route,
     volumePaths = [],
     canUpdate = false,
+    withRequired = true,
 }: {
     plan: Plan;
     route?: Route;
     /** Mount paths the service already has (their suggestions are left out). */
     volumePaths?: string[];
     canUpdate?: boolean;
+    withRequired?: boolean;
 }) {
     const [adding, setAdding] = useState<string | null>(null);
-    const required = plan.requiredSecrets.filter((secret) =>
-        plan.missingSecrets.includes(secret.name),
-    );
+    const required = withRequired
+        ? plan.requiredSecrets.filter((secret) =>
+              plan.missingSecrets.includes(secret.name),
+          )
+        : [];
     const volumes = plan.volumeSuggestions.filter(
         (suggestion) => !volumePaths.includes(suggestion.path),
     );
@@ -44,16 +49,7 @@ export function PlanAsks({
     }
 
     const variablesUrl = (name: string) =>
-        route
-            ? `${
-                  services.section({
-                      project: route[0],
-                      environment: route[1],
-                      service: route[2],
-                      section: 'variables',
-                  }).url
-              }?add=${encodeURIComponent(name)}&type=secret`
-            : null;
+        route ? variablesHref(route, { add: name, type: 'secret' }) : null;
 
     const addVolume = (path: string) => {
         if (!route) {

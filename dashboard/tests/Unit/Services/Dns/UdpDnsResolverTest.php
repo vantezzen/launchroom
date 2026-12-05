@@ -45,11 +45,12 @@ test('answers with CNAME chains and compressed names are parsed', function (): v
         'nxdomain' => false,
         'addresses' => ['203.0.113.7', '203.0.113.8'],
         'cnames' => ['edge.example.net'],
+        'nameservers' => [],
     ]);
 });
 
 test('NXDOMAIN, foreign ids and garbage are told apart', function (): void {
-    expect(UdpDnsResolver::parse(dnsResponse(7, rcode: 3), 7))->toBe(['nxdomain' => true, 'addresses' => [], 'cnames' => []])
+    expect(UdpDnsResolver::parse(dnsResponse(7, rcode: 3), 7))->toBe(['nxdomain' => true, 'addresses' => [], 'cnames' => [], 'nameservers' => []])
         // A response to someone else's query is not an answer.
         ->and(UdpDnsResolver::parse(dnsResponse(7), 8))->toBeNull()
         ->and(UdpDnsResolver::parse('short', 7))->toBeNull()

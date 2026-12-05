@@ -135,7 +135,7 @@ final readonly class WafOverview
             categories: $categoryData,
             services: array_slice($services, 0, 5),
             watching: $this->watching($team->id, $refs, null, $instances),
-            recent: $this->events($team->id, $refs, $networksVisible, 20, null, $instances),
+            recent: $this->events($team->id, $refs, $networksVisible, 20, null, $instances, $now->subSeconds($range->seconds())),
             edges: $this->edges($team->id),
             ruleSet: $this->ruleSet($team->id),
             networksVisible: $networksVisible,
@@ -172,13 +172,17 @@ final readonly class WafOverview
      * @param  list<int>|null  $instances
      * @return list<WafEventData>
      */
-    public function events(int $teamId, SecurityServiceRefs $refs, bool $networksVisible, int $limit, ?int $instanceId = null, ?array $instances = null): array
+    public function events(int $teamId, SecurityServiceRefs $refs, bool $networksVisible, int $limit, ?int $instanceId = null, ?array $instances = null, ?CarbonImmutable $since = null): array
     {
+        // Events are kept 7 days; the page's range can only narrow that.
+        $week = CarbonImmutable::now()->subDays(7);
+        $since = $since instanceof CarbonImmutable && $since->greaterThan($week) ? $since : $week;
+
         $rows = DB::table('waf_events')
             ->whereIn('service_instance_id', DB::table('service_instances')->select('id')->where('team_id', $teamId))
             ->when($instanceId !== null, static fn (Builder $q) => $q->where('service_instance_id', $instanceId))
             ->when($instances !== null, static fn (Builder $q) => $q->whereIn('service_instance_id', $instances ?? []))
-            ->where('at', '>=', CarbonImmutable::now()->subDays(7)->toIso8601String())
+            ->where('at', '>=', $since->toIso8601String())
             ->orderByDesc('at')
             ->limit($limit)
             ->get();

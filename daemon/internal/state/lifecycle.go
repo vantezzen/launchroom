@@ -59,11 +59,14 @@ const (
 	// ReasonHibernated: launchroomd stopped it because its hibernation
 	// group went to sleep (stopped events; D115, docs/24).
 	ReasonHibernated WorkloadEventReason = "hibernated"
+	// ReasonTimedOut: launchroomd stopped a scheduled run that was still
+	// going after ScheduleSpec.timeoutSeconds (stopped events; D131).
+	ReasonTimedOut WorkloadEventReason = "timed_out"
 )
 
 var workloadEventReasons = []string{
 	string(ReasonDrained), string(ReasonNotDesired), string(ReasonSpecChanged), string(ReasonDuplicate), string(ReasonPortNotBound),
-	string(ReasonHealth), string(ReasonHibernated),
+	string(ReasonHealth), string(ReasonHibernated), string(ReasonTimedOut),
 }
 
 // ProtocolSchema implements SchemaDescriber.

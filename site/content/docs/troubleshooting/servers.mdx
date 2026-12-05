@@ -1,6 +1,6 @@
 ---
 title: Server problems
-description: Servers that never connect, show Unreachable or report health warnings. Causes and fixes, plus rootless hosts, reboots and removing a stuck server.
+description: Servers that never connect, show Offline or report health warnings. Causes and fixes, plus rootless hosts, reboots and removing a stuck server.
 ---
 
 Every server runs launchroomd, a program that connects out to your dashboard over HTTPS, fetches what it should run and reports back. Servers expose no management port, so almost every server problem has one of these causes:
@@ -15,7 +15,7 @@ This page helps you find which one and fix it.
 
 ## Where to look
 
-- **Servers** shows each server's status: **Online**, **Unreachable** (no contact for over 75 seconds), **Offline** (no contact for 5 minutes), **Waiting for approval** or **Revoked**.
+- **Servers** shows each server's status: **Online**, **Offline** with how long (no contact for over 75 seconds), **Waiting for approval** or **Revoked**. An offline server's Overview starts with what to do: what to check and the command that starts it again, or **Replace server** once it has been gone for a day.
 - A server's **Overview** tab has the **Health** section: one line per check, with a sentence on what to do for anything that isn't fine.
 - On the server itself, launchroomd's log says what it is doing. In the install folder (`./launchroomd` on added servers):
 
@@ -54,9 +54,9 @@ Check these in order:
 5. **Check the server's clock.** See the clock section below.
 6. **Check whether the team requires approval.** If it does, the server shows up as **Waiting for approval** until an owner or admin compares the key fingerprint and clicks **Approve server**.
 
-## Server shows Unreachable
+## Server shows Offline
 
-**Cause.** The dashboard hasn't heard from launchroomd for more than 75 seconds. After 5 minutes the status becomes **Offline**. The apps on the server keep running the whole time. Only changes and reports stop. After about 90 seconds launchroom moves stateless replicas to other servers that may run them.
+**Cause.** The dashboard hasn't heard from launchroomd for more than 75 seconds. The apps on the server keep running the whole time. Only changes and reports stop. After about 90 seconds launchroom moves stateless replicas to other servers that may run them.
 
 When the dashboard refused the server's requests, the server page names the reason:
 
@@ -98,7 +98,7 @@ Exits of your apps while launchroomd was down are reported once it is back.
 
 ## Clock out of sync
 
-The **Clock** health check warns at 5 seconds of difference to the dashboard and turns critical at 30. Every request between launchroomd and the dashboard is signed with a timestamp, and requests more than 60 seconds off are refused, which makes the server **Unreachable**.
+The **Clock** health check warns at 5 seconds of difference to the dashboard and turns critical at 30. Every request between launchroomd and the dashboard is signed with a timestamp, and requests more than 60 seconds off are refused, which makes the server **Offline**.
 
 **Fix.** Turn on time synchronisation on the server:
 
@@ -120,7 +120,7 @@ Each check in the **Health** section explains itself. The most common ones:
 | **Load** | Sustained load of 2 per CPU or more. | Builds and requests get slow. Move builds to another server with the Build role. |
 | **File watch limits** | inotify limits below 65,536 watches or 256 instances. | Raise `fs.inotify.max_user_watches` and `fs.inotify.max_user_instances` in a file under `/etc/sysctl.d/`. The installers offer to do this. |
 | **Docker networks** | Many networks that other software created on this server. Docker's default address pools run out at about 30 networks. | Remove unused networks other tools left behind (`docker network ls`). launchroom's own networks use a separate range and don't count. |
-| **Health report** | No fresh facts from the server for 15 minutes. | launchroomd isn't running or can't reach the dashboard. See Unreachable above. |
+| **Host check** | No fresh facts from the server for 15 minutes. | launchroomd isn't running or can't reach the dashboard. See Offline above. |
 | **Desired state** | "Server refused v12; it keeps running v11", or "Not rendered: the previous version stays applied". | The new configuration for this server was refused, and the detail line says why. Deployments that caused it are failed and the server keeps running what it had. Fix the configuration named in the detail and deploy again. If the server runs an older launchroomd than the dashboard, update it under Settings → Updates. |
 
 For the file watch limits, for example:
@@ -183,7 +183,7 @@ What you do depends on its state:
 
 - **Waiting for its first connection**: on the Add a server page, under "Changed your mind?", click **Remove server**. The command stops working.
 - **Waiting for approval**: open it and use **Remove** in its Settings tab. It never ran anything.
-- **Online, Unreachable or Offline, and you want it gone**: Settings tab → Danger zone → **Revoke**. Its key is rejected at once and it needs a new install command to come back.
+- **Online or Offline, and you want it gone**: Settings tab → Danger zone → **Revoke**. Its key is rejected at once and it needs a new install command to come back.
 - **Dead, and it ran apps or databases**: use **Replace server** at the top of its page instead. launchroom moves its roles and labels to another server, restores its databases there from their latest backups and redeploys the rest. See [Replace a server](/docs/servers/replace-a-server).
 
 To clean up the machine afterwards, in its install folder:

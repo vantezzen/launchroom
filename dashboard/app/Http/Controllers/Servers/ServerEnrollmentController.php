@@ -65,10 +65,7 @@ final class ServerEnrollmentController extends Controller
         // Shown exactly once, on the next page view; only the hash is stored.
         $request->session()->flash(self::TOKEN_FLASH_KEY, $issued->token);
 
-        return to_route('servers.enrollments.show', array_filter([
-            'enrollment' => $issued->enrollment,
-            'machine' => $machine,
-        ]));
+        return to_route('servers.enrollments.show', ['enrollment' => $issued->enrollment]);
     }
 
     public function show(Request $request, ServerEnrollment $enrollment, Signer $signer, ServerMesh $mesh): Response
@@ -79,10 +76,11 @@ final class ServerEnrollmentController extends Controller
         $server = $enrollment->server;
         $token = $request->session()->get(self::TOKEN_FLASH_KEY);
 
-        $machine = $request->query('machine');
+        $machine = $enrollment->machine;
         $controlPlaneUrl = rtrim(config()->string('app.url'), '/');
 
         return Inertia::render('servers/enrollment', [
+            // The kind picked in the wizard (D116); enrollments from before it have none.
             'machine' => is_string($machine) && in_array($machine, CreateEnrollmentData::MACHINES, true) ? $machine : null,
             // Approve right in the waiting card (docs/03 §3) when approval is required.
             'canApprove' => $server instanceof Server && Gate::allows('approve', $server),
@@ -93,7 +91,11 @@ final class ServerEnrollmentController extends Controller
             'otherServers' => $server instanceof Server
                 ? $enrollment->team->servers()->whereKeyNot($server->id)->notRevoked()->count()
                 : 0,
-            'command' => is_string($token) ? InstallCommands::server($controlPlaneUrl, $token, $signer->publicKey()) : null,
+            // Linux with sudo, a Mac without (D116); the page picks by the machine, with a switch.
+            'commands' => is_string($token) ? [
+                'linux' => InstallCommands::server($controlPlaneUrl, $token, $signer->publicKey()),
+                'mac' => InstallCommands::serverOnMac($controlPlaneUrl, $token, $signer->publicKey()),
+            ] : null,
             'controlPlaneUrl' => $controlPlaneUrl,
         ]);
     }

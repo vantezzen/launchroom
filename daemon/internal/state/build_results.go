@@ -1,6 +1,7 @@
 package state
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -141,8 +142,13 @@ type BuildSummary struct {
 	// BuildEnv names the build-scoped variables passed as BuildKit secrets (names only).
 	BuildEnv []EnvName `json:"buildEnv,omitzero" jsonschema:"nullable,maxItems=1024"`
 	// EnvReferences are variable names referenced in the source (cheap static scan).
-	EnvReferences []EnvName      `json:"envReferences,omitzero" jsonschema:"nullable,maxItems=256"`
-	Warnings      []BuildWarning `json:"warnings,omitzero" jsonschema:"nullable,maxItems=64"`
+	EnvReferences []EnvName `json:"envReferences,omitzero" jsonschema:"nullable,maxItems=256"`
+	// EnvDefaults are the EnvReferences that have a fallback value at every
+	// place the code reads them (env('X', 'y'), process.env.X ?? 'y',
+	// os.getenv('X', 'y'), ENV.fetch('X', 'y')); the dashboard only warns
+	// about the others.
+	EnvDefaults []EnvName      `json:"envDefaults,omitzero" jsonschema:"nullable,maxItems=256"`
+	Warnings    []BuildWarning `json:"warnings,omitzero" jsonschema:"nullable,maxItems=64"`
 	// PhpExtensions are the BuilderSpec.phpExtensions added to the Railpack
 	// plan (PHP provider only; daemon feature phpExtensions).
 	PhpExtensions []PhpExtension `json:"phpExtensions,omitzero" jsonschema:"nullable,maxItems=8"`
@@ -167,6 +173,11 @@ type BuildSummary struct {
 	// own process, found in its manifests and sources (docs/24 §3.3): they
 	// would not run while the app hibernates.
 	Schedulers []SchedulerFact `json:"schedulers,omitzero" jsonschema:"nullable,maxItems=16"`
+	// RootCandidates are folders that look like an app (a package.json,
+	// requirements.txt, … inside), repo-relative, nearest first, when
+	// Railpack could not plan the root directory (plan_error with hint
+	// app-in-subfolder). The dashboard offers them as the root directory.
+	RootCandidates []RelPath `json:"rootCandidates,omitzero" jsonschema:"nullable,maxItems=8"`
 }
 
 // Limits of NextBuildInfo.
@@ -256,6 +267,10 @@ func (s *BuildSummary) validate(e *errs, p string) {
 	e.check(p+".builderReason", s.BuilderReason)
 	if s.DockerfilePath != "" {
 		e.check(p+".dockerfilePath", s.DockerfilePath)
+	}
+	checkCount(e, p+".rootCandidates", len(s.RootCandidates), 0, MaxRootCandidates)
+	for i, c := range s.RootCandidates {
+		e.check(idx(p+".rootCandidates", i), c)
 	}
 	if s.RailpackVersion != "" {
 		e.check(p+".railpackVersion", s.RailpackVersion)
@@ -367,6 +382,13 @@ func (s *BuildSummary) validate(e *errs, p string) {
 	for i, n := range s.EnvReferences {
 		e.check(idx(p+".envReferences", i), n)
 	}
+	checkCount(e, p+".envDefaults", len(s.EnvDefaults), 0, maxEnvRefs)
+	for i, n := range s.EnvDefaults {
+		e.check(idx(p+".envDefaults", i), n)
+		if !slices.Contains(s.EnvReferences, n) {
+			e.addf(idx(p+".envDefaults", i), "is not in envReferences")
+		}
+	}
 	checkCount(e, p+".warnings", len(s.Warnings), 0, maxWarnings)
 	for i, w := range s.Warnings {
 		wp := idx(p+".warnings", i)
@@ -457,7 +479,16 @@ const (
 	HintBuildDatabase HintCode = "build-database"
 	// HintBuildIdle: the build printed nothing for the idle timeout.
 	HintBuildIdle HintCode = "build-idle"
+	// HintToolchainVersion: Railpack detected the language but couldn't
+	// look up the toolchain version (mise failed), so it couldn't plan.
+	HintToolchainVersion HintCode = "toolchain-version"
+	// HintAppInSubfolder: nothing to plan in the root directory, but a
+	// folder below it looks like an app (BuildSummary.rootCandidates).
+	HintAppInSubfolder HintCode = "app-in-subfolder"
 )
+
+// MaxRootCandidates bounds BuildSummary.rootCandidates.
+const MaxRootCandidates = 8
 
 var hintCodes = []string{
 	string(HintRailpackCannotPlan), string(HintBuildkitNotReady), string(HintBuildkitCrashLoop), string(HintBuildkitOOM),
@@ -466,6 +497,7 @@ var hintCodes = []string{
 	string(HintDjangoImproperlyConfig), string(HintPythonModuleNotFound), string(HintOutOfMemory),
 	string(HintNoStartCommand), string(HintRegistryRateLimit), string(HintViteEnvUndefined),
 	string(HintDiskFull), string(HintBuildDNS), string(HintBuildDatabase), string(HintBuildIdle),
+	string(HintToolchainVersion), string(HintAppInSubfolder),
 }
 
 // FailureHint is a known-error hint ("ERR_PNPM_OUTDATED_LOCKFILE → run pnpm install and commit the lockfile").

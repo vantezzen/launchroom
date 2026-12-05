@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { fixTitle, splitByProduction, verdictOf, worstVerdict } from './shape';
+import { versionText } from './format';
+import {
+    byProject,
+    fixTitle,
+    fixVerdict,
+    projectsNeedingFixes,
+    riskFactors,
+    splitByProduction,
+    verdictOf,
+    worstVerdict,
+} from './shape';
 
 type FixGroup = App.Data.Security.FixGroupData;
 type FixService = App.Data.Security.FixGroupServiceData;
@@ -157,5 +167,88 @@ describe('verdictOf', () => {
         expect(
             verdictOf(done(['The container couldn’t be checked.'])).state,
         ).toBe('warning');
+    });
+});
+
+const inProject = (id: string, name: string, svc = 'web'): FixService =>
+    service({
+        service: {
+            ...service().service,
+            id: `svc_${svc}`,
+            projectId: id,
+            projectName: name,
+        },
+    });
+
+describe('fixVerdict', () => {
+    test('counts security updates, or things to fix when one has no fix yet', () => {
+        expect(fixVerdict([])).toBe('Nothing needs you');
+        expect(fixVerdict([group()])).toBe('1 security update');
+        expect(fixVerdict([group(), group({ key: 'b' })])).toBe(
+            '2 security updates',
+        );
+        expect(fixVerdict([group(), group({ fixedVersion: null })])).toBe(
+            '2 things to fix',
+        );
+    });
+});
+
+describe('projectsNeedingFixes', () => {
+    test('counts each package once per project, most first', () => {
+        const groups = [
+            group({
+                key: 'a',
+                services: [
+                    inProject('prj_b', 'blog'),
+                    inProject('prj_s', 'shop'),
+                    inProject('prj_s', 'shop', 'api'),
+                ],
+            }),
+            group({ key: 'b', services: [inProject('prj_s', 'shop')] }),
+        ];
+
+        expect(projectsNeedingFixes(groups)).toEqual([
+            { id: 'prj_s', name: 'shop', count: 2 },
+            { id: 'prj_b', name: 'blog', count: 1 },
+        ]);
+    });
+});
+
+describe('riskFactors', () => {
+    test('splits rules that hold from ones that do not, without the fix rule', () => {
+        const { riskier, safer } = riskFactors([
+            { rule: 'A1', passed: true, label: 'In a live deployment' },
+            { rule: 'A4', passed: true, label: 'Fixed in 4.17.21' },
+            { rule: 'A6', passed: false, label: 'No public domain' },
+        ]);
+
+        expect(riskier.map((c) => c.rule)).toEqual(['A1']);
+        expect(safer.map((c) => c.rule)).toEqual(['A6']);
+    });
+});
+
+describe('byProject', () => {
+    test('groups services by project in first seen order', () => {
+        const refs = [
+            inProject('prj_s', 'shop').service,
+            inProject('prj_b', 'blog').service,
+            inProject('prj_s', 'shop', 'api').service,
+        ];
+
+        expect(
+            byProject(refs).map((g) => [g.project, g.services.length]),
+        ).toEqual([
+            ['shop', 2],
+            ['blog', 1],
+        ]);
+    });
+});
+
+describe('versionText', () => {
+    test('turns scanner placeholders into words', () => {
+        expect(versionText('UNKNOWN')).toBe('version unknown');
+        expect(versionText('(devel)')).toBe('version unknown');
+        expect(versionText('')).toBe('version unknown');
+        expect(versionText('3.0.15')).toBe('3.0.15');
     });
 });

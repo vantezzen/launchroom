@@ -16,6 +16,9 @@ type Summary = App.Data.Deployments.DeploymentSummaryData;
  * rose past the team's alert threshold, an offer to roll back to the
  * deployment it replaced. Renders nothing without traffic.
  */
+/** Fewer requests than this make a share meaningless (D118). */
+export const MIN_REQUESTS = 50;
+
 export function DeploymentImpact({
     impact,
     onRollback,
@@ -24,6 +27,10 @@ export function DeploymentImpact({
     onRollback: (deployment: Summary) => void;
 }) {
     const { before, after } = impact;
+    // A share of a handful of requests says nothing (D118).
+    const enough = after.requests >= MIN_REQUESTS;
+    const enoughBefore = (before?.requests ?? 0) >= MIN_REQUESTS;
+    const worse = impact.worse && enough;
     const times = impact.timestamps.map((t) => Date.parse(t));
     const liveAt = Date.parse(impact.liveAt);
     const first = times[0] ?? liveAt;
@@ -52,7 +59,7 @@ export function DeploymentImpact({
                     </h2>
                     <p className="type-small text-muted-foreground">{period}</p>
                 </div>
-                {impact.worse && rollback && (
+                {worse && rollback && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -65,7 +72,7 @@ export function DeploymentImpact({
                 )}
             </div>
 
-            {impact.worse && (
+            {worse && (
                 <p className="flex items-start gap-2 type-body">
                     <TriangleAlert
                         aria-hidden="true"
@@ -91,35 +98,47 @@ export function DeploymentImpact({
                     }
                 />
                 <Figure
-                    label="Error rate"
+                    label="Failed requests"
                     value={
-                        after.errorRatePct != null
+                        enough && after.errorRatePct != null
                             ? formatShare(after.errorRatePct)
                             : null
                     }
+                    empty="Too few requests to compare"
                     before={
-                        before?.errorRatePct != null
+                        enoughBefore && before?.errorRatePct != null
                             ? formatShare(before.errorRatePct)
                             : null
                     }
-                    change={delta(
-                        after.errorRatePct,
-                        before?.errorRatePct,
-                        'lowerIsBetter',
-                        0.5,
-                    )}
+                    change={
+                        enough && enoughBefore
+                            ? delta(
+                                  after.errorRatePct,
+                                  before?.errorRatePct,
+                                  'lowerIsBetter',
+                                  0.5,
+                              )
+                            : undefined
+                    }
                 />
                 <Figure
-                    label="p95 latency"
+                    label="Slow requests (p95)"
                     value={
-                        after.p95Ms != null ? formatLatency(after.p95Ms) : null
+                        enough && after.p95Ms != null
+                            ? formatLatency(after.p95Ms)
+                            : null
                     }
+                    empty="Too few requests to compare"
                     before={
-                        before?.p95Ms != null
+                        enoughBefore && before?.p95Ms != null
                             ? formatLatency(before.p95Ms)
                             : null
                     }
-                    change={latencyDelta(after, before)}
+                    change={
+                        enough && enoughBefore
+                            ? latencyDelta(after, before)
+                            : undefined
+                    }
                 />
             </dl>
 
@@ -169,17 +188,28 @@ function Figure({
     value,
     before,
     change,
+    empty,
 }: {
     label: string;
     value: string | null;
     before: string | null;
     change?: { label: string; tone?: 'good' | 'bad' | 'neutral' };
+    /** In place of the value when there is none worth showing. */
+    empty?: string;
 }) {
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <dt className="type-small text-muted-foreground">{label}</dt>
             <dd className="flex flex-wrap items-baseline gap-x-2">
-                <span className="type-stat tabular-nums">{value ?? '–'}</span>
+                {value === null && empty ? (
+                    <span className="type-body text-muted-foreground">
+                        {empty}
+                    </span>
+                ) : (
+                    <span className="type-stat tabular-nums">
+                        {value ?? '–'}
+                    </span>
+                )}
                 {change && change.tone !== 'neutral' && (
                     <span
                         className={cn(

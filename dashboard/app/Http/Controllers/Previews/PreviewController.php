@@ -19,6 +19,7 @@ use App\Models\Previews\PreviewShareLink;
 use App\Models\Project;
 use App\Models\User;
 use App\Queries\Previews\PreviewList;
+use App\Queries\Previews\PullRequestSource;
 use App\Queries\ProjectShell;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +35,7 @@ use Inertia\Response;
  */
 final class PreviewController extends Controller
 {
-    public function index(Project $project, PreviewList $previews, #[CurrentUser] User $user): Response
+    public function index(Project $project, PreviewList $previews, PullRequestSource $pullRequests, #[CurrentUser] User $user): Response
     {
         Gate::authorize('view', $project);
 
@@ -46,6 +47,7 @@ final class PreviewController extends Controller
             'previews' => $previews->for($project, $canShare),
             'rule' => $previews->rule($project),
             'enabled' => $settings->enabled,
+            'pullRequestProvider' => $pullRequests->for($project)?->value,
             'canShare' => $canShare,
             'canApprove' => Gate::allows('approve', new Preview(['team_id' => $project->team_id, 'is_fork' => true])),
             'canManage' => Gate::allows('update', $project),

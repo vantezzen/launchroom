@@ -93,10 +93,10 @@ export default function FindingPage({
 
     return (
         <>
-            <Head title={advisory} />
+            <Head title={detail.headline} />
             <Page size="narrow">
                 <PageHeader
-                    title={detail.finding.title ?? advisory}
+                    title={detail.headline}
                     description={
                         <MetaLine>
                             <StatusWord detail={detail} />

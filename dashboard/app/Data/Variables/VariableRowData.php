@@ -46,5 +46,7 @@ final class VariableRowData extends Data
         public ?string $inheritedFrom = null,
         /** Each broken reference with the valid ones it most likely meant. */
         public array $fixes = [],
+        /** Applied, but the deploy that would use it failed: the running version has another value (U02c). */
+        public bool $notLive = false,
     ) {}
 }

@@ -9,7 +9,10 @@ namespace App\Enums;
  * (App\Support\Deployments\Failures\FailureCatalogue, direction.md §9).
  * `set_port` and `raise_health_timeout` stage the setting and redeploy;
  * `add_variable` opens the variable sheet with the name filled in;
- * `generate_dockerfile` opens the guided sheet in Settings → Build.
+ * `generate_dockerfile` opens the guided sheet in Settings → Build;
+ * `provide_secrets` asks for the values in the card; `short_gap` deploys
+ * again with the old copy stopped first; `open_setting` opens the setting;
+ * `set_root_directory` points the app at the folder that looks like it.
  */
 enum FailureFixAction: string
 {
@@ -28,6 +31,14 @@ enum FailureFixAction: string
     case FixVolumeOwner = 'fix_volume_owner';
     /** Frees disk space on the server (a `cleanup` task), then retries. */
     case FreeDisk = 'free_disk';
+    /** Saves the missing required secrets as secret variables and deploys (D118). */
+    case ProvideSecrets = 'provide_secrets';
+    /** Deploys again, stopping the old copy first: the server has room for one (D118, docs/04 §8). */
+    case ShortGap = 'short_gap';
+    /** Opens the service setting the fix names (`section`, `field`, `label`). */
+    case OpenSetting = 'open_setting';
+    /** Sets the root directory to a folder the build found an app in, and deploys (`directory`). */
+    case SetRootDirectory = 'set_root_directory';
 
     /**
      * The fix's button label (failure-card.tsx), with the explanation's
@@ -47,6 +58,10 @@ enum FailureFixAction: string
             self::AddCapabilities => 'Allow it to switch users and redeploy',
             self::FixVolumeOwner => isset($params['uid']) ? "Give new volumes to user {$params['uid']} and redeploy" : 'Give new volumes to the app’s user and redeploy',
             self::FreeDisk => 'Free space on '.($params['serverName'] ?? 'the server'),
+            self::ProvideSecrets => 'Save and deploy',
+            self::ShortGap => 'Apply with a short gap',
+            self::OpenSetting => 'Open '.($params['label'] ?? 'settings'),
+            self::SetRootDirectory => isset($params['directory']) ? "Build from {$params['directory']}/ and redeploy" : 'Set the root directory and redeploy',
         };
     }
 
@@ -57,6 +72,6 @@ enum FailureFixAction: string
      */
     public function isOneClick(): bool
     {
-        return ! in_array($this, [self::AddVariable, self::GenerateDockerfile], true);
+        return ! in_array($this, [self::AddVariable, self::GenerateDockerfile, self::ProvideSecrets, self::OpenSetting], true);
     }
 }

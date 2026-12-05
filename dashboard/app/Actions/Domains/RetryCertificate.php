@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Domains;
 
+use App\Data\Domains\CertificateData;
 use App\Data\Protocol\V1\Tasks\CertRetrySpec;
 use App\Enums\CertStatus;
 use App\Enums\DaemonFeature;
@@ -39,7 +40,8 @@ final readonly class RetryCertificate
      */
     public function handle(Domain $domain, ?User $user = null): array
     {
-        if ($domain->cert_status === CertStatus::Issued) {
+        // An issued certificate whose renewal is overdue (or that expired) may be retried too (D126).
+        if ($domain->cert_status === CertStatus::Issued && CertificateData::warning($domain->cert_not_before, $domain->cert_expires_at) === null) {
             throw DomainRuleViolation::conflict("{$domain->hostname} already has a certificate.");
         }
 

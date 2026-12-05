@@ -9,8 +9,10 @@ use App\Data\Attributes\Promotion;
 use App\Enums\ChangeEffect;
 use App\Enums\PromotionClass;
 use App\Enums\ServiceKind;
+use App\Enums\ShortGapPolicy;
 use App\Enums\WorkloadCapability;
 use App\Support\Protocol\Grammar;
+use App\Support\Protocol\Limits;
 use App\Support\Services\ConfigFileRules;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\In;
@@ -34,6 +36,7 @@ final class DeploySettings extends Data
      * @param  ScheduleSettings|null  $schedule  cron services only: when the job runs; null runs the command continuously
      * @param  list<ConfigFile>  $files  written read-only into the container before it starts (D65, App\Support\Services\ConfigFileRules)
      * @param  list<NamedCommand>  $commands  one-off commands named in launchroom.json, listed in the Commands tab (D105)
+     * @param  list<TmpfsMount>  $tmpfs  in-memory folders (D130, App\Support\Services\RuntimeOptionRules)
      */
     public function __construct(
         /** Port the process listens on; null for workers or to use the engine default. */
@@ -79,6 +82,22 @@ final class DeploySettings extends Data
         /** Named one-off commands (D105): nothing runs until someone runs one, so a change needs no deployment. */
         #[ChangeAffects(ChangeEffect::None), Promotion(PromotionClass::Structural), DataCollectionOf(NamedCommand::class)]
         public array $commands = [],
+        /**
+         * When the server has no room for the new version next to the old
+         * one (services without volumes): ask, stop the old copy first (a
+         * few seconds offline), or never (docs/04 §8 "Short gap").
+         */
+        #[ChangeAffects(ChangeEffect::None), Promotion(PromotionClass::EnvironmentSpecific)]
+        public ShortGapPolicy $shortGap = ShortGapPolicy::Ask,
+        /** Size of /dev/shm in MB (D130); null: Docker's 64 MB. Counts against the memory limit. */
+        #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Structural)]
+        public ?int $shmSizeMb = null,
+        /** In-memory folders (D130); with /dev/shm they stay within the memory limit. */
+        #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Structural), DataCollectionOf(TmpfsMount::class)]
+        public array $tmpfs = [],
+        /** Run as this user instead of the image's: a name or uid[:gid] (D130). Capabilities stay dropped. */
+        #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Structural)]
+        public ?string $user = null,
     ) {}
 
     public const int ROLLOUT_TIMEOUT_DEFAULT = 600;
@@ -148,6 +167,11 @@ final class DeploySettings extends Data
             'commands.*.command.*' => ['string', 'max:4096', 'not_regex:/\x00/'],
             'commands.*.description' => ['nullable', 'string', 'max:'.NamedCommand::MAX_DESCRIPTION],
             'commands.*.danger' => ['sometimes', 'boolean'],
+            'shmSizeMb' => ['nullable', 'integer', 'min:1', 'max:'.Limits::TMPFS_SIZE_MB],
+            'tmpfs' => ['sometimes', 'array', 'max:'.Limits::TMPFS_MOUNTS],
+            'tmpfs.*.target' => ['required', 'string', 'max:1024', 'regex:'.Grammar::CONTAINER_PATH],
+            'tmpfs.*.sizeMb' => ['required', 'integer', 'min:1', 'max:'.Limits::TMPFS_SIZE_MB],
+            'user' => ['nullable', 'string', 'max:32', 'regex:'.Grammar::CONTAINER_USER],
         ];
     }
 }

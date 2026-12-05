@@ -4,8 +4,14 @@ import {
     batchOutcome,
     bytesLine,
     elapsedLine,
+    attentionDetail,
+    attentionTone,
+    failureLine,
+    groupIsCalm,
     groupSummary,
     heroTitle,
+    itemTitle,
+    needsYou,
     itemDetail,
     lastNextLine,
     runButtonLabel,
@@ -88,15 +94,17 @@ test('hero: what needs you is named', () => {
         heroTitle(
             summary({
                 state: 'attention',
+                ok: 2,
                 attention: [{ id: 'a', name: 'orders-db' }],
             }),
             now,
         ),
-    ).toBe('orders-db needs you.');
+    ).toBe('orders-db needs you. 2 of 3 are backed up.');
     expect(
         heroTitle(
             summary({
                 state: 'attention',
+                ok: 1,
                 attention: [
                     { id: 'a', name: 'a' },
                     { id: 'b', name: 'b' },
@@ -104,7 +112,7 @@ test('hero: what needs you is named', () => {
             }),
             now,
         ),
-    ).toBe('2 items need you.');
+    ).toBe('2 backups need you. 1 of 3 are backed up.');
 });
 
 test('hero: first backups ahead and running', () => {
@@ -268,4 +276,98 @@ test('restore points group by day, newest first', () => {
         ['Yesterday', 1],
         ['Thursday 12 November', 1],
     ]);
+});
+
+const blocked = (code: string, message: string) =>
+    ({
+        url: null,
+        disabled: { code, message, fixLabel: null, fixHref: null },
+    }) as unknown as BackupItem['backUp'];
+
+test('needs you: failures first, then overdue, then first backups that can’t run', () => {
+    const items = [
+        item('ok', {
+            id: 'ok',
+            run: null,
+            backUp: { url: '/x', disabled: null },
+        } as Partial<BackupItem>),
+        item('waiting', {
+            id: 'undeployed',
+            projectName: 'a',
+            run: null,
+            backUp: blocked(
+                'not_deployed',
+                'postgres hasn’t been deployed yet.',
+            ),
+        } as Partial<BackupItem>),
+        item('overdue', {
+            id: 'late',
+            run: null,
+            backUp: { url: '/x', disabled: null },
+        } as Partial<BackupItem>),
+        item('failed', {
+            id: 'broken',
+            run: null,
+            lastError: 'This database isn’t running.',
+            backUp: { url: '/x', disabled: null },
+        } as Partial<BackupItem>),
+        item('paused', {
+            id: 'paused',
+            run: null,
+            backUp: blocked('stopped', 'clickhouse is stopped.'),
+        } as Partial<BackupItem>),
+    ];
+
+    expect(needsYou(items).map((entry) => entry.id)).toEqual([
+        'broken',
+        'late',
+        'undeployed',
+    ]);
+    expect(attentionTone(items[4])).toBeNull();
+    expect(attentionDetail(items[3], now)).toBe('This database isn’t running.');
+    expect(attentionDetail(items[1], now)).toBe(
+        'postgres hasn’t been deployed yet.',
+    );
+    expect(groupIsCalm([items[0], items[4]])).toBe(true);
+    expect(groupIsCalm([items[0], items[3]])).toBe(false);
+});
+
+test('item titles name the project and a non-production environment', () => {
+    expect(
+        itemTitle(
+            item('ok', {
+                environmentKind: 'production',
+            } as Partial<BackupItem>),
+        ),
+    ).toBe('postgres in shop');
+    expect(
+        itemTitle(
+            item('ok', {
+                kind: 'volume',
+                name: 'uploads',
+                mountPath: '/app/uploads',
+                serviceName: 'api',
+                environmentName: 'staging',
+                environmentKind: 'persistent',
+            } as Partial<BackupItem>),
+        ),
+    ).toBe('/app/uploads of api in shop (staging)');
+});
+
+test('the run strip in words', () => {
+    const day = (status: string) => ({ date: '2026-11-01', status });
+
+    expect(failureLine([day('ok'), day('ok')])).toBeNull();
+    expect(
+        failureLine([
+            day('none'),
+            day('ok'),
+            day('failed'),
+            day('failed'),
+            day('ok'),
+        ]),
+    ).toBe('2 of the last 4 failed');
+    expect(failureLine([day('failed'), day('failed')])).toBe(
+        'The last 2 backups failed',
+    );
 });

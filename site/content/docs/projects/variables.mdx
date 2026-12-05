@@ -25,14 +25,18 @@ Values are stored as written, without trimming or `$VAR` expansion. Multiline va
 
 ## Add and import
 
-Open a service's **Settings → Variables** and choose **Add variable**, or:
+Open a service's **Variables** tab and choose **Add variable**. Type the key and the value; keys that usually hold
+secrets (`STRIPE_SECRET_KEY`, `DB_PASSWORD`) switch **Secret** on by themselves. Environments and build availability wait
+under **More options**. A value that starts or ends with a space or a new line gets a warning, because most apps don't
+expect one. You can also:
 
 - **Paste a `.env` file** anywhere on the tab, or use **Import .env**. launchroom shows a preview with conflicts and
   suggested secrets before saving.
 - **Variables as `.env`**: switch to the raw view to edit everything as text. Secrets show as a placeholder that keeps their
   current value.
 
-Every change is staged and reaches the running service with the next deploy. See
+Every change is staged and goes live when you apply. Each staged row says whether applying needs a new build or
+restarts the service with the same build. See
 [Staged changes](/docs/projects/canvas-and-services#staged-changes).
 
 ## References
@@ -140,6 +144,21 @@ Shared variables belong to the project instead of one service, with the same tar
 service automatically. A service either references one as `${{shared.KEY}}` or switches it on in the **Shared
 variables** section on its Variables page, which adds it under its own key. A Compose import creates shared variables for
 values several services use.
+
+## Settings your code reads
+
+When launchroom detects how to build your app, it also reads which settings your code asks for (`env('MAIL_HOST')`,
+`process.env.STRIPE_SECRET_KEY`, `os.getenv('SENTRY_DSN')`, `ENV.fetch('REDIS_URL')`) and which of them have a default in
+your code. **Settings → Build** sums this up in one card instead of a warning per setting:
+
+- **Required**: secrets the app can't start without, such as `RAILS_MASTER_KEY`. Each has **Add as a secret**.
+- **Common**: settings most apps set before going live, such as mail and the app's name. **Add the common ones** opens
+  one field per setting with a suggested value where one fits most setups. Fields you leave empty are skipped, so your
+  code keeps its default.
+- **Optional**: everything else, folded. A fresh Laravel app reads around a hundred settings and needs none of them.
+
+If a deploy failed after you changed variables, the Variables tab marks the ones the running version doesn't have yet as
+**Not live yet**. They go live with the next deploy that succeeds.
 
 ## Build or runtime
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Data\Alerts;
 
+use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertSeverity;
+use Illuminate\Validation\Rule;
 use SensitiveParameter;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -34,14 +36,28 @@ final class AlertChannelUpdateInput extends Data
         public ?bool $fallback = null,
         /** With `fallback`: the URL may point at a private address. */
         public ?bool $allowPrivateHosts = null,
+        /** @var list<string>|null subscribable AlertDeliveryEvent values (deploys went live, previews ready) */
+        #[ArrayType, Max(3)]
+        public ?array $events = null,
     ) {}
 
     /**
-     * @return array<string, array<int, string>>
+     * @return array<string, list<mixed>>
      */
     public static function rules(): array
     {
-        return ['recipients.*' => ['string', 'email:rfc', 'max:254']];
+        return [
+            'recipients.*' => ['string', 'email:rfc', 'max:254'],
+            'events.*' => ['string', 'distinct', Rule::in(array_map(static fn (AlertDeliveryEvent $event): string => $event->value, AlertDeliveryEvent::subscribable()))],
+        ];
+    }
+
+    /**
+     * @return list<AlertDeliveryEvent>|null
+     */
+    public function eventList(): ?array
+    {
+        return $this->events === null ? null : array_map(AlertDeliveryEvent::from(...), $this->events);
     }
 
     /**

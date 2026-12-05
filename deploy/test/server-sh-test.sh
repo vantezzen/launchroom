@@ -51,10 +51,14 @@ for last; do :; done
 while [ "$1" != -o ]; do shift; done
 printf '#!/bin/sh\nprintf "get.docker.com ran\\n" >>"$STUB_LOG"\ncp "$STUB_DOCKER" "$STUB_LATE/docker"\n' >"$2"
 EOF
+# id: root on Linux, a user (501) on a Mac, unless STUB_UID says otherwise.
 cat >"$STUBS/id" <<'EOF'
 #!/bin/sh
 case "$1" in
--u) printf '%s\n' "${STUB_UID:-0}" ;;
+-u)
+	if [ -n "${STUB_UID:-}" ]; then printf '%s\n' "$STUB_UID"
+	elif [ "${STUB_UNAME:-Darwin}" = Darwin ]; then printf '501\n'
+	else printf '0\n'; fi ;;
 *) printf 'me\n' ;;
 esac
 EOF
@@ -72,6 +76,7 @@ case "$*" in
 "info --format {{range .SecurityOptions}}{{.}} {{end}}") printf 'name=seccomp,profile=builtin name=cgroupns \n' ;;
 "info --format {{.CgroupDriver}}") printf 'systemd\n' ;;
 "ps -a --filter label=launchroom.role=launchroomd"*) [ -z "${STUB_EXISTING:-}" ] || printf '%s\n' "$STUB_EXISTING" ;;
+"ps -q --filter label=launchroom.managed=true --filter name=lr-system-caddy") ;;
 "compose up"*)
 	# launchroomd "enrolls" as soon as it is started with a token.
 	[ ! -e data/join-token ] || printf '{}\n' >data/enrollment.json ;;
@@ -112,6 +117,12 @@ chmod +x "$STUBS"/*
 mkdir -p "$WORK/nodocker-linux"
 for tool in uname curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp "$STUBS/$tool" "$WORK/nodocker-linux/"; done
 
+# sudo exists only where a test says so (STUB_SUDO=1); it is never run.
+mkdir -p "$WORK/sudo-bin"
+# shellcheck disable=SC2016 # expanded by the stub
+printf '#!/bin/sh\nprintf "sudo %%s\\n" "$*" >>"$STUB_LOG"\nexit 1\n' >"$WORK/sudo-bin/sudo"
+chmod +x "$WORK/sudo-bin/sudo"
+
 # A minimal unpacked release bundle (LR_BUNDLE_DIR skips the download).
 BUNDLE="$WORK/bundle"
 mkdir -p "$BUNDLE/daemon"
@@ -127,6 +138,11 @@ printf 'name: launchroomd\n' >"$BUNDLE/daemon/compose.yml"
 #   STUB_APPARMOR   /sys/module/apparmor/parameters/enabled (default Y)
 #   STUB_MEM_KB     MemTotal in /proc/meminfo (unset: no meminfo, the swap step skips)
 #   STUB_SWAP_KB    SwapTotal (default 0)
+#   STUB_OWNED      1 = ./launchroomd/.env exists and this user can write it
+#                   (a re-run of an install made from the docker group)
+#   STUB_SUDO       1 = sudo is installed
+#   STUB_PORTS      "PORT:NAME:PID …": programs listening on ports (fake
+#                   /proc/net/tcp, /proc/PID/comm and socket fd)
 #   STUB_VERIFIED   LR_BUNDLE_VERIFIED (default 1, as in a self-update; empty = a
 #                   fresh install from the dashboard's command)
 run() {
@@ -142,6 +158,22 @@ run() {
 	mkdir -p "$WORK/$name/root/proc/sys/kernel" "$WORK/$name/root/sys/module/apparmor/parameters"
 	[ -z "${STUB_USERNS:-}" ] || printf '%s\n' "$STUB_USERNS" >"$WORK/$name/root/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
 	printf '%s\n' "${STUB_APPARMOR:-Y}" >"$WORK/$name/root/sys/module/apparmor/parameters/enabled"
+	[ "${STUB_OWNED:-}" != 1 ] || { mkdir -p "$HOME/launchroomd" && : >"$HOME/launchroomd/.env"; }
+	if [ -n "${STUB_PORTS:-}" ]; then
+		mkdir -p "$WORK/$name/root/proc/net"
+		printf '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n' >"$WORK/$name/root/proc/net/tcp"
+		sock=0
+		for entry in $STUB_PORTS; do
+			p_port="${entry%%:*}" p_rest="${entry#*:}"
+			p_name="${p_rest%%:*}" p_pid="${p_rest#*:}"
+			sock=$((sock + 1))
+			printf '   %s: 00000000:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 %s 1 0000000000000000 100 0 0 10 0\n' \
+				"$sock" "$p_port" "$((4200 + sock))" >>"$WORK/$name/root/proc/net/tcp"
+			mkdir -p "$WORK/$name/root/proc/$p_pid/fd"
+			printf '%s\n' "$p_name" >"$WORK/$name/root/proc/$p_pid/comm"
+			ln -sf "socket:[$((4200 + sock))]" "$WORK/$name/root/proc/$p_pid/fd/$sock"
+		done
+	fi
 	export LR_TEST_ROOT="$WORK/$name/root" LR_TEST_TTY="$WORK/$name/no-tty"
 	if [ -n "${STUB_TTY+set}" ]; then
 		LR_TEST_TTY="$WORK/$name/tty"
@@ -149,6 +181,7 @@ run() {
 	fi
 	path="$STUBS:$PATH"
 	[ "${STUB_NO_DOCKER:-}" != 1 ] || path="$WORK/$name/late:$WORK/nodocker-linux:$PATH"
+	[ "${STUB_SUDO:-}" != 1 ] || path="$WORK/sudo-bin:$path"
 	STATUS=0
 	touch "$STUB_LOG"
 	(cd "$HOME" && PATH="$path" STUB_DOCKER="$STUBS/docker" STUB_LATE="$WORK/$name/late" \
@@ -244,7 +277,7 @@ refused stopped 'Start OrbStack, Docker Desktop or Colima'
 
 PATH_NO_DOCKER="$WORK/nodocker"
 mkdir -p "$PATH_NO_DOCKER"
-cp "$STUBS/uname" "$PATH_NO_DOCKER/"
+cp "$STUBS/uname" "$STUBS/id" "$PATH_NO_DOCKER/"
 export HOME="$WORK/nodocker-home" STUB_LOG="$WORK/nodocker.log"
 mkdir -p "$HOME"
 STATUS=0
@@ -261,6 +294,45 @@ ok linux
 lacks "$WORK/linux/home/launchroomd/.env" 'LR_HOST_OS'
 lacks "$WORK/linux/home/launchroomd/.env" 'LR_HOST_MODEL'
 lacks "$WORK/linux.out" 'macOS'
+
+has "$WORK/linux.out" '^launchroom: \[1/3\] Checking this server$'
+has "$WORK/linux.out" '^launchroom: \[3/3\] Connecting to https://dash.example.com$'
+has "$WORK/linux.out" 'this server is connected'
+
+# --- root (D116) --------------------------------------------------------------
+# Linux without root: stops first with the command to run instead.
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_UID=1000 STUB_SUDO=1 STUB_NO_DOCKER=1 STUB_TTY=y run linux-user
+refused linux-user 'setting up a server needs root'
+has "$WORK/linux-user.out" '^    curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_0123456789abcdefghij LR_CP_KEY=ed25519:Kay64UG8yvCyLhqU000LxzYeUm0L/hLIl5S8kyKWbdc= LR_CONTROL_PLANE_URL=https://dash.example.com sh$'
+has "$WORK/linux-user.out" 'Nothing was changed'
+[ ! -e "$WORK/linux-user/home/launchroomd" ] || fail "linux-user created its folder"
+lacks "$WORK/linux-user/docker.log" 'get.docker.com'
+lacks "$WORK/linux-user/docker.log" '^sudo'
+[ ! -s "$WORK/linux-user/tty" ] || lacks "$WORK/linux-user/tty" '\[Y/n\]'
+
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_UID=1000 run linux-user-no-sudo
+refused linux-user-no-sudo 'This system has no sudo: log in as root'
+
+# Rootless Docker belongs to the user: no root needed.
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_UID=1000 STUB_SUDO=1 run linux-rootless-user --rootless
+lacks "$WORK/linux-rootless-user.out" 'needs root'
+
+# A Mac: never as root.
+STUB_VERIFIED='' STUB_UID=0 run mac-root
+refused mac-root 'on a Mac, run the command without sudo'
+[ ! -e "$WORK/mac-root/home/launchroom" ] || fail "mac-root created its folder"
+
+# --- ports 80 and 443: a warning, the install goes on -----------------------
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_PORTS="80:apache2:31" SUDO_USER=me run linux-port
+ok linux-port
+has "$WORK/linux-port.out" "can't serve public traffic until they are free"
+has "$WORK/linux-port.out" '^    port 80: apache2 (process 31)$'
+has "$WORK/linux-port.out" '^    sudo systemctl disable --now apache2$'
+
+# A Mac never serves traffic: no port check.
+STUB_VERIFIED='' STUB_PORTS="80:nginx:31" run mac-port
+ok mac-port
+lacks "$WORK/mac-port.out" 'port 80'
 
 # --- Public IP settings from the environment go into .env -----------------
 STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' LR_PUBLIC_IP_DETECT=off LR_PUBLIC_IPS=203.0.113.7,2001:db8::7 LR_HIBERNATION=off run linux-ips
@@ -340,7 +412,7 @@ ok linux-inotify-flag
 has "$WORK/linux-inotify-flag/root$CONF" '^fs.inotify.max_user_instances = 512$'
 lacks "$WORK/linux-inotify-flag/root$CONF" 'max_user_watches ='
 
-STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_WATCHES=8192 STUB_INSTANCES=128 STUB_UID=1000 run linux-inotify-user --raise-inotify
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_WATCHES=8192 STUB_INSTANCES=128 STUB_UID=1000 STUB_OWNED=1 run linux-inotify-user --raise-inotify
 ok linux-inotify-user
 [ ! -e "$WORK/linux-inotify-user/root$CONF" ] || fail "linux-inotify-user wrote $CONF"
 has "$WORK/linux-inotify-user.out" "| sudo tee $CONF"
@@ -403,7 +475,7 @@ lacks "$WORK/aa-env/tty" 'user namespaces'
 has "$WORK/aa-env/root$AA" '^  userns,$'
 
 # Not root: the sudo commands, nothing written, no prompt.
-STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_USERNS=1 STUB_TTY=y STUB_UID=1000 run aa-user --allow-buildkit-userns 
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_USERNS=1 STUB_TTY=y STUB_UID=1000 STUB_OWNED=1 run aa-user --allow-buildkit-userns 
 ok aa-user
 [ ! -e "$WORK/aa-user/root$AA" ] || fail "aa-user wrote $AA"
 lacks "$WORK/aa-user/docker.log" 'apparmor_parser'
@@ -485,7 +557,7 @@ ok swap-no-tty
 [ ! -e "$WORK/swap-no-tty/root$SW" ] || fail "swap-no-tty created $SW"
 has "$WORK/swap-no-tty.out" 'run this again with --create-swap'
 
-STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_MEM_KB=2014000 STUB_UID=1000 run swap-user --create-swap
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_MEM_KB=2014000 STUB_UID=1000 STUB_OWNED=1 run swap-user --create-swap
 [ ! -e "$WORK/swap-user/root$SW" ] || fail "swap-user created $SW"
 has "$WORK/swap-user.out" "^    sudo mkswap $SW\$"
 

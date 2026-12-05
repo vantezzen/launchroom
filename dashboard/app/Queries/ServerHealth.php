@@ -73,12 +73,12 @@ final readonly class ServerHealth
     private function freshness(?CarbonImmutable $collectedAt, bool $stale): HealthCheckData
     {
         if (! $collectedAt instanceof CarbonImmutable) {
-            return new HealthCheckData('report', 'Health report', HealthCheckState::Unknown, 'Not reported yet', 'The server reports host health a few minutes after it connects. Servers on an older version than the dashboard don’t report it.');
+            return new HealthCheckData('report', 'Host check', HealthCheckState::Unknown, 'Not reported yet', 'The server reports host health a few minutes after it connects. Servers on an older version than the dashboard don’t report it.');
         }
 
         return new HealthCheckData(
             'report',
-            'Health report',
+            'Host check',
             $stale ? HealthCheckState::Warning : HealthCheckState::Ok,
             $collectedAt->diffForHumans(),
             $stale ? 'The server has not sent fresh host facts. Check that launchroom runs on it and can reach the dashboard.' : null,
@@ -364,7 +364,16 @@ final readonly class ServerHealth
 
     private function size(int $mb): string
     {
-        return $mb >= 1024 ? sprintf('%.1f GB', $mb / 1024) : "{$mb} MB";
+        // The dashboard's rounding rule (design-system §3.3, lib/format.ts):
+        // one decimal under 10, none from 10, so "73 GB free of 278 GB"
+        // reads the same here as in the Usage tile.
+        $gb = $mb / 1024;
+
+        return match (true) {
+            $mb < 1024 => "{$mb} MB",
+            $gb < 10 => sprintf('%.1f GB', $gb),
+            default => sprintf('%d GB', (int) round($gb)),
+        };
     }
 
     private function int(string $key): int

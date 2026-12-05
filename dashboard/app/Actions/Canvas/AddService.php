@@ -106,7 +106,7 @@ final readonly class AddService
         return match ($data->kind) {
             ServiceKind::App => $this->gitSource($project, $data),
             ServiceKind::Image => ImageSource::validateAndCreate(['reference' => (string) $data->image]),
-            ServiceKind::Database => ! $data->engine instanceof DatabaseEngine || $data->version === null ? null : new DatabaseSource($data->engine, $data->version),
+            ServiceKind::Database => ! $data->engine instanceof DatabaseEngine || $data->version === null ? null : new DatabaseSource($data->engine, $data->version, $data->flavour),
             ServiceKind::Worker, ServiceKind::Cron => null,
         };
     }

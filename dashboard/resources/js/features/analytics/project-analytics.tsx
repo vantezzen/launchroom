@@ -13,14 +13,16 @@ import {
     useAnalyticsService,
 } from '@/features/analytics/analytics-header';
 import { TrafficEmptyState } from '@/features/analytics/traffic-empty-state';
+import { ErrorTile, requestsDelta } from '@/features/analytics/error-tile';
 import {
     agentRows,
+    errorFigure,
     pathRows,
     referrerRows,
     share,
     statusSeries,
 } from '@/features/analytics/shape';
-import type { ShareRow } from '@/features/analytics/shape';
+import type { PathRow, ShareRow } from '@/features/analytics/shape';
 import { delta, deployMarkers } from '@/features/metrics/format';
 import { requestJson } from '@/lib/http';
 import { logsHref } from '@/lib/links';
@@ -159,7 +161,7 @@ export function ProjectAnalytics({
                     canFix={canDeploy}
                 />
             ) : (
-                <Report
+                <TrafficReport
                     data={data}
                     times={times}
                     range={range}
@@ -174,6 +176,13 @@ export function ProjectAnalytics({
                                 : { project },
                         }).url + '#firewall'
                     }
+                    errorsHref={logsHref({
+                        project,
+                        environment,
+                        service: selected,
+                        q: 'level:error',
+                        range,
+                    })}
                     drill={(span) => {
                         const name = serviceName
                             ? `service:${/\s/.test(serviceName) ? `"${serviceName}"` : serviceName} `
@@ -208,7 +217,7 @@ export function ProjectAnalytics({
     );
 }
 
-function Report({
+export function TrafficReport({
     data,
     times,
     range,
@@ -217,6 +226,7 @@ function Report({
     services,
     onPickService,
     securityHref,
+    errorsHref,
     drill,
 }: {
     data: Analytics;
@@ -228,10 +238,11 @@ function Report({
     onPickService: (id: string) => void;
     /** The Security page scoped like this view, at its firewall section. */
     securityHref: string;
+    /** Logs of this view's range filtered to errors (the Server errors tile). */
+    errorsHref: string;
     drill: ChartDrill;
 }) {
     const totals = data.totals;
-    const clientErrors = share(totals.status4xx, totals.requests);
     const blocked = share(totals.blocked, totals.requests);
     const peak = Math.max(
         ...times.map(
@@ -252,30 +263,39 @@ function Report({
                     label="Requests"
                     value={formatCompact(totals.requests)}
                     unit="total"
-                    delta={delta(totals.requests, totals.previousRequests)}
+                    delta={requestsDelta(
+                        totals.requests,
+                        totals.previousRequests,
+                    )}
                     hint={`Peak ${formatCompact(peak)} per ${unit}`}
                 />
-                <StatTile
+                <ErrorTile
                     label="Server errors"
-                    value={
-                        totals.errorRatePct !== null
-                            ? formatShare(totals.errorRatePct)
-                            : null
-                    }
+                    errors={totals.status5xx}
+                    requests={totals.requests}
                     delta={delta(
                         totals.errorRatePct,
                         totals.previousErrorRatePct,
                         'lowerIsBetter',
                         0.1,
                     )}
-                    unit="of requests"
-                    hint={`${formatCompact(totals.status5xx)} responses with 5xx`}
+                    what="answered with an error by your apps"
+                    action={
+                        totals.status5xx > 0 && (
+                            <Link
+                                href={errorsHref}
+                                className="type-small text-muted-foreground hover:text-foreground"
+                            >
+                                See in Logs
+                            </Link>
+                        )
+                    }
                 />
-                <StatTile
+                <ErrorTile
                     label="Client errors"
-                    value={formatShare(clientErrors)}
-                    unit="of requests"
-                    hint={`${formatCompact(totals.status4xx)} responses with 4xx`}
+                    errors={totals.status4xx}
+                    requests={totals.requests}
+                    what="not found, not allowed and similar"
                 />
                 <StatTile
                     label="Blocked"
@@ -292,7 +312,7 @@ function Report({
                             href={securityHref}
                             className="type-small text-muted-foreground hover:text-foreground"
                         >
-                            Security
+                            Firewall
                         </Link>
                     }
                 />
@@ -399,15 +419,17 @@ function TopPaths({ data }: { data: Analytics }) {
                                 </th>
                                 <th
                                     scope="col"
-                                    className="hidden w-20 px-4 py-2.5 text-right font-medium sm:table-cell"
+                                    className="hidden w-32 px-4 py-2.5 text-right font-medium sm:table-cell"
+                                    title="Responses with a 4xx status: not found, not allowed, bad request"
                                 >
-                                    4xx
+                                    Not found etc.
                                 </th>
                                 <th
                                     scope="col"
-                                    className="w-20 px-4 py-2.5 text-right font-medium"
+                                    className="w-28 px-4 py-2.5 text-right font-medium"
+                                    title="Responses with a 5xx status: your app failed to answer"
                                 >
-                                    5xx
+                                    Server errors
                                 </th>
                             </tr>
                         </thead>
@@ -452,19 +474,16 @@ function TopPaths({ data }: { data: Analytics }) {
                                             {formatShare(row.sharePct)}
                                         </span>
                                     </td>
-                                    <td className="hidden px-4 py-2 text-right text-muted-foreground sm:table-cell">
-                                        {formatShare(row.clientErrorPct)}
-                                    </td>
-                                    <td
-                                        className={cn(
-                                            'px-4 py-2 text-right',
-                                            row.serverErrorPct
-                                                ? 'text-status-error'
-                                                : 'text-muted-foreground',
-                                        )}
-                                    >
-                                        {formatShare(row.serverErrorPct)}
-                                    </td>
+                                    <ErrorCell
+                                        row={row}
+                                        errors={row.status4xx}
+                                        className="hidden sm:table-cell"
+                                    />
+                                    <ErrorCell
+                                        row={row}
+                                        errors={row.status5xx}
+                                        tone
+                                    />
                                 </tr>
                             ))}
                         </tbody>
@@ -472,6 +491,44 @@ function TopPaths({ data }: { data: Analytics }) {
                 </div>
             )}
         </Section>
+    );
+}
+
+/**
+ * A path's error figure (D125): the share from MIN_REQUESTS requests on,
+ * the count below that ("1 of 5 requests" in the tooltip). Only a share
+ * of server errors turns red.
+ */
+function ErrorCell({
+    row,
+    errors,
+    tone = false,
+    className,
+}: {
+    row: PathRow;
+    errors: number;
+    tone?: boolean;
+    className?: string;
+}) {
+    if (row.other) {
+        return <td className={cn('px-4 py-2 text-right', className)}>–</td>;
+    }
+
+    const figure = errorFigure(errors, row.requests);
+
+    return (
+        <td
+            className={cn(
+                'px-4 py-2 text-right',
+                tone && figure.alarming
+                    ? 'text-status-error'
+                    : 'text-muted-foreground',
+                className,
+            )}
+            title={figure.words}
+        >
+            {figure.value}
+        </td>
     );
 }
 

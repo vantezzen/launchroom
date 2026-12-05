@@ -12,6 +12,14 @@ use DomainException;
 final class PlacementFailed extends DomainException
 {
     /**
+     * @param  MemoryShortfall|null  $memory  set when only memory was short (the short gap may help, docs/04 §8)
+     */
+    public function __construct(string $message = '', public readonly ?MemoryShortfall $memory = null)
+    {
+        parent::__construct($message);
+    }
+
+    /**
      * @param  array<int, string>  $rejected  server id => why it can't run the service
      * @param  array<int, string>  $names  server id => display name
      */
@@ -39,11 +47,14 @@ final class PlacementFailed extends DomainException
      * No eligible server has $needMb free (limits are caps, D72: only real
      * memory blocks a deploy, never CPU).
      */
-    public static function insufficientMemory(int $needMb, int $mostFreeMb, int $replicas = 1): self
+    public static function insufficientMemory(int $needMb, int $mostFreeMb, int $replicas = 1, ?int $serverId = null): self
     {
         $what = $replicas > 1 ? "all {$replicas} replicas of this service" : 'this service';
 
-        return new self("There isn't enough free memory for {$what} right now. A replica needs about ".self::mb($needMb).', and the most any server has left is '.self::mb($mostFreeMb).'. Stop services you don\'t need or add a server, then deploy again.');
+        return new self(
+            "There isn't enough free memory for {$what} right now. A replica needs about ".self::mb($needMb).', and the most any server has left is '.self::mb($mostFreeMb).'. Stop services you don\'t need or add a server, then deploy again.',
+            new MemoryShortfall($needMb, $mostFreeMb, $serverId, $replicas),
+        );
     }
 
     /** "512 MB", "1.5 GB". */

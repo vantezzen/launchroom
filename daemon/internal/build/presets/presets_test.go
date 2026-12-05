@@ -228,8 +228,8 @@ func TestPresetTable(t *testing.T) {
 				if r.Plan.StartCommand != "gunicorn --chdir src --bind 0.0.0.0:${PORT:-8000} shop.main:app" {
 					t.Fatalf("start = %q", r.Plan.StartCommand)
 				}
-				if !slices.Contains(warningCodes(r), "gunicorn-missing") {
-					t.Fatal("missing gunicorn not flagged")
+				if !slices.Contains(r.Plan.AppendBuildCommands, installGunicorn) || slices.Contains(warningCodes(r), "gunicorn-missing") {
+					t.Fatalf("missing gunicorn not installed: %v", r.Plan.AppendBuildCommands)
 				}
 			},
 		},
@@ -306,6 +306,52 @@ func TestGatherEnvRefs(t *testing.T) {
 	}
 }
 
+func TestGatherEnvDefaults(t *testing.T) {
+	cases := map[string]struct {
+		file, src      string
+		refs, defaults []string
+	}{
+		"php": {"config/app.php", `<?php
+return [
+    'name' => env('APP_NAME', 'Laravel'),
+    'key' => env('APP_KEY'),
+    'ehlo' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+    'token' => getenv('API_TOKEN') ?: 'none',
+    'raw' => getenv('RAW'),
+];`, []string{"API_TOKEN", "APP_KEY", "APP_NAME", "APP_URL", "MAIL_EHLO_DOMAIN", "RAW"}, []string{"API_TOKEN", "APP_NAME", "APP_URL", "MAIL_EHLO_DOMAIN"}},
+		"js": {"src/config.ts", `export const port = process.env.PORT ?? 3000;
+const url = process.env['API_URL'] || 'http://localhost';
+const mode = import.meta.env.VITE_MODE ?? 'dev';
+const key = process.env.STRIPE_SECRET_KEY;
+const a = process.env.MIXED ?? 'x';
+const b = process.env.MIXED;`, []string{"API_URL", "MIXED", "PORT", "STRIPE_SECRET_KEY", "VITE_MODE"}, []string{"API_URL", "PORT", "VITE_MODE"}},
+		"python": {"app.py", `import os
+DEBUG = os.environ.get("DEBUG", "0")
+HOST = os.getenv('HOST_NAME', 'localhost')
+NAME = os.getenv('SITE_NAME') or 'site'
+EXTRA = os.environ.get('EXTRA') or ''
+DB = os.environ["DATABASE_URL"]
+KEY = os.getenv('SECRET')`, []string{"DATABASE_URL", "DEBUG", "EXTRA", "HOST_NAME", "SECRET", "SITE_NAME"}, []string{"DEBUG", "EXTRA", "HOST_NAME", "SITE_NAME"}},
+		"ruby": {"config/settings.rb", `HOST = ENV.fetch('APP_HOST', 'localhost')
+THREADS = ENV.fetch("RAILS_MAX_THREADS") { 5 }
+POOL = ENV.fetch("POOL") do
+  5
+end
+NAME = ENV['SITE_NAME'] || 'site'
+KEY = ENV["RAILS_MASTER_KEY"]
+REQUIRED = ENV.fetch('REDIS_URL')`, []string{"APP_HOST", "POOL", "RAILS_MASTER_KEY", "RAILS_MAX_THREADS", "REDIS_URL", "SITE_NAME"}, []string{"APP_HOST", "POOL", "RAILS_MAX_THREADS", "SITE_NAME"}},
+	}
+	for name, c := range cases {
+		f := Gather(fstest.MapFS{c.file: {Data: []byte(c.src)}}, nil)
+		if !slices.Equal(f.EnvRefs, c.refs) {
+			t.Errorf("%s: env refs = %v, want %v", name, f.EnvRefs, c.refs)
+		}
+		if !slices.Equal(f.EnvDefaults, c.defaults) {
+			t.Errorf("%s: env defaults = %v, want %v", name, f.EnvDefaults, c.defaults)
+		}
+	}
+}
+
 func TestDjangoSecretKeyEnv(t *testing.T) {
 	for settings, want := range map[string]string{
 		`SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]`:                  "DJANGO_SECRET_KEY",
@@ -329,6 +375,31 @@ func TestDjangoSecretKeyEnv(t *testing.T) {
 		if got := slices.Contains(decisionIDs(r), "secret-key"); got != (want != "") {
 			t.Errorf("%s: secret-key decision = %v", settings, got)
 		}
+	}
+}
+
+func TestGunicornInstalledWhenUnlisted(t *testing.T) {
+	project := func(requirements string) Facts {
+		return Gather(fstest.MapFS{
+			"manage.py":        {Data: []byte(`os.environ.setdefault("DJANGO_SETTINGS_MODULE", "site.settings")`)},
+			"site/settings.py": {Data: []byte("WSGI_APPLICATION = \"site.wsgi.application\"\n")},
+			"requirements.txt": {Data: []byte(requirements)},
+		}, nil)
+	}
+	r, _ := Resolve(project("Django==5.2\n"), Info{Provider: "python"}, "", nil)
+	if !slices.Contains(decisionIDs(r), "install-gunicorn") || !slices.Contains(r.Plan.AppendBuildCommands, installGunicorn) {
+		t.Fatalf("stock Django project: decisions %v, build commands %v", decisionIDs(r), r.Plan.AppendBuildCommands)
+	}
+	if strings.ContainsRune(installGunicorn, '\'') {
+		t.Fatal("build commands may not contain a single quote")
+	}
+	r, _ = Resolve(project("django\ngunicorn==22.0.0\n"), Info{Provider: "python"}, "", nil)
+	if slices.Contains(decisionIDs(r), "install-gunicorn") {
+		t.Fatal("gunicorn installed although the app lists it")
+	}
+	r, _ = ResolveRuntime(project("django\n"), "", nil)
+	if slices.Contains(decisionIDs(r), "install-gunicorn") || len(r.Plan.AppendBuildCommands) != 0 {
+		t.Fatalf("Dockerfile build: decisions %v, build commands %v", decisionIDs(r), r.Plan.AppendBuildCommands)
 	}
 }
 

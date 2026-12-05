@@ -1,8 +1,9 @@
 import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ProgressRing } from '@/components/progress-ring';
+import { useFloatingBarSpace } from '@/components/patterns/floating-bar-space';
 import { MetaDivider } from '@/components/patterns/meta-line';
 import {
     DropdownMenu,
@@ -69,9 +70,12 @@ export function FloatingBar({
     className,
 }: FloatingBarProps) {
     const slot = useContext(FloatingSlotContext);
+    // Toasts stack above the bar instead of covering it (U10).
+    const ref = useFloatingBarSpace();
 
     const bar = (
         <div
+            ref={ref}
             role="region"
             aria-label={label}
             aria-live="polite"
@@ -272,7 +276,7 @@ type StagedBarProps = {
     onDeploy: () => void;
     deploying?: boolean;
     deployLabel?: string;
-    /** Applying needs a permission the viewer lacks: explain instead. */
+    /** Why Apply can't run now (a permission, a broken reference): shown beside it in place of the summary. */
     disabledReason?: string;
     placement?: 'page' | 'inline';
 };
@@ -294,6 +298,8 @@ export function StagedBar({
     disabledReason,
     placement = 'page',
 }: StagedBarProps) {
+    const reasonId = useId();
+
     if (count === 0) {
         return null;
     }
@@ -309,10 +315,15 @@ export function StagedBar({
                     {countLabel ??
                         (count === 1 ? '1 change' : `${count} changes`)}
                 </span>
-                {summary && (
-                    <span className="hidden min-w-0 items-center gap-2 type-body text-background/70 sm:inline-flex">
+                {(disabledReason ?? summary) && (
+                    <span
+                        id={disabledReason ? reasonId : undefined}
+                        className="hidden min-w-0 items-center gap-2 type-body text-background/70 sm:inline-flex"
+                    >
                         <MetaDivider className="bg-background/30" />
-                        <span className="truncate">{summary}</span>
+                        <span className="truncate">
+                            {disabledReason ?? summary}
+                        </span>
                     </span>
                 )}
             </span>
@@ -330,6 +341,7 @@ export function StagedBar({
                 busy={deploying}
                 disabled={deploying || disabledReason !== undefined}
                 title={disabledReason}
+                aria-describedby={disabledReason ? reasonId : undefined}
             >
                 {deployLabel}
             </FloatingBarButton>

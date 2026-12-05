@@ -41,7 +41,7 @@ final readonly class ServerDisk
         $result = $task?->result?->cleanup;
         $unavailable = match (true) {
             ! $canUpdate => null,
-            $server->status !== ServerStatus::Online => "{$server->name} isn’t online.",
+            $server->status !== ServerStatus::Online => "Cleans up once {$server->name} is back online.",
             ! $server->supportsDaemonFeature(DaemonFeature::CleanupTask) => 'Update launchroom on this server to clean up on request.',
             default => null,
         };

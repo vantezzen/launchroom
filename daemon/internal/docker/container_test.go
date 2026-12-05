@@ -233,3 +233,34 @@ func TestFromInspectInit(t *testing.T) {
 		t.Error("Init without HostConfig")
 	}
 }
+
+func TestBuildContainerOwnInitImage(t *testing.T) {
+	in := webInput()
+	in.OwnInit = true
+	cc, err := BuildContainer(in, policy.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cc.HostConfig.Init == nil || *cc.HostConfig.Init {
+		t.Fatalf("init = %v, want off for an s6-overlay image", cc.HostConfig.Init)
+	}
+	if cc.Config.StopSignal != "SIGTERM" || cc.Config.StopTimeout == nil || *cc.Config.StopTimeout != 10 {
+		t.Fatalf("stop = %q %v", cc.Config.StopSignal, cc.Config.StopTimeout)
+	}
+
+	// A command override replaces /init: Docker's init stays.
+	in.Spec.Command = []string{"nginx", "-g", "daemon off;"}
+	cc, err = BuildContainer(in, policy.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cc.HostConfig.Init == nil || !*cc.HostConfig.Init {
+		t.Fatalf("init = %v, want on with a command override", cc.HostConfig.Init)
+	}
+}
+
+func TestOwnInit(t *testing.T) {
+	if !(ImageConfig{Entrypoint: []string{"/init"}}).OwnInit() || (ImageConfig{Entrypoint: []string{"/docker-entrypoint.sh"}}).OwnInit() || (ImageConfig{}).OwnInit() {
+		t.Fatal("OwnInit")
+	}
+}

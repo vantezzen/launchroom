@@ -19,7 +19,18 @@ var (
 	reRegistryRepo = regexp.MustCompile(`^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$`)
 	reRailpackEnv  = regexp.MustCompile(`^RAILPACK_[A-Z0-9_]{1,64}$`)
 	reJWT          = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+	reStageName    = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 )
+
+// StageName is a Dockerfile build stage (`FROM … AS <name>`), lowercased
+// as BuildKit compares them (BuilderSpec.target, D132).
+type StageName string
+
+// ProtocolSchema implements SchemaDescriber.
+func (StageName) ProtocolSchema() ScalarSchema { return strSchema(reStageName, 64) }
+
+// Validate checks the grammar.
+func (v StageName) Validate() error { return checkPattern("stage name", string(v), reStageName, 64) }
 
 // GitURL is the clone URL of a repository, without credentials, query or
 // fragment: `https://…`, `http://…` (accepted only by daemons whose local

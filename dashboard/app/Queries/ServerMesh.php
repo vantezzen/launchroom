@@ -98,4 +98,26 @@ final readonly class ServerMesh
 
         return $out;
     }
+
+    /**
+     * The team's other servers this one has no private-network link to yet
+     * (Overview → At a glance): "Not connected to server-2 yet" instead of
+     * "No other servers" while two exist. Revoked and pending servers don't
+     * count; a server without a private address is never a peer yet.
+     *
+     * @return list<string>
+     */
+    public function unconnected(Server $server): array
+    {
+        $peers = array_map(static fn (MeshReportPeerData $peer): string => $peer->ipv4, $server->mesh_status->peers ?? []);
+
+        return array_values($server->team->servers()
+            ->approved()
+            ->whereKeyNot($server->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'mesh_ip'])
+            ->filter(static fn (Server $other): bool => $other->mesh_ip === null || ! in_array($other->mesh_ip, $peers, true))
+            ->map(static fn (Server $other): string => $other->name)
+            ->all());
+    }
 }

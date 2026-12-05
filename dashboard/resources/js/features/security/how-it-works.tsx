@@ -34,7 +34,7 @@ export function HowItWorks({
         },
         {
             title: 'Web firewall',
-            body: `${ruleSet ?? 'The OWASP Core Rule Set'} checks requests at the edge before they reach your services. Every service blocks attacks by default and can switch to Log only or Off. A blocked request shows a reference you can turn into an exception. It checks the first 32 KiB of each request body (more if you choose) and the first 256 fields; anything after that reaches your app unchecked, so treat it as a filter against common attacks, not a replacement for fixing a vulnerable app.`,
+            body: `${ruleSet ?? 'The OWASP Core Rule Set'} checks requests on the servers that serve traffic, before they reach your services. Every service blocks attacks by default and can switch to Log only or Off. A blocked request shows a reference you can turn into an exception. It checks the first 32 KiB of each request body (more if you choose) and the first 256 fields; anything after that reaches your app unchecked, so treat it as a filter against common attacks, not a replacement for fixing a vulnerable app.`,
             link: ['security/web-firewall', 'Web firewall'],
         },
         {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Data\Domains\EnvironmentProtectionData;
 use App\Data\Environments\EnvironmentTriggers;
 use App\Enums\EnvironmentKind;
 use App\Models\Concerns\BelongsToTeam;
@@ -42,6 +43,7 @@ use Illuminate\Support\Str;
  * @property int|null $runtime_log_retention_days runtime log retention: null = off (production starts with 1 day, OD4)
  * @property int|null $runtime_log_max_mb size cap of the retained runtime logs
  * @property string|null $hibernation previews (docs/24 §2.2): null follows the project's preview settings, `off` never hibernates
+ * @property EnvironmentProtectionData|null $protection non-preview environments: only team members may open its domains (D128)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project
@@ -205,6 +207,7 @@ final class Environment extends Model
             'secrets_withheld' => 'boolean',
             'runtime_log_retention_days' => 'integer',
             'runtime_log_max_mb' => 'integer',
+            'protection' => EnvironmentProtectionData::class,
         ];
     }
 }

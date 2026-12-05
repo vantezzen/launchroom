@@ -89,7 +89,14 @@ export const CommandBar = forwardRef<
     }));
 
     const submit = async () => {
-        if (!parsed.ok || parsed.argv.length === 0 || busy || disabled) {
+        if (empty) {
+            // Run on an empty bar points at where the command goes.
+            input.current?.focus();
+
+            return;
+        }
+
+        if (!parsed.ok || busy || disabled) {
             return;
         }
 
@@ -171,7 +178,9 @@ export const CommandBar = forwardRef<
                 <Button
                     type="submit"
                     size="sm"
-                    disabled={disabled || empty || problem !== null || busy}
+                    // Empty is not blocked: Run stays quiet until there is a command.
+                    variant={empty ? 'secondary' : 'default'}
+                    disabled={disabled || problem !== null || busy}
                 >
                     {busy ? <Spinner /> : <CornerDownLeft aria-hidden="true" />}
                     Run

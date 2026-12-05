@@ -1,8 +1,9 @@
-import { Check, Copy, Eye, EyeOff } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { DeviceImage } from '@/components/devices/device-image';
 import type { DeviceKind } from '@/components/devices/device-image';
 import { ChoiceTiles } from '@/components/patterns/choice-tiles';
+import { useDocsUrl } from '@/components/patterns/learn-more';
 import { Button } from '@/components/ui/button';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { RoleCard } from '@/features/servers/server-roles';
@@ -14,6 +15,10 @@ export const ADD_SERVER_STEPS = [
     { id: 'roles', title: 'What it does' },
     { id: 'connect', title: 'Connect' },
 ];
+
+/** The page description of every Add server step (one line, D116). */
+export const ADD_SERVER_DESCRIPTION =
+    'Any Linux machine or Mac. The command installs what it needs.';
 
 export type Machine = 'cloud' | 'dedicated' | 'home' | 'mac' | 'board';
 
@@ -34,7 +39,7 @@ const MACHINES: {
         description: 'A VPS from any provider',
         device: 'cloud',
         roles: ['runtime', 'edge'],
-        hint: 'Suggested for a cloud server. You can change this any time.',
+        hint: 'Suggested for a cloud server: it has a public address, so it can run your apps and serve them. You can change this any time.',
     },
     {
         value: 'dedicated',
@@ -42,7 +47,7 @@ const MACHINES: {
         description: 'Bare metal, rented',
         device: 'dedicated',
         roles: ['runtime', 'edge'],
-        hint: 'Suggested for a dedicated server. You can change this any time.',
+        hint: 'Suggested for a dedicated server: it has a public address and room for many apps. You can change this any time.',
     },
     {
         value: 'home',
@@ -97,6 +102,37 @@ export function MachineTiles({
                 media: <DeviceImage device={m.device} size={120} />,
             }))}
         />
+    );
+}
+
+/**
+ * The way out for someone without a server yet (D116): a quiet row under
+ * the machine tiles that opens the docs page on renting one.
+ */
+export function NeedAServer() {
+    const docs = useDocsUrl();
+
+    return (
+        <a
+            href={docs('getting-started/get-a-server')}
+            target="_blank"
+            rel="noreferrer"
+            className="group flex items-center gap-3 rounded-xl border border-dashed px-4 py-3 transition-colors duration-fast hover:border-border-strong hover:bg-hover focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+        >
+            <DeviceImage device="cloud" size={64} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-label">Don’t have a server yet?</span>
+                <span className="type-small text-muted-foreground">
+                    Rent one from any provider in a few minutes. 2 CPUs and 4 GB
+                    of memory are plenty to start.
+                </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-0.5 type-small text-signal">
+                <span className="hidden sm:inline">How to get one</span>
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+            </span>
+        </a>
     );
 }
 
@@ -157,53 +193,26 @@ export function RolePicker({
     );
 }
 
-export type Platform = 'debian' | 'linux' | 'macos';
-
-/** What to have ready, per platform: the command is the same everywhere. */
-const PLATFORMS: { value: Platform; label: string; hint: string }[] = [
-    {
-        value: 'debian',
-        label: 'Ubuntu or Debian',
-        hint: 'Installs Docker if it’s missing, after asking.',
-    },
-    {
-        value: 'linux',
-        label: 'Other Linux',
-        hint: 'Install Docker Engine 24 or newer with the compose plugin first.',
-    },
-    {
-        value: 'macos',
-        label: 'Mac',
-        hint: 'Start OrbStack, Colima or Docker Desktop first. With Docker Desktop the Mac only builds.',
-    },
-];
+/** The roles in the words of the role cards, for the step summary. */
+export function roleSummary(roles: App.Enums.ServerRole[]): string {
+    return ROLE_ORDER.filter((role) => roles.includes(role))
+        .map((role) => roleTitles[role])
+        .join(', ');
+}
 
 /**
- * The one install command (flows §10 step 3): masked until revealed, Copy
- * takes the full command, and a short list of what each platform needs
- * first (a Mac first for a Mac).
+ * One install command on the inverse block (flows §10 step 3): the join
+ * token masked until revealed, Copy takes the full command.
  */
-export function InstallCommand({
-    command,
-    machine = null,
-}: {
-    command: string;
-    machine?: Machine | null;
-}) {
+export function InstallCommand({ command }: { command: string }) {
     const [revealed, setRevealed] = useState(false);
     const [copied, copy] = useClipboard();
     const shown = revealed ? command : maskCommand(command);
-    const platforms =
-        machine === 'mac'
-            ? [...PLATFORMS].sort(
-                  (a, b) =>
-                      Number(b.value === 'macos') - Number(a.value === 'macos'),
-              )
-            : PLATFORMS;
+    const done = copied === command;
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex items-start gap-3 rounded-xl bg-foreground px-4 py-3.5 text-background">
+        <div className="flex flex-col gap-3 rounded-xl bg-foreground px-4 py-3.5 text-background sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 gap-3">
                 <span
                     aria-hidden="true"
                     className="type-mono opacity-50 select-none"
@@ -213,49 +222,39 @@ export function InstallCommand({
                 <code className="min-w-0 flex-1 type-mono break-all">
                     {shown}
                 </code>
-                <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        className="text-background hover:bg-background/10 hover:text-background"
-                        aria-label={
-                            revealed
-                                ? 'Hide the join token'
-                                : 'Show the join token'
-                        }
-                        aria-pressed={revealed}
-                        onClick={() => setRevealed((value) => !value)}
-                    >
-                        {revealed ? (
-                            <EyeOff aria-hidden="true" />
-                        ) : (
-                            <Eye aria-hidden="true" />
-                        )}
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void copy(command)}
-                    >
-                        {copied === command ? (
-                            <Check aria-hidden="true" />
-                        ) : (
-                            <Copy aria-hidden="true" />
-                        )}
-                        {copied === command ? 'Copied' : 'Copy'}
-                    </Button>
-                </div>
             </div>
-            <ul className="flex flex-col gap-1 type-small text-muted-foreground">
-                {platforms.map((p) => (
-                    <li key={p.value}>
-                        <span className="text-foreground">{p.label}:</span>{' '}
-                        {p.hint}
-                    </li>
-                ))}
-            </ul>
+            <div className="flex shrink-0 items-center justify-end gap-1.5">
+                <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-background hover:bg-background/10 hover:text-background"
+                    aria-label={
+                        revealed ? 'Hide the join token' : 'Show the join token'
+                    }
+                    aria-pressed={revealed}
+                    onClick={() => setRevealed((value) => !value)}
+                >
+                    {revealed ? (
+                        <EyeOff aria-hidden="true" />
+                    ) : (
+                        <Eye aria-hidden="true" />
+                    )}
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void copy(command)}
+                >
+                    {done ? (
+                        <Check aria-hidden="true" />
+                    ) : (
+                        <Copy aria-hidden="true" />
+                    )}
+                    {done ? 'Copied' : 'Copy'}
+                </Button>
+            </div>
         </div>
     );
 }

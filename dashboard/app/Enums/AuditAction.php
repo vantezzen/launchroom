@@ -143,6 +143,8 @@ enum AuditAction: string
     case DnsProviderChanged = 'instance.dns_provider_changed';
     case SharedEdgeChanged = 'server.shared_edge_changed';
     case DomainHstsChanged = 'domain.hsts_changed';
+    case DomainRoutingChanged = 'domain.routing_changed';
+    case EnvironmentProtectionChanged = 'environment.protection_changed';
     case RegistryStorageConfigured = 'instance.registry_storage_configured';
     case RegistryStoragePrivateNetworkAllowed = 'instance.registry_storage_private_network_allowed';
     case RegistryStorageRemoved = 'instance.registry_storage_removed';
@@ -171,6 +173,10 @@ enum AuditAction: string
     case RobotTokenCreated = 'robot_token.created';
     case RobotTokenRotated = 'robot_token.rotated';
     case RobotTokenRevoked = 'robot_token.revoked';
+    // Deploy hooks (D124, docs/16 §1.5).
+    case DeployHookCreated = 'deploy_hook.created';
+    case DeployHookRevoked = 'deploy_hook.revoked';
+    case DeployHookCalled = 'deploy_hook.called';
     case EnvExported = 'variable.env_exported';
     case DeploymentRequested = 'deployment.requested';
     // Alerts and notifications (docs/15 §3).

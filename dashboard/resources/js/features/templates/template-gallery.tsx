@@ -1,12 +1,13 @@
-import { Search } from 'lucide-react';
+import { Search, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
-import { resourcesLine } from '@/features/blueprints/blueprint-canvas';
 import { cn } from '@/lib/utils';
 import { plural } from '@/lib/format';
+import { largerThanBiggest, memoryWords } from './fit';
 
 type Template = App.Data.Templates.TemplateSummaryData;
+type Room = App.Data.Templates.ServerRoomData;
 
 /**
  * The catalog as an app grid (docs/17 §4): search, category pills and a
@@ -18,11 +19,14 @@ export function TemplateGallery({
     categories,
     onOpen,
     compact = false,
+    room,
 }: {
     templates: Template[];
     categories: Record<string, string>;
     onOpen: (template: Template) => void;
     compact?: boolean;
+    /** The team's servers, for "More than your biggest server" (U27). */
+    room?: Room | null;
 }) {
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState<string | null>(null);
@@ -108,6 +112,10 @@ export function TemplateGallery({
                                 category={categories[template.category]}
                                 onOpen={onOpen}
                                 compact={compact}
+                                tooBig={largerThanBiggest(
+                                    template.preview,
+                                    room,
+                                )}
                             />
                         </li>
                     ))}
@@ -122,11 +130,13 @@ function TemplateCard({
     category,
     onOpen,
     compact,
+    tooBig,
 }: {
     template: Template;
     category?: string;
     onOpen: (template: Template) => void;
     compact: boolean;
+    tooBig: boolean;
 }) {
     const logos = compact
         ? []
@@ -176,9 +186,21 @@ function TemplateCard({
                         />
                     ))}
                 </span>
-                <span className="truncate">
-                    {plural(template.preview.services.length, 'service')},{' '}
-                    {resourcesLine(template.preview)}
+                <span className="flex min-w-0 flex-col">
+                    <span className="truncate">
+                        {plural(template.preview.services.length, 'service')}{' '}
+                        using up to {memoryWords(template.preview.memoryMb)}
+                    </span>
+                    {tooBig && (
+                        <span className="flex items-center gap-1 text-foreground">
+                            <TriangleAlert
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-status-progress"
+                            />
+                            <span className="sr-only">Warning: </span>
+                            Needs more memory than your biggest server
+                        </span>
+                    )}
                 </span>
             </span>
         </button>

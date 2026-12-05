@@ -4,16 +4,16 @@ import { Section } from '@/components/patterns/section';
 import { Status } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
-import { formatBytes, shortAge } from '@/lib/format';
+import { shortAge } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { formatFreeOf, formatSize } from '@/features/servers/format';
 import { freeSpace, tab } from '@/routes/servers';
 
 type Disk = App.Data.Servers.ServerDiskData;
 
-const MB = 1024 * 1024;
-
+/** One rounding rule for server sizes (features/servers/format.ts). */
 function size(mb: number | null): string {
-    return formatBytes(mb === null ? null : mb * MB);
+    return mb === null ? '—' : formatSize(mb);
 }
 
 /** "Removed 4 images and 1.2 GB" from a cleanup's numbers. */
@@ -92,9 +92,19 @@ function CleanupLine({ disk }: { disk: Disk }) {
 export function ServerDisk({
     serverId,
     disk,
+    showTotal = true,
+    asOf = null,
 }: {
     serverId: string;
     disk: Disk;
+    /**
+     * False while the Usage tile already shows how full the disk is: a page
+     * shows a metric once (design-system §3.3), so this section is about
+     * what takes the space.
+     */
+    showTotal?: boolean;
+    /** An offline server's numbers are old: "As of 26d ago", greyed. */
+    asOf?: string | null;
 }) {
     const [busy, setBusy] = useState(false);
     const [all, setAll] = useState(false);
@@ -137,14 +147,34 @@ export function ServerDisk({
     };
 
     return (
-        <Section id="disk" title="Disk">
-            <div className="flex flex-col rounded-xl border bg-card shadow-card">
+        <Section
+            id="disk"
+            className="scroll-mt-20"
+            title={showTotal ? 'Disk' : 'What takes the disk'}
+            description={asOf ? `As of ${shortAge(asOf)}` : undefined}
+        >
+            <div
+                className={cn(
+                    'flex flex-col rounded-xl border bg-card shadow-card',
+                    // Old numbers look old: greyed, never shown as current.
+                    asOf && 'opacity-60 saturate-0',
+                )}
+            >
                 <div className="flex flex-col gap-3 p-6">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div
+                        className={cn(
+                            'flex flex-wrap items-baseline justify-between gap-2',
+                            !showTotal &&
+                                disk.inodesFreePercent === null &&
+                                'hidden',
+                        )}
+                    >
                         <span className="type-body">
-                            {disk.freeMb !== null && total > 0
-                                ? `${size(disk.freeMb)} free of ${size(total)}`
-                                : 'Not reported yet'}
+                            {!showTotal
+                                ? null
+                                : disk.freeMb !== null && total > 0
+                                  ? formatFreeOf(disk.freeMb, total)
+                                  : 'Not reported yet'}
                         </span>
                         {disk.inodesFreePercent !== null && (
                             <span
@@ -161,7 +191,7 @@ export function ServerDisk({
                             </span>
                         )}
                     </div>
-                    {percent !== null && (
+                    {showTotal && percent !== null && (
                         <div
                             className="h-1.5 overflow-hidden rounded-full bg-recessed"
                             role="meter"

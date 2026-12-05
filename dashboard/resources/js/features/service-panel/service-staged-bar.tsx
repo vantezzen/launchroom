@@ -110,7 +110,7 @@ export function ServiceStagedBar({
             disabledReason={
                 data.canDeploy
                     ? data.blockers.length > 0
-                        ? 'Fix the broken references first'
+                        ? 'Fix the broken reference first'
                         : undefined
                     : 'Applying changes needs the developer role'
             }

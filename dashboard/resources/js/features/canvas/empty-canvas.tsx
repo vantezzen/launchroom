@@ -73,7 +73,7 @@ export function EmptyCanvas({
                 description="Apps with a domain show up here."
             />
         ),
-        app: (
+        internal: (
             <GhostTile
                 logo="github"
                 label="Add a repository"

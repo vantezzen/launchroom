@@ -13,7 +13,7 @@ use Spatie\LaravelData\Data;
 
 final class CreateEnrollmentData extends Data
 {
-    /** "What kind of machine is it?" tiles of the add-server wizard; only shapes copy and the waiting picture. */
+    /** "What kind of machine is it?" tiles of the add-server wizard: shapes copy, the waiting picture and the command (a Mac's has no sudo). */
     public const array MACHINES = ['cloud', 'dedicated', 'home', 'mac', 'board'];
 
     /**

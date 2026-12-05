@@ -3,9 +3,10 @@ import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { Logo } from '@/components/logo';
 import { MetaLine } from '@/components/patterns/meta-line';
-import { Status } from '@/components/status';
+import { Status, StatusIcon } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -18,10 +19,47 @@ import {
     PopoverAnchor,
     PopoverContent,
 } from '@/components/ui/popover';
+import { vocabulary } from '@/lib/vocabulary';
 import { destroy, test, update } from '@/routes/notifications/channels';
 import { SettingsRow } from '@/components/settings/settings-card';
 
 type Channel = App.Data.Alerts.AlertChannelData;
+type NewsEvent = App.Enums.Alerts.AlertDeliveryEvent;
+
+/** What "Send a test" answered, shown in the row (docs/15 §3.6). */
+export type TestResult = { channel: string; ok: boolean; message: string };
+
+/** Deploy news a channel can hear besides alerts (D124), with its words. */
+export const NEWS_EVENTS: { value: NewsEvent; label: string; short: string }[] =
+    (
+        [
+            ['live', 'deploys going live'],
+            ['rolled_back', 'rollbacks'],
+            ['preview_ready', 'previews ready'],
+        ] as const
+    ).map(([value, short]) => ({
+        value,
+        label: vocabulary.Alerts.AlertDeliveryEvent[value].label,
+        short,
+    }));
+
+/** "Also deploys going live and previews ready", or null. */
+export function newsLine(events: NewsEvent[]): string | null {
+    const words = NEWS_EVENTS.filter((event) =>
+        events.includes(event.value),
+    ).map((event) => event.short);
+
+    if (words.length === 0) {
+        return null;
+    }
+
+    const list =
+        words.length === 1
+            ? words[0]
+            : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+    return `Also tells you about ${list}`;
+}
 
 function Delivery({ channel }: { channel: Channel }) {
     if (!channel.enabled) {
@@ -69,18 +107,22 @@ export function ChannelRow({
     channel,
     highlight = false,
     fallback,
+    testResult = null,
 }: {
     channel: Channel;
     /** Just added: the test button is the next step. */
     highlight?: boolean;
+    /** The last "Send a test" answer for this channel, shown under it. */
+    testResult?: TestResult | null;
     /** Instance owners: "Also use it when launchroom itself is down" (fallback channel). */
     fallback?: { canSet: boolean; emailAvailable: boolean };
 }) {
     const canFallback =
         (fallback?.canSet ?? false) &&
         (channel.kind !== 'email' || (fallback?.emailAvailable ?? false));
-    const [confirming, setConfirming] = useState(false);
+    const [popover, setPopover] = useState<'remove' | 'news' | null>(null);
     const [testing, setTesting] = useState(false);
+    const news = newsLine(channel.events);
     const target =
         channel.kind === 'email'
             ? channel.recipients.join(', ')
@@ -99,7 +141,30 @@ export function ChannelRow({
                             {target}
                         </span>
                     )}
-                    <Delivery channel={channel} />
+                    {testResult !== null && !testing ? (
+                        <span
+                            className="flex items-start gap-1.5 type-body text-foreground"
+                            role="status"
+                        >
+                            <StatusIcon
+                                state={testResult.ok ? 'active' : 'failed'}
+                                className="mt-[3px]"
+                            />
+                            <span className="min-w-0 break-words">
+                                {testResult.ok
+                                    ? ''
+                                    : 'The test didn’t arrive. '}
+                                {testResult.message}
+                            </span>
+                        </span>
+                    ) : (
+                        <Delivery channel={channel} />
+                    )}
+                    {news !== null && (
+                        <span className="type-small text-muted-foreground">
+                            {news}
+                        </span>
+                    )}
                     {channel.fallback && (
                         <span className="type-small text-muted-foreground">
                             Also used by your servers when the dashboard is down
@@ -131,7 +196,10 @@ export function ChannelRow({
                     >
                         {testing ? 'Sending…' : 'Send test'}
                     </Button>
-                    <Popover open={confirming} onOpenChange={setConfirming}>
+                    <Popover
+                        open={popover !== null}
+                        onOpenChange={(open) => !open && setPopover(null)}
+                    >
                         <DropdownMenu modal={false}>
                             <PopoverAnchor asChild>
                                 <DropdownMenuTrigger asChild>
@@ -145,6 +213,11 @@ export function ChannelRow({
                                 </DropdownMenuTrigger>
                             </PopoverAnchor>
                             <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                    onSelect={() => setPopover('news')}
+                                >
+                                    Deploy news…
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     onSelect={() =>
                                         patch({ enabled: !channel.enabled })
@@ -211,7 +284,7 @@ export function ChannelRow({
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                     className="text-status-error focus:text-status-error"
-                                    onSelect={() => setConfirming(true)}
+                                    onSelect={() => setPopover('remove')}
                                 >
                                     Remove…
                                 </DropdownMenuItem>
@@ -221,41 +294,114 @@ export function ChannelRow({
                             align="end"
                             className="flex w-80 flex-col gap-3"
                         >
-                            <div className="flex flex-col gap-1">
-                                <p className="type-label">
-                                    Remove {channel.name}?
-                                </p>
-                                <p className="type-body text-muted-foreground">
-                                    Alerts stop going here. Other channels keep
-                                    getting them.
-                                </p>
-                            </div>
-                            <div className="flex justify-end gap-2">
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setConfirming(false)}
-                                >
-                                    Cancel
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="destructive"
-                                    onClick={() =>
-                                        router.delete(destroy(channel.id).url, {
-                                            preserveScroll: true,
-                                            onFinish: () =>
-                                                setConfirming(false),
-                                        })
-                                    }
-                                >
-                                    Remove
-                                </Button>
-                            </div>
+                            {popover === 'news' ? (
+                                <NewsChoice
+                                    channel={channel}
+                                    onSave={(events) => {
+                                        patch({ events });
+                                        setPopover(null);
+                                    }}
+                                    onCancel={() => setPopover(null)}
+                                />
+                            ) : (
+                                <>
+                                    <div className="flex flex-col gap-1">
+                                        <p className="type-label">
+                                            Remove {channel.name}?
+                                        </p>
+                                        <p className="type-body text-muted-foreground">
+                                            Alerts stop going here. Other
+                                            channels keep getting them.
+                                        </p>
+                                    </div>
+                                    <div className="flex justify-end gap-2">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setPopover(null)}
+                                        >
+                                            Cancel
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="destructive"
+                                            onClick={() =>
+                                                router.delete(
+                                                    destroy(channel.id).url,
+                                                    {
+                                                        preserveScroll: true,
+                                                        onFinish: () =>
+                                                            setPopover(null),
+                                                    },
+                                                )
+                                            }
+                                        >
+                                            Remove
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
                         </PopoverContent>
                     </Popover>
                 </>
             )}
         </SettingsRow>
+    );
+}
+
+/**
+ * "Deploy news…": what the channel hears besides alerts, as checkboxes
+ * (D124). Alerts themselves always go to every channel.
+ */
+function NewsChoice({
+    channel,
+    onSave,
+    onCancel,
+}: {
+    channel: Channel;
+    onSave: (events: NewsEvent[]) => void;
+    onCancel: () => void;
+}) {
+    const [events, setEvents] = useState<NewsEvent[]>(channel.events);
+
+    return (
+        <>
+            <div className="flex flex-col gap-1">
+                <p className="type-label">Deploy news for {channel.name}</p>
+                <p className="type-small text-muted-foreground">
+                    Alerts always arrive here. These are extra, for good news.
+                </p>
+            </div>
+            <div className="flex flex-col gap-2.5">
+                {NEWS_EVENTS.map((event) => (
+                    <label
+                        key={event.value}
+                        className="flex items-center gap-2.5 type-body"
+                    >
+                        <Checkbox
+                            checked={events.includes(event.value)}
+                            onCheckedChange={(on) =>
+                                setEvents((current) =>
+                                    on === true
+                                        ? [...current, event.value]
+                                        : current.filter(
+                                              (value) => value !== event.value,
+                                          ),
+                                )
+                            }
+                        />
+                        {event.label}
+                    </label>
+                ))}
+            </div>
+            <div className="flex justify-end gap-2">
+                <Button variant="ghost" size="sm" onClick={onCancel}>
+                    Cancel
+                </Button>
+                <Button size="sm" onClick={() => onSave(events)}>
+                    Save
+                </Button>
+            </div>
+        </>
     );
 }

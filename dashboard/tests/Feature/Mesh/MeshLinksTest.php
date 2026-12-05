@@ -331,6 +331,33 @@ test('placing a workload allocates nothing in its transaction; the queued render
     Event::assertDispatched(NodeStateInvalidated::class, fn (NodeStateInvalidated $event): bool => $event->serverIds === [$b->id]);
 });
 
+test('a new replica that will be reached over the mesh is rendered only once it has its port, so it is created once', function (): void {
+    $team = Team::factory()->create();
+    [$a, , , , $app] = meshProject($team);
+    $replica = Placement::query()->create([
+        'team_id' => $team->id, 'service_instance_id' => $app->service_instance_id, 'deployment_id' => $app->deployment_id,
+        'server_id' => $a->id, 'slot' => 1, 'workload_id' => 'wl_01JB7Z6X9Q3T8M5N2P4R6S8V0X', 'memory_mb' => 256, 'cpus' => 0.5,
+    ]);
+
+    // The rollout's own render, inside its transaction: no port yet, so no workload.
+    $render = resolve(RenderNodeState::class)->handle($a->refresh());
+    expect(workloadOf(json_decode($render->version->document, true), $replica->workload_id))->toBe([]);
+
+    // The queued render after commit allocates the port and creates the workload with it.
+    $state = meshRender($a);
+    expect(workloadOf($state, $replica->workload_id)['publishOnMesh'] ?? null)->toBe(['port' => $replica->refresh()->mesh_port])
+        ->and($replica->mesh_port)->not->toBeNull();
+
+    // A replica past the wait is rendered without a port rather than held back.
+    $late = Placement::query()->create([
+        'team_id' => $team->id, 'service_instance_id' => $app->service_instance_id, 'deployment_id' => $app->deployment_id,
+        'server_id' => $a->id, 'slot' => 2, 'workload_id' => 'wl_01JB7Z6X9Q3T8M5N2P4R6S8V0Y', 'memory_mb' => 256, 'cpus' => 0.5,
+    ]);
+    $late->forceFill(['created_at' => now()->subMinutes(2)])->save();
+    $render = resolve(RenderNodeState::class)->handle($a->refresh());
+    expect(workloadOf(json_decode($render->version->document, true), $late->workload_id))->not->toBe([]);
+});
+
 test('rendering a server writes nothing but its own version', function (): void {
     config(['launchroom.ingress.caddy_modules' => true, 'launchroom.ingress.cert_storage.address' => null]);
     $team = Team::factory()->create();

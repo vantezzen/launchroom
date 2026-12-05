@@ -21,7 +21,7 @@ final class AnalyticsTotalsData extends Data
         public int $status3xx,
         public int $status4xx,
         public int $status5xx,
-        /** 5xx share in percent; null without requests. */
+        /** 5xx share in percent; null under RequestMetrics::MIN_REQUESTS requests (too few to mean anything). */
         public ?float $errorRatePct,
         /** Requests of the previous period; null without any. */
         public ?int $previousRequests,

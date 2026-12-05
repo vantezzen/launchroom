@@ -85,6 +85,8 @@ beforeEach(function (): void {
     $this->upstreamStatus = null;
     $this->stored = ['blobs' => [], 'manifests' => []];
     $this->downloaded = [];
+    // D129: the registry hands out anonymous pull tokens (a public image).
+    $this->anonymous = false;
 });
 
 afterEach(function (): void {
@@ -108,13 +110,17 @@ function fakeRegistries(object $test): void
         if (str_starts_with($url, 'https://auth.example.com/token')) {
             expect($url)->toContain('scope=repository%3Aacme%2Fapi%3Apull');
 
+            if ($auth === '' && $test->anonymous) {
+                return Http::response(['token' => 'anon-token']);
+            }
+
             return $auth === 'Basic '.base64_encode('deploy:'.COPY_SECRET) ? Http::response(['access_token' => 'up-token']) : Http::response('', 401);
         }
 
         if (str_starts_with($url, 'https://registry.example.com/')) {
             expect($url)->not->toContain(COPY_SECRET);
 
-            if ($auth !== 'Bearer up-token') {
+            if ($auth !== 'Bearer up-token' && (! $test->anonymous || $auth !== 'Bearer anon-token')) {
                 return Http::response('', 401, ['WWW-Authenticate' => 'Bearer realm="https://auth.example.com/token",service="registry.example.com",scope="repository:acme/api:pull"']);
             }
 
@@ -193,9 +199,59 @@ test('a private image is copied with every platform into the team mirror, then d
         ->and(ImageReference::isDigestPinned((string) $result?->image))->toBeTrue();
 });
 
-test('images on hosts without sign-in details keep using the public mirror', function (): void {
+test('Docker Hub and GHCR images without sign-in details keep using the public mirror', function (): void {
     expect(resolve(MirrorPrivateImage::class)->handle($this->team->id, ImageReference::tryParse('ghcr.io/acme/api:v1')))->toBeNull()
-        ->and(resolve(MirrorPrivateImage::class)->handle(Team::factory()->create()->id, ImageReference::tryParse('registry.example.com/acme/api:v1')))->toBeNull();
+        ->and(resolve(MirrorPrivateImage::class)->handle(Team::factory()->create()->id, ImageReference::tryParse('nginx:1.29')))->toBeNull()
+        ->and(RegistryImageCopy::query()->count())->toBe(0);
+});
+
+test('a public image on another registry is copied without sign-in details (D129)', function (): void {
+    fakeRegistries($this);
+    $this->anonymous = true;
+    $this->credential->delete();
+    $mirror = resolve(MirrorPrivateImage::class);
+    $reference = ImageReference::tryParse('registry.example.com/acme/api:v1');
+
+    expect($mirror->handle($this->team->id, $reference)?->isPending())->toBeTrue();
+
+    $copy = RegistryImageCopy::query()->sole();
+    expect($copy->status)->toBe(RegistryCopyStatus::Succeeded)
+        ->and($copy->registry_credential_id)->toBeNull()
+        ->and($copy->digest)->toBe($this->indexDigest)
+        ->and($mirror->handle($this->team->id, $reference)?->image)->toBe('127.0.0.1:5000/'.$this->target.'@'.$this->indexDigest);
+});
+
+test('a public registry that wants a sign-in says so', function (): void {
+    fakeRegistries($this);
+    $this->credential->delete();
+
+    resolve(MirrorPrivateImage::class)->handle($this->team->id, ImageReference::tryParse('registry.example.com/acme/api:v1'));
+
+    expect(RegistryImageCopy::query()->sole()->message)->toStartWith('This registry needs a sign-in')
+        ->toContain('Settings → Private registries');
+});
+
+test('local and private-network registries are never read without sign-in details', function (): void {
+    Http::fake();
+    $this->credential->delete();
+
+    $local = resolve(MirrorPrivateImage::class)->handle($this->team->id, ImageReference::tryParse('nas.local/acme/api:v1'));
+    expect($local?->isFailed())->toBeTrue()
+        ->and($local?->message)->toContain('nas.local isn’t a public registry address')
+        ->and(resolve(MirrorPrivateImage::class)->handle($this->team->id, ImageReference::tryParse('10.0.0.5:5000/acme/api:v1'))?->isFailed())->toBeTrue();
+
+    // A public name that resolves to a private address is refused when connecting.
+    app()->instance(DnsResolver::class, new class implements DnsResolver
+    {
+        public function resolve(string $hostname): array
+        {
+            return ['10.0.0.5'];
+        }
+    });
+    resolve(MirrorPrivateImage::class)->handle($this->team->id, ImageReference::tryParse('registry.example.com/acme/api:v1'));
+
+    expect(RegistryImageCopy::query()->sole()->message)->toContain('isn’t a public https address');
+    Http::assertNothingSent();
 });
 
 test('a layer that doesn’t match its digest fails the copy and nothing is stored for it', function (): void {
@@ -249,8 +305,14 @@ test('a failed copy is retried when a later deploy asks again', function (): voi
         ->and(RegistryImageCopy::query()->sole()->status)->toBe(RegistryCopyStatus::Succeeded);
 });
 
-test('an image service on a host with sign-in details waits for the team copy, then deploys from it', function (): void {
+test('an image service on a host with sign-in details waits for the team copy, then deploys from it', function (bool $anonymous): void {
     fakeRegistries($this);
+
+    if ($anonymous) {
+        $this->anonymous = true;
+        $this->credential->delete();
+    }
+
     Projects::server($this->team);
     $project = Projects::create($this->team);
     Projects::image($project, 'api', 'registry.example.com/acme/api:v1', 3000);
@@ -267,4 +329,4 @@ test('an image service on a host with sign-in details waits for the team copy, t
 
     expect($deployment->refresh()->image)->toBe('127.0.0.1:5000/'.$this->target.'@'.$this->indexDigest)
         ->and($deployment->status)->not->toBe(DeploymentStatus::Failed);
-});
+})->with(['sign-in details (D91)' => [false], 'public registry (D129)' => [true]]);

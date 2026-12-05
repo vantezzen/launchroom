@@ -84,6 +84,8 @@ final readonly class BuildTasks
         }
 
         $inputs = $this->inputs($deployment->team_id, $service->id, $environment->environment->id, $service->build, $this->buildArgs($deployment->environment->project, $environment, $service), $source, $sha, $deployment->public_id, $platform, $deployment->git_ref, phpExtensions: $service->phpExtensions);
+        // Rebuild without cache (D132): only servers with buildOptions lease it.
+        $inputs->noCache = $deployment->no_cache ? true : null;
         $keys = BuildKey::buildScopedKeys($environment, $service);
 
         return $this->tasks->create(
@@ -286,12 +288,14 @@ final readonly class BuildTasks
                 throw DomainRuleViolation::on('build.generatedDockerfile', 'The stored Dockerfile is not something launchroom can build.');
             }
 
-            return new BuilderSpec($kind, dockerfile: $dockerfile);
+            return new BuilderSpec($kind, dockerfile: $dockerfile, target: $this->target($build));
         }
 
         $builder = new BuilderSpec(
             $kind,
             dockerfilePath: $kind !== 'railpack' && $build->dockerfilePath !== null && $build->dockerfilePath !== '' ? $this->relPath($build->dockerfilePath, 'build.dockerfilePath') : null,
+            // A stage of the repository's Dockerfile (D132); a Railpack build has none.
+            target: $kind !== 'railpack' ? $this->target($build) : null,
         );
 
         if ($kind === 'dockerfile') {
@@ -324,6 +328,22 @@ final readonly class BuildTasks
         }
 
         return $builder;
+    }
+
+    /**
+     * @throws DomainRuleViolation
+     */
+    private function target(BuildSettings $build): ?string
+    {
+        if ($build->target === null || $build->target === '') {
+            return null;
+        }
+
+        if (preg_match(Grammar::STAGE_NAME, $build->target) !== 1) {
+            throw DomainRuleViolation::on('build.target', "{$build->target} isn’t a Dockerfile stage name: lowercase letters, digits, dots, dashes and underscores.");
+        }
+
+        return $build->target;
     }
 
     /**

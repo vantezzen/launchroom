@@ -6,13 +6,16 @@ namespace App\Http\Controllers\Deployments;
 
 use App\Actions\Deployments\ApplyFailureFix;
 use App\Actions\Deployments\CancelDeployment;
+use App\Actions\Deployments\ProvideRequiredSecrets;
 use App\Actions\Deployments\RedeployService;
 use App\Actions\Deployments\RollbackDeployment;
 use App\Actions\Deployments\SkipDeploymentChecks;
+use App\Data\Api\RedeployInput;
 use App\Data\Deployments\DeploymentDetailData;
 use App\Data\Deployments\DeploymentImpactData;
 use App\Data\Deployments\FailureFixData;
 use App\Data\Deployments\LogPageData;
+use App\Data\Deployments\ProvideSecretsData;
 use App\Enums\FailureFixAction;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
@@ -25,10 +28,14 @@ use App\Queries\DeploymentDetailView;
 use App\Queries\DeploymentImpact;
 use App\Queries\DeploymentLogs;
 use App\Queries\ProjectShell;
+use App\Queries\RollbackPreview;
+use App\Support\Variables\VariableKey;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -65,13 +72,25 @@ final class DeploymentController extends Controller
         return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
     }
 
-    public function redeploy(Request $request, Project $project, Environment $environment, Deployment $deployment, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse
+    /**
+     * What a rollback to $deployment changes for its service (D118): the
+     * rollback dialog's diff.
+     */
+    public function rollbackPreview(Project $project, Environment $environment, Deployment $deployment, RollbackPreview $preview): JsonResponse
+    {
+        RouteScope::deployment($project, $environment, $deployment);
+        Gate::authorize('rollback', $deployment);
+
+        return response()->json(['items' => $preview->for($deployment)]);
+    }
+
+    public function redeploy(Request $request, Project $project, Environment $environment, Deployment $deployment, RedeployInput $input, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse
     {
         RouteScope::deployment($project, $environment, $deployment);
         Gate::authorize('redeploy', $deployment);
 
         $deployment->loadMissing('serviceInstance');
-        $created = $redeploy->handle($deployment->serviceInstance, $deployment, $user, $this->auditActor($request, $user));
+        $created = $redeploy->handle($deployment->serviceInstance, $deployment, $user, $this->auditActor($request, $user), noCache: $input->noCache);
 
         return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
     }
@@ -101,7 +120,39 @@ final class DeploymentController extends Controller
             return to_route('staged-changes.show', [$project->public_id, $environment->public_id]);
         }
 
-        Toast::success('Fix staged and deploying.');
+        Toast::success($data->action === FailureFixAction::ShortGap ? 'Deploying. The current copy stops first, a few seconds offline.' : 'Fix staged and deploying.');
+
+        return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
+    }
+
+    /**
+     * "Save and deploy" on a deployment that stopped for required secrets
+     * (D118): saves them as secret variables; deploys when nothing else is
+     * staged.
+     */
+    public function provideSecrets(Request $request, Project $project, Environment $environment, Deployment $deployment, ProvideSecretsData $data, #[CurrentUser] User $user, ProvideRequiredSecrets $provide): RedirectResponse
+    {
+        RouteScope::deployment($project, $environment, $deployment);
+        $deployment->loadMissing('serviceInstance');
+        Gate::authorize('update', $deployment->serviceInstance);
+        Gate::authorize('deploy', $environment);
+
+        foreach (array_keys($data->values) as $name) {
+            if (! VariableKey::isValid((string) $name)) {
+                throw ValidationException::withMessages(['values' => 'That isn’t a variable name.']);
+            }
+        }
+
+        $created = $provide->handle($deployment, $data->values, $user, $this->auditActor($request, $user));
+        $count = count($data->values);
+
+        if (! $created instanceof Deployment) {
+            Toast::success(($count === 1 ? 'Secret saved.' : 'Secrets saved.').' Other changes are staged too: review and apply them together.');
+
+            return to_route('staged-changes.show', [$project->public_id, $environment->public_id]);
+        }
+
+        Toast::success(($count === 1 ? 'Secret saved' : 'Secrets saved').' and deploying.');
 
         return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
     }

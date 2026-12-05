@@ -4,7 +4,7 @@
         "title": "launchroom API",
         "version": "1",
         "summary": "Deploy, inspect and configure launchroom projects from scripts, CI and the launchroom CLI.",
-        "description": "Bearer tokens from Settings → API tokens (or `launchroom login`). A token is bound to one team and acts as its owner there, narrowed to its abilities. Errors are `{\"error\": {\"code\", \"message\"}}`; lists are `{\"data\": [...], \"meta\": {\"nextCursor\"}}`.",
+        "description": "Bearer tokens from Settings → Tokens & CLI (or `launchroom login`). A token is bound to one team and acts as its owner there, narrowed to its abilities. Errors are `{\"error\": {\"code\", \"message\"}}`; lists are `{\"data\": [...], \"meta\": {\"nextCursor\"}}`.",
         "license": {
             "name": "MIT",
             "identifier": "MIT"
@@ -56,6 +56,9 @@
         },
         {
             "name": "Security"
+        },
+        {
+            "name": "Deploy hooks"
         },
         {
             "name": "Account"
@@ -842,7 +845,11 @@
                                 "accept_4xx",
                                 "add_capabilities",
                                 "fix_volume_owner",
-                                "free_disk"
+                                "free_disk",
+                                "provide_secrets",
+                                "short_gap",
+                                "open_setting",
+                                "set_root_directory"
                             ]
                         }
                     },
@@ -1065,7 +1072,7 @@
             "post": {
                 "operationId": "redeployDeployment",
                 "summary": "Redeploy the commit of a deployment",
-                "description": "Requires the `deploy` ability.",
+                "description": "The body is optional. `noCache: true` builds the commit again without cache, even when its image exists (services built from a repository).\n\nRequires the `deploy` ability.",
                 "tags": [
                     "Deployments"
                 ],
@@ -1097,6 +1104,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RedeployInput"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "202": {
                         "description": "OK",
@@ -2007,7 +2024,7 @@
             "post": {
                 "operationId": "createDeployment",
                 "summary": "Deploy a commit of a service (or redeploy it)",
-                "description": "Git services deploy `sha`, else the head of branch `ref`, else the head of their tracked branch, with the environment's last deployed configuration (staged changes stay staged). `redeploy: true` deploys the current commit again.\n\nRequires the `deploy` ability.",
+                "description": "Git services deploy `sha`, else the head of branch `ref`, else the head of their tracked branch, with the environment's last deployed configuration (staged changes stay staged). `redeploy: true` deploys the current commit again; with `noCache: true` it builds again without cache.\n\nRequires the `deploy` ability.",
                 "tags": [
                     "Deployments"
                 ],
@@ -4504,6 +4521,54 @@
                 }
             }
         },
+        "/hooks/{hook}": {
+            "post": {
+                "operationId": "callDeployHook",
+                "summary": "Call a deploy hook",
+                "description": "No bearer token: the hook's secret goes in `?token=` or the `X-Launchroom-Hook-Token` header. An unknown hook and a wrong secret both answer `404 not_found`; a service that can't be deployed yet answers `409 not_deployed`. 6 calls a minute per hook.",
+                "tags": [
+                    "Deploy hooks"
+                ],
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "hook",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^dhk_[0-9A-Za-z]{1,40}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DeployHookCallData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
         "/imports/{import}": {
             "get": {
                 "operationId": "getImport",
@@ -5978,14 +6043,14 @@
                         ]
                     },
                     "errorRatePct": {
-                        "description": "5xx share in percent.",
+                        "description": "5xx share in percent; null under RequestMetrics::MIN_REQUESTS.",
                         "type": [
                             "number",
                             "null"
                         ]
                     },
                     "clientErrorPct": {
-                        "description": "4xx share in percent (the app's own, without blocked requests).",
+                        "description": "4xx share in percent (the app's own, without blocked requests); null under the minimum.",
                         "type": [
                             "number",
                             "null"
@@ -6013,6 +6078,13 @@
                         "items": {
                             "type": "integer"
                         }
+                    },
+                    "iconUrl": {
+                        "description": "The project's icon (Project::iconUrl), null for the monogram.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -6153,7 +6225,7 @@
                         "type": "integer"
                     },
                     "errorRatePct": {
-                        "description": "5xx share in percent; null without requests.",
+                        "description": "5xx share in percent; null under RequestMetrics::MIN_REQUESTS requests (too few to mean anything).",
                         "type": [
                             "number",
                             "null"
@@ -6593,7 +6665,7 @@
                     "cli",
                     "robot"
                 ],
-                "description": "Where a token was created: Settings → API tokens, a CLI sign-in, or Settings → Robot tokens."
+                "description": "Where a token was created: Settings → Tokens & CLI, a CLI sign-in, or Settings → Tokens & CLI (For CI)."
             },
             "ApiTokenData": {
                 "type": "object",
@@ -8060,6 +8132,11 @@
                     "redeploy": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "noCache": {
+                        "description": "With `redeploy`: build again without cache (D132).",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "required": [
@@ -8209,6 +8286,23 @@
                 "required": [
                     "revision",
                     "deployments"
+                ],
+                "additionalProperties": false
+            },
+            "DeployHookCallData": {
+                "type": "object",
+                "description": "What a deploy hook call started: the deployment's public id and its first status. Nothing else, since the caller has only the URL.",
+                "properties": {
+                    "deployment": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/DeploymentStatus"
+                    }
+                },
+                "required": [
+                    "deployment",
+                    "status"
                 ],
                 "additionalProperties": false
             },
@@ -8816,9 +8910,13 @@
                     "accept_4xx",
                     "add_capabilities",
                     "fix_volume_owner",
-                    "free_disk"
+                    "free_disk",
+                    "provide_secrets",
+                    "short_gap",
+                    "open_setting",
+                    "set_root_directory"
                 ],
-                "description": "The one-click fix an explained deployment failure offers (App\\Support\\Deployments\\Failures\\FailureCatalogue, direction.md §9). `set_port` and `raise_health_timeout` stage the setting and redeploy; `add_variable` opens the variable sheet with the name filled in; `generate_dockerfile` opens the guided sheet in Settings → Build."
+                "description": "The one-click fix an explained deployment failure offers (App\\Support\\Deployments\\Failures\\FailureCatalogue, direction.md §9). `set_port` and `raise_health_timeout` stage the setting and redeploy; `add_variable` opens the variable sheet with the name filled in; `generate_dockerfile` opens the guided sheet in Settings → Build; `provide_secrets` asks for the values in the card; `short_gap` deploys again with the old copy stopped first; `open_setting` opens the setting; `set_root_directory` points the app at the folder that looks like it."
             },
             "FailureFixOutcome": {
                 "type": "string",
@@ -8973,6 +9071,13 @@
                     },
                     "href": {
                         "type": "string"
+                    },
+                    "at": {
+                        "description": "When it was queued, so the page says \"the deploy from 5 days ago\".",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -8988,6 +9093,14 @@
                 "properties": {
                     "finding": {
                         "$ref": "#/components/schemas/FindingCardData"
+                    },
+                    "headline": {
+                        "description": "Plain title, \"OpenSSL bug can crash clickhouse (medium)\" (App\\Support\\Security\\FindingTitle).",
+                        "type": "string"
+                    },
+                    "fix": {
+                        "description": "\"How to fix\", the first thing on the page.",
+                        "$ref": "#/components/schemas/FindingFixData"
                     },
                     "kind": {
                         "type": "string"
@@ -9112,6 +9225,8 @@
                 },
                 "required": [
                     "finding",
+                    "headline",
+                    "fix",
                     "kind",
                     "scope",
                     "presence",
@@ -9131,6 +9246,44 @@
                     "canInvestigate",
                     "canChangeFirewall",
                     "firewallUrl"
+                ],
+                "additionalProperties": false
+            },
+            "FindingFixData": {
+                "type": "object",
+                "description": "\"How to fix\" at the top of a finding: one step in a sentence, built by App\\Support\\Security\\FindingFix. Kinds: `redeploy` (an image service: pulling its tag again brings a fixed build), `update_dependency` (a package in the app's lockfile, with the command), `rebuild` (from the base image of an app launchroom builds), `new_image` (a database or worker image: a newer image version), `none` (no fixed version yet), `fixed` (resolved).",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "command": {
+                        "description": "The command that updates the package (`npm install next@15.5.24`).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "redeployUrl": {
+                        "description": "POST target of Redeploy, when the user may deploy the service.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "settingsUrl": {
+                        "description": "The service's settings page where the image version changes.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "kind",
+                    "text"
                 ],
                 "additionalProperties": false
             },
@@ -9822,6 +9975,11 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "webServer": {
+                        "description": "Printed by the web server inside the app's image, not the app (WebServerLine, D125).",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "required": [
@@ -10159,6 +10317,17 @@
                     "never"
                 ],
                 "description": "How a field behaves when promoting configuration between environments. Declared on Data properties with #[App\\Data\\Attributes\\Promotion]."
+            },
+            "RedeployInput": {
+                "type": "object",
+                "description": "A redeploy, optionally without cache (D132): `noCache` builds again even when an image of the same commit exists, without BuildKit's layer cache. The body is optional; the dashboard's deployment menu sends the same.",
+                "properties": {
+                    "noCache": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "additionalProperties": false
             },
             "ResolvedEnvData": {
                 "type": "object",
@@ -10605,7 +10774,7 @@
             },
             "StartCommandRunInput": {
                 "type": "object",
-                "description": "Run a one-off command (D105): an `argv` or the `name` of a listed command, not both. The timeout defaults to 10 minutes.",
+                "description": "Run a one-off command (D105): an `argv`, the `name` of a listed command, or `scheduled` for a cron service's own command (Run now, D131); exactly one. The timeout defaults to 10 minutes; a scheduled run uses its cron's timeout (at most an hour).",
                 "properties": {
                     "argv": {
                         "description": "The program and its arguments, e.g. [\"php\", \"artisan\", \"migrate:status\"].",
@@ -10633,6 +10802,13 @@
                         ],
                         "minimum": 10,
                         "maximum": 3600
+                    },
+                    "scheduled": {
+                        "description": "true: run a cron service's scheduled command now, as its schedule would (cron services only).",
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
                     }
                 },
                 "additionalProperties": false

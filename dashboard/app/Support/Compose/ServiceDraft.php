@@ -13,6 +13,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\HealthcheckSettings;
+use App\Data\Services\TmpfsMount;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\BlueprintNoteKind;
 use App\Enums\ConnectionStyle;
@@ -68,6 +69,15 @@ final class ServiceDraft
 
     /** Compose `stop_signal` when it isn't SIGTERM (SIGINT). */
     public ?string $stopSignal = null;
+
+    /** Compose `shm_size` in MB (D130). */
+    public ?int $shmSizeMb = null;
+
+    /** @var list<TmpfsMount> Compose `tmpfs` and `type: tmpfs` volumes (D130) */
+    public array $tmpfs = [];
+
+    /** Compose `user`, a name or uid[:gid] (D130). */
+    public ?string $user = null;
 
     /** @var list<string> */
     public array $volumes = [];
@@ -173,6 +183,9 @@ final class ServiceDraft
             backupConsistency: $this->kind->ownsVolumes() && $this->volumes !== [] ? $this->backupConsistency : null,
             stopTimeoutSeconds: $this->kind === ServiceKind::Database ? null : $this->stopTimeoutSeconds,
             stopSignal: $this->kind === ServiceKind::Database ? null : $this->stopSignal,
+            shmSizeMb: $this->kind === ServiceKind::Database ? null : $this->shmSizeMb,
+            tmpfs: $this->kind === ServiceKind::Database ? [] : $this->tmpfs,
+            user: $this->kind === ServiceKind::Database ? null : $this->user,
         );
     }
 

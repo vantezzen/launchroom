@@ -77,7 +77,7 @@ export function DataTab(ref: ServiceRef) {
     );
 }
 
-function DataView({
+export function DataView({
     serviceRef,
     data,
     refresh,
@@ -146,10 +146,6 @@ function DataView({
                                   ? 'Try again'
                                   : 'Open data'}
                         </Button>
-                        <RemoteAccessButton
-                            serviceRef={serviceRef}
-                            kind="database"
-                        />
                         {phase.kind === 'ended' && (
                             <span className="type-small text-muted-foreground">
                                 {phase.reason}
@@ -161,6 +157,12 @@ function DataView({
                             {phase.error}
                         </p>
                     )}
+                    <RemoteAccessButton
+                        serviceRef={serviceRef}
+                        kind="database"
+                        hint="A connection string for a desktop database client, valid while the access runs."
+                        hintClassName="border-t pt-4"
+                    />
                 </div>
             )}
             <HistoryList history={data.history} />

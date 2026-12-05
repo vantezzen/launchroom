@@ -9,6 +9,7 @@ import { CanvasMetricsProvider } from '@/features/canvas/canvas-metrics';
 import { EmptyCanvas } from '@/features/canvas/empty-canvas';
 import { seedServiceDeployments } from '@/features/deployments/service-deployments';
 import { ServiceCanvas } from '@/features/canvas/service-canvas';
+import { useFirstDeployRefresh } from '@/features/canvas/use-first-deploy-refresh';
 import { StagedToolbarButton } from '@/features/staged-changes/staged-changes-pill';
 import { PreviewCanvasBanner } from '@/features/previews/preview-canvas-banner';
 import { DegradedServicesBanner } from '@/features/scheduling/degraded-services-banner';
@@ -58,6 +59,7 @@ export default function ProjectCanvas({
     // The props bring the nodes, the live-status store their status (D108):
     // node, phone list, panel header and top bar read the same snapshot.
     const nodes = withLiveStatuses(pageNodes, useLiveStatus(environment.id));
+    useFirstDeployRefresh(nodes);
     // A deep link to the Deployments tab brought its list along (B2).
     useState(() => {
         if (deployments && panel) {

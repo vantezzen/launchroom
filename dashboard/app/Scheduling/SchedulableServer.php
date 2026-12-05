@@ -96,4 +96,35 @@ final readonly class SchedulableServer
     {
         return $this->name !== '' ? $this->name : "server {$this->id}";
     }
+
+    /**
+     * The same server once $mb more is free (copies of the replica set
+     * being placed that stop first, the short gap, docs/04 §8). Without a
+     * fresh report the estimate already leaves the set out.
+     */
+    public function freeing(int $mb): self
+    {
+        if ($this->availableMemoryMb === null || $mb <= 0) {
+            return $this;
+        }
+
+        return new self(
+            id: $this->id,
+            roles: $this->roles,
+            labels: $this->labels,
+            online: $this->online,
+            memoryMb: $this->memoryMb,
+            allocatedMemoryMb: $this->allocatedMemoryMb,
+            cpus: $this->cpus,
+            allocatedCpus: $this->allocatedCpus,
+            allowPreviews: $this->allowPreviews,
+            allowProduction: $this->allowProduction,
+            platform: $this->platform,
+            reservedMemoryMb: $this->reservedMemoryMb,
+            name: $this->name,
+            draining: $this->draining,
+            availableMemoryMb: $this->availableMemoryMb + $mb,
+            limitMemoryMb: $this->limitMemoryMb,
+        );
+    }
 }

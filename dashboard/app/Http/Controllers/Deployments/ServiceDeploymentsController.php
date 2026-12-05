@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Deployments;
 
 use App\Actions\Deployments\RedeployService;
+use App\Data\Api\RedeployInput;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
 use App\Models\Environment;
@@ -33,12 +34,12 @@ final class ServiceDeploymentsController extends Controller
         return response()->json($deployments->for($instance));
     }
 
-    public function redeploy(Request $request, Project $project, Environment $environment, Service $service, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse
+    public function redeploy(Request $request, Project $project, Environment $environment, Service $service, RedeployInput $input, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse
     {
         $instance = RouteScope::editable(RouteScope::instance($project, $environment, $service));
         Gate::authorize('deploy', $environment);
 
-        $created = $redeploy->handle($instance, null, $user, $this->auditActor($request, $user));
+        $created = $redeploy->handle($instance, null, $user, $this->auditActor($request, $user), noCache: $input->noCache);
 
         return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
     }

@@ -104,3 +104,44 @@ export function diffValues(
             after: show(b.get(key)),
         }));
 }
+
+/** One field across several versions of an object value (promote conflicts). */
+export type FieldColumns = {
+    key: string;
+    label: string;
+    values: string[];
+};
+
+/**
+ * The fields that differ between several JSON object values, each with its
+ * value in every version (Compare & promote shows source, target and the
+ * common base side by side). Null when any present value isn't an object;
+ * a missing version (null) reads as "default".
+ */
+export function diffColumns(values: (string | null)[]): FieldColumns[] | null {
+    const parsed = values.map(parse);
+
+    if (
+        parsed.some((value) => value !== null && !isRecord(value)) ||
+        !parsed.some(isRecord)
+    ) {
+        return null;
+    }
+
+    const maps = parsed.map((value) =>
+        isRecord(value) ? leaves(value) : new Map<string, unknown>(),
+    );
+    const keys = [...new Set(maps.flatMap((map) => [...map.keys()]))];
+
+    return keys
+        .filter(
+            (key) =>
+                new Set(maps.map((map) => JSON.stringify(map.get(key)))).size >
+                1,
+        )
+        .map((key) => ({
+            key,
+            label: keyLabel(key),
+            values: maps.map((map) => show(map.get(key))),
+        }));
+}

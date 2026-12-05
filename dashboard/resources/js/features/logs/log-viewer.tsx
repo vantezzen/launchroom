@@ -123,7 +123,7 @@ export function LogViewer({
     );
 
     const [expanded, setExpanded] = useState<Set<LogSection>>(() =>
-        initialExpanded(allSteps),
+        initialExpanded(allSteps, following),
     );
     const touched = useRef(new Set<LogSection>());
 
@@ -665,7 +665,9 @@ export function LogViewer({
                             setExpandAll(pressed);
 
                             if (!pressed) {
-                                setExpanded(initialExpanded(allSteps));
+                                setExpanded(
+                                    initialExpanded(allSteps, following),
+                                );
                             }
                         }}
                         className="type-label"

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { RequestFailed, requestJson } from '@/lib/http';
 import { branches, index as repositories } from '@/routes/git/repositories';
 import { preview as composePreview } from '@/routes/projects/compose';
-import { inspect } from '@/routes/projects/import';
+import { image as imageInspect, inspect } from '@/routes/projects/import';
 
 type Repository = App.Data.Git.GitRepositoryData;
 type Inspection = App.Data.Projects.RepositoryInspectionData;
@@ -18,6 +18,7 @@ const newProjectKeys = {
         [...newProjectKeys.all, 'inspection', repository, branch] as const,
     composePreview: (payload: unknown) =>
         [...newProjectKeys.all, 'compose-preview', payload] as const,
+    image: (image: string) => [...newProjectKeys.all, 'image', image] as const,
 };
 
 export function failureMessage(
@@ -127,5 +128,26 @@ export function useComposePreview(payload: object, ready: boolean) {
         staleTime: Infinity,
         refetchOnWindowFocus: false,
         placeholderData: keepPreviousData,
+    });
+}
+
+/**
+ * What the registry says about an image before the project exists (U04):
+ * found or not, and the ports it declares. Kept for a few minutes so going
+ * back and forth between the start screen and the image step is instant.
+ */
+export function useImageInspection(image: string | null) {
+    return useQuery({
+        queryKey: newProjectKeys.image(image ?? ''),
+        queryFn: ({ signal }) =>
+            requestJson<App.Data.Projects.ImageInspectionData>(
+                'get',
+                imageInspect({ query: { image: image ?? '' } }).url,
+                undefined,
+                signal,
+            ),
+        enabled: image !== null && image !== '',
+        retry: false,
+        staleTime: 5 * 60_000,
     });
 }

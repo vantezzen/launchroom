@@ -4,6 +4,10 @@ export type SettingsContext = {
     settings: App.Data.Canvas.ServiceSettingsData;
     canUpdate: boolean;
     canDelete: boolean;
+    /** May run one-off commands (the Console's permission): a cron's Run now (D131). */
+    canRun?: boolean;
     /** Newer releases of an image service (D106); null for other kinds. */
     update?: App.Data.AppUpdates.ServiceUpdateData | null;
+    /** Where the source lives (the repository's page on its host); null while loading. */
+    origin?: App.Data.Canvas.ServiceOriginData | null;
 };

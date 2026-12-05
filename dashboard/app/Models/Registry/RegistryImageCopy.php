@@ -8,6 +8,7 @@ use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Registry\RegistryCopyStatus;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Team;
+use App\Support\Images\ImageReference;
 use App\Support\Images\RegistryLayout;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One private image copied into launchroom's registry (D91, docs/05 §6):
+ * One image copied into launchroom's registry (D91, D129, docs/05 §6),
+ * private with the team's sign-in details or public from a registry the
+ * pull-through mirror doesn't serve (no credential):
  * `source` (`<host>/<repository>`) at `reference` (a tag or a digest) is
  * copied by digest into the team's mirror path
  * `mirror/team_<team id>/<host>/<repository>`, which servers pull from
@@ -55,6 +58,32 @@ final class RegistryImageCopy extends Model
     public static function mirrorRepository(Team $team, string $source): string
     {
         return strtolower(RegistryLayout::MIRROR.'/'.$team->public_id.'/'.$source);
+    }
+
+    /** `lscr.io/linuxserver/nginx`: what a copy row's `source` holds. */
+    public static function sourceOf(ImageReference $reference): string
+    {
+        return strtolower($reference->registry.'/'.$reference->repository);
+    }
+
+    /** The tag or digest a copy row was asked for. */
+    public static function referenceOf(ImageReference $reference): string
+    {
+        return $reference->digest ?? $reference->tag ?? 'latest';
+    }
+
+    /**
+     * The team's finished copy of $reference, if there is one.
+     */
+    public static function succeededFor(int $teamId, ImageReference $reference): ?self
+    {
+        return self::query()
+            ->where('team_id', $teamId)
+            ->where('source', self::sourceOf($reference))
+            ->where('reference', self::referenceOf($reference))
+            ->where('status', RegistryCopyStatus::Succeeded->value)
+            ->whereNotNull('digest')
+            ->first();
     }
 
     /**

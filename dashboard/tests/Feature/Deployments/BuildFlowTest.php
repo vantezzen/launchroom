@@ -31,6 +31,7 @@ use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
+use App\Enums\FailureFixAction;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\ServicePlanStatus;
@@ -46,6 +47,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\FailureExplanations;
 use App\Services\Registry\RegistryTokenIssuer;
 use App\Services\Registry\RegistryTokenKeyFile;
 use App\Support\Deployments\EffectiveDeploy;
@@ -312,6 +314,33 @@ test('build failures map the protocol failure class; transient ones get one more
         ->and($deployment->failure_class)->toBe(DeploymentFailureClass::PlanError)
         ->and($deployment->failure_message)->toBe('Build failed (plan): railpack could not plan')
         ->and($deployment->plan?->summary?->builderReason->value)->toBe('railpack');
+});
+
+test('a plan that finds the app in a subfolder explains it and its fix builds from that folder only', function (): void {
+    [$team, $server, , $project, $production, , $app] = bfProject();
+    bfDeploy($production);
+    $deployment = bfLatest($app);
+
+    bfComplete($server, bfLease($server)[0]->id, ['outcome' => 'failed', 'error' => 'railpack could not plan this app', 'failure' => [
+        'class' => 'plan_error', 'step' => 'plan', 'retryable' => false,
+        'hints' => [['code' => 'railpack-cannot-plan', 'message' => 'Railpack could not detect how to build this app.'], ['code' => 'app-in-subfolder', 'message' => 'The root directory has nothing to build, but web/ has a package.json. Set the root directory to web.']],
+        'summary' => ['builder' => 'railpack', 'builderReason' => 'railpack', 'rootCandidates' => ['web']],
+    ]]);
+
+    $explanation = resolve(FailureExplanations::class)->explain($deployment->refresh(), null);
+    expect($explanation?->key)->toBe('app_in_subfolder')
+        ->and($explanation?->action)->toBe(FailureFixAction::SetRootDirectory)
+        ->and($explanation?->params)->toBe(['directory' => 'web']);
+
+    $url = route('deployments.fix', ['project' => $project->public_id, 'environment' => $production->public_id, 'deployment' => $deployment->public_id]);
+    $owner = memberOf($team, TeamRole::Developer);
+    $this->actingAs($owner)->post($url, ['action' => 'set_root_directory', 'directory' => 'api'])->assertSessionHasErrors('directory');
+    $this->actingAs($owner)->post($url, ['action' => 'set_root_directory', 'directory' => '../etc'])->assertSessionHasErrors('directory');
+    expect($app->refresh()->source->rootDirectory)->toBe('');
+
+    $this->actingAs($owner)->post($url, ['action' => 'set_root_directory', 'directory' => 'web'])->assertSessionHasNoErrors();
+    expect($app->refresh()->source->rootDirectory)->toBe('web')
+        ->and(bfLatest($app)->id)->not->toBe($deployment->id);
 });
 
 test('a build that passed its deadline fails as timed out, not as a build error', function (): void {

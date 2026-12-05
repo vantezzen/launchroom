@@ -124,9 +124,9 @@ final readonly class TeamAnalytics
             timestamps: $w['timestamps'],
             totals: new AnalyticsTotalsData(
                 $totals['requests'], $totals['s2'], $totals['s3'], $totals['s4'], $totals['s5'],
-                RequestMetrics::rate($totals['s5'], $totals['requests']),
+                RequestMetrics::share($totals['s5'], $totals['requests']),
                 $previousRequests > 0 ? $previousRequests : null,
-                $previousRequests > 0 ? RequestMetrics::rate($previousErrors, $previousRequests) : null,
+                $previousRequests > 0 ? RequestMetrics::share($previousErrors, $previousRequests) : null,
                 $blocked,
                 BlockedRequests::total($scope, $range, $now, $w['previousFrom'], $w['from']),
             ),
@@ -169,7 +169,7 @@ final readonly class TeamAnalytics
             return [];
         }
 
-        $projects = Project::query()->where('team_id', $team->id)->whereKey(array_keys($byProject))->get(['id', 'public_id', 'name', 'color_slot'])->keyBy('id');
+        $projects = Project::query()->where('team_id', $team->id)->whereKey(array_keys($byProject))->get(['id', 'public_id', 'name', 'color_slot', 'icon_path', 'icon_version'])->keyBy('id');
         $production = Environment::query()
             ->whereIn('project_id', array_keys($byProject))
             ->where('kind', EnvironmentKind::Production->value)
@@ -193,12 +193,13 @@ final readonly class TeamAnalytics
                 is_string($env) ? $env : null,
                 $agg['requests'],
                 $before > 0 ? $before : null,
-                RequestMetrics::rate($agg['s5'], $agg['requests']),
-                RequestMetrics::rate($agg['s4'], $agg['requests']),
+                RequestMetrics::share($agg['s5'], $agg['requests']),
+                RequestMetrics::share($agg['s4'], $agg['requests']),
                 array_values($agg['series']),
                 $agg['blocked'] ?? 0,
                 array_values($agg['s5Series']),
                 array_values($agg['s4Series']),
+                $project->iconUrl(),
             );
         }
 
@@ -224,7 +225,7 @@ final readonly class TeamAnalytics
             $server = $servers->get($id);
 
             if ($server instanceof Server) {
-                $out[] = new AnalyticsSplitData($server->public_id, $server->name, $agg['requests'], RequestMetrics::rate($agg['s5'], $agg['requests']), array_values($agg['series']), $server->status === ServerStatus::Revoked);
+                $out[] = new AnalyticsSplitData($server->public_id, $server->name, $agg['requests'], RequestMetrics::share($agg['s5'], $agg['requests']), array_values($agg['series']), $server->status === ServerStatus::Revoked);
             }
         }
 
@@ -250,6 +251,7 @@ final readonly class TeamAnalytics
             ->fromSub($this->scoped('request_analytics_samples', $team, $range, $now, $from, null, AnalyticsTiers::ANALYTICS)->select(['project_id', 'paths']), 's')
             ->crossJoin(DB::raw('jsonb_array_elements(s.paths) as e'))
             ->selectRaw("s.project_id, e->>'p' as path, sum((e->>'r')::bigint) as r, sum((e->>'e4')::bigint) as e4, sum((e->>'e5')::bigint) as e5")
+            ->whereRaw("e->>'p' not like ?", [RequestAnalytics::OWN_PATHS])
             ->groupByRaw("s.project_id, e->>'p'")
             ->orderByDesc('r')
             ->orderBy('path')

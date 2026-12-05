@@ -16,6 +16,7 @@ final class OnboardingStateData extends Data
      * @param  list<string>  $skipped  skipped App\Enums\Instance\OnboardingStep values
      * @param  list<int>  $twoFactorDismissed  users who chose "Not now" on the 2FA recommendation
      * @param  list<int>  $smallServerHintDismissed  users who dismissed "This server is small"
+     * @param  list<TeamOnboardingStateData>  $teams  team owners' checklists (U06), one entry per team
      */
     public function __construct(
         public ?string $dismissedAt = null,
@@ -26,7 +27,33 @@ final class OnboardingStateData extends Data
         public ?DomainConfirmationData $domainConfirmed = null,
         /** The first-live card on the canvas was dismissed (ISO 8601). */
         public ?string $firstAppSeenAt = null,
+        public array $teams = [],
     ) {}
+
+    public function forTeam(int $teamId): TeamOnboardingStateData
+    {
+        foreach ($this->teams as $team) {
+            if ($team->teamId === $teamId) {
+                return $team;
+            }
+        }
+
+        return new TeamOnboardingStateData($teamId);
+    }
+
+    /**
+     * A copy with $state replacing the team's entry.
+     */
+    public function withTeam(TeamOnboardingStateData $state): self
+    {
+        $copy = clone $this;
+        $copy->teams = [
+            ...array_values(array_filter($this->teams, static fn (TeamOnboardingStateData $team): bool => $team->teamId !== $state->teamId)),
+            $state,
+        ];
+
+        return $copy;
+    }
 
     public function confirmed(?string $domain): bool
     {

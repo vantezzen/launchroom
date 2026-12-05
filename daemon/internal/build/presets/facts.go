@@ -39,6 +39,10 @@ type Facts struct {
 	Listeners []Listener
 	// EnvRefs are variable names referenced in the source (sorted, unique).
 	EnvRefs []string
+	// EnvDefaults are the EnvRefs that have a fallback value at every place
+	// the source reads them (sorted, unique): env('X', 'y'),
+	// process.env.X ?? 'y', os.getenv('X', 'y'), ENV.fetch('X', 'y').
+	EnvDefaults []string
 	// BuildEnv are the names of the build-scoped variables of this build.
 	BuildEnv []string
 	// JS are facts from JavaScript framework config files and lockfiles.
@@ -125,20 +129,42 @@ func Gather(fsys fs.FS, buildEnv []string) Facts {
 var (
 	reListen   = regexp.MustCompile(`\.listen\(\s*([0-9]{2,5})\s*[,)]`)
 	reReadPort = regexp.MustCompile(`process\.env\.PORT|process\.env\[['"]PORT['"]\]|Deno\.env\.get\(['"]PORT|Bun\.env\.PORT`)
-	reEnvRefs  = []*regexp.Regexp{
-		regexp.MustCompile(`process\.env\.([A-Z_][A-Z0-9_]*)`),
-		regexp.MustCompile(`process\.env\[['"]([A-Z_][A-Z0-9_]*)['"]\]`),
-		regexp.MustCompile(`import\.meta\.env\.([A-Z_][A-Z0-9_]*)`),
-		regexp.MustCompile(`\benv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`),
-		regexp.MustCompile(`os\.environ(?:\.get)?[\[(]\s*['"]([A-Z_][A-Z0-9_]*)['"]`),
-		regexp.MustCompile(`os\.getenv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`),
-		regexp.MustCompile(`getenv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`),
+	reEnvRefs  = []envRef{
+		{regexp.MustCompile(`process\.env\.([A-Z_][A-Z0-9_]*)`), reJSDefault},
+		{regexp.MustCompile(`process\.env\[['"]([A-Z_][A-Z0-9_]*)['"]\]`), reJSDefault},
+		{regexp.MustCompile(`import\.meta\.env\.([A-Z_][A-Z0-9_]*)`), reJSDefault},
+		{regexp.MustCompile(`\benv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`), reArgDefault},
+		{regexp.MustCompile(`os\.environ\.get\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`), reCallDefault},
+		{regexp.MustCompile(`os\.environ\[\s*['"]([A-Z_][A-Z0-9_]*)['"]`), nil},
+		{regexp.MustCompile(`os\.getenv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`), reCallDefault},
+		{regexp.MustCompile(`getenv\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`), reCallDefault},
+		{regexp.MustCompile(`\bENV\[\s*['"]([A-Z_][A-Z0-9_]*)['"]\s*\]`), reJSDefault},
+		{regexp.MustCompile(`\bENV\.fetch\(\s*['"]([A-Z_][A-Z0-9_]*)['"]`), reFetchDefault},
 	}
-	sourceExts  = []string{".js", ".mjs", ".cjs", ".ts", ".mts", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".py", ".php"}
-	skippedDirs = []string{"node_modules", "vendor", ".git", ".next", "dist", "build", ".venv", "venv", "__pycache__", "storage", ".nuxt", ".svelte-kit", "coverage"}
+	// What follows a reference when it has a fallback: `?? y` / `|| y`
+	// (JS, Ruby), a second argument (PHP env(), Python, Ruby fetch), or
+	// `) ?: y` / `) or y` after a one-argument call, `) { … }` / `) do` for
+	// Ruby's fetch with a block.
+	reJSDefault    = regexp.MustCompile(`^\s*(\?\?|\|\|)`)
+	reArgDefault   = regexp.MustCompile(`^\s*,`)
+	reCallDefault  = regexp.MustCompile(`^\s*(,|\)\s*(\?:|\?\?|\|\||or\b))`)
+	reFetchDefault = regexp.MustCompile(`^\s*(,|\)\s*(\{|do\b))`)
+	sourceExts     = []string{".js", ".mjs", ".cjs", ".ts", ".mts", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".py", ".php", ".rb"}
+	skippedDirs    = []string{"node_modules", "vendor", ".git", ".next", "dist", "build", ".venv", "venv", "__pycache__", "storage", ".nuxt", ".svelte-kit", "coverage", "tmp", "log"}
 )
 
+// envRef is one way source code reads a variable; deflt matches the text
+// right after the reference when it supplies a fallback (nil: never).
+type envRef struct {
+	re    *regexp.Regexp
+	deflt *regexp.Regexp
+}
+
+// maxDefaultLookahead bounds how far after a reference a fallback is looked for.
+const maxDefaultLookahead = 64
+
 func scanSources(fsys fs.FS, f *Facts) {
+	// refs maps each referenced name to whether every read so far has a fallback.
 	refs := map[string]bool{}
 	files := 0
 	_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -162,10 +188,15 @@ func scanSources(fsys fs.FS, f *Facts) {
 		if !ok {
 			return nil
 		}
-		for _, re := range reEnvRefs {
-			for _, m := range re.FindAllStringSubmatch(s, -1) {
-				if len(refs) < maxEnvRefs {
-					refs[m[1]] = true
+		for _, ref := range reEnvRefs {
+			for _, m := range ref.re.FindAllStringSubmatchIndex(s, -1) {
+				name := s[m[2]:m[3]]
+				rest := s[m[1]:min(len(s), m[1]+maxDefaultLookahead)]
+				defaulted := ref.deflt != nil && ref.deflt.MatchString(rest)
+				if prev, seen := refs[name]; seen {
+					refs[name] = prev && defaulted
+				} else if len(refs) < maxEnvRefs {
+					refs[name] = defaulted
 				}
 			}
 		}
@@ -177,8 +208,12 @@ func scanSources(fsys fs.FS, f *Facts) {
 		}
 		return nil
 	})
-	for k := range refs {
+	for k, defaulted := range refs {
 		f.EnvRefs = append(f.EnvRefs, k)
+		if defaulted {
+			f.EnvDefaults = append(f.EnvDefaults, k)
+		}
 	}
 	slices.Sort(f.EnvRefs)
+	slices.Sort(f.EnvDefaults)
 }

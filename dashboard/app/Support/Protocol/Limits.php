@@ -24,6 +24,8 @@ final class Limits
 
     public const int ENV_VARS = 1024;
 
+    public const int HEADER_VALUE_BYTES = 1024;
+
     public const int HEALTH_DURATION_SECONDS = 3600;
 
     public const int HIBERNATION_GROUPS = 256;
@@ -52,15 +54,27 @@ final class Limits
 
     public const int MESSAGE_BYTES = 4096;
 
+    public const int PROTECTION_EXCEPTIONS = 16;
+
     public const int REGISTRY_MESH_PORT = 5000;
 
     public const int RESTART_AFTER_MAX_SECONDS = 3600;
 
     public const int RESTART_AFTER_MIN_SECONDS = 60;
 
+    public const int ROUTE_ALLOW_FROM = 64;
+
+    public const int ROUTE_HEADERS = 32;
+
+    public const int ROUTE_PATHS = 16;
+
     public const int ROUTE_UPSTREAMS = 64;
 
     public const int STOP_TIMEOUT_SECONDS = 300;
+
+    public const int TMPFS_MOUNTS = 8;
+
+    public const int TMPFS_SIZE_MB = 1048576;
 
     public const int WAF_EXCLUDABLE_MAX = 944999;
 

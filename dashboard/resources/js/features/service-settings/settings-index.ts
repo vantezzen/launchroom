@@ -3,8 +3,11 @@ import type { SettingDraft, SettingResult } from '@/components/settings/search';
 import type { SectionId, SettingsArea } from './sections';
 import type { SettingsContext } from './settings-context';
 
-/** Where a result leads: a settings page. */
+/** Where a result leads: a settings page (Variables: the panel tab, D121). */
 type SettingTarget = SectionId;
+
+/** Results whose target is the Variables tab: the shell hands them to `onSelectOther`. */
+export const VARIABLES_TAB_GROUP = 'Variables tab';
 
 /**
  * Every setting of the Settings tab for this service (docs/08 §16), in
@@ -37,9 +40,9 @@ export function settingsIndex(
         },
         {
             target: 'general',
-            label: 'Slug',
-            hint: 'Private hostname, fixed once created',
-            keywords: ['identifier', 'handle', 'hostname'],
+            label: 'Internal name',
+            hint: 'Used in private addresses, fixed once created',
+            keywords: ['slug', 'identifier', 'handle', 'hostname'],
             anchor: 'slug',
         },
 
@@ -176,7 +179,7 @@ export function settingsIndex(
         {
             target: 'build',
             label: 'Builder',
-            hint: 'Railpack or your Dockerfile',
+            hint: 'Detected by the build, or your Dockerfile',
             keywords: ['railpack', 'dockerfile', 'docker', 'buildpack'],
             anchor: 'builder',
         },
@@ -186,6 +189,14 @@ export function settingsIndex(
             hint: 'Build with your own Dockerfile',
             keywords: ['dockerfile path', 'docker', 'containerfile'],
             anchor: 'dockerfile',
+            fallback: 'builder',
+        },
+        {
+            target: 'build',
+            label: 'Build stage',
+            hint: 'Build one stage of a multi-stage Dockerfile',
+            keywords: ['target', 'stage', 'multi-stage', 'FROM AS', 'compose'],
+            anchor: 'build-target',
             fallback: 'builder',
         },
         {
@@ -345,6 +356,37 @@ export function settingsIndex(
         },
         {
             target: 'deploy',
+            label: 'When memory is short',
+            hint: 'Ask, allow a short gap, or never go offline',
+            keywords: [
+                'memory',
+                'short gap',
+                'downtime',
+                'room',
+                'rolling update',
+                'offline',
+            ],
+            anchor: 'short-gap',
+            when: kind !== 'database' && settings.volumes.length === 0,
+        },
+        {
+            target: 'deploy',
+            label: 'Deploy hooks',
+            hint: 'A URL that deploys this app, for a CMS',
+            keywords: [
+                'deploy hook',
+                'webhook',
+                'cms',
+                'contentful',
+                'sanity',
+                'url',
+                'trigger',
+            ],
+            anchor: 'deploy-hooks',
+            when: settings.deployHooks !== null,
+        },
+        {
+            target: 'deploy',
             label: 'Stop timeout',
             hint: 'How long a stopping replica may finish its work',
             keywords: [
@@ -420,6 +462,22 @@ export function settingsIndex(
             hint: 'When it runs next',
             keywords: ['upcoming', 'next', 'when', 'cron'],
             anchor: 'schedule-next-runs',
+            fallback: 'schedule-mode',
+        },
+        {
+            target: 'schedule',
+            label: 'Timeout',
+            hint: 'Stop a run that takes too long',
+            keywords: ['timeout', 'time limit', 'stop', 'long', 'hang', 'cron'],
+            anchor: 'schedule-timeout',
+            fallback: 'schedule-mode',
+        },
+        {
+            target: 'schedule',
+            label: 'Run now',
+            hint: 'Run the job once now',
+            keywords: ['run now', 'trigger', 'test', 'once', 'manual', 'cron'],
+            anchor: 'schedule-run-now',
             fallback: 'schedule-mode',
         },
 
@@ -680,6 +738,27 @@ export function settingsIndex(
         },
         {
             target: 'advanced',
+            label: 'Memory and user',
+            hint: 'Shared memory, in-memory folders and the user it runs as',
+            keywords: [
+                'shm',
+                'shm_size',
+                '/dev/shm',
+                'shared memory',
+                'tmpfs',
+                'in-memory',
+                'ramdisk',
+                'user',
+                'uid',
+                'puppeteer',
+                'chromium',
+                'compose',
+            ],
+            anchor: 'memory-and-user',
+            when: kind !== 'database',
+        },
+        {
+            target: 'advanced',
             label: 'Config files',
             hint: 'Files written into the container before it starts',
             keywords: [
@@ -736,5 +815,7 @@ export function settingsIndex(
         },
     ];
 
-    return buildSettingsIndex<SettingTarget>(drafts, areas);
+    return buildSettingsIndex<SettingTarget>(drafts, areas, {
+        extra: { variables: VARIABLES_TAB_GROUP },
+    });
 }

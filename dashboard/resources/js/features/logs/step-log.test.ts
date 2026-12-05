@@ -116,6 +116,14 @@ describe('follow the running step', () => {
         expect([...initialExpanded([step('build', 'succeeded')])]).toEqual([]);
     });
 
+    test('runtime logs of a live, settled deployment start closed (U23)', () => {
+        const steps = [step('health', 'succeeded'), step('runtime', 'running')];
+
+        expect([...initialExpanded(steps, false)]).toEqual([]);
+        // While the deployment still runs, its first output is worth seeing.
+        expect([...initialExpanded(steps, true)]).toEqual(['runtime']);
+    });
+
     test('the next step opens and the finished one closes while following', () => {
         const before = [step('build', 'running'), step('rollout', 'pending')];
         const after = [step('build', 'succeeded'), step('rollout', 'running')];

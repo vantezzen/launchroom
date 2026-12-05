@@ -7,6 +7,7 @@ use App\Enums\TeamRole;
 use App\Models\AuditEvent;
 use App\Models\Membership;
 use App\Models\Team;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
@@ -26,6 +27,23 @@ test('the team settings page lists members', function (): void {
     $this->actingAs($this->admin)->get(route('team.edit'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('settings/team')->has('members', 3)->where('canManageMembers', true));
+});
+
+test('owners and admins see each member\'s two-factor and last sign-in; others don\'t', function (): void {
+    // memberOf() gives everyone two-factor: the owner turns it off here.
+    $this->owner->forceFill(['two_factor_confirmed_at' => null, 'two_factor_secret' => null])->save();
+
+    event(new Login('web', $this->owner, false));
+    expect($this->owner->refresh()->last_signed_in_at)->not->toBeNull();
+
+    $this->actingAs($this->admin)->get(route('team.edit'))
+        ->assertInertia(fn ($page) => $page
+            ->where('members.2.twoFactor', true)
+            ->where('members.0.twoFactor', false)
+            ->where('members.0.lastSignedInAt', fn (?string $at): bool => $at !== null));
+
+    $this->actingAs($this->developer)->get(route('team.edit'))
+        ->assertInertia(fn ($page) => $page->where('members.0.twoFactor', null)->where('members.0.lastSignedInAt', null));
 });
 
 test('admins change roles up to their own and the change is audited', function (): void {

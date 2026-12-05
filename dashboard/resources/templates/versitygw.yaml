@@ -1,6 +1,6 @@
 schema: launchroom.template/v1
 id: versitygw
-name: versitygw
+name: S3 storage (versitygw)
 tagline: S3-compatible object storage on a volume.
 description: >-
     An S3 gateway in front of a plain folder: buckets for uploads, backups and

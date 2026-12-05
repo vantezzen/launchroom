@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\AppUpdates;
 
+use App\Data\Protocol\V1\ImageFacts;
 use App\Models\Registry\RegistryCredential;
 use App\Services\Crypto\SealedColumns;
 use App\Services\Http\SafeHttpClient;
@@ -48,8 +49,8 @@ final readonly class ImageRegistry
 
     /**
      * How to sign in for $reference: the team's details for its host,
-     * anonymous for the public registries the mirror serves, else null (a
-     * host launchroom can't read).
+     * anonymous for a public registry host (D129), else null (a local or
+     * private host launchroom can't read without sign-in details).
      */
     public function auth(int $teamId, ImageReference $reference): ?UpstreamAuth
     {
@@ -59,7 +60,7 @@ final readonly class ImageRegistry
             return new UpstreamAuth($credential->host, $credential->username, (string) $this->sealed->reveal($credential, 'secret'));
         }
 
-        return isset(RegistryLayout::MIRRORED[$reference->registry]) ? UpstreamAuth::anonymous($reference->registry) : null;
+        return RegistryLayout::isPublicHost($reference->registry) ? UpstreamAuth::anonymous($reference->registry) : null;
     }
 
     /**
@@ -190,12 +191,115 @@ final readonly class ImageRegistry
     }
 
     /**
+     * The TCP ports the image at $digest declares (`EXPOSE`), lowest first,
+     * cached per digest like the other facts. Used to suggest a port before
+     * an image service exists (New project → Docker image).
+     *
+     * @return list<int>
+     *
+     * @throws UpstreamRegistryError
+     */
+    public function exposedPorts(UpstreamAuth $auth, ImageReference $reference, string $digest): array
+    {
+        $key = 'app-updates:ports:'.$reference->registry.'/'.$reference->repository.'@'.$digest;
+        $cached = $this->cache->get($key);
+
+        if (is_array($cached)) {
+            return array_values(array_filter($cached, is_int(...)));
+        }
+
+        $ports = $this->portsOf($this->configDocument($auth, $reference, $digest));
+        $this->cache->put($key, $ports, self::FACTS_SECONDS);
+
+        return $ports;
+    }
+
+    /**
+     * @param  array<array-key, mixed>|null  $config
+     * @return list<int>
+     */
+    private function portsOf(?array $config): array
+    {
+        $exposed = is_array($config['config'] ?? null) && is_array($config['config']['ExposedPorts'] ?? null) ? $config['config']['ExposedPorts'] : [];
+        $ports = [];
+
+        foreach (array_keys($exposed) as $spec) {
+            // "80/tcp", "53/udp" or a bare "8080".
+            if (preg_match('#^([0-9]{1,5})(?:/(tcp|udp|sctp))?$#D', (string) $spec, $match) === 1 && ($match[2] ?? 'tcp') === 'tcp') {
+                $port = (int) $match[1];
+
+                if ($port >= 1 && $port <= 65535) {
+                    $ports[] = $port;
+                }
+            }
+        }
+
+        $ports = array_values(array_unique($ports));
+        sort($ports);
+
+        return $ports;
+    }
+
+    /**
+     * How the image at $digest runs (its config's `User` and TCP `EXPOSE`
+     * ports), cached per digest. Read before an image service's first
+     * rollout, so an image that starts as root gets the capabilities it needs
+     * to switch to its own user from the first start (D93, D133) instead of
+     * crash-looping until a server reports the facts. Null when the registry
+     * has no config for it or the user doesn't fit the protocol.
+     *
+     * @throws UpstreamRegistryError
+     */
+    public function imageFacts(UpstreamAuth $auth, ImageReference $reference, string $digest): ?ImageFacts
+    {
+        $key = 'app-updates:image-facts:'.$reference->registry.'/'.$reference->repository.'@'.$digest;
+        $cached = $this->cache->get($key);
+
+        if (is_array($cached)) {
+            return $cached === [] ? null : ImageFacts::from($cached);
+        }
+
+        $config = $this->configDocument($auth, $reference, $digest);
+        $settings = is_array($config) && is_array($config['config'] ?? null) ? $config['config'] : null;
+        $user = $settings['User'] ?? '';
+        $facts = $settings === null || ! is_string($user) || strlen($user) > 64
+            ? null
+            : new ImageFacts($user === '' ? null : $user, $this->portsOf($config));
+        $this->cache->put($key, $facts?->toArray() ?? [], self::FACTS_SECONDS);
+
+        return $facts;
+    }
+
+    /**
      * The image config's `created` and source label, through the platform
      * manifest launchroom runs most (linux/amd64, else the first image).
      *
      * @throws UpstreamRegistryError
      */
     private function config(UpstreamAuth $auth, ImageReference $reference, string $digest): ReleaseFacts
+    {
+        $config = $this->configDocument($auth, $reference, $digest);
+
+        if ($config === null) {
+            return new ReleaseFacts(null, null);
+        }
+
+        $labels = is_array($config['config'] ?? null) && is_array($config['config']['Labels'] ?? null) ? $config['config']['Labels'] : [];
+        $created = $labels['org.opencontainers.image.created'] ?? ($config['created'] ?? null);
+        $source = $labels['org.opencontainers.image.source'] ?? null;
+
+        return new ReleaseFacts(is_string($created) ? $this->date($created) : null, is_string($source) ? $source : null);
+    }
+
+    /**
+     * The image config blob behind $digest (an index resolves to its
+     * linux/amd64 image, else the first linux one); null when there is none.
+     *
+     * @return array<array-key, mixed>|null
+     *
+     * @throws UpstreamRegistryError
+     */
+    private function configDocument(UpstreamAuth $auth, ImageReference $reference, string $digest): ?array
     {
         $manifest = $this->upstream->manifest($auth, $reference->repository, $digest);
         $document = json_decode($manifest->bytes, true);
@@ -205,7 +309,7 @@ final readonly class ImageRegistry
             $child = $this->platformChild($children);
 
             if ($child === null) {
-                return new ReleaseFacts(null, null);
+                return null;
             }
 
             $document = json_decode($this->upstream->manifest($auth, $reference->repository, $child)->bytes, true);
@@ -214,15 +318,10 @@ final readonly class ImageRegistry
         $configDigest = is_array($document) && is_array($document['config'] ?? null) ? ($document['config']['digest'] ?? null) : null;
 
         if (! is_string($configDigest) || ! ImageReference::isDigest($configDigest)) {
-            return new ReleaseFacts(null, null);
+            return null;
         }
 
-        $config = $this->upstream->jsonBlob($auth, $reference->repository, $configDigest);
-        $labels = is_array($config['config'] ?? null) && is_array($config['config']['Labels'] ?? null) ? $config['config']['Labels'] : [];
-        $created = $labels['org.opencontainers.image.created'] ?? ($config['created'] ?? null);
-        $source = $labels['org.opencontainers.image.source'] ?? null;
-
-        return new ReleaseFacts(is_string($created) ? $this->date($created) : null, is_string($source) ? $source : null);
+        return $this->upstream->jsonBlob($auth, $reference->repository, $configDigest);
     }
 
     /**

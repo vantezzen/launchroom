@@ -7,7 +7,8 @@
 //	item    = ( "*" | number | number "-" number ) [ "/" step ]
 //
 // minute 0-59, hour 0-23, day of month 1-31, month 1-12, day of week 0-7
-// (0 and 7 are Sunday). No names, no macros, no "?", "L" or "W". As in
+// (0 and 7 are Sunday). No names, no macros (the dashboard expands @daily
+// and friends before they get here, D131), no "?", "L" or "W". As in
 // Vixie cron, when both day of month and day of week are restricted (neither
 // starts with "*"), a day matches if either matches.
 package cronexpr

@@ -24,6 +24,7 @@ import {
     StrategyPicture,
 } from './scaling-visuals';
 import type { ServerRule, ServerTile } from './scaling-visuals';
+import { foldPlacementRules, placementHeadline } from './scaling';
 import { SaveRow, SettingsPage, useSettingsPage } from './section';
 import type { FieldLabels } from './section';
 import type { SettingsContext } from './settings-context';
@@ -417,6 +418,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
             presetOf(settings.scaling.cpus, settings.scaling.memoryMb) ===
             'custom',
     );
+    const [rulesOpen, setRulesOpen] = useState(false);
     const sizePreset: SizePreset = customSize
         ? 'custom'
         : presetOf(draft.cpus, draft.memoryMb);
@@ -509,16 +511,22 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
         });
     };
 
-    const replicaWord = (count: number) =>
-        `${count} ${count === 1 ? 'replica' : 'replicas'}`;
-    const headline =
-        draft.replicas === 0
-            ? 'Scaled to zero'
-            : planError
-              ? `${replicaWord(stateful ? 1 : draft.replicas)} don’t fit`
-              : placed.length > 0
-                ? `${replicaWord(stateful ? 1 : draft.replicas)} on ${placed.map((server) => server.name).join(', ')}`
-                : replicaWord(stateful ? 1 : draft.replicas);
+    const headline = placementHeadline({
+        replicas: stateful ? Math.min(1, draft.replicas) : draft.replicas,
+        fits: !planError,
+        servers: placed.map((server) => server.name),
+    });
+    const rulesError =
+        error('placementLabels') ??
+        error('allowServers') ??
+        error('denyServers');
+    const foldRules =
+        !rulesOpen &&
+        foldPlacementRules({
+            eligibleServers: eligible.length,
+            labels: Object.keys(draft.labels).length,
+            hasError: rulesError !== undefined,
+        });
 
     return (
         <SettingsPage
@@ -560,7 +568,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                             </span>
                             <h4
                                 id="scaling-preview"
-                                className="truncate type-heading text-[18px]"
+                                className="type-heading text-[18px] break-words"
                                 aria-live="polite"
                             >
                                 {headline}
@@ -623,8 +631,8 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                         </ul>
                     ) : (
                         <p className="border-t px-5 py-4 type-small text-muted-foreground">
-                            No server runs services yet. Give a server the
-                            runtime role to place replicas.
+                            No server runs apps yet. Turn on Run apps for a
+                            server to place replicas.
                         </p>
                     )}
                 </section>
@@ -858,59 +866,75 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                     </section>
                 )}
 
-                <SettingsCard
-                    title="Where it may run"
-                    description="Rules for single servers are on their cards above."
-                >
-                    <SettingsRow
-                        setting="labels"
-                        label="Required labels"
-                        description="Only servers that have all of these labels."
-                        align="start"
-                    >
-                        <LabelChips
-                            labels={draft.labels}
-                            onChange={(labels) =>
-                                form.setData('labels', labels)
-                            }
-                            suggestions={suggestions}
-                            disabled={!canUpdate}
-                        />
-                    </SettingsRow>
-                    {envAllowed !== null && (
+                {foldRules ? (
+                    <SettingsCard title="Where it may run">
                         <SettingsRow
-                            label={
-                                envKind === 'production'
-                                    ? 'Production servers'
-                                    : 'Preview servers'
-                            }
-                            description={
-                                envKind === 'production'
-                                    ? 'Production runs only on servers that allow production.'
-                                    : 'Previews run only on servers that allow previews.'
-                            }
+                            setting="labels"
+                            label={`Runs on ${eligible[0]?.name ?? 'its server'}`}
+                            description="It’s the only server that can take this service."
                         >
-                            <span
-                                className={cn(
-                                    'type-small',
-                                    envAllowed === 0
-                                        ? 'text-status-progress'
-                                        : 'text-muted-foreground',
-                                )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-expanded={false}
+                                onClick={() => setRulesOpen(true)}
                             >
-                                {envAllowed} of {servers.length} allow it
-                            </span>
+                                Show rules
+                            </Button>
                         </SettingsRow>
-                    )}
-                    <InputError
-                        message={
-                            error('placementLabels') ??
-                            error('allowServers') ??
-                            error('denyServers')
-                        }
-                        className="px-5 pb-3"
-                    />
-                </SettingsCard>
+                    </SettingsCard>
+                ) : (
+                    <SettingsCard
+                        title="Where it may run"
+                        description="Rules for single servers are on their cards above."
+                    >
+                        <SettingsRow
+                            setting="labels"
+                            label="Required labels"
+                            description="Only servers that have all of these labels."
+                            align="start"
+                        >
+                            <LabelChips
+                                labels={draft.labels}
+                                onChange={(labels) =>
+                                    form.setData('labels', labels)
+                                }
+                                suggestions={suggestions}
+                                disabled={!canUpdate}
+                            />
+                        </SettingsRow>
+                        {envAllowed !== null && (
+                            <SettingsRow
+                                label={
+                                    envKind === 'production'
+                                        ? 'Production servers'
+                                        : 'Preview servers'
+                                }
+                                description={
+                                    envKind === 'production'
+                                        ? 'Production runs only on servers that allow production.'
+                                        : 'Previews run only on servers that allow previews.'
+                                }
+                            >
+                                <span
+                                    className={cn(
+                                        'type-small',
+                                        envAllowed === 0
+                                            ? 'text-status-progress'
+                                            : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {envAllowed} of {servers.length} allow it
+                                </span>
+                            </SettingsRow>
+                        )}
+                        <InputError
+                            message={rulesError}
+                            className="px-5 pb-3"
+                        />
+                    </SettingsCard>
+                )}
 
                 {canUpdate && (
                     <SaveRow

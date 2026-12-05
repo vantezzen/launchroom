@@ -115,7 +115,9 @@ test('a live refresh of the canvas graph does not build the open panel', functio
         ->assertOk()
         ->assertJsonMissingPath('props.panel'));
 
-    expect(array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"security_findings"')))->toBe([]);
+    // The nodes count findings per service in one grouped query (D120); the
+    // panel's own lookup (its header chip) is the ungrouped one.
+    expect(array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"security_findings"') && ! str_contains($sql, 'group by')))->toBe([]);
 });
 
 test('the project switcher links straight to each production canvas', function (): void {

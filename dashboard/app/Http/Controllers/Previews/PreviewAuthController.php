@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Previews;
 
+use App\Data\Domains\EnvironmentProtectionData;
 use App\Enums\EnvironmentKind;
 use App\Http\Controllers\Controller;
 use App\Models\Environment;
@@ -22,8 +23,8 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
- * Preview protection (docs/06 §5, docs/09 R20a; flow in
- * {@see PreviewAccess}).
+ * Preview and environment protection (docs/06 §5, docs/09 R20a, D128;
+ * flow in {@see PreviewAccess}).
  *
  * `GET /auth/preview` is Caddy's forward-auth endpoint: no session, no CSRF,
  * it reads the original request ({@see PreviewAddress}, `X-Forwarded-Method`,
@@ -52,16 +53,13 @@ final class PreviewAuthController extends Controller
 
         $environment = $target['environment'];
         $environment->loadMissing('project');
-
-        if ($environment->kind !== EnvironmentKind::Preview) {
-            return $this->text(200, 'ok');
-        }
-
         $settings = PreviewSettings::forProject($environment->project);
 
-        if (! $settings->protection) {
+        if (! $this->isProtected($environment, $settings)) {
             return $this->text(200, 'ok');
         }
+
+        $preview = $environment->kind === EnvironmentKind::Preview;
 
         $bypass = (string) $request->headers->get(config()->string('launchroom.previews.bypass_header'), '');
 
@@ -73,7 +71,7 @@ final class PreviewAuthController extends Controller
             $cookie = $access->exchange($address->token, $environment, (string) $host);
 
             if ($cookie === null) {
-                return $this->denied($request, 403, 'launchroom: this preview link is invalid, was revoked or has expired. Ask for a new one.', 'This link no longer works', 'It is invalid, was revoked or has expired. Ask for a new one.', $host);
+                return $this->denied($request, 403, 'launchroom: this link is invalid, was revoked or has expired. Ask for a new one.', 'This link no longer works', 'It is invalid, was revoked or has expired. Ask for a new one.', $host);
             }
 
             return $this->noStore(new RedirectResponse($address->origin().$address->path, 302))
@@ -97,7 +95,9 @@ final class PreviewAuthController extends Controller
         }
 
         if (! in_array($method, ['GET', 'HEAD'], true)) {
-            return $this->denied($request, 401, 'launchroom: sign in to view this preview.', 'Sign in to view this preview', 'This preview is protected. Reload the page to sign in.', $host);
+            return $preview
+                ? $this->denied($request, 401, 'launchroom: sign in to view this preview.', 'Sign in to view this preview', 'This preview is protected. Reload the page to sign in.', $host)
+                : $this->denied($request, 401, 'launchroom: sign in to view this site.', 'Sign in to view this site', 'Only members of its team can open it. Reload the page to sign in.', $host);
         }
 
         $start = rtrim(config()->string('app.url'), '/').'/auth/preview/start?'.http_build_query([
@@ -118,7 +118,9 @@ final class PreviewAuthController extends Controller
         // the edges' public HTTPS port (no open redirect, no token sent to
         // another port of the host): unknown hosts 404, other teams' previews 403.
         $publicPort = config()->integer('launchroom.previews.https_port');
-        abort_unless($environment instanceof Environment && $environment->kind === EnvironmentKind::Preview && ($address->port ?? 443) === $publicPort, 404);
+        abort_unless($environment instanceof Environment && ($address->port ?? 443) === $publicPort, 404);
+        $environment->loadMissing('project');
+        abort_unless($this->isProtected($environment, PreviewSettings::forProject($environment->project)), 404);
         Gate::authorize('view', $environment);
 
         $token = $access->mintExchange($environment, (string) $address->host, $user);
@@ -130,6 +132,19 @@ final class PreviewAuthController extends Controller
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    /**
+     * Previews follow their project's protection, other environments their
+     * own (D128). Members sign in through the dashboard either way.
+     */
+    private function isProtected(Environment $environment, PreviewSettings $settings): bool
+    {
+        if ($environment->kind === EnvironmentKind::Preview) {
+            return $settings->protection;
+        }
+
+        return $environment->protection instanceof EnvironmentProtectionData && $environment->protection->enabled;
     }
 
     /**

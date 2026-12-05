@@ -34,9 +34,10 @@ To keep images through a disaster as well, an instance owner can move the regist
 
 Open **Settings → Backups** (in the Team group). Every team member can see it. The old `/backups` address still leads there.
 
-- The top line says how things stand: everything backed up, what needs you, or what is running.
+- The top line says how things stand: everything backed up, how many backups need you, or what is running. Before you connect storage it says **Not protected yet**, with **Add backup storage**.
+- **Needs you** comes first when something does: a failed or overdue backup, removed storage, or a database whose first backup can't run yet because it isn't deployed or its server is offline. Each row names the project and service, says why in one sentence and has the one fix, such as **See what happened**, **Back up now** or **Open postgres**.
 - **Back up everything now** starts a backup of every protected database and volume, and of launchroom itself for an instance owner. Each server runs one backup at a time, so the rest wait for their turn. You can leave the page.
-- **What's protected** has one row per database, per volume and for launchroom itself, grouped by project, with the schedule, the last 30 days, the size and **Back up now**. While a backup runs, the row shows its steps and progress ("Uploading 412 MB of about 1.2 GB"), or the server it waits for.
+- **What's protected** has one row per database, per volume and for launchroom itself, grouped by project, with the schedule, the last 30 days, the size and **Back up now**. When something in the last 30 days failed, the row says so in words, for example "3 of the last 14 failed". With many items, projects where everything is backed up fold to one line; click one to open it. Schedules are in UTC and say so; every other time is in your own time zone. While a backup runs, the row shows its steps and progress ("Uploading 412 MB of about 1.2 GB"), or the server it waits for.
 - **Not backed up** lists what launchroom leaves out and why: volumes someone turned off, paused schedules and previews. **Turn on** brings them back.
 - **Where backups go** shows your storage and whether launchroom can reach it.
 - **Recovery kit** is for instance owners (see below).
@@ -44,6 +45,10 @@ Open **Settings → Backups** (in the Team group). Every team member can see it.
 A button you can't use says why under it, with a link to the fix. Restoring stays in each database's or service's own **Settings → Backups**.
 
 A backup that failed or is overdue also shows under **Needs you** on the Projects page and on the database on the canvas, and goes to your [notification](/docs/observability/alerts) channels, so you don't have to open settings to notice it.
+
+### An empty backup counts as a failure
+
+Every database's dump has a header, even for a new, empty database. When a backup comes back smaller than that (a dump that didn't happen, for example because the database user couldn't read anything), launchroom fails the run with "The backup was empty" instead of counting it, and you get the usual backup alert. Check that the database runs and that its user can read it, then back it up again. Volumes have no such limit: an empty folder is a valid backup.
 
 ## How it works
 

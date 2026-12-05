@@ -33,5 +33,7 @@ final class BuilderSpec extends Data
         #[WithTransformer(MapTransformer::class)]
         public ?array $railpackEnv = null,
         public ?array $phpExtensions = null,
+        /** The Dockerfile stage to build (daemon feature `buildOptions`, D132); Railpack ignores it. */
+        public ?string $target = null,
     ) {}
 }

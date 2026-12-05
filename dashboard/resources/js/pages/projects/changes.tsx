@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { Callout } from '@/components/patterns/callout';
 import { MetaDivider } from '@/components/patterns/meta-line';
 import { Page } from '@/components/patterns/page';
+import { ReasonHint } from '@/components/patterns/reason-hint';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +28,12 @@ import { deploy, discard } from '@/routes/staged-changes';
 import { shortSha } from '@/lib/format';
 import ProjectLayout from '@/features/app-shell/project-layout';
 import { effectLabel } from '@/features/staged-changes/effects';
+import {
+    applyLabel,
+    discardLabel,
+    shortGapLines,
+} from '@/features/staged-changes/review-words';
+import { variablesHref } from '@/features/variables/links';
 
 type Props = App.Data.Canvas.ProjectShellPropsData & {
     changes: App.Data.StagedChanges.StagedChangesData;
@@ -70,12 +78,12 @@ function Revisions({
                         key={revision.id}
                         className="flex items-center gap-3 border-b py-2 last:border-0"
                     >
-                        <span className="w-24 shrink-0 type-label tabular-nums">
-                            Revision {revision.number}
+                        <span className="w-12 shrink-0 type-mono-small text-muted-foreground tabular-nums">
+                            #{revision.number}
                         </span>
                         <span className="flex min-w-0 flex-1 items-center gap-2 type-body text-muted-foreground">
                             <span className="truncate">
-                                {revision.message ?? 'No message'}
+                                {revision.message ?? 'No note'}
                             </span>
                             {revision.author && (
                                 <>
@@ -113,12 +121,10 @@ function Revisions({
                 onOpenChange={(open) => !open && setTarget(null)}
             >
                 <DialogContent>
-                    <DialogTitle>
-                        Revert to revision {target?.number}?
-                    </DialogTitle>
+                    <DialogTitle>Go back to #{target?.number}?</DialogTitle>
                     <DialogDescription>
-                        Services, settings and variables go back to how revision{' '}
-                        {target?.number} had them, as staged changes. Edits
+                        Services, settings and variables go back to how they
+                        were at #{target?.number}, as staged changes. Edits
                         staged now are replaced. Nothing goes live until you
                         apply them.
                     </DialogDescription>
@@ -141,7 +147,7 @@ function Revisions({
                                 setTarget(null);
                             }}
                         >
-                            Revert to revision {target?.number}
+                            Go back to #{target?.number}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -164,6 +170,8 @@ export default function StagedChangesPage({
     const canDiscard = changes.canDeploy && !changes.neverDeployed;
     const effects = effectSummary(changes);
     const nothing = changes.count === 0 && !changes.neverDeployed;
+    const gaps = canStage && stage ? null : shortGapLines(changes.shortGaps);
+    const blocked = changes.blockers.length > 0;
 
     const discardPaths = (paths: string[] | null) =>
         router.post(
@@ -181,6 +189,7 @@ export default function StagedChangesPage({
             {
                 message: message.trim() === '' ? null : message.trim(),
                 stage: canStage && stage,
+                shortGap: gaps?.ask ?? [],
             },
             { onFinish: () => setProcessing(false) },
         );
@@ -197,13 +206,22 @@ export default function StagedChangesPage({
                             ? `Nothing is staged in ${changes.environmentName}.`
                             : changes.neverDeployed
                               ? `${changes.environmentName} has never been deployed. Deploying starts every service in it.`
-                              : `${changes.count} ${changes.count === 1 ? 'change' : 'changes'} in ${changes.environmentName} since revision ${changes.revision}.`}
+                              : `${changes.count} ${changes.count === 1 ? 'change' : 'changes'} in ${changes.environmentName} since the last apply.`}
                         {effects !== '' && !nothing && <span> {effects}</span>}
                     </p>
                 </header>
 
-                {changes.blockers.length > 0 && (
-                    <Blockers blockers={changes.blockers} />
+                {blocked && <Blockers blockers={changes.blockers} />}
+
+                {gaps && gaps.ask.length > 0 && (
+                    <Callout tone="warning" title={gaps.title}>
+                        {gaps.body}
+                    </Callout>
+                )}
+                {gaps?.allowed && (
+                    <p className="type-small text-muted-foreground">
+                        {gaps.allowed}
+                    </p>
                 )}
 
                 {changes.promotedImages.length > 0 && (
@@ -284,7 +302,9 @@ export default function StagedChangesPage({
                                                         )
                                                     }
                                                 >
-                                                    Discard all
+                                                    Discard{' '}
+                                                    {group.slug ?? group.name}
+                                                    ’s changes
                                                 </Button>
                                             )}
                                     </div>
@@ -324,7 +344,7 @@ export default function StagedChangesPage({
                             <aside className="flex flex-col gap-4 self-start lg:sticky lg:top-0">
                                 <div className="flex flex-col gap-2">
                                     <Label htmlFor="message">
-                                        Message (optional)
+                                        Note (optional)
                                     </Label>
                                     <Input
                                         id="message"
@@ -336,32 +356,59 @@ export default function StagedChangesPage({
                                         placeholder="Add Redis for queues"
                                     />
                                 </div>
-                                {canStage && (
-                                    <StageOption
-                                        checked={stage}
-                                        onChange={setStage}
-                                    />
-                                )}
-                                <Button
-                                    onClick={submit}
-                                    disabled={
-                                        processing ||
-                                        changes.blockers.length > 0
+                                <ReasonHint
+                                    className="[&>span:first-child]:w-full"
+                                    reason={
+                                        blocked
+                                            ? 'Fix the broken reference first.'
+                                            : undefined
+                                    }
+                                    fix={
+                                        blocked && changes.blockerServiceId
+                                            ? {
+                                                  label: 'Open its variables',
+                                                  href: variablesHref([
+                                                      project.id,
+                                                      changes.environmentId,
+                                                      changes.blockerServiceId,
+                                                  ]),
+                                              }
+                                            : undefined
                                     }
                                 >
-                                    {processing
-                                        ? 'Applying…'
-                                        : changes.neverDeployed
-                                          ? 'Deploy'
-                                          : `Apply ${changes.count} ${changes.count === 1 ? 'change' : 'changes'}`}
-                                </Button>
+                                    <Button
+                                        className="w-full"
+                                        onClick={submit}
+                                        disabled={processing || blocked}
+                                    >
+                                        {processing
+                                            ? 'Applying…'
+                                            : applyLabel(
+                                                  changes,
+                                                  (gaps?.ask.length ?? 0) > 0,
+                                              )}
+                                    </Button>
+                                </ReasonHint>
                                 {canDiscard && (
                                     <Button
                                         variant="outline"
                                         onClick={() => setConfirmAll(true)}
                                     >
-                                        Discard all
+                                        {discardLabel(changes)}
                                     </Button>
+                                )}
+                                {canStage && (
+                                    <details className="group">
+                                        <summary className="cursor-pointer type-label text-muted-foreground marker:text-faint hover:text-foreground">
+                                            More options
+                                        </summary>
+                                        <div className="pt-3">
+                                            <StageOption
+                                                checked={stage}
+                                                onChange={setStage}
+                                            />
+                                        </div>
+                                    </details>
                                 )}
                             </aside>
                         )}
@@ -378,13 +425,11 @@ export default function StagedChangesPage({
 
             <Dialog open={confirmAll} onOpenChange={setConfirmAll}>
                 <DialogContent>
-                    <DialogTitle>
-                        Discard all {changes.count} changes?
-                    </DialogTitle>
+                    <DialogTitle>{discardLabel(changes)}?</DialogTitle>
                     <DialogDescription>
                         Every staged edit in {changes.environmentName} goes back
-                        to how revision {changes.revision} left it. New secrets
-                        you entered are lost.
+                        to how the last apply left it. New secrets you entered
+                        are lost.
                     </DialogDescription>
                     <DialogFooter className="gap-2">
                         <DialogClose asChild>
@@ -397,7 +442,7 @@ export default function StagedChangesPage({
                                 discardPaths(null);
                             }}
                         >
-                            Discard all
+                            Discard
                         </Button>
                     </DialogFooter>
                 </DialogContent>

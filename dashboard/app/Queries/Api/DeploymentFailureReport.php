@@ -179,7 +179,7 @@ final readonly class DeploymentFailureReport
             port: $action === FailureFixAction::SetPort ? $int('port') : null,
             seconds: $action === FailureFixAction::RaiseHealthTimeout ? ($int('suggestedSeconds') ?? 60) : null,
             server: $action === FailureFixAction::FreeDisk ? $string('server') : null,
-            variable: $action === FailureFixAction::AddVariable ? $string('name') : null,
+            variable: in_array($action, [FailureFixAction::AddVariable, FailureFixAction::ProvideSecrets], true) ? $string('name') : null,
         );
     }
 
@@ -195,13 +195,13 @@ final readonly class DeploymentFailureReport
             return "launchroom fix {$action->value} --deployment {$deployment->public_id}";
         }
 
-        if ($action !== FailureFixAction::AddVariable || ! isset($params['name'])) {
+        if (! in_array($action, [FailureFixAction::AddVariable, FailureFixAction::ProvideSecrets], true) || ! isset($params['name'])) {
             return null;
         }
 
         $name = (string) $params['name'];
         $value = isset($params['value']) && $params['value'] !== '' ? (string) $params['value'] : '<value>';
-        $secret = ($params['type'] ?? null) === 'secret' ? ' --secret' : '';
+        $secret = $action === FailureFixAction::ProvideSecrets || ($params['type'] ?? null) === 'secret' ? ' --secret' : '';
 
         return 'launchroom env set '.$this->quoted("{$name}={$value}")."{$secret} --service {$deployment->serviceInstance->service->public_id} --environment {$deployment->environment->public_id} --apply";
     }

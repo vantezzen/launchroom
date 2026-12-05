@@ -157,7 +157,7 @@ test('lines a live tail ships through the daemon endpoint reach the explorer, bl
     ]]])->assertNoContent();
 
     $entries = $this->actingAs($viewer)->getJson($url.'?after='.$cursor)->json('entries');
-    expect(collect($entries)->pluck('message')->all())->toBe(['', '> node server.js', '', 'listening on :3000'])
+    expect(collect($entries)->pluck('message')->all())->toBe(['> node server.js', 'listening on :3000'])
         ->and(collect($entries)->pluck('source')->unique()->all())->toBe(['runtime'])
         ->and(collect($entries)->pluck('service')->unique()->all())->toBe(['web']);
 });

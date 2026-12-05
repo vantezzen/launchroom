@@ -257,9 +257,10 @@ func TestRequestTrace(t *testing.T) {
 			t.Errorf("rule id %d is not a CRS rule", id)
 		}
 	}
+	// The page names the response's own ray (U45), so a visitor can paste it.
 	ref := uuidOf(f[tagRequestID])
-	if !strings.HasSuffix(strings.TrimSpace(body), "Reference: "+ref) {
-		t.Errorf("block page reference is not the request id %s: %q", ref, body)
+	if ray := resp.header.Get("X-Launchroom-Ray"); ray == "" || !strings.HasSuffix(strings.TrimSpace(body), "Reference: "+ray) {
+		t.Errorf("block page reference is not the response's ray %q: %q", ray, body)
 	}
 	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`).MatchString(ref) {
 		t.Errorf("request id %q is not a UUID", ref)

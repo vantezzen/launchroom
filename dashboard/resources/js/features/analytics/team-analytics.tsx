@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Sparkline } from '@/components/charts/sparkline';
 import { StackedBars } from '@/components/charts/stacked-bars';
 import { StatTile } from '@/components/charts/stat-tile';
+import { ProjectIcon } from '@/components/project-icon';
 import {
     RangeSelect,
     TimeRangeSelect,
@@ -15,7 +16,8 @@ import { TrafficEmptyState } from '@/features/analytics/traffic-empty-state';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
-import { projectSeries, share } from '@/features/analytics/shape';
+import { ErrorTile, requestsDelta } from '@/features/analytics/error-tile';
+import { errorFigure, projectSeries, share } from '@/features/analytics/shape';
 import type { TeamMeasure } from '@/features/analytics/shape';
 import { delta } from '@/features/metrics/format';
 import { requestJson } from '@/lib/http';
@@ -196,7 +198,10 @@ function Overview({
                         label="Requests"
                         value={formatCompact(totals.requests)}
                         unit="total"
-                        delta={delta(totals.requests, totals.previousRequests)}
+                        delta={requestsDelta(
+                            totals.requests,
+                            totals.previousRequests,
+                        )}
                         hint={`${data.projects.length} ${data.projects.length === 1 ? 'project' : 'projects'} with traffic`}
                     />
                 </Selectable>
@@ -204,34 +209,28 @@ function Overview({
                     selected={measure === 'serverErrors'}
                     onSelect={() => setMeasure('serverErrors')}
                 >
-                    <StatTile
+                    <ErrorTile
                         label="Server errors"
-                        value={
-                            totals.errorRatePct !== null
-                                ? formatShare(totals.errorRatePct)
-                                : null
-                        }
-                        unit="of requests"
+                        errors={totals.status5xx}
+                        requests={totals.requests}
                         delta={delta(
                             totals.errorRatePct,
                             totals.previousErrorRatePct,
                             'lowerIsBetter',
                             0.1,
                         )}
-                        hint={`${formatCompact(totals.status5xx)} responses with 5xx`}
+                        what="answered with an error by your apps"
                     />
                 </Selectable>
                 <Selectable
                     selected={measure === 'clientErrors'}
                     onSelect={() => setMeasure('clientErrors')}
                 >
-                    <StatTile
+                    <ErrorTile
                         label="Client errors"
-                        value={formatShare(
-                            share(totals.status4xx, totals.requests),
-                        )}
-                        unit="of requests"
-                        hint={`${formatCompact(totals.status4xx)} responses with 4xx`}
+                        errors={totals.status4xx}
+                        requests={totals.requests}
+                        what="not found, not allowed and similar"
                     />
                 </Selectable>
                 <StatTile
@@ -249,7 +248,7 @@ function Overview({
                             href={`${securityRoute().url}#firewall`}
                             className="type-small text-muted-foreground hover:text-foreground"
                         >
-                            Security
+                            Firewall
                         </Link>
                     }
                 />
@@ -385,7 +384,7 @@ function ProjectRow({
     color: string | null;
 }) {
     const href = projectHref(project, range);
-    const change = delta(project.requests, project.previousRequests);
+    const change = requestsDelta(project.requests, project.previousRequests);
     const facts = [
         `${formatCompact(project.requests)} ${project.requests === 1 ? 'request' : 'requests'}`,
         formatShare(share(project.requests, total) ?? 0),
@@ -406,6 +405,7 @@ function ProjectRow({
                     backgroundColor: color ?? 'var(--chart-other)',
                 }}
             />
+            <ProjectIcon name={project.name} iconUrl={project.iconUrl} />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate type-body font-medium">
                     {project.name}
@@ -475,15 +475,19 @@ function TopPaths({ data }: { data: Team }) {
                             </th>
                             <th
                                 scope="col"
-                                className="w-20 px-4 py-2.5 text-right font-medium"
+                                className="w-28 px-4 py-2.5 text-right font-medium"
+                                title="Responses with a 5xx status: your app failed to answer"
                             >
-                                5xx
+                                Server errors
                             </th>
                         </tr>
                     </thead>
                     <tbody>
                         {data.paths.map((row) => {
-                            const errors = share(row.status5xx, row.requests);
+                            const errors = errorFigure(
+                                row.status5xx,
+                                row.requests,
+                            );
 
                             return (
                                 <tr
@@ -516,12 +520,13 @@ function TopPaths({ data }: { data: Team }) {
                                     <td
                                         className={cn(
                                             'px-4 py-2 text-right',
-                                            errors
+                                            errors.alarming
                                                 ? 'text-status-error'
                                                 : 'text-muted-foreground',
                                         )}
+                                        title={errors.words}
                                     >
-                                        {formatShare(errors)}
+                                        {errors.value}
                                     </td>
                                 </tr>
                             );

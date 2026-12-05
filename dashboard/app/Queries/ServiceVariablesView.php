@@ -9,6 +9,7 @@ use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
+use App\Data\Variables\ConnectableDatabaseData;
 use App\Data\Variables\EnvironmentOptionData;
 use App\Data\Variables\ReferenceScopeData;
 use App\Data\Variables\ServiceVariablesData;
@@ -16,7 +17,9 @@ use App\Data\Variables\SharedVariableRowData;
 use App\Data\Variables\SystemVariableData;
 use App\Data\Variables\VariableRowData;
 use App\Data\Variables\VariableTargetChipData;
+use App\Enums\DeploymentStatus;
 use App\Enums\EnvironmentKind;
+use App\Enums\ServiceKind;
 use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Models\ConfigAsCode\EnvironmentConfigFile;
@@ -107,6 +110,7 @@ final readonly class ServiceVariablesView
         }
 
         $rows = [];
+        $running = $this->runningAfterFailure($project, $environment, $service);
 
         foreach ([...$serviceSpec->connectionVariables, ...$serviceSpec->variables] as $id => $variable) {
             $model = $models[$id] ?? null;
@@ -115,7 +119,7 @@ final readonly class ServiceVariablesView
                 continue;
             }
 
-            $rows[] = $this->row($project, $variable, $model, $serviceSpec, $preview, $suggestions, $winners, $environmentNames, $environmentIds, $user, $managed);
+            $rows[] = $this->row($project, $variable, $model, $serviceSpec, $preview, $suggestions, $winners, $environmentNames, $environmentIds, $user, $managed, running: $running);
         }
 
         if ($parent instanceof ServiceSpec) {
@@ -176,7 +180,47 @@ final readonly class ServiceVariablesView
             canRevealSecrets: $canRevealSecrets,
             secretPlaceholder: self::SECRET_PLACEHOLDER,
             usedBy: $this->processes($spec, $serviceSpec),
+            databases: $stagedRemoval === null ? $this->unusedDatabases($spec, $serviceSpec) : [],
         );
+    }
+
+    /**
+     * The environment's databases while this app uses none of them (no
+     * connection, no reference): the page asks "Trying to connect a
+     * database?" (U32). Empty for databases themselves and processes, which
+     * get their app's connections.
+     *
+     * @return list<ConnectableDatabaseData>
+     */
+    private function unusedDatabases(EnvironmentSpec $spec, ServiceSpec $service): array
+    {
+        if ($service->kind === ServiceKind::Database || $spec->parentOf($service) instanceof ServiceSpec) {
+            return [];
+        }
+
+        $databases = array_filter($spec->services, static fn (ServiceSpec $other): bool => $other->kind === ServiceKind::Database && $other->enabled);
+
+        if ($databases === []) {
+            return [];
+        }
+
+        foreach ($spec->connections as $connection) {
+            if ($connection->fromServiceId === $service->id && isset($databases[$connection->toServiceId])) {
+                return [];
+            }
+        }
+
+        $slugs = array_map(static fn (ServiceSpec $database): string => $database->slug, $databases);
+
+        foreach ($service->variables as $variable) {
+            foreach ($variable->references as $reference) {
+                if (in_array(explode('.', $reference, 2)[0], $slugs, true)) {
+                    return [];
+                }
+            }
+        }
+
+        return array_values(array_map(static fn (ServiceSpec $database): ConnectableDatabaseData => new ConnectableDatabaseData($database->id, $database->name), $databases));
     }
 
     /**
@@ -264,12 +308,14 @@ final readonly class ServiceVariablesView
      * @param  array<int, string>  $environmentIds
      * @param  list<string>  $managed  keys launchroom.json sets
      * @param  ServiceSpec|null  $inheritedFrom  workers and crons: the app whose variable or connection it is
+     * @param  array<string, string>|null  $running  the running version's variables after a failed deploy
      */
-    private function row(Project $project, VariableSpec $variable, Variable $model, ServiceSpec $service, ReferencePreview $preview, ReferenceSuggestions $suggestions, array $winners, array $environmentNames, array $environmentIds, User $user, array $managed = [], ?ServiceSpec $inheritedFrom = null): VariableRowData
+    private function row(Project $project, VariableSpec $variable, Variable $model, ServiceSpec $service, ReferencePreview $preview, ReferenceSuggestions $suggestions, array $winners, array $environmentNames, array $environmentIds, User $user, array $managed = [], ?ServiceSpec $inheritedFrom = null, ?array $running = null): VariableRowData
     {
         $isSecret = $variable->type === VariableType::Secret;
-        // Secrets are decrypted only to check their references; never returned.
-        $raw = ! $isSecret || $variable->references !== []
+        // Secrets are decrypted only to check their references or compare
+        // them with the running version; never returned.
+        $raw = ! $isSecret || $variable->references !== [] || $running !== null
             ? $this->keyring->decryptVariable($project, $variable->id, $variable->version, $variable->ciphertext)
             : null;
         $value = $isSecret ? null : $raw;
@@ -308,6 +354,34 @@ final readonly class ServiceVariablesView
             inheritedFrom: $inheritedFrom?->name,
             // Fixes are offered where the row can be edited.
             fixes: $raw === null || ($result['errors'] ?? []) === [] ? [] : $suggestions->fixes($scope, $variable->key, $raw),
+            notLive: $running !== null && $variable->references === [] && $variable->exposure !== VariableExposure::Build
+                && ($winners[$variable->key] ?? $variable->id) === $variable->id
+                && ! hash_equals($running[$variable->key] ?? "\0absent", $raw),
         );
+    }
+
+    /**
+     * The running version's variables while the newest deployment of the
+     * service failed after it (U02c): applied values that differ aren't
+     * live yet. Null otherwise, also when nothing runs.
+     *
+     * @return array<string, string>|null
+     */
+    private function runningAfterFailure(Project $project, Environment $environment, Service $service): ?array
+    {
+        $instance = ServiceInstance::query()->where('environment_id', $environment->id)->where('service_id', $service->id)->with('activeDeployment')->first();
+        $active = $instance?->activeDeployment;
+
+        if (! $active instanceof Deployment || $active->env_snapshot === null) {
+            return null;
+        }
+
+        $latest = Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->first(['id', 'status']);
+
+        if (! $latest instanceof Deployment || $latest->id === $active->id || $latest->status !== DeploymentStatus::Failed) {
+            return null;
+        }
+
+        return $this->keyring->decryptSnapshot($project, $active->public_id, $active->env_snapshot);
     }
 }

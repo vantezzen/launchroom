@@ -136,14 +136,17 @@ test('the panel shows what is available and the Projects page lists it', functio
     $this->actingAs(memberOf(Team::factory()->create(), TeamRole::Owner))->getJson(route('app-updates.index'))->assertOk()->assertExactJson([]);
 });
 
-test('an app more than a year behind shows in Needs you', function (): void {
+test('app updates are one row in Needs you, a warning when an app is more than a year behind', function (): void {
     [$team, , $instance] = AppUpdates::listmonk();
     resolve(CheckAppUpdates::class)->handle($instance->id);
 
     $this->actingAs(memberOf($team, TeamRole::Viewer))
         ->get(route('projects.index'))
         ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($reload) => $reload
-            ->where('attention', fn ($items): bool => collect($items)->contains(static fn (array $item): bool => $item['kind'] === 'update'
-                && str_starts_with($item['title'], 'listmonk runs v6.2.0, published')
-                && $item['detail'] === 'v6.3.0 is available.'))));
+            ->where('attention.items', fn ($items): bool => collect($items)->where('kind', 'update')->count() === 1
+                && collect($items)->contains(static fn (array $item): bool => $item['kind'] === 'update'
+                    && $item['title'] === '1 app has an update'
+                    && $item['state'] === 'warning'
+                    && $item['detail'] === 'It runs a version more than a year old.'
+                    && $item['href'] === '/projects?updates=1'))));
 });

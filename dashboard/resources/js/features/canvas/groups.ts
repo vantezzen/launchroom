@@ -3,10 +3,11 @@ import { Boxes, Database, Globe } from 'lucide-react';
 
 /**
  * Automatic canvas groups (direction §9.4, Laravel Cloud environment):
- * Public (services with an address), App (workers, crons, internal
- * services) and Data (databases). Derived from the nodes; nothing stored.
+ * Public (services with an address), Internal (workers, crons and services
+ * without an address) and Data (databases). Derived from the nodes;
+ * nothing stored.
  */
-export type GroupId = 'public' | 'app' | 'data';
+export type GroupId = 'public' | 'internal' | 'data';
 
 export const GROUPS: {
     id: GroupId;
@@ -14,7 +15,7 @@ export const GROUPS: {
     icon: LucideIcon;
 }[] = [
     { id: 'public', label: 'Public', icon: Globe },
-    { id: 'app', label: 'App', icon: Boxes },
+    { id: 'internal', label: 'Internal', icon: Boxes },
     { id: 'data', label: 'Data', icon: Database },
 ];
 
@@ -27,7 +28,7 @@ export function groupOf(node: App.Data.Canvas.CanvasNodeData): GroupId {
         node.kind !== 'worker' &&
         node.kind !== 'cron'
         ? 'public'
-        : 'app';
+        : 'internal';
 }
 
 export function groupIndex(group: GroupId): number {
@@ -41,15 +42,31 @@ export type Frame = {
     width: number;
     height: number;
     count: number;
+    /**
+     * A box around its members: only for groups of two or more. A group of
+     * one gets its heading alone, so a lone service doesn't sit in a box
+     * labelled "1".
+     */
+    framed: boolean;
 };
 
 const PAD = 24;
 const LABEL = 34;
 
+function overlaps(a: Frame, b: Frame): boolean {
+    return (
+        a.x < b.x + b.width &&
+        b.x < a.x + a.width &&
+        a.y < b.y + b.height &&
+        b.y < a.y + a.height
+    );
+}
+
 /**
- * Group frames around their nodes' bounding boxes. When frames would
- * overlap (the user arranged services across groups) none are drawn: a
- * wrong frame is worse than none.
+ * Group frames around their nodes' bounding boxes (U30). Only worth drawing
+ * when the canvas has more than one group. When boxes would overlap (the
+ * user arranged services across groups) none are drawn: a wrong frame is
+ * worse than none.
  */
 export function framesFor(
     nodes: {
@@ -82,23 +99,21 @@ export function framesFor(
             width: maxX - minX + PAD * 2,
             height: maxY - minY + PAD * 2 + LABEL,
             count: members.length,
+            framed: members.length > 1,
         });
+    }
+
+    if (frames.length < 2) {
+        return [];
     }
 
     for (const a of frames) {
         for (const b of frames) {
-            if (
-                a !== b &&
-                a.x < b.x + b.width &&
-                b.x < a.x + a.width &&
-                a.y < b.y + b.height &&
-                b.y < a.y + a.height
-            ) {
+            if (a !== b && overlaps(a, b)) {
                 return [];
             }
         }
     }
 
-    // Only worth drawing when there is something to separate.
-    return frames.length > 1 ? frames : [];
+    return frames;
 }

@@ -251,7 +251,7 @@ function AppsDomainVerify({
 
 /**
  * The platform domain picker (docs/08 §3.1, docs/05 §5), the same on Get
- * started and in Settings → Network: "Use my domain" (the field, the
+ * started and in Settings → Network: "Use your own domain" (the field, the
  * wildcard record with the server's public address and the live check) or
  * "Use a free address" (sslip.io). The caller supplies what choosing the
  * free address does (`freeAction`) and how the check ends (`mode`).
@@ -279,7 +279,7 @@ export function AppsDomainPicker({
     freeAction: ReactNode;
     mode: 'onboarding' | 'settings';
     done: boolean;
-    /** Under "Use my domain" (Get started: Skip for now). */
+    /** Under "Use your own domain" (Get started: Skip for now). */
     footer?: ReactNode;
     /** Puts the chosen option's body in a card (settings pages). */
     framed?: boolean;
@@ -302,7 +302,7 @@ export function AppsDomainPicker({
                 options={[
                     {
                         value: 'own',
-                        label: 'Use my domain',
+                        label: 'Use your own domain',
                         description: domain
                             ? `One DNS record for ${domain}`
                             : 'One DNS record, set up once',

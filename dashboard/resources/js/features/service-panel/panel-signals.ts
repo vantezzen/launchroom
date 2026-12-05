@@ -1,7 +1,7 @@
 /**
  * What the service panel's title row shows next to the status (docs/08
- * §13): the open alerts and Action needed findings that say something the
- * status doesn't. An alert that repeats the status ("Deploy failed" beside
+ * §13): the open alerts and security updates (Action needed findings) that
+ * say something the status doesn't. An alert that repeats the status ("Deploy failed" beside
  * "Failed", "Unhealthy" beside "Unhealthy") is left out, so one state has
  * one indicator.
  */
@@ -43,18 +43,20 @@ export function secondarySignals(
     return [
         {
             severity: 'critical',
-            label:
-                actionNeeded.count > 1
-                    ? `Action needed ${actionNeeded.count}`
-                    : 'Action needed',
+            label: securityUpdatesLabel(actionNeeded.count),
             title:
                 actionNeeded.count > 1
-                    ? `${actionNeeded.count} security findings need you`
-                    : 'A security finding needs you',
+                    ? `${actionNeeded.count} security updates for this service. Open them to see the fix.`
+                    : 'A security update for this service. Open it to see the fix.',
             href: actionNeeded.href,
         },
         ...rest,
     ];
+}
+
+/** The one name for open Action needed findings (design-system §3.3 words). */
+export function securityUpdatesLabel(count: number): string {
+    return count === 1 ? '1 security update' : `${count} security updates`;
 }
 
 /** Failed deploys link the status to the deployment that says why. */

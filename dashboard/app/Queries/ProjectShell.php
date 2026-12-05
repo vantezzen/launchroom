@@ -77,7 +77,8 @@ final class ProjectShell
             'liveStatus' => Inertia::defer(static fn (): ?EnvironmentLiveStatusData => $current instanceof Environment ? resolve(EnvironmentLiveStatus::class)->for($current) : null),
             'environmentStatuses' => Inertia::optional(static fn (): array => resolve(EnvironmentStatuses::class)->of($environments())),
             'environments' => static fn (): array => $environments()->map(static fn (Environment $item): EnvironmentData => EnvironmentData::fromEnvironment($item))->values()->all(),
-            'edgeOverview' => static fn (): EdgeOverviewData => resolve(EdgeOverview::class)->for($project->team_id),
+            // Not shown in the project bar any more (D119): loaded only when a page asks for it.
+            'edgeOverview' => Inertia::optional(static fn (): EdgeOverviewData => resolve(EdgeOverview::class)->for($project->team_id)),
             'abilities' => new ProjectAbilitiesData(
                 manage: Gate::allows('update', $project),
                 connect: Gate::allows('create', [Connection::class, $project]),

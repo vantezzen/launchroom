@@ -43,6 +43,15 @@ type ImageConfig struct {
 	// OS, Architecture and Variant are the image's platform ("linux",
 	// "amd64", "v8"); empty when the image doesn't say.
 	OS, Architecture, Variant string
+	// Entrypoint is Config.Entrypoint as written in the image.
+	Entrypoint []string
+}
+
+// OwnInit reports whether an image's entrypoint is an init system that
+// must run as PID 1 itself: s6-overlay's /init (the linuxserver.io images).
+// Docker's init in front of it makes it exit with "can only run as pid 1".
+func (c ImageConfig) OwnInit() bool {
+	return len(c.Entrypoint) > 0 && c.Entrypoint[0] == "/init"
 }
 
 // ImageOps reads image configs.
@@ -89,6 +98,7 @@ func (e *Engine) ImageConfig(ctx context.Context, ref string) (ImageConfig, erro
 	out := ImageConfig{OS: res.Os, Architecture: res.Architecture, Variant: res.Variant}
 	if cfg := res.Config; cfg != nil {
 		out.User = cfg.User
+		out.Entrypoint = cfg.Entrypoint
 		keys := make([]string, 0, len(cfg.ExposedPorts))
 		for k := range cfg.ExposedPorts {
 			keys = append(keys, k)

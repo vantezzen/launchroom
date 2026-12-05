@@ -9,10 +9,12 @@ use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ComposeInputData;
 use App\Data\Blueprints\SkippedServiceData;
 use App\Data\Services\ConfigFile;
+use App\Data\Services\TmpfsMount;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\BlueprintNoteKind;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\DatabaseFlavour;
 use App\Enums\HealthcheckType;
 use App\Enums\ServiceKind;
 use App\Support\Blueprints\BlueprintValidator;
@@ -202,7 +204,8 @@ test('host access is refused line by line, the rest still imports', function ():
         ->toContain('extra_hosts is refused')
         ->toContain('/srv/media is a folder on the server')
         ->and($jellyfin->volumes)->toBe(['/config', '/cache'])
-        ->and($translation->skipped[0]->reason)->toContain('lscr.io');
+        ->and($translation->skipped)->toBe([])
+        ->and(bpService($translation, 'transmission')->image)->toBe('lscr.io/linuxserver/transmission:latest');
 });
 
 test('privileged, pid, capabilities, security options and the Docker socket never reach a blueprint', function (): void {
@@ -297,11 +300,13 @@ test('required values nobody set are listed, not guessed', function (): void {
         ->and($translation->notes[0]->kind)->toBe(BlueprintNoteKind::Warning);
 });
 
-test('only Docker Hub and GitHub images, and only valid ones', function (): void {
-    $translation = bpCompose("services:\n  a:\n    image: quay.io/org/app:1\n  b:\n    image: 'Not An Image'\n  c:\n    image: ghcr.io/org/app:1\n");
+test('images from any public registry, and only valid ones (D129)', function (): void {
+    $translation = bpCompose("services:\n  a:\n    image: nas.local/org/app:1\n  b:\n    image: 'Not An Image'\n  c:\n    image: ghcr.io/org/app:1\n  d:\n    image: quay.io/org/app:1\n");
 
     expect(array_map(static fn (SkippedServiceData $s): string => $s->name, $translation->skipped))->toBe(['a', 'b'])
-        ->and($translation->blueprint->service('c'))->not->toBeNull();
+        ->and($translation->skipped[0]->reason)->toContain('isn’t a public registry address')
+        ->and($translation->blueprint->service('c'))->not->toBeNull()
+        ->and($translation->blueprint->service('d'))->not->toBeNull();
 });
 
 test('a file without services is rejected', function (string $yaml): void {
@@ -417,4 +422,56 @@ test('a private image service on a non-HTTP port gets a TCP check (HEAL-11)', fu
         ->and(bpService($translation, 'api')->healthcheck)->toBeNull()
         // Public: served over HTTP through its domain.
         ->and(bpService($translation, 'site')->healthcheck)->toBeNull();
+});
+
+test('pgvector and PostGIS images become managed Postgres of that flavour (D132)', function (): void {
+    $translation = bpCompose("services:\n  vectors:\n    image: pgvector/pgvector:pg17\n  geo:\n    image: postgis/postgis:16-3.5\n");
+
+    expect(bpService($translation, 'vectors')->database?->flavour)->toBe(DatabaseFlavour::Pgvector)
+        ->and(bpService($translation, 'vectors')->database?->version)->toBe('17')
+        ->and(bpService($translation, 'geo')->database?->flavour)->toBe(DatabaseFlavour::Postgis)
+        ->and(bpService($translation, 'geo')->database?->version)->toBe('16');
+});
+
+test('shm_size, tmpfs and user become the service’s runtime options (D130)', function (): void {
+    $translation = bpCompose(<<<'YAML'
+    services:
+      pdf:
+        image: ghcr.io/puppeteer/puppeteer:24
+        shm_size: 256m
+        user: "1000:1000"
+        tmpfs:
+          - /tmp:size=64m
+          - /run
+        volumes:
+          - type: tmpfs
+            target: /cache
+            tmpfs:
+              size: 33554432
+      odd:
+        image: alpine:3.22
+        shm_size: lots
+        user: "root; rm -rf /"
+        tmpfs: /proc/x
+    YAML);
+    $pdf = bpService($translation, 'pdf');
+    $odd = bpService($translation, 'odd');
+
+    expect($pdf->shmSizeMb)->toBe(256)
+        ->and($pdf->user)->toBe('1000:1000')
+        ->and(array_map(static fn (TmpfsMount $t): array => [$t->target, $t->sizeMb], $pdf->tmpfs))->toBe([['/tmp', 64], ['/run', 64], ['/cache', 32]])
+        ->and(implode(' ', bpNotes($pdf, BlueprintNoteKind::Translated)))->toContain('Shared memory (/dev/shm) 256 MB')->toContain('Runs as user 1000:1000')->toContain('/run of 64 MB (no size was given)')
+        ->and($odd->shmSizeMb)->toBeNull()
+        ->and($odd->user)->toBeNull()
+        ->and($odd->tmpfs)->toBe([])
+        ->and(implode(' ', bpNotes($odd, BlueprintNoteKind::Ignored)))->toContain('shm_size can’t be read')->toContain('user root; rm -rf / is ignored')->toContain('tmpfs /proc/x is ignored');
+});
+
+test('build.target picks the Dockerfile stage (D132)', function (): void {
+    $translation = bpCompose("services:\n  web:\n    build:\n      context: .\n      target: Production\n    ports: ['3000:3000']\n  api:\n    build:\n      context: ./api\n      target: 'not a stage!'\n");
+
+    expect(bpService($translation, 'web')->build?->target)->toBe('production')
+        ->and(implode(' ', bpNotes(bpService($translation, 'web'), BlueprintNoteKind::Translated)))->toContain('Builds the Dockerfile stage production')
+        ->and(bpService($translation, 'api')->build?->target)->toBeNull()
+        ->and(implode(' ', bpNotes(bpService($translation, 'api'), BlueprintNoteKind::Ignored)))->toContain('target can’t be read');
 });

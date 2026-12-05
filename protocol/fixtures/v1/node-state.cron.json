@@ -152,7 +152,8 @@
       "role": "serving",
       "schedule": {
         "cron": "0 3 * * 1-5",
-        "timeZone": "Europe/Berlin"
+        "timeZone": "Europe/Berlin",
+        "timeoutSeconds": 3600
       }
     }
   ],

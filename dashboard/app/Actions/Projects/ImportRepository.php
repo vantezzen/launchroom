@@ -24,6 +24,7 @@ use App\Enums\AuditAction;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\ServiceKind;
+use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Environment;
@@ -41,7 +42,8 @@ use Illuminate\Support\Facades\DB;
  * by the user, production tracking the picked branch), one service per
  * picked app (monorepo apps with their root directory), the picked databases
  * and a connection from every app that uses one (framework-aware variable
- * names), plus the secrets the plan asked for. Deploying is the caller's next step: a brand-new project deploys
+ * names), plus the secrets the plan asked for and the `.env.example`
+ * values filled in on the page. Deploying is the caller's next step: a brand-new project deploys
  * directly, without a staged review (maintainer decision 2026-10-19).
  */
 final readonly class ImportRepository
@@ -115,6 +117,28 @@ final readonly class ImportRepository
                         type: VariableType::Secret,
                         targets: [VariableTargetData::environment($production->public_id)],
                     ), $user, $actor);
+                }
+
+                // `.env.example` keys filled in on the page (U09a), unless a
+                // required secret above already set the same key.
+                foreach ($app->variables as $variable) {
+                    if ($variable->value === null || $variable->value === '' || (isset($app->secrets[$variable->key]) && $app->secrets[$variable->key] !== '')) {
+                        continue;
+                    }
+
+                    // Browser-inlined keys (NEXT_PUBLIC_*) are never secret (docs/06 §3.3).
+                    $type = $variable->secret && ! VariableExposure::isBrowserInlined($variable->key) ? VariableType::Secret : VariableType::Config;
+
+                    try {
+                        $this->createVariable->handle($project, $service, new VariableInput(
+                            key: $variable->key,
+                            value: $variable->value,
+                            type: $type,
+                            targets: [VariableTargetData::environment($production->public_id)],
+                        ), $user, $actor);
+                    } catch (DomainRuleViolation $e) {
+                        throw DomainRuleViolation::on('apps.'.$index.'.variables', "{$variable->key}: {$e->getMessage()}");
+                    }
                 }
 
                 // Suggested processes the user kept: workers from the app's image.

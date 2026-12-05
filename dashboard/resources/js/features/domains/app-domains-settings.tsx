@@ -24,7 +24,7 @@ export function AppDomainsSettings({
         <Section
             id="app-domains"
             title="App domains"
-            description="Where new services get their address. Existing addresses stay as they are."
+            description="Where new services get their generated address: your own domain or a free one. Existing addresses stay as they are."
         >
             <AppsDomainPicker
                 domain={domain}

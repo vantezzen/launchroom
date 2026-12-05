@@ -129,7 +129,7 @@ test('generated shared secrets get a value once and are used by reference', func
 });
 
 test('a file that can’t be imported is an error on the form', function (): void {
-    $this->actingAs($this->developer)->post(route('projects.compose.store'), ['compose' => "services:\n  a:\n    image: quay.io/x/y:1\n", 'name' => 'X'])
+    $this->actingAs($this->developer)->post(route('projects.compose.store'), ['compose' => "services:\n  a:\n    image: nas.local/x/y:1\n", 'name' => 'X'])
         ->assertSessionHasErrors('compose');
     $this->actingAs($this->developer)->post(route('projects.compose.store'), ['compose' => $this->wordpress])
         ->assertSessionHasErrors('name');

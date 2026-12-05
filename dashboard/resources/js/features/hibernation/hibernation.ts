@@ -320,6 +320,121 @@ export function modeBlocked(
         : null;
 }
 
+/** Why an "On" card can't be chosen, said once (U35, R4 E11). */
+export type Unavailable = {
+    /** On the card: "Not available: another service talks to it directly." */
+    headline: string;
+    /** Behind "Why?": what hibernation needs, then what launchroom found. */
+    explanation: string;
+    /** The way out, when there is one in the dashboard. */
+    fix: App.Enums.Hibernation.HibernationFix | null;
+};
+
+const UNAVAILABLE: Record<
+    App.Enums.Hibernation.HibernationBlocker,
+    { headline: string; needs: (name: string) => string }
+> = {
+    no_domain: {
+        headline: 'it has no domain yet',
+        needs: (name) =>
+            `Hibernation wakes ${name} when someone opens its domain.`,
+    },
+    server_unsupported: {
+        headline: 'its server needs an update',
+        needs: () => 'Hibernation needs a recent launchroom on the server.',
+    },
+    other_server: {
+        headline: 'its domain is answered by another server',
+        needs: (name) =>
+            `The server that answers ${name}’s domain starts it again, so both need to be the same server.`,
+    },
+    several_edges: {
+        headline: 'more than one server answers its domain',
+        needs: (name) =>
+            `One server has to answer ${name}’s domain, so it knows when to start it again.`,
+    },
+    private_consumers: {
+        headline: 'another service talks to it directly',
+        needs: (name) =>
+            `Hibernation wakes ${name} when a request comes in through its domain. Services that talk to it directly skip the domain and would find it asleep.`,
+    },
+    slow_start: {
+        headline: 'it takes too long to start',
+        needs: () =>
+            'Visitors would wait too long while it starts again. A faster health check or start can fix this.',
+    },
+    scheduler: {
+        headline: 'confirm its scheduled jobs first',
+        needs: () => 'Scheduled jobs inside the app pause while it sleeps.',
+    },
+};
+
+/**
+ * What a blocked "On" card says, and the longer reason behind "Why?": the
+ * first general reason, else the mode's own (a slow start). Null when the
+ * mode can be chosen.
+ */
+export function unavailable(
+    eligibility: Eligibility,
+    mode: HibernationMode,
+    name: string,
+): Unavailable | null {
+    if (mode === 'off') {
+        return null;
+    }
+
+    const general = eligibility.general;
+
+    if (general) {
+        const words = UNAVAILABLE[general.code];
+
+        return {
+            headline: `Not available: ${words.headline}.`,
+            explanation: `${words.needs(name)} ${general.text}`,
+            fix: general.fix,
+        };
+    }
+
+    const reason = modeBlocked(eligibility, mode);
+
+    if (reason === null) {
+        return null;
+    }
+
+    return {
+        headline: `Not available: ${UNAVAILABLE.slow_start.headline}.`,
+        explanation: `${UNAVAILABLE.slow_start.needs(name)} ${reason}`,
+        fix: 'health_check',
+    };
+}
+
+/**
+ * The checks once the cards already explain why hibernation isn't
+ * available: the blocking row keeps its red icon and fix but says the
+ * short reason ("Another service talks to it directly."), so the long
+ * explanation shows in one place.
+ */
+export function checksOnce(
+    rows: CheckRow[],
+    eligibility: Eligibility,
+    shown: Unavailable | null,
+): CheckRow[] {
+    if (!shown) {
+        return rows;
+    }
+
+    const long =
+        eligibility.general?.text ?? modeBlocked(eligibility, 'hold') ?? null;
+    const short = shown.headline.replace(/^Not available: /, '');
+    const brief = short.charAt(0).toUpperCase() + short.slice(1);
+
+    return rows.map((row) =>
+        row.state === 'blocked' && row.text === long
+            ? { ...row, text: brief }
+            : row,
+    );
+}
+
 /** The "On, requests wait" line: "Every request waits until web is up, about 0.4 s." */
 export function holdDescription(name: string, startMs: number | null): string {
     return startMs === null

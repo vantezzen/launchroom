@@ -12,27 +12,48 @@ import {
     ServerDevice,
     serverFacts,
 } from '@/features/onboarding/server-summary';
+import { AlreadySetUp } from '@/features/auth/auth-notices';
 import { store } from '@/routes/setup';
 import { noLayout } from '@/lib/pages';
 
-type Props = {
-    token: string;
-    passwordRules: string;
-    /** The server the installer connected (only with a valid token). */
-    server: App.Data.Servers.ServerData | null;
-    instanceUrl: string;
-};
+type Props =
+    | {
+          done: false;
+          token: string;
+          passwordRules: string;
+          /** The rule as one line under Password ("At least 12 characters…"). */
+          passwordHint: string;
+          /** The server the installer connected (only with a valid token). */
+          server: App.Data.Servers.ServerData | null;
+          instanceUrl: string;
+      }
+    /** The owner exists: the installer's link was opened again. */
+    | { done: true };
 
 /**
  * First run (flows §1, direction §9.15): left, the "it worked" moment with
  * the server that's already connected; right, the owner account.
  */
-export default function Setup({
+export default function Setup(props: Props) {
+    if (props.done) {
+        return (
+            <>
+                <Head title="Already set up" />
+                <AlreadySetUp />
+            </>
+        );
+    }
+
+    return <OwnerSetup {...props} />;
+}
+
+function OwnerSetup({
     token,
     passwordRules,
+    passwordHint,
     server,
     instanceUrl,
-}: Props) {
+}: Extract<Props, { done: false }>) {
     const facts = server ? serverFacts(server) : [];
     const online = server?.status === 'online';
 
@@ -162,8 +183,18 @@ export default function Setup({
                                         required
                                         autoComplete="new-password"
                                         passwordrules={passwordRules}
+                                        aria-describedby="password-hint"
                                     />
-                                    <InputError message={errors.password} />
+                                    {errors.password ? (
+                                        <InputError message={errors.password} />
+                                    ) : (
+                                        <p
+                                            id="password-hint"
+                                            className="type-small text-muted-foreground"
+                                        >
+                                            {passwordHint}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="grid gap-2">

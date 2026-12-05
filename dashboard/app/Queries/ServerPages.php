@@ -17,6 +17,7 @@ use App\Models\ServerEnrollment;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Hibernation\HibernationSummary;
+use App\Support\InstallCommands;
 use App\Support\Servers\HostRoleLimits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -162,10 +163,23 @@ final readonly class ServerPages
         if ($overview || $tab === ServerTab::Network) {
             // Peers with 24 h of measured link quality (docs/05 §2.1): the
             // heaviest query of the page, loaded after the first paint.
-            $props['meshPeers'] = Inertia::defer(fn (): array => $this->mesh->peers($server));
+            $props['meshPeers'] = Inertia::defer(fn (): array => $this->mesh->peers($server), 'mesh');
+            // The team's servers it isn't linked to yet, named in At a glance (U36).
+            $props['meshUnconnected'] = Inertia::defer(fn (): array => $this->mesh->unconnected($server), 'mesh');
+            // The installer once more (no join token): starts an offline
+            // server again and narrows "too broad" access (U36).
+            // The dashboard's own server re-runs the launchroom installer instead.
+            $props['reconnectCommand'] = match (true) {
+                ! $server->status->isApproved() || ! $gate->allows('update', $server) => null,
+                $server->is_control_plane => InstallCommands::controlPlane(),
+                default => InstallCommands::serverAgain(rtrim(config()->string('app.url'), '/'), $server->facts->os === 'darwin'),
+            };
         }
 
         if ($tab === ServerTab::Network) {
+            // Why a server is stuck joining the private network: the
+            // coordinator's error, for the people who can fix it (owners).
+            $props['meshCoordinatorError'] = $this->mesh->overview($user)->error;
             $props['measureLinks'] = $server->measure_links;
             // Docker mode, dockerd-guard and capabilities (D49); null until reported.
             $props['runtime'] = $server->runtime;

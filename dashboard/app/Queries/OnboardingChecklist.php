@@ -9,9 +9,12 @@ use App\Data\Instance\FirstAppData;
 use App\Data\Instance\OnboardingData;
 use App\Data\Instance\OnboardingNextData;
 use App\Data\Instance\OnboardingProgressData;
+use App\Data\Instance\OnboardingStateData;
 use App\Data\Instance\OnboardingStepData;
+use App\Data\Instance\TeamOnboardingStateData;
 use App\Data\Servers\ServerData;
 use App\Enums\DomainKind;
+use App\Enums\Instance\OnboardingScope;
 use App\Enums\Instance\OnboardingStep;
 use App\Enums\Instance\OnboardingStepStatus;
 use App\Enums\ServerStatus;
@@ -33,16 +36,20 @@ use Illuminate\Support\Facades\Gate;
 use Laravel\Fortify\Features;
 
 /**
- * The first-run checklist (docs/08 §3.1), for instance owners: this server
- * is connected, GitHub is connected, the platform domain is set, backups are
- * set up (team storage, launchroom's own storage and a confirmed recovery
- * kit, all from the one setup on the Backups page), and the first
- * app is live, not just created (FirstApp; flows §1 order: server, GitHub,
- * address, first app, backup). Each step is derived from real state; the address step is done
- * once the owner continued after the DNS check (`domainConfirmed`), not when
- * the domain is saved. "Skipped" (domain, GitHub, backups) and "dismissed"
- * live in `instance_settings.onboarding`; a skipped step never counts as
- * done (D109).
+ * The first-run checklist (docs/08 §3.1, U07) in the order server, first app
+ * (on the free address), your own domain, deploys on every push, backups off
+ * the server. Each step is derived from real state: the server is connected,
+ * the first app is live (FirstApp), not just created, the platform domain
+ * was confirmed after the DNS check (`domainConfirmed`), GitHub is installed,
+ * backups are set up (team storage, and for the instance owner launchroom's
+ * own storage and a confirmed recovery kit, all from the one setup on the
+ * Backups page).
+ *
+ * Two scopes (U06): the instance owner's checklist (every step; the server
+ * is the control plane; stored in `instance_settings.onboarding`), and a
+ * team owner's who may add servers to the current team (no platform domain,
+ * the server is one of the team's own; stored per team in its `teams`
+ * entry). Everyone else has none. A skipped step never counts as done (D109).
  */
 final readonly class OnboardingChecklist
 {
@@ -50,19 +57,60 @@ final readonly class OnboardingChecklist
         private EdgeAddresses $edges,
         private SmallServerHint $smallServer,
         private FirstApp $firstApp,
+        private TeamServerReadiness $readiness,
     ) {}
 
-    public function for(User $user): OnboardingData
+    /**
+     * Whose checklist $user sees for $team, or null: none (a 403).
+     */
+    public function scopeFor(User $user, ?Team $team): ?OnboardingScope
+    {
+        if ($user->is_instance_owner === true) {
+            return OnboardingScope::Instance;
+        }
+
+        return $team instanceof Team && Gate::forUser($user)->allows('create', [Server::class, $team])
+            ? OnboardingScope::Team
+            : null;
+    }
+
+    /**
+     * The user's current team (the session's user model may be partial in
+     * strict mode, so the id is read fresh).
+     */
+    public function teamOf(User $user): ?Team
+    {
+        $teamId = User::query()->whereKey($user->id)->value('current_team_id');
+
+        return is_int($teamId) ? Team::query()->whereKey($teamId)->first() : null;
+    }
+
+    /**
+     * Whether the first-live card was closed in this scope.
+     */
+    public function firstAppSeen(OnboardingScope $scope, ?Team $team): bool
+    {
+        $onboarding = InstanceSettings::current()->onboarding;
+
+        return $scope === OnboardingScope::Team && $team instanceof Team
+            ? $onboarding?->forTeam($team->id)->firstAppSeenAt !== null
+            : $onboarding?->firstAppSeenAt !== null;
+    }
+
+    public function for(User $user, ?OnboardingScope $scope = null): OnboardingData
     {
         $settings = InstanceSettings::current();
-        ['team' => $team, 'server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps] = $this->state($user, $settings);
+        $team = $this->teamOf($user);
+        $scope ??= $this->scopeFor($user, $team) ?? OnboardingScope::Instance;
+        ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored] = $this->state($settings, $scope, $team);
+        $down = $team instanceof Team ? $this->downServers($team) : ['servers' => [], 'count' => 0];
         $githubConnected = $installation instanceof GitHubInstallation;
         $ipv4 = ServerAddress::ipv4($server?->public_ipv4);
         $address = $ipv4 ?? ServerAddress::ipv6($server?->public_ipv6);
 
         return new OnboardingData(
             steps: $steps,
-            progress: $this->progress($settings, $steps),
+            progress: $this->progress($stored, $steps),
             server: $server instanceof Server ? ServerData::fromServer($server) : null,
             serverAddress: $address,
             githubConnected: $githubConnected,
@@ -84,6 +132,10 @@ final readonly class OnboardingChecklist
             smallServerHint: $team instanceof Team ? $this->smallServer->for($user, $team) : null,
             firstApp: $firstApp,
             whatsNext: $this->whatsNext($user, $team, $firstApp),
+            scope: $scope,
+            serverReadiness: $team instanceof Team ? $this->readiness->for($team, $user) : null,
+            downServers: $down['servers'],
+            downServerCount: $down['count'],
         );
     }
 
@@ -124,33 +176,54 @@ final readonly class OnboardingChecklist
     }
 
     /**
-     * The sidebar's "Get started" (shared prop): instance owners only.
+     * The sidebar's "Get started" (shared prop) and the redirect after sign-in.
+     * Instance owners keep it until the checklist is complete or removed
+     * (D109). A team owner gets it only while the team has no connected
+     * server or no live app yet (U06): a team that already deploys isn't
+     * sent back to a checklist; the page itself stays reachable.
      */
     public function progressFor(mixed $user): ?OnboardingProgressData
     {
-        if (! $user instanceof User || $user->is_instance_owner !== true) {
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        $team = $this->teamOf($user);
+        $scope = $this->scopeFor($user, $team);
+
+        if (! $scope instanceof OnboardingScope) {
             return null;
         }
 
         // Only what the steps need: the rest of the checklist page (edge
         // addresses, the small-server hint, …) would cost queries on every page.
         $settings = InstanceSettings::current();
+        ['steps' => $steps, 'stored' => $stored] = $this->state($settings, $scope, $team);
 
-        return $this->progress($settings, $this->state($user, $settings)['steps']);
+        if ($scope === OnboardingScope::Team) {
+            $required = array_filter($steps, static fn (OnboardingStepData $step): bool => in_array($step->id, [OnboardingStep::Server, OnboardingStep::Project], true));
+            $started = array_filter($required, static fn (OnboardingStepData $step): bool => $step->status === OnboardingStepStatus::Done);
+
+            if (count($started) === count($required)) {
+                return null;
+            }
+        }
+
+        return $this->progress($stored, $steps);
     }
 
     /**
      * What the steps are derived from, shared by the checklist page and the
      * sidebar's progress so both always agree.
      *
-     * @return array{team: Team|null, server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, confirmed: bool, steps: list<OnboardingStepData>}
+     * @return array{server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, steps: list<OnboardingStepData>, stored: OnboardingStateData|TeamOnboardingStateData}
      */
-    private function state(User $user, InstanceSettings $settings): array
+    private function state(InstanceSettings $settings, OnboardingScope $scope, ?Team $team): array
     {
-        // The session's user model may be partial (strict mode); read the team id fresh.
-        $teamId = User::query()->whereKey($user->id)->value('current_team_id');
-        $team = is_int($teamId) ? Team::query()->whereKey($teamId)->first() : null;
-        $server = Server::currentControlPlane();
+        $instance = $scope === OnboardingScope::Instance;
+        $onboarding = $settings->onboarding ?? new OnboardingStateData;
+        $stored = $instance || ! $team instanceof Team ? $onboarding : $onboarding->forTeam($team->id);
+        $server = $instance ? Server::currentControlPlane() : ($team instanceof Team ? $this->teamServer($team) : null);
         $app = $team instanceof Team ? GitHubApp::query()->where('team_id', $team->id)->orderBy('id')->first() : null;
         $installation = $app instanceof GitHubApp ? GitHubInstallation::query()
             ->where('github_app_id', $app->id)
@@ -162,32 +235,69 @@ final readonly class OnboardingChecklist
         $recoveryKit = RecoveryKitStatusData::fromSettings($settings, BackupDestination::forInstance() instanceof BackupDestination);
         $teamStorage = $team instanceof Team && BackupDestination::query()->where('team_id', $team->id)->exists();
         $projectCount = $team instanceof Team ? Project::query()->where('team_id', $team->id)->count() : 0;
-        $firstApp = $team instanceof Team && $projectCount > 0 ? $this->firstApp->for($team, $settings->onboarding?->firstAppSeenAt !== null) : null;
-        $confirmed = $settings->onboarding?->confirmed($settings->apps_domain) === true;
+        $firstApp = $team instanceof Team && $projectCount > 0 ? $this->firstApp->for($team, $this->seen($stored)) : null;
 
-        $steps = $this->steps($settings, [
+        $steps = $this->steps($scope, $stored->skipped, [
             OnboardingStep::Server->value => $server instanceof Server && $server->status === ServerStatus::Online,
-            OnboardingStep::Github->value => $installation instanceof GitHubInstallation,
-            // Done once the owner continued after the DNS check (saving alone isn't).
-            OnboardingStep::Domain->value => $confirmed,
-            // One setup (Backups page) connects storage for the team's data and
-            // for launchroom itself, then the recovery kit.
-            OnboardingStep::Backups->value => $teamStorage && ! $recoveryKit->needsAttention,
             // Live, not just created: a running or failed first deploy isn't done.
             OnboardingStep::Project->value => $firstApp?->state === 'live',
+            // Done once the owner continued after the DNS check (saving alone isn't).
+            OnboardingStep::Domain->value => $settings->onboarding?->confirmed($settings->apps_domain) === true,
+            OnboardingStep::Github->value => $installation instanceof GitHubInstallation,
+            // One setup (Backups page) connects storage for the team's data and,
+            // for the instance owner, for launchroom itself, then the recovery kit.
+            OnboardingStep::Backups->value => $teamStorage && (! $instance || ! $recoveryKit->needsAttention),
         ]);
 
-        return ['team' => $team, 'server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'confirmed' => $confirmed, 'steps' => $steps];
+        return ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored];
+    }
+
+    private function seen(OnboardingStateData|TeamOnboardingStateData $stored): bool
+    {
+        return $stored->firstAppSeenAt !== null;
     }
 
     /**
+     * A team owner's server step: the team's first online server, else its
+     * first approved one (down), else none.
+     */
+    private function teamServer(Team $team): ?Server
+    {
+        return Server::query()
+            ->where('team_id', $team->id)
+            ->notRevoked()
+            ->whereIn('status', ServerStatus::approved())
+            ->orderByRaw('case when status = ? then 0 else 1 end', [ServerStatus::Online->value])
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * The team's approved servers that stopped reporting (U07): the hero
+     * names them instead of saying "ready".
+     *
+     * @return array{servers: list<ServerData>, count: int}
+     */
+    private function downServers(Team $team): array
+    {
+        $query = Server::query()
+            ->where('team_id', $team->id)
+            ->notRevoked()
+            ->whereIn('status', ServerStatus::down());
+
+        return [
+            'servers' => array_values($query->clone()->orderBy('name')->limit(3)->get()->map(static fn (Server $server): ServerData => ServerData::fromServer($server))->all()),
+            'count' => $query->count(),
+        ];
+    }
+
+    /**
+     * @param  list<string>  $skipped
      * @param  array<string, bool>  $done
      * @return list<OnboardingStepData>
      */
-    private function steps(InstanceSettings $settings, array $done): array
+    private function steps(OnboardingScope $scope, array $skipped, array $done): array
     {
-        $skipped = $settings->onboarding->skipped ?? [];
-
         return array_map(static fn (OnboardingStep $step): OnboardingStepData => new OnboardingStepData(
             id: $step,
             status: match (true) {
@@ -196,13 +306,13 @@ final readonly class OnboardingChecklist
                 default => OnboardingStepStatus::Pending,
             },
             skippable: $step->skippable(),
-        ), OnboardingStep::cases());
+        ), OnboardingStep::for($scope));
     }
 
     /**
      * @param  list<OnboardingStepData>  $steps
      */
-    private function progress(InstanceSettings $settings, array $steps): OnboardingProgressData
+    private function progress(OnboardingStateData|TeamOnboardingStateData $stored, array $steps): OnboardingProgressData
     {
         $count = static fn (OnboardingStepStatus $status): int => count(array_filter($steps, static fn (OnboardingStepData $step): bool => $step->status === $status));
         $done = $count(OnboardingStepStatus::Done);
@@ -214,7 +324,7 @@ final readonly class OnboardingChecklist
             total: count($steps),
             settled: $done + $skipped === count($steps),
             complete: $done === count($steps),
-            dismissed: $settings->onboarding?->dismissedAt !== null,
+            dismissed: $stored->dismissedAt !== null,
         );
     }
 }

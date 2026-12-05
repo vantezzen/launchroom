@@ -25,7 +25,9 @@ use App\Services\NodeStates\NodeStateValidator;
 use App\Support\PublicId;
 use App\Support\Variables\SystemVariables;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\AppUpdates;
 use Tests\Support\Projects;
 
 /*
@@ -217,4 +219,68 @@ test('a new deployment of the same image keeps the reported facts', function ():
 
     expect(Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail()->image_facts?->user)->toBe('root')
         ->and(lifecycleWorkload($server, $web)['capabilities'])->toHaveCount(6);
+});
+
+/**
+ * Docker Hub serving library/nginx with a config whose user is $user; returns
+ * the manifest digest (checked against the content like the real thing).
+ */
+function lifecycleHubImage(string $user): string
+{
+    $config = json_encode(['config' => ['User' => $user, 'ExposedPorts' => ['80/tcp' => (object) []]]], JSON_THROW_ON_ERROR);
+    $configDigest = 'sha256:'.hash('sha256', $config);
+    $manifest = json_encode([
+        'schemaVersion' => 2,
+        'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+        'config' => ['mediaType' => 'application/vnd.oci.image.config.v1+json', 'digest' => $configDigest, 'size' => strlen($config)],
+        'layers' => [],
+    ], JSON_THROW_ON_ERROR);
+    $digest = 'sha256:'.hash('sha256', $manifest);
+
+    AppUpdates::fakeDns();
+    Http::fake(static function (Request $request) use ($config, $configDigest, $manifest, $digest) {
+        $url = $request->url();
+
+        if (str_contains($url, '/v2/library/nginx/manifests/')) {
+            return Http::response($manifest, 200, ['Docker-Content-Digest' => $digest, 'Content-Type' => 'application/vnd.oci.image.manifest.v1+json']);
+        }
+
+        return str_ends_with($url, '/v2/library/nginx/blobs/'.$configDigest) ? Http::response($config, 200) : Http::response('', 404);
+    });
+
+    return $digest;
+}
+
+test('a stock image that starts as root can switch users from its first start (D133)', function (string $user, bool $root): void {
+    $digest = lifecycleHubImage($user);
+    $team = Team::factory()->create();
+    [$server] = Projects::server($team);
+    $project = Projects::create($team, 'site-'.bin2hex(random_bytes(3)));
+    $web = Projects::image($project, 'web', 'nginx@'.$digest, 80);
+    $instance = ServiceInstance::query()->where('service_id', $web->id)->sole();
+
+    resolve(DeployEnvironment::class)->handle($instance->environment, null, AuditActor::system());
+
+    $deployment = Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail();
+    expect($deployment->image_facts?->user)->toBe($user === '' ? null : $user)
+        ->and($deployment->image_facts?->exposedPorts)->toBe([80]);
+
+    $workload = lifecycleWorkload($server->refresh(), $web);
+    $root
+        ? expect($workload['capabilities'])->toEqualCanonicalizing(['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'NET_BIND_SERVICE', 'SETGID', 'SETUID'])
+        : expect($workload)->not->toHaveKey('capabilities');
+})->with([
+    'empty user (nginx:alpine)' => ['', true],
+    'its own user' => ['101:101', false],
+]);
+
+test('a registry without the image config leaves the facts to the server report', function (): void {
+    AppUpdates::fakeDns();
+    Http::fake(fn () => Http::response('', 503));
+    [$server, $web, $instance] = lifecycleImage();
+
+    resolve(DeployEnvironment::class)->handle($instance->environment, null, AuditActor::system());
+
+    expect(Deployment::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail()->image_facts)->toBeNull()
+        ->and(lifecycleWorkload($server, $web))->not->toHaveKey('capabilities');
 });

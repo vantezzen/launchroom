@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Security\EvaluateSecurityFindings;
 use App\Enums\ApiAbility;
+use App\Enums\Security\InventorySource;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\WafMode;
 use App\Enums\TeamRole;
@@ -86,7 +87,13 @@ test('client networks are for owners and admins only', function (string $role, ?
 
 test('a finding opens for members; dismissing and reopening need projects.manage', function (): void {
     $this->actingAs($this->viewer)->get("/security/findings/{$this->finding->public_id}")->assertOk()
-        ->assertInertia(fn ($page) => $page->component('security/finding')->where('detail.finding.advisory', 'GHSA-35jh-r3h4-6jhm'));
+        ->assertInertia(fn ($page) => $page->component('security/finding')->where('detail.finding.advisory', 'GHSA-35jh-r3h4-6jhm')
+            // A plain title and the fix first (D125): lodash is in a built app's lockfile.
+            ->where('detail.headline', fn (string $title): bool => str_starts_with($title, 'lodash ') && str_contains($title, ' api'))
+            ->where('detail.fix.kind', 'update_dependency')
+            ->where('detail.fix.command', 'pnpm add lodash@'.$this->finding->fixed_version)
+            ->where('detail.fix.redeployUrl', null)
+            ->where('detail.deployment.at', fn (?string $at): bool => $at !== null));
     $this->actingAs($this->viewer)->postJson("/security/findings/{$this->finding->public_id}/dismiss", ['reason' => 'not_used'])->assertForbidden();
 
     $this->actingAs($this->developer)->postJson("/security/findings/{$this->finding->public_id}/dismiss", ['reason' => 'not_used', 'note' => 'Only in a CLI'])->assertOk();
@@ -172,6 +179,30 @@ test('inventory search groups versions with their services and findings', functi
 
     expect($this->actingAs($this->viewer)->getJson('/security/inventory/-/search?q=lodash 5')->json('packages'))->toBe([]);
     $this->actingAs($this->viewer)->get('/security/inventory?q=node')->assertOk()->assertInertia(fn ($page) => $page->component('security')->where('inventoryQuery', 'node'));
+});
+
+test('an image service\'s finding offers Redeploy as its fix, to people who may deploy', function (): void {
+    [, , $deployment] = Security::liveService($this->project, 'cache');
+    Security::inventory($deployment, [Security::component('npm', 'lodash', '4.17.20')], InventorySource::Registry);
+    resolve(EvaluateSecurityFindings::class)->handle($this->team);
+    $finding = SecurityFinding::query()->where('service_instance_id', '!=', $this->instance->id)->sole();
+
+    expect($this->actingAs($this->developer)->getJson("/security/findings/{$finding->public_id}/-/data")->assertOk()->json('fix'))
+        ->kind->toBe('redeploy')
+        ->redeployUrl->toEndWith('/redeploy')
+        ->and($this->actingAs($this->viewer)->getJson("/security/findings/{$finding->public_id}/-/data")->json('fix.redeployUrl'))->toBeNull();
+});
+
+test('recent blocks follow the page\'s range, up to the 7 days events are kept', function (): void {
+    DB::table('waf_events')->insert([
+        'server_id' => $this->server->id, 'route_id' => 'rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9', 'service_instance_id' => $this->instance->id, 'project_id' => $this->project->id,
+        'at' => '2026-10-14T09:00:00Z', 'action' => 'blocked', 'method' => 'GET', 'path' => '/wp-login.php', 'rule_ids' => '[913100]', 'categories' => '["scanner"]',
+        'targets' => '[]', 'client_network' => '198.51.100.0/24', 'score' => 5, 'reference' => 'aB3x9QpL2mN8vR4t',
+    ]);
+
+    expect($this->actingAs($this->viewer)->getJson('/security/-/data?range=24h')->json('firewall.recent'))->toHaveCount(1)
+        ->and($this->actingAs($this->viewer)->getJson('/security/-/data?range=7d')->json('firewall.recent'))->toHaveCount(2)
+        ->and($this->actingAs($this->viewer)->getJson('/security/-/data?range=30d')->json('firewall.recent'))->toHaveCount(2);
 });
 
 test('the API lists findings, one finding, the inventory and firewall totals', function (): void {

@@ -13,6 +13,8 @@ use App\Http\Controllers\Projects\ConfigFileController;
 use App\Http\Controllers\Projects\ConnectionController;
 use App\Http\Controllers\Projects\DomainCertificateController;
 use App\Http\Controllers\Projects\DomainController;
+use App\Http\Controllers\Projects\EnvironmentProtectionController;
+use App\Http\Controllers\Projects\ImageImportController;
 use App\Http\Controllers\Projects\ImportController;
 use App\Http\Controllers\Projects\LiveStatusController;
 use App\Http\Controllers\Projects\LogRetentionController;
@@ -26,6 +28,7 @@ use App\Http\Controllers\Projects\ProjectMetricsController;
 use App\Http\Controllers\Projects\ProjectSettingsController;
 use App\Http\Controllers\Projects\ServiceController;
 use App\Http\Controllers\Projects\ServiceSettingsController;
+use App\Http\Controllers\Projects\TeamWelcomeController;
 use App\Http\Controllers\Projects\VolumeMountController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +44,8 @@ Route::middleware(['web', 'auth', 'verified'])
     ->group(function (): void {
         Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
         Route::post('projects', [ProjectController::class, 'store'])->name('projects.store');
+        // The one-time "Welcome to <team>" card (U26).
+        Route::delete('projects/-/welcome', [TeamWelcomeController::class, 'destroy'])->name('projects.welcome.dismiss');
 
         // "Import a repository", the guided new-project flow.
         Route::get('projects/new', [ImportController::class, 'create'])->name('projects.import');
@@ -58,6 +63,11 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::post('projects/-/public-repository', [ImportController::class, 'addUrl'])
             ->middleware('throttle:10,1')
             ->name('projects.import.add-url');
+        // "Deploy an image" (U04): read the image's ports, then create and deploy.
+        Route::get('projects/-/image', [ImageImportController::class, 'inspect'])
+            ->middleware('throttle:30,1')
+            ->name('projects.import.image');
+        Route::post('projects/image', [ImageImportController::class, 'store'])->name('projects.import.image.store');
         Route::get('p/{project}', [ProjectController::class, 'show'])->name('projects.show');
         // Per-service usage metrics JSON (canvas nodes, Analytics → Resources).
         Route::get('p/{project}/-/metrics', ProjectMetricsController::class)->name('projects.metrics');
@@ -74,6 +84,8 @@ Route::middleware(['web', 'auth', 'verified'])
             ->middleware('throttle:20,1')
             ->name('projects.destroy');
         Route::post('p/{project}/environments', [ProjectSettingsController::class, 'storeEnvironment'])->name('projects.environments.store');
+        // "Only team members" and its webhook exceptions (D128).
+        Route::patch('p/{project}/settings/environments/{environment}/protection', [EnvironmentProtectionController::class, 'update'])->name('projects.environments.protection');
 
         // Config as code (docs/18): where launchroom.json is read from, "Check now", download.
         Route::patch('p/{project}/settings/config-file', [ConfigFileController::class, 'update'])->name('projects.config.update');
@@ -187,6 +199,7 @@ Route::middleware(['web', 'auth', 'verified'])
 
         Route::post('p/{project}/{environment}/s/{service}/domains', [DomainController::class, 'store'])->name('projects.domains.store');
         Route::patch('p/{project}/{environment}/s/{service}/domains/{domain}', [DomainController::class, 'update'])->name('projects.domains.update');
+        Route::put('p/{project}/{environment}/s/{service}/domains/{domain}/routing', [DomainController::class, 'routing'])->name('projects.domains.routing');
         Route::post('p/{project}/{environment}/s/{service}/domains/{domain}/verify', [DomainController::class, 'verify'])
             ->middleware('throttle:20,1')
             ->name('projects.domains.verify');

@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Toast;
 use App\Models\TeamInvitation;
 use App\Models\User;
+use App\Support\Auth\PasswordHint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,6 +22,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Accepting an invitation is the only way to get an account besides the
@@ -29,14 +31,30 @@ use Inertia\Response;
  */
 final class InvitationAcceptanceController extends Controller
 {
-    public function show(Request $request, string $token, FindInvitation $findInvitation): Response
+    public function show(Request $request, string $token, FindInvitation $findInvitation): Response|SymfonyResponse
     {
         $invitation = $findInvitation->handle($token);
-        abort_if(! $invitation instanceof TeamInvitation, 404);
+
+        if (! $invitation instanceof TeamInvitation) {
+            // Expired, already used or revoked: a page that says so and who
+            // to ask (U28), not "this page doesn't exist". The token stays
+            // the only key: nothing about the team is shown for it.
+            return Inertia::render('invitations/show', [
+                'state' => 'unusable',
+                'invitedBy' => $findInvitation->handle($token, pendingOnly: false)?->inviter?->name,
+            ])->toResponse($request)->setStatusCode(410);
+        }
 
         $hasAccount = User::query()->whereRaw('lower(email) = ?', [Str::lower($invitation->email)])->exists();
 
+        // Someone with an account signs in first and lands back here, so
+        // joining is one press (U28).
+        if ($hasAccount && ! $request->user() instanceof User) {
+            $request->session()->put('url.intended', route('invitations.show', ['token' => $token]));
+        }
+
         return Inertia::render('invitations/show', [
+            'state' => 'open',
             'token' => $token,
             'invitation' => new InvitationPreviewData(
                 $invitation->team->name,
@@ -47,6 +65,7 @@ final class InvitationAcceptanceController extends Controller
             ),
             'signedInAs' => $request->user()?->email,
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'passwordHint' => PasswordHint::for(),
         ]);
     }
 

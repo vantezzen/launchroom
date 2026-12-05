@@ -55,17 +55,16 @@ final class StagedChangesController extends Controller
         return response()->json($view->get($environment, withBlockers: $request->boolean('blockers')))->header('Cache-Control', 'no-store');
     }
 
-    public function deploy(Request $request, Project $project, Environment $environment, DeployEnvironmentInput $input, #[CurrentUser] User $user, DeployEnvironment $deploy): RedirectResponse
+    public function deploy(Request $request, Project $project, Environment $environment, DeployEnvironmentInput $input, #[CurrentUser] User $user, DeployEnvironment $deploy, StagedChangesView $view): RedirectResponse
     {
         RouteScope::environment($project, $environment);
         Gate::authorize('deploy', $environment);
 
-        $result = $deploy->handle($environment, $user, $this->auditActor($request, $user), $input->revisionMessage(), holdTraffic: $input->stage);
-        $count = count($result->deployments);
+        $staged = $view->get($environment);
+        $shortGap = array_slice(array_values(array_filter((array) $request->input('shortGap', []), is_string(...))), 0, 64);
+        $result = $deploy->handle($environment, $user, $this->auditActor($request, $user), $input->revisionMessage(), holdTraffic: $input->stage, shortGap: $shortGap);
 
-        Toast::success($count === 0
-            ? "Revision {$result->revision->number} applied. No service needed a new deployment."
-            : "Revision {$result->revision->number} applied. Deploying {$count} ".($count === 1 ? 'service' : 'services').'.');
+        Toast::success(self::appliedMessage($staged->count, count($result->deployments), $staged->neverDeployed));
 
         // From the review sheet on the canvas: stay and watch the nodes redeploy (flows §5).
         if ($request->boolean('stay')) {
@@ -73,6 +72,26 @@ final class StagedChangesController extends Controller
         }
 
         return to_route('deployments.project', ['project' => $project->public_id, 'environment' => $environment->public_id]);
+    }
+
+    /**
+     * "Applying 3 changes" (design-system §3.3 words: Apply, never revision
+     * or "deploy to apply"); the first deploy of an environment names the
+     * services it starts.
+     */
+    public static function appliedMessage(int $changes, int $deployments, bool $first): string
+    {
+        $services = $deployments === 1 ? '1 service' : "{$deployments} services";
+
+        if ($first) {
+            return "Deploying {$services}.";
+        }
+
+        $count = $changes === 1 ? '1 change' : "{$changes} changes";
+
+        return $deployments === 0
+            ? "Applied {$count}. No service needed a restart."
+            : "Applying {$count}.";
     }
 
     public function discard(Request $request, Project $project, Environment $environment, DiscardChangesData $data, #[CurrentUser] User $user, DiscardChanges $discard): RedirectResponse

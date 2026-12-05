@@ -53,14 +53,14 @@ test('owners and admins create robot tokens, developers and viewers only see the
     $actor = $world->member($role);
     createRobot($world->member(TeamRole::Owner));
 
-    $this->actingAs($actor)->get('/settings/robot-tokens')
+    $this->actingAs($actor)->get('/settings/tokens')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->component('settings/robot-tokens')
-            ->has('tokens', 1)
-            ->missing('tokens.0.token')
-            ->where('tokens.0.name', 'GitHub Actions')
-            ->where('canManage', $manages));
+            ->component('settings/tokens')
+            ->has('ci.robots', 1)
+            ->missing('ci.robots.0.token')
+            ->where('ci.robots.0.name', 'GitHub Actions')
+            ->where('ci.canManage', $manages));
 
     $response = $this->actingAs($actor)->postJson('/settings/robot-tokens', ['name' => 'CI', 'expiresInDays' => 30, 'abilities' => ['read']]);
     $manages ? $response->assertCreated() : $response->assertForbidden();
@@ -130,8 +130,8 @@ test('a robot outlives the member who created it, unlike their own tokens', func
     Api::get('me', $personal)->assertUnauthorized();
     Api::get("projects/{$world->project->public_id}", $robot['plainText'])->assertOk();
 
-    $this->actingAs($owner)->get('/settings/robot-tokens')
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('tokens', 1)->where('tokens.0.createdBy', $admin->name));
+    $this->actingAs($owner)->get('/settings/tokens')
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('ci.robots', 1)->where('ci.robots.0.createdBy', $admin->name));
 });
 
 test('a robot never signs in and is never a member', function (): void {
@@ -149,7 +149,7 @@ test('a robot never signs in and is never a member', function (): void {
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('members', fn ($members): bool => collect($members)->doesntContain(fn (array $member): bool => $member['name'] === 'GitHub Actions')));
 
     // Even with a session, every dashboard page wants a verified address.
-    $this->actingAs($robot)->get('/settings/robot-tokens')->assertRedirect();
+    $this->actingAs($robot)->get('/settings/tokens')->assertRedirect();
 });
 
 test('rotate replaces the secret, revoke stops it and keeps the robot', function (): void {
@@ -262,6 +262,6 @@ test('robot tokens never appear among a member\'s own tokens', function (): void
     $owner = $world->member(TeamRole::Owner);
     createRobot($owner);
 
-    $this->actingAs($owner)->get('/settings/api-tokens')
+    $this->actingAs($owner)->get('/settings/tokens')
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('tokens', 0));
 });

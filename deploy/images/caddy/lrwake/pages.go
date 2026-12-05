@@ -22,11 +22,11 @@ const wakeScript = `
 (function(){var s=Date.now(),t=document.getElementById("t"),d=document.getElementById("d"),b=document.getElementById("b"),r=document.getElementById("r");
 r.onclick=function(){location.replace(location.href)};
 function end(h,x){t.textContent=h;d.textContent=x;b.hidden=true;r.hidden=false}
-function poll(){var e=Date.now()-s;if(e>150000){end("This app didn't start","It's taking longer than expected. Try again in a moment.");return}
-if(e>20000){d.textContent="Still starting. Larger apps can take up to a minute."}
+function poll(){var e=Date.now()-s;if(e>150000){end("This site didn't start","It's taking longer than expected. Try again in a moment.");return}
+if(e>20000){d.textContent="Still starting. Larger sites can take up to a minute."}
 fetch("/.well-known/launchroom/wake",{cache:"no-store",credentials:"same-origin"}).then(function(x){return x.json()}).then(function(j){
 if(j.state==="awake"){location.replace(location.href);return}
-if(j.state==="refused"){end("This app can't start right now","Its server is short on memory. Try again in a few minutes.");return}
+if(j.state==="refused"){end("This site can't start right now","Its server is short on memory. Try again in a few minutes.");return}
 setTimeout(poll,e<10000?500:1000)}).catch(function(){setTimeout(poll,1000)})}
 setTimeout(poll,500)})();
 `
@@ -35,17 +35,17 @@ setTimeout(poll,500)})();
 const wakeHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <noscript><meta http-equiv="refresh" content="3"></noscript>
-<title>Waking up</title><style>
+<title>Starting up</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#171717;--mu:#4d4d4d;--bd:#ebebeb;--rc:#fafafa;--tr:#ebebeb}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#ededed;--mu:#a1a1a1;--bd:#1f1f1f;--rc:#111;--tr:#1f1f1f}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px;background:var(--bg);color:var(--fg);font:400 14px/20px Geist,"Geist Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:420px}
-header{display:flex;align-items:center;gap:8px;margin-bottom:40px;font-size:15px;font-weight:600;letter-spacing:-.01em}
-svg{width:24px;height:24px;flex:none}
+main{width:100%;max-width:440px}
+.k{margin:0 0 24px;font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--mu);overflow-wrap:anywhere}
+footer{display:flex;align-items:center;gap:6px;margin-top:40px;font-size:12px;color:var(--mu)}
+svg{width:14px;height:14px;flex:none}
 h1{margin:0 0 8px;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
 p{margin:0;color:var(--mu)}
-.h{margin-top:24px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--rc);color:var(--fg);font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
 .t{position:relative;height:2px;margin-top:24px;overflow:hidden;border-radius:1px;background:var(--tr)}
 .t i{position:absolute;inset:0 auto 0 0;width:30%;background:var(--fg);animation:m 1.6s cubic-bezier(.4,0,.2,1) infinite}
 @keyframes m{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
@@ -53,20 +53,20 @@ p{margin:0;color:var(--mu)}
 [hidden]{display:none}
 button{margin-top:24px;height:32px;padding:0 12px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-weight:500;cursor:pointer}
 </style></head><body><main>
-<header>` + pageMark + `launchroom</header>
-<h1 id="t">This app is waking up</h1>
-<p id="d" role="status" aria-live="polite">It was hibernating while nobody used it. The page opens by itself in a few seconds.</p>
-<div class="h">{{HOST}}</div>
+<p class="k">{{HOST}}</p>
+<h1 id="t">Starting up</h1>
+<p id="d" role="status" aria-live="polite">This takes a few seconds.</p>
 <div class="t" id="b" aria-hidden="true"><i></i></div>
 <button id="r" type="button" hidden>Try again</button>
+<footer>` + pageMark + `Served by launchroom</footer>
 </main><script>` + wakeScript + `</script></body></html>
 `
 
 // The refused state: the same markup with the refused texts in place, the
 // bar hidden and the button shown, so it works without JavaScript too.
 var refusedHTML = strings.NewReplacer(
-	`<h1 id="t">This app is waking up</h1>`, `<h1 id="t">This app can't start right now</h1>`,
-	`It was hibernating while nobody used it. The page opens by itself in a few seconds.`, `Its server is short on memory. Try again in a few minutes.`,
+	`<h1 id="t">Starting up</h1>`, `<h1 id="t">This site can't start right now</h1>`,
+	`>This takes a few seconds.<`, `>Its server is short on memory. Try again in a few minutes.<`,
 	`<div class="t" id="b" aria-hidden="true"><i></i></div>`, `<div class="t" id="b" aria-hidden="true" hidden><i></i></div>`,
 	`<button id="r" type="button" hidden>`, `<button id="r" type="button">`,
 ).Replace(wakeHTML)
@@ -84,31 +84,31 @@ const pageCSS = `:root{color-scheme:light dark;--bg:#fff;--fg:#171717;--mu:#4d4d
 	`*{box-sizing:border-box}` +
 	`body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px;background:var(--bg);color:var(--fg);` +
 	`font:400 14px/20px Geist,"Geist Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}` +
-	`main{width:100%;max-width:420px}` +
-	`header{display:flex;align-items:center;gap:8px;margin-bottom:40px;font-size:15px;font-weight:600;letter-spacing:-.01em}` +
-	`svg{width:24px;height:24px;flex:none}` +
-	`.c,.h{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}` +
-	`.c{margin:0 0 8px;color:var(--mu);font-variant-numeric:tabular-nums}` +
+	`main{width:100%;max-width:440px}` +
+	`.k,.c{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--mu)}` +
+	`.k{margin:0 0 24px;overflow-wrap:anywhere}` +
+	`.c{margin:0 0 8px;font-variant-numeric:tabular-nums}` +
 	`h1{margin:0 0 8px;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}` +
 	`p{margin:0;color:var(--mu)}` +
-	`.h{margin-top:24px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--rc);color:var(--fg);overflow-wrap:anywhere}`
+	`footer{display:flex;align-items:center;gap:6px;margin-top:40px;font-size:12px;color:var(--mu)}` +
+	`svg{width:14px;height:14px;flex:none}`
 
-// startingHTML is the "This app is starting" page (errorPage style,
-// refreshing every 5 s).
+// startingHTML is the "Still starting" page (errorPage style, refreshing
+// every 5 s).
 const startingHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
 	`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">` +
 	`<meta http-equiv="refresh" content="5">` +
-	`<title>This app is starting</title><style>` + pageCSS + `</style></head><body><main>` +
-	`<header>` + pageMark + `launchroom</header>` +
+	`<title>Still starting</title><style>` + pageCSS + `</style></head><body><main>` +
+	`<p class="k">{{HOST}}</p>` +
 	`<p class="c">Error 503</p>` +
-	`<h1>This app is starting</h1><p>It was hibernating and is taking longer than usual to start. This page refreshes automatically.</p>` +
-	`<div class="h">{{HOST}}</div>` +
+	`<h1>Still starting</h1><p>This is taking longer than usual. This page refreshes by itself.</p>` +
+	`<footer>` + pageMark + `Served by launchroom</footer>` +
 	`</main></body></html>`
 
 // Plain answers for clients that don't accept text/html.
 const (
-	plainStarting = "launchroom: this app is starting. Try again in a moment.\n"
-	plainRefused  = "launchroom: this app can't start right now because its server is short on memory. Try again in a few minutes.\n"
+	plainStarting = "launchroom: this site is starting. Try again in a moment.\n"
+	plainRefused  = "launchroom: this site can't start right now because its server is short on memory. Try again in a few minutes.\n"
 )
 
 // hostOf is the request's host without the port, HTML-escaped.

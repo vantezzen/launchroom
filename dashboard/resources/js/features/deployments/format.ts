@@ -47,15 +47,18 @@ export function firstLine(text: string | null): string | null {
 }
 
 /**
- * "fix: order totals" for commits, otherwise what started it.
+ * What the deployment is about (D118): what changed when launchroom knows
+ * it ("GREETING added", "First deploy"), else the commit's subject, else
+ * what started it.
  */
 export function deploymentTitle(
     deployment: App.Data.Deployments.DeploymentSummaryData,
 ): string {
     return (
+        deployment.title ??
         firstLine(deployment.commitMessage) ??
         (deployment.trigger === 'config'
-            ? 'Configuration change'
+            ? 'Changes applied'
             : deployment.trigger === 'rollback'
               ? 'Rollback'
               : deployment.trigger === 'manual'
@@ -100,7 +103,7 @@ export function startedBy(
     return who
         ? `${verb[deployment.trigger]} by ${who}`
         : deployment.trigger === 'config'
-          ? 'configuration change'
+          ? 'changes applied'
           : verb[deployment.trigger];
 }
 
@@ -156,6 +159,11 @@ export function deploymentStatusState(
         return 'idle';
     }
 
+    // launchroom rolled back from it: as loud as a failure (D118).
+    if (deployment.rolledBackBecause) {
+        return 'failed';
+    }
+
     return deployment.isActive ? 'active' : deploymentState(deployment.status);
 }
 
@@ -185,10 +193,56 @@ export function deploymentWord(
         return 'Live';
     }
 
+    if (deployment.rolledBackBecause) {
+        return 'Rolled back';
+    }
+
     // A queued push may be waiting for its commit's checks (D111).
     if (deployment.status === 'queued') {
         return deployment.statusLabel;
     }
 
     return deploymentStatus[deployment.status].label;
+}
+
+/**
+ * The deployment page's title by outcome (D118): "Live on fra-1",
+ * "Failed at Build", "Building"; what it is about becomes the subtitle.
+ */
+export function outcomeTitle(
+    deployment: App.Data.Deployments.DeploymentSummaryData,
+    options: { servers?: string[]; failedStep?: string | null } = {},
+): string {
+    const servers = options.servers ?? [];
+    const where =
+        servers.length === 0
+            ? ''
+            : servers.length === 1
+              ? ` on ${servers[0]}`
+              : ` on ${servers.length} servers`;
+
+    if (deployment.stopped !== null) {
+        return 'Stopped';
+    }
+
+    switch (deployment.status) {
+        case 'active':
+            return deployment.isActive ? `Live${where}` : 'Was live';
+        case 'failed':
+            return deployment.rollbackReason
+                ? 'Rolled back'
+                : options.failedStep
+                  ? `Failed at ${options.failedStep}`
+                  : 'Failed';
+        case 'superseded':
+            return deployment.rolledBackBecause ? 'Rolled back' : 'Replaced';
+        case 'cancelled':
+            return 'Cancelled';
+        case 'ready':
+            return 'Ready to promote';
+        case 'queued':
+            return deployment.statusLabel;
+        default:
+            return deployment.statusLabel;
+    }
 }

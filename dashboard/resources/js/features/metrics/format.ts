@@ -2,6 +2,18 @@ import type { StatDelta } from '@/components/charts/stat-tile';
 import type { ChartMarker } from '@/components/charts/time-series-chart';
 
 /**
+ * Below this many requests an error share says nothing: 1 failure in 5
+ * requests is not "20% errors" (D125). The server applies the same rule
+ * (`RequestMetrics::MIN_REQUESTS`) to the shares it sends.
+ */
+export const MIN_REQUESTS = 50;
+
+/** Whether `requests` are enough to show or compare a share of them. */
+export function enoughRequests(requests: number | null | undefined): boolean {
+    return requests != null && requests >= MIN_REQUESTS;
+}
+
+/**
  * Change against the previous period (design-system §9): coloured only when
  * the direction has a meaning (`lowerIsBetter` for errors and latency) and
  * the change matters (≥ 10 % and at least `minAbsolute`, so 0.30 % → 0.32 %

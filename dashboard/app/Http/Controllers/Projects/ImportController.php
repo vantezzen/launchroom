@@ -13,6 +13,7 @@ use App\Data\Git\PlanPreviewInputData;
 use App\Data\Git\PublicRepositoryUrlData;
 use App\Data\Git\RepositoryBranchData;
 use App\Data\Projects\ImportRepositoryData;
+use App\Data\Templates\ServerRoomData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\DeploymentTrigger;
 use App\Enums\Git\GitConnectionStatus;
@@ -29,6 +30,8 @@ use App\Models\Project;
 use App\Models\Server;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\TeamServerReadiness;
+use App\Queries\TemplateRoom;
 use App\Services\Canvas\PlanPreviewer;
 use App\Services\Git\GitProviders;
 use App\Services\Git\Providers\GitHub\Exceptions\GitHubRequestFailed;
@@ -54,7 +57,7 @@ final class ImportController extends Controller
         private readonly GitProviders $providers,
     ) {}
 
-    public function create(DatabaseEngines $engines, TemplateCatalog $catalog, #[CurrentTeam] Team $team): Response
+    public function create(DatabaseEngines $engines, TemplateCatalog $catalog, TeamServerReadiness $readiness, #[CurrentUser] User $user, #[CurrentTeam] Team $team): Response
     {
         Gate::authorize('create', [Project::class, $team]);
 
@@ -78,7 +81,11 @@ final class ImportController extends Controller
             'templates' => $catalog->summaries(),
             'categories' => TemplateCompiler::CATEGORIES,
             'buildServerOnline' => $this->hasBuildServer($team),
-            'engines' => $engines->options(),
+            'engines' => $engines->options($team->id),
+            // "This team has no server yet" and the reason beside Create and deploy (U06).
+            'serverReadiness' => $readiness->for($team, $user),
+            // The template sheet's "Fits on fra-1 (2.1 GB free)" (U27).
+            'room' => static fn (): ?ServerRoomData => resolve(TemplateRoom::class)->for($team),
         ]);
     }
 

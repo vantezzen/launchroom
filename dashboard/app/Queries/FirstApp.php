@@ -8,16 +8,15 @@ use App\Data\Instance\FirstAppData;
 use App\Data\Instance\FirstAppStepData;
 use App\Data\Services\GitSource;
 use App\Enums\DeploymentStatus;
-use App\Enums\DeploymentStepName;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\ServiceKind;
 use App\Models\Deployment;
-use App\Models\DeploymentStep;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
 use App\Models\Team;
+use App\Queries\Canvas\FirstDeployProgress;
 use App\Support\Canvas\ServiceGlyph;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -31,14 +30,6 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
  */
 final readonly class FirstApp
 {
-    /** The steps the card lists, with their labels (Laravel Cloud style). */
-    private const array STEPS = [
-        DeploymentStepName::Build->value => 'Build',
-        DeploymentStepName::Rollout->value => 'Start',
-        DeploymentStepName::Health->value => 'Health check',
-        DeploymentStepName::Route->value => 'Route',
-    ];
-
     /** How long after going live the canvas still celebrates it. */
     public const int CARD_MINUTES = 60;
 
@@ -110,29 +101,10 @@ final readonly class FirstApp
             return null;
         }
 
-        $steps = [];
-        $byName = $deployment->steps->keyBy(static fn (DeploymentStep $step): string => $step->name->value);
-
-        foreach (self::STEPS as $name => $label) {
-            $step = $byName->get($name);
-
-            // Image services never build: no Build row unless a build ran.
-            if ($name === DeploymentStepName::Build->value && ! $step instanceof DeploymentStep && $deployment->serviceInstance->service->kind !== ServiceKind::App) {
-                continue;
-            }
-
-            $steps[] = new FirstAppStepData(
-                label: $label,
-                status: $step instanceof DeploymentStep ? $step->status->value : 'pending',
-                startedAt: $step?->started_at,
-                finishedAt: $step?->finished_at,
-            );
-        }
-
         return $this->data($deployment->serviceInstance, 'deploying', $seen,
             deploymentId: $deployment->public_id,
             startedAt: $deployment->started_at ?? $deployment->queued_at,
-            steps: $steps,
+            steps: FirstDeployProgress::steps($deployment, $deployment->serviceInstance->service->kind),
         );
     }
 

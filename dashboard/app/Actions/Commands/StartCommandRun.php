@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Queries\Commands\CommandCatalogue;
 use App\Services\Commands\CommandPlacement;
 use App\Services\Tasks\RunOnceTasks;
+use App\Support\Deployments\EffectiveDeploy;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,6 +31,9 @@ use Illuminate\Support\Facades\DB;
  * lease time), network and volumes, the argv as given (never a shell), a
  * timeout and bounded output. Recorded with who ran which argv, audited
  * without any env value. The caller has authorized the user.
+ *
+ * A cron's Run now (D131, `scheduled`) is the same run with the cron's own
+ * command and timeout; its cron history gets a row that points at it.
  */
 final readonly class StartCommandRun
 {
@@ -52,19 +56,26 @@ final readonly class StartCommandRun
             throw DomainRuleViolation::conflict('Databases have no commands. Use the Console or the Data tab.');
         }
 
-        [$argv, $name] = $this->argv($instance, $input);
+        $scheduled = $input->scheduled === true;
         $deployment = $instance->activeDeployment;
         $spec = $deployment?->revision?->spec->service($instance->service->public_id);
 
-        if (! $deployment instanceof Deployment || $deployment->image === null || ! $spec instanceof ServiceSpec) {
-            throw DomainRuleViolation::conflict('Commands run in the live version. Deploy this service first.');
+        if ($scheduled && $instance->service->kind !== ServiceKind::Cron) {
+            throw DomainRuleViolation::on('scheduled', 'Only cron services have a scheduled command.');
         }
 
+        if (! $deployment instanceof Deployment || $deployment->image === null || ! $spec instanceof ServiceSpec) {
+            throw DomainRuleViolation::conflict($scheduled ? 'Run now uses the live version. Deploy this cron first.' : 'Commands run in the live version. Deploy this service first.');
+        }
+
+        [$argv, $name] = $scheduled ? [$this->scheduledArgv($spec, $deployment), null] : $this->argv($instance, $input);
         $target = $this->placement->for($instance, $spec);
-        $timeout = $input->timeoutSeconds ?? config()->integer('launchroom.commands.default_timeout_seconds');
+        $timeout = $scheduled
+            ? ($spec->deploy->schedule->timeoutSeconds ?? config()->integer('launchroom.commands.max_timeout_seconds'))
+            : ($input->timeoutSeconds ?? config()->integer('launchroom.commands.default_timeout_seconds'));
         $timeout = min($timeout, config()->integer('launchroom.commands.max_timeout_seconds'));
 
-        $run = DB::transaction(function () use ($instance, $user, $actor, $deployment, $spec, $target, $argv, $name, $timeout): CommandRun {
+        $run = DB::transaction(function () use ($instance, $user, $actor, $deployment, $spec, $target, $argv, $name, $timeout, $scheduled): CommandRun {
             // Serialize starts of this service so the limit holds.
             ServiceInstance::query()->whereKey($instance->id)->lockForUpdate()->value('id');
             $open = array_map(static fn (CommandRunStatus $status): string => $status->value, CommandRunStatus::nonTerminal());
@@ -80,7 +91,7 @@ final readonly class StartCommandRun
                 throw DomainRuleViolation::conflict("You have {$perUser} commands running. Wait for one to finish or cancel it.");
             }
 
-            $task = $this->runOnce->oneOff($deployment, $spec, $argv, $target->server, $timeout, config()->integer('launchroom.commands.output_limit_bytes'), $target->mounts)
+            $task = $this->runOnce->oneOff($deployment, $spec, $argv, $target->server, $timeout, config()->integer('launchroom.commands.output_limit_bytes'), $target->mounts, $scheduled)
                 ?? throw DomainRuleViolation::conflict('Commands run in the live version. Deploy this service first.');
 
             $run = new CommandRun([
@@ -99,6 +110,18 @@ final readonly class StartCommandRun
             $run->daemon_task_id = $task->id;
             $run->save();
 
+            if ($scheduled) {
+                DB::table('cron_runs')->insert([
+                    'team_id' => $instance->team_id,
+                    'service_instance_id' => $instance->id,
+                    'deployment_id' => $deployment->id,
+                    'server_id' => $target->server->id,
+                    'command_run_id' => $run->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::CommandStarted,
                 actor: $actor,
@@ -112,6 +135,7 @@ final readonly class StartCommandRun
                     'server' => $target->server->public_id,
                     'argv' => $argv,
                     'name' => $name,
+                    'scheduled' => $scheduled ? true : null,
                     'timeoutSeconds' => $timeout,
                     'volumes' => $target->mounts === [] ? null : count($target->mounts),
                 ], static fn (mixed $value): bool => $value !== null),
@@ -126,6 +150,19 @@ final readonly class StartCommandRun
         }
 
         return $run;
+    }
+
+    /**
+     * The cron's command as its scheduled container runs it, for the record
+     * (the task itself is built from the spec, RunOnceTasks::oneOff).
+     *
+     * @return list<string>
+     */
+    private function scheduledArgv(ServiceSpec $spec, Deployment $deployment): array
+    {
+        $argv = EffectiveDeploy::for($spec, $deployment)->processArgv($spec->deploy->entrypoint);
+
+        return [...$argv['command'] ?? [], ...$argv['args'] ?? []];
     }
 
     /**

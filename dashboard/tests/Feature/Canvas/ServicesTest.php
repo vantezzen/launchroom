@@ -2,10 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Actions\Deployments\DeployEnvironment;
+use App\Data\Audit\AuditActor;
+use App\Data\Servers\HostFactsData;
+use App\Data\Services\DatabaseSource;
+use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Enums\DatabaseFlavour;
 use App\Enums\TeamRole;
 use App\Models\CanvasLayout;
 use App\Models\Connection;
+use App\Models\Deployment;
 use App\Models\Domain;
+use App\Models\Placement;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
@@ -48,6 +56,43 @@ test('adding a database and a worker of an app', function (): void {
         ->assertSessionHasErrors('parentServiceId');
     $this->actingAs($this->developer)->post($this->store, ['name' => 'queue', 'kind' => 'worker', 'parentServiceId' => $api->public_id])
         ->assertSessionHasErrors('startCommand');
+});
+
+test('a Postgres flavour is added like any database and checked against its versions (D132)', function (): void {
+    $this->actingAs($this->developer)->post($this->store, ['name' => 'vectors', 'kind' => 'database', 'engine' => 'postgres', 'version' => '17', 'flavour' => 'pgvector'])->assertRedirect();
+    $this->actingAs($this->developer)->post($this->store, ['name' => 'geo', 'kind' => 'database', 'engine' => 'mysql', 'version' => '8.4', 'flavour' => 'postgis'])->assertSessionHasErrors('source');
+    $this->actingAs($this->developer)->post($this->store, ['name' => 'web', 'kind' => 'image', 'image' => 'nginx:1.29', 'flavour' => 'pgvector'])->assertSessionHasErrors('flavour');
+
+    $source = Service::query()->where('slug', 'vectors')->sole()->source;
+    expect($source)->toBeInstanceOf(DatabaseSource::class)
+        ->and($source->flavour)->toBe(DatabaseFlavour::Pgvector)
+        ->and(Service::query()->where('slug', 'geo')->exists())->toBeFalse();
+
+    // It runs its flavour's pinned image through the mirror.
+    Projects::server($this->team);
+    resolve(DeployEnvironment::class)->handle($this->production, null, AuditActor::system());
+
+    expect(Deployment::query()->latest('id')->firstOrFail()->image)->toStartWith('127.0.0.1:5000/mirror/docker.io/pgvector/pgvector@sha256:');
+});
+
+test('PostGIS runs on amd64 only: refused for a team of ARM servers, placed on amd64 (D132)', function (): void {
+    [$arm] = Projects::server($this->team);
+    $postgis = ['name' => 'geo', 'kind' => 'database', 'engine' => 'postgres', 'version' => '18', 'flavour' => 'postgis'];
+
+    $this->actingAs($this->developer)->post($this->store, $postgis)->assertSessionHasErrors(['source' => 'PostGIS needs an x86 (amd64) server. Your servers that run apps are ARM.']);
+    expect(collect(resolve(DatabaseEngines::class)->options($this->team->id)[0]->flavours)->firstWhere('flavour', DatabaseFlavour::Postgis)?->unavailable)->toContain('x86 (amd64)')
+        ->and(collect(resolve(DatabaseEngines::class)->options($this->team->id)[0]->flavours)->firstWhere('flavour', DatabaseFlavour::Pgvector)?->unavailable)->toBeNull();
+
+    [$x86] = Projects::server($this->team, ip: '203.0.113.8');
+    $x86->update(['facts' => new HostFactsData('host-2', 'linux', 'amd64', 4, 8192)]);
+
+    $this->actingAs($this->developer)->post($this->store, $postgis)->assertRedirect();
+    resolve(DeployEnvironment::class)->handle($this->production, null, AuditActor::system());
+
+    $deployment = Deployment::query()->latest('id')->firstOrFail();
+    expect($deployment->image)->toStartWith('127.0.0.1:5000/mirror/docker.io/postgis/postgis@sha256:')
+        ->and(Placement::query()->where('deployment_id', $deployment->id)->pluck('server_id')->unique()->all())->toBe([$x86->id])
+        ->and($arm->id)->not->toBe($x86->id);
 });
 
 test('adding a GitHub app resolves the repository within the team and pins its branch', function (): void {

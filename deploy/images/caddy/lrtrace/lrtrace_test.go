@@ -504,3 +504,75 @@ func TestLocalUpstreamIsEdge(t *testing.T) {
 		t.Errorf("upstreamServer %q, want the edge", f.UpstreamServer)
 	}
 }
+
+func TestRayPlaceholderMatchesHeader(t *testing.T) {
+	h := newHandler(t)
+	r := caddyRequest(http.MethodGet, "/missing")
+	w := httptest.NewRecorder()
+	var body string
+	err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+		caddyhttp.SetVar(r.Context(), varOrigin, "no_route")
+		body = repl(r).ReplaceKnown("Reference {"+RayPlaceholder+".404}", "")
+		w.WriteHeader(http.StatusNotFound)
+		_, err := w.Write([]byte(body))
+		return err
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := w.Header().Get(format.Header)
+	if header == "" || body != "Reference "+header {
+		t.Fatalf("body %q, header %q", body, header)
+	}
+	if f := decode(t, header); f.Status != 404 || f.Origin != format.OriginNoRoute {
+		t.Errorf("status %d origin %d", f.Status, f.Origin)
+	}
+}
+
+func TestRayPlaceholderInErrorsRoute(t *testing.T) {
+	h := newHandler(t)
+	r := caddyRequest(http.MethodGet, "/api")
+	w := httptest.NewRecorder()
+	fail := caddyhttp.Error(http.StatusBadGateway, errors.New("dial tcp: connection refused"))
+	err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+		proxy(t, r, pool(appDial))
+		return fail
+	}))
+	if !errors.Is(err, fail) {
+		t.Fatalf("error changed: %v", err)
+	}
+	// The errors routes run with the same replacer after the handler.
+	repl(r).Set("http.error.status_code", http.StatusBadGateway)
+	body := repl(r).ReplaceKnown("{"+RayPlaceholder+"}", "")
+	if header := w.Header().Get(format.Header); header == "" || body != header {
+		t.Fatalf("body %q, header %q", body, header)
+	}
+	if got := repl(r).ReplaceKnown("{"+RayPlaceholder+".x}", ""); got != "{"+RayPlaceholder+".x}" {
+		t.Errorf("unknown key replaced: %q", got)
+	}
+}
+
+func TestPathServiceOverride(t *testing.T) {
+	h := newHandler(t)
+	const pathService = "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P1"
+	for name, tc := range map[string]struct{ value, want string }{
+		"path service": {pathService, pathService},
+		"not an id":    {"web", serviceID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := caddyRequest(http.MethodGet, "/api/x")
+			w := httptest.NewRecorder()
+			if err := h.ServeHTTP(w, r, caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+				caddyhttp.SetVar(r.Context(), varService, tc.value)
+				proxy(t, r, pool(appDial))
+				w.WriteHeader(http.StatusOK)
+				return nil
+			})); err != nil {
+				t.Fatal(err)
+			}
+			if f := decode(t, w.Header().Get(format.Header)); f.Service != tc.want {
+				t.Errorf("service %q, want %q", f.Service, tc.want)
+			}
+		})
+	}
+}

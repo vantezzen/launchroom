@@ -476,6 +476,22 @@ return [
             '18' => 'docker.io/library/postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873', // 18-alpine
             '17' => 'docker.io/library/postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24', // 17-alpine
             '16' => 'docker.io/library/postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea', // 16-alpine
+        ], 'flavours' => [
+            // D132: Postgres with extensions built in, the same driver,
+            // backups and point-in-time recovery (App\Enums\DatabaseFlavour).
+            'pgvector' => [
+                '18' => 'docker.io/pgvector/pgvector@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782', // pg18
+                '17' => 'docker.io/pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd', // pg17
+                '16' => 'docker.io/pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f', // pg16
+            ],
+            // The official postgis/postgis image, published for amd64 only:
+            // offered to teams with an x86 server and placed on amd64 servers
+            // (DatabaseFlavour::onlyPlatform).
+            'postgis' => [
+                '18' => 'docker.io/postgis/postgis@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4', // 18-3.6
+                '17' => 'docker.io/postgis/postgis@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095', // 17-3.6
+                '16' => 'docker.io/postgis/postgis@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201', // 16-3.6
+            ],
         ]],
         'mysql' => ['images' => [
             '8.4' => 'docker.io/library/mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70', // 8.4

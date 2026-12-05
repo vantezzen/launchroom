@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPublicMethodParameterRector;
 use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
+use Rector\Renaming\Rector\PropertyFetch\RenamePropertyRector;
 use RectorLaravel\Set\LaravelLevelSetList;
 use RectorLaravel\Set\LaravelSetList;
 
@@ -42,6 +43,13 @@ return RectorConfig::configure()
         // Event discovery wires a listener by the type of handle()'s
         // parameter, so it is used even when the body never reads it.
         RemoveUnusedPublicMethodParameterRector::class => [__DIR__.'/app/Listeners'],
+        // Laravel's old `$events` → `$dispatchesEvents` rename misreads the
+        // alert channel's `events` column (D124) as the model property.
+        RenamePropertyRector::class => [
+            __DIR__.'/app/Actions/Alerts/UpdateAlertChannel.php',
+            __DIR__.'/app/Models/Alerts/AlertChannel.php',
+            __DIR__.'/tests/Feature/Alerts',
+        ],
     ])
     ->withImportNames(importShortClasses: false, removeUnusedImports: true)
     // Bounded parallelism: with many workers, the dev stack's bind mount

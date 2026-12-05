@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { isGenerationRunning } from '@/features/dockerfile-generation/api';
 import { DockerfileGenerationSheet } from '@/features/dockerfile-generation/generation-sheet';
 import { PlanAsks } from '@/features/variables/plan-asks';
+import { UnsetVariablesCard } from '@/features/variables/unset-variables-card';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
 import { nextHeadline, PlanJsonDialog } from './detected-plan';
@@ -44,13 +45,13 @@ const builderOptions: { value: Builder; title: string; description: string }[] =
             value: 'auto',
             title: 'Automatic',
             description:
-                'Your Dockerfile if there is one, else a framework preset or Railpack.',
+                'Your Dockerfile if there is one, else built from your code.',
         },
         {
             value: 'railpack',
-            title: 'Railpack',
+            title: 'From your code',
             description:
-                'Builds from your code with the detected toolchain, no Dockerfile needed.',
+                'Builds with the detected toolchain, no Dockerfile needed.',
         },
         {
             value: 'dockerfile',
@@ -137,7 +138,10 @@ function DetectedHero({
         ? [
               detected.packageManager,
               framework !== '' && detected.runtime,
-              detected.runtimeSource && `from ${detected.runtimeSource}`,
+              detected.runtimeSource &&
+                  (detected.runtimeSource === 'default'
+                      ? 'default version'
+                      : `from ${detected.runtimeSource}`),
               detected.port !== null && `port ${detected.port}`,
           ].filter((part): part is string => Boolean(part))
         : [];
@@ -245,7 +249,7 @@ function DetectedHero({
                               ? vocabulary.Builds.BuilderReason[
                                     detected.builderReason
                                 ].label
-                              : 'with Railpack'}
+                              : 'from your code'}
                     </span>
                 )}
                 {plan?.status === 'failed' && plan.error && (
@@ -358,22 +362,18 @@ function GenerateCard({
     );
 }
 
+/**
+ * What the build itself warns about (a lockfile, standalone output): few,
+ * so each is a line. Unset variables have their own card.
+ */
 function Warnings({ plan }: { plan: App.Data.Canvas.DetectedPlanData }) {
-    const warnings = [
-        ...plan.missingVariables.map(
-            (key) =>
-                `${key} is referenced in your code but not set. Add it under Variables.`,
-        ),
-        ...plan.warnings,
-    ];
-
-    if (warnings.length === 0) {
+    if (plan.warnings.length === 0) {
         return null;
     }
 
     return (
-        <ul className="flex flex-col gap-2 rounded-xl border bg-status-progress-soft/50 px-4 py-3">
-            {warnings.map((warning) => (
+        <ul className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
+            {plan.warnings.map((warning) => (
                 <li key={warning} className="flex gap-2.5 type-small">
                     <TriangleAlert
                         aria-hidden="true"
@@ -471,6 +471,13 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     panel?.canStart ? () => openGenerate('plan_failed') : null
                 }
             />
+            {detected && (
+                <UnsetVariablesCard
+                    plan={detected}
+                    route={context.route}
+                    canUpdate={canUpdate}
+                />
+            )}
             {detected && <Warnings plan={detected} />}
             {detected && (
                 <PlanAsks
@@ -480,6 +487,7 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                         (volume) => volume.mountPath,
                     )}
                     canUpdate={canUpdate}
+                    withRequired={false}
                 />
             )}
 
@@ -540,6 +548,30 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                                 error={error('dockerfilePath')}
                             />
                         )}
+                    {(build.builder === 'dockerfile' ||
+                        build.dockerfilePath !== null ||
+                        build.generatedDockerfile !== null ||
+                        build.target !== null) && (
+                        <OverrideRow
+                            setting="build-target"
+                            label="Build stage"
+                            detected={null}
+                            detectedFallback="The Dockerfile’s last stage"
+                            value={build.target}
+                            disabled={!canUpdate}
+                            placeholder="production"
+                            helper="The stage named in FROM … AS production. Its port and start command are used."
+                            onChange={(target) =>
+                                set({
+                                    target:
+                                        target === null
+                                            ? null
+                                            : target.toLowerCase(),
+                                })
+                            }
+                            error={error('target')}
+                        />
+                    )}
                     <OverrideRow
                         setting="install-command"
                         label="Install"
@@ -671,7 +703,7 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     </SettingsRow>
                     <OverrideRow
                         setting="railpack-version"
-                        label="Railpack version"
+                        label="Build tool version"
                         source="Pinned by launchroom:"
                         detected={
                             detected?.railpackVersion ??
@@ -695,13 +727,14 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                         labels={{
                             builder: ['Builder', 'builder'],
                             dockerfilePath: ['Dockerfile', 'dockerfile'],
+                            target: ['Build stage', 'build-target'],
                             installCommand: [
                                 'Install command',
                                 'install-command',
                             ],
                             buildCommand: ['Build command', 'build-command'],
                             railpackVersion: [
-                                'Railpack version',
+                                'Build tool version',
                                 'railpack-version',
                             ],
                             watchPaths: ['Watch paths', 'watch-paths'],

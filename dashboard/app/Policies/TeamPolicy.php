@@ -71,7 +71,7 @@ final class TeamPolicy
     }
 
     /**
-     * Settings → Robot tokens (docs/16 §1.4): every member sees the team's
+     * Settings → Tokens & CLI (For CI) (docs/16 §1.4): every member sees the team's
      * robots; never through a token, never as a robot.
      */
     public function viewRobotTokens(User $user, Team $team): bool

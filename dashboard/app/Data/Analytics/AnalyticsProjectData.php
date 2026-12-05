@@ -27,14 +27,16 @@ final class AnalyticsProjectData extends Data
         public ?string $environmentId,
         public int $requests,
         public ?int $previousRequests,
-        /** 5xx share in percent. */
+        /** 5xx share in percent; null under RequestMetrics::MIN_REQUESTS. */
         public ?float $errorRatePct,
-        /** 4xx share in percent (the app's own, without blocked requests). */
+        /** 4xx share in percent (the app's own, without blocked requests); null under the minimum. */
         public ?float $clientErrorPct,
         public array $requestsSeries,
         /** Requests the web firewall refused. */
         public int $blocked = 0,
         public array $serverErrorSeries = [],
         public array $clientErrorSeries = [],
+        /** The project's icon (Project::iconUrl), null for the monogram. */
+        public ?string $iconUrl = null,
     ) {}
 }

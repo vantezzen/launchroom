@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Environments;
 
 use App\Data\Backups\DeletionRequestData;
+use App\Data\Domains\EnvironmentProtectionData;
 use App\Enums\EnvironmentKind;
 use Spatie\LaravelData\Data;
 
@@ -33,5 +34,8 @@ final class EnvironmentSettingsData extends Data
         public ?DeletionRequestData $pendingDeletion = null,
         /** Owners/admins may delete without a final backup. */
         public bool $canSkipFinalBackup = false,
+        /** Only team members may open its domains (D128); null for previews, which follow the preview settings. */
+        public ?EnvironmentProtectionData $protection = null,
+        public bool $canProtect = false,
     ) {}
 }

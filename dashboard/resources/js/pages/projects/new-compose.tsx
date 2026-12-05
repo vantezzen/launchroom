@@ -18,7 +18,6 @@ import {
     BlueprintCanvas,
     resourcesLine,
 } from '@/features/blueprints/blueprint-canvas';
-import { NewProjectTabs } from '@/features/blueprints/new-project-tabs';
 import { NoteList } from '@/features/blueprints/note-list';
 import {
     failureMessage,
@@ -182,6 +181,13 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
         0,
     );
     const serverError = Object.values(errors)[0];
+    // The names the file reads (`${DB_PASSWORD}`), for the .env card's summary.
+    const asked = preview?.inputs ?? [];
+    const blocked = loading
+        ? 'Waiting for the preview.'
+        : name.trim() === ''
+          ? 'Name the project first.'
+          : null;
 
     return (
         <>
@@ -191,7 +197,6 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                     title="Import a Compose file"
                     description="Paste your compose.yml to see what it becomes before anything is created."
                 />
-                <NewProjectTabs current="compose" />
 
                 <Section title="Your file">
                     <OptionCards
@@ -222,7 +227,7 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                                 <div className="flex gap-2">
                                     {compose === '' && (
                                         <Button
-                                            variant="ghost"
+                                            variant="outline"
                                             size="sm"
                                             onClick={() => setCompose(EXAMPLE)}
                                         >
@@ -286,17 +291,34 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                                 : undefined
                         }
                     >
-                        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 type-label">
+                        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 type-label [&::-webkit-details-marker]:hidden">
                             <KeyRound
                                 aria-hidden="true"
                                 className="size-4 text-muted-foreground"
                             />
-                            Values for {'${…}'}
+                            Settings your file asks for
                             <span className="ml-auto type-small font-normal text-muted-foreground">
-                                Optional
+                                {asked.length > 0
+                                    ? plural(asked.length, 'setting')
+                                    : 'Optional'}
                             </span>
                         </summary>
                         <div className="flex flex-col gap-2 border-t px-4 py-3">
+                            {asked.length > 0 && (
+                                <ul
+                                    aria-label="Settings the file reads"
+                                    className="flex flex-wrap gap-1.5"
+                                >
+                                    {asked.map((input) => (
+                                        <li
+                                            key={input.name}
+                                            className="rounded-md border bg-recessed px-1.5 py-0.5 type-mono-small"
+                                        >
+                                            {input.name}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                             <Textarea
                                 aria-label="Values (.env)"
                                 value={envFile}
@@ -308,9 +330,9 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                                 className="min-h-24 font-mono text-[13px]"
                             />
                             <p className="type-small text-muted-foreground">
-                                Used for the file’s {'${NAME}'} values and
-                                env_file: .env. Secret-looking names you leave
-                                out are generated.
+                                Paste the .env your file reads, one NAME=value
+                                per line. Passwords and keys you leave out are
+                                generated.
                             </p>
                         </div>
                     </details>
@@ -452,8 +474,8 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                         missing.length > 0 ||
                         preview.missingFiles.length > 0) && (
                         <Section
-                            title="Values"
-                            description="Only what the file leaves open."
+                            title="Settings to fill in"
+                            description="Only what the file leaves open. You can change them later in Variables."
                         >
                             <div className="flex flex-col divide-y rounded-[14px] border bg-card shadow-card">
                                 {generated.map((input) => (
@@ -575,29 +597,40 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                                     {plural(services.length, 'service')} in
                                     production.
                                 </p>
-                                <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                                    <Button
-                                        variant="outline"
-                                        onClick={() => deploy(false)}
-                                        disabled={
-                                            deploying ||
-                                            loading ||
-                                            name.trim() === ''
-                                        }
-                                    >
-                                        Create without deploying
-                                    </Button>
-                                    <Button
-                                        onClick={() => deploy(true)}
-                                        disabled={
-                                            deploying ||
-                                            loading ||
-                                            name.trim() === ''
-                                        }
-                                    >
-                                        {deploying && <Spinner />}
-                                        Create and deploy
-                                    </Button>
+                                <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                                    <div className="flex flex-wrap gap-2 sm:justify-end">
+                                        <Button
+                                            variant="outline"
+                                            onClick={() => deploy(false)}
+                                            disabled={
+                                                deploying || blocked !== null
+                                            }
+                                        >
+                                            Create without deploying
+                                        </Button>
+                                        <Button
+                                            onClick={() => deploy(true)}
+                                            disabled={
+                                                deploying || blocked !== null
+                                            }
+                                            aria-describedby={
+                                                blocked
+                                                    ? 'compose-blocked'
+                                                    : undefined
+                                            }
+                                        >
+                                            {deploying && <Spinner />}
+                                            Create and deploy
+                                        </Button>
+                                    </div>
+                                    {blocked && (
+                                        <p
+                                            id="compose-blocked"
+                                            className="type-small text-muted-foreground"
+                                        >
+                                            {blocked}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </div>

@@ -12,7 +12,7 @@ use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Data;
 
 /**
- * Settings → API tokens → Create (docs/16 §1.3). The team is the current
+ * Settings → Tokens & CLI → Create (docs/16 §1.3). The team is the current
  * team; `read` is always included.
  */
 final class CreateApiTokenInput extends Data

@@ -50,7 +50,7 @@ const REACH_SENTENCE: Record<Reach, string> = {
 };
 
 /**
- * Settings → Robot tokens → Create (docs/16 §1.4): name, what it reaches
+ * Settings → Tokens & CLI (For CI) → Create (docs/16 §1.4): name, what it reaches
  * (all projects, one project or one service), expiry and access. The
  * plaintext appears in {@see RobotTokenSecret} once it's created.
  */

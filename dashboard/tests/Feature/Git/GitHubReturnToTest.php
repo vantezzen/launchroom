@@ -11,7 +11,7 @@ use Tests\Support\GitHubFake;
 /*
 | The GitHub round trips return where they started (docs/08): an
 | allow-listed key (`git`, `onboarding`), never a URL; onboarding only for
-| instance owners.
+| someone with a Get started checklist (U06).
 */
 
 beforeEach(function (): void {
@@ -68,14 +68,19 @@ test('unknown or external return targets fall back to Settings → Git', functio
         ->assertRedirect(route('git.edit'));
 })->with(['https://evil.example/', '//evil.example', '/onboarding', 'projects', '']);
 
-test('only instance owners return to onboarding', function (): void {
+test('a team admin returns to their own Get started, a developer can\'t start the flow', function (): void {
+    // Admins may add servers, so they have the team's checklist (U06).
     $this->actingAs($this->admin)
         ->post(route('git.github.manifest.store'), ['returnTo' => 'onboarding'])
-        ->assertRedirect(route('git.edit'));
+        ->assertRedirect(route('onboarding.show'));
 
     $this->actingAs($this->admin)
         ->get(route('git.github.setup', ['setup_action' => 'request', 'state' => 'onboarding']))
-        ->assertRedirect(route('git.edit'));
+        ->assertRedirect(route('onboarding.show'));
+
+    $this->actingAs(memberOf($this->team, TeamRole::Developer))
+        ->post(route('git.github.manifest.store'), ['returnTo' => 'onboarding'])
+        ->assertForbidden();
 });
 
 test('a failed callback still returns to where the flow started', function (): void {

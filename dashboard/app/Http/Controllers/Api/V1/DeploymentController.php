@@ -15,6 +15,7 @@ use App\Data\Api\DeployEnvironmentInput;
 use App\Data\Api\DeployEnvironmentResultData;
 use App\Data\Api\DeploymentResource;
 use App\Data\Api\ListDeploymentsQuery;
+use App\Data\Api\RedeployInput;
 use App\Enums\DeploymentTrigger;
 use App\Http\Api\ApiOperation;
 use App\Http\Api\ApiResponse;
@@ -51,7 +52,7 @@ final class DeploymentController extends Controller
         return ApiResponse::list(array_map($resources->deployment(...), $page), $next === null ? null : Cursor::encode($next));
     }
 
-    #[ApiOperation(id: 'createDeployment', summary: 'Deploy a commit of a service (or redeploy it)', tag: 'Deployments', response: DeploymentResource::class, request: CreateDeploymentInput::class, status: 202, description: 'Git services deploy `sha`, else the head of branch `ref`, else the head of their tracked branch, with the environment\'s last deployed configuration (staged changes stay staged). `redeploy: true` deploys the current commit again.')]
+    #[ApiOperation(id: 'createDeployment', summary: 'Deploy a commit of a service (or redeploy it)', tag: 'Deployments', response: DeploymentResource::class, request: CreateDeploymentInput::class, status: 202, description: 'Git services deploy `sha`, else the head of branch `ref`, else the head of their tracked branch, with the environment\'s last deployed configuration (staged changes stay staged). `redeploy: true` deploys the current commit again; with `noCache: true` it builds again without cache.')]
     public function store(Request $request, Environment $environment, CreateDeploymentInput $input, #[CurrentUser] User $user, DeployRef $deployRef, RedeployService $redeploy, ApiResources $resources): JsonResponse
     {
         $service = RouteScope::service($environment, $input->service);
@@ -59,7 +60,7 @@ final class DeploymentController extends Controller
         Gate::authorize('deploy', $environment);
 
         $deployment = $input->redeploy
-            ? $redeploy->handle($instance, null, $user, $this->auditActor($request, $user))
+            ? $redeploy->handle($instance, null, $user, $this->auditActor($request, $user), noCache: $input->noCache)
             : $deployRef->handle($instance, $input->ref, $input->sha, $user, $this->auditActor($request, $user));
 
         return ApiResponse::item($resources->deployment($deployment), 202);
@@ -86,13 +87,13 @@ final class DeploymentController extends Controller
         return ApiResponse::item($resources->deployment($deployment));
     }
 
-    #[ApiOperation(id: 'redeployDeployment', summary: 'Redeploy the commit of a deployment', tag: 'Deployments', response: DeploymentResource::class, status: 202)]
-    public function redeploy(Request $request, Deployment $deployment, #[CurrentUser] User $user, RedeployService $redeploy, ApiResources $resources): JsonResponse
+    #[ApiOperation(id: 'redeployDeployment', summary: 'Redeploy the commit of a deployment', tag: 'Deployments', response: DeploymentResource::class, request: RedeployInput::class, status: 202, description: 'The body is optional. `noCache: true` builds the commit again without cache, even when its image exists (services built from a repository).')]
+    public function redeploy(Request $request, Deployment $deployment, RedeployInput $input, #[CurrentUser] User $user, RedeployService $redeploy, ApiResources $resources): JsonResponse
     {
         Gate::authorize('redeploy', $deployment);
 
         $deployment->loadMissing('serviceInstance');
-        $created = $redeploy->handle($deployment->serviceInstance, $deployment, $user, $this->auditActor($request, $user));
+        $created = $redeploy->handle($deployment->serviceInstance, $deployment, $user, $this->auditActor($request, $user), noCache: $input->noCache);
 
         return ApiResponse::item($resources->deployment($created), 202);
     }

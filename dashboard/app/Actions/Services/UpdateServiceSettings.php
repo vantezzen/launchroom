@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Services;
 
 use App\Data\Services\ConfigFile;
+use App\Data\Services\DeploySettings;
 use App\Data\Services\ScheduleSettings;
 use App\Data\Services\UpdateServiceSettingsData;
 use App\Enums\ServiceKind;
@@ -18,6 +19,7 @@ use App\Services\Deployments\PlacementConstraints;
 use App\Services\Dockerfiles\GeneratedDockerfiles;
 use App\Support\Cron\CronGrammar;
 use App\Support\Services\ConfigFileRules;
+use App\Support\Services\RuntimeOptionRules;
 use Illuminate\Support\Facades\DB;
 use Spatie\LaravelData\Optional;
 
@@ -47,6 +49,15 @@ final readonly class UpdateServiceSettings
 
             if (! $data->deploy instanceof Optional && $data->deploy->files !== []) {
                 $this->checkFiles($instance, $data->deploy->files);
+            }
+
+            if (! $data->deploy instanceof Optional || ! $data->scaling instanceof Optional) {
+                $this->checkRuntimeOptions(
+                    $instance,
+                    $data->deploy instanceof Optional ? $instance->deploy : $data->deploy,
+                    $data->scaling instanceof Optional ? $instance->scaling->memoryMb : $data->scaling->memoryMb,
+                    $data->scaling instanceof Optional ? 'deploy' : 'scaling.memoryMb',
+                );
             }
 
             // A generated Dockerfile (docs/20 §5) only from a verified run of this service.
@@ -107,6 +118,37 @@ final readonly class UpdateServiceSettings
     }
 
     /**
+     * Shared memory, in-memory folders and the user (D130): within the
+     * memory limit together, never on a volume. A managed database may get
+     * more shared memory (larger Postgres needs it) but keeps its own user
+     * and folders. A memory change that would leave them too big is refused
+     * on the memory field.
+     */
+    private function checkRuntimeOptions(ServiceInstance $instance, DeploySettings $deploy, int $memoryMb, string $field): void
+    {
+        if ($deploy->shmSizeMb === null && $deploy->tmpfs === [] && $deploy->user === null) {
+            return;
+        }
+
+        if ($instance->service->kind === ServiceKind::Database && ($deploy->tmpfs !== [] || $deploy->user !== null)) {
+            throw DomainRuleViolation::on('deploy.'.($deploy->user !== null ? 'user' : 'tmpfs'), 'Managed databases run as the engine’s own user and keep their data on their volume.');
+        }
+
+        /** @var list<string> $mounts */
+        $mounts = [
+            ...Volume::query()->where('service_instance_id', $instance->id)->whereNull('removed_at')->pluck('mount_path')->all(),
+            ...VolumeMount::query()->where('service_instance_id', $instance->id)->pluck('mount_path')->all(),
+        ];
+        $errors = RuntimeOptionRules::errors($deploy->shmSizeMb, $deploy->tmpfs, $deploy->user, $memoryMb, $mounts);
+
+        if ($errors !== []) {
+            $key = array_key_first($errors);
+
+            throw DomainRuleViolation::on($field === 'deploy' ? "deploy.{$key}" : $field, $errors[$key]);
+        }
+    }
+
+    /**
      * Every entry point (settings, API, launchroom.json) goes through here:
      * the same grammar launchroomd enforces (docs/04 §1).
      */
@@ -122,6 +164,10 @@ final readonly class UpdateServiceSettings
 
         if (($problem = CronGrammar::timeZoneError($schedule->timeZone)) !== null) {
             throw DomainRuleViolation::on('deploy.schedule.timeZone', $problem);
+        }
+
+        if ($schedule->timeoutSeconds !== null && ($schedule->timeoutSeconds < ScheduleSettings::MIN_TIMEOUT_SECONDS || $schedule->timeoutSeconds > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
+            throw DomainRuleViolation::on('deploy.schedule.timeoutSeconds', 'Use a timeout from 1 minute to 24 hours, or none.');
         }
     }
 }

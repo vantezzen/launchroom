@@ -69,7 +69,8 @@ final readonly class BootstrapControlPlaneServer
 
         $issued = $this->createEnrollment->handle(
             $team,
-            new CreateEnrollmentData([ServerRole::Edge->value, ServerRole::Runtime->value, ServerRole::Build->value], 'control plane'),
+            // Named after the host (EnrollServer), like every other server (D116).
+            new CreateEnrollmentData([ServerRole::Edge->value, ServerRole::Runtime->value, ServerRole::Build->value]),
             null,
             $actor,
             controlPlane: true,

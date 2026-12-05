@@ -338,10 +338,14 @@ const (
 	FailureFixActionAddCapabilities    = "add_capabilities"
 	FailureFixActionFixVolumeOwner     = "fix_volume_owner"
 	FailureFixActionFreeDisk           = "free_disk"
+	FailureFixActionProvideSecrets     = "provide_secrets"
+	FailureFixActionShortGap           = "short_gap"
+	FailureFixActionOpenSetting        = "open_setting"
+	FailureFixActionSetRootDirectory   = "set_root_directory"
 )
 
 // FailureFixActionValues lists every FailureFixAction value in the API's order.
-var FailureFixActionValues = []string{FailureFixActionSetPort, FailureFixActionRaiseHealthTimeout, FailureFixActionAddVariable, FailureFixActionGenerateDockerfile, FailureFixActionUseTcpHealthcheck, FailureFixActionAccept4xx, FailureFixActionAddCapabilities, FailureFixActionFixVolumeOwner, FailureFixActionFreeDisk}
+var FailureFixActionValues = []string{FailureFixActionSetPort, FailureFixActionRaiseHealthTimeout, FailureFixActionAddVariable, FailureFixActionGenerateDockerfile, FailureFixActionUseTcpHealthcheck, FailureFixActionAccept4xx, FailureFixActionAddCapabilities, FailureFixActionFixVolumeOwner, FailureFixActionFreeDisk, FailureFixActionProvideSecrets, FailureFixActionShortGap, FailureFixActionOpenSetting, FailureFixActionSetRootDirectory}
 
 // FailureFixOutcome values (components.schemas.FailureFixOutcome).
 const (

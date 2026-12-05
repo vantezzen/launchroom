@@ -51,3 +51,15 @@ export function longDate(iso: string): string {
 
 /** A level-1 card (design-system §5). */
 export const card = 'rounded-xl border bg-card shadow-card';
+
+/**
+ * A package version as people read it: scanners report "UNKNOWN" or
+ * "(devel)" for binaries without version info, which becomes words.
+ */
+export function versionText(version: string | null | undefined): string {
+    const value = (version ?? '').trim();
+
+    return value === '' || /^(unknown|\(devel\)|0\.0\.0-unknown)$/i.test(value)
+        ? 'version unknown'
+        : value;
+}

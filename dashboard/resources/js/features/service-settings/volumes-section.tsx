@@ -38,7 +38,12 @@ import { deviceStatus } from '@/features/servers/format';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
 import { destroy, store, update } from '@/routes/projects/services/volumes';
-import { SettingsPage } from './section';
+import {
+    applyAfterSave,
+    DialogSave,
+    SettingsPage,
+    submitterApplies,
+} from './section';
 import type { SettingsContext } from './settings-context';
 import { CopyButton } from '@/components/copy-button';
 import { DeviceStage } from '@/components/devices/device-stage';
@@ -369,9 +374,7 @@ function ChangeVolumeDialog({
     const path = form.data.mountPath.trim();
     const valid = grammar.containerPath.test(path);
 
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-
+    const save = (apply: boolean) => {
         if (!volume) {
             return;
         }
@@ -380,8 +383,15 @@ function ChangeVolumeDialog({
         form.patch(update([...context.route, volume.id]).url, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => onOpenChange(false),
+            onSuccess: () => {
+                onOpenChange(false);
+                applyAfterSave(context.route, apply);
+            },
         });
+    };
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        save(submitterApplies(event));
     };
 
     return (
@@ -424,30 +434,15 @@ function ChangeVolumeDialog({
                             </p>
                         )}
                     </div>
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="type-small text-muted-foreground">
-                            Applies with the next deploy.
-                        </span>
-                        <div className="flex gap-2">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => onOpenChange(false)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={
-                                    form.processing ||
-                                    !valid ||
-                                    path === volume?.mountPath
-                                }
-                            >
-                                Save for next deploy
-                            </Button>
-                        </div>
-                    </div>
+                    <DialogSave
+                        route={context.route}
+                        name={context.node.name}
+                        stages="restart"
+                        disabled={!valid || path === volume?.mountPath}
+                        busy={form.processing}
+                        onCancel={() => onOpenChange(false)}
+                        onSave={save}
+                    />
                 </form>
             </DialogContent>
         </Dialog>
@@ -650,13 +645,18 @@ function AddVolumeDialog({
         }
     }, [open]);
 
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
+    const save = (apply: boolean) =>
         form.post(store(context.route).url, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => onOpenChange(false),
+            onSuccess: () => {
+                onOpenChange(false);
+                applyAfterSave(context.route, apply);
+            },
         });
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        save(submitterApplies(event));
     };
 
     const consequences = [
@@ -779,26 +779,16 @@ function AddVolumeDialog({
                             </li>
                         ))}
                     </ol>
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="type-small text-muted-foreground">
-                            Created with the next deploy.
-                        </span>
-                        <div className="flex gap-2">
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => onOpenChange(false)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={form.processing || !valid}
-                            >
-                                Add volume
-                            </Button>
-                        </div>
-                    </div>
+                    <DialogSave
+                        route={context.route}
+                        name={context.node.name}
+                        stages="restart"
+                        verb="Add"
+                        disabled={!valid}
+                        busy={form.processing}
+                        onCancel={() => onOpenChange(false)}
+                        onSave={save}
+                    />
                 </form>
             </DialogContent>
         </Dialog>

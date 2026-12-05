@@ -154,7 +154,7 @@ enum DeploymentStatus: string implements HasTransitionTable
             self::Active => 'Live',
             self::Failed => 'Failed',
             self::Cancelled => 'Cancelled',
-            self::Superseded => 'Superseded',
+            self::Superseded => 'Replaced',
         };
     }
 

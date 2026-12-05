@@ -46,7 +46,7 @@ final class ServiceSettingsController extends Controller
 
         $updateSettings->handle($instance, $data);
 
-        Toast::success('Settings saved. Deploy to apply them.');
+        Toast::success('Settings saved. They go live when you apply.');
 
         return back();
     }

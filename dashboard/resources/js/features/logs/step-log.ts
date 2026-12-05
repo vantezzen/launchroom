@@ -225,13 +225,20 @@ export function isExpandable(
 
 /**
  * Open at first: the running and the failed step. A finished, successful
- * deployment starts collapsed, so it reads as a list of steps and times.
+ * deployment starts collapsed, so it reads as a list of steps and times:
+ * its runtime logs keep running but stay closed until opened (U23; Build
+ * and Health check tell the deploy's story, the Logs tab the app's).
  */
-export function initialExpanded(steps: TimelineStep[]): Set<LogSection> {
+export function initialExpanded(
+    steps: TimelineStep[],
+    inProgress = true,
+): Set<LogSection> {
     return new Set(
         steps
             .filter(
-                (step) => step.status === 'running' || step.status === 'failed',
+                (step) =>
+                    (step.status === 'running' || step.status === 'failed') &&
+                    (inProgress || step.section !== 'runtime'),
             )
             .map((step) => step.section),
     );

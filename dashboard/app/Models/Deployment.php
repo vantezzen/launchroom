@@ -71,6 +71,9 @@ use LogicException;
  * @property ImageFacts|null $image_facts the image's user and exposed ports as the server reported them (images launchroom didn't build)
  * @property DeploymentChecksData|null $checks a push deployment waiting for (or past) its commit's CI checks (D111, docs/06 §2.5)
  * @property RuntimeFindingData|null $runtime_finding the first known problem seen in its runtime logs while live (G12, DetectRuntimeFindings)
+ * @property string|null $title what changed, in words ("GREETING added", "First deploy"; DeploymentTitles); null: the commit or the trigger says it
+ * @property bool $short_gap the old copy stops before the new one starts, allowed for this deployment (docs/04 §8 "Short gap")
+ * @property bool $no_cache built again without BuildKit's layer cache and without reusing an image (D132 "Rebuild without cache")
  * @property int|null $actor_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -81,7 +84,7 @@ use LogicException;
  */
 #[Fillable([
     'team_id', 'service_instance_id', 'environment_id', 'revision_id', 'trigger', 'git_ref', 'commit_sha',
-    'commit_message', 'commit_author', 'commit_author_avatar_url', 'build_key', 'image', 'env_snapshot', 'queued_at', 'rollback_of_id', 'actor_id',
+    'commit_message', 'commit_author', 'commit_author_avatar_url', 'build_key', 'image', 'env_snapshot', 'queued_at', 'rollback_of_id', 'actor_id', 'title',
 ])]
 #[Hidden(['env_snapshot'])]
 final class Deployment extends Model
@@ -96,6 +99,8 @@ final class Deployment extends Model
         'status' => 'queued',
         'hold_traffic' => false,
         'purpose' => 'release',
+        'short_gap' => false,
+        'no_cache' => false,
     ];
 
     public static function publicIdPrefix(): string
@@ -175,6 +180,16 @@ final class Deployment extends Model
     public function revision(): BelongsTo
     {
         return $this->belongsTo(EnvironmentRevision::class, 'revision_id');
+    }
+
+    /**
+     * The deployment that replaced this one.
+     *
+     * @return BelongsTo<Deployment, $this>
+     */
+    public function supersededBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'superseded_by_id');
     }
 
     /**
@@ -380,6 +395,8 @@ final class Deployment extends Model
             'went_live_at' => 'datetime',
             'image_pruned_at' => 'datetime',
             'hold_traffic' => 'boolean',
+            'short_gap' => 'boolean',
+            'no_cache' => 'boolean',
             'probation_until' => 'datetime',
             'image_facts' => ImageFacts::class,
             'runtime_finding' => RuntimeFindingData::class,

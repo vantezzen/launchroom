@@ -25,6 +25,10 @@ type TraceOptions struct {
 	// KeyFile is the container path of the key (TraceKeyFile); the module
 	// reads it once and only accepts files under SecretsDir.
 	KeyFile string
+	// Ray puts the request's ray on the edge's error pages ("Reference …",
+	// U45): the running module knows the {lr_trace.ray} placeholders
+	// (TraceRaySupported).
+	Ray bool
 }
 
 // TraceKeyFile is the container path of the edge's trace key: the
@@ -125,7 +129,15 @@ func traceHandler(t *TraceOptions, routes []Route, o Options) (obj, error) {
 // mesh addresses to the server the dashboard named (none: left out).
 func traceUpstreams(r Route, edge state.ServerID, o Options) obj {
 	remote := map[string]state.ServerID{}
-	for _, u := range r.Spec.Upstreams {
+	upstreams := slices.Clone(r.Spec.Upstreams)
+	dials := slices.Clone(r.Dial)
+	for i, p := range r.Spec.Paths {
+		upstreams = append(upstreams, p.Upstreams...)
+		if i < len(r.PathDial) {
+			dials = append(dials, r.PathDial[i]...)
+		}
+	}
+	for _, u := range upstreams {
 		if u.Address == "" {
 			continue
 		}
@@ -139,7 +151,7 @@ func traceUpstreams(r Route, edge state.ServerID, o Options) obj {
 		}
 	}
 	out := obj{}
-	for _, d := range r.Dial {
+	for _, d := range dials {
 		if _, err := netip.ParseAddrPort(d); err != nil {
 			continue
 		}
@@ -155,8 +167,12 @@ func traceUpstreams(r Route, edge state.ServerID, o Options) obj {
 }
 
 func isAddressUpstream(r state.RouteSpec, dial string) bool {
-	for _, u := range r.Upstreams {
-		if string(u.Address) == dial {
+	match := func(u state.RouteUpstream) bool { return string(u.Address) == dial }
+	if slices.ContainsFunc(r.Upstreams, match) {
+		return true
+	}
+	for _, p := range r.Paths {
+		if slices.ContainsFunc(p.Upstreams, match) {
 			return true
 		}
 	}
@@ -195,9 +211,15 @@ func (o Options) withTraceVars(handle []any, kv ...string) []any {
 // labels are merged into container labels, and the image is digest-pinned,
 // docs/09 R31).
 func TraceSupported(labels map[string]string) bool {
-	return labels[LabelTrace] == "1"
+	return labels[LabelTrace] == "1" || TraceRaySupported(labels)
+}
+
+// TraceRaySupported reports a trace module that also seals the ray into
+// error page bodies ({lr_trace.ray} placeholders, label value 2).
+func TraceRaySupported(labels map[string]string) bool {
+	return labels[LabelTrace] == "2"
 }
 
 // LabelTrace is the image label of launchroom-caddy builds with the trace
-// module (deploy/images/caddy).
+// module (deploy/images/caddy): "1", or "2" with the ray placeholders.
 const LabelTrace = "io.vantezzen.launchroom.trace"

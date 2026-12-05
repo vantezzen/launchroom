@@ -33,10 +33,10 @@ Add **Run apps** if the Mac uses OrbStack or Colima.
 <Step>
 ### Run the command in Terminal
 
-Pick the **macOS** tab, copy the command and run it in Terminal on the Mac, as your user (no `sudo`):
+Pick **Mac** above the command (preselected for a Mac), copy it and run it in Terminal on the Mac, as your user (no `sudo`):
 
 ```sh title="On the Mac"
-curl -fsSL https://dash.example.com/install/server.sh | LR_JOIN_TOKEN=lr_jt_… sh
+curl -fsSL https://dash.example.com/install/server.sh | env LR_JOIN_TOKEN=lr_jt_… sh
 ```
 
 The script finds the engine, checks that it runs Docker 24 or newer with compose, and installs into `~/launchroom`.

@@ -117,6 +117,11 @@ export function ClientCertificatesSection({
         save(next);
     };
 
+    const allReady =
+        mode !== 'off' &&
+        overview.servers.length > 0 &&
+        overview.readyCount === overview.servers.length;
+
     return (
         <>
             <section className="flex flex-col gap-3.5">
@@ -128,6 +133,8 @@ export function ClientCertificatesSection({
                     </p>
                 </div>
                 <OptionCards
+                    // One suggested step at a time (U37): Check first,
+                    // Require once every server presents a certificate.
                     label="Server certificates"
                     value={mode}
                     onChange={choose}
@@ -147,6 +154,7 @@ export function ClientCertificatesSection({
                         {
                             value: 'verify',
                             title: 'Check',
+                            badge: allReady ? undefined : 'Recommended',
                             description:
                                 'Certificates are verified when presented. Nothing is refused yet.',
                             media: (
@@ -159,6 +167,7 @@ export function ClientCertificatesSection({
                         {
                             value: 'require',
                             title: 'Require',
+                            badge: allReady ? 'Recommended' : undefined,
                             description:
                                 'Servers without a valid certificate can’t reach the dashboard.',
                             media: (

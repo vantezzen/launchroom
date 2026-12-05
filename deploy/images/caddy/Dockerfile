@@ -25,8 +25,10 @@
 #   - http.handlers.lr_trace, http.reverse_proxy.selection_policies.lr_round_robin
 #     and the Coraza action "lrtrace": launchroom's request trace (docs/23 §3),
 #     the module in ./lrtrace (its own go.mod, same Caddy and Coraza pins).
-#     The image says so with the label io.vantezzen.launchroom.trace=1, which
-#     launchroomd reads before rendering the handler.
+#     The image says so with the label io.vantezzen.launchroom.trace=2 (2: the
+#     module also fills the {lr_trace.ray…} placeholders, so the edge's error
+#     pages show the ray as their reference), which launchroomd reads before
+#     rendering the handler.
 #   - http.handlers.lr_wake, http.reverse_proxy.upstreams.lr_wake and
 #     admin.api.lr_wake: hibernation (docs/24 §6), the module in ./lrwake (its
 #     own go.mod, same Caddy pin): holds requests for hibernating services,
@@ -99,7 +101,7 @@ LABEL org.opencontainers.image.title="launchroom-caddy" \
       org.opencontainers.image.description="Caddy with Redis/Valkey certificate storage, DNS-01 providers and the Coraza web firewall, request trace and hibernation for launchroom edges" \
       io.vantezzen.launchroom.waf.engine="coraza ${CORAZA_VERSION}" \
       io.vantezzen.launchroom.waf.ruleset="OWASP CRS ${CRS_VERSION}" \
-      io.vantezzen.launchroom.trace="1" \
+      io.vantezzen.launchroom.trace="2" \
       io.vantezzen.launchroom.wake="1" \
       org.opencontainers.image.source="https://github.com/vantezzen/launchroom" \
       org.opencontainers.image.licenses="Apache-2.0"

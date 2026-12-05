@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\DomainKind;
+use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
@@ -145,4 +146,26 @@ test('adding from the catalog on a canvas stages the services next to the existi
 
     $other = Projects::create(Team::factory()->create(), 'Other');
     $this->actingAs($this->developer)->post(route('projects.catalog.store', [$other, $other->production()->sole(), 'umami']))->assertNotFound();
+});
+
+test('the gallery says where a template would go: the server with the most room (U27)', function (): void {
+    $this->actingAs($this->developer)->get(route('projects.templates'))
+        ->assertInertia(fn ($page) => $page->where('room', null));
+
+    [$small] = Projects::server($this->team, memoryMb: 2048, ip: '203.0.113.8');
+    [$big] = Projects::server($this->team, memoryMb: 8192, ip: '203.0.113.9');
+    $small->forceFill(['name' => 'small-1'])->save();
+    $big->forceFill(['name' => 'big-1'])->save();
+    // A build box doesn't run apps: it never counts.
+    Projects::server($this->team, roles: [ServerRole::Build], memoryMb: 65536, ip: '203.0.113.10');
+
+    $this->actingAs($this->developer)->get(route('projects.templates'))
+        ->assertInertia(fn ($page) => $page
+            ->where('room.server', 'big-1')
+            ->where('room.largestMb', 8192)
+            ->where('room.replicaMemoryMb', config()->integer('launchroom.scheduling.replica_memory_mb'))
+            ->where('room.freeMb', fn (?int $free): bool => $free !== null && $free > 4096 && $free < 8192));
+
+    $this->actingAs($this->developer)->get(route('projects.import'))
+        ->assertInertia(fn ($page) => $page->where('room.server', 'big-1'));
 });

@@ -199,7 +199,7 @@ func (p *Printer) Fail(err error) int {
 	case exitcode.NotSignedIn:
 		msg += "\n  Run `launchroom login` to sign in again."
 	case exitcode.NotAllowed:
-		msg += "\n  Create a token with the needed ability in Settings → API tokens, or ask a team owner."
+		msg += "\n  Create a token with the needed ability in Settings → Tokens & CLI, or ask a team owner."
 	}
 	_, _ = fmt.Fprintln(p.Err, p.Bad("Error:")+" "+msg)
 	return code

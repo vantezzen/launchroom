@@ -102,7 +102,7 @@ need and refuses anything that would give a container access to the server. It n
 
 | In the file | Becomes |
 |---|---|
-| `image` | An image service, pinned by digest at deploy (Docker Hub and GitHub Container Registry) |
+| `image` | An image service from any public registry, pinned by digest at deploy (`pgvector/pgvector` and `postgis/postgis` become a managed Postgres with that extension; PostGIS needs an x86 (amd64) server) |
 | `build` | An app built from the repository, with the context as root directory and its Dockerfile |
 | Same `build` with another `command` | A worker of that app (one build feeds both) |
 | `ports` | The service's port, public with a generated domain. Host ports are never published: traffic enters through your edge servers |

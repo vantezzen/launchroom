@@ -109,9 +109,7 @@ export function TracePasteForm({
                         id={`${id}-hint`}
                         className="type-small text-muted-foreground"
                     >
-                        {compact
-                            ? 'Every response through your edge servers carries one in its X-Launchroom-Ray header.'
-                            : 'Find the X-Launchroom-Ray header in your browser’s network tab, or paste the output of curl -i.'}
+                        The X-Launchroom-Ray header on every response.
                     </p>
                 )}
             </div>

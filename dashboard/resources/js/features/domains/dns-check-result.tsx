@@ -87,7 +87,7 @@ export function ProxyNote({ proxy }: { proxy: string }) {
 export function CloudflareRecordHint({ wildcard }: { wildcard: boolean }) {
     return (
         <p className="type-small text-muted-foreground">
-            Using Cloudflare?{' '}
+            On Cloudflare:{' '}
             {wildcard ? (
                 <>
                     Set the record to{' '}

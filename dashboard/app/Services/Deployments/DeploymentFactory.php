@@ -58,6 +58,7 @@ final readonly class DeploymentFactory
 
     /**
      * @param  bool  $supersedesOlderBuilds  a push: a build of an older commit is superseded too
+     * @param  string|null  $title  what changed ("GREETING added", DeploymentTitles); null: the commit or trigger says it
      */
     public function create(
         Project $project,
@@ -71,8 +72,14 @@ final readonly class DeploymentFactory
         ?DeploymentCommit $commit = null,
         bool $holdTraffic = false,
         bool $supersedesOlderBuilds = false,
+        ?string $title = null,
+        bool $noCache = false,
     ): Deployment {
         $deployment = $this->insert($instance, $revision->id, $trigger, $actor, $commit, [
+            // Rebuild without cache (D132): never reuses an image, builds without layer cache.
+            'no_cache' => $noCache && $service->kind->isBuilt(),
+            // What changed, in words (DeploymentTitles, D118).
+            'title' => $title,
             'image' => $this->knownImage($service),
             'build_key' => $service->kind->isBuilt() ? $this->buildKey($project, $spec, $service, $env, $commit?->sha) : null,
             // Two copies never share data: a service that stops before it starts isn't staged.
@@ -223,7 +230,7 @@ final readonly class DeploymentFactory
         $mirror = RegistryLayout::mirrorPrefix();
 
         if ($source instanceof DatabaseSource) {
-            return $this->engines->for($source->engine)->image($source->version)->mirrored($mirror);
+            return $this->engines->image($source)->mirrored($mirror);
         }
 
         if ($source instanceof ImageSource) {

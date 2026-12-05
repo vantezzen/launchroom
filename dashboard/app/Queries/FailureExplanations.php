@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Deployments\FailureExplanationData;
 use App\Data\Protocol\V1\BuildWarning;
+use App\Data\Protocol\V1\RequiredSecret;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentStepStatus;
@@ -18,6 +19,8 @@ use App\Models\Server;
 use App\Services\Deployments\DeploymentLogMasker;
 use App\Support\Deployments\Failures\FailureCatalogue;
 use App\Support\Deployments\Failures\FailureContext;
+use App\Support\Deployments\Failures\FailureDocs;
+use App\Support\Variables\VariableKey;
 
 /**
  * A failed deployment's known failure in plain words (FailureCatalogue,
@@ -30,7 +33,10 @@ final readonly class FailureExplanations
     /** Answers worth quoting: the app's own words say what is wrong. */
     private const array QUOTES_ANSWER = ['host_not_allowed', 'health_status', 'django_disallowed_host', 'rails_blocked_host'];
 
-    public function __construct(private DeploymentLogMasker $masker) {}
+    public function __construct(
+        private DeploymentLogMasker $masker,
+        private ServerMemoryUsers $memoryUsers,
+    ) {}
 
     /**
      * @param  list<DeploymentStep>|null  $steps  the deployment's steps, when the caller has them loaded
@@ -53,11 +59,23 @@ final readonly class FailureExplanations
         // The failed replica's facts (RolloutStatus::failureMeta, A3a).
         $facts = [];
         $adopted = false;
+        $missingSecrets = [];
+        $shortGap = null;
+        $memory = null;
 
         foreach ($steps as $step) {
+            // A deployment that stopped for required secrets keeps their names on its Build step (D118).
+            if (is_array($step->meta['missingSecrets'] ?? null)) {
+                $missingSecrets = $this->requiredSecrets($step->meta['missingSecrets']);
+            }
+
             if ($step->status !== DeploymentStepStatus::Failed) {
                 continue;
             }
+
+            // No room for the new copy (D118): where, and whether one copy fits.
+            $shortGap = is_string($step->meta['shortGap'] ?? null) ? $step->meta['shortGap'] : $shortGap;
+            $memory = is_array($step->meta['memory'] ?? null) ? $step->meta['memory'] : $memory;
 
             // launchroom already set the port it found (AdoptDetectedPort).
             $adopted = $adopted || isset($step->meta['adoptedAt']);
@@ -88,11 +106,11 @@ final readonly class FailureExplanations
             $stepMessages[] = mb_substr($tail, -16000);
         }
 
-        // Where it failed: the replica's server, else the build server (a full disk during the build).
-        $serverId = is_string($facts['server'] ?? null) ? $facts['server'] : null;
+        // Where it failed: the replica's server, the server memory was short on, else the build server (a full disk during the build).
+        $serverId = is_string($facts['server'] ?? null) ? $facts['server'] : (is_string($memory['server'] ?? null) ? $memory['server'] : null);
         $server = $serverId !== null
-            ? Server::query()->where('team_id', $deployment->team_id)->where('public_id', $serverId)->first(['id', 'public_id', 'name'])
-            : ($build?->server_id !== null ? Server::query()->where('team_id', $deployment->team_id)->whereKey($build->server_id)->first(['id', 'public_id', 'name']) : null);
+            ? Server::query()->where('team_id', $deployment->team_id)->where('public_id', $serverId)->first(['id', 'team_id', 'public_id', 'name'])
+            : ($build?->server_id !== null ? Server::query()->where('team_id', $deployment->team_id)->whereKey($build->server_id)->first(['id', 'team_id', 'public_id', 'name']) : null);
 
         // The probe's answer is the app's output: masked like a log line.
         $body = is_string($facts['probeBody'] ?? null) && $facts['probeBody'] !== '' ? $this->masker->mask($deployment->id, $facts['probeBody']) : null;
@@ -114,6 +132,12 @@ final readonly class FailureExplanations
             serverId: $server?->public_id,
             imageUser: $deployment->imageFacts()?->user,
             probeBody: $body,
+            missingSecrets: $missingSecrets,
+            shortGap: $shortGap,
+            needMb: is_int($memory['needMb'] ?? null) ? $memory['needMb'] : null,
+            freeMb: is_int($memory['freeMb'] ?? null) ? $memory['freeMb'] : null,
+            rootCandidates: array_values(array_filter($build?->result?->failure->summary->rootCandidates ?? [], is_string(...))),
+            provider: $build?->result?->failure?->summary?->provider,
         ));
 
         if (! $explanation instanceof FailureExplanationData) {
@@ -130,7 +154,29 @@ final readonly class FailureExplanations
             action: $action,
             params: $action instanceof FailureFixAction ? $explanation->params : [],
             answer: $body !== null && in_array($explanation->key, self::QUOTES_ANSWER, true) ? $body : null,
+            docs: FailureDocs::forKey($explanation->key) ?? FailureDocs::forClass($deployment->failure_class),
+            secrets: $explanation->secrets,
+            memory: $server instanceof Server && in_array($explanation->key, ['short_gap', 'not_enough_memory'], true)
+                ? $this->memoryUsers->on($server, is_int($memory['needMb'] ?? null) ? $memory['needMb'] : 0, is_int($memory['freeMb'] ?? null) ? $memory['freeMb'] : 0)
+                : null,
         );
+    }
+
+    /**
+     * @param  array<mixed>  $meta  the Build step's `missingSecrets`
+     * @return list<RequiredSecret>
+     */
+    private function requiredSecrets(array $meta): array
+    {
+        $secrets = [];
+
+        foreach ($meta as $secret) {
+            if (is_array($secret) && is_string($secret['name'] ?? null) && VariableKey::isValid($secret['name'])) {
+                $secrets[] = new RequiredSecret($secret['name'], is_string($secret['reason'] ?? null) ? $secret['reason'] : null);
+            }
+        }
+
+        return $secrets;
     }
 
     /**

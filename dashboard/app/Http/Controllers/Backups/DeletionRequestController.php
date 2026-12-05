@@ -38,7 +38,7 @@ final class DeletionRequestController extends Controller
         $outcome = $skip->handle($deletion, $user, $this->auditActor($request, $user));
         Toast::success(match (true) {
             $outcome === DeletionOutcome::Deleted => "{$deletion->subject_name} deleted without a final backup.",
-            $deletion->subject_type === DeletionRequest::SERVICE_INSTANCE => 'The removal no longer waits for a final backup. Deploy to apply it.',
+            $deletion->subject_type === DeletionRequest::SERVICE_INSTANCE => 'The removal no longer waits for a final backup. It happens when you apply.',
             default => 'The deletion no longer waits for a final backup.',
         });
 

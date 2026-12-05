@@ -11,8 +11,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { requestJson, RequestFailed } from '@/lib/http';
-import { addUrl } from '@/routes/projects/import';
+import { requestJson } from '@/lib/http';
 import {
     branches as branchesRoute,
     index as repositoriesRoute,
@@ -21,6 +20,13 @@ import {
 type Repository = App.Data.Git.GitRepositoryData;
 
 export type RepositoryChoice = { repository: Repository; branch: string };
+
+export type Starter = { url: string; framework: string; logo: string };
+
+/** `https://github.com/laravel/laravel` → `laravel/laravel`. */
+export function starterName(url: string): string {
+    return url.replace(/^https:\/\/[^/]+\//, '');
+}
 
 /**
  * A compact repository picker for stacks and Compose files in a
@@ -33,20 +39,25 @@ export function RepositoryField({
     onChange,
     error,
     starter = null,
+    useStarter = false,
+    onUseStarter,
 }: {
     value: RepositoryChoice | null;
     onChange: (value: RepositoryChoice | null) => void;
     error?: string;
-    starter?: { url: string; framework: string; logo: string } | null;
+    starter?: Starter | null;
+    /** The starter is the choice (preselected while you have none, U12). */
+    useStarter?: boolean;
+    onUseStarter?: (use: boolean) => void;
 }) {
     const [search, setSearch] = useState('');
     const [repositories, setRepositories] = useState<Repository[] | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
     const [branches, setBranches] = useState<string[] | null>(null);
-    const [starterId, setStarterId] = useState<string | null>(null);
+    const starterChosen = starter !== null && useStarter;
 
     useEffect(() => {
-        if (value) {
+        if (value || starterChosen) {
             return;
         }
 
@@ -77,7 +88,7 @@ export function RepositoryField({
             controller.abort();
             window.clearTimeout(timer);
         };
-    }, [search, value]);
+    }, [search, value, starterChosen]);
 
     useEffect(() => {
         if (!value) {
@@ -101,9 +112,39 @@ export function RepositoryField({
         return () => controller.abort();
     }, [value]);
 
-    if (value) {
-        const isStarter = value.repository.id === starterId;
+    if (starter && starterChosen) {
+        return (
+            <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                    <Logo kind={starter.logo} size={32} decorative />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="type-label">
+                            The {starter.framework} starter
+                        </span>
+                        <span className="truncate type-mono-small text-muted-foreground">
+                            {starterName(starter.url)}
+                        </span>
+                    </span>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onUseStarter?.(false)}
+                    >
+                        Use my own
+                    </Button>
+                </div>
+                <p className="type-small text-muted-foreground">
+                    Deploys the official starter as it is. To work on the code,
+                    fork it and pick your fork here instead.
+                </p>
+                {error && (
+                    <p className="type-small text-status-error">{error}</p>
+                )}
+            </div>
+        );
+    }
 
+    if (value) {
         return (
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-3 rounded-xl border bg-card p-3">
@@ -156,12 +197,6 @@ export function RepositoryField({
                         Change
                     </Button>
                 </div>
-                {isStarter && (
-                    <p className="type-small text-muted-foreground">
-                        Deploys the official starter as it is. To work on the
-                        code, fork it and pick your fork here instead.
-                    </p>
-                )}
                 {error && (
                     <p className="type-small text-status-error">{error}</p>
                 )}
@@ -172,16 +207,25 @@ export function RepositoryField({
     return (
         <div className="flex flex-col gap-2">
             {starter && (
-                <StarterTile
-                    starter={starter}
-                    onPick={(repository) => {
-                        setStarterId(repository.id);
-                        onChange({
-                            repository,
-                            branch: repository.defaultBranch ?? 'main',
-                        });
-                    }}
-                />
+                <button
+                    type="button"
+                    onClick={() => onUseStarter?.(true)}
+                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    <Logo kind={starter.logo} size={32} decorative />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="type-label">
+                            Use the {starter.framework} starter
+                        </span>
+                        <span className="truncate type-small text-muted-foreground">
+                            No repository of your own needed.
+                        </span>
+                    </span>
+                    <ChevronRight
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground"
+                    />
+                </button>
             )}
             <div className="relative">
                 <Search
@@ -251,70 +295,6 @@ export function RepositoryField({
                 </ul>
             )}
             {error && <p className="type-small text-status-error">{error}</p>}
-        </div>
-    );
-}
-
-/**
- * "Start from the Laravel starter": adds the framework's public starter
- * like a pasted URL (the import's public-repository endpoint) and picks it.
- */
-function StarterTile({
-    starter,
-    onPick,
-}: {
-    starter: { url: string; framework: string; logo: string };
-    onPick: (repository: Repository) => void;
-}) {
-    const [adding, setAdding] = useState(false);
-    const [failed, setFailed] = useState<string | null>(null);
-
-    const add = () => {
-        setAdding(true);
-        setFailed(null);
-        requestJson<Repository>('post', addUrl().url, { url: starter.url })
-            .then(onPick)
-            .catch((failure: unknown) =>
-                setFailed(
-                    failure instanceof RequestFailed
-                        ? failure.message
-                        : 'The starter couldn’t be added. Try again.',
-                ),
-            )
-            .finally(() => setAdding(false));
-    };
-
-    return (
-        <div className="flex flex-col gap-1.5">
-            <button
-                type="button"
-                onClick={add}
-                disabled={adding}
-                className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-70"
-            >
-                <Logo kind={starter.logo} size={32} decorative />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="type-label">
-                        Start from the {starter.framework} starter
-                    </span>
-                    <span className="truncate type-small text-muted-foreground">
-                        No repository of your own needed. You can switch to
-                        yours later.
-                    </span>
-                </span>
-                {adding ? (
-                    <Spinner />
-                ) : (
-                    <ChevronRight
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-muted-foreground"
-                    />
-                )}
-            </button>
-            {failed && <p className="type-small text-status-error">{failed}</p>}
-            <p className="pt-1 type-small text-muted-foreground">
-                Or pick one of your repositories:
-            </p>
         </div>
     );
 }

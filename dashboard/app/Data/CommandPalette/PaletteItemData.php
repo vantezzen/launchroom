@@ -36,5 +36,7 @@ final class PaletteItemData extends Data
         public ?ServiceKind $serviceKind = null,
         /** Services: the view their Analytics links open. */
         public ?AnalyticsView $analyticsView = null,
+        /** Services: the version a rollback brings back (the newest earlier one that was live), if any. */
+        public ?string $rollbackTo = null,
     ) {}
 }

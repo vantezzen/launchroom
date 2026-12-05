@@ -62,7 +62,7 @@ function backedUpPostgres(): array
 
     resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
     $snapshot = str_repeat('c', 64);
-    finishTask($server, leaseOneOf($server, DaemonTaskType::Backup), 'succeeded', ['backup' => ['snapshotId' => $snapshot, 'sizeBytes' => 10, 'durationMs' => 5]]);
+    finishTask($server, leaseOneOf($server, DaemonTaskType::Backup), 'succeeded', ['backup' => ['snapshotId' => $snapshot, 'sizeBytes' => 4096, 'durationMs' => 5]]);
 
     return [$team, $server, $instance, $owner, $snapshot];
 }
@@ -155,7 +155,7 @@ test('restore into this service needs the typed name and waits for a safety snap
     resolve(RunBackupTick::class)->handle();
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::WaitingForSafetyBackup);
 
-    finishTask($server, leaseOneOf($server, DaemonTaskType::Backup), 'succeeded', ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 10, 'durationMs' => 5]]);
+    finishTask($server, leaseOneOf($server, DaemonTaskType::Backup), 'succeeded', ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
     resolve(RunBackupTick::class)->handle();
 
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::Restoring);

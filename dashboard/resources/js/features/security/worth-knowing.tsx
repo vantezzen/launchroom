@@ -5,7 +5,7 @@ import { Section } from '@/components/patterns/section';
 import { SheetSection, SidePanel } from '@/components/patterns/sheet';
 import { cn } from '@/lib/utils';
 import { SeverityText } from './finding-card';
-import { card } from './format';
+import { card, versionText } from './format';
 import { plural } from '@/lib/format';
 
 type Group = App.Data.Security.WorthKnowingGroupData;
@@ -218,7 +218,7 @@ function ItemRow({
                     <code className="min-w-0 truncate type-mono">
                         {item.package}{' '}
                         <span className="text-muted-foreground">
-                            {item.version}
+                            {versionText(item.version)}
                         </span>
                     </code>
                     <SeverityText

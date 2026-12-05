@@ -1,23 +1,11 @@
 import { Link, router } from '@inertiajs/react';
-import {
-    ArrowRightLeft,
-    BellRing,
-    CircleArrowUp,
-    Copy,
-    DatabaseBackup,
-    FolderPlus,
-    History,
-    PackagePlus,
-    RefreshCw,
-    Rocket,
-    Server,
-    Undo2,
-    UserPlus,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronDown, History } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { TimeRangeSelect } from '@/components/charts/time-range-select';
+import { AttentionSummary } from '@/components/patterns/attention-summary';
 import { EmptyState } from '@/components/patterns/empty-state';
+import { MetaLine } from '@/components/patterns/meta-line';
+import { Button } from '@/components/ui/button';
 import { StatusIcon } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import {
@@ -33,6 +21,8 @@ import type { TimeRangeOption } from '@/lib/observe-scope';
 import { Toggle } from '@/components/ui/toggle';
 import type { Burst } from './bursts';
 import { groupActivity } from './bursts';
+import { entryIcon, openOnlyHref } from './entry';
+import type { Filters } from './entry';
 
 type Entry = App.Data.Activity.ActivityEntryData;
 type ActivityKindFilter =
@@ -42,21 +32,6 @@ type ActivityKindFilter =
     | 'changes'
     | 'team'
     | 'alerts';
-
-const icons: Record<string, LucideIcon> = {
-    deploy: Rocket,
-    redeploy: RefreshCw,
-    rollback: Undo2,
-    update: CircleArrowUp,
-    promotion: ArrowRightLeft,
-    created: Copy,
-    service: PackagePlus,
-    copy: DatabaseBackup,
-    project: FolderPlus,
-    server: Server,
-    member: UserPlus,
-    alert: BellRing,
-};
 
 function capitalise(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -89,7 +64,7 @@ function Item({
 }) {
     const { entry, earlier } = burst;
     const [open, setOpen] = useState(false);
-    const Icon = icons[entry.kind] ?? History;
+    const Icon = entryIcon(entry);
     // Alerts are things that happened, not something someone did.
     const sentence =
         entry.kind === 'alert' ? (
@@ -143,7 +118,7 @@ function Item({
                             {earlier.length + 1} times
                         </button>
                     )}
-                    {entry.kind === 'alert' && (
+                    {entry.kind === 'alert' && entry.topic !== 'closed' && (
                         <span className="ml-2 inline-flex items-center gap-1 align-[-0.125em] type-small text-muted-foreground">
                             <StatusIcon
                                 state={
@@ -184,7 +159,9 @@ function Item({
                             </span>
                         )}
                         {entry.detail && (
-                            <span className="truncate">{entry.detail}</span>
+                            <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                                {entry.detail}
+                            </span>
                         )}
                     </p>
                 )}
@@ -223,19 +200,22 @@ export function ActivityFeed({
     filters,
     projects,
     teamKinds = true,
+    openAlerts,
+    hasMore = false,
 }: {
     entries: Entry[];
     /** The page URL the filters apply to. */
     url: string;
-    filters: {
-        project: string | null;
-        kind: string | null;
-        state?: string | null;
-    };
+    filters: Filters;
     /** Team page: the project filter's options (also shows the project per item). */
     projects?: App.Data.Canvas.ProjectLinkData[];
     teamKinds?: boolean;
+    /** Alerts still firing, pinned above the feed. */
+    openAlerts?: App.Data.Activity.ActivityOpenAlertsData;
+    /** More entries exist past `filters.limit` ("Load older"). */
+    hasMore?: boolean;
 }) {
+    const [loading, setLoading] = useState(false);
     const days = useMemo(() => {
         const result: { label: string; entries: Entry[] }[] = [];
 
@@ -253,12 +233,13 @@ export function ActivityFeed({
         return result;
     }, [entries]);
 
-    const visit = (next: {
-        project?: string | null;
-        kind?: string | null;
-        state?: string | null;
-    }) => {
-        const query = { ...filters, ...next };
+    const visit = (next: Partial<Filters>) => {
+        // A new filter starts at the first page again; "Load older" sets one.
+        const query: Partial<Filters> = {
+            ...filters,
+            limit: undefined,
+            ...next,
+        };
 
         // "Open only" belongs to the Alerts filter.
         if (query.kind !== 'alerts') {
@@ -269,17 +250,25 @@ export function ActivityFeed({
             url,
             Object.fromEntries(
                 Object.entries(query).filter(
-                    ([, value]) => value !== null && value !== 'all',
+                    ([, value]) =>
+                        value !== null &&
+                        value !== undefined &&
+                        value !== 'all',
                 ),
             ),
             {
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
-                only: ['entries', 'filters'],
+                only: ['entries', 'filters', 'hasMore', 'openAlerts'],
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
             },
         );
     };
+    const limit = filters.limit ?? PAGE;
+    const pinned =
+        openAlerts && filters.state !== 'open' ? openAlerts : undefined;
 
     return (
         <div className="flex flex-col gap-8">
@@ -334,6 +323,14 @@ export function ActivityFeed({
                     </Select>
                 )}
             </div>
+
+            {pinned && (
+                <OpenAlerts
+                    alerts={pinned}
+                    showProject={Boolean(projects) && !filters.project}
+                    allHref={openOnlyHref(url, filters)}
+                />
+            )}
 
             {days.length === 0 ? (
                 <EmptyState icon={History}>
@@ -394,6 +391,68 @@ export function ActivityFeed({
                     </section>
                 ))
             )}
+
+            {hasMore && (
+                <Button
+                    variant="outline"
+                    className="self-center"
+                    disabled={loading}
+                    onClick={() => visit({ ...filters, limit: limit + PAGE })}
+                >
+                    <ChevronDown aria-hidden="true" />
+                    {loading ? 'Loading…' : 'Load older'}
+                </Button>
+            )}
         </div>
+    );
+}
+
+/** Entries per "Load older" (ActivityFiltersData::PAGE). */
+const PAGE = 50;
+
+/**
+ * The alerts still firing, above the feed (U41): the count, the three
+ * most urgent with their two-line summary, and the rest behind the Open
+ * only filter. Nothing shows while nothing is open.
+ */
+function OpenAlerts({
+    alerts,
+    showProject,
+    allHref,
+}: {
+    alerts: App.Data.Activity.ActivityOpenAlertsData;
+    showProject: boolean;
+    /** The feed filtered to open alerts. */
+    allHref: string;
+}) {
+    return (
+        <AttentionSummary
+            title="Open alerts"
+            total={alerts.total}
+            limit={3}
+            more={{
+                href: allHref,
+                label: `Show all ${alerts.total} open alerts`,
+            }}
+            items={alerts.entries.slice(0, 3).map((entry) => ({
+                id: entry.id,
+                tone: entry.severity === 'critical' ? 'error' : 'warning',
+                title: entry.title,
+                href: entry.href ?? undefined,
+                detail: (
+                    <span className="flex flex-col gap-0.5">
+                        {entry.detail && (
+                            <span className="line-clamp-2">{entry.detail}</span>
+                        )}
+                        <MetaLine className="text-faint">
+                            {showProject && entry.projectName}
+                            <span>
+                                Opened <TimeAgo value={entry.at} />
+                            </span>
+                        </MetaLine>
+                    </span>
+                ),
+            }))}
+        />
     );
 }

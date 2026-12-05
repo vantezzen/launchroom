@@ -6,6 +6,7 @@ namespace App\Data\Blueprints;
 
 use App\Data\Services\ConfigFile;
 use App\Data\Services\HealthcheckSettings;
+use App\Data\Services\TmpfsMount;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\ServiceKind;
 use Spatie\LaravelData\Data;
@@ -28,6 +29,7 @@ final class BlueprintService extends Data
      * @param  list<ConfigFile>  $files  config files written into the container (D65)
      * @param  list<BlueprintVariable>  $provides  what a connection to it injects, referencing its own variables (D65)
      * @param  VolumeConsistency|null  $backupConsistency  how backups read its volumes (null: the default, live)
+     * @param  list<TmpfsMount>  $tmpfs  in-memory folders (D130)
      */
     public function __construct(
         public string $key,
@@ -57,5 +59,11 @@ final class BlueprintService extends Data
         public ?int $stopTimeoutSeconds = null,
         /** Compose `stop_signal` when not SIGTERM. */
         public ?string $stopSignal = null,
+        /** Compose `shm_size` in MB (D130). */
+        public ?int $shmSizeMb = null,
+        /** Compose `tmpfs` (D130). */
+        public array $tmpfs = [],
+        /** Compose `user` (D130). */
+        public ?string $user = null,
     ) {}
 }

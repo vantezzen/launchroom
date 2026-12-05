@@ -180,3 +180,20 @@ test('ingested chunks carry their scope, runtime flag, counts and line levels', 
     $entries = $this->actingAs($world->member(TeamRole::Viewer))->getJson(route('projects.logs.entries', $world->envArgs()).'?source=runtime&q=boom')->json('entries');
     expect($entries)->toHaveCount(1)->and($entries[0])->toMatchArray(['level' => 'error', 'source' => 'runtime', 'service' => 'web', 'replica' => '1', 'stream' => 'stderr']);
 });
+
+test('web server lines are tagged and blank lines left out (D125)', function (): void {
+    $world = DeploymentUi::make();
+    searchLines($world, $world->latest($world->web), [
+        '{"level":"warn","ts":1795362170.62,"logger":"http","msg":"HTTP/3 skipped because it requires TLS"}',
+        '',
+        '   ',
+        'Server listening on port 3000',
+    ]);
+
+    $entries = collect($this->actingAs($world->member(TeamRole::Viewer))->getJson(route('projects.logs.entries', $world->envArgs()))->assertOk()->json('entries'));
+
+    expect($entries->pluck('webServer', 'message')->all())->toBe([
+        '{"level":"warn","ts":1795362170.62,"logger":"http","msg":"HTTP/3 skipped because it requires TLS"}' => true,
+        'Server listening on port 3000' => false,
+    ]);
+});

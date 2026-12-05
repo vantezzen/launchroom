@@ -39,6 +39,12 @@ final readonly class RequestAnalytics
     public const int TOP_REFERRERS = 10;
 
     /**
+     * launchroom's own paths (the wake endpoint, docs/24) are not the app's
+     * traffic: left out of the top paths (a LIKE pattern).
+     */
+    public const string OWN_PATHS = '/.well-known/launchroom/%';
+
+    /**
      * The environment's current services, or only $instance.
      */
     public function for(Environment $environment, ?ServiceInstance $instance, AnalyticsRange $range, ?CarbonImmutable $now = null): AnalyticsData
@@ -148,9 +154,9 @@ final readonly class RequestAnalytics
             statusOther: array_values($series['other']),
             totals: new AnalyticsTotalsData(
                 $totals['requests'], $totals['s2'], $totals['s3'], $totals['s4'], $totals['s5'],
-                RequestMetrics::rate($totals['s5'], $totals['requests']),
+                RequestMetrics::share($totals['s5'], $totals['requests']),
                 $previousRequests !== null && $previousRequests > 0 ? $previousRequests : null,
-                $previousRequests !== null && $previousRequests > 0 ? RequestMetrics::rate($previousErrors, $previousRequests) : null,
+                $previousRequests !== null && $previousRequests > 0 ? RequestMetrics::share($previousErrors, $previousRequests) : null,
                 array_sum($blockedSeries),
                 $instances === [] ? null : BlockedRequests::total($scope, $range, $now, $previousFrom, $from),
             ),
@@ -248,6 +254,7 @@ final readonly class RequestAnalytics
             ->fromSub($this->analytics($instances, $range, $now, $from)->select('paths'), 's')
             ->crossJoin(DB::raw('jsonb_array_elements(s.paths) as e'))
             ->selectRaw("e->>'p' as path, sum((e->>'r')::bigint) as r, sum((e->>'e4')::bigint) as e4, sum((e->>'e5')::bigint) as e5")
+            ->whereRaw("e->>'p' not like ?", [self::OWN_PATHS])
             ->groupByRaw("e->>'p'")
             ->orderByDesc('r')
             ->orderBy('path')
@@ -308,7 +315,7 @@ final readonly class RequestAnalytics
             $server = $names->get($id);
 
             if ($server instanceof Server) {
-                $out[] = new AnalyticsSplitData($server->public_id, $server->name, $agg['requests'], RequestMetrics::rate($agg['s5'], $agg['requests']), array_values($agg['series']), $server->status === ServerStatus::Revoked);
+                $out[] = new AnalyticsSplitData($server->public_id, $server->name, $agg['requests'], RequestMetrics::share($agg['s5'], $agg['requests']), array_values($agg['series']), $server->status === ServerStatus::Revoked);
             }
         }
 
@@ -345,7 +352,7 @@ final readonly class RequestAnalytics
             $service = $names[$id] ?? null;
 
             if ($service !== null) {
-                $out[] = new AnalyticsSplitData($service['id'], $service['name'], $agg['requests'], RequestMetrics::rate($agg['s5'], $agg['requests']), array_values($agg['series']));
+                $out[] = new AnalyticsSplitData($service['id'], $service['name'], $agg['requests'], RequestMetrics::share($agg['s5'], $agg['requests']), array_values($agg['series']));
             }
         }
 

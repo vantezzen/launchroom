@@ -52,7 +52,7 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * Settings → AI agents (docs/16 §7.6): an owner (every permission, the
+ * Settings → Tokens & CLI (For an AI agent) (docs/16 §7.6): an owner (every permission, the
  * "Let it run commands" switch), a developer (no commands) and a viewer
  * (read only).
  */

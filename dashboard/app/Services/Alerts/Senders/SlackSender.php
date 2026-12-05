@@ -49,6 +49,7 @@ final readonly class SlackSender implements AlertSender
         $icon = match (true) {
             $message->event === AlertDeliveryEvent::Resolved => ':white_check_mark:',
             $message->event === AlertDeliveryEvent::Test => ':wave:',
+            $message->event === AlertDeliveryEvent::Live, $message->event === AlertDeliveryEvent::PreviewReady => ':rocket:',
             default => ':warning:',
         };
         $blocks = [[

@@ -8,6 +8,7 @@ use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertDeliveryStatus;
 use App\Exceptions\DecryptionFailed;
 use App\Models\Alerts\AlertDelivery;
+use App\Models\Previews\Preview;
 use App\Services\Alerts\AlertMessages;
 use App\Services\Alerts\DeliveryFailed;
 use App\Services\Alerts\Senders\AlertSenders;
@@ -33,7 +34,7 @@ final readonly class DeliverAlertNotification
     {
         $delivery = AlertDelivery::query()
             ->whereKey($deliveryId)
-            ->with(['channel.team', 'alert.project', 'alert.environment', 'alert.serviceInstance.service', 'alert.server'])
+            ->with(['channel.team', 'alert.project', 'alert.environment', 'alert.serviceInstance.service', 'alert.server', 'deployment.environment.project', 'deployment.serviceInstance.service', 'deployment.serviceInstance.domains'])
             ->first();
 
         if (! $delivery instanceof AlertDelivery || $delivery->status !== AlertDeliveryStatus::Pending) {
@@ -48,9 +49,11 @@ final readonly class DeliverAlertNotification
             return true;
         }
 
-        $message = $delivery->alert === null
-            ? $this->messages->test($channel->team)
-            : $this->messages->forAlert($delivery->alert, $delivery->event, $channel->team);
+        $message = match (true) {
+            $delivery->alert !== null => $this->messages->forAlert($delivery->alert, $delivery->event, $channel->team),
+            $delivery->deployment !== null => $this->messages->forDeployment($delivery->deployment, $delivery->event, $channel->team, $this->preview($delivery)),
+            default => $this->messages->test($channel->team),
+        };
 
         $delivery->attempts++;
 
@@ -82,5 +85,14 @@ final readonly class DeliverAlertNotification
         $channel->recordDelivery(true);
 
         return true;
+    }
+
+    private function preview(AlertDelivery $delivery): ?Preview
+    {
+        if ($delivery->event !== AlertDeliveryEvent::PreviewReady || $delivery->deployment === null) {
+            return null;
+        }
+
+        return Preview::query()->where('environment_id', $delivery->deployment->environment_id)->with(['installation.app', 'gitConnection'])->first();
     }
 }

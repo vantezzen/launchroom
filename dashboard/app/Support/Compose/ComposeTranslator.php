@@ -15,12 +15,14 @@ use App\Data\Blueprints\ServiceChoiceData;
 use App\Data\Blueprints\SkippedServiceData;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\HealthcheckSettings;
+use App\Data\Services\TmpfsMount;
 use App\Drivers\DatabaseEngines\ConnectionPart;
 use App\Drivers\DatabaseEngines\DatabaseEngineDriver;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\BlueprintNoteKind as Note;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\DatabaseFlavour;
 use App\Enums\HealthcheckType;
 use App\Enums\ServiceKind;
 use App\Enums\VariableExposure;
@@ -30,7 +32,9 @@ use App\Support\Blueprints\BlueprintValidator;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Connections\ProvidedVariables;
 use App\Support\Images\ImageReference;
+use App\Support\Images\RegistryLayout;
 use App\Support\Protocol\Grammar;
+use App\Support\Protocol\Limits;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
@@ -52,9 +56,6 @@ final class ComposeTranslator
 
     /** The project name when the file has no top-level `name:`. */
     public const string UNNAMED = 'compose';
-
-    /** Upstreams of the registry mirror (dev/zot, deploy/images/zot). */
-    public const array REGISTRIES = ['docker.io', 'ghcr.io'];
 
     /** Service keys that are refused, with the reason (docs/17 §2.3). */
     private const array REFUSED = [
@@ -97,6 +98,9 @@ final class ComposeTranslator
     /** The longest stop timeout launchroom accepts (Limits::STOP_TIMEOUT_SECONDS). */
     private const int MAX_STOP_SECONDS = 300;
 
+    /** A Compose tmpfs without a size gets this much (D130): launchroom sizes every one. */
+    private const int TMPFS_DEFAULT_MB = 64;
+
     /** Service keys that are ignored, with what launchroom does instead. */
     private const array IGNORED = [
         'restart' => 'launchroom always restarts services.',
@@ -108,11 +112,8 @@ final class ComposeTranslator
         'pull_policy' => 'launchroom pins the image when it deploys.',
         'platform' => 'platform is ignored: launchroom picks the server’s platform.',
         'working_dir' => 'working_dir is ignored: the service runs in the image’s working directory.',
-        'user' => 'user is ignored: the service runs as the image’s user.',
         'read_only' => 'read_only is ignored.',
-        'shm_size' => 'shm_size is ignored.',
         'ulimits' => 'ulimits is ignored.',
-        'tmpfs' => 'tmpfs is ignored.',
         'domainname' => 'domainname is ignored.',
         'dns' => 'dns is ignored: launchroom resolves service names itself.',
         'dns_search' => 'dns_search is ignored.',
@@ -466,7 +467,8 @@ final class ComposeTranslator
 
             if ($engine !== null) {
                 $requested = is_scalar($extension['database']['version'] ?? null) ? (string) $extension['database']['version'] : null;
-                $this->managedDatabase($draft, $engine, $requested, $base);
+                $flavour = DatabaseFlavour::tryFrom(is_string($extension['database']['flavour'] ?? null) ? $extension['database']['flavour'] : '');
+                $this->managedDatabase($draft, $engine, $requested, $base, flavour: $flavour?->engine() === $engine ? $flavour : null);
 
                 return;
             }
@@ -512,7 +514,7 @@ final class ComposeTranslator
                 if ($choice === 'managed') {
                     $draft->managed = true;
                     $version = $engine === 'mariadb' ? null : $this->tagVersion($reference->tag);
-                    $this->managedDatabase($draft, $draft->databaseImage, $version, $base, $engine === 'mariadb' ? 'MariaDB' : null);
+                    $this->managedDatabase($draft, $draft->databaseImage, $version, $base, $engine === 'mariadb' ? 'MariaDB' : null, $this->databaseFlavour($reference));
 
                     return;
                 }
@@ -539,8 +541,10 @@ final class ComposeTranslator
             return;
         }
 
-        if (! in_array($reference->registry, self::REGISTRIES, true)) {
-            $this->skip($draft, "Images from {$reference->registry} can’t be pulled yet: launchroom mirrors Docker Hub and GitHub Container Registry.", "{$base}.image");
+        // Any public registry works (D129); a local or private host needs
+        // sign-in details, which an import can't know about.
+        if (! RegistryLayout::isPublicHost($reference->registry)) {
+            $this->skip($draft, "{$reference->registry} isn’t a public registry address: add sign-in details for it in Settings → Private registries, then add this service by hand.", "{$base}.image");
 
             return;
         }
@@ -563,14 +567,20 @@ final class ComposeTranslator
         $draft->note(Note::Translated, $note, "{$base}.image", $this->lines->line("{$base}.image"));
     }
 
-    private function managedDatabase(ServiceDraft $draft, DatabaseEngine $engine, ?string $requested, string $base, ?string $from = null): void
+    private function managedDatabase(ServiceDraft $draft, DatabaseEngine $engine, ?string $requested, string $base, ?string $from = null, ?DatabaseFlavour $flavour = null): void
     {
         $draft->kind = ServiceKind::Database;
         $draft->managed = true;
         $draft->logo = $engine->value;
-        $driver = $this->options->engines->for($engine);
-        $versions = $driver->versions();
-        $version = $driver->defaultVersion();
+        $versions = $this->options->engines->versions($engine, $flavour);
+
+        if ($versions === []) {
+            // No image of this flavour is configured: the plain engine.
+            $flavour = null;
+            $versions = $this->options->engines->versions($engine);
+        }
+
+        $version = $versions[0] ?? $this->options->engines->for($engine)->defaultVersion();
 
         if ($requested !== null && $versions !== []) {
             if (in_array($requested, $versions, true)) {
@@ -582,8 +592,8 @@ final class ComposeTranslator
             }
         }
 
-        $draft->database = new BlueprintDatabase($engine, $version);
-        $label = $engine->label().' '.$version;
+        $draft->database = new BlueprintDatabase($engine, $version, $flavour);
+        $label = $engine->label().' '.$version.($flavour instanceof DatabaseFlavour ? ' with '.$flavour->label() : '');
         $message = $from !== null
             ? "Becomes a managed {$label} (instead of {$from}): launchroom creates its credentials, volume and backups."
             : "Becomes a managed {$label}: launchroom creates its credentials, volume and backups.";
@@ -600,13 +610,23 @@ final class ComposeTranslator
         $repository = $reference->repository;
 
         return match ($repository) {
-            'library/postgres', 'bitnami/postgresql' => 'postgres',
+            'library/postgres', 'bitnami/postgresql', 'pgvector/pgvector', 'postgis/postgis' => 'postgres',
             'library/mysql', 'bitnami/mysql', 'mysql/mysql-server' => 'mysql',
             'library/mariadb', 'bitnami/mariadb' => 'mariadb',
             'library/redis', 'bitnami/redis' => 'redis',
             'valkey/valkey', 'bitnami/valkey' => 'valkey',
             'library/mongo', 'bitnami/mongodb', 'mongodb/mongodb-community-server' => 'mongodb',
             'clickhouse/clickhouse-server', 'yandex/clickhouse-server', 'bitnami/clickhouse' => 'clickhouse',
+            default => null,
+        };
+    }
+
+    /** The flavour an engine image stands for (D132): `pgvector/pgvector:pg17`. */
+    private function databaseFlavour(ImageReference $reference): ?DatabaseFlavour
+    {
+        return match ($reference->repository) {
+            'pgvector/pgvector' => DatabaseFlavour::Pgvector,
+            'postgis/postgis' => DatabaseFlavour::Postgis,
             default => null,
         };
     }
@@ -618,7 +638,8 @@ final class ComposeTranslator
 
     private function tagVersion(?string $tag): ?string
     {
-        if ($tag === null || preg_match('/^v?(\d+)(?:\.(\d+))?/', $tag, $m) !== 1) {
+        // `pg17` is how pgvector tags its Postgres major.
+        if ($tag === null || preg_match('/^(?:v|pg)?(\d+)(?:\.(\d+))?/', $tag, $m) !== 1) {
             return null;
         }
 
@@ -632,6 +653,7 @@ final class ComposeTranslator
         $line = $this->lines->line($base);
         $context = '.';
         $dockerfile = null;
+        $target = null;
 
         if (is_string($value)) {
             $context = $value;
@@ -647,7 +669,7 @@ final class ComposeTranslator
                     'context', 'dockerfile' => null,
                     'dockerfile_inline' => $draft->note(Note::Refused, 'dockerfile_inline is refused: keep the Dockerfile in the repository.', "{$base}.{$option}", $at),
                     'args' => $draft->note(Note::Ignored, 'Build args are ignored: add them as variables (they reach the build when it needs them).', "{$base}.{$option}", $at),
-                    'target' => $draft->note(Note::Ignored, 'target is ignored: the Dockerfile’s last stage is built.', "{$base}.{$option}", $at),
+                    'target' => $target = $this->buildTarget($draft, $setting, "{$base}.{$option}", $at),
                     default => $draft->note(Note::Ignored, "build.{$option} is ignored.", "{$base}.{$option}", $at),
                 };
             }
@@ -688,7 +710,26 @@ final class ComposeTranslator
             }
         }
 
-        return new BlueprintBuild($normalized, $dockerfile);
+        return new BlueprintBuild($normalized, $dockerfile, $target);
+    }
+
+    /**
+     * `build.target`: the Dockerfile stage to build (D132), lowercased like
+     * BuildKit's stage names; one that isn't a stage name keeps the last stage.
+     */
+    private function buildTarget(ServiceDraft $draft, mixed $setting, string $path, ?int $line): ?string
+    {
+        $stage = is_string($setting) ? strtolower(trim($setting)) : '';
+
+        if (preg_match(Grammar::STAGE_NAME, $stage) !== 1) {
+            $draft->note(Note::Ignored, 'target can’t be read: the Dockerfile’s last stage is built.', $path, $line);
+
+            return null;
+        }
+
+        $draft->note(Note::Translated, "Builds the Dockerfile stage {$stage}.", $path, $line);
+
+        return $stage;
     }
 
     /** `./api/` → `api`, `.` → ``; null for absolute paths or `..`. */
@@ -833,6 +874,18 @@ final class ComposeTranslator
                     break;
                 case 'network_mode':
                     $this->networkMode($draft, $value, $path, $line);
+                    break;
+                case 'user':
+                    $this->user($draft, $value, $path, $line);
+                    break;
+                case 'shm_size':
+                    $this->shmSize($draft, $value, $path, $line);
+                    break;
+                case 'tmpfs':
+                    foreach (is_array($value) ? array_values($value) : [$value] as $index => $entry) {
+                        $this->tmpfs($draft, $entry, null, is_array($value) ? "{$path}.{$index}" : $path);
+                    }
+
                     break;
                 default:
                     if (! str_starts_with($field, 'x-')) {
@@ -1837,7 +1890,8 @@ final class ComposeTranslator
             ['type' => $type, 'source' => $source, 'target' => $target, 'readOnly' => $readOnly] = $mount;
 
             if ($type === 'tmpfs') {
-                $draft->note(Note::Ignored, "tmpfs at {$target} is ignored.", $path, $line);
+                $size = is_array($entry) && is_array($entry['tmpfs'] ?? null) ? ($entry['tmpfs']['size'] ?? null) : null;
+                $this->tmpfs($draft, $target, $size, $path);
 
                 continue;
             }
@@ -2058,6 +2112,72 @@ final class ComposeTranslator
 
         $draft->stopSignal = $signal === 'SIGTERM' ? null : $signal;
         $draft->note(Note::Translated, "Stops send {$signal}.", $path, $line);
+    }
+
+    /**
+     * `user`: a name or uid[:gid] (D130); anything else keeps the image's user.
+     */
+    private function user(ServiceDraft $draft, mixed $value, string $path, ?int $line): void
+    {
+        $user = is_scalar($value) ? trim((string) $value) : '';
+
+        if (preg_match(Grammar::CONTAINER_USER, $user) !== 1) {
+            $draft->note(Note::Ignored, "user {$user} is ignored: use a name or a numeric uid[:gid]. The service runs as the image’s user.", $path, $line);
+
+            return;
+        }
+
+        $draft->user = $user;
+        $draft->note(Note::Translated, "Runs as user {$user}.", $path, $line);
+    }
+
+    /**
+     * `shm_size`: the size of /dev/shm (D130), in whole MB. It counts against
+     * the memory limit, which the settings save checks.
+     */
+    private function shmSize(ServiceDraft $draft, mixed $value, string $path, ?int $line): void
+    {
+        $megabytes = ComposeUnits::megabytes($value);
+
+        if ($megabytes === null || $megabytes < 1 || $megabytes > Limits::TMPFS_SIZE_MB) {
+            $draft->note(Note::Ignored, 'shm_size can’t be read: /dev/shm keeps Docker’s 64 MB.', $path, $line);
+
+            return;
+        }
+
+        $draft->shmSizeMb = $megabytes;
+        $draft->note(Note::Translated, "Shared memory (/dev/shm) {$megabytes} MB.", $path, $line);
+    }
+
+    /**
+     * A tmpfs (the `tmpfs` key, `/run:size=64m`, or a `type: tmpfs` volume):
+     * an in-memory folder (D130) of its size, 64 MB when none is given,
+     * because launchroom sizes every one.
+     */
+    private function tmpfs(ServiceDraft $draft, mixed $entry, mixed $size, string $path): void
+    {
+        $line = $this->lines->line($path);
+        $spec = is_string($entry) ? trim($entry) : '';
+        [$target, $options] = array_pad(explode(':', $spec, 2), 2, '');
+
+        foreach (explode(',', $options) as $option) {
+            if (str_starts_with($option, 'size=')) {
+                $size = substr($option, 5);
+            }
+        }
+
+        $megabytes = $size === null ? self::TMPFS_DEFAULT_MB : ComposeUnits::megabytes($size);
+
+        if (! VolumeMountRules::isMountable($target) || $megabytes === null || $megabytes < 1 || count($draft->tmpfs) >= Limits::TMPFS_MOUNTS) {
+            $draft->note(Note::Ignored, "tmpfs {$spec} is ignored: use an absolute folder outside /proc, /sys and /dev, at most ".Limits::TMPFS_MOUNTS.' per service.', $path, $line);
+
+            return;
+        }
+
+        $draft->tmpfs[] = new TmpfsMount($target, $megabytes);
+        $draft->note(Note::Translated, $size === null
+            ? "In-memory folder {$target} of ".self::TMPFS_DEFAULT_MB.' MB (no size was given).'
+            : "In-memory folder {$target} of {$megabytes} MB.", $path, $line);
     }
 
     private function capabilities(ServiceDraft $draft): void

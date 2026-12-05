@@ -26,6 +26,9 @@ final class RuntimeFailures
 {
     private const string DB_PORTS = '(5432|3306|6379|27017|5672|9200)';
 
+    /** A Python web server the start command runs that the image doesn't have. */
+    private const string PYTHON_SERVER = '/\b(gunicorn|uvicorn|hypercorn|daphne|waitress-serve|fastapi): (?:command )?not found/';
+
     /**
      * Typed start and pull failures and the probe hint: matched on codes
      * only, before anything else.
@@ -35,6 +38,25 @@ final class RuntimeFailures
     public static function typed(): array
     {
         return [
+            [
+                'key' => 'python_server_missing',
+                'classes' => null,
+                'hints' => [],
+                'patterns' => [],
+                'when' => static fn (FailureContext $c): bool => $c->exitCode === 127 && preg_match(self::PYTHON_SERVER, $c->text()) === 1,
+                'extract' => self::PYTHON_SERVER,
+                'explain' => static function (FailureMatch $m): FailureExplanationData {
+                    $server = $m->group(1);
+                    $package = $server === 'fastapi' ? 'fastapi[standard]' : $server;
+
+                    return new FailureExplanationData(
+                        key: 'python_server_missing',
+                        title: "{$server} isn't installed",
+                        cause: "The start command runs {$server}, but it isn't in your dependencies, so the build didn't install it.",
+                        fix: "Add {$package} to requirements.txt (or pyproject.toml) and push. The next deploy installs it.",
+                    );
+                },
+            ],
             [
                 'key' => 'command_not_found',
                 'classes' => null,
@@ -46,6 +68,8 @@ final class RuntimeFailures
                     title: "The start command doesn't exist in the image",
                     cause: "{$c->serverName()} tried to run the start command, but the image has no such program (exit code 127).",
                     fix: 'Check the start command in Settings → Deploy, and that the program is installed in the image.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'deploy', 'label' => 'Deploy settings', 'field' => 'startCommand'],
                 ),
             ],
             [
@@ -91,6 +115,8 @@ final class RuntimeFailures
                     title: "A volume couldn't be attached",
                     cause: "{$c->serverName()} couldn’t attach one of the service’s volumes when it created the container.",
                     fix: 'Check the volume paths in Settings → Volumes. A path that is a file in the image can’t hold a volume.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'volumes', 'label' => 'Volumes'],
                 ),
             ],
             [
@@ -115,6 +141,8 @@ final class RuntimeFailures
                     title: "The image doesn't exist",
                     cause: 'The registry has no image with this name and tag.',
                     fix: 'Check the image name and tag in Settings → Source, then deploy again.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'source', 'label' => 'Source', 'field' => 'image'],
                 ),
             ],
             [
@@ -127,6 +155,8 @@ final class RuntimeFailures
                     title: 'The image is private or doesn’t exist',
                     cause: "The registry refused to send the image to {$c->serverName(false)}.",
                     fix: 'Check the image name and tag. If the image is private, add the registry’s sign-in details in Settings → Private registries, then deploy again.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'registries', 'label' => 'Private registries'],
                 ),
             ],
             [
@@ -139,6 +169,8 @@ final class RuntimeFailures
                     title: 'The registry’s download limit was reached',
                     cause: "Docker Hub limits how many images one address may download without signing in, and {$c->serverName(false)} reached that limit.",
                     fix: 'Deploy again in a few hours, or add Docker Hub sign-in details in Settings → Private registries so downloads count against your account.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'registries', 'label' => 'Private registries'],
                 ),
             ],
             [
@@ -202,6 +234,8 @@ final class RuntimeFailures
                     title: 'Your app ran out of memory',
                     cause: 'It used more memory than its limit and was stopped.',
                     fix: 'Raise the memory limit in the service settings under Scaling, or reduce what the app keeps in memory.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'scaling', 'label' => 'Scaling', 'field' => 'memory'],
                 ),
             ],
             [
@@ -214,6 +248,8 @@ final class RuntimeFailures
                     title: 'The JVM ran out of memory',
                     cause: 'Java used up the heap it was given and threw OutOfMemoryError.',
                     fix: 'Raise the memory limit in Settings → Scaling. The JVM sizes its heap from that limit.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'scaling', 'label' => 'Scaling', 'field' => 'memory'],
                 ),
             ],
             [
@@ -227,6 +263,8 @@ final class RuntimeFailures
                     title: 'Your app was killed',
                     cause: 'It ended with SIGKILL (exit code 137). launchroom didn’t stop it, and couldn’t confirm that it ran out of memory.',
                     fix: "Check {$c->serverName(false)}’s memory on its page and the last lines below. If memory is tight, raise the limit in Settings → Scaling.",
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'scaling', 'label' => 'Scaling', 'field' => 'memory'],
                 ),
             ],
             [
@@ -278,6 +316,8 @@ final class RuntimeFailures
                     title: 'Django refuses this domain',
                     cause: 'ALLOWED_HOSTS in the Django settings doesn’t list the domain the request used.',
                     fix: 'Read ALLOWED_HOSTS from the ALLOWED_HOSTS variable launchroom sets, or keep launchroom’s allowed-hosts setting turned on in Settings → Build.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'build', 'label' => 'Build settings'],
                 ),
             ],
             [
@@ -367,6 +407,8 @@ final class RuntimeFailures
                     title: 'The port is already taken inside the container',
                     cause: 'Two processes in the container try to listen on the same port, often because the start command starts the server twice.',
                     fix: 'Check the start command in Settings → Deploy. A worker of this app shouldn’t start the web server.',
+                    action: FailureFixAction::OpenSetting,
+                    params: ['section' => 'deploy', 'label' => 'Deploy settings', 'field' => 'startCommand'],
                 ),
             ],
             [
@@ -408,6 +450,8 @@ final class RuntimeFailures
                         title: $module === '' ? 'A module is missing from the image' : "The module {$module} isn't in the image",
                         cause: 'The app loads it when it starts, but the built image doesn’t have it. Usually the package is only in devDependencies, or the start command points at a file the build didn’t produce.',
                         fix: 'Move the package to dependencies in package.json, or check that the start command in Settings → Deploy points at the built file.',
+                        action: FailureFixAction::OpenSetting,
+                        params: ['section' => 'deploy', 'label' => 'Deploy settings', 'field' => 'startCommand'],
                     );
                 },
             ],
@@ -443,6 +487,27 @@ final class RuntimeFailures
     public static function probe(): array
     {
         return [
+            [
+                // The app's sign-in or rate limiter answered the probe (Kamal's Rack::Attack case, R2 §1).
+                'key' => 'health_auth',
+                'classes' => [DeploymentFailureClass::HealthTimeout],
+                'hints' => [],
+                'patterns' => ['/HTTP (401|403|429) \\(expected ([0-9x-]+)\\)/'],
+                'explain' => static function (FailureMatch $m): FailureExplanationData {
+                    $status = (int) $m->group(1);
+
+                    return new FailureExplanationData(
+                        key: 'health_auth',
+                        title: "Your app answers the health check with HTTP {$status}",
+                        cause: $status === 429
+                            ? 'The app is running, but its rate limiter refused the health check, so launchroom can’t tell that it is ready.'
+                            : 'The app is running, but it asks the health check to sign in. Usually a login wall or an auth middleware covers the checked path.',
+                        fix: 'Point the health check at a public page that answers without signing in (such as /up or /health), or let the check through your auth or rate limiter.',
+                        action: FailureFixAction::OpenSetting,
+                        params: ['section' => 'deploy', 'label' => 'Health check', 'field' => 'healthcheck'],
+                    );
+                },
+            ],
             [
                 'key' => 'health_status',
                 'classes' => [DeploymentFailureClass::HealthTimeout],

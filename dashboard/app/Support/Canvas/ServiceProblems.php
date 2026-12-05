@@ -61,9 +61,9 @@ final class ServiceProblems
     }
 
     /**
-     * A failed deployment explains itself on its page; a crash, an exit or
-     * an unhealthy container in the service's runtime logs; a server problem
-     * on the servers page; the rest on the service's deployments.
+     * "See why" (D118): a failed deployment explains itself on its page;
+     * every other problem in the service panel, where the ServiceWhy card
+     * says it in a sentence with its fix and the logs after it.
      */
     private static function href(string $projectId, string $environmentId, string $serviceId, NodeStatusData $status): string
     {
@@ -71,33 +71,11 @@ final class ServiceProblems
             return route('deployments.show', [$projectId, $environmentId, $status->deploymentId], absolute: false);
         }
 
-        if (self::isServerProblem($status)) {
-            return route('servers.index', absolute: false);
-        }
-
-        $tab = self::showsLogs($status) ? 'logs' : 'deployments';
-
-        return route('projects.services.show', [$projectId, $environmentId, $serviceId, $tab], absolute: false);
+        return route('projects.services.show', [$projectId, $environmentId, $serviceId, 'deployments'], absolute: false);
     }
 
     private static function link(NodeStatusData $status): string
     {
-        return match (true) {
-            $status->reason->isFailedDeploy() && $status->deploymentId !== null => 'See why',
-            self::isServerProblem($status) => 'Open servers',
-            self::showsLogs($status) => 'View logs',
-            default => 'Open',
-        };
-    }
-
-    /** What the container printed says why: a crash, a failing health check, an exit. */
-    private static function showsLogs(NodeStatusData $status): bool
-    {
-        return in_array($status->reason, [NodeStatusReason::Crashed, NodeStatusReason::Unhealthy, NodeStatusReason::NotRunning], true);
-    }
-
-    private static function isServerProblem(NodeStatusData $status): bool
-    {
-        return in_array($status->reason, [NodeStatusReason::ServerDown, NodeStatusReason::ServerUnreachable, NodeStatusReason::Degraded], true);
+        return $status->reason === NodeStatusReason::Paused ? 'Open' : 'See why';
     }
 }

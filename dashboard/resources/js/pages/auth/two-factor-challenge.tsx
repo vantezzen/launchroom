@@ -17,8 +17,8 @@ import { store } from '@/routes/two-factor/login';
 import { noLayout } from '@/lib/pages';
 
 /**
- * Second factor (direction §9.15): one large code input; a recovery code is
- * the alternative one click away.
+ * Second factor (direction §9.15): one large code input that submits on its
+ * last digit; a recovery code is the alternative one click away.
  */
 export default function TwoFactorChallenge() {
     const [recovery, setRecovery] = useState(false);
@@ -49,7 +49,7 @@ export default function TwoFactorChallenge() {
                 resetOnError
                 resetOnSuccess={!recovery}
             >
-                {({ errors, processing, clearErrors }) => (
+                {({ errors, processing, clearErrors, submit }) => (
                     <>
                         {recovery ? (
                             <div className="grid gap-2">
@@ -73,6 +73,13 @@ export default function TwoFactorChallenge() {
                                     maxLength={OTP_MAX_LENGTH}
                                     value={code}
                                     onChange={(value) => setCode(value)}
+                                    // The sixth digit signs you in (U28): the
+                                    // frame after the value lands in the input.
+                                    onComplete={() =>
+                                        window.requestAnimationFrame(() =>
+                                            submit(),
+                                        )
+                                    }
                                     disabled={processing}
                                     pattern={REGEXP_ONLY_DIGITS}
                                     aria-label="Authentication code"

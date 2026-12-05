@@ -220,7 +220,11 @@ Each variable has an effective **exposure**: `runtime` (default), `build`, or `b
 - Raw `.env` mode (secrets shown as placeholders that preserve existing values).
 - Export (`.env` with references resolved; secrets only with permission, audited).
 - CLI ([16](16-api-and-cli.md) §3): `launchroom env pull`, `launchroom env set`, `launchroom run -- <cmd>`, resolved server-side from the last deployed revision; secrets only with the `secrets:read` ability and the reveal permission (audited).
-- System variables (read-only, collapsible) show what launchroom injects.
+- System variables (read-only, collapsed as "N variables added by launchroom", each with one line saying what it is) show what launchroom injects.
+- **Words beside each key** (U32, D122): Secret, "from postgres" (a connection, an inherited app variable or the service a reference reads), Build (or "Public, build" for values baked into the browser bundle), launchroom.json; the full sentence stays in each tooltip. A staged row says what applying does: "New, needs a new build" (build-time and browser values) or "Changed, restarts with the same build".
+- **Not live yet** (U02c): when the service's newest deployment failed after the one that serves, rows whose applied value differs from the running version's env snapshot say so, with one callout ("2 variables not live yet") on the page. Rows with references, build-only rows and overridden rows are left out; secrets are compared on the server with `hash_equals` and never returned.
+- **"Trying to connect a database?"**: an app that neither connects to nor references any database of its environment while one exists gets a row with **Connect postgres** (a canvas connection, staged like any other; `ServiceVariablesData::$databases`).
+- **The variable dialog** (U32): key, value and a **Secret** switch that follows the key's name until touched (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*_DSN`, `PASSWORD`, the same rule as import, `VariableType::suggestFor`; browser-inlined keys can't be secret and say why). Environments and **Available at** wait under **More options** (open when the row already differs from the defaults, with a summary otherwise). A value that starts or ends with a space or ends with a new line gets a warning under the field; it is still stored as typed.
 
 **`.env` import** (`EnvFileParser`):
 - dotenv rules without interpolation: quotes, escapes in double quotes, multiline quoted values, `export`, inline comments only after whitespace in unquoted values, CRLF/BOM, last duplicate wins with a warning.
@@ -286,6 +290,7 @@ Code: `App\Support\Changes\SpecDiff`, `App\Queries\CurrentEnvironmentSpec`.
 - **Discard** restores rows with their recorded ids (variables with their recorded version and ciphertext). A removed variable is restored targeted at this environment only (the revision records how it applied here, not all its targets).
 - **Identity fields** (name, icon, source) are shared by all environments, so discarding them affects every environment.
 - **Apply** (the UI's "Review & apply" and "Apply N changes", D75; route `staged-changes.deploy`, CLI `deploy --staged`) refuses when nothing is staged (after the first deploy; "Nothing to apply") and when any enabled service has a broken reference (every offender is listed). Applying writes a revision; the services it affects redeploy.
+- **One verb** (U33, D122): every surface says **Apply** ("Applying 3 changes" as the toast, "Applied 2 changes. No service needed a restart.", "Deploying 3 services." for the first deploy; edits say "It goes live when you apply"), never "Deploy to apply" or "Revision N applied". The history on `/changes` numbers applies as `#12`. The review's expert option (stage production without routing traffic, §6.5) sits under **More options**; a disabled Apply says "Fix the broken reference first." beside it with **Open its variables** (`StagedChangesData::$blockerServiceId`), and the staged bar shows the same reason in place of its summary. Discard names what it drops ("Discard web's changes", "Discard all 4 changes").
 
 ## 5. Previews
 
@@ -371,7 +376,7 @@ See also [09](09-security.md) R20.
 
 ### 5.4 Protection and URLs
 
-- **Protection** ([05](05-networking-ingress.md) §4, [09](09-security.md) R20a): on by default per project. Previews require a launchroom login or a share link (`preview_share_links`, ≤ 30 days, revocable, revoked on teardown). CI bypass header (`X-Launchroom-Bypass` by default, `launchroom.previews.bypass_header`) with a per-project secret (Caddy strips the same configured header before the app). `noindex` on all non-production hosts.
+- **Protection** ([05](05-networking-ingress.md) §4, [09](09-security.md) R20a): on by default per project. Previews require a launchroom login or a share link (`preview_share_links`, ≤ 30 days, revocable, revoked on teardown). CI bypass header (`X-Launchroom-Bypass` by default, `launchroom.previews.bypass_header`) with a per-project secret (Caddy strips the same configured header before the app). `noindex` on all non-production hosts. **Webhook exceptions** (D128): path prefixes in the preview settings (`protection_exceptions`, ≤ 16) pass without sign-in, for Stripe or Slack webhooks. **Lasting environments** can be protected the same way ("Only team members", Project settings → Environments, D128, [05](05-networking-ingress.md) §5).
 - **URLs**: `{svc}-pr-{n}.{project}.{apps}` (localhost/sslip fallbacks as [05](05-networking-ingress.md) §5), the branch alias, and the immutable per-deployment URLs.
 
 ### 5.5 Cleanup

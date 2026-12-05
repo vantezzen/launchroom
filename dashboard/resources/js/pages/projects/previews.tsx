@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { ObjectCard } from '@/components/cards/object-card';
 import { UrlCard } from '@/features/previews/url-card';
 import { EmptyState } from '@/components/patterns/empty-state';
+import { LearnMore } from '@/components/patterns/learn-more';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { ShareLinksDialog } from '@/features/previews/share-links';
 import { wakeNow } from '@/features/hibernation/actions';
 import { clockTime, memoryText } from '@/features/hibernation/hibernation';
+import { PullRequestsNeeded } from '@/features/previews/preview-settings-section';
 import { previewState } from '@/features/previews/status';
 import { EnvironmentLiveUpdates } from '@/features/projects/environment-live-updates';
 import { canvas, settings } from '@/routes/projects';
@@ -34,6 +36,8 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     previews: Preview[];
     rule: App.Data.Previews.PreviewRuleData;
     enabled: boolean;
+    /** Where pull requests come from; null: nothing sends any (U31). */
+    pullRequestProvider: App.Enums.Git.GitProviderKind | null;
     canShare: boolean;
     canApprove: boolean;
     canManage: boolean;
@@ -489,6 +493,7 @@ export default function ProjectPreviews({
     previews,
     rule,
     enabled,
+    pullRequestProvider,
     canShare,
     canApprove,
     canManage,
@@ -521,7 +526,15 @@ export default function ProjectPreviews({
                 <PageHeader
                     title="Previews"
                     description={
-                        !enabled ? 'Off for this project.' : ruleSentence(rule)
+                        <>
+                            {!enabled
+                                ? 'Off for this project.'
+                                : ruleSentence(rule)}{' '}
+                            {/* The connect card links the docs itself. */}
+                            {pullRequestProvider !== null && (
+                                <LearnMore page="projects/previews" />
+                            )}
+                        </>
                     }
                     actions={
                         canManage &&
@@ -610,29 +623,40 @@ export default function ProjectPreviews({
                     </Section>
                 )}
 
-                {rest.length === 0 && waiting.length === 0 && (
-                    <EmptyState
-                        icon={GitPullRequest}
-                        action={
-                            canManage && (
-                                <Button variant="outline" asChild>
-                                    <Link
-                                        href={settings({
-                                            project: project.id,
-                                            section: 'previews',
-                                        })}
-                                    >
-                                        Preview settings
-                                    </Link>
-                                </Button>
-                            )
-                        }
-                    >
-                        {enabled
-                            ? 'Open a pull request to get a preview.'
-                            : 'Previews are off. When they’re on, every pull request gets its own environment.'}
-                    </EmptyState>
-                )}
+                {rest.length === 0 &&
+                    waiting.length === 0 &&
+                    pullRequestProvider === null && (
+                        <PullRequestsNeeded
+                            enabled={enabled}
+                            canManage={canManage}
+                        />
+                    )}
+
+                {rest.length === 0 &&
+                    waiting.length === 0 &&
+                    pullRequestProvider !== null && (
+                        <EmptyState
+                            icon={GitPullRequest}
+                            action={
+                                canManage && (
+                                    <Button variant="outline" asChild>
+                                        <Link
+                                            href={settings({
+                                                project: project.id,
+                                                section: 'previews',
+                                            })}
+                                        >
+                                            Preview settings
+                                        </Link>
+                                    </Button>
+                                )
+                            }
+                        >
+                            {enabled
+                                ? 'Open a pull request to get a preview.'
+                                : 'Previews are off. When they’re on, every pull request gets its own environment.'}
+                        </EmptyState>
+                    )}
             </Page>
         </>
     );

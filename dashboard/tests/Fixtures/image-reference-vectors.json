@@ -1,0 +1,122 @@
+[
+    {
+        "input": "nginx",
+        "canonical": "docker.io/library/nginx:latest",
+        "start": "image"
+    },
+    {
+        "input": "nginx:alpine",
+        "canonical": "docker.io/library/nginx:alpine",
+        "start": "image"
+    },
+    {
+        "input": "nginx:1.27-alpine",
+        "canonical": "docker.io/library/nginx:1.27-alpine",
+        "start": "image"
+    },
+    {
+        "input": "louislam/uptime-kuma:1",
+        "canonical": "docker.io/louislam/uptime-kuma:1",
+        "start": "image"
+    },
+    {
+        "input": "owner/app",
+        "canonical": "docker.io/owner/app:latest",
+        "start": "image"
+    },
+    {
+        "input": "docker.io/library/postgres:18",
+        "canonical": "docker.io/library/postgres:18",
+        "start": "image"
+    },
+    {
+        "input": "index.docker.io/library/redis:7",
+        "canonical": "docker.io/library/redis:7",
+        "start": "image"
+    },
+    {
+        "input": "ghcr.io/umami-software/umami:postgresql-latest",
+        "canonical": "ghcr.io/umami-software/umami:postgresql-latest",
+        "start": "image"
+    },
+    {
+        "input": "ghcr.io/owner/app",
+        "canonical": "ghcr.io/owner/app:latest",
+        "start": "image"
+    },
+    {
+        "input": "lscr.io/linuxserver/nginx",
+        "canonical": "lscr.io/linuxserver/nginx:latest",
+        "start": "image"
+    },
+    {
+        "input": "quay.io/keycloak/keycloak:26.0",
+        "canonical": "quay.io/keycloak/keycloak:26.0",
+        "start": "image"
+    },
+    {
+        "input": "localhost:5000/app:1",
+        "canonical": "localhost:5000/app:1",
+        "start": "image"
+    },
+    {
+        "input": "registry.example.com/team/app:2",
+        "canonical": "registry.example.com/team/app:2",
+        "start": "image"
+    },
+    {
+        "input": "postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "canonical": "docker.io/library/postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "start": "image"
+    },
+    {
+        "input": "github.com/owner/app",
+        "canonical": "github.com/owner/app:latest",
+        "start": "repository"
+    },
+    {
+        "input": "gitlab.com/group/sub/project",
+        "canonical": "gitlab.com/group/sub/project:latest",
+        "start": "repository"
+    },
+    {
+        "input": "https://github.com/owner/app",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "git@github.com:owner/app.git",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "github.com/Owner/App",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "Nginx",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "nginx:",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "nginx@sha256:abc",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "two words",
+        "canonical": null,
+        "start": "repository"
+    },
+    {
+        "input": "",
+        "canonical": null,
+        "start": null
+    }
+]

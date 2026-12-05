@@ -28,6 +28,9 @@ type Vocabulary struct {
 	// HintCodes are the codes of TaskFailure.hints (FailureHint.code is a
 	// slug on the wire, so they are not a schema enum).
 	HintCodes []string `json:"hintCodes"`
+	// DeniedResponseHeaders are the lowercase response header names a route
+	// may not set, plus "x-launchroom-*" for launchroom's own (D127).
+	DeniedResponseHeaders []string `json:"deniedResponseHeaders"`
 }
 
 // ValueFeatures names the feature a server must announce before a document
@@ -76,7 +79,8 @@ var AllFeatures = []DaemonFeature{
 	FeatureSharedVolumes,
 	FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureRecoverySessions,
 	FeatureWatchdog, FeatureCleanupTask, FeatureCertificateRetry, FeatureRequestTrace, FeatureCommandRuns,
-	FeatureHibernation,
+	FeatureHibernation, FeatureRouteRules, FeatureCronTimeout,
+	FeatureBuildOptions, FeatureRuntimeOptions,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -135,6 +139,11 @@ func ProtocolVocabulary() Vocabulary {
 			"email":                reEmail.String(),
 			"hibernationKey":       reHibernationKey.String(),
 			"schedulerLibrary":     reSchedulerLibrary.String(),
+			"routePathPrefix":      reRoutePathPrefix.String(),
+			"redirectUrl":          reRedirectURL.String(),
+			"accessPrefix":         reAccessPrefix.String(),
+			"containerUser":        reContainerUser.String(),
+			"stageName":            reStageName.String(),
 		},
 		ForbiddenMountTargets: slices.Clone(forbiddenContainerPaths),
 		Limits: map[string]int{
@@ -168,6 +177,13 @@ func ProtocolVocabulary() Vocabulary {
 			"hibernationMaxStage":       MaxHibernationStage,
 			"hibernationGroups":         MaxHibernationGroups,
 			"hibernationMembers":        MaxHibernationMembers,
+			"routePaths":                MaxRoutePaths,
+			"routeAllowFrom":            MaxRouteAllowFrom,
+			"routeHeaders":              MaxRouteHeaders,
+			"protectionExceptions":      MaxProtectionExceptions,
+			"headerValueBytes":          maxHeaderValue,
+			"tmpfsMounts":               MaxTmpfsMounts,
+			"tmpfsSizeMb":               MaxTmpfsSizeMB,
 		},
 		IntSets: map[string][]int{
 			"wafInspectBodyKib": tagInts(RouteWaf{}, "InspectBodyKiB", "enum"),
@@ -181,6 +197,8 @@ func ProtocolVocabulary() Vocabulary {
 		TaskFeatures:  TaskFeatures,
 		ValueFeatures: ValueFeatures,
 		HintCodes:     slices.Sorted(slices.Values(hintCodes)),
+
+		DeniedResponseHeaders: deniedResponseHeadersVocabulary(),
 	}
 }
 

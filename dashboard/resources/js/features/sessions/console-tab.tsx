@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { Circle, LifeBuoy, Radio, SquareTerminal } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { LiveWait } from '@/components/patterns/live-wait';
 import { MetaDivider } from '@/components/patterns/meta-line';
@@ -88,7 +88,7 @@ export function ConsoleTab({
     );
 }
 
-function ConsoleView({
+export function ConsoleView({
     serviceRef,
     data,
     refresh,
@@ -108,6 +108,7 @@ function ConsoleView({
     );
     const [allowChanges, setAllowChanges] = useState(false);
     const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+    const shellLabelId = useId();
     const [opened, setOpened] = useState<Opened | null>(null);
     const [error, setError] = useState<string | null>(null);
     const now = useNow(phase.kind === 'live');
@@ -311,10 +312,10 @@ function ConsoleView({
                             <div className="flex flex-col gap-1">
                                 <p className="type-heading">Open a console</p>
                                 <p className="type-small text-muted-foreground">
-                                    Opens a shell in one replica’s container as
-                                    the container’s user. It closes after{' '}
-                                    {data.idleMinutes} minutes without input and
-                                    after {data.maxMinutes} minutes at most.
+                                    Opens a terminal inside your running app. It
+                                    closes after {data.idleMinutes} minutes
+                                    without input, and after {data.maxMinutes}{' '}
+                                    minutes at most.
                                 </p>
                             </div>
                             <ReplicaPicker
@@ -322,35 +323,45 @@ function ConsoleView({
                                 value={replica?.workload ?? null}
                                 onChange={setWorkload}
                             />
-                            <div className="flex flex-wrap items-center gap-3">
-                                <Select
-                                    value={shell === '' ? 'auto' : shell}
-                                    onValueChange={(value) =>
-                                        setShell(value === 'auto' ? '' : value)
-                                    }
-                                >
-                                    <SelectTrigger
-                                        className="w-40"
-                                        size="sm"
-                                        aria-label="Shell"
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div className="flex flex-col gap-1.5">
+                                    <span
+                                        id={shellLabelId}
+                                        className="type-label text-muted-foreground"
                                     >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {data.shells.map((option) => (
-                                            <SelectItem
-                                                key={option || 'auto'}
-                                                value={
-                                                    option === ''
-                                                        ? 'auto'
-                                                        : option
-                                                }
-                                            >
-                                                {shellLabel(option)}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                        Shell
+                                    </span>
+                                    <Select
+                                        value={shell === '' ? 'auto' : shell}
+                                        onValueChange={(value) =>
+                                            setShell(
+                                                value === 'auto' ? '' : value,
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger
+                                            className="w-40"
+                                            size="sm"
+                                            aria-labelledby={shellLabelId}
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {data.shells.map((option) => (
+                                                <SelectItem
+                                                    key={option || 'auto'}
+                                                    value={
+                                                        option === ''
+                                                            ? 'auto'
+                                                            : option
+                                                    }
+                                                >
+                                                    {shellLabel(option)}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                                 <Button
                                     onClick={() => {
                                         setTarget('console');
@@ -611,57 +622,64 @@ function ReplicaPicker({
     value: string | null;
     onChange: (workload: string) => void;
 }) {
+    const labelId = useId();
+
     if (replicas.length <= 1) {
         const only = replicas[0];
 
         return only ? (
             <p className="type-small text-muted-foreground">
-                {only.label} on{' '}
+                Replica: {only.label} on{' '}
                 <span className="text-foreground">{only.serverName}</span>
             </p>
         ) : null;
     }
 
     return (
-        <div
-            role="radiogroup"
-            aria-label="Replica"
-            className="flex flex-wrap gap-2"
-        >
-            {replicas.map((replica) => {
-                const selected = replica.workload === value;
+        <div className="flex flex-col gap-1.5">
+            <span id={labelId} className="type-label text-muted-foreground">
+                Replica
+            </span>
+            <div
+                role="radiogroup"
+                aria-labelledby={labelId}
+                className="flex flex-wrap gap-2"
+            >
+                {replicas.map((replica) => {
+                    const selected = replica.workload === value;
 
-                return (
-                    <button
-                        key={replica.workload}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => onChange(replica.workload)}
-                        className={cn(
-                            'flex items-center gap-2 rounded-md border px-3 py-1.5 type-small transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none',
-                            selected
-                                ? 'border-foreground bg-background text-foreground'
-                                : 'border-border text-muted-foreground hover:text-foreground',
-                        )}
-                    >
-                        <span className="font-medium">{replica.label}</span>
-                        <MetaDivider />
-                        <span>{replica.serverName}</span>
-                        {replica.phase === 'unhealthy' && (
-                            <span className="text-status-progress">
-                                unhealthy
-                            </span>
-                        )}
-                        {(replica.phase === 'exited' ||
-                            replica.phase === 'failed') && (
-                            <span className="text-status-error">
-                                not running
-                            </span>
-                        )}
-                    </button>
-                );
-            })}
+                    return (
+                        <button
+                            key={replica.workload}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => onChange(replica.workload)}
+                            className={cn(
+                                'flex items-center gap-2 rounded-md border px-3 py-1.5 type-small transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none',
+                                selected
+                                    ? 'border-foreground bg-background text-foreground'
+                                    : 'border-border text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            <span className="font-medium">{replica.label}</span>
+                            <MetaDivider />
+                            <span>{replica.serverName}</span>
+                            {replica.phase === 'unhealthy' && (
+                                <span className="text-status-progress">
+                                    unhealthy
+                                </span>
+                            )}
+                            {(replica.phase === 'exited' ||
+                                replica.phase === 'failed') && (
+                                <span className="text-status-error">
+                                    not running
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
+            </div>
         </div>
     );
 }

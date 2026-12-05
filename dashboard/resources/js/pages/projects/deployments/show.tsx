@@ -4,12 +4,14 @@ import {
     ArrowUpRight,
     ChevronDown,
     ChevronUp,
+    MoreHorizontal,
     RefreshCw,
     ScrollText,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CommitAvatar } from '@/components/commit-avatar';
 import { Logo } from '@/components/logo';
+import { Callout } from '@/components/patterns/callout';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
@@ -28,8 +30,15 @@ import { stepRows } from '@/features/deployments/steps';
 import type { PendingAction } from '@/features/deployments/deployment-actions';
 import {
     DeploymentActionDialog,
+    canRebuildWithoutCache,
     deploymentArgs,
 } from '@/features/deployments/deployment-actions';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { RollbackRows } from '@/features/deployments/rollback-rows';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import {
@@ -39,8 +48,10 @@ import {
 import {
     deploymentTitle,
     isInProgress,
+    outcomeTitle,
     startedBy,
 } from '@/features/deployments/format';
+import { SECTION_LABELS } from '@/features/logs/sections';
 import type { TimelineStep } from '@/features/logs/log-viewer';
 import { LogViewer } from '@/features/logs/log-viewer';
 import {
@@ -134,10 +145,21 @@ function DeploymentPage({
                 duration: formatDuration(row.seconds),
                 startedAt: row.startedAt,
                 finishedAt: row.finishedAt,
-                message: row.message,
+                // The failure card explains it: the error shows once (D118).
+                message:
+                    row.status === 'failed' && detail.failureExplanation
+                        ? null
+                        : row.message,
             })),
         [detail],
     );
+    const failedStep = stepRows(detail).find(
+        (row) => row.status === 'failed',
+    )?.section;
+    const outcome = outcomeTitle(deployment, {
+        servers: detail.servers.map((server) => server.name),
+        failedStep: failedStep ? SECTION_LABELS[failedStep] : null,
+    });
     // The failure card's "Jump to line N": the first error of the failed
     // step, quoted in the card with a line of context on each side.
     const { errorLine, excerpt } = useMemo(() => {
@@ -245,9 +267,7 @@ function DeploymentPage({
 
     return (
         <>
-            <Head
-                title={`Deployment ${shortSha(deployment.commitSha) ?? deployment.id} - ${deployment.serviceName}`}
-            />
+            <Head title={`${outcome} - ${deployment.serviceName}`} />
 
             {live && !pending && (
                 <>
@@ -293,9 +313,12 @@ function DeploymentPage({
                             />
                         )
                     }
-                    title={deploymentTitle(deployment)}
+                    title={outcome}
                     description={
                         <MetaLine>
+                            <span className="font-medium text-foreground">
+                                {deploymentTitle(deployment)}
+                            </span>
                             {/* Back to the service: its panel over the canvas. */}
                             <Link
                                 href={
@@ -372,9 +395,12 @@ function DeploymentPage({
                                         <RollbackRows
                                             current={detail.serving}
                                             target={deployment}
+                                            deployment={deploymentArgs(
+                                                deployment,
+                                            )}
                                         />
                                     }
-                                    consequence="Traffic switches back within seconds, without a rebuild. Database migrations are not reverted, and new pushes to production wait until you resume auto-deploy."
+                                    consequence="Code and settings go back, without a rebuild. Database contents and volumes stay as they are, and new pushes to production wait until you resume auto-deploy."
                                     confirmLabel="Roll back"
                                     onConfirm={() =>
                                         router.post(
@@ -428,6 +454,34 @@ function DeploymentPage({
                                     Redeploy
                                 </Button>
                             )}
+                            {detail.canRedeploy &&
+                                !configProblem &&
+                                canRebuildWithoutCache(deployment) && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                aria-label="More ways to redeploy"
+                                            >
+                                                <MoreHorizontal aria-hidden="true" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                                onSelect={() =>
+                                                    setAction({
+                                                        kind: 'redeploy',
+                                                        deployment,
+                                                        noCache: true,
+                                                    })
+                                                }
+                                            >
+                                                Rebuild without cache
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
                             {detail.canPromote && (
                                 <Button
                                     onClick={() =>
@@ -461,6 +515,14 @@ function DeploymentPage({
                                 )
                             }
                         />
+                    )}
+                    {!pending && deployment.rolledBackBecause && (
+                        <Callout
+                            tone="error"
+                            title="launchroom rolled this version back"
+                        >
+                            {deployment.rolledBackBecause}
+                        </Callout>
                     )}
                     {pending ? null : detail.configErrors ? (
                         <ConfigFailureCard detail={detail} />

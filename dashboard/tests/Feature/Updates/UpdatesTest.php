@@ -289,11 +289,11 @@ test('a release the dashboard cannot install says why and shows the installer co
             ->where('check.available.version', '0.1.0-rc.4')
             ->where('check.available.daemonImage', null)
             ->where('check.available.cannotInstallReason', $reason)
-            ->where('check.available.installerCommand', 'curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --version 0.1.0-rc.4'));
+            ->where('check.available.installerCommand', 'curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --version 0.1.0-rc.4'));
 
     $this->actingAs($this->owner)
         ->post(route('updates.control-plane'), ['version' => '0.1.0-rc.4', 'skipBackup' => true])
-        ->assertSessionHasErrors(['version' => "{$reason} Install it with the installer instead: curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --version 0.1.0-rc.4"]);
+        ->assertSessionHasErrors(['version' => "{$reason} Install it with the installer instead: curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --version 0.1.0-rc.4"]);
     expect(ControlPlaneUpdate::query()->count())->toBe(0);
 })->with([
     ['no images.env', 'The release has no image list (images.env), so the dashboard doesn’t know which images to install.'],

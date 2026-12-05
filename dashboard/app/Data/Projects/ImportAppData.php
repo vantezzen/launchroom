@@ -20,6 +20,7 @@ final class ImportAppData extends Data
     /**
      * @param  list<ImportProcessData>  $processes  suggested processes to add as workers of this app
      * @param  array<string, string|null>  $secrets  required secrets pasted on import (RAILS_MASTER_KEY): name => value (empty: skipped)
+     * @param  list<ImportVariableData>  $variables  `.env.example` keys filled in on import (U09a; empty values skipped)
      */
     public function __construct(
         #[Min(1), Max(63)]
@@ -36,6 +37,8 @@ final class ImportAppData extends Data
         /** Created as secret variables of the app in production; never flashed or logged (SensitiveInput). */
         #[SensitiveParameter]
         public array $secrets = [],
+        #[Max(100)]
+        public array $variables = [],
     ) {}
 
     /**
@@ -54,6 +57,11 @@ final class ImportAppData extends Data
      */
     public function __debugInfo(): array
     {
-        return ['name' => $this->name, 'rootDirectory' => $this->rootDirectory, 'secrets' => array_fill_keys(array_keys($this->secrets), '[redacted]')];
+        return [
+            'name' => $this->name,
+            'rootDirectory' => $this->rootDirectory,
+            'secrets' => array_fill_keys(array_keys($this->secrets), '[redacted]'),
+            'variables' => array_map(static fn (ImportVariableData $variable): string => $variable->key, $this->variables),
+        ];
     }
 }

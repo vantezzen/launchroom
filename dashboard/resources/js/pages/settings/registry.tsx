@@ -83,7 +83,7 @@ export default function RegistrySettings({ settings }: Props) {
 
     return (
         <>
-            <Head title="Registry" />
+            <Head title="Image storage" />
 
             <section className="flex flex-col gap-3.5">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -137,8 +137,8 @@ export default function RegistrySettings({ settings }: Props) {
                 >
                     <SettingsBody className="flex flex-col gap-3">
                         <p className="type-body text-muted-foreground">
-                            Run this on the main server. The registry restarts
-                            and pushes pause for a few seconds.
+                            Run this on the dashboard’s server. The registry
+                            restarts and pushes pause for a few seconds.
                         </p>
                         <CopyValue value={applyCommand} label="apply command" />
                     </SettingsBody>

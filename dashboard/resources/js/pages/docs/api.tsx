@@ -5,7 +5,7 @@ import { Section } from '@/components/patterns/section';
 import { ApiOperations } from '@/features/api-docs/api-operations';
 import type { OpenApiDocument } from '@/features/api-docs/api-operations';
 import { apiDocs } from '@/routes';
-import { index as apiTokens } from '@/routes/api-tokens';
+import { tokens as apiTokens } from '@/routes';
 
 type Props = {
     document: OpenApiDocument;
@@ -35,7 +35,7 @@ export default function ApiDocs({ document, apiUrl }: Props) {
                                 href={apiTokens()}
                                 className="text-signal underline decoration-signal/40 underline-offset-4"
                             >
-                                Settings → API tokens
+                                Settings → Tokens &amp; CLI
                             </Link>{' '}
                             as a bearer token. It acts as you in one team, with
                             the abilities you gave it.

@@ -51,9 +51,10 @@ function panel(overrides: Partial<Panel> = {}): Panel {
 test('opens on Deployments by default and on the tab asked for', () => {
     expect(targetFor()).toEqual({ tab: 'deployments', section: null });
     expect(targetFor('logs')).toEqual({ tab: 'logs', section: null });
+    // A tab again since D121, no longer a settings page.
     expect(targetFor('variables')).toEqual({
-        tab: 'settings',
-        section: 'variables',
+        tab: 'variables',
+        section: null,
     });
 });
 

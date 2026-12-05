@@ -50,7 +50,16 @@ const (
 	// The hibernation module's outcome and time held (docs/24 §6.4).
 	varWake   = "lr_wake"
 	varWakeMs = "lr_wake_ms"
+	// varService overrides the route's service for a path that proxies to
+	// another service of the environment (D127).
+	varService = "lr_service"
 )
+
+// RayPlaceholder names the ray for the edge's error pages (U45): on its own
+// the ray already on the response header (errors routes),
+// RayPlaceholder+".<status>" the ray of a page about to answer with that
+// status. The header then reuses the same value, so page and header agree.
+const RayPlaceholder = "lr_trace.ray"
 
 // secretsDir is launchroomd's secrets directory in the Caddy container;
 // the key file must be directly inside it. A variable for the tests.
@@ -171,6 +180,9 @@ type reqState struct {
 	lbUsed   bool
 	attempts int
 	lastDial string
+	// The ray already sealed for a page body or the header, and its status.
+	ray       string
+	rayStatus int
 }
 
 func stateOf(ctx context.Context) *reqState {
@@ -186,6 +198,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 	r.Header.Set(RequestIDHeader, st.id)
 	defer slots.add(st.id, st)()
 	r = r.WithContext(context.WithValue(r.Context(), stateKey{}, st))
+	if repl, ok := r.Context().Value(caddy.ReplacerCtxKey).(*caddy.Replacer); ok {
+		repl.Map(h.rayProvider(r, st))
+	}
 	tw := &traceWriter{ResponseWriterWrapper: &caddyhttp.ResponseWriterWrapper{ResponseWriter: w}, h: h, st: st, r: r}
 	err := next.ServeHTTP(tw, r)
 	if err != nil && tw.claim() {
@@ -197,8 +212,71 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 // setTrace sets the header; a trace that can't be built is left out, the
 // response never fails because of it.
 func (h *Handler) setTrace(hdr http.Header, r *http.Request, st *reqState, status int, err error) {
-	if v, ok := h.trace(r, st, status, err); ok {
+	if v, ok := h.sealedRay(r, st, status, err); ok {
 		hdr.Set(format.Header, v)
+	}
+}
+
+// sealedRay is the ray for a response with this status: the one already
+// sealed for the page body when the status matches, else a new one (kept
+// for the errors routes' page).
+func (h *Handler) sealedRay(r *http.Request, st *reqState, status int, err error) (string, bool) {
+	st.mu.Lock()
+	ray, rayStatus := st.ray, st.rayStatus
+	st.mu.Unlock()
+	if ray != "" && rayStatus == status {
+		return ray, true
+	}
+	v, ok := h.trace(r, st, status, err)
+	if ok {
+		st.mu.Lock()
+		st.ray, st.rayStatus = v, status
+		st.mu.Unlock()
+	}
+	return v, ok
+}
+
+// rayProvider answers the ray placeholders: RayPlaceholder with the ray on
+// the header (or, before one, sealed with the error's status), and
+// RayPlaceholder.<status> sealed with that status. Unknown keys and a ray
+// that can't be built are left to Caddy (a page then shows no value).
+func (h *Handler) rayProvider(r *http.Request, st *reqState) caddy.ReplacerFunc {
+	return func(key string) (any, bool) {
+		rest, ok := strings.CutPrefix(key, RayPlaceholder)
+		if !ok {
+			return nil, false
+		}
+		status := 0
+		switch {
+		case rest == "":
+			st.mu.Lock()
+			ray := st.ray
+			st.mu.Unlock()
+			if ray != "" {
+				return ray, true
+			}
+			status = http.StatusInternalServerError
+			if repl, ok := r.Context().Value(caddy.ReplacerCtxKey).(*caddy.Replacer); ok {
+				if v, ok := repl.Get("http.error.status_code"); ok {
+					if n, ok := v.(int); ok && n >= 100 && n <= 999 {
+						status = n
+					}
+				}
+			}
+		case len(rest) == 4 && rest[0] == '.':
+			n, err := strconv.Atoi(rest[1:])
+			if err != nil || n < 100 || n > 999 {
+				return nil, false
+			}
+			status = n
+		default:
+			return nil, false
+		}
+		v, ok := h.sealedRay(r, st, status, nil)
+		if !ok {
+			return "", true
+		}
+		return v, true
 	}
 }
 
@@ -234,6 +312,11 @@ func (h *Handler) fields(r *http.Request, st *reqState, status int, handlerErr e
 		f.Route = route
 		rc = h.Routes[route]
 		f.Service = rc.Service
+		if svc := stringVar(r, varService); svc != "" {
+			if _, err := format.ParseID("sin", svc); err == nil {
+				f.Service = svc
+			}
+		}
 	} else {
 		route = ""
 	}

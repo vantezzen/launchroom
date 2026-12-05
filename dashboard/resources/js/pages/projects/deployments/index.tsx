@@ -1,6 +1,8 @@
 import { vocabulary } from '@/lib/vocabulary';
 import { Head, Link, router } from '@inertiajs/react';
-import { Rocket } from 'lucide-react';
+import { Rocket, Undo2 } from 'lucide-react';
+import { Callout } from '@/components/patterns/callout';
+import { TimeAgo } from '@/components/time-ago';
 import { useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { MetaLine } from '@/components/patterns/meta-line';
@@ -23,7 +25,7 @@ import {
 import type { CommitGroup } from '@/features/deployments/commit-group';
 import { project as projectDeployments } from '@/routes/deployments';
 import { canvas } from '@/routes/projects';
-import { formatDuration, dayLabel } from '@/lib/format';
+import { formatDuration, dayLabel, shortSha } from '@/lib/format';
 import ProjectLayout from '@/features/app-shell/project-layout';
 import { ChannelEvents } from '@/components/channel-events';
 import { channelName } from '@/lib/realtime';
@@ -134,15 +136,29 @@ export default function ProjectDeployments({
             ),
         [serviceOptions],
     );
-    const medians = useMemo(
-        () =>
-            new Map(
-                stats.services.map((entry) => [
-                    `${entry.serviceId}|${entry.environmentId}`,
-                    entry.medianDurationSeconds,
-                ]),
-            ),
-        [stats.services],
+    // Per service and environment, the newest version that may come back:
+    // the one that was live before the current one (D118).
+    const rollbackTargets = useMemo(() => {
+        const seen = new Set<string>();
+        const targets = new Set<string>();
+
+        for (const deployment of deployments) {
+            const key = `${deployment.serviceId}|${deployment.environmentId}`;
+
+            if (deployment.canRollback && !seen.has(key)) {
+                seen.add(key);
+                targets.add(deployment.id);
+            }
+        }
+
+        return targets;
+    }, [deployments]);
+    // Live versions that a rollback brought back (D118, R1#21).
+    const rolledBack = deployments.filter(
+        (deployment) =>
+            deployment.isActive &&
+            deployment.trigger === 'rollback' &&
+            deployment.stopped === null,
     );
 
     const filter = (next: Partial<Props['filters']>) => {
@@ -243,6 +259,10 @@ export default function ProjectDeployments({
                     }
                 />
 
+                {rolledBack.length > 0 && (
+                    <RolledBackBanner deployments={rolledBack} />
+                )}
+
                 {days.length === 0 ? (
                     filtered ? (
                         <EmptyState
@@ -305,7 +325,7 @@ export default function ProjectDeployments({
                                             key={`${group.key}-${group.deployments[0].id}`}
                                             group={group}
                                             logos={logos}
-                                            medians={medians}
+                                            rollbackTargets={rollbackTargets}
                                             showEnvironment={
                                                 !filters.environment &&
                                                 environmentOptions.length > 1
@@ -330,3 +350,41 @@ export default function ProjectDeployments({
 }
 
 ProjectDeployments.layout = ProjectLayout;
+
+/**
+ * "web runs an older version since 3 minutes ago" while a rollback is live
+ * (D118): the list itself says it was rolled back, not only its row.
+ */
+function RolledBackBanner({ deployments }: { deployments: Summary[] }) {
+    const first = deployments[0];
+    const who = first.rollbackReason ? 'launchroom rolled it back' : null;
+
+    return (
+        <Callout
+            tone="info"
+            icon={<Undo2 aria-hidden="true" />}
+            title={
+                deployments.length === 1
+                    ? `${first.serviceName} runs an older version`
+                    : `${deployments.length} services run an older version`
+            }
+        >
+            {deployments.length === 1 ? (
+                <>
+                    Rolled back to{' '}
+                    <span className="type-mono-small">
+                        {shortSha(first.commitSha) ?? first.id}
+                    </span>{' '}
+                    <TimeAgo value={first.queuedAt} />
+                    {who ? `: ${who} after it kept crashing.` : '.'} A new
+                    deploy replaces it.
+                </>
+            ) : (
+                <>
+                    {deployments.map((item) => item.serviceName).join(', ')}{' '}
+                    were rolled back. A new deploy replaces each of them.
+                </>
+            )}
+        </Callout>
+    );
+}

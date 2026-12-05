@@ -23,8 +23,10 @@ use Closure;
  * the failure message / log excerpt. Unknown failures return null and the
  * page falls back to the generic DeploymentFailureData hint.
  *
- * Entries for containers that didn't start or stay up live in
- * RuntimeFailures, newer build hints in BuildFailures. An entry matches by
+ * Entries for deployments launchroom stopped before anything ran (a
+ * missing secret, no room on a server) live in DeployFailures, for
+ * containers that didn't start or stay up in RuntimeFailures, newer build
+ * hints in BuildFailures. Every entry has a docs page (FailureDocs). An entry matches by
  * hint code, by a typed fact (`when`) or by a pattern.
  *
  * @phpstan-type Entry array{key: string, classes: list<DeploymentFailureClass>|null, hints: list<string>, patterns: list<string>, extract?: string, when?: Closure(FailureContext): bool, explain: Closure(FailureMatch, FailureContext): ?FailureExplanationData}
@@ -90,7 +92,49 @@ final class FailureCatalogue
         $running = [DeploymentFailureClass::HealthTimeout, DeploymentFailureClass::RuntimeError, DeploymentFailureClass::PortMismatch];
 
         return [
+            ...DeployFailures::entries(),
             ...RuntimeFailures::typed(),
+            [
+                'key' => 'toolchain_version',
+                'classes' => [DeploymentFailureClass::Transient, DeploymentFailureClass::PlanError],
+                'hints' => [BuildHintCode::ToolchainVersion->value],
+                'patterns' => [],
+                'extract' => '/(?:for package `?|look up the )([A-Za-z0-9._\/-]{1,64})/',
+                'explain' => static function (FailureMatch $m, FailureContext $c): FailureExplanationData {
+                    $language = self::language($c->provider ?? $m->group(1));
+
+                    return new FailureExplanationData(
+                        key: 'toolchain_version',
+                        title: "launchroom couldn't look up the {$language} version",
+                        cause: "The build recognised a {$language} app, but looking up which {$language} version to install failed, so it stopped before building. A network problem or a GitHub rate limit on the build server is the usual reason.",
+                        fix: 'Deploy again. If it keeps failing, add a GITHUB_TOKEN build variable so the lookups aren’t rate limited.',
+                    );
+                },
+            ],
+            [
+                'key' => 'app_in_subfolder',
+                'classes' => [DeploymentFailureClass::PlanError],
+                'hints' => [BuildHintCode::AppInSubfolder->value],
+                'patterns' => [],
+                'explain' => static function (FailureMatch $m, FailureContext $c): ?FailureExplanationData {
+                    $folder = $c->rootCandidates[0] ?? null;
+
+                    if ($folder === null) {
+                        return null;
+                    }
+
+                    $others = array_slice($c->rootCandidates, 1);
+
+                    return new FailureExplanationData(
+                        key: 'app_in_subfolder',
+                        title: "Your app is in {$folder}/",
+                        cause: "The folder launchroom builds from has nothing it can build, but {$folder}/ looks like an app.".($others === [] ? '' : ' So does '.implode(', ', array_map(static fn (string $o): string => "{$o}/", $others)).'.'),
+                        fix: "Build from {$folder}/ by setting it as the root directory. You can change it later in Settings → Source.",
+                        action: FailureFixAction::SetRootDirectory,
+                        params: ['directory' => $folder],
+                    );
+                },
+            ],
             [
                 'key' => 'cannot_plan',
                 'classes' => [DeploymentFailureClass::PlanError],
@@ -99,7 +143,7 @@ final class FailureCatalogue
                 'explain' => static fn (): FailureExplanationData => new FailureExplanationData(
                     key: 'cannot_plan',
                     title: "launchroom couldn't detect how to build this app",
-                    cause: 'Nothing in the repository told Railpack which language or framework this is.',
+                    cause: 'The repository has no package.json, requirements.txt, composer.json or other file that says which language or framework this is.',
                     fix: 'Generate a Dockerfile that launchroom builds and starts before you use it, or set the build and start commands yourself.',
                     action: FailureFixAction::GenerateDockerfile,
                     params: ['trigger' => 'plan_failed'],
@@ -197,7 +241,9 @@ final class FailureCatalogue
                 'classes' => $running,
                 'hints' => [PortHint::NoPort->value],
                 'patterns' => [],
-                'explain' => static fn (FailureMatch $m, FailureContext $c): FailureExplanationData => new FailureExplanationData(
+                // A container that exited with an error listens nowhere because it
+                // crashed: its output says why (the entries below), not the port.
+                'explain' => static fn (FailureMatch $m, FailureContext $c): ?FailureExplanationData => $c->exitCode !== null && $c->exitCode !== 0 ? null : new FailureExplanationData(
                     key: 'no_port',
                     title: 'Your app is not listening on any port',
                     cause: PortHint::NoPort->fact($c->hintPort ?? $c->currentPort, []),
@@ -356,5 +402,20 @@ final class FailureCatalogue
             cause: 'The lockfile does not match package.json, and builds install exactly what the lockfile says.',
             fix: "Run {$command} locally, commit {$file} and push.",
         );
+    }
+
+    /** "Python", "Node.js": a Railpack provider or mise package name for the copy. */
+    private static function language(?string $name): string
+    {
+        $name = strtolower((string) $name);
+
+        return match ($name) {
+            'node', 'nodejs' => 'Node.js',
+            'php' => 'PHP',
+            'golang', 'go' => 'Go',
+            'dotnet' => '.NET',
+            '' => 'language',
+            default => ucfirst($name),
+        };
     }
 }

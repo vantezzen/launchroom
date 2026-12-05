@@ -1,0 +1,63 @@
+---
+title: Deploy a Docker image
+description: Run a ready-made image such as nginx, Uptime Kuma or your own app from a registry. launchroom reads the port from the image and gives the service an address.
+---
+
+Many apps ship as a Docker image: the README says `docker run …` or `image: …`. launchroom runs those images directly, without a repository and without a build.
+
+## Start from New project
+
+<Steps>
+<Step>
+### Paste the image name
+
+Open **New project** and paste the image's name into the field at the top, the same field that takes a Git URL. For example:
+
+- `louislam/uptime-kuma:1` (Docker Hub)
+- `nginx:alpine` (Docker Hub, a web server)
+- `ghcr.io/umami-software/umami:postgresql-latest` (GitHub's registry)
+
+The part after `:` is the tag, the version to run. Without a tag launchroom runs `latest`. The line under the field says whether the image exists and which port it listens on. Press **Continue**.
+
+You can also pick **Deploy a Docker image** under the field or in **Other ways to start**.
+</Step>
+<Step>
+### Check the port
+
+Most images say which port they listen on. launchroom reads it and shows it as **Detected from the image**. Click **Change** if the image's documentation names another one.
+
+When the image doesn't say, launchroom asks whether it serves a website:
+
+- **Yes, a website or API**: enter the port from the image's documentation (often 80, 8080 or 3000). The service gets an address.
+- **No, it runs in the background**: workers, bots and scheduled jobs. The service gets no address.
+</Step>
+<Step>
+### Create and deploy
+
+Name the project and press **Create and deploy**. launchroom copies the image to your servers, starts it, and gives it a free address. Add your own domain afterwards in the service's **Domains** settings.
+</Step>
+</Steps>
+
+## Which registries work
+
+- **Public images on any registry** work without any setup: Docker Hub, GitHub (`ghcr.io`), LinuxServer (`lscr.io`), Quay (`quay.io`), Microsoft (`mcr.microsoft.com`), GitLab and others. launchroom copies the image into your own registry on the first deploy, so later deploys and new servers read it from there.
+- **Private images**, and registries on your own network (an IP address, a port or a local name such as `registry.lan`): add the registry's sign-in details once in **Settings → Private registries** ([Private images](/docs/projects/private-images)). New project tells you when an image needs them, and a deploy that hits a sign-in says "This registry needs a sign-in".
+
+## Settings images usually need
+
+Image READMEs often list environment variables such as an admin password or a database URL. Add them in the service's **Variables** after creating the project with **Create without deploying**, then deploy. For a database, add one on the canvas and connect it: launchroom fills in the connection variables.
+
+<Callout title="Images of databases">
+To run Postgres, MySQL, Redis or MongoDB, add a database from the canvas instead of the image. launchroom then manages its credentials and backs it up.
+</Callout>
+
+## Updating
+
+An image service stays on the tag you chose. launchroom checks for newer versions and offers them in the service's **Source** settings ([Keep apps up to date](/docs/projects/keep-apps-up-to-date)). To switch to another tag, use **Change image** there.
+
+## When it doesn't start
+
+- **"We couldn't find … on Docker Hub"**: check the name and the tag on the registry's page. A private image needs sign-in details.
+- **The address shows an error page**: the port is likely wrong. Open the service's **Settings → Networking** and set the port the image listens on. The image's logs (the **Logs** tab) often name it.
+- **"Operation not permitted" in the logs**: launchroom runs containers with almost every extra right removed. An image that starts as root (like `nginx`) gets the few it needs to change file owners and switch to its own user, from its first start. If an image still stops with this message, the deployment offers **Allow it to switch users**, which adds the same few and deploys again.
+- See [Debug a failed deploy](/docs/projects/debug-a-failed-deploy) for everything else.

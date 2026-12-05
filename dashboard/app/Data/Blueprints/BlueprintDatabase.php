@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Blueprints;
 
 use App\Enums\DatabaseEngine;
+use App\Enums\DatabaseFlavour;
 use Spatie\LaravelData\Data;
 
 /**
@@ -16,5 +17,7 @@ final class BlueprintDatabase extends Data
     public function __construct(
         public DatabaseEngine $engine,
         public string $version,
+        /** An image with extensions built in (D132). */
+        public ?DatabaseFlavour $flavour = null,
     ) {}
 }

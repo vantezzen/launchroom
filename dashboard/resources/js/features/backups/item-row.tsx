@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
-import { HardDrive, MoreHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRight, HardDrive, MoreHorizontal } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Logo } from '@/components/logo';
@@ -20,7 +20,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ActionReason } from './action-reason';
-import { itemDetail, lastNextLine, runButtonLabel } from './overview-model';
+import {
+    failureLine,
+    itemDetail,
+    lastNextLine,
+    runButtonLabel,
+} from './overview-model';
 import type { BackupItem } from './page-types';
 import { RunProgress } from './run-progress';
 import { ScheduleSheet } from './schedule-sheet';
@@ -77,7 +82,14 @@ const rowAction =
  * disabled, so a second click can't happen. Nothing when the action is
  * blocked: the reason and its fix sit under the row instead.
  */
-function BackUpButton({ item }: { item: BackupItem }) {
+export function BackUpButton({
+    item,
+    alwaysVisible = false,
+}: {
+    item: BackupItem;
+    /** Outside a row (Needs you), the button never hides behind hover. */
+    alwaysVisible?: boolean;
+}) {
     const [starting, setStarting] = useState(false);
 
     if (item.run !== null) {
@@ -105,7 +117,7 @@ function BackUpButton({ item }: { item: BackupItem }) {
             size="sm"
             variant="outline"
             disabled={starting}
-            className={cn(!starting && rowAction)}
+            className={cn(!starting && !alwaysVisible && rowAction)}
             onClick={() =>
                 router.post(
                     url,
@@ -179,6 +191,7 @@ export function BackupItemRow({
         onShowHistory !== undefined;
     const label =
         item.kind === 'volume' ? (item.mountPath ?? item.name) : item.name;
+    const failures = item.state === 'ok' ? failureLine(item.days) : null;
 
     const turnOff = () =>
         new Promise<void>((resolve) => {
@@ -217,11 +230,11 @@ export function BackupItemRow({
                                 ? 'launchroom itself'
                                 : label}
                         </span>
-                        <span className="truncate type-small text-muted-foreground">
+                        <span className="type-small break-words text-muted-foreground">
                             {itemDetail(item)}
                         </span>
                         {schedule !== null && (
-                            <span className="truncate type-small text-muted-foreground">
+                            <span className="type-small break-words text-muted-foreground">
                                 {schedule.enabled
                                     ? `${schedule.cronDescription ?? 'On a custom schedule'}, keeps ${schedule.retentionSummary}`
                                     : 'Automatic backups paused'}
@@ -254,6 +267,11 @@ export function BackupItemRow({
                                 height={14}
                                 className="mt-0.5 hidden w-36 @2xl:block"
                             />
+                        )}
+                        {failures !== null && (
+                            <span className="type-small text-muted-foreground">
+                                {failures}
+                            </span>
                         )}
                     </div>
 
@@ -349,9 +367,7 @@ export function BackupItemRow({
                 )}
                 {item.state === 'failed' && item.lastError !== null && (
                     <p className="type-small break-words text-muted-foreground">
-                        <span className="font-mono text-status-error">
-                            {item.lastError}
-                        </span>
+                        {item.lastError}
                         {item.historyHref !== null && (
                             <>
                                 {' '}
@@ -399,28 +415,60 @@ export function BackupItemRow({
     );
 }
 
-/** A titled group of rows ("shop", "4 items, all backed up"). */
+/**
+ * A titled group of rows ("shop", "4 items, all backed up"). A calm group
+ * on a long page starts folded to that one line (U38): the header opens it.
+ */
 export function ItemGroup({
     title,
     summary,
     children,
+    defaultOpen = true,
 }: {
     title: string | null;
     summary: string;
     children: ReactNode;
+    defaultOpen?: boolean;
 }) {
+    const [open, setOpen] = useState(defaultOpen);
+    const id = useId();
+
     return (
         <section
             aria-label={title ?? 'launchroom itself'}
             className="border-t first:border-t-0"
         >
             {title !== null && (
-                <MetaLine className="flex w-full border-b bg-recessed px-4 py-2 type-small text-muted-foreground sm:px-5">
-                    <span className="type-label text-foreground">{title}</span>
-                    {summary}
-                </MetaLine>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={id}
+                    onClick={() => setOpen((value) => !value)}
+                    className={cn(
+                        'flex w-full items-center gap-2 bg-recessed px-4 py-2 text-left transition-colors duration-fast hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:px-5',
+                        open && 'border-b',
+                    )}
+                >
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                            'size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast',
+                            open && 'rotate-90',
+                        )}
+                    />
+                    <MetaLine className="type-small text-muted-foreground">
+                        <span className="type-label text-foreground">
+                            {title}
+                        </span>
+                        {summary}
+                    </MetaLine>
+                </button>
             )}
-            <ul className="divide-y">{children}</ul>
+            {(open || title === null) && (
+                <ul id={id} className="divide-y">
+                    {children}
+                </ul>
+            )}
         </section>
     );
 }

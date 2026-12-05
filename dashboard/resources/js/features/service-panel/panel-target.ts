@@ -18,11 +18,6 @@ export type Pending = Target & { visit: number; serviceId: string };
  * same place every time (docs/08 §2).
  */
 export function targetFor(explicit?: string): Target {
-    // Variables is a settings page (docs/08 §16).
-    if (explicit === 'variables') {
-        return { tab: 'settings', section: 'variables' };
-    }
-
     // Tab names arrive as strings from links and node icons; the route 404s
     // anything that isn't a tab.
     return {

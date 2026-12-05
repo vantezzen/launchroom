@@ -30,11 +30,14 @@ final class BuildInputs extends Data
         public ?Sealed $cloneToken = null,
         public ?Sealed $sshKey = null,
         public ?Sealed $env = null,
+        /** Rebuild without BuildKit's layer cache (daemon feature `buildOptions`, D132); null when cached. */
+        public ?bool $noCache = null,
     ) {}
 
     /**
      * The repository's (RepoSpec::needsGitProviders()), an inline Dockerfile
-     * (docs/20 §6), PHP database drivers (docs/04 §3.1).
+     * (docs/20 §6), PHP database drivers (docs/04 §3.1), a build without
+     * cache or of one stage (D132).
      *
      * @return list<DaemonFeature>
      */
@@ -44,6 +47,7 @@ final class BuildInputs extends Data
             $this->repo->needsGitProviders() ? DaemonFeature::GitProviders : null,
             $this->builder->dockerfile !== null ? DaemonFeature::GeneratedDockerfile : null,
             $this->builder->phpExtensions !== null ? DaemonFeature::PhpExtensions : null,
+            $this->noCache === true || $this->builder->target !== null ? DaemonFeature::BuildOptions : null,
         ]));
     }
 }

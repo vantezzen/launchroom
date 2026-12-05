@@ -391,6 +391,10 @@
           "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
           "description": "CacheKey namespaces BuildKit mount caches (usually the service id, lowercased)."
         },
+        "noCache": {
+          "type": "boolean",
+          "description": "NoCache rebuilds without BuildKit's layer cache, imports no registry\ncache and starts with fresh cache mounts (daemon feature\nbuildOptions, D132). The new cache is still exported."
+        },
         "image": {
           "type": "string",
           "maxLength": 256,
@@ -501,6 +505,12 @@
               "type": "null"
             }
           ]
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+          "description": "Target is the Dockerfile stage to build (BuildKit target); omitted:\nthe last stage. Dockerfile builds only: a Railpack build ignores it\nwith a warning (daemon feature buildOptions, D132)."
         }
       },
       "additionalProperties": false,
@@ -1042,6 +1052,10 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
           "description": "CacheKey namespaces BuildKit mount caches (usually the service id, lowercased)."
+        },
+        "noCache": {
+          "type": "boolean",
+          "description": "NoCache rebuilds without BuildKit's layer cache, imports no registry\ncache and starts with fresh cache mounts (daemon feature\nbuildOptions, D132). The new cache is still exported."
         },
         "inspect": {
           "type": "boolean",

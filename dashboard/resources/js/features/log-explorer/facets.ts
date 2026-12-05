@@ -52,10 +52,13 @@ export function countFacets(entries: LogEntry[]): FilterGroup[] {
         {
             key: 'service',
             label: 'Service',
+            // Names repeat across projects ("postgres" in shop and blog):
+            // wide searches say where each one runs.
             options: count((entry) => entry.service).map(([value, n]) => ({
                 value,
                 label: value,
                 count: n,
+                hint: whereServiceRuns(entries, value),
             })),
         },
         {
@@ -79,6 +82,33 @@ export function countFacets(entries: LogEntry[]): FilterGroup[] {
             })),
         },
     ].filter((group) => group.options.length > 0);
+}
+
+/** "shop, blog and 2 more": the projects (else environments) a service name appears in, for wide searches. */
+export function whereServiceRuns(
+    entries: LogEntry[],
+    service: string,
+): string | undefined {
+    const places = new Set<string>();
+
+    for (const entry of entries) {
+        const place = entry.project ?? entry.environment;
+
+        if (entry.service === service && place) {
+            places.add(place);
+        }
+    }
+
+    // One environment's own logs name no place.
+    if (places.size === 0) {
+        return undefined;
+    }
+
+    const names = [...places].sort();
+
+    return names.length <= 2
+        ? names.join(', ')
+        : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
 /** Buckets entries into `count` equal slots between `from` and `to` (epoch ms). */

@@ -37,7 +37,7 @@ final readonly class FreeDiskSpace
         }
 
         if ($server->status !== ServerStatus::Online) {
-            throw DomainRuleViolation::conflict("{$server->name} isn’t online, so it can’t clean up now.");
+            throw DomainRuleViolation::conflict("{$server->name} is offline, so it can’t clean up now.");
         }
 
         return DB::transaction(function () use ($server, $user): DaemonTask {

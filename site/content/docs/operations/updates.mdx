@@ -97,7 +97,7 @@ Until you pick one, launchroom chooses for you: an install made with `--unstable
 Once in a while a release can't be installed from Settings → Updates, for example when GitHub doesn't hand out the list of images that belongs to it. The page then says why and shows the installer command for exactly that release, with a copy button:
 
 ```sh title="On the control-plane server, in the folder that contains launchroom/"
-curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --version 0.1.0-rc.4
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --version 0.1.0-rc.4
 ```
 
 Often it's temporary: **Check for updates** again a few minutes later. Otherwise run the command, see [Update manually](#update-manually) below.
@@ -130,7 +130,7 @@ Every release is signed with Sigstore's cosign, keylessly, from launchroom's rel
 Re-running the installer is the manual upgrade path. It keeps your `.env` and data and writes the new release's compose file and image pins.
 
 ```sh title="On the control-plane server, in the folder that contains launchroom/"
-curl -fsSL https://launchroom.vantezzen.io/install | sh
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
 ```
 
 Pass `-s -- --dir /path/to/launchroom` if you installed into another folder, and `--version x.y.z` to pick a specific release (both together: `sh -s -- --dir /path/to/launchroom --version x.y.z`). Without `--version` the installer takes the newest stable release; use `--version` for a pre-release. Run it as a user with access to Docker.

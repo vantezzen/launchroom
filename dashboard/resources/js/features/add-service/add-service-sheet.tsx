@@ -16,42 +16,50 @@ import type { AddServicePayload } from './types';
 
 export const choices: {
     id: Choice;
+    /** The sheet's title once chosen. */
+    heading: string;
     logo: string;
     title: string;
     description: string;
 }[] = [
     {
         id: 'github',
+        heading: 'Add a Git repository',
         logo: 'github',
-        title: 'GitHub repository',
-        description: 'Detects how to build it and deploys on every push.',
+        title: 'Git repository',
+        description: 'From GitHub, GitLab or Gitea. Deploys on every push.',
     },
     {
         id: 'catalog',
+        heading: 'Add from the catalog',
         logo: 'app',
         title: 'From the catalog',
         description: 'Apps and stacks, ready to run.',
     },
     {
         id: 'database',
+        heading: 'Add a database',
         logo: 'postgres',
         title: 'Database',
         description: 'Postgres, MySQL, Redis, Valkey, MongoDB or ClickHouse.',
     },
     {
         id: 'image',
+        heading: 'Add a Docker image',
         logo: 'docker',
         title: 'Docker image',
         description: 'Any image from a registry.',
     },
     {
         id: 'worker',
+        heading: 'Add a worker',
         logo: 'worker',
         title: 'Worker',
         description: 'Processes a queue for one of your apps.',
     },
     {
         id: 'cron',
+        heading: 'Add a cron',
         logo: 'cron',
         title: 'Cron',
         description: 'Runs a command of one of your apps on a schedule.',
@@ -59,8 +67,9 @@ export const choices: {
 ];
 
 /**
- * "+ Add" (docs/08 §1): GitHub repository, image,
- * database, worker or cron. The new service is staged and placed in the
+ * "Add a service" (docs/08 §1, U30): a Git repository, the catalog, a
+ * database, an image, a worker or a cron as two columns of equal rows
+ * (icon, title, one line). The new service is staged and placed in the
  * middle of the visible canvas.
  */
 export function AddServiceSheet({
@@ -143,14 +152,8 @@ export function AddServiceSheet({
             open={open}
             onOpenChange={(next) => !next && closeAddService()}
             size="md"
-            title={
-                selected
-                    ? selected.id === 'catalog'
-                        ? 'Add from the catalog'
-                        : `Add ${selected.title.toLowerCase()}`
-                    : 'Add to the canvas'
-            }
-            description="New services start with the next deploy."
+            title={selected?.heading ?? 'Add a service'}
+            description="It starts when you apply your changes."
             media={
                 selected ? (
                     <Button
@@ -170,34 +173,34 @@ export function AddServiceSheet({
         >
             <div className="flex flex-col gap-4 px-5 py-5">
                 {choice === null && (
-                    <div
-                        role="list"
+                    <ul
                         aria-label="What to add"
-                        className="grid grid-cols-2 gap-3"
+                        className="grid gap-2 sm:grid-cols-2"
                     >
-                        {choices.map((item, index) => (
-                            <button
-                                key={item.id}
-                                role="listitem"
-                                type="button"
-                                onClick={() => setChoice(item.id)}
-                                className={
-                                    'flex min-h-32 flex-col items-start gap-3 rounded-xl border bg-card p-4 text-left transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none' +
-                                    (index <= 1 ? ' col-span-2' : '')
-                                }
-                            >
-                                <Logo kind={item.logo} size={32} decorative />
-                                <span className="flex flex-col gap-0.5">
-                                    <span className="type-label">
-                                        {item.title}
+                        {choices.map((item) => (
+                            <li key={item.id} className="flex">
+                                <button
+                                    type="button"
+                                    onClick={() => setChoice(item.id)}
+                                    className="flex w-full items-start gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors duration-fast hover:border-border-strong hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-14"
+                                >
+                                    <Logo
+                                        kind={item.logo}
+                                        size={32}
+                                        decorative
+                                    />
+                                    <span className="flex min-w-0 flex-col gap-0.5">
+                                        <span className="type-label">
+                                            {item.title}
+                                        </span>
+                                        <span className="type-small text-muted-foreground">
+                                            {item.description}
+                                        </span>
                                     </span>
-                                    <span className="type-small text-muted-foreground">
-                                        {item.description}
-                                    </span>
-                                </span>
-                            </button>
+                                </button>
+                            </li>
                         ))}
-                    </div>
+                    </ul>
                 )}
                 {choice === 'github' && (
                     <GitHubForm project={project} {...formProps} />

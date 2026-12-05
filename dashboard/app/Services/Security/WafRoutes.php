@@ -48,7 +48,8 @@ final readonly class WafRoutes
             $instance = $owners[$route->id] ?? null;
             $waf = $instance === null ? null : ($settings[$instance] ?? null);
 
-            return $waf !== null && $route->clientAuth === null ? $route->withWaf($waf) : $route;
+            // A redirect route answers before any app code runs: no firewall (D126).
+            return $waf !== null && $route->clientAuth === null && $route->redirect === null ? $route->withWaf($waf) : $route;
         }, $routes);
     }
 

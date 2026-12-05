@@ -33,5 +33,7 @@ final class TemplateSummaryData extends Data
         public array $notes = [],
         /** A public starter repository stacks can deploy without your own code ("https://github.com/laravel/laravel"). */
         public ?string $starter = null,
+        /** How to sign in the first time (U27); null when the app asks you to register. */
+        public ?TemplateSignInData $signIn = null,
     ) {}
 }

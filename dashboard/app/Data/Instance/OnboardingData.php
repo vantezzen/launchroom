@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Data\Instance;
 
 use App\Data\Backups\RecoveryKitStatusData;
+use App\Data\Projects\ServerReadinessData;
 use App\Data\Servers\ServerData;
 use App\Data\Servers\SmallServerHintData;
+use App\Enums\Instance\OnboardingScope;
 use Spatie\LaravelData\Data;
 
 /**
@@ -18,11 +20,12 @@ final class OnboardingData extends Data
     /**
      * @param  list<OnboardingStepData>  $steps
      * @param  list<string>  $edgeAddresses  public addresses DNS must point at
+     * @param  list<ServerData>  $downServers  the team's approved servers that are unreachable or offline (at most 3)
      */
     public function __construct(
         public array $steps,
         public OnboardingProgressData $progress,
-        /** The control-plane server ("this server"), once its daemon enrolled. */
+        /** The control-plane server ("this server"), once it enrolled; for a team owner the team's first server. */
         public ?ServerData $server,
         public ?string $serverAddress,
         public bool $githubConnected,
@@ -54,5 +57,12 @@ final class OnboardingData extends Data
         public ?FirstAppData $firstApp = null,
         /** "What's next" once nothing but skipped steps is left. */
         public OnboardingNextData $whatsNext = new OnboardingNextData(customDomain: false, invite: false),
+        /** The instance owner's checklist, or a team owner's (U06: no platform domain, the team's own servers). */
+        public OnboardingScope $scope = OnboardingScope::Instance,
+        /** Whether the team has a server to deploy to (U06). */
+        public ?ServerReadinessData $serverReadiness = null,
+        /** Down servers the hero names instead of "ready" (U07). */
+        public array $downServers = [],
+        public int $downServerCount = 0,
     ) {}
 }

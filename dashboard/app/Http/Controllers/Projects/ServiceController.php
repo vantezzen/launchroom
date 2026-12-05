@@ -50,7 +50,7 @@ final class ServiceController extends Controller
 
         $removeService->handle($instance, $this->auditActor($request, $user));
 
-        Toast::success("Removal of {$service->name} staged. Deploy to apply it. Its volumes are kept.");
+        Toast::success("{$service->name} is removed when you apply. Its volumes are kept.");
 
         return to_route('projects.canvas', [$project, $environment]);
     }

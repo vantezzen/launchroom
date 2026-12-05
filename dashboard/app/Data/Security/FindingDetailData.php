@@ -18,6 +18,10 @@ final class FindingDetailData extends Data
      */
     public function __construct(
         public FindingCardData $finding,
+        /** Plain title, "OpenSSL bug can crash clickhouse (medium)" (App\Support\Security\FindingTitle). */
+        public string $headline,
+        /** "How to fix", the first thing on the page. */
+        public FindingFixData $fix,
         public string $kind,
         public string $scope,
         public string $presence,

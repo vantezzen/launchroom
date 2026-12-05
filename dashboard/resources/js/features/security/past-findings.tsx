@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { SheetSection, SidePanel } from '@/components/patterns/sheet';
 import { cn } from '@/lib/utils';
 import { SeverityText } from './finding-card';
-import { card } from './format';
+import { card, versionText } from './format';
 
 type Finding = App.Data.Security.FindingCardData;
 type Kind = 'dismissed' | 'fixed';
@@ -103,7 +103,7 @@ export function PastFindings({
                                         <code className="min-w-0 truncate type-mono">
                                             {finding.package}{' '}
                                             <span className="text-muted-foreground">
-                                                {finding.version}
+                                                {versionText(finding.version)}
                                             </span>
                                         </code>
                                         <SeverityText

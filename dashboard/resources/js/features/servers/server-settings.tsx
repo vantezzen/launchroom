@@ -6,13 +6,7 @@ import InputError from '@/components/input-error';
 import { UnsavedBar } from '@/components/patterns/unsaved-bar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { ChoiceTiles } from '@/components/patterns/choice-tiles';
 import { Switch } from '@/components/ui/switch';
 import {
     LabelList,
@@ -43,58 +37,71 @@ const DEVICES: DeviceKind[] = [
     'sbc',
 ];
 
+/**
+ * "Looks like" as the wizard's picture tiles (U37): the detected kind
+ * first, every other kind beside it, applied on click. Only the picture
+ * changes, nothing about how the server runs.
+ */
 function LooksLike({ server }: { server: Server }) {
     const device = server.device;
     const detected = device?.detected ?? 'unknown';
-    const value = device?.overridden ? device.kind : 'detected';
+    const current = device?.kind ?? 'unknown';
+    const [open, setOpen] = useState(false);
 
-    const change = (next: string) =>
+    const change = (next: DeviceKind) =>
         router.patch(
             updateAppearance(server.id).url,
-            { device: next === 'detected' ? null : next },
+            { device: next === detected ? null : next },
             { preserveScroll: true },
         );
 
+    const kinds = [
+        detected,
+        ...DEVICES.filter((kind) => kind !== detected),
+    ] as DeviceKind[];
+
     return (
-        <SettingsRow
-            label="Looks like"
-            description={
-                device?.overridden
-                    ? `Detected as ${DEVICE_LABEL[detected].toLowerCase()}.`
-                    : 'Detected from the server’s hardware.'
-            }
-            media={
-                <DeviceImage
-                    device={device?.kind ?? 'unknown'}
-                    status="online"
-                    size={56}
-                />
-            }
-        >
-            {server.canUpdateAppearance ? (
-                <Select value={value} onValueChange={change}>
-                    <SelectTrigger className="w-64" aria-label="Looks like">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="detected">
-                            {DEVICE_LABEL[detected]} (detected)
-                        </SelectItem>
-                        {DEVICES.filter((kind) => kind !== detected).map(
-                            (kind) => (
-                                <SelectItem key={kind} value={kind}>
-                                    {DEVICE_LABEL[kind]}
-                                </SelectItem>
-                            ),
-                        )}
-                    </SelectContent>
-                </Select>
-            ) : (
-                <span className="type-body text-muted-foreground">
-                    {DEVICE_LABEL[device?.kind ?? 'unknown']}
-                </span>
+        <>
+            <SettingsRow
+                label="Looks like"
+                description={
+                    device?.overridden
+                        ? `${DEVICE_LABEL[current]}. Detected as ${DEVICE_LABEL[detected].toLowerCase()}.`
+                        : `${DEVICE_LABEL[current]}, detected from its hardware.`
+                }
+                media={
+                    <DeviceImage device={current} status="online" size={56} />
+                }
+            >
+                {server.canUpdateAppearance && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-expanded={open}
+                        onClick={() => setOpen((value) => !value)}
+                    >
+                        {open ? 'Done' : 'Change'}
+                    </Button>
+                )}
+            </SettingsRow>
+            {open && (
+                <SettingsBody className="bg-recessed">
+                    <ChoiceTiles<DeviceKind>
+                        label="Looks like"
+                        columns={4}
+                        value={current}
+                        onChange={change}
+                        options={kinds.map((kind) => ({
+                            value: kind,
+                            label: DEVICE_LABEL[kind],
+                            description:
+                                kind === detected ? 'Detected' : undefined,
+                            media: <DeviceImage device={kind} size={88} />,
+                        }))}
+                    />
+                </SettingsBody>
             )}
-        </SettingsRow>
+        </>
     );
 }
 
@@ -327,7 +334,7 @@ export function ServerSettings({
                 </SettingsRow>
                 <SettingsRow
                     label="Labels"
-                    description="Services can require labels. Replicas spread across zones first, then providers."
+                    description="Optional. Tag servers (for example gpu or eu) so a service can ask to run on them."
                     align="start"
                 >
                     {editable ? (

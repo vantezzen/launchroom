@@ -20,7 +20,11 @@ use Spatie\LaravelData\Data;
  * the edge answers with its "stopped" page and the route has no upstreams.
  * `service` and `upstreams[].server` (edges with the `requestTrace` feature,
  * docs/23 §5): the route's service instance and the server behind each
- * address upstream, written into the request trace.
+ * address upstream, written into the request trace. `redirect`, `paths`,
+ * `allowFrom` and `protection.except` (edges with the `routeRules` feature,
+ * D126-D128): a "Redirect to URL" route (no upstreams), path prefixes
+ * routed to other services' upstreams, the client ranges allowed in, and
+ * path prefixes that skip forward auth (webhooks).
  */
 final class RouteSpec extends Data
 {
@@ -28,9 +32,12 @@ final class RouteSpec extends Data
      * @param  list<string>  $hosts
      * @param  list<array{workload: string, port: int}|array{address: string, server?: string}>  $upstreams
      * @param  array<string, string>|null  $headers  values must not contain { or }
-     * @param  array{forwardAuth: array{url: string, stripHeaders?: list<string>}}|null  $protection  preview protection (forward auth to the dashboard, docs/06 §5)
+     * @param  array{forwardAuth: array{url: string, stripHeaders?: list<string>}, except?: list<string>}|null  $protection  preview or environment protection (forward auth to the dashboard, docs/06 §5)
      * @param  array{mode: string, caCertificates: list<string>, edgeSecret: array{sealed: string, fingerprint: string}}|null  $clientAuth
      * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>}|null  $waf
+     * @param  array{url: string, status: int, keepPath?: bool}|null  $redirect
+     * @param  list<array{prefix: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, strip?: bool, service?: string}>|null  $paths  longest prefix first
+     * @param  list<string>|null  $allowFrom  canonical client prefixes ("203.0.113.7/32")
      */
     public function __construct(
         public string $id,
@@ -47,19 +54,14 @@ final class RouteSpec extends Data
         public bool $stopped = false,
         /** `sin_` id of the route's service instance; null for the dashboard's own routes. */
         public ?string $service = null,
+        public ?array $redirect = null,
+        public ?array $paths = null,
+        public ?array $allowFrom = null,
     ) {}
 
     public static function fromProtocol(object $wire): self
     {
-        $upstreams = array_map(static function (object $upstream): array {
-            if (Wire::nullableString($upstream, 'address') === null) {
-                return ['workload' => Wire::string($upstream, 'workload'), 'port' => Wire::int($upstream, 'port')];
-            }
-
-            $server = Wire::nullableString($upstream, 'server');
-
-            return ['address' => Wire::string($upstream, 'address'), ...($server === null ? [] : ['server' => $server])];
-        }, Wire::objects($wire, 'upstreams'));
+        $upstreams = array_map(self::upstreamFromProtocol(...), Wire::objects($wire, 'upstreams'));
 
         $protection = null;
         $forwardAuth = isset($wire->protection) && is_object($wire->protection) && isset($wire->protection->forwardAuth) && is_object($wire->protection->forwardAuth)
@@ -68,7 +70,12 @@ final class RouteSpec extends Data
 
         if ($forwardAuth !== null) {
             $strip = Wire::strings($forwardAuth, 'stripHeaders');
-            $protection = ['forwardAuth' => ['url' => Wire::string($forwardAuth, 'url'), ...($strip === null ? [] : ['stripHeaders' => $strip])]];
+            $protectionWire = Wire::object($wire, 'protection');
+            $except = $protectionWire === null ? null : Wire::strings($protectionWire, 'except');
+            $protection = [
+                'forwardAuth' => ['url' => Wire::string($forwardAuth, 'url'), ...($strip === null ? [] : ['stripHeaders' => $strip])],
+                ...($except === null || $except === [] ? [] : ['except' => $except]),
+            ];
         }
 
         $clientAuth = null;
@@ -101,6 +108,29 @@ final class RouteSpec extends Data
             ];
         }
 
+        $redirect = null;
+        $redirectWire = Wire::object($wire, 'redirect');
+
+        if ($redirectWire !== null) {
+            $redirect = [
+                'url' => Wire::string($redirectWire, 'url'),
+                'status' => Wire::int($redirectWire, 'status'),
+                ...(Wire::nullableBool($redirectWire, 'keepPath') === true ? ['keepPath' => true] : []),
+            ];
+        }
+
+        $paths = array_map(static function (object $path): array {
+            $service = Wire::nullableString($path, 'service');
+
+            return [
+                'prefix' => Wire::string($path, 'prefix'),
+                'upstreams' => array_map(self::upstreamFromProtocol(...), Wire::objects($path, 'upstreams')),
+                ...(Wire::nullableBool($path, 'strip') === true ? ['strip' => true] : []),
+                ...($service === null ? [] : ['service' => $service]),
+            ];
+        }, Wire::objects($wire, 'paths'));
+        $allowFrom = Wire::strings($wire, 'allowFrom');
+
         return new self(
             Wire::string($wire, 'id'),
             Wire::strings($wire, 'hosts') ?? [],
@@ -114,7 +144,24 @@ final class RouteSpec extends Data
             $waf,
             Wire::nullableBool($wire, 'stopped') ?? false,
             Wire::nullableString($wire, 'service'),
+            $redirect,
+            $paths === [] ? null : $paths,
+            $allowFrom === null || $allowFrom === [] ? null : $allowFrom,
         );
+    }
+
+    /**
+     * @return array{workload: string, port: int}|array{address: string, server?: string}
+     */
+    private static function upstreamFromProtocol(object $upstream): array
+    {
+        if (Wire::nullableString($upstream, 'address') === null) {
+            return ['workload' => Wire::string($upstream, 'workload'), 'port' => Wire::int($upstream, 'port')];
+        }
+
+        $server = Wire::nullableString($upstream, 'server');
+
+        return ['address' => Wire::string($upstream, 'address'), ...($server === null ? [] : ['server' => $server])];
     }
 
     /**
@@ -222,6 +269,18 @@ final class RouteSpec extends Data
 
         if ($this->service !== null) {
             $wire['service'] = $this->service;
+        }
+
+        if ($this->redirect !== null) {
+            $wire['redirect'] = $this->redirect;
+        }
+
+        if ($this->paths !== null && $this->paths !== []) {
+            $wire['paths'] = $this->paths;
+        }
+
+        if ($this->allowFrom !== null && $this->allowFrom !== []) {
+            $wire['allowFrom'] = $this->allowFrom;
         }
 
         return $wire;

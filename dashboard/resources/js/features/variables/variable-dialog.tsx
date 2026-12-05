@@ -1,6 +1,12 @@
+import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
     Dialog,
     DialogClose,
@@ -11,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
     Select,
     SelectContent,
@@ -20,8 +27,10 @@ import {
 } from '@/components/ui/select';
 import { store, update } from '@/routes/variables';
 import { requestJson } from '@/lib/http';
+import { suggestSecret } from '@/features/new-project/env-example';
 import { looksLikeEnv } from './env-paste';
 import { ReferenceInput } from './reference-input';
+import { valueWarning } from './value-check';
 import { grammar } from '@/types/grammar.generated';
 
 type Row = App.Data.Variables.VariableRowData;
@@ -40,9 +49,12 @@ const exposureWords: Record<App.Enums.VariableExposure, string> = {
 };
 
 /**
- * Add or edit a variable (docs/06 §3.1, §3.4). Every edit is staged. Secret
- * values are write-only: editing a secret replaces its value only when a new
- * one is entered.
+ * Add or edit a variable (docs/06 §3.1, §3.4, U32): key, value and a Secret
+ * switch that follows the key's name until you touch it (`*_KEY`,
+ * `*_SECRET`, `*_TOKEN`, passwords); environments and build availability
+ * wait under More options. Every edit is staged. Secret values are
+ * write-only: editing a secret replaces its value only when a new one is
+ * entered.
  */
 export function VariableDialog({
     open,
@@ -77,9 +89,12 @@ export function VariableDialog({
     const [value, setValue] = useState(
         preset?.value || (variable?.value ?? preset?.value ?? ''),
     );
-    const [type, setType] = useState<App.Enums.VariableType>(
-        variable?.type ?? preset?.type ?? 'config',
+    // A new variable's type follows its key until the switch is touched.
+    const [chosenType, setType] = useState<App.Enums.VariableType | null>(
+        variable?.type ?? preset?.type ?? null,
     );
+    const type: App.Enums.VariableType =
+        chosenType ?? (suggestSecret(key) ? 'secret' : 'config');
     const [exposure, setExposure] = useState<string>(
         preset?.buildTime
             ? 'both'
@@ -151,6 +166,24 @@ export function VariableDialog({
                 : current.filter((target) => !target.allPreviews),
         );
 
+    const warning = isSecret && value === '' ? null : valueWarning(value);
+    // Open when a link asked for build time or the row already differs from the defaults.
+    const [moreOpen, setMoreOpen] = useState(
+        exposure !== 'auto' ||
+            (variable !== null && variable.targets.length > 1),
+    );
+    const otherTargets = targets.filter(
+        (target) => target.environmentId !== data.environmentId,
+    ).length;
+    const moreSummary = [
+        otherTargets > 0 &&
+            `${otherTargets} more ${otherTargets === 1 ? 'environment' : 'environments'}`,
+        exposure !== 'auto' &&
+            exposureWords[exposure as App.Enums.VariableExposure],
+    ]
+        .filter(Boolean)
+        .join(', ');
+
     const submit = async () => {
         setBusy(true);
         setError(null);
@@ -191,8 +224,8 @@ export function VariableDialog({
 
             onSaved(
                 editing
-                    ? `${key} updated. Deploy to apply it.`
-                    : `${key} added. Deploy to apply it.`,
+                    ? `${key} updated. It goes live when you apply.`
+                    : `${key} added. It goes live when you apply.`,
             );
             onOpenChange(false);
         } catch (failure) {
@@ -213,11 +246,7 @@ export function VariableDialog({
                     {editing ? `Edit ${variable.key}` : 'Add variable'}
                 </DialogTitle>
                 <DialogDescription>
-                    Staged until you deploy. Reference other values with{' '}
-                    <code className="type-mono-small">
-                        {'${{service.KEY}}'}
-                    </code>
-                    .
+                    Added to {here} when you apply.
                 </DialogDescription>
                 <form
                     className="flex flex-col gap-5"
@@ -279,192 +308,228 @@ export function VariableDialog({
                             placeholder={
                                 isSecret
                                     ? 'Leave empty to keep the current value'
-                                    : 'Value, ${{service.KEY}} or ${{ secret(32) }}'
+                                    : 'Value'
                             }
                             describedBy="variable-value-help"
                         />
-                        <p
-                            id="variable-value-help"
-                            className="type-small text-muted-foreground"
-                        >
-                            Stored as is, including spaces and new lines.{' '}
-                            <code className="type-mono-small">
-                                {'${{ secret(32) }}'}
-                            </code>{' '}
-                            generates a value once.
-                        </p>
+                        {warning ? (
+                            <p
+                                id="variable-value-help"
+                                className="flex items-start gap-1.5 type-small text-foreground"
+                            >
+                                <TriangleAlert
+                                    aria-hidden="true"
+                                    className="mt-0.5 size-3.5 shrink-0 text-status-progress"
+                                />
+                                <span>
+                                    <span className="sr-only">Warning: </span>
+                                    {warning}
+                                </span>
+                            </p>
+                        ) : (
+                            <p
+                                id="variable-value-help"
+                                className="type-small text-muted-foreground"
+                            >
+                                Start with{' '}
+                                <code className="type-mono-small">{'${{'}</code>{' '}
+                                to pick a value from another service, or{' '}
+                                <code className="type-mono-small">
+                                    {'${{ secret(32) }}'}
+                                </code>{' '}
+                                to generate one.
+                            </p>
+                        )}
                     </div>
 
-                    <div className="grid gap-5 sm:grid-cols-2">
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="variable-type">Type</Label>
-                            <Select
-                                value={inlined ? 'config' : type}
-                                onValueChange={(next) =>
-                                    setType(next as App.Enums.VariableType)
-                                }
-                                disabled={inlined}
+                    <div className="flex items-start justify-between gap-4 rounded-lg border px-3.5 py-3">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <Label htmlFor="variable-secret">Secret</Label>
+                            <p
+                                id="variable-secret-help"
+                                className="type-small text-muted-foreground"
                             >
-                                <SelectTrigger id="variable-type">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="config">
-                                        Config: readable by members
-                                    </SelectItem>
-                                    <SelectItem value="secret">
-                                        Secret: write-only
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            {inlined && (
-                                <p className="type-small text-muted-foreground">
-                                    {key} is baked into the browser bundle at
-                                    build time and visible to anyone, so it
-                                    can’t be a secret.
-                                </p>
-                            )}
+                                {inlined
+                                    ? `${key} is baked into the browser bundle and visible to anyone, so it can’t be a secret.`
+                                    : 'Hidden after saving and masked in logs. Revealing it is recorded.'}
+                            </p>
                         </div>
+                        <Switch
+                            id="variable-secret"
+                            aria-describedby="variable-secret-help"
+                            checked={!inlined && type === 'secret'}
+                            disabled={inlined}
+                            onCheckedChange={(checked) =>
+                                setType(checked ? 'secret' : 'config')
+                            }
+                        />
+                    </div>
 
-                        {shared && (
-                            <fieldset className="flex flex-col gap-2 sm:col-span-2">
-                                <legend className="mb-2 type-label">
-                                    Apply this edit to
-                                </legend>
-                                <label className="flex items-start gap-2 type-body">
-                                    <input
-                                        type="radio"
-                                        name="variable-scope"
-                                        className="mt-1 accent-foreground"
-                                        checked={scope === 'only'}
-                                        onChange={() => setScope('only')}
-                                    />
-                                    <span className="flex flex-col">
-                                        <span>{here} only</span>
-                                        <span className="type-small text-muted-foreground">
-                                            {here} gets its own row. The other
-                                            environments keep this one.
-                                        </span>
-                                    </span>
-                                </label>
-                                <label className="flex items-start gap-2 type-body">
-                                    <input
-                                        type="radio"
-                                        name="variable-scope"
-                                        className="mt-1 accent-foreground"
-                                        checked={scope === 'all'}
-                                        onChange={() => setScope('all')}
-                                    />
-                                    <span className="flex flex-col">
-                                        <span>
-                                            Every environment of this row
-                                        </span>
-                                        <span className="type-small text-muted-foreground">
-                                            {variable.targets
-                                                .map((target) => target.label)
-                                                .join(', ')}
-                                        </span>
-                                    </span>
-                                </label>
-                            </fieldset>
-                        )}
-
-                        <fieldset
-                            className="flex flex-col gap-2"
-                            disabled={shared && scope === 'only'}
-                        >
+                    {shared && (
+                        <fieldset className="flex flex-col gap-2">
                             <legend className="mb-2 type-label">
-                                Environments
+                                Apply this edit to
                             </legend>
-                            {data.environments.map((environment) => (
-                                <label
-                                    key={environment.id}
-                                    className="flex items-center gap-2 type-body"
-                                >
+                            <label className="flex items-start gap-2 type-body">
+                                <input
+                                    type="radio"
+                                    name="variable-scope"
+                                    className="mt-1 accent-foreground"
+                                    checked={scope === 'only'}
+                                    onChange={() => setScope('only')}
+                                />
+                                <span className="flex flex-col">
+                                    <span>{here} only</span>
+                                    <span className="type-small text-muted-foreground">
+                                        {here} gets its own row. The other
+                                        environments keep this one.
+                                    </span>
+                                </span>
+                            </label>
+                            <label className="flex items-start gap-2 type-body">
+                                <input
+                                    type="radio"
+                                    name="variable-scope"
+                                    className="mt-1 accent-foreground"
+                                    checked={scope === 'all'}
+                                    onChange={() => setScope('all')}
+                                />
+                                <span className="flex flex-col">
+                                    <span>Every environment of this row</span>
+                                    <span className="type-small text-muted-foreground">
+                                        {variable.targets
+                                            .map((target) => target.label)
+                                            .join(', ')}
+                                    </span>
+                                </span>
+                            </label>
+                        </fieldset>
+                    )}
+
+                    <Collapsible
+                        open={moreOpen}
+                        onOpenChange={setMoreOpen}
+                        className="flex flex-col gap-4"
+                    >
+                        <CollapsibleTrigger className="group -mx-1 flex items-center gap-1.5 self-start rounded-md px-1 py-0.5 type-label text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-3.5 transition-transform duration-fast group-data-[state=open]:rotate-90"
+                            />
+                            More options
+                            {moreSummary && (
+                                <span className="font-normal text-faint">
+                                    {moreSummary}
+                                </span>
+                            )}
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="flex flex-col gap-5">
+                            <fieldset
+                                className="flex flex-col gap-2"
+                                disabled={shared && scope === 'only'}
+                            >
+                                <legend className="mb-2 type-label">
+                                    Environments
+                                </legend>
+                                {data.environments.map((environment) => (
+                                    <label
+                                        key={environment.id}
+                                        className="flex items-center gap-2 type-body"
+                                    >
+                                        <Checkbox
+                                            checked={targets.some(
+                                                (target) =>
+                                                    target.environmentId ===
+                                                    environment.id,
+                                            )}
+                                            onCheckedChange={(checked) =>
+                                                toggleEnvironment(
+                                                    environment.id,
+                                                    checked === true,
+                                                )
+                                            }
+                                        />
+                                        {environment.name}
+                                    </label>
+                                ))}
+                                <label className="flex items-center gap-2 type-body">
                                     <Checkbox
-                                        checked={targets.some(
-                                            (target) =>
-                                                target.environmentId ===
-                                                environment.id,
-                                        )}
+                                        checked={previews !== undefined}
                                         onCheckedChange={(checked) =>
-                                            toggleEnvironment(
-                                                environment.id,
-                                                checked === true,
+                                            togglePreviews(checked === true)
+                                        }
+                                    />
+                                    All previews
+                                </label>
+                                {previews && (
+                                    <Input
+                                        aria-label="Only for preview branches matching"
+                                        placeholder="Only branches matching, e.g. feature/*"
+                                        className="h-8 type-mono-small"
+                                        value={previews.branchPattern ?? ''}
+                                        onChange={(event) =>
+                                            setTargets((current) =>
+                                                current.map((target) =>
+                                                    target.allPreviews
+                                                        ? {
+                                                              ...target,
+                                                              branchPattern:
+                                                                  event.target
+                                                                      .value ===
+                                                                  ''
+                                                                      ? null
+                                                                      : event
+                                                                            .target
+                                                                            .value,
+                                                          }
+                                                        : target,
+                                                ),
                                             )
                                         }
                                     />
-                                    {environment.name}
-                                </label>
-                            ))}
-                            <label className="flex items-center gap-2 type-body">
-                                <Checkbox
-                                    checked={previews !== undefined}
-                                    onCheckedChange={(checked) =>
-                                        togglePreviews(checked === true)
-                                    }
-                                />
-                                All previews
-                            </label>
-                            {previews && (
-                                <Input
-                                    aria-label="Only for preview branches matching"
-                                    placeholder="Only branches matching, e.g. feature/*"
-                                    className="h-8 type-mono-small"
-                                    value={previews.branchPattern ?? ''}
-                                    onChange={(event) =>
-                                        setTargets((current) =>
-                                            current.map((target) =>
-                                                target.allPreviews
-                                                    ? {
-                                                          ...target,
-                                                          branchPattern:
-                                                              event.target
-                                                                  .value === ''
-                                                                  ? null
-                                                                  : event.target
-                                                                        .value,
-                                                      }
-                                                    : target,
-                                            ),
-                                        )
-                                    }
-                                />
-                            )}
-                        </fieldset>
-                    </div>
+                                )}
+                            </fieldset>
 
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="variable-exposure">Available at</Label>
-                        <Select value={exposure} onValueChange={setExposure}>
-                            <SelectTrigger
-                                id="variable-exposure"
-                                className="sm:w-72"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="auto">
-                                    {variable && !variable.exposureOverridden
-                                        ? `Automatic: ${exposureWords[variable.exposure]}`
-                                        : 'Automatic: runtime, unless the key is a known build variable'}
-                                </SelectItem>
-                                <SelectItem value="runtime">
-                                    Runtime only
-                                </SelectItem>
-                                <SelectItem value="build">
-                                    Build only
-                                </SelectItem>
-                                <SelectItem value="both">
-                                    Build and runtime
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <p className="type-small text-muted-foreground">
-                            Choose Build and runtime if the build reads it.
-                            Changing a build-time value rebuilds the service.
-                        </p>
-                    </div>
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="variable-exposure">
+                                    Available at
+                                </Label>
+                                <Select
+                                    value={exposure}
+                                    onValueChange={setExposure}
+                                >
+                                    <SelectTrigger
+                                        id="variable-exposure"
+                                        className="sm:w-72"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="auto">
+                                            {variable &&
+                                            !variable.exposureOverridden
+                                                ? `Automatic: ${exposureWords[variable.exposure]}`
+                                                : 'Automatic'}
+                                        </SelectItem>
+                                        <SelectItem value="runtime">
+                                            Runtime only
+                                        </SelectItem>
+                                        <SelectItem value="build">
+                                            Build only
+                                        </SelectItem>
+                                        <SelectItem value="both">
+                                            Build and runtime
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <p className="type-small text-muted-foreground">
+                                    Choose Build and runtime if the build reads
+                                    it. Changing a build-time value rebuilds the
+                                    service.
+                                </p>
+                            </div>
+                        </CollapsibleContent>
+                    </Collapsible>
 
                     {error && (
                         <p role="alert" className="type-body text-status-error">

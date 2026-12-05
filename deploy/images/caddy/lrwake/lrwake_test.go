@@ -377,7 +377,7 @@ func TestHoldTimeout(t *testing.T) {
 	if plain.code != 503 || plain.body != plainStarting || plain.hdr.Get("Retry-After") != "5" || plain.hdr.Get("Cache-Control") != "no-store" {
 		t.Fatalf("plain: %d %q", plain.code, plain.body)
 	}
-	if page.code != 503 || !strings.Contains(page.body, "This app is starting") || !strings.Contains(page.body, "app.example.com") ||
+	if page.code != 503 || !strings.Contains(page.body, "Still starting") || !strings.Contains(page.body, "app.example.com") ||
 		!strings.Contains(page.body, `http-equiv="refresh" content="5"`) {
 		t.Fatalf("page: %d %q", page.code, page.body)
 	}
@@ -408,7 +408,7 @@ func TestRefused(t *testing.T) {
 		t.Fatalf("status %q", st.body)
 	}
 	b := serve(t, h, get("/", browser), nil)
-	if b.code != 503 || !strings.Contains(b.body, "This app can't start right now") || b.hdr.Get("Content-Security-Policy") != wakeCSP {
+	if b.code != 503 || !strings.Contains(b.body, "This site can't start right now") || b.hdr.Get("Content-Security-Policy") != wakeCSP {
 		t.Fatalf("browser refused: %d %q", b.code, b.body)
 	}
 }
@@ -483,10 +483,10 @@ func TestWakeScreen(t *testing.T) {
 	req := get("/dashboard?x=1", browser)
 	req.Host = `evil"<b>.example.com:443`
 	r := serve(t, h, req, nil)
-	if r.code != 200 || !strings.Contains(r.body, "This app is waking up") || r.vars[varWake] != "2" || r.vars[varOrigin] != originHibernating {
+	if r.code != 200 || !strings.Contains(r.body, "Starting up") || r.vars[varWake] != "2" || r.vars[varOrigin] != originHibernating {
 		t.Fatalf("screen: %d %v", r.code, r.vars)
 	}
-	if !strings.Contains(r.body, `<div class="h">evil&#34;&lt;b&gt;.example.com</div>`) || strings.Contains(r.body, "{{") {
+	if !strings.Contains(r.body, `<p class="k">evil&#34;&lt;b&gt;.example.com</p>`) || strings.Contains(r.body, "{{") {
 		t.Fatalf("host not escaped: %s", r.body)
 	}
 	for k, v := range map[string]string{
@@ -523,7 +523,7 @@ func TestWakeScreenMarkup(t *testing.T) {
 	if strings.Count(wakeHTML, "{{") != 1 || !strings.Contains(wakeHTML, "{{HOST}}") || strings.Contains(wakeHTML, "{{MARK}}") {
 		t.Fatal("the screen has a variable other than {{HOST}}")
 	}
-	for _, s := range []string{"This app can't start right now", "Its server is short on memory.", `aria-hidden="true" hidden>`, `<button id="r" type="button">`} {
+	for _, s := range []string{"This site can't start right now", "Its server is short on memory.", `aria-hidden="true" hidden>`, `<button id="r" type="button">`} {
 		if !strings.Contains(refusedHTML, s) {
 			t.Errorf("refused state lacks %q", s)
 		}

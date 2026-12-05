@@ -58,7 +58,7 @@ final readonly class DiscordSender implements AlertSender
             'url' => $message->url,
             // The side bar carries the state, with the words in the title.
             'color' => match (true) {
-                $message->event === AlertDeliveryEvent::Resolved => 0x107D32,
+                $message->event === AlertDeliveryEvent::Resolved, $message->event === AlertDeliveryEvent::Live, $message->event === AlertDeliveryEvent::PreviewReady => 0x107D32,
                 $message->event === AlertDeliveryEvent::Test => 0x0062D1,
                 $message->severity === AlertSeverity::Critical => 0xC4211B,
                 default => 0xA35200,

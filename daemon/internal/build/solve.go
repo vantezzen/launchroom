@@ -35,8 +35,11 @@ type solveRequest struct {
 	// ImageName is the full name to push ("host/apps/x:tag"); empty = no export.
 	ImageName string
 	CacheRef  string
-	StepOf    func(vertexName string) string
-	Sink      LogSink
+	// NoCacheImport skips importing CacheRef (rebuild without cache); the
+	// cache is still exported.
+	NoCacheImport bool
+	StepOf        func(vertexName string) string
+	Sink          LogSink
 	// Idle cancels the solve when BuildKit reports nothing (no vertex, log or
 	// progress update) for this long; 0 = no idle limit.
 	Idle time.Duration
@@ -89,7 +92,9 @@ func solve(ctx context.Context, c *bkclient.Client, r solveRequest) (*solveResul
 		opt.CacheExports = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{
 			"ref": r.CacheRef, "mode": "max", "image-manifest": "true", "oci-mediatypes": "true", "ignore-error": "true",
 		}}}
-		opt.CacheImports = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{"ref": r.CacheRef}}}
+		if !r.NoCacheImport {
+			opt.CacheImports = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{"ref": r.CacheRef}}}
+		}
 	}
 
 	statusCh := make(chan *bkclient.SolveStatus)

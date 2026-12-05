@@ -46,6 +46,7 @@ final class TeamSettingsController extends Controller
                     Permission::grantable(),
                     static fn (Permission $permission): bool => $user->hasTeamPermission($team, $permission),
                 )) : [],
+                showSignIn: $canManage,
             ))->all();
 
         $invitations = $canManage

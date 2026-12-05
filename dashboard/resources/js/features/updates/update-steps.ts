@@ -152,7 +152,7 @@ export function updateSteps(
                 update.status === 'updating'
                     ? (update.progress ??
                       (update.stalled
-                          ? 'Waiting for the main server to start the update. It may be offline.'
+                          ? 'Waiting for the dashboard’s server to start the update. It may be offline.'
                           : 'The dashboard is unavailable for a few minutes'))
                     : stop === 2 && failed
                       ? (update.error ?? undefined)
@@ -189,7 +189,8 @@ export function updateSteps(
                       ? `Update ${serverCount} servers`
                       : 'Update servers',
             status: failed || cancelled ? 'skipped' : 'pending',
-            summary: 'Servers update one at a time, edge servers last',
+            summary:
+                'Servers update one at a time, the ones that serve traffic last',
         });
 
         return steps;

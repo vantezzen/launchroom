@@ -97,7 +97,7 @@ final class FindingRules
         if ($facts->isSystemLevel()) {
             if (! ExposedPackages::isExposed($facts->ecosystem, $facts->name)) {
                 return ExposedPackages::isTls($facts->name)
-                    ? [false, 'TLS ends at launchroom’s edge', FindingReason::TlsAtEdge]
+                    ? [false, 'HTTPS ends before requests reach the app', FindingReason::TlsAtEdge]
                     : [false, 'Operating system package', FindingReason::OsPackage];
             }
 

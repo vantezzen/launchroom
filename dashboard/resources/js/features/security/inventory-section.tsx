@@ -16,7 +16,13 @@ import {
 } from '@/routes/security';
 import { search as searchRoute } from '@/routes/security/inventory';
 import { SeverityText } from './finding-card';
-import { card, ECOSYSTEM_LABEL, longDate, SCOPE_LABEL } from './format';
+import {
+    card,
+    ECOSYSTEM_LABEL,
+    longDate,
+    SCOPE_LABEL,
+    versionText,
+} from './format';
 import { plural } from '@/lib/format';
 import { securityKeys } from './query-keys';
 
@@ -216,7 +222,7 @@ function RuntimeRow({ runtime }: { runtime: Runtime }) {
                     {plural(runtime.services, 'service')}
                 </span>
             </span>
-            <span className="col-span-2 min-w-0 md:col-span-1">
+            <span className="col-span-2 flex min-w-0 flex-col gap-1 md:col-span-1">
                 {span !== null && elapsed !== null ? (
                     <Meter
                         value={elapsed}
@@ -228,6 +234,9 @@ function RuntimeRow({ runtime }: { runtime: Runtime }) {
                 ) : (
                     <span className="block h-1 rounded-full border border-dashed border-border-strong" />
                 )}
+                <span className="type-small text-faint">
+                    {supportCaption(span, elapsed)}
+                </span>
             </span>
             <span className="col-span-2 flex min-w-0 flex-col type-small md:col-span-1 md:items-end md:text-right">
                 {runtime.isEol ? (
@@ -253,6 +262,19 @@ function RuntimeRow({ runtime }: { runtime: Runtime }) {
             </span>
         </li>
     );
+}
+
+/** The bar's label: how much of the release's support time has passed. */
+function supportCaption(span: number | null, elapsed: number | null): string {
+    if (span === null || elapsed === null) {
+        return 'Support time unknown';
+    }
+
+    if (elapsed >= span) {
+        return 'Support time over';
+    }
+
+    return `${Math.round((elapsed / span) * 100)}% of its support time used`;
 }
 
 function Results({
@@ -315,7 +337,7 @@ function Results({
                             >
                                 <div className="flex w-40 shrink-0 flex-col">
                                     <code className="type-mono">
-                                        {use.version}
+                                        {versionText(use.version)}
                                     </code>
                                     <span className="type-small text-muted-foreground">
                                         {SCOPE_LABEL[use.scope] ?? use.scope}

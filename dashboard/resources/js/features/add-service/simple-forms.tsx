@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Check } from 'lucide-react';
 import { Logo } from '@/components/logo';
+import { OptionCards } from '@/components/patterns/option-cards';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -119,8 +120,11 @@ export function DatabaseForm({
     errors,
     engines,
     consumers = [],
+    initialFlavour,
 }: FormProps & {
     engines: App.Data.Canvas.DatabaseEngineOptionData[];
+    /** The flavour picked when the form opens (the design gallery). */
+    initialFlavour?: App.Enums.DatabaseFlavour;
     /** Services that can use the new database ("Connect it to…"). */
     consumers?: { id: string; name: string; logo: string }[];
 }) {
@@ -128,7 +132,21 @@ export function DatabaseForm({
         consumers.length === 1 ? [consumers[0].id] : [],
     );
     const [engine, setEngine] = useState(engines[0]);
-    const [version, setVersion] = useState(engines[0]?.defaultVersion ?? '');
+    const [version, setVersion] = useState(
+        (initialFlavour &&
+            engines[0]?.flavours.find((item) => item.flavour === initialFlavour)
+                ?.versions[0]) ||
+            (engines[0]?.defaultVersion ?? ''),
+    );
+    // D132: the engine's image with extensions built in ('' = the plain image).
+    const [flavour, setFlavour] = useState<App.Enums.DatabaseFlavour | ''>(
+        initialFlavour ?? '',
+    );
+    const flavourOption = engine?.flavours.find(
+        (option) => option.flavour === flavour,
+    );
+    const versions = flavourOption?.versions ?? engine?.versions ?? [];
+    const recommended = versions[0] ?? engine?.defaultVersion;
     const [name, setName] = useState<string>(engines[0]?.engine ?? '');
     const [nameTouched, setNameTouched] = useState(false);
 
@@ -141,6 +159,7 @@ export function DatabaseForm({
                 name,
                 engine: engine.engine,
                 version,
+                flavour: flavour === '' ? undefined : flavour,
                 connectTo: connectTo.length > 0 ? connectTo : undefined,
             });
         }
@@ -163,6 +182,7 @@ export function DatabaseForm({
                             onClick={() => {
                                 setEngine(option);
                                 setVersion(option.defaultVersion);
+                                setFlavour('');
                                 if (!nameTouched) {
                                     setName(option.engine);
                                 }
@@ -189,6 +209,44 @@ export function DatabaseForm({
                     ))}
                 </div>
             </fieldset>
+            {engine && engine.flavours.length > 0 && (
+                <fieldset className="grid gap-2">
+                    <legend className="mb-2 type-label">Extensions</legend>
+                    <OptionCards
+                        label="Extensions"
+                        value={flavour === '' ? 'none' : flavour}
+                        onChange={(value) => {
+                            const next = value === 'none' ? '' : value;
+                            const option = engine.flavours.find(
+                                (item) => item.flavour === next,
+                            );
+                            const available =
+                                option?.versions ?? engine.versions;
+                            setFlavour(next);
+                            setVersion((current) =>
+                                available.includes(current)
+                                    ? current
+                                    : (available[0] ?? ''),
+                            );
+                        }}
+                        options={[
+                            {
+                                value: 'none' as const,
+                                title: 'None',
+                                description: `Plain ${engine.label}. You can add extensions it ships with later.`,
+                            },
+                            ...engine.flavours.map((option) => ({
+                                value: option.flavour,
+                                title: option.label,
+                                description:
+                                    option.unavailable ??
+                                    `${option.tagline}. Backups and restores work the same.`,
+                                disabled: option.unavailable !== null,
+                            })),
+                        ]}
+                    />
+                </fieldset>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field
                     id="add-db-version"
@@ -200,10 +258,10 @@ export function DatabaseForm({
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {engine?.versions.map((item) => (
+                            {versions.map((item) => (
                                 <SelectItem key={item} value={item}>
-                                    {engine.label} {item}
-                                    {item === engine.defaultVersion && (
+                                    {engine?.label} {item}
+                                    {item === recommended && (
                                         <span className="ml-2 text-muted-foreground">
                                             recommended
                                         </span>

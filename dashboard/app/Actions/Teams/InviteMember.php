@@ -83,6 +83,7 @@ final readonly class InviteMember
         Notification::route('mail', $email)->notify(new TeamInvitationNotification(
             teamName: $team->name,
             inviterName: $inviter->name,
+            role: $data->role,
             token: $issued->token,
         ));
 

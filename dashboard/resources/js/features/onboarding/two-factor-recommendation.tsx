@@ -6,10 +6,14 @@ import { edit as security } from '@/routes/security';
 
 /**
  * Get started's two-factor nudge (docs/README D33): recommended for whoever
- * runs the instance, never required. "Not now" hides it for this user;
+ * runs the instance or adds a team's servers, never required. "Not now" hides it for this user;
  * Settings → Security keeps offering it.
  */
-export function TwoFactorRecommendation() {
+export function TwoFactorRecommendation({
+    scope = 'instance',
+}: {
+    scope?: App.Enums.Instance.OnboardingScope;
+}) {
     return (
         <section
             aria-labelledby="two-factor-recommendation"
@@ -23,8 +27,10 @@ export function TwoFactorRecommendation() {
                     Add two-factor sign-in
                 </h2>
                 <p className="type-small text-muted-foreground">
-                    Recommended for the account that runs this instance. It
-                    takes a minute with an authenticator app.
+                    {scope === 'team'
+                        ? 'Recommended for an account that can add servers.'
+                        : 'Recommended for the account that runs this instance.'}{' '}
+                    It takes a minute with an authenticator app.
                 </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">

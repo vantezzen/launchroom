@@ -165,9 +165,28 @@ export function parseCron(
     };
 }
 
-/** "  0  3 * *  * " → "0 3 * * *": what people paste, in the stored shape. */
+/**
+ * Vixie cron's macros and their five fields (App\Support\Cron\CronGrammar::MACROS,
+ * protocol/fixtures/cron.json): accepted from people, stored expanded (D131).
+ */
+export const CRON_MACROS: Record<string, string> = {
+    '@yearly': '0 0 1 1 *',
+    '@annually': '0 0 1 1 *',
+    '@monthly': '0 0 1 * *',
+    '@weekly': '0 0 * * 0',
+    '@daily': '0 0 * * *',
+    '@midnight': '0 0 * * *',
+    '@hourly': '0 * * * *',
+};
+
+/**
+ * "  0  3 * *  * " → "0 3 * * *" and "@daily" → "0 0 * * *": what people
+ * paste, in the stored shape.
+ */
 export function normalizeCron(expression: string): string {
-    return expression.trim().split(/\s+/).join(' ');
+    const trimmed = expression.trim();
+
+    return CRON_MACROS[trimmed.toLowerCase()] ?? trimmed.split(/\s+/).join(' ');
 }
 
 type Wall = {
@@ -678,4 +697,95 @@ export function fromBuilder(builder: CronBuilder): string {
         case 'month':
             return `${builder.minute} ${builder.hour} ${builder.day} * *`;
     }
+}
+
+/**
+ * What the builder's "How often" select shows (R4 E6): it follows the
+ * weekday chips, so "Every day" never sits beside Monday to Friday.
+ */
+export type Frequency =
+    | 'minutes'
+    | 'hours'
+    | 'daily'
+    | 'weekdays'
+    | 'some_days'
+    | 'month';
+
+export const FREQUENCIES: { value: Frequency; label: string }[] = [
+    { value: 'minutes', label: 'Every few minutes' },
+    { value: 'hours', label: 'Every few hours' },
+    { value: 'daily', label: 'Every day' },
+    { value: 'weekdays', label: 'Weekdays' },
+    { value: 'some_days', label: 'Custom days' },
+    { value: 'month', label: 'Every month' },
+];
+
+const MONDAY_TO_FRIDAY = [1, 2, 3, 4, 5];
+
+export function frequencyOf(builder: CronBuilder): Frequency {
+    if (builder.every !== 'days') {
+        return builder.every;
+    }
+
+    const days = [...new Set(builder.weekdays)].sort((a, b) => a - b);
+
+    if (days.length === 0 || days.length === 7) {
+        return 'daily';
+    }
+
+    return days.join(',') === MONDAY_TO_FRIDAY.join(',')
+        ? 'weekdays'
+        : 'some_days';
+}
+
+/** Switching how often keeps the time of day where both have one. */
+export function withFrequency(
+    frequency: Frequency,
+    from: CronBuilder,
+): CronBuilder {
+    const minute = 'minute' in from ? from.minute : 0;
+    const hour = 'hour' in from ? from.hour : 3;
+    const days = from.every === 'days' ? from.weekdays : ([] as number[]);
+
+    switch (frequency) {
+        case 'minutes':
+            return { every: 'minutes', step: 15 };
+        case 'hours':
+            return { every: 'hours', step: 1, minute };
+        case 'daily':
+            return { every: 'days', hour, minute, weekdays: [] };
+        case 'weekdays':
+            return { every: 'days', hour, minute, weekdays: MONDAY_TO_FRIDAY };
+        case 'some_days':
+            // Keeps a custom choice; from every day or weekdays it starts on Monday.
+            return {
+                every: 'days',
+                hour,
+                minute,
+                weekdays: frequencyOf(from) === 'some_days' ? days : [1],
+            };
+        case 'month':
+            return { every: 'month', day: 1, hour, minute };
+    }
+}
+
+/** "3:30", "03:30" or "15:05" as hour and minute (24 h); null otherwise. */
+export function parseTime(
+    value: string,
+): { hour: number; minute: number } | null {
+    const match = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(value);
+
+    if (!match) {
+        return null;
+    }
+
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+
+    return hour <= 23 && minute <= 59 ? { hour, minute } : null;
+}
+
+/** "03:30". */
+export function formatTime(hour: number, minute: number): string {
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }

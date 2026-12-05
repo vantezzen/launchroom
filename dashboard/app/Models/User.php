@@ -32,6 +32,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
+ * @property Carbon|null $last_signed_in_at shown on Settings → Members to owners and admins (D124)
  * @property string|null $remember_token
  * @property int|null $current_team_id
  * @property bool $is_instance_owner
@@ -278,6 +279,7 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'last_signed_in_at' => 'datetime',
             'is_instance_owner' => 'boolean',
         ];
     }

@@ -202,7 +202,7 @@ func TestWafBlocksAndReports(t *testing.T) {
 		t.Fatalf("block: %d %q %v", code, body, err)
 	}
 	ref := strings.TrimSpace(strings.TrimPrefix(body, "launchroom: this request was blocked by the web firewall. Reference: "))
-	if code, page, _ := wafDo(t, c, http.MethodGet, "https://"+testHost+attack, nil, map[string]string{"Accept": "text/html"}); code != 403 || !strings.Contains(page, "<h1>This request was blocked by the web firewall</h1>") || !strings.Contains(page, "Reference ") {
+	if code, page, _ := wafDo(t, c, http.MethodGet, "https://"+testHost+attack, nil, map[string]string{"Accept": "text/html"}); code != 403 || !strings.Contains(page, "<h1>This request was blocked</h1>") || !strings.Contains(page, "<span>Reference</span>") {
 		t.Errorf("html page: %d %q", code, page)
 	}
 	// A spoofed route header doesn't switch the route to Log only.

@@ -1,0 +1,20 @@
+schema: launchroom.template/v1
+id: postgres-postgis
+name: Postgres with PostGIS
+tagline: Maps and location queries, with backups.
+description: >-
+    A managed PostgreSQL with PostGIS built in, for geometry, distances and
+    map data. Connect your app to it and run CREATE EXTENSION postgis once.
+    Backups and point-in-time recovery work like any other Postgres. The
+    official PostGIS image runs on x86 (amd64) servers only.
+category: data
+logo: postgres
+website: https://postgis.net
+license: GPL-2.0
+repositories:
+    - https://github.com/postgis/postgis
+services:
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18', flavour: postgis }

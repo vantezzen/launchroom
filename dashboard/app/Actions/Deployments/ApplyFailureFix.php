@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace App\Actions\Deployments;
 
 use App\Actions\Servers\FreeDiskSpace;
+use App\Actions\Services\ChangeRootDirectory;
 use App\Actions\Services\UpdateServiceSettings;
 use App\Data\Audit\AuditActor;
 use App\Data\Deployments\FailureFixData;
 use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\UpdateServiceSettingsData;
+use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentStepName;
 use App\Enums\FailureFixAction;
 use App\Enums\HealthcheckType;
 use App\Enums\WorkloadCapability;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
+use App\Models\DeploymentStep;
 use App\Models\Environment;
 use App\Models\Placement;
 use App\Models\Server;
@@ -33,6 +37,8 @@ use Illuminate\Support\Facades\DB;
  * capabilities to switch users) and deploys it right away when it is the
  * environment's only staged change. With other changes already staged it
  * only stages, so a fix never ships someone else's work unreviewed.
+ *
+ * `short_gap` deploys again with the running copy stopped first (D118).
  *
  * Two fixes change no setting: `fix_volume_owner` redeploys the service
  * (launchroom gives a new, empty volume to the image's numeric user on its
@@ -52,6 +58,7 @@ final readonly class ApplyFailureFix
         private CurrentEnvironmentSpec $currentSpec,
         private RedeployService $redeploy,
         private FreeDiskSpace $freeSpace,
+        private ChangeRootDirectory $rootDirectory,
     ) {}
 
     public function handle(Deployment $deployment, FailureFixData $fix, User $user, AuditActor $actor): ?Deployment
@@ -74,7 +81,15 @@ final readonly class ApplyFailureFix
                 return $this->volumeOwner($deployment, $instance, $user, $actor);
             }
 
+            if ($fix->action === FailureFixAction::ShortGap) {
+                return $this->shortGap($deployment, $instance, $user, $actor);
+            }
+
             $alreadyStaged = ! SpecDiff::between($environment->lastAppliedRevision?->spec, $this->currentSpec->get($environment))->isEmpty();
+
+            if ($fix->action === FailureFixAction::SetRootDirectory) {
+                return $this->rootDirectory($deployment, $instance, (string) $fix->directory, $alreadyStaged, $environment, $user, $actor);
+            }
 
             $settings = $instance->deploy->toArray();
             $healthcheck = $instance->deploy->healthcheck->toArray();
@@ -87,6 +102,8 @@ final readonly class ApplyFailureFix
                 FailureFixAction::AddCapabilities => [[...$settings, 'capabilities' => WorkloadCapability::values()], "Let {$name} switch users"],
                 FailureFixAction::AddVariable => throw DomainRuleViolation::on('action', 'Add the variable in the service’s variables.'),
                 FailureFixAction::GenerateDockerfile => throw DomainRuleViolation::on('action', 'Generate the Dockerfile in the service’s build settings.'),
+                FailureFixAction::ProvideSecrets => throw DomainRuleViolation::on('action', 'Fill in the secrets on the deployment page.'),
+                FailureFixAction::OpenSetting => throw DomainRuleViolation::on('action', 'Change the setting in the service’s settings.'),
             };
 
             $this->settings->handle($instance, new UpdateServiceSettingsData(deploy: DeploySettings::from($settings)));
@@ -105,6 +122,55 @@ final readonly class ApplyFailureFix
 
             return null;
         });
+    }
+
+    /**
+     * "Build from web/" (a plan that found nothing in the root directory but
+     * an app below it): stages the root directory the failed build named,
+     * never another folder, and deploys it when nothing else is staged.
+     */
+    private function rootDirectory(Deployment $deployment, ServiceInstance $instance, string $directory, bool $alreadyStaged, Environment $environment, User $user, AuditActor $actor): ?Deployment
+    {
+        $build = DaemonTask::query()->where('team_id', $deployment->team_id)->where('deployment_id', $deployment->id)
+            ->where('type', DaemonTaskType::Build->value)->latest('id')->first(['id', 'result']);
+
+        if (! in_array($directory, $build?->result?->failure->summary->rootCandidates ?? [], true)) {
+            throw DomainRuleViolation::on('directory', 'This deployment didn’t find an app in that folder.');
+        }
+
+        $this->rootDirectory->handle($instance->service, $directory);
+
+        if ($alreadyStaged) {
+            return null;
+        }
+
+        foreach ($this->deploy->handle($environment, $user, $actor, "Build {$instance->service->name} from {$directory}/")->deployments as $created) {
+            if ($created->service_instance_id === $instance->id) {
+                return $created;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * "Apply with a short gap" (D118, docs/04 §8): deploys the same
+     * configuration again, stopping the running copy first. Only after a
+     * rollout that stopped because its server has room for one copy.
+     */
+    private function shortGap(Deployment $deployment, ServiceInstance $instance, User $user, AuditActor $actor): Deployment
+    {
+        $step = DeploymentStep::query()->where('deployment_id', $deployment->id)->where('name', DeploymentStepName::Rollout->value)->first();
+
+        if (($step?->meta['shortGap'] ?? null) !== 'ask') {
+            throw DomainRuleViolation::on('action', 'This deployment didn’t stop for memory. Deploy it again instead.');
+        }
+
+        $created = $this->redeploy->handle($instance, $deployment, $user, $actor);
+        // Same change as the deployment it retries, so the same title.
+        $created->forceFill(['short_gap' => true, 'title' => $deployment->title])->save();
+
+        return $created;
     }
 
     /**

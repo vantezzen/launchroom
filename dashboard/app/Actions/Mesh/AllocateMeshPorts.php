@@ -68,7 +68,7 @@ final readonly class AllocateMeshPorts
             ->whereIn('team_id', $teamIds)
             ->whereNull('mesh_port')
             ->whereIn('server_id', Server::query()->select('id')->approved()->whereNotNull('mesh_ip'))
-            ->with(['server', 'deployment.revision', 'serviceInstance.service'])
+            ->with(['server', 'deployment.revision', 'deployment.environment', 'serviceInstance.service'])
             ->orderBy('id')
             ->get()
             ->filter(static fn (Placement $placement): bool => Mesh::ip($placement->server->mesh_ip) !== null && MeshLinks::containerPort($placement) !== null)

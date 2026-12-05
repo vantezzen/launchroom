@@ -6,7 +6,6 @@ import { allPages } from '@/components/settings/types';
 import { ManagedByFile } from '@/features/config-as-code/managed-by-file';
 import services from '@/routes/projects/services';
 import { backupHealthLabel } from '@/features/backups/backup-health';
-import { VariablesSection } from './variables-section';
 import { AdvancedSection } from './advanced-section';
 import { BackupsSection } from './backups-section';
 import { BuildSection } from './build-section';
@@ -27,6 +26,7 @@ import type { SectionId } from './sections';
 import type { SettingsContext } from './settings-context';
 import { settingsIndex } from './settings-index';
 import { SourceSection } from './source-section';
+import { useFocusSetting } from './use-focus-setting';
 import { VolumesSection } from './volumes-section';
 import { plural } from '@/lib/format';
 
@@ -43,13 +43,8 @@ function pageFor(
         case 'source':
             return <SourceSection context={context} />;
         case 'variables':
-            return (
-                <VariablesSection
-                    project={context.route[0]}
-                    environment={context.route[1]}
-                    service={context.route[2]}
-                />
-            );
+            // A panel tab of its own (D121); the sidebar doesn't list it.
+            return null;
         case 'build':
             return <BuildSection context={context} />;
         case 'deploy':
@@ -151,6 +146,8 @@ export function SettingsTab({
     const root = useRef<HTMLDivElement>(null);
     const dirty = useDirtySections();
     const lines = summaries(context);
+    // "Open Scaling" and other fix buttons land with `?focus=memory`.
+    useFocusSetting(root, current, `[data-settings-page="${current}"]`);
 
     useEffect(() => {
         setVisited((previous) =>
@@ -216,6 +213,26 @@ export function SettingsTab({
                 hrefFor={hrefFor}
                 onNavigate={navigate}
                 index={settingsIndex(context, areas)}
+                onSelectOther={(result) => {
+                    // Variables results open the panel's Variables tab.
+                    if (result.target !== 'variables') {
+                        return;
+                    }
+
+                    router.visit(
+                        services.show(
+                            { project, environment, service, tab: 'variables' },
+                            result.anchor
+                                ? { query: { focus: result.anchor } }
+                                : undefined,
+                        ).url,
+                        {
+                            only: ['panel'],
+                            preserveState: true,
+                            preserveScroll: true,
+                        },
+                    );
+                }}
                 emptyHint="Try “domain”, “port” or “health check”."
                 dirty={dirty}
                 notice={

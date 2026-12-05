@@ -105,7 +105,7 @@ const (
 // and RouteSpec.upstreams[].server: the edge writes an encrypted
 // X-Launchroom-Ray header on every response (docs/23). Announced only while
 // the running Caddy image carries the trace module (image label
-// io.vantezzen.launchroom.trace=1).
+// io.vantezzen.launchroom.trace=1 or 2).
 const FeatureRequestTrace DaemonFeature = "requestTrace"
 
 // FeatureServiceStop announces RouteSpec.stopped: the edge answers a stopped
@@ -151,10 +151,22 @@ const (
 // RunOnceSpec.outputLimit, RunOnceResult.outputTruncated.
 const FeatureCommandRuns DaemonFeature = "commandRuns"
 
+// FeatureCronTimeout announces WorkloadSpec.schedule.timeoutSeconds: a
+// scheduled run still going after it is stopped (D131).
+const FeatureCronTimeout DaemonFeature = "cronTimeout"
+
+// FeatureBuildOptions announces BuilderSpec.target (the Dockerfile stage to
+// build) and BuildInputs.noCache (rebuild without cache) (D132).
+const FeatureBuildOptions DaemonFeature = "buildOptions"
+
+// FeatureRuntimeOptions announces WorkloadSpec.shmSizeMb, tmpfs and user
+// (D130), bounded by the policy floor.
+const FeatureRuntimeOptions DaemonFeature = "runtimeOptions"
+
 // SupportedFeatures is what this launchroomd announces in every report;
 // conditional features (sessions, access, data transfer, waf) are added by
 // the components that check their local policy or capability.
-var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns}
+var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions}
 
 const maxFeatures = 64
 

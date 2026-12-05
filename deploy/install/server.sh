@@ -2,13 +2,21 @@
 # launchroomd installer: joins this server to an existing control plane
 # (docs/11 §3, docs/03 §3).
 #
-#   curl -fsSL https://dash.example.com/install/server.sh | LR_JOIN_TOKEN=lr_jt_… sh
-#   … | LR_JOIN_TOKEN=lr_jt_… sh -s -- --rootless     (rootless Docker, docs/11 §3.2)
+#   curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_… sh
+#   … | env LR_JOIN_TOKEN=lr_jt_… sh -s -- --rootless   (rootless Docker as your user, docs/11 §3.2)
+#   … | env LR_JOIN_TOKEN=lr_jt_… sh                    (on a Mac, as your user)
 #
-# On a Mac (docs/11 §3.3, D53) the same command installs into ~/launchroom
-# and runs launchroomd inside the Linux VM of OrbStack, Docker Desktop or
-# Colima. A Mac builds (and, with OrbStack or Colima, runs apps); it never
-# serves public traffic.
+# On Linux it runs as root (D116): it sets up Docker and the host. Started
+# without root it stops before changing anything and prints the command
+# with sudo; with rootless Docker (--rootless) it runs as the user that
+# owns that Docker.
+#
+# On a Mac (docs/11 §3.3, D53) the same command, without sudo, installs
+# into ~/launchroom and runs launchroomd inside the Linux VM of OrbStack,
+# Docker Desktop or Colima. A Mac builds (and, with OrbStack or Colima,
+# runs apps); it never serves public traffic.
+#
+# --verbose    also print what happens inside each step
 #
 # --rootless   this server runs rootless Docker (as your user). launchroomd
 #              then runs in RootlessKit's network namespace: dockerd-guard
@@ -94,6 +102,10 @@ else
 	DIR="./launchroomd"
 fi
 ROOTLESS=0
+VERBOSE="${LR_VERBOSE:-0}"
+# Numbered progress lines (step): the current step and how many there are.
+STEP=0
+STEPS=3
 # Docker when it is missing: ask (default), or 1 = install without asking.
 # NO_INSTALL_DOCKER=1 never installs and wins over both.
 INSTALL_DOCKER="${LR_INSTALL_DOCKER:-0}"
@@ -112,6 +124,13 @@ MAC_ENGINE=""
 say() { printf 'launchroom: %s\n' "$*"; }
 warn() { printf 'launchroom: warning: %s\n' "$*" >&2; }
 die() { printf 'launchroom: error: %s\n' "$*" >&2; exit 1; }
+# step TEXT: the next numbered step ("[2/3] Downloading launchroom").
+step() {
+	STEP=$((STEP + 1))
+	printf 'launchroom: [%s/%s] %s\n' "$STEP" "$STEPS" "$*"
+}
+# detail TEXT: what happens inside a step, in internal words; --verbose only.
+detail() { [ "$VERBOSE" != 1 ] || say "$@"; }
 
 # >>> lib/release.sh (generated from deploy/install/lib/release.sh by `make gen-installers`: edit that file)
 # Release download and verification shared by install.sh, server.sh and
@@ -229,8 +248,15 @@ MAC_ENGINES="OrbStack (orbstack.dev), Docker Desktop (docker.com/products/docker
 has_tty() { (: <"$TTY") 2>/dev/null; }
 
 # ask QUESTION: asks on the terminal; Enter, y or yes is yes. No answer
-# (end of input) is no.
+# (end of input) is no. The first question of a run says that Enter is
+# the recommended answer: the questions are about kernel and OS settings
+# most people can't judge, and the defaults are right.
+ASKED=0
 ask() {
+	if [ "$ASKED" = 0 ]; then
+		ASKED=1
+		printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
+	fi
 	printf 'launchroom: %s [Y/n] ' "$1" >>"$TTY"
 	IFS= read -r answer <"$TTY" || answer=n
 	case "$answer" in
@@ -569,6 +595,96 @@ check_host_health() {
 		warn "this server's clock isn't synchronised. Servers sign every request with the time, so a clock that drifts cuts them off. Turn it on with: sudo timedatectl set-ntp true"
 	fi
 }
+
+# Ports 80 and 443 (docs/11 §2.1d). launchroom's edge Caddy serves every
+# app and the dashboard on them, so another web server there stops the
+# install (install.sh) or public traffic (server.sh). The check names the
+# program that holds the port and the command that frees it, before
+# anything is installed. /proc is read under HOST_ROOT (test seam).
+
+# port_in_use PORT: a TCP socket is listening on PORT in this network namespace.
+port_in_use() {
+	hex="$(printf ':%04X' "$1")"
+	# cat: a missing tcp6 (IPv6 off) must not hide tcp.
+	cat "$HOST_ROOT/proc/net/tcp" "$HOST_ROOT/proc/net/tcp6" 2>/dev/null |
+		awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { found = 1 } END { exit !found }'
+}
+
+# port_pid PORT: the process that owns the listening socket on PORT: the
+# socket's inode from /proc/net/tcp*, then the process with that inode
+# among its open files. Needs root to see other users' processes; prints
+# nothing when unknown.
+port_pid() {
+	hex="$(printf ':%04X' "$1")"
+	inodes=" $(cat "$HOST_ROOT/proc/net/tcp" "$HOST_ROOT/proc/net/tcp6" 2>/dev/null |
+		awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { printf "%s ", $10 }')"
+	[ "$inodes" != " " ] || return 0
+	for fd in "$HOST_ROOT"/proc/[0-9]*/fd/*; do
+		link="$(readlink "$fd" 2>/dev/null)" || continue
+		case "$link" in socket:\[*\]) ;; *) continue ;; esac
+		inode="${link#socket:[}"
+		case "$inodes" in *" ${inode%]} "*) ;; *) continue ;; esac
+		pid="${fd#"$HOST_ROOT"/proc/}"
+		printf '%s' "${pid%%/*}"
+		return 0
+	done
+}
+
+# SUDO: "sudo " before the commands we print for people to type, when they
+# became root through sudo (their own shell isn't root).
+SUDO=""
+[ -z "${SUDO_USER:-}" ] || SUDO="sudo "
+
+# port_owner PORT: who holds PORT in PORT_WHO (words), and in PORT_FIX the
+# command that frees it ("" when there is no safe one to suggest). A
+# Docker container (docker-proxy) is named by its container, a web server
+# from the distribution by its systemd unit.
+port_owner() {
+	PORT_FIX="" PORT_WHO="another program"
+	pid="$(port_pid "$1")"
+	[ -n "$pid" ] || return 0
+	name="$(head -n 1 "$HOST_ROOT/proc/$pid/comm" 2>/dev/null | tr -cd 'A-Za-z0-9._-')"
+	[ -n "$name" ] || name=unknown
+	case "$name" in
+	docker-proxy)
+		PORT_WHO="a Docker container"
+		container="$(docker ps --filter "publish=$1" --format '{{.Names}}' 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9._-')"
+		if [ -n "$container" ]; then
+			PORT_WHO="the Docker container $container"
+			PORT_FIX="docker update --restart=no $container && ${SUDO}docker stop $container"
+		fi
+		return 0
+		;;
+	nginx | apache2 | httpd | caddy | lighttpd | traefik | haproxy | varnishd)
+		unit="$name"
+		[ "$name" != varnishd ] || unit=varnish
+		PORT_FIX="systemctl disable --now $unit"
+		;;
+	esac
+	PORT_WHO="$name (process $pid)"
+}
+
+# port_report PORTS: for each port of PORTS in use, one line of who holds
+# it (PORT_LINES) and the commands that free them (PORT_FIXES, one per
+# line). Returns 1 when no port is in use.
+port_report() {
+	PORT_LINES="" PORT_FIXES="" busy=1
+	for port in $1; do
+		port_in_use "$port" || continue
+		busy=0
+		port_owner "$port"
+		PORT_LINES="${PORT_LINES:+$PORT_LINES
+}    port $port: $PORT_WHO"
+		[ -n "$PORT_FIX" ] || continue
+		case "
+$PORT_FIXES
+" in *"
+    $SUDO$PORT_FIX
+"*) ;; *) PORT_FIXES="${PORT_FIXES:+$PORT_FIXES
+}    $SUDO$PORT_FIX" ;; esac
+	done
+	return "$busy"
+}
 # <<< lib/host.sh
 
 check_prerequisites() {
@@ -595,6 +711,7 @@ check_prerequisites() {
 	[ "${server_version%%.*}" -ge 24 ] 2>/dev/null || die "Docker Engine >= 24 is required (found $server_version)."
 	docker compose version >/dev/null 2>&1 || die "the Docker compose plugin is missing (https://docs.docker.com/compose/install/)."
 	[ "$OS" != Darwin ] || check_macos
+	check_ports
 }
 
 # check_macos: launchroomd runs inside the Linux VM of a supported engine
@@ -714,7 +831,7 @@ fetch_bundle() {
 	base="$RELEASE_BASE/download/v$LR_RELEASE_VERSION"
 	tmp="$DIR/.tmp"
 	rm -rf "$tmp" && mkdir -p "$tmp/bundle"
-	say "downloading the release bundle v$LR_RELEASE_VERSION"
+	detail "downloading the release bundle v$LR_RELEASE_VERSION from $base"
 	if ! download "$base/launchroom-deploy.tar.gz" "$tmp/bundle.tar.gz" 2>/dev/null ||
 		! download "$base/launchroom-deploy.tar.gz.sha256" "$tmp/bundle.tar.gz.sha256" 2>/dev/null; then
 		rm -rf "$tmp"
@@ -728,7 +845,8 @@ fetch_bundle() {
 		bundle_version="$(tar -xzOf "$tmp/bundle.tar.gz" VERSION 2>/dev/null | tr -d ' \r\n' || true)"
 		[ "$bundle_version" = "$LR_RELEASE_VERSION" ] || die "the bundle is version '$bundle_version', not $LR_RELEASE_VERSION. Not installing."
 		cosign_verify "$tmp" bundle.tar.gz "$LR_RELEASE_VERSION"
-		say "bundle signature verified: $SIGNER_IDENTITY$LR_RELEASE_VERSION"
+		say "download verified: launchroom $LR_RELEASE_VERSION, signed by its release on GitHub"
+		detail "signature: $SIGNER_IDENTITY$LR_RELEASE_VERSION"
 	elif [ "${LR_ALLOW_UNSIGNED:-}" = 1 ]; then
 		warn "release v$LR_RELEASE_VERSION has no signature; continuing because of LR_ALLOW_UNSIGNED=1 (checksum only)."
 	else
@@ -802,11 +920,52 @@ parse_args() {
 		--raise-inotify) RAISE_INOTIFY=1 ;;
 		--allow-buildkit-userns) ALLOW_BUILDKIT_USERNS=1 ;;
 		--create-swap) CREATE_SWAP=1 ;;
+		--verbose) VERBOSE=1 ;;
 		-h | --help) sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 		esac
 		shift
 	done
+}
+
+# check_root: on Linux the installer runs as root (D116), except for
+# rootless Docker, which belongs to a user. Without root it stops before
+# changing anything and prints the command with sudo. On a Mac it runs as
+# the user whose Docker it uses, never as root. A self-update (in a
+# container, LR_BUNDLE_VERIFIED=1) and a re-run on an install this user
+# already owns go on as they are.
+check_root() {
+	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
+	if [ "$OS" = Darwin ]; then
+		[ "$(id -u)" != 0 ] ||
+			die "on a Mac, run the command without sudo: Docker runs as your user there. Nothing was changed."
+		return 0
+	fi
+	[ "$(id -u)" != 0 ] && [ "$ROOTLESS" = 0 ] || return 0
+	[ ! -w "$DIR/.env" ] || return 0
+	! docker_is_rootless || return 0
+	command -v sudo >/dev/null 2>&1 ||
+		die "setting up a server needs root: launchroom installs Docker if it's missing and prepares this server. Nothing was changed. This system has no sudo: log in as root and run the command without sudo."
+	die "setting up a server needs root: launchroom installs Docker if it's missing and prepares this server. Nothing was changed. Run it with sudo:
+
+    curl -fsSL $LR_CONTROL_PLANE_URL/install/server.sh | sudo env${LR_JOIN_TOKEN:+ LR_JOIN_TOKEN=$LR_JOIN_TOKEN} LR_CP_KEY=$LR_CP_KEY LR_CONTROL_PLANE_URL=$LR_CONTROL_PLANE_URL sh
+"
+}
+
+# check_ports: a server that serves traffic needs 80 and 443 (docs/11
+# §2.1d). The installer doesn't know the server's roles, so it warns and
+# goes on: the server can still build and run apps. Skipped on a Mac (it
+# never serves traffic) and when launchroom's own Caddy holds them.
+check_ports() {
+	[ "$OS" = Linux ] || return 0
+	[ -z "$(docker ps -q --filter label=launchroom.managed=true --filter name=lr-system-caddy 2>/dev/null)" ] || return 0
+	port_report "80 443" || return 0
+	fix="Free them before it serves public traffic."
+	[ -z "$PORT_FIXES" ] || fix="If nothing on this server needs it, free them with:
+$PORT_FIXES"
+	warn "ports 80 and 443 are in use. This server can build and run apps, but it can't serve public traffic until they are free:
+$PORT_LINES
+  $fix"
 }
 
 docker_is_rootless() {
@@ -925,6 +1084,8 @@ enrolled_url() { sed -n 's/.*"controlPlaneUrl"[[:space:]]*:[[:space:]]*"\([^"]*\
 
 main() {
 	parse_args "$@"
+	check_root
+	step "Checking this server"
 	check_prerequisites
 	[ "$OS" != Linux ] || check_inotify
 	[ "$OS" != Linux ] || check_buildkit_apparmor
@@ -939,6 +1100,7 @@ main() {
 	check_existing
 	umask 077
 	mkdir -p "$DIR/data"
+	step "Downloading launchroom"
 	fetch_bundle
 	write_trust "$DIR/data/trust.json"
 	write_guard_trust "$DIR/data/trust.json"
@@ -962,6 +1124,7 @@ main() {
 		if [ -n "${LR_JOIN_TOKEN:-}" ] && [ "${LR_BUNDLE_VERIFIED:-}" != 1 ]; then
 			say "this server is already connected to this launchroom, so the join token was not used. Adding it to another team comes in a later update."
 		fi
+		step "Updating launchroom on this server"
 		say "this server is already enrolled; updating and restarting launchroomd only."
 		dc up -d --remove-orphans
 		exit 0
@@ -971,7 +1134,8 @@ main() {
 	# The token goes into a 0600 file launchroomd reads once; never into argv.
 	printf '%s\n' "$LR_JOIN_TOKEN" >"$DIR/data/join-token"
 	set_env LR_JOIN_TOKEN_FILE /data/join-token
-	say "starting launchroomd (control plane: $LR_CONTROL_PLANE_URL)"
+	step "Connecting to $LR_CONTROL_PLANE_URL"
+	detail "starting launchroomd (control plane: $LR_CONTROL_PLANE_URL)"
 	dc up -d --remove-orphans
 
 	i=0
@@ -985,10 +1149,11 @@ main() {
 	rm -f "$DIR/data/join-token"
 	set_env LR_JOIN_TOKEN_FILE ""
 	dc up -d
-	say "enrolled. The server shows up in the dashboard under Servers."
+	echo
+	say "this server is connected. It shows up in the dashboard under Servers."
 	[ "$OS" != Darwin ] || macos_notes
-	say "files: $DIR. Uninstall: (cd $DIR && docker compose down && docker compose run --rm launchroomd firewall remove),"
-	say "remove the containers launchroomd started (docker ps -aq --filter label=launchroom.managed=true), then delete the folder."
+	say "files: $DIR. To uninstall, remove the server in the dashboard first, then: (cd $DIR && ${SUDO}docker compose down && ${SUDO}docker compose run --rm launchroomd firewall remove),"
+	say "remove the containers launchroom started (${SUDO}docker ps -aq --filter label=launchroom.managed=true), then delete the folder."
 	if [ -f "$HOST_ROOT$INOTIFY_FILE" ]; then
 		say "the raised inotify limits stay after an uninstall; to undo them, delete $INOTIFY_FILE and reboot."
 	fi

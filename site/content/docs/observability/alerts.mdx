@@ -9,7 +9,13 @@ launchroom watches your services, servers, certificates and backups. It notifies
 
 ## Set up notifications
 
-Open **Settings → Notifications**. Without a destination yet, the page asks "Where should we tell you?" with four choices: **Email**, **Slack**, **Discord** and **Webhook**. Fill in the field for that kind and press **Send a test**. The result appears on the page.
+Open **Settings → Notifications**. Without a destination yet, the page asks "Where should we tell you?" with four choices: **Email**, **Slack**, **Discord** and **Webhook**. Fill in the field for that kind, then press **Send a test** on the new channel. The answer appears right in its row: "Sent. Check the Slack channel this webhook posts to." or why it didn't arrive.
+
+Then pick how much you want to hear under **What we tell you about**:
+
+- **Recommended**: every rule at its default. Failures, outages, full disks, expiring certificates and security updates.
+- **Only critical**: only when something is down or failed: deploys, services, servers, backups, and servers that stop serving your domains.
+- **Custom**: open **Each alert** and switch rules on or off, or change thresholds.
 
 Owners and admins can change notifications. Every team member can see them.
 
@@ -21,7 +27,7 @@ it.
 
 | Rule | Default | Fires when | Resolves when |
 |---|---|---|---|
-| A deploy fails | On | A deployment fails in production or another lasting environment, or launchroom rolled production back automatically. Previews never alert | The service's next deployment goes live |
+| A deploy fails or is rolled back | On | A deployment fails in production or another lasting environment, or launchroom rolled production back automatically. Previews never alert | The service's next deployment goes live |
 | A service keeps crashing or fails its health check | On | A replica of the live deployment is unhealthy, exited or failed, or restarted 3 times in 10 minutes, for at least 3 minutes. Within a day of a deploy, it names the version to roll back to | Every replica is healthy with no restart for 3 minutes |
 | A running service crashes | Off | A replica exits with an error or runs out of memory while it serves. At most one message an hour per service | An hour without a crash |
 | A cron job fails or doesn't run | Off | A run exits with an error, or a scheduled run didn't start within 3 minutes while its server was online | The next run succeeds |
@@ -34,8 +40,8 @@ it.
 | A certificate is about to expire | On, 14 days | A domain's or the dashboard's certificate expires within the threshold. Renewal starts 30 days ahead, so this alert means renewal keeps failing | The certificate is renewed |
 | A certificate can't be issued | On | 30 minutes after the domain's DNS is correct, or right away when the certificate authority's limit is reached | The certificate is issued |
 | A backup fails | On | A database, volume or launchroom backup fails, or launchroom's own backup is overdue | The next backup succeeds |
-| launchroom itself has trouble | On | The dashboard stopped answering, or one of launchroom's services was restarted or stayed down for 5 minutes. Goes to the main server's team | All of launchroom's services run |
-| Background work falls behind | On | The oldest waiting background job is older than 5 minutes. Goes to the main server's team | The oldest job is younger than 5 minutes |
+| launchroom itself has trouble | On | The dashboard stopped answering, or one of launchroom's services was restarted or stayed down for 5 minutes. Goes to the team of the dashboard's server, marked "For the instance owner" | All of launchroom's services run |
+| Background work falls behind | On | The oldest waiting background job is older than 5 minutes. Goes to the team of the dashboard's server, marked "For the instance owner" | The oldest job is younger than 5 minutes |
 
 ### Severity
 
@@ -48,7 +54,7 @@ Alerts are either **warning** or **critical**:
 
 ### Thresholds
 
-Under **What we tell you about**, each rule has a switch. Rules with a threshold read as a sentence with number fields, for example "CPU above 90 % for 10 min". Save with the bar that appears at the bottom. Under each rule a line says when it last opened an alert, for example "Last alert 3 days ago: orders-db is offline", or "No alerts yet".
+Under **What we tell you about → Each alert**, each rule has a switch. Rules with a threshold read as a sentence, for example "Above 90 % for 10 min"; **Adjust** opens the number fields. Save with the bar that appears at the bottom. Changing a threshold makes the preset **Custom**; **Back to recommended** undoes it. Under each rule a line says when it last opened an alert, for example "Last alert 3 days ago: orders-db is offline", or "No alerts yet".
 
 | Rule | Threshold range | Duration range |
 |---|---|---|
@@ -69,6 +75,16 @@ Thresholds apply to the whole team.
 | Webhook | Any `https` URL | A signed JSON event (below) |
 
 Each channel can receive everything from **warning** up, or **critical** only. You can pause, edit and remove channels. Each row shows when it last delivered or why it failed.
+
+### Deploy news
+
+Alerts are about problems. A channel can also hear good news: open its ⋯ menu, choose **Deploy news…** and tick what it should hear:
+
+- **A deploy goes live**: "web is live in production" with the commit and the address, for production and other lasting environments.
+- **A deploy is rolled back**: launchroom put the previous version back because the new one failed after going live.
+- **A preview is ready**: the pull request's preview, once every service of it is live.
+
+A typical setup is a Slack channel for the team with deploy news on, and email for alerts only. Webhooks receive these as `deployment.live`, `deployment.rolled_back` and `preview.ready` events, signed like alerts.
 
 Email uses your launchroom's mail settings. If no mailer is configured, the Notifications page says so.
 
@@ -93,7 +109,7 @@ Alerts come from the dashboard, so they stop while it is down. One channel can a
 
 ## Automatic rollbacks
 
-When launchroom rolls production back because a new version kept crashing after it went live, **A deploy fails** opens with the reason, for example "web was rolled back in production", and adds that new pushes don't go live until you resume deploys. It resolves when the next deployment goes live.
+When launchroom rolls production back because a new version kept crashing after it went live, **A deploy fails or is rolled back** opens with the reason (its chip on the canvas says **Rolled back**), for example "web was rolled back in production", and adds that new pushes don't go live until you resume deploys. It resolves when the next deployment goes live.
 
 ## Backup alerts
 

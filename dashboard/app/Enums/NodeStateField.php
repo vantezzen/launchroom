@@ -21,6 +21,7 @@ enum NodeStateField: string
     case WorkloadShipLogs = 'workloads[].shipLogs';
     case WorkloadFiles = 'workloads[].files';
     case WorkloadSchedule = 'workloads[].schedule';
+    case WorkloadScheduleTimeout = 'workloads[].schedule.timeoutSeconds';
     case WorkloadStop = 'workloads[].stop';
     case WorkloadWalArchive = 'workloads[].walArchive';
     case IngressDnsProvider = 'ingress.dns.provider';
@@ -32,6 +33,15 @@ enum NodeStateField: string
     case RouteService = 'routes[].service';
     case RouteUpstreamServer = 'routes[].upstreams[].server';
     case Hibernation = 'hibernation';
+    case RouteRedirect = 'routes[].redirect';
+    case RoutePaths = 'routes[].paths';
+    case RoutePathService = 'routes[].paths[].service';
+    case RoutePathUpstreamServer = 'routes[].paths[].upstreams[].server';
+    case RouteAllowFrom = 'routes[].allowFrom';
+    case ProtectionExcept = 'routes[].protection.except';
+    case WorkloadShmSize = 'workloads[].shmSizeMb';
+    case WorkloadTmpfs = 'workloads[].tmpfs';
+    case WorkloadUser = 'workloads[].user';
 
     public function feature(): DaemonFeature
     {
@@ -46,6 +56,7 @@ enum NodeStateField: string
             self::WorkloadShipLogs => DaemonFeature::ShipLogs,
             self::WorkloadFiles => DaemonFeature::ConfigFiles,
             self::WorkloadSchedule => DaemonFeature::CronSchedule,
+            self::WorkloadScheduleTimeout => DaemonFeature::CronTimeout,
             self::WorkloadStop => DaemonFeature::StopSpec,
             self::WorkloadWalArchive => DaemonFeature::PointInTime,
             self::IngressDnsProvider => DaemonFeature::DnsProviders,
@@ -55,6 +66,9 @@ enum NodeStateField: string
             self::MountInitOwner => DaemonFeature::VolumeInitOwner,
             self::IngressTrace, self::RouteService, self::RouteUpstreamServer => DaemonFeature::RequestTrace,
             self::Hibernation => DaemonFeature::Hibernation,
+            self::RouteRedirect, self::RoutePaths, self::RouteAllowFrom, self::ProtectionExcept => DaemonFeature::RouteRules,
+            self::RoutePathService, self::RoutePathUpstreamServer => DaemonFeature::RequestTrace,
+            self::WorkloadShmSize, self::WorkloadTmpfs, self::WorkloadUser => DaemonFeature::RuntimeOptions,
         };
     }
 
@@ -62,14 +76,17 @@ enum NodeStateField: string
      * Without the feature: a volume no workload mounts (it waits for a
      * moving service) is left out; a stopped service's domains get no route
      * (they hold their hosts against deployment URLs); a cron runs its
-     * command continuously; a
+     * command continuously and a cron's runs have no timeout; a
      * database keeps Docker's default stop and doesn't archive WAL; a
      * workload that mounts another service's volume is left out (with its
      * routes); generated domains get no wildcard certificate from a DNS
      * provider the daemon doesn't know; the watchdog is off; the probe
      * sends the container address as Host and never restarts; a new volume
      * keeps Docker's owner; responses carry no request trace; nothing
-     * hibernates.
+     * hibernates; a redirect or allow-listed domain gets no route, path
+     * rules and protection exceptions are left out (D126-D128); a container
+     * keeps Docker's /dev/shm, no in-memory folders and the image's user
+     * (D130).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -77,10 +94,13 @@ enum NodeStateField: string
             self::LinkProbe, self::ControlPlane, self::RouteClientAuth, self::RouteWaf,
             self::WorkloadShipLogs, self::WorkloadFiles, self::SystemWatchdog, self::HealthHost,
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
-            self::RouteUpstreamServer, self::Hibernation => FeatureDowngrade::DropField,
+            self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
+            self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
+            self::WorkloadUser => FeatureDowngrade::DropField,
             self::PreparedVolume => FeatureDowngrade::DropItem,
-            self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadStop,
-            self::WorkloadWalArchive, self::IngressDnsProvider => FeatureDowngrade::RenderWithout,
+            self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
+            self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
+            self::RouteAllowFrom => FeatureDowngrade::RenderWithout,
         };
     }
 }

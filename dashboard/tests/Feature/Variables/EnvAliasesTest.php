@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\Canvas\CommonVariableData;
 use App\Data\Canvas\DetectedPlanData;
 use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Specs\EnvironmentSpec;
@@ -178,5 +179,5 @@ test('the plan names the aliases and leaves them out of "referenced but not defi
     $plan = DetectedPlanData::fromSummary(eaSummary([['name' => 'APP_URL', 'from' => 'PUBLIC_URL']], ['envReferences' => ['APP_URL', 'MAIL_HOST']]), []);
 
     expect($plan->envAliases)->toBe(['APP_URL from PUBLIC_URL'])
-        ->and($plan->missingVariables)->toBe(['MAIL_HOST']);
+        ->and(array_map(fn (CommonVariableData $common): string => $common->key, $plan->unsetVariables->common))->toBe(['MAIL_HOST']);
 });

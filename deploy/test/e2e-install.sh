@@ -8,8 +8,10 @@
 # launchroomd is built like a release, with the loaded launchroom-caddy's
 # digest compiled in (CADDY_DIGEST). postgres, valkey and zot are pulled from
 # the internet by the nested daemon, like on a real server.
-# Then install.sh runs from the repo's deploy/ folder as the bundle, and we
-# check: services healthy, the edge Caddy is the pinned launchroom-caddy
+# Then install.sh runs from the repo's deploy/ folder as the bundle: first as
+# a user without sudo and with port 80 taken (both refused before anything
+# changes, D116), then through sudo as that user, and we check: numbered
+# steps without internal words, services healthy, the edge Caddy is the pinned launchroom-caddy
 # (and launchroomd pins nothing else), /up through launchroomd's Caddy, setup token printed,
 # local launchroomd enrolled and online, /install/server.sh templated, an idempotent
 # re-run, and that `launchroom uninstall` removes everything it labelled.
@@ -108,11 +110,41 @@ pins="$(in_vps docker run --rm "$DAEMON_IMAGE" system-images)"
 [ "$(printf '%s\n' "$pins" | grep '^caddy=')" = "caddy=$caddy_digest" ] || fail "launchroomd does not pin exactly $caddy_digest: $pins"
 ok "images loaded (launchroomd pins caddy=$caddy_digest only), bundle copied to /opt/bundle"
 
-step "install.sh --bundle /opt/bundle --domain $DOMAIN --no-public-ip-detect"
-docker exec -w /root -e LR_DASHBOARD_IMAGE="$DASHBOARD_IMAGE" -e LR_DAEMON_IMAGE="$DAEMON_IMAGE" -e LR_CADDY_IMAGE="$CADDY_REF" "$VPS" \
-	sh /opt/bundle/install/install.sh --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect >"$TMP/install.log" 2>&1 ||
+# A fresh VPS's default user (D116): not root, sudo to become root.
+in_vps adduser -D lrtest >/dev/null
+in_vps apk add --no-cache -q sudo >/dev/null || fail "could not install sudo in the VPS"
+in_vps sh -c 'echo "lrtest ALL=(ALL) NOPASSWD: ALL" >/etc/sudoers.d/lrtest && chmod 0440 /etc/sudoers.d/lrtest'
+
+step "install.sh as a user without sudo: stops before changing anything"
+status=0
+docker exec -u lrtest -w /home/lrtest "$VPS" sh /opt/bundle/install/install.sh --bundle /opt/bundle --domain "$DOMAIN" >"$TMP/user.log" 2>&1 || status=$?
+[ "$status" != 0 ] || { cat "$TMP/user.log"; fail "install.sh ran without root"; }
+grep -q "sudo sh /opt/bundle/install/install.sh --bundle /opt/bundle --domain $DOMAIN" "$TMP/user.log" || { cat "$TMP/user.log"; fail "no sudo command printed"; }
+grep -q 'Nothing was changed' "$TMP/user.log" || { cat "$TMP/user.log"; fail "the refusal doesn't say nothing changed"; }
+in_vps test ! -e /home/lrtest/launchroom || fail "the refused run created a folder"
+[ -z "$(in_vps docker ps -aq)" ] || fail "the refused run started containers"
+ok "refused with the sudo command, nothing changed"
+
+step "install.sh with port 80 taken: names the program"
+docker exec -d "$VPS" nc -l -p 80
+retry 10 in_vps sh -c 'grep -q ":0050 " /proc/net/tcp /proc/net/tcp6' || fail "the stand-in web server did not start"
+status=0
+docker exec -w /root "$VPS" sh /opt/bundle/install/install.sh --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect >"$TMP/port.log" 2>&1 || status=$?
+in_vps pkill -x nc || true
+[ "$status" != 0 ] || { cat "$TMP/port.log"; fail "install.sh ran with port 80 taken"; }
+grep -Eq 'port 80: nc \(process [0-9]+\)' "$TMP/port.log" || { cat "$TMP/port.log"; fail "the port check did not name the program"; }
+in_vps test ! -e /root/launchroom || fail "the refused run created a folder"
+ok "port 80: nc named, nothing changed"
+
+step "sudo install.sh --dir $LR --bundle /opt/bundle --domain $DOMAIN --no-public-ip-detect (as lrtest)"
+docker exec -u lrtest -w /home/lrtest "$VPS" sudo -n env LR_DASHBOARD_IMAGE="$DASHBOARD_IMAGE" LR_DAEMON_IMAGE="$DAEMON_IMAGE" LR_CADDY_IMAGE="$CADDY_REF" \
+	sh /opt/bundle/install/install.sh --dir "$LR" --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect >"$TMP/install.log" 2>&1 ||
 	{ cat "$TMP/install.log"; fail "install.sh failed"; }
 cat "$TMP/install.log"
+grep -q '^launchroom: \[5/5\] Connecting this server$' "$TMP/install.log" || fail "no numbered steps"
+grep -q "Manage this install: sudo $LR/launchroom status" "$TMP/install.log" || fail "the helper line lacks sudo"
+# Warnings may name internals (they say what to fix); progress and the finish don't.
+if grep -v 'warning:' "$TMP/install.log" | grep -E 'mesh key|control plane|launchroomd'; then fail "internal words in the install output (above)"; fi
 token="$(sed -n "s#.*https://$DOMAIN/setup?token=\(lr_setup_[A-Za-z0-9_-]*\).*#\1#p" "$TMP/install.log" | head -n 1)"
 [ -n "$token" ] || fail "no setup token printed"
 ok "setup token printed (lr_setup_…)"

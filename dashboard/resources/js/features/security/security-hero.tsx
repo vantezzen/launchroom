@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Sparkline } from '@/components/charts/sparkline';
@@ -8,7 +9,10 @@ import type { StatusState } from '@/components/status';
 import { delta } from '@/features/metrics/format';
 import { rangeWords } from '@/lib/observe-scope';
 import { cn } from '@/lib/utils';
+import { index as indexRoute } from '@/routes/security';
 import { card } from './format';
+import { fixVerdict, projectsNeedingFixes } from './shape';
+import type { ProjectNeed } from './shape';
 import { formatCompact, formatShare, plural, relativeTime } from '@/lib/format';
 
 type PageData = App.Data.Security.SecurityPageData;
@@ -30,7 +34,8 @@ export function SecurityHero({
     const needs = groups.length;
     const services = data.summary.actionNeededServices;
     const exploited = groups.filter((g) => g.knownExploited).length;
-    const worth = data.worthKnowing.reduce((sum, g) => sum + g.count, 0);
+    // Per project first ("Your apps"): only on the team-wide page.
+    const projects = data.scope ? [] : projectsNeedingFixes(groups);
 
     return (
         <section
@@ -56,9 +61,7 @@ export function SecurityHero({
                 </span>
                 <div className="flex min-w-0 flex-col gap-1">
                     <p className="type-title text-[22px] leading-7 sm:text-[26px] sm:leading-8">
-                        {needs > 0
-                            ? `${plural(needs, 'thing')} to fix`
-                            : 'Nothing needs you'}
+                        {fixVerdict(groups)}
                     </p>
                     <MetaLine className="type-body text-muted-foreground">
                         {needs > 0 ? `In ${plural(services, 'service')}` : null}
@@ -66,20 +69,13 @@ export function SecurityHero({
                             <span className="inline-flex items-center gap-1.5 text-foreground">
                                 <StatusIcon state="warning" />
                                 {exploited === 1
-                                    ? 'One is known to be exploited'
-                                    : `${exploited} are known to be exploited`}
+                                    ? 'Attackers use one of them now'
+                                    : `Attackers use ${exploited} of them now`}
                             </span>
-                        ) : null}
-                        {worth > 0 ? (
-                            <a
-                                href="#worth-knowing"
-                                className="hover:text-foreground hover:underline"
-                            >
-                                {worth.toLocaleString('en')} worth knowing
-                            </a>
                         ) : null}
                         <CheckedLine data={data} />
                     </MetaLine>
+                    {projects.length > 0 && <YourApps projects={projects} />}
                 </div>
                 <Protections data={data} />
             </div>
@@ -90,6 +86,54 @@ export function SecurityHero({
                 <ProtectedMetric data={data} />
             </div>
         </section>
+    );
+}
+
+/** Projects shown as chips before "and 3 more". */
+const PROJECT_CHIPS = 4;
+
+/**
+ * "Your apps: 2 need an update", then one chip per project with its count,
+ * each narrowing the page to that project (docs/22 §9.1 scope).
+ */
+function YourApps({ projects }: { projects: ProjectNeed[] }) {
+    const shown = projects.slice(0, PROJECT_CHIPS);
+    const more = projects.length - shown.length;
+
+    return (
+        <div
+            data-your-apps
+            className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5"
+        >
+            <span className="type-small text-muted-foreground">
+                Your apps:{' '}
+                {projects.length === 1
+                    ? '1 needs an update'
+                    : `${projects.length} need an update`}
+            </span>
+            <ul className="flex flex-wrap items-center gap-1.5">
+                {shown.map((project) => (
+                    <li key={project.id}>
+                        <Link
+                            href={indexRoute({
+                                query: { project: project.id },
+                            })}
+                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 type-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-signal"
+                        >
+                            <span className="font-medium">{project.name}</span>
+                            <span className="text-muted-foreground tabular-nums">
+                                {plural(project.count, 'update')}
+                            </span>
+                        </Link>
+                    </li>
+                ))}
+                {more > 0 && (
+                    <li className="type-small text-muted-foreground">
+                        and {more} more
+                    </li>
+                )}
+            </ul>
+        </div>
     );
 }
 

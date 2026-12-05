@@ -106,81 +106,88 @@ export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
                 </div>
             )}
 
-            <Section
-                title="Moves without downtime"
-                description="Each one starts on the new server before the old copy stops."
-            >
-                {stateless.length === 0 ? (
-                    <p className="type-body text-muted-foreground">
-                        Nothing here.
-                    </p>
-                ) : (
-                    <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
-                        {stateless.map((item) => (
-                            <li
-                                key={item.instanceId}
-                                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3"
-                            >
-                                <span className="min-w-0 type-body break-words">
-                                    {item.name}
-                                </span>
-                                {item.rebuild && (
-                                    <RebuildBadge platform={plan.platformTo} />
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
+            {stateless.length === 0 && stateful.length === 0 && (
+                // Empty sections say nothing: one line instead (U37).
+                <p className="type-body text-muted-foreground">
+                    Nothing to move: no apps or data run on {plan.source.name}.
+                </p>
+            )}
 
-            <Section
-                title="Stops briefly"
-                description="One at a time, the apps stop while their data is copied, then start again on the new server."
-            >
-                {stateful.length === 0 ? (
-                    <p className="type-body text-muted-foreground">
-                        No databases or volumes live here.
-                    </p>
-                ) : (
-                    <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
-                        {stateful.map((item) => (
-                            <li
-                                key={item.instanceId}
-                                className="flex flex-col gap-1 px-5 py-4"
-                            >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
+            {stateless.length > 0 && (
+                <Section
+                    title="Moves without downtime"
+                    description="Each one starts on the new server before the old copy stops."
+                >
+                    {
+                        <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
+                            {stateless.map((item) => (
+                                <li
+                                    key={item.instanceId}
+                                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3"
+                                >
                                     <span className="min-w-0 type-body break-words">
                                         {item.name}
-                                    </span>
-                                    <span className="type-small tabular-nums">
-                                        {item.downtimeSeconds === null
-                                            ? 'Down for a few minutes'
-                                            : `Down ${formatEstimate(item.downtimeSeconds)}`}
-                                    </span>
-                                </div>
-                                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 type-small text-muted-foreground">
-                                    <span>{item.engine ?? 'Files'}</span>
-                                    <span>
-                                        {item.expectedBytes === null
-                                            ? 'size unknown'
-                                            : formatBytes(item.expectedBytes)}
                                     </span>
                                     {item.rebuild && (
                                         <RebuildBadge
                                             platform={plan.platformTo}
                                         />
                                     )}
-                                </span>
-                                {item.stops.length > 0 && (
-                                    <span className="type-small text-muted-foreground">
-                                        Stops: {item.stops.join(', ')}
+                                </li>
+                            ))}
+                        </ul>
+                    }
+                </Section>
+            )}
+
+            {stateful.length > 0 && (
+                <Section
+                    title="Stops briefly"
+                    description="One at a time, the apps stop while their data is copied, then start again on the new server."
+                >
+                    {
+                        <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
+                            {stateful.map((item) => (
+                                <li
+                                    key={item.instanceId}
+                                    className="flex flex-col gap-1 px-5 py-4"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="min-w-0 type-body break-words">
+                                            {item.name}
+                                        </span>
+                                        <span className="type-small tabular-nums">
+                                            {item.downtimeSeconds === null
+                                                ? 'Down for a few minutes'
+                                                : `Down ${formatEstimate(item.downtimeSeconds)}`}
+                                        </span>
+                                    </div>
+                                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 type-small text-muted-foreground">
+                                        <span>{item.engine ?? 'Files'}</span>
+                                        <span>
+                                            {item.expectedBytes === null
+                                                ? 'size unknown'
+                                                : formatBytes(
+                                                      item.expectedBytes,
+                                                  )}
+                                        </span>
+                                        {item.rebuild && (
+                                            <RebuildBadge
+                                                platform={plan.platformTo}
+                                            />
+                                        )}
                                     </span>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
+                                    {item.stops.length > 0 && (
+                                        <span className="type-small text-muted-foreground">
+                                            Stops: {item.stops.join(', ')}
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    }
+                </Section>
+            )}
 
             {stateful.length > 0 && (
                 <Note

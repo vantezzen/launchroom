@@ -9,6 +9,7 @@ use App\Enums\Alerts\AlertDeliveryStatus;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
+use App\Models\Deployment;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -17,11 +18,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One message to one channel (docs/15 §3.1). `public_id` is the webhook's
  * `X-Launchroom-Delivery` (stable across retries, so receivers can dedup).
- * `alert_id` is null for test messages.
+ * `alert_id` is null for test messages and deploy news, which name their
+ * `deployment_id` instead (D124).
  *
  * @property int $id
  * @property string $public_id
  * @property int|null $alert_id
+ * @property int|null $deployment_id deploy news (D124): the deployment it is about
  * @property int $channel_id
  * @property AlertDeliveryEvent $event
  * @property AlertDeliveryStatus $status
@@ -31,9 +34,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Alert|null $alert
+ * @property-read Deployment|null $deployment
  * @property-read AlertChannel $channel
  */
-#[Fillable(['alert_id', 'channel_id', 'event'])]
+#[Fillable(['alert_id', 'deployment_id', 'channel_id', 'event'])]
 final class AlertDelivery extends Model
 {
     use HasPublicId;
@@ -71,6 +75,14 @@ final class AlertDelivery extends Model
     public function alert(): BelongsTo
     {
         return $this->belongsTo(Alert::class);
+    }
+
+    /**
+     * @return BelongsTo<Deployment, $this>
+     */
+    public function deployment(): BelongsTo
+    {
+        return $this->belongsTo(Deployment::class);
     }
 
     /**

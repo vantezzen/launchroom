@@ -21,6 +21,8 @@ use App\Data\Canvas\VolumeData;
 use App\Data\Canvas\WorkloadData;
 use App\Data\ConfigAsCode\ManagedByFileData;
 use App\Data\Domains\CertificateData;
+use App\Data\Domains\EnvironmentProtectionData;
+use App\Data\Domains\RoutingOptionsData;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Protocol\V1\NextBuildInfo;
@@ -31,11 +33,13 @@ use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ServicePlanData;
+use App\Data\Specs\DomainSpec;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\DomainKind;
+use App\Enums\EnvironmentKind;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\ServiceSourceType;
@@ -51,6 +55,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Models\Volume;
 use App\Models\VolumeMount;
+use App\Queries\Api\DeployHooks;
 use App\Queries\Backups\LiveVolumeSizes;
 use App\Queries\ConfigAsCode\ConfigFileLinks;
 use App\Queries\Metrics\LatestSample;
@@ -62,6 +67,8 @@ use App\Services\Deployments\Placer;
 use App\Services\Dns\EdgeAddresses;
 use App\Services\Variables\ReplicaWarnings;
 use App\Services\Volumes\StagedVolumes;
+use App\Support\Ingress\DomainPorts;
+use App\Support\Ingress\PathTargets;
 use App\Support\Servers\ServerLocations;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +79,9 @@ use Illuminate\Support\Facades\Gate;
  */
 final readonly class ServiceSettings
 {
+    /** Common second-level suffixes for the zone guess before the first DNS check. */
+    private const array SECOND_LEVEL = ['co.uk', 'org.uk', 'me.uk', 'ac.uk', 'com.au', 'net.au', 'org.au', 'co.nz', 'co.jp', 'com.br', 'com.mx', 'co.za', 'com.tr', 'com.cn', 'co.in', 'co.kr', 'com.sg', 'com.ar', 'co.il', 'com.pl'];
+
     public function __construct(
         private DatabaseEngines $engines,
         private CurrentEnvironmentSpec $currentSpec,
@@ -80,6 +90,7 @@ final readonly class ServiceSettings
         private DockerfileGenerationView $dockerfiles,
         private ConfigFileLinks $configLinks,
         private ReplicaWarnings $replicaWarnings,
+        private DeployHooks $hooks,
     ) {}
 
     /**
@@ -126,6 +137,8 @@ final readonly class ServiceSettings
             ->sortBy(static fn (Domain $domain): string => ($domain->kind === DomainKind::Custom ? '0' : '1').$domain->hostname)
             ->map(static function (Domain $domain) use ($records, $appliedHosts, $gate, $hostnames, $cnameTarget): DomainData {
                 $custom = $domain->kind === DomainKind::Custom;
+                $zone = $custom ? ($domain->verification->zone ?? self::guessZone($domain->hostname)) : null;
+                $spec = DomainSpec::fromDomain($domain);
 
                 return new DomainData(
                     id: $domain->public_id,
@@ -142,10 +155,18 @@ final readonly class ServiceSettings
                     // (docs/05 §5); the UI recommends it, except at a zone apex,
                     // where most DNS hosts allow no CNAME (ALIAS/flattening only).
                     cnameTarget: $custom ? $cnameTarget : null,
-                    apex: $custom && substr_count($domain->hostname, '.') < 2,
+                    apex: $custom && $zone === $domain->hostname,
                     canRedirectWww: $custom && $domain->redirect_to === null && ! str_starts_with($domain->hostname, 'www.'),
                     hsts: $custom && $domain->hsts,
                     canSetHsts: $custom && $domain->redirect_to === null,
+                    redirect: $domain->redirect,
+                    targetPort: $domain->target_port,
+                    headers: $spec->headers,
+                    allowFrom: $spec->allowFrom,
+                    paths: $spec->paths,
+                    canRoute: $custom && $domain->redirect_to === null,
+                    zone: $zone,
+                    dnsProvider: $custom ? $domain->verification?->provider : null,
                 );
             })
             ->all());
@@ -190,7 +211,41 @@ final readonly class ServiceSettings
             configFile: $this->configFile($environment, $service),
             dockerfileGeneration: $service->kind === ServiceKind::App ? $this->dockerfiles->panel($instance, $user) : null,
             replicaWarnings: $serviceSpec instanceof ServiceSpec ? $this->replicaWarnings->for($service->project, $current, $serviceSpec, $summary) : [],
+            routing: $this->routing($instance, $environment),
+            deployHooks: $this->hooks->forInstance($instance, Gate::forUser($user)->allows('manageRobotTokens', $instance->team)),
         );
+    }
+
+    /**
+     * What the routing editor offers (D127, D128): ports, path targets and
+     * the environment's protection (previews follow their project's).
+     */
+    private function routing(ServiceInstance $instance, Environment $environment): RoutingOptionsData
+    {
+        $environment->loadMissing('project');
+        $preview = $environment->kind === EnvironmentKind::Preview;
+
+        return new RoutingOptionsData(
+            ports: DomainPorts::for($instance),
+            mainPort: DomainPorts::main($instance),
+            services: PathTargets::for($instance),
+            protection: $preview ? null : ($environment->protection ?? new EnvironmentProtectionData),
+            protectionUrl: $preview ? null : route('projects.settings', ['project' => $environment->project, 'section' => 'environments'], false),
+        );
+    }
+
+    /**
+     * The zone of a name before its first DNS check found the real one:
+     * the last two labels, three under a common second-level suffix
+     * (`shop.example.co.uk` → `example.co.uk`).
+     */
+    private static function guessZone(string $hostname): string
+    {
+        $labels = explode('.', $hostname);
+        $suffix = implode('.', array_slice($labels, -2));
+        $take = count($labels) > 2 && in_array($suffix, self::SECOND_LEVEL, true) ? 3 : 2;
+
+        return implode('.', array_slice($labels, -$take));
     }
 
     /**

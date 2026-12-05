@@ -11,6 +11,8 @@ use App\Data\Servers\ServerData;
 use App\Enums\ActorType;
 use App\Models\InstanceSettings;
 use App\Models\Server;
+use App\Models\User;
+use App\Support\Auth\PasswordHint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,9 +27,15 @@ use Inertia\Response;
  */
 final class SetupController extends Controller
 {
-    public function show(Request $request): Response
+    public function show(Request $request): Response|RedirectResponse
     {
-        abort_if(InstanceSettings::current()->setupDone(), 404);
+        // The installer's link opened again after the owner exists: say so
+        // calmly and point at sign-in, instead of a "page doesn't exist".
+        if (InstanceSettings::current()->setupDone()) {
+            return $request->user() instanceof User
+                ? to_route('dashboard')
+                : Inertia::render('setup', ['done' => true]);
+        }
 
         $token = $request->query('token');
         $token = is_string($token) ? $token : '';
@@ -39,8 +47,10 @@ final class SetupController extends Controller
             : null;
 
         return Inertia::render('setup', [
+            'done' => false,
             'token' => $token,
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'passwordHint' => PasswordHint::for(),
             'server' => $server instanceof Server ? ServerData::fromServer($server) : null,
             'instanceUrl' => rtrim(config()->string('app.url'), '/'),
         ]);

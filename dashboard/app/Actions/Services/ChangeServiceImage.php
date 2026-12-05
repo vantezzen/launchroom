@@ -15,8 +15,8 @@ use App\Events\CanvasChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Registry\RegistryCredential;
 use App\Models\Service;
-use App\Support\Compose\ComposeTranslator;
 use App\Support\Images\ImageReference;
+use App\Support\Images\RegistryLayout;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,9 +46,10 @@ final readonly class ChangeServiceImage
             throw DomainRuleViolation::on('image', 'The image reference is not valid (e.g. ghcr.io/org/app:1.2 or postgres@sha256:…).');
         }
 
-        // Hosts the team has sign-in details for are copied at deploy (D91).
-        if (! in_array($reference->registry, ComposeTranslator::REGISTRIES, true) && ! RegistryCredential::forImage($service->team_id, $reference) instanceof RegistryCredential) {
-            throw DomainRuleViolation::on('image', "Images from {$reference->registry} can’t be pulled yet: launchroom mirrors Docker Hub and GitHub Container Registry.");
+        // Public registries are mirrored or copied at deploy (D129); other
+        // hosts only with the team's sign-in details (D91).
+        if (! RegistryLayout::isPublicHost($reference->registry) && ! RegistryCredential::forImage($service->team_id, $reference) instanceof RegistryCredential) {
+            throw DomainRuleViolation::on('image', "{$reference->registry} isn’t a public registry address. Add sign-in details for it in Settings → Private registries first.");
         }
 
         return DB::transaction(function () use ($service, $image, $actor): Service {

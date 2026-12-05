@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Data\Canvas;
 
+use App\Data\Api\ServiceDeployHooksData;
 use App\Data\ConfigAsCode\ManagedByFileData;
 use App\Data\Dockerfiles\DockerfileGenerationPanelData;
+use App\Data\Domains\RoutingOptionsData;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\DeployLimitsData;
@@ -55,5 +57,9 @@ final class ServiceSettingsData extends Data
         public ?DockerfileGenerationPanelData $dockerfileGeneration = null,
         /** What breaks with more than one replica (file sessions, a scheduler); shown while scaling above one. */
         public array $replicaWarnings = [],
+        /** What a domain's routing editor offers (D127, D128). */
+        public ?RoutingOptionsData $routing = null,
+        /** Settings → Deploy → Deploy hooks (D124); null for services that can't have one. */
+        public ?ServiceDeployHooksData $deployHooks = null,
     ) {}
 }

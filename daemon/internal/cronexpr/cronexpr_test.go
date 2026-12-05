@@ -18,6 +18,12 @@ type vectors struct {
 		From     string   `json:"from"`
 		Runs     []string `json:"runs"`
 	} `json:"next"`
+	Macros []struct {
+		Macro string   `json:"macro"`
+		Cron  string   `json:"cron"`
+		From  string   `json:"from"`
+		Runs  []string `json:"runs"`
+	} `json:"macros"`
 	TimeZones struct {
 		Valid   []string `json:"valid"`
 		Invalid []string `json:"invalid"`
@@ -108,5 +114,21 @@ func TestLoadLocation(t *testing.T) {
 		if _, err := LoadLocation(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// The dashboard expands @daily-style macros before they reach launchroomd
+// (D131): the wire refuses the macro, and its expansion runs as the vector says.
+func TestMacroExpansions(t *testing.T) {
+	v := loadVectors(t)
+	if len(v.Macros) < 7 {
+		t.Fatal("missing macro vectors")
+	}
+	for _, m := range v.Macros {
+		if _, err := Parse(m.Macro); err == nil {
+			t.Errorf("Parse(%q) accepted a macro", m.Macro)
+		}
+		got := next5(t, m.Cron, "UTC", m.From)
+		eq(t, got[:len(m.Runs)], m.Runs)
 	}
 }

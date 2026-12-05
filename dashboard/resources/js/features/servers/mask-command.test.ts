@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { maskCommand } from './mask-command';
 
 const command =
-    'curl -fsSL https://lr.example.com/install/server.sh | LR_JOIN_TOKEN=lr_jt_wYQrh4Dvdlnc6euBnuThkuRvYWj9WA8a9QygQHJ5WVg LR_CP_KEY=ed25519:yGLcmFhMeB8tbmbA48Sf6aNZddTO5SGRxdSecCHau5s= LR_CONTROL_PLANE_URL=https://lr.example.com sh';
+    'curl -fsSL https://lr.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_wYQrh4Dvdlnc6euBnuThkuRvYWj9WA8a9QygQHJ5WVg LR_CP_KEY=ed25519:yGLcmFhMeB8tbmbA48Sf6aNZddTO5SGRxdSecCHau5s= LR_CONTROL_PLANE_URL=https://lr.example.com sh';
 
 describe('maskCommand', () => {
     test('hides the join token except its prefix and last four characters', () => {
@@ -17,7 +17,7 @@ describe('maskCommand', () => {
 
         expect(masked).toContain('LR_CP_KEY=ed25519:yGLcmF…u5s= ');
         expect(masked).toContain(
-            'curl -fsSL https://lr.example.com/install/server.sh | ',
+            'curl -fsSL https://lr.example.com/install/server.sh | sudo env ',
         );
         expect(masked).toContain(
             'LR_CONTROL_PLANE_URL=https://lr.example.com sh',

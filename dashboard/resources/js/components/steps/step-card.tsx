@@ -54,7 +54,7 @@ export function StepCard({
                             <span
                                 id={headingId}
                                 className={cn(
-                                    'truncate type-body font-medium',
+                                    'type-body font-medium sm:truncate',
                                     status !== 'done' &&
                                         'text-muted-foreground',
                                 )}
@@ -64,7 +64,7 @@ export function StepCard({
                             {status === 'skipped' && <SkippedChip />}
                         </span>
                         {line && (
-                            <span className="truncate type-small text-muted-foreground">
+                            <span className="type-small text-muted-foreground sm:truncate">
                                 {line}
                             </span>
                         )}

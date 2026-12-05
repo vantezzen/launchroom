@@ -2,6 +2,7 @@ import { ServerHibernationLine } from '@/features/hibernation/server-hibernation
 import { Link } from '@inertiajs/react';
 import { Hammer } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { StatTile } from '@/components/charts/stat-tile';
 import { RangeSelect } from '@/components/charts/time-range-select';
 import { UsageMeter } from '@/components/charts/usage-meter';
@@ -25,6 +26,13 @@ function hasData(values: (number | null)[] | undefined): boolean {
     return (values ?? []).filter((v) => v !== null).length >= 2;
 }
 
+/** Whether the Usage tiles show: a current sample or a CPU series. */
+export function hasUsage(metrics: Metrics): boolean {
+    return (
+        (metrics?.current ?? null) !== null || hasData(metrics?.host?.cpuPct)
+    );
+}
+
 /**
  * Resources over time (direction §9.2): CPU, memory and disk as stat tiles
  * with one signal sparkline each. Without samples the tiles fall back to
@@ -35,11 +43,14 @@ export function ServerUsage({
     specs,
     range,
     onRangeChange,
+    children,
 }: {
     metrics: Metrics;
     specs: App.Data.Servers.ServerSpecsData | null;
     range: MetricsRange;
     onRangeChange: (range: MetricsRange) => void;
+    /** Under the tiles: "More charts". */
+    children?: ReactNode;
 }) {
     const current = metrics?.current ?? null;
     const host = metrics?.host;
@@ -63,16 +74,19 @@ export function ServerUsage({
         current?.memUsedMb != null && current.memTotalMb
             ? (current.memUsedMb / current.memTotalMb) * 100
             : null;
+    // One disk size on every surface: the reported spec (the hero's), the
+    // sample's total only without it (design-system §3.3).
+    const diskTotal = specs?.diskTotalMb ?? current?.diskTotalMb ?? null;
     // The big number is the latest sample; the sparkline is the range.
     const now = <span className="type-small text-muted-foreground">now</span>;
 
-    if (!current && !hasData(host?.cpuPct)) {
+    if (!hasUsage(metrics)) {
         return null;
     }
 
     return (
         <Section
-            id="disk"
+            id="usage"
             className="scroll-mt-20"
             title="Usage"
             actions={
@@ -120,16 +134,17 @@ export function ServerUsage({
                     unit="%"
                     action={now}
                     hint={
-                        current?.diskPct != null && current.diskTotalMb
+                        current?.diskPct != null && diskTotal
                             ? formatOf(
-                                  (current.diskPct / 100) * current.diskTotalMb,
-                                  current.diskTotalMb,
+                                  (current.diskPct / 100) * diskTotal,
+                                  diskTotal,
                               )
                             : undefined
                     }
                     series={series(host?.diskPct, pct)}
                 />
             </div>
+            {children}
         </Section>
     );
 }

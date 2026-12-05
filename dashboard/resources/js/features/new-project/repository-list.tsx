@@ -4,6 +4,7 @@ import {
     ArrowUpRight,
     Check,
     ChevronDown,
+    ChevronRight,
     Lock,
     Search,
 } from 'lucide-react';
@@ -330,6 +331,10 @@ function RepositoryRow({
                 <span className="hidden h-8 shrink-0 items-center rounded-md border border-border-strong bg-card px-3 type-label transition-colors duration-fast group-hover:border-foreground/30 group-hover:bg-background sm:inline-flex">
                     Import
                 </span>
+                <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground sm:hidden"
+                />
             </button>
         </li>
     );

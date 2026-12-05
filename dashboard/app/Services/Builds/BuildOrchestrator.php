@@ -155,7 +155,8 @@ final readonly class BuildOrchestrator
             return StepOutcome::failed(DeploymentFailureClass::ConfigError, $e->getMessage());
         }
 
-        $reused = $this->reusable($deployment, $platform);
+        // Rebuild without cache (D132) builds again even when an image exists.
+        $reused = $deployment->no_cache ? null : $this->reusable($deployment, $platform);
 
         if ($reused instanceof Deployment) {
             $deployment->forceFill([

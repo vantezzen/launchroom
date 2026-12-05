@@ -1,9 +1,12 @@
 #!/bin/sh
 # launchroom control-plane installer (docs/11 §2).
 #
-#   curl -fsSL https://launchroom.vantezzen.io/install | sh
-#   curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --domain dash.example.com
-#   curl -fsSL https://launchroom.vantezzen.io/install | sh -s -- --unstable
+#   curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
+#   curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
+#   curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --unstable
+#
+# Runs as root (D116): it sets up Docker and the host. Started without root
+# it stops before changing anything and prints the command with sudo.
 #
 # Options:
 #   --dir DIR              install folder (default: $LAUNCHROOM_DIR or ./launchroom)
@@ -18,6 +21,8 @@
 #                          sets LR_PUBLIC_IP_DETECT=off in .env, so launchroomd
 #                          does not either. LR_PUBLIC_IPS=<ip,ip> in .env then
 #                          names the server's public addresses.
+#   --no-hibernation       never hibernate services on this server (sets
+#                          LR_HIBERNATION=off in .env; kept on re-runs)
 #   --install-docker       when Docker is missing, install it with Docker's official
 #                          script (get.docker.com) without asking (also
 #                          LR_INSTALL_DOCKER=1). Without it the installer asks,
@@ -52,6 +57,9 @@
 #   --move-continue        continue the move in --dir from wherever it stopped (what
 #                          `./launchroom move continue` runs; the token and the
 #                          options come from the move's state there)
+#   --verbose              also print what happens inside each step (container
+#                          names, keys, the private network), and the output
+#                          of docker compose
 #   -h, --help
 #
 # Environment overrides for image pins (testing / mirrors): LR_DASHBOARD_IMAGE,
@@ -96,6 +104,7 @@ DOMAIN=""
 VERSION="latest"
 BUNDLE=""
 DETECT_IP=1
+NO_HIBERNATION=0
 PORT_CHECK=1
 ALLOW_UNSIGNED=0
 RESTORE=0
@@ -105,6 +114,12 @@ MOVE=0
 MOVE_URL=""
 MOVE_CONTINUE=0
 UNSTABLE=0
+VERBOSE="${LR_VERBOSE:-0}"
+# The options as given, for the command printed when root is missing.
+ARGS=""
+# Numbered progress lines (step): the current step and how many there are.
+STEP=0
+STEPS=5
 # Docker when it is missing: ask (default), or 1 = install without asking.
 # NO_INSTALL_DOCKER=1 never installs and wins over both.
 INSTALL_DOCKER="${LR_INSTALL_DOCKER:-0}"
@@ -122,6 +137,31 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 say() { printf 'launchroom: %s\n' "$*"; }
 warn() { printf 'launchroom: warning: %s\n' "$*" >&2; }
 die() { printf 'launchroom: error: %s\n' "$*" >&2; exit 1; }
+# step TEXT: the next numbered step ("[3/5] Preparing the install folder").
+step() {
+	STEP=$((STEP + 1))
+	printf 'launchroom: [%s/%s] %s\n' "$STEP" "$STEPS" "$*"
+}
+# detail TEXT: what happens inside a step, in internal words; --verbose only.
+detail() { [ "$VERBOSE" != 1 ] || say "$@"; }
+# quiet CMD...: runs CMD with its output kept back, unless --verbose; the
+# output is printed when CMD fails.
+quiet() {
+	if [ "$VERBOSE" = 1 ]; then
+		"$@"
+		return
+	fi
+	out_file="$(mktemp)"
+	if "$@" >"$out_file" 2>&1; then
+		rm -f "$out_file"
+		return 0
+	else
+		status=$?
+	fi
+	cat "$out_file" >&2
+	rm -f "$out_file"
+	return "$status"
+}
 
 # >>> lib/release.sh (generated from deploy/install/lib/release.sh by `make gen-installers`: edit that file)
 # Release download and verification shared by install.sh, server.sh and
@@ -223,7 +263,16 @@ write_guard_trust() {
 
 usage() { sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//'; }
 
+# shell_word WORD: WORD as one shell word (single-quoted when it needs it).
+shell_word() {
+	case "$1" in
+	"" | *[!A-Za-z0-9._/:=@%+,-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
 parse_args() {
+	for arg; do ARGS="$ARGS $(shell_word "$arg")"; done
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--dir) DIR="${2:?--dir needs a value}"; shift ;;
@@ -237,6 +286,7 @@ parse_args() {
 		--create-swap) CREATE_SWAP=1 ;;
 		--bundle) BUNDLE="${2:?--bundle needs a value}"; shift ;;
 		--no-public-ip-detect) DETECT_IP=0 ;;
+		--no-hibernation) NO_HIBERNATION=1 ;;
 		--skip-port-check) PORT_CHECK=0 ;;
 		--allow-unsigned) ALLOW_UNSIGNED=1 ;;
 		--restore) RESTORE=1 ;;
@@ -245,6 +295,7 @@ parse_args() {
 		--move) LR_MOVE_TOKEN="${2:?--move needs the token from Settings → Move launchroom}"; export LR_MOVE_TOKEN; MOVE=1; shift ;;
 		--move-url) MOVE_URL="${2:?--move-url needs an address}"; MOVE=1; shift ;;
 		--move-continue) MOVE_CONTINUE=1; MOVE=1 ;;
+		--verbose) VERBOSE=1 ;;
 		-h | --help) usage; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 		esac
@@ -255,11 +306,48 @@ parse_args() {
 	fi
 }
 
-# port_in_use PORT: a TCP socket is listening on PORT in this network namespace.
-port_in_use() {
-	hex="$(printf ':%04X' "$1")"
-	awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { found = 1 } END { exit !found }' \
-		/proc/net/tcp /proc/net/tcp6 2>/dev/null
+# check_root: the installer runs as root (D116): it installs Docker,
+# prepares the host and owns the install folder. Without root it stops
+# before changing anything and prints the same command with sudo. Two runs
+# go on as they are: one on an install this user already owns (installed
+# from the docker group before D116), and one an update supervisor started
+# (in a container, as root anyway).
+check_root() {
+	[ "$(id -u)" != 0 ] || return 0
+	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] || return 0
+	[ ! -w "$DIR/.env" ] || return 0
+	if [ -f "$0" ]; then
+		cmd="sudo sh $(shell_word "$0")$ARGS"
+	else
+		cmd="curl -fsSL https://launchroom.vantezzen.io/install | sudo sh${ARGS:+ -s --$ARGS}"
+	fi
+	command -v sudo >/dev/null 2>&1 ||
+		die "the installer needs root: it sets up Docker and this server for launchroom. Nothing was changed. This system has no sudo: log in as root and run the command without sudo."
+	die "the installer needs root: it sets up Docker and this server for launchroom. Nothing was changed. Run it with sudo:
+
+    $cmd
+"
+}
+
+# check_ports: 80 and 443 must be free for launchroom's edge (docs/11
+# §2.1d). Runs before Docker or anything else is installed. Names who
+# holds a port and how to free it. Skipped when our own Caddy holds them
+# (a re-run) and with --skip-port-check.
+check_ports() {
+	[ "$PORT_CHECK" = 1 ] || return 0
+	if command -v docker >/dev/null 2>&1 &&
+		[ -n "$(docker ps -q --filter label=launchroom.managed=true --filter name=lr-system-caddy 2>/dev/null)" ]; then
+		return 0
+	fi
+	port_report "80 443" || return 0
+	fix="Stop it, then run the installer again."
+	[ -z "$PORT_FIXES" ] || fix="If nothing on this server needs it, stop it and run the installer again:
+$PORT_FIXES"
+	die "launchroom serves your apps and the dashboard on ports 80 and 443, and they are in use:
+$PORT_LINES
+  $fix
+  To install anyway (the dashboard then only answers on 127.0.0.1:8000), add --skip-port-check.
+  Nothing was changed."
 }
 
 # >>> lib/host.sh (generated from deploy/install/lib/host.sh by `make gen-installers`: edit that file)
@@ -274,8 +362,15 @@ port_in_use() {
 has_tty() { (: <"$TTY") 2>/dev/null; }
 
 # ask QUESTION: asks on the terminal; Enter, y or yes is yes. No answer
-# (end of input) is no.
+# (end of input) is no. The first question of a run says that Enter is
+# the recommended answer: the questions are about kernel and OS settings
+# most people can't judge, and the defaults are right.
+ASKED=0
 ask() {
+	if [ "$ASKED" = 0 ]; then
+		ASKED=1
+		printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
+	fi
 	printf 'launchroom: %s [Y/n] ' "$1" >>"$TTY"
 	IFS= read -r answer <"$TTY" || answer=n
 	case "$answer" in
@@ -614,6 +709,96 @@ check_host_health() {
 		warn "this server's clock isn't synchronised. Servers sign every request with the time, so a clock that drifts cuts them off. Turn it on with: sudo timedatectl set-ntp true"
 	fi
 }
+
+# Ports 80 and 443 (docs/11 §2.1d). launchroom's edge Caddy serves every
+# app and the dashboard on them, so another web server there stops the
+# install (install.sh) or public traffic (server.sh). The check names the
+# program that holds the port and the command that frees it, before
+# anything is installed. /proc is read under HOST_ROOT (test seam).
+
+# port_in_use PORT: a TCP socket is listening on PORT in this network namespace.
+port_in_use() {
+	hex="$(printf ':%04X' "$1")"
+	# cat: a missing tcp6 (IPv6 off) must not hide tcp.
+	cat "$HOST_ROOT/proc/net/tcp" "$HOST_ROOT/proc/net/tcp6" 2>/dev/null |
+		awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { found = 1 } END { exit !found }'
+}
+
+# port_pid PORT: the process that owns the listening socket on PORT: the
+# socket's inode from /proc/net/tcp*, then the process with that inode
+# among its open files. Needs root to see other users' processes; prints
+# nothing when unknown.
+port_pid() {
+	hex="$(printf ':%04X' "$1")"
+	inodes=" $(cat "$HOST_ROOT/proc/net/tcp" "$HOST_ROOT/proc/net/tcp6" 2>/dev/null |
+		awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { printf "%s ", $10 }')"
+	[ "$inodes" != " " ] || return 0
+	for fd in "$HOST_ROOT"/proc/[0-9]*/fd/*; do
+		link="$(readlink "$fd" 2>/dev/null)" || continue
+		case "$link" in socket:\[*\]) ;; *) continue ;; esac
+		inode="${link#socket:[}"
+		case "$inodes" in *" ${inode%]} "*) ;; *) continue ;; esac
+		pid="${fd#"$HOST_ROOT"/proc/}"
+		printf '%s' "${pid%%/*}"
+		return 0
+	done
+}
+
+# SUDO: "sudo " before the commands we print for people to type, when they
+# became root through sudo (their own shell isn't root).
+SUDO=""
+[ -z "${SUDO_USER:-}" ] || SUDO="sudo "
+
+# port_owner PORT: who holds PORT in PORT_WHO (words), and in PORT_FIX the
+# command that frees it ("" when there is no safe one to suggest). A
+# Docker container (docker-proxy) is named by its container, a web server
+# from the distribution by its systemd unit.
+port_owner() {
+	PORT_FIX="" PORT_WHO="another program"
+	pid="$(port_pid "$1")"
+	[ -n "$pid" ] || return 0
+	name="$(head -n 1 "$HOST_ROOT/proc/$pid/comm" 2>/dev/null | tr -cd 'A-Za-z0-9._-')"
+	[ -n "$name" ] || name=unknown
+	case "$name" in
+	docker-proxy)
+		PORT_WHO="a Docker container"
+		container="$(docker ps --filter "publish=$1" --format '{{.Names}}' 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9._-')"
+		if [ -n "$container" ]; then
+			PORT_WHO="the Docker container $container"
+			PORT_FIX="docker update --restart=no $container && ${SUDO}docker stop $container"
+		fi
+		return 0
+		;;
+	nginx | apache2 | httpd | caddy | lighttpd | traefik | haproxy | varnishd)
+		unit="$name"
+		[ "$name" != varnishd ] || unit=varnish
+		PORT_FIX="systemctl disable --now $unit"
+		;;
+	esac
+	PORT_WHO="$name (process $pid)"
+}
+
+# port_report PORTS: for each port of PORTS in use, one line of who holds
+# it (PORT_LINES) and the commands that free them (PORT_FIXES, one per
+# line). Returns 1 when no port is in use.
+port_report() {
+	PORT_LINES="" PORT_FIXES="" busy=1
+	for port in $1; do
+		port_in_use "$port" || continue
+		busy=0
+		port_owner "$port"
+		PORT_LINES="${PORT_LINES:+$PORT_LINES
+}    port $port: $PORT_WHO"
+		[ -n "$PORT_FIX" ] || continue
+		case "
+$PORT_FIXES
+" in *"
+    $SUDO$PORT_FIX
+"*) ;; *) PORT_FIXES="${PORT_FIXES:+$PORT_FIXES
+}    $SUDO$PORT_FIX" ;; esac
+	done
+	return "$busy"
+}
 # <<< lib/host.sh
 
 check_prerequisites() {
@@ -621,6 +806,7 @@ check_prerequisites() {
 	for tool in awk sed tr head base64 grep; do
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
+	check_ports
 	command -v docker >/dev/null 2>&1 || install_docker
 	case "$(command -v docker)" in
 	/snap/*) die "Docker from snap is not supported (it cannot see files outside your home folder). Install Docker Engine from docs.docker.com." ;;
@@ -634,15 +820,6 @@ check_prerequisites() {
 	mem_kb="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || echo 0)"
 	if [ "${mem_kb:-0}" -lt 1900000 ]; then
 		warn "this server has less than 2 GB of memory. The control plane fits, but builds may run out of memory without swap or a separate build server."
-	fi
-
-	# Our own Caddy holds 80/443 on a re-run.
-	if [ "$PORT_CHECK" = 1 ] && [ -z "$(docker ps -q --filter label=launchroom.managed=true --filter name=lr-system-caddy)" ]; then
-		for port in 80 443; do
-			if port_in_use "$port"; then
-				die "port $port is already in use. launchroom's ingress (Caddy) needs 80 and 443. Stop the other web server, or pass --skip-port-check (the dashboard is then only reachable on 127.0.0.1:8000)."
-			fi
-		done
 	fi
 }
 
@@ -699,7 +876,7 @@ fetch_bundle() {
 	if [ "$VERSION" = "latest" ]; then base="$RELEASE_BASE/latest/download"; else base="$RELEASE_BASE/download/v$VERSION"; fi
 	tmp="$DIR/.tmp"
 	rm -rf "$tmp" && mkdir -p "$tmp/bundle"
-	say "downloading the release bundle ($VERSION)"
+	detail "downloading the release bundle ($VERSION) from $base"
 	download "$base/launchroom-deploy.tar.gz" "$tmp/bundle.tar.gz" || die "could not download $base/launchroom-deploy.tar.gz"
 	download "$base/launchroom-deploy.tar.gz.sha256" "$tmp/bundle.tar.gz.sha256" || die "could not download the bundle checksum"
 	[ "$(sha256_of "$tmp/bundle.tar.gz")" = "$(awk '{ print $1 }' "$tmp/bundle.tar.gz.sha256")" ] ||
@@ -710,7 +887,8 @@ fetch_bundle() {
 	# only a release without one can be accepted, and only with --allow-unsigned.
 	if download "$base/launchroom-deploy.tar.gz.sigstore.json" "$tmp/bundle.tar.gz.sigstore.json" 2>/dev/null; then
 		verify_signature "$tmp"
-		say "bundle signature verified: $SIGNER_IDENTITY$bundle_version ($SIGNER_ISSUER)."
+		say "download verified: launchroom $bundle_version, signed by its release on GitHub"
+		detail "signature: $SIGNER_IDENTITY$bundle_version ($SIGNER_ISSUER)"
 	elif [ "$ALLOW_UNSIGNED" = 1 ]; then
 		warn "this release has no signature; continuing because of --allow-unsigned. The bundle was only checksum-verified."
 	else
@@ -786,7 +964,7 @@ prepare_folder() {
 	chmod 0700 "$DIR/launchroom"
 
 	if [ ! -f "$DIR/.env" ]; then
-		say "generating secrets into $DIR/.env"
+		detail "generating secrets into $DIR/.env"
 		cp "$BUNDLE/control-plane/.env.example" "$DIR/.env"
 		env_set APP_KEY "base64:$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 		env_set DB_PASSWORD "$(rand_alnum 40)"
@@ -807,6 +985,9 @@ prepare_folder() {
 	if [ "$DETECT_IP" = 0 ] && { [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || [ "${LR_INSTALL_SUPERVISED:-}" = 1 ]; }; then
 		env_set LR_PUBLIC_IP_DETECT off
 	fi
+
+	# --no-hibernation: launchroomd's operator kill switch (docs/24 §9).
+	[ "$NO_HIBERNATION" = 0 ] || env_set LR_HIBERNATION off
 
 	# Image pins of this bundle, overridable from the environment.
 	grep -E '^LR_[A-Z_]+_IMAGE=' "$BUNDLE/control-plane/images.env" | while IFS= read -r line; do
@@ -953,7 +1134,7 @@ move_join() {
 		printf '%s\n' "$token" >"$DIR/data/daemon/join-token"
 		env_set LR_JOIN_TOKEN_FILE /data/join-token
 		say "starting launchroomd for $url"
-		dc up -d launchroomd
+		quiet dc up -d launchroomd
 		i=0
 		until [ -f "$DIR/data/daemon/enrollment.json" ]; do
 			i=$((i + 1))
@@ -964,7 +1145,7 @@ move_join() {
 		dc run --rm --no-deps --user 0 --entrypoint rm dashboard -f /data/backups/move/join-token
 	fi
 	env_set LR_JOIN_TOKEN_FILE ""
-	dc up -d launchroomd
+	quiet dc up -d launchroomd
 	[ -n "$connected" ] || say "this server joined launchroom at $url."
 }
 
@@ -1022,6 +1203,7 @@ move_take_over() {
 # hears that the move finished (it stays frozen and points here), and the
 # move's state goes. Every step can run again.
 move_finish() {
+	step "Connecting this server"
 	enroll_local_daemon
 	i=0
 	until receive --complete="$(dashboard_address)" >/dev/null 2>&1; do
@@ -1063,18 +1245,18 @@ dc() { (cd "$DIR" && docker compose "$@"); }
 artisan() { dc exec -T dashboard php artisan "$@"; }
 
 start_databases() {
-	say "starting postgres and valkey"
+	detail "starting postgres and valkey"
 	# The images' own users must be able to enter their bind-mounted dirs
 	# (the folder is created with umask 077).
-	dc run --rm --no-deps --quiet-pull --user 0 --entrypoint sh postgres -c \
-		"chown postgres:postgres /var/lib/postgresql && chmod 0700 /var/lib/postgresql" >/dev/null
-	dc up -d --wait --wait-timeout 300 --quiet-pull postgres valkey
+	quiet dc run --rm --no-deps --quiet-pull --user 0 --entrypoint sh postgres -c \
+		"chown postgres:postgres /var/lib/postgresql && chmod 0700 /var/lib/postgresql"
+	quiet dc up -d --wait --wait-timeout 300 --quiet-pull postgres valkey
 	# data/keys, data/backups and data/transfers (import and download
 	# chunks, docs/14 §12.1) belong to the dashboard image's user.
-	dc run --rm --no-deps --user 0 --entrypoint sh dashboard -c \
+	quiet dc run --rm --no-deps --quiet-pull --user 0 --entrypoint sh dashboard -c \
 		"chown -R $DASHBOARD_UID:$DASHBOARD_UID /data/keys /data/backups /data/transfers && chmod 0700 /data/keys /data/backups /data/transfers &&
 		chown $DASHBOARD_UID:$DASHBOARD_UID /data/zot/config.json &&
-		chmod 0600 /data/zot/config.json" >/dev/null
+		chmod 0600 /data/zot/config.json"
 }
 
 # docs/14 §5.2: restore the database, the key files and the .env secrets
@@ -1164,7 +1346,7 @@ restored_app_url() {
 # the database through a read-only mount (docs/14 §9.6), so the dashboard's
 # group may enter the folder and read them. Idempotent.
 share_headscale_state() {
-	dc run --rm --no-deps --user 0 -v "$DIR/data/headscale/lib:/headscale" --entrypoint sh dashboard -c \
+	quiet dc run --rm --no-deps --user 0 -v "$DIR/data/headscale/lib:/headscale" --entrypoint sh dashboard -c \
 		"chgrp $DASHBOARD_UID /headscale && chmod 0750 /headscale &&
 		for f in /headscale/noise_private.key /headscale/derp_server_private.key /headscale/db.sqlite /headscale/db.sqlite-wal; do
 			[ ! -f \"\$f\" ] || { chgrp $DASHBOARD_UID \"\$f\" && chmod g+r,o-rwx \"\$f\"; }
@@ -1172,10 +1354,10 @@ share_headscale_state() {
 }
 
 start_stack() {
-	say "creating keys (kept if they exist)"
-	dc run --rm dashboard php artisan launchroom:keys:generate --no-interaction >/dev/null
-	say "starting the control plane (first start runs database migrations)"
-	dc up -d --wait --wait-timeout 600 --quiet-pull --remove-orphans dashboard horizon reverb scheduler zot headscale postgres valkey
+	detail "creating keys (kept if they exist)"
+	quiet dc run --rm dashboard php artisan launchroom:keys:generate --no-interaction
+	detail "starting the control plane (first start runs database migrations)"
+	quiet dc up -d --wait --wait-timeout 600 --quiet-pull --remove-orphans dashboard horizon reverb scheduler zot headscale postgres valkey
 	apply_domain
 	render_registry_config
 	share_headscale_state
@@ -1209,8 +1391,8 @@ render_registry_config() {
 	out="$(artisan launchroom:registry:config --write)" ||
 		{ warn "could not write the registry config; run $DIR/launchroom registry apply"; return 0; }
 	[ "$(printf '%s\n' "$out" | tail -n 1)" = changed ] || return 0
-	say "restarting the registry with its new config"
-	dc restart zot >/dev/null
+	detail "restarting the registry with its new config"
+	quiet dc restart zot
 }
 
 # The first Headscale API key can only be created inside its container. It
@@ -1219,7 +1401,7 @@ render_registry_config() {
 # on (docs/05 §2). Only while the dashboard has none.
 bootstrap_mesh_key() {
 	artisan launchroom:mesh:bootstrap-key --check >/dev/null 2>&1 || return 0
-	say "handing the dashboard its first mesh key"
+	detail "handing the dashboard its first mesh key"
 	dc exec -T headscale headscale apikeys create --expiration 87600h 2>/dev/null | tail -n 1 |
 		artisan launchroom:mesh:bootstrap-key >/dev/null || warn "could not create the first mesh key; the mesh can't be turned on until the installer runs again"
 }
@@ -1239,7 +1421,7 @@ enroll_local_daemon() {
 	server="$(printf '%s' "$out" | json_field serverId)"
 	if [ -n "$server" ] && [ ! -f "$DIR/data/daemon/enrollment.json" ]; then
 		# The DB knows an enrolled daemon but its identity on disk is gone.
-		say "the local launchroomd lost its identity; re-enrolling it"
+		say "this server lost its connection to the dashboard; connecting it again"
 		out="$(artisan launchroom:servers:bootstrap-local --force)" || die "could not re-enroll the local launchroomd: $out"
 	fi
 	key="$(printf '%s' "$out" | json_field cpKey)"
@@ -1248,13 +1430,13 @@ enroll_local_daemon() {
 	printf '%s\n' "$key" >"$DIR/data/daemon/cp-key"
 
 	if [ -z "$token" ]; then
-		dc up -d launchroomd
+		quiet dc up -d launchroomd
 		return
 	fi
 	printf '%s\n' "$token" >"$DIR/data/daemon/join-token"
 	env_set LR_JOIN_TOKEN_FILE /data/join-token
-	say "starting the local launchroomd"
-	dc up -d launchroomd
+	detail "starting the local launchroomd"
+	quiet dc up -d launchroomd
 	i=0
 	until [ -f "$DIR/data/daemon/enrollment.json" ]; do
 		i=$((i + 1))
@@ -1264,18 +1446,22 @@ enroll_local_daemon() {
 	# Used up: remove the token and restart launchroomd without it.
 	rm -f "$DIR/data/daemon/join-token"
 	env_set LR_JOIN_TOKEN_FILE ""
-	dc up -d launchroomd
+	quiet dc up -d launchroomd
 }
 
 finish() {
 	url="$(dashboard_address)"
+	helper="$SUDO$DIR/launchroom"
 	echo
-	say "the control plane is running."
-	echo "  Dashboard:  $url"
+	say "launchroom is running at $url"
+	echo
 	if token="$(artisan launchroom:setup-token --plain 2>/dev/null)"; then
-		echo "  Create the owner account (one-time link, valid for 60 minutes):"
+		echo "  Create your account with this link. It works once, for 60 minutes:"
+		echo
 		echo "    $url/setup?token=$token"
-		echo "  Expired? Run: $DIR/launchroom setup-token"
+		echo
+		echo "  If the page shows a certificate warning, wait a minute and reload."
+		echo "  Link expired? Run: $helper setup-token"
 	else
 		echo "  Setup is already complete: sign in at $url"
 	fi
@@ -1300,8 +1486,10 @@ finish() {
 		esac
 	fi
 	echo
-	echo "  Back up $DIR/.env and $DIR/data/keys/ now: they decrypt every secret."
-	echo "  Helper: $DIR/launchroom status | doctor | logs | update | backup | uninstall"
+	echo "  The keys that decrypt your secrets are in $DIR/.env and $DIR/data/keys/."
+	echo "  Get started in the dashboard sets up an off-server backup that covers them."
+	echo
+	echo "  Manage this install: $helper status | doctor | logs | update | backup | uninstall"
 }
 
 # supervised_update: on an existing install, hands the update to
@@ -1324,7 +1512,7 @@ supervised_update() {
 		warn "this install's launchroomd can't take a backup before updating; updating without one."
 		return 1
 	fi
-	say "updating the existing install: files and database are backed up first, and a failed update goes back to them"
+	step "Updating launchroom: files and database are backed up first, and a failed update goes back to them"
 	socket="${LR_DOCKER_SOCKET:-/var/run/docker.sock}"
 	set -- run --rm -i --label launchroom.managed=true --label launchroom.role=updater \
 		-v "$socket:/var/run/docker.sock" -v "$DIR:$DIR"
@@ -1342,9 +1530,25 @@ supervised_update() {
 	docker "$@" </dev/null || die "the update did not finish (see above). Run $DIR/launchroom doctor to see where things stand."
 }
 
+# plan_steps: how many numbered steps this run prints (step).
+plan_steps() {
+	if [ "$MOVE" = 1 ]; then
+		STEPS=6
+	elif [ "$RESTORE" = 1 ]; then
+		STEPS=7
+	elif [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] &&
+		[ -f "$DIR/.env" ] && [ -f "$DIR/daemon-compose.yml" ] && [ -f "$DIR/data/daemon/enrollment.json" ]; then
+		# An update through launchroomd's supervisor (supervised_update).
+		STEPS=3
+	fi
+}
+
 main() {
 	parse_args "$@"
 	umask 077
+	check_root
+	plan_steps
+	step "Checking this server"
 	check_prerequisites
 	check_inotify
 	check_buildkit_apparmor
@@ -1353,6 +1557,7 @@ main() {
 	mkdir -p "$DIR"
 	DIR="$(cd "$DIR" && pwd)"
 	[ "$MOVE" = 0 ] || check_move_target
+	step "Downloading launchroom"
 	fetch_bundle
 	[ "$MOVE" = 0 ] || move_record
 	if supervised_update; then
@@ -1360,13 +1565,29 @@ main() {
 		finish
 		return 0
 	fi
+	# An older launchroomd couldn't take the update: the installer goes on by itself.
+	[ "$STEPS" != 3 ] || STEPS=5
+	step "Preparing the install folder"
 	prepare_folder
-	start_databases
 	if [ "$MOVE" = 1 ]; then
+		step "Starting the database"
+		start_databases
+		step "Moving launchroom here"
 		move_control_plane
-	else
-		[ "$RESTORE" = 0 ] || restore_control_plane
+	elif [ "$RESTORE" = 1 ]; then
+		step "Starting the database"
+		start_databases
+		step "Restoring from your backup"
+		restore_control_plane
+		step "Starting launchroom (2 to 5 minutes)"
 		start_stack
+		step "Connecting this server"
+		enroll_local_daemon
+	else
+		step "Starting launchroom (2 to 5 minutes the first time)"
+		start_databases
+		start_stack
+		step "Connecting this server"
 		enroll_local_daemon
 	fi
 	rm -rf "$DIR/.tmp"

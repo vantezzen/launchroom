@@ -18,6 +18,7 @@ final class ServiceVariablesData extends Data
      * @param  list<ReferenceScopeData>  $scopes
      * @param  list<EnvironmentOptionData>  $environments
      * @param  list<string>  $usedBy  an app's workers and crons, which take its runtime variables (docs/06 §3.2)
+     * @param  list<ConnectableDatabaseData>  $databases  the environment's databases, while the service uses none of them
      */
     public function __construct(
         public string $serviceSlug,
@@ -31,5 +32,6 @@ final class ServiceVariablesData extends Data
         public bool $canRevealSecrets,
         public string $secretPlaceholder,
         public array $usedBy = [],
+        public array $databases = [],
     ) {}
 }

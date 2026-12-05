@@ -18,7 +18,7 @@ import { FleetLoad } from '@/features/servers/fleet-load';
 import { FleetTopology } from '@/features/servers/fleet-topology';
 import { fleetMap, fleetSummary } from '@/features/servers/fleet-map';
 import { fleetOrder } from '@/features/servers/format';
-import { NetworkIssues } from '@/features/servers/network-issues';
+import { NetworkIssues, TrafficEntry } from '@/features/servers/network-issues';
 import { formatLatency, shortAge } from '@/lib/format';
 import { roleIcons } from '@/features/servers/server-status';
 import { SmallServerHint } from '@/features/servers/small-server-hint';
@@ -242,6 +242,13 @@ export default function ServersIndex({
         { cpus: 0, memoryMb: 0, diskMb: 0 },
     );
 
+    // The line and rows under the cards: only when one of them shows.
+    const notes =
+        smallServerHint !== null ||
+        edgeOverview?.singlePointOfFailure === true ||
+        (edgeOverview?.degradedStorage.length ?? 0) > 0 ||
+        (mesh.canManage && mesh.error !== null);
+
     return (
         <>
             <Head title="Servers" />
@@ -281,14 +288,6 @@ export default function ServersIndex({
                     }
                 />
 
-                <NetworkIssues
-                    mesh={mesh}
-                    edgeOverview={edgeOverview}
-                    canManageIngress={canManageIngress}
-                />
-
-                {smallServerHint && <SmallServerHint hint={smallServerHint} />}
-
                 {active.length === 0 && pendingEnrollments.length === 0 ? (
                     <EmptyState
                         icon={Plus}
@@ -301,8 +300,7 @@ export default function ServersIndex({
                             ) : undefined
                         }
                     >
-                        Add a machine with Docker and it connects in one
-                        command.
+                        Any Linux machine or Mac joins with one command.
                     </EmptyState>
                 ) : (
                     <ul
@@ -341,6 +339,24 @@ export default function ServersIndex({
                             </li>
                         )}
                     </ul>
+                )}
+
+                {/* Servers first, then what needs a look (U36). */}
+                {notes && (
+                    <div className="flex flex-col gap-4">
+                        <TrafficEntry
+                            edgeOverview={edgeOverview}
+                            servers={active}
+                        />
+                        <NetworkIssues
+                            mesh={mesh}
+                            edgeOverview={edgeOverview}
+                            canManageIngress={canManageIngress}
+                        />
+                        {smallServerHint && (
+                            <SmallServerHint hint={smallServerHint} />
+                        )}
+                    </div>
                 )}
 
                 {active.length > 0 && (

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Screenshot } from '@/components/screenshot';
@@ -86,6 +87,15 @@ export default function HomePage() {
                         <span className="text-foreground">Free and open source.</span>
                     </p>
                     <CopyCommand command={installCommand} className="mt-10 w-full max-w-[600px]" />
+                    <p className="mt-3 text-[13px] text-muted-foreground">
+                        Run it on your server.{' '}
+                        <Link
+                            href="/docs/getting-started/get-a-server"
+                            className="text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
+                        >
+                            No server yet? Get one in a few minutes
+                        </Link>
+                    </p>
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                         <ButtonLink href="/docs/getting-started/install">Install guide</ButtonLink>
                         <ButtonLink href="/docs" variant="secondary">
@@ -377,6 +387,9 @@ export default function HomePage() {
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <ButtonLink href="/docs/getting-started/install" variant="secondary">
                             Install guide
+                        </ButtonLink>
+                        <ButtonLink href="/docs/getting-started/get-a-server" variant="ghost">
+                            Get a server first
                         </ButtonLink>
                         <ButtonLink href={githubUrl} variant="ghost">
                             <GitHubMark className="size-4" />

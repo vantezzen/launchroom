@@ -1,5 +1,3 @@
-import { usePage } from '@inertiajs/react';
-import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Section } from '@/components/patterns/section';
 import { cn } from '@/lib/utils';
@@ -133,39 +131,5 @@ export function SettingsBody({
     return <div className={cn('px-5 py-5', className)}>{children}</div>;
 }
 
-/** "Learn more ↗": where long explanations go instead of prose. */
-export function LearnMore({
-    href,
-    children = 'Learn more',
-    className,
-}: {
-    href: string;
-    children?: ReactNode;
-    className?: string;
-}) {
-    return (
-        <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-                'inline-flex items-center gap-0.5 text-signal underline decoration-signal/40 underline-offset-4 hover:decoration-signal',
-                className,
-            )}
-        >
-            {children}
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
-        </a>
-    );
-}
-
-/**
- * Public user docs ("Learn more" targets, docs/21): the base URL comes from
- * the `docsUrl` page prop (config launchroom.docs_url), pages by path:
- * `const docs = useDocsUrl(); docs('servers/home-machines')`.
- */
-export function useDocsUrl(): (page: string) => string {
-    const base = usePage().props.docsUrl.replace(/\/+$/, '');
-
-    return (page: string) => `${base}/${page.replace(/^\/+/, '')}`;
-}
+/** Kept for existing imports: `LearnMore` and `useDocsUrl` live in components/patterns/learn-more. */
+export { LearnMore, useDocsUrl } from '@/components/patterns/learn-more';

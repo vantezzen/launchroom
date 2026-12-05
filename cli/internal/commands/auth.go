@@ -227,7 +227,7 @@ func (a *App) logoutCmd() *cobra.Command {
 				return err
 			}
 			return a.Printer.Result(map[string]any{"url": u, "signedOut": true}, func(w io.Writer) {
-				_, _ = fmt.Fprintf(w, "Signed out of %s. The token stays valid until it expires; revoke it in Settings → API tokens.\n", u)
+				_, _ = fmt.Fprintf(w, "Signed out of %s. The token stays valid until it expires; revoke it in Settings → Tokens & CLI.\n", u)
 			})
 		},
 	}

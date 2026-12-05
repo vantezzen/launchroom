@@ -84,17 +84,17 @@ const copy: Record<AccessKind, KindCopy> = {
             'SFTP only, into this volume. No shell and no other files of the server or the service.',
     },
     database: {
-        button: 'Temporary access',
-        title: 'Temporary access',
+        button: 'Connect from your computer',
+        title: 'Connect from your computer',
         icon: Database,
         explain:
-            'A user that exists only while this access runs. It can’t change roles or the schema.',
+            'A sign-in for a desktop database client that exists only while this access runs. It can’t change roles or the schema.',
     },
 };
 
 /**
  * "Connect via SSH" (Console tab), "Connect with SFTP" (a volume) and
- * "Temporary access" (Data tab): a button that opens the access dialog
+ * "Connect from your computer" (Data tab): a button that opens the access dialog
  * (D61, D67, docs/09 R39).
  */
 export function RemoteAccessButton({
@@ -104,6 +104,8 @@ export function RemoteAccessButton({
     variant = 'outline',
     size,
     className,
+    hint,
+    hintClassName,
 }: {
     serviceRef: ServiceRef;
     kind: AccessKind;
@@ -112,6 +114,10 @@ export function RemoteAccessButton({
     variant?: 'outline' | 'ghost';
     size?: 'sm' | 'default';
     className?: string;
+    /** One line beside the button; it shows and hides with the button. */
+    hint?: string;
+    /** Classes of the button-and-hint row (only with `hint`). */
+    hintClassName?: string;
 }) {
     const [open, setOpen] = useState(false);
     const query = usePanel(serviceRef, kind, true, volume);
@@ -133,26 +139,44 @@ export function RemoteAccessButton({
         return null;
     }
 
+    const button = (
+        <Button
+            variant={variant}
+            size={size}
+            className={className}
+            onClick={() => setOpen(true)}
+        >
+            <Icon aria-hidden="true" />
+            {copy[kind].button}
+            {live && (
+                <span className="flex items-center gap-1 type-small text-muted-foreground">
+                    <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-status-ok"
+                    />
+                    Open
+                </span>
+            )}
+        </Button>
+    );
+
     return (
         <>
-            <Button
-                variant={variant}
-                size={size}
-                className={className}
-                onClick={() => setOpen(true)}
-            >
-                <Icon aria-hidden="true" />
-                {copy[kind].button}
-                {live && (
-                    <span className="flex items-center gap-1 type-small text-muted-foreground">
-                        <span
-                            aria-hidden="true"
-                            className="size-1.5 rounded-full bg-status-ok"
-                        />
-                        Open
+            {hint ? (
+                <div
+                    className={cn(
+                        'flex flex-wrap items-center gap-x-3 gap-y-1.5',
+                        hintClassName,
+                    )}
+                >
+                    {button}
+                    <span className="min-w-0 type-small text-muted-foreground">
+                        {hint}
                     </span>
-                )}
-            </Button>
+                </div>
+            ) : (
+                button
+            )}
             <ServiceActivityEvents
                 environment={serviceRef.environment}
                 service={serviceRef.service}
@@ -657,7 +681,8 @@ function StartForm({
                         <Callout title="Opens read-only">
                             A database changes these files while it runs, so a
                             copy taken here may not restore. Use Backups for a
-                            copy and Temporary access to change data.
+                            copy and Connect from your computer on the Data tab
+                            to change data.
                         </Callout>
                     </div>
                 )}
