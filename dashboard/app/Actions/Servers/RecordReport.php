@@ -95,7 +95,12 @@ final readonly class RecordReport
         }
 
         $result = DB::transaction(function () use ($server, $report): ?array {
-            $server = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+            // Lock order: placements before their server, like deployments
+            // (they change placements, then render the server). Locking the
+            // server first and the reported placements second deadlocked
+            // with a rollout that had just marked those placements draining.
+            $this->lockReportedPlacements($server, $report->workloads);
+            $server = Server::query()->whereKey($server->id)->lock(Server::ROW_LOCK)->firstOrFail();
 
             if (! $report->full && $report->seq <= $server->last_report_seq) {
                 return null;
@@ -330,6 +335,25 @@ final readonly class RecordReport
         if ($before?->adopted !== $stored->adopted || $before?->configured !== $stored->configured) {
             event(new NodeStateInvalidated([$server->id]));
         }
+    }
+
+    /**
+     * Locks the placements a report names, in id order, before the server row.
+     *
+     * @param  list<WorkloadStatus>  $statuses
+     */
+    private function lockReportedPlacements(Server $server, array $statuses): void
+    {
+        if ($statuses === []) {
+            return;
+        }
+
+        Placement::query()
+            ->where('server_id', $server->id)
+            ->whereIn('workload_id', array_map(static fn (WorkloadStatus $status): string => $status->id, $statuses))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id');
     }
 
     /**

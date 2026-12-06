@@ -89,7 +89,7 @@ final readonly class RenderNodeState
     public function handle(Server $server): NodeStateRender
     {
         return DB::transaction(function () use ($server): NodeStateRender {
-            $server = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+            $server = Server::query()->whereKey($server->id)->lock(Server::ROW_LOCK)->firstOrFail();
             $content = $this->content->for($server);
             $declared = [];
 

@@ -120,6 +120,18 @@ final class Server extends Model
     /** @use HasStatusTransitions<ServerStatus> */
     use HasStatusTransitions;
 
+    /**
+     * Row lock for the hot paths that update a server row without changing
+     * its key: NodeState rendering and reports. `FOR NO KEY UPDATE` still
+     * serializes them with each other, but unlike `FOR UPDATE` it doesn't
+     * conflict with the `FOR KEY SHARE` lock Postgres takes on this row
+     * whenever a transaction inserts a row that references it (a placement,
+     * a volume's server, a NodeState version). With `FOR UPDATE`, two
+     * deployments that each placed a workload here and then rendered the
+     * server waited for each other's key-share lock: a deadlock.
+     */
+    public const string ROW_LOCK = 'for no key update';
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'status' => 'pending_approval',
