@@ -62,12 +62,23 @@ const (
 // argument list, so a request carrying a Next-Action id is parsed as JSON
 // too and its values are inspected like any JSON API's (rule 10003). Other
 // text/plain bodies get Coraza's default (form-encoded) parsing.
-// application/octet-stream is allowed for raw uploads (PUT of a file). Form
-// parsing would turn binary data into field names and its NUL bytes alone
-// reach the threshold (rule 920270), so such a body is handed to the rules
-// whole (Coraza's RAW processor, rule 10005): the rules that read the raw
-// body (Java deserialisation, request smuggling, remote file inclusion)
-// still run, the field-based injection rules see nothing.
+// Binary uploads (D138): CRS parses a body without a known processor as
+// form data (rule 901340), which turns the bytes of an image, a PDF or an
+// archive into field names and values that trip attack rules (920270,
+// 932130, 941100, 942100 and others). A body whose content type is binary
+// (wafBinaryContentType: application/octet-stream, image/*, video/*,
+// audio/*, font/*, application/pdf, archives and office documents) is
+// handed to the rules whole instead (Coraza's RAW processor, rule 10005),
+// and so is the body of a PUT without a content type (rule 10006). The
+// rules that read the raw body (Java deserialisation, request smuggling,
+// remote file inclusion) still run; the field-based injection rules see
+// nothing. Rule 10005 also takes the place of CRS's exact content type
+// list (rule 920420) for these types, whose regex is the allow-list, and
+// rule 10006 that of the missing content type rules (920340, 920640),
+// because a PUT without a type now means a raw upload. URL-encoded and
+// multipart bodies stay parsed (form attacks live there), JSON and XML keep
+// their processors, and SVG (image/svg+xml, text that can carry script)
+// isn't binary.
 // Allowed methods are CRS's default (GET HEAD POST OPTIONS, rule 901160)
 // plus PUT, PATCH and DELETE, which every REST API uses (rule 911100 would
 // refuse them in Block); TRACE, CONNECT and WebDAV methods stay refused.
@@ -96,9 +107,18 @@ SecRule REQUEST_HEADERS:Content-Type "^application/(?:json|csp-report|reports\+j
 SecAction "id:10002,phase:1,pass,nolog,ctl:requestBodyLimit=32768"
 SecRule REQUEST_HEADERS:Next-Action "@rx ^[0-9a-f]{40,64}$" "id:10003,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
 SecAction "id:10004,phase:1,pass,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |text/plain| |application/csp-report| |application/reports+json| |application/octet-stream|',setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
-SecRule REQUEST_HEADERS:Content-Type "^application/octet-stream(?:[;\s]|$)" "id:10005,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=RAW"
+SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:10005,phase:1,pass,nolog,chain"
+  SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafBinaryContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920420"
+SecRule REQUEST_METHOD "@streq PUT" "id:10006,phase:1,pass,nolog,chain"
+  SecRule &REQUEST_HEADERS:Content-Type "@eq 0" "ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920340,ctl:ruleRemoveById=920640"
 Include @crs-setup.conf.example
 `
+
+// wafBinaryContentType matches the content types whose bodies are binary
+// (rule 10005, D138), lowercase, followed by parameters or the end. A type
+// with a structured suffix (image/svg+xml) doesn't match: the subtype class
+// has no "+".
+const wafBinaryContentType = `^(?:application/(?:octet-stream|pdf|zip|x-zip-compressed|gzip|x-gzip|x-tar|x-bzip2|x-xz|zstd|x-7z-compressed|vnd\.rar|x-rar-compressed|java-archive|msword|vnd\.ms-(?:excel|powerpoint)|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|vnd\.oasis\.opendocument\.[a-z0-9.-]+)|(?:image|video|audio|font)/[a-z0-9][a-z0-9.-]*)(?:[;\s]|$)`
 
 // wafTail loads CRS's rules after the per-route rules.
 const wafTail = "Include @owasp_crs/*.conf\n"
@@ -106,8 +126,8 @@ const wafTail = "Include @owasp_crs/*.conf\n"
 // wafFirstRouteRule is the first id of the per-route rules (10000 and
 // 10001 are the body processors, 10002 the default body limit, 10003 the
 // server action body processor, 10004 the allowed content types and
-// methods, 10005 the raw upload body processor).
-const wafFirstRouteRule = 10006
+// methods, 10005 and 10006 the raw upload body processors).
+const wafFirstRouteRule = 10007
 
 // WafRoutes returns the routes that get the firewall: those asking for it,
 // except routes with clientAuth, the dashboard's system route (all upstreams

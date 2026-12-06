@@ -18,7 +18,8 @@ signIn:
 notes:
     - The first start installs Nextcloud and takes a few minutes before the address answers.
     - Files live on the service's volume at /var/www/html, backed up with it. Plan for 1 GB of memory and the disk your files need.
-    - Sync apps and uploads use WebDAV under /remote.php/; the template turns off the four firewall rules it trips there. Files sent as images, PDFs or archives can still be blocked; then set the firewall to Log only.
+    - Sync apps and uploads use WebDAV under /remote.php/; the template turns off the two firewall rules it trips there. Binary files such as images, PDFs and archives upload in Block mode.
+    - The firewall can still block a text file whose content looks like code, or a Markdown or CSV file uploaded in the browser. Add an exception from the blocked request on the Security page.
     - Background jobs run every 5 minutes inside the container.
     - A domain added later also goes into Nextcloud's trusted domains (Administration settings or config.php).
 inputs:
@@ -67,12 +68,13 @@ services:
         x-launchroom:
             releases: https://nextcloud.com/changelog/
             name: Nextcloud
-            # WebDAV (uploads, sync apps): PROPFIND/MKCOL/MOVE (911100) and
-            # PUT bodies without the content type CRS expects (920340,
-            # 920640, 921150). Only under /remote.php/.
+            # WebDAV (uploads, sync apps), only under /remote.php/:
+            # PROPFIND/MKCOL/MOVE (911100) and text files uploaded as
+            # text/plain, whose line breaks CRS reads as form field names
+            # (921150). Binary files pass as raw bodies (D138).
             firewall:
                 exceptions:
-                    - rules: [911100, 920340, 920640, 921150]
+                    - rules: [911100, 921150]
                       path: /remote.php/
             logo: nextcloud
             domain: ${input.domain}

@@ -220,15 +220,15 @@ A team adds templates in the format of §3.1 by upload, paste or an https URL; t
         x-launchroom:
             firewall:
                 exceptions:
-                    - rules: [911100, 920340, 920640, 921150]   # WebDAV methods and PUT bodies
+                    - rules: [911100, 921150]   # WebDAV methods and text/plain uploads
                       path: /remote.php/
 ```
 
 - Each rule under the path becomes one firewall exception of the service instance ([22](22-security-center.md) §6.4), created by `AddWafExclusions` when the template is applied (audited `waf.exclusion_added` with `origin: template`, counted against the 50 per service), stored with `origin = template` and listed in Settings → Web firewall as "from the template". A new environment or preview copied from an instance keeps them (`ServiceProvisioner`); exceptions people added stay with their environment.
 - `App\Support\Security\FirewallExceptionRules` decides what a template may turn off: detection rules of the pinned CRS known by name (911000–944999), a path prefix below `/` in the firewall's path grammar without `//`, `.` or `..` segments, no request part (`target`), 1 to 8 rules per entry, at most 16 exceptions per service, app and image services only. Anything else is a refused note with its line, so the file fails the strict check.
-- **Visible before anything is created**: the template sheet's **Web firewall** section (and the live check of **Add your own template**) says "This template turns off 4 firewall rules under /remote.php/ on Nextcloud." with each rule's message, and for a team's template that launchroom didn't review it. **Check for updates** lists firewall changes on their own line ("Firewall exceptions of nextcloud").
+- **Visible before anything is created**: the template sheet's **Web firewall** section (and the live check of **Add your own template**) says "This template turns off 2 firewall rules under /remote.php/ on Nextcloud." with each rule's message, and for a team's template that launchroom didn't review it. **Check for updates** lists firewall changes on their own line ("Firewall exceptions of nextcloud").
 - **Team templates need no extra confirmation**: using a template requires `projects.manage`, which also adds exceptions by hand; owners and admins added the file after the check showed its exceptions; an update applies only the SHA-256 whose diff was shown; the exceptions are narrow, audited and removable.
-- Verified on Nextcloud in Block mode: PROPFIND, MKCOL, MOVE and PUT with `application/octet-stream` or text pass; PROPFIND outside `/remote.php/` is still refused. A PUT of binary data typed `image/png`, `application/pdf` or `application/zip` (or untyped) is still refused: CRS parses such a body as form data and its bytes trip attack rules (920270, 932130, 941100, 942100, …), which no template should turn off. The template's note says so; parsing upload types as raw bodies (as `application/octet-stream` is, D94) is the platform-side fix.
+- Verified on Nextcloud in Block mode: PROPFIND, MKCOL, MOVE and PUT with `application/octet-stream` or text pass; PROPFIND outside `/remote.php/` is still refused. Since D138 binary uploads are raw bodies, so the template needs only 911100 (WebDAV methods) and 921150 (a `text/plain` file's line breaks read as form field names); verified 2026-12-06 with a PNG, a PDF and a ZIP uploaded by `PUT` with their type and without one (201, same bytes back). Still refused, and said in the template's notes: a text file whose content looks like code, and types outside CRS's list such as `text/markdown` or `text/csv` (the browser uploader sends the file's own type for files below the chunk size).
 
 ## 4. UI
 

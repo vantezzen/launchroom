@@ -119,11 +119,11 @@ func TestRenderWafGolden(t *testing.T) {
 		"SecRuleEngine On\n",
 		"SecAuditLog http://127.0.0.1:2023/waf\n",
 		"SecAuditLogParts AKZ\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10006,phase:1,pass,nolog,chain"` + "\n" +
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10007,phase:1,pass,nolog,chain"` + "\n" +
 			`  SecRule REQUEST_FILENAME "@beginsWith /api/search" "ctl:ruleRemoveTargetById=942100;ARGS:q"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10007,phase:1,pass,nolog,ctl:ruleRemoveById=920350"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10008,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10009,phase:1,pass,nolog,ctl:requestBodyLimit=131072"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10008,phase:1,pass,nolog,ctl:ruleRemoveById=920350"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10009,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10010,phase:1,pass,nolog,ctl:requestBodyLimit=131072"` + "\n",
 		"SecRequestBodyLimit 1048576\n",
 		"SecArgumentsLimit 256\n",
 		`SecAction "id:10002,phase:1,pass,nolog,ctl:requestBodyLimit=32768"` + "\n",
@@ -132,18 +132,23 @@ func TestRenderWafGolden(t *testing.T) {
 		`SecRule REQUEST_HEADERS:Next-Action "@rx ^[0-9a-f]{40,64}$" "id:10003,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"` + "\n",
 		`SecRule REQUEST_HEADERS:Content-Type "^application/(?:json|csp-report|reports\+json)" "id:10001,`,
 		"|application/json| |text/plain| |application/csp-report| |application/reports+json| |application/octet-stream|',",
-		// REST APIs and raw uploads: PUT, PATCH and DELETE are allowed, an
-		// application/octet-stream body is handed to the rules unparsed.
+		// REST APIs and raw uploads (D138): PUT, PATCH and DELETE are
+		// allowed; a binary body (one Content-Type header naming a binary
+		// type) and the body of a PUT without a type are handed to the rules
+		// unparsed.
 		"setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'\"\n",
-		`SecRule REQUEST_HEADERS:Content-Type "^application/octet-stream(?:[;\s]|$)" "id:10005,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=RAW"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10010,phase:1,pass,nolog,setvar:tx.blocking_paranoia_level=2"` + "\n",
+		`SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:10005,phase:1,pass,nolog,chain"` + "\n" +
+			`  SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafBinaryContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920420"` + "\n",
+		`SecRule REQUEST_METHOD "@streq PUT" "id:10006,phase:1,pass,nolog,chain"` + "\n" +
+			`  SecRule &REQUEST_HEADERS:Content-Type "@eq 0" "ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920340,ctl:ruleRemoveById=920640"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10011,phase:1,pass,nolog,setvar:tx.blocking_paranoia_level=2"` + "\n",
 	} {
 		if !strings.Contains(dirs, want) {
 			t.Errorf("directives lack %q:\n%s", want, dirs)
 		}
 	}
 	// CRS's setup comes first, its rules last, the per-route rules between.
-	if i, j, k := strings.Index(dirs, "Include @crs-setup.conf.example"), strings.Index(dirs, "@streq"), strings.Index(dirs, "Include @owasp_crs/*.conf"); i < 0 || i > j || j > k || !strings.HasSuffix(dirs, "Include @owasp_crs/*.conf\n") {
+	if i, j, k := strings.Index(dirs, "Include @crs-setup.conf.example"), strings.Index(dirs, "@streq rt_"), strings.Index(dirs, "Include @owasp_crs/*.conf"); i < 0 || i > j || j > k || !strings.HasSuffix(dirs, "Include @owasp_crs/*.conf\n") {
 		t.Errorf("directive order:\n%s", dirs)
 	}
 	// Every rule id is unique and in the local range.
@@ -163,6 +168,34 @@ func TestRenderWafGolden(t *testing.T) {
 	// Blocked requests get the firewall page with the reference id, only on firewalled hosts.
 	if !bytes.Contains(cfg, []byte("This request was blocked")) || !bytes.Contains(cfg, []byte(`\u003ccode\u003e{http.error.id}`)) {
 		t.Error("no blocked page")
+	}
+}
+
+// TestWafBinaryContentType (D138): the types whose bodies go to the RAW
+// processor. Form, JSON, XML and text types stay parsed; SVG is text.
+func TestWafBinaryContentType(t *testing.T) {
+	re := regexp.MustCompile(wafBinaryContentType)
+	for _, ct := range []string{
+		"application/octet-stream", "application/octet-stream; charset=binary", "image/png", "image/jpeg",
+		"image/webp", "image/vnd.microsoft.icon", "video/mp4", "audio/mpeg", "font/woff2", "application/pdf",
+		"application/zip", "application/x-zip-compressed", "application/gzip", "application/x-tar",
+		"application/x-7z-compressed", "application/vnd.rar", "application/zstd", "application/msword",
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"application/vnd.oasis.opendocument.text", "image/png;name=a.png",
+	} {
+		if !re.MatchString(ct) {
+			t.Errorf("%q is binary", ct)
+		}
+	}
+	for _, ct := range []string{
+		"", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "application/json",
+		"application/xml", "text/xml", "text/plain", "text/html", "image/svg+xml", "image/svg+xml; charset=utf-8",
+		"application/pdfx", "application/zip+json", "image/", "application/vnd.ms-excel.addin.macroenabled.12+xml",
+		"xapplication/pdf", "application/javascript",
+	} {
+		if re.MatchString(ct) {
+			t.Errorf("%q is not binary", ct)
+		}
 	}
 }
 

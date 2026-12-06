@@ -39,7 +39,7 @@ A service can have 50 exceptions. Keep them narrow: an exception without a path 
 
 Some templates need requests the firewall blocks by default. Nextcloud's file sync, for example, uses WebDAV under
 `/remote.php/`. Such a template adds the exceptions it needs when it creates the service, and its sheet says so before
-you create anything ("This template turns off 4 firewall rules under /remote.php/ on Nextcloud"). They appear in the
+you create anything ("This template turns off 2 firewall rules under /remote.php/ on Nextcloud"). They appear in the
 list as "from the template", always with a path, and new environments and previews of the service get them too.
 Exceptions you add yourself stay with their environment. See
 [Write your own template](/docs/projects/write-your-own-template#firewall-exceptions) for what a template may turn off.

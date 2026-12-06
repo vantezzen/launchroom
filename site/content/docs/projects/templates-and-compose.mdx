@@ -49,8 +49,8 @@ because Appwrite runs them through the server's Docker socket).
 enter the service's private address (such as `http://web:3000`), then move the app's domain to Anubis.
 
 **Nextcloud** syncs files over WebDAV, which the web firewall blocks by default. The template adds exceptions for the
-four rules WebDAV trips (911100, 920340, 920640 and 921150), only under `/remote.php/`; its sheet shows them before you
-create the project.
+two rules WebDAV trips (911100 for its methods, 921150 for text files sent as `text/plain`), only under `/remote.php/`;
+its sheet shows them before you create the project. Images, PDFs, archives and other binary files upload in Block mode.
 
 Open a template to see **What you get**: a picture of its services and connections, one line per service, and the CPU,
 memory and volumes it needs. Under **Set it up**, enter the project name and the inputs the template asks for (a

@@ -177,13 +177,13 @@ test('RabbitMQ declares AMQP as a private port next to its management UI (D137)'
         ->and($rabbit->privatePorts)->toBe([5672]);
 });
 
-test('Nextcloud brings the four WebDAV firewall exceptions under /remote.php/ (D137)', function (): void {
+test('Nextcloud brings the two WebDAV firewall exceptions under /remote.php/ (D137, D138)', function (): void {
     $nextcloud = curatedBlueprint('nextcloud')->service('nextcloud');
 
+    // Binary uploads are raw bodies since D138: the missing content type
+    // rules (920340, 920640) no longer fire on a PUT without a type.
     expect(array_map(static fn (BlueprintFirewallException $x): array => [$x->rule, $x->path], $nextcloud->firewallExceptions))->toBe([
         [911100, '/remote.php/'],
-        [920340, '/remote.php/'],
-        [920640, '/remote.php/'],
         [921150, '/remote.php/'],
     ]);
 });
