@@ -15,6 +15,7 @@ use App\Http\Routing\CurrentTeam;
 use App\Http\Toast;
 use App\Models\Project;
 use App\Models\Team;
+use App\Models\Templates\TeamTemplate;
 use App\Models\User;
 use App\Queries\TemplateRoom;
 use App\Services\Templates\TemplateCatalog;
@@ -39,10 +40,13 @@ final class TemplateController extends Controller
         Gate::authorize('create', [Project::class, $team]);
 
         return Inertia::render('projects/templates', [
-            'templates' => $catalog->summaries(),
+            // launchroom's templates, then the team's own (D136).
+            'templates' => $catalog->summariesFor($team),
             'categories' => TemplateCompiler::CATEGORIES,
             // Where it would go: "Fits on fra-1 (2.1 GB free)" (U27).
             'room' => $room->for($team),
+            'canManageTemplates' => Gate::allows('create', [TeamTemplate::class, $team]),
+            'maxTemplateBytes' => TeamTemplate::MAX_BYTES,
         ]);
     }
 
@@ -52,8 +56,33 @@ final class TemplateController extends Controller
         $definition = $catalog->template($template);
         abort_if(! $definition instanceof TemplateDefinition, 404);
 
+        return $this->create($request, $definition, $data, $user, $create, $deploy, $team);
+    }
+
+    /**
+     * A project from one of the team's own templates (D136), compiled from
+     * the stored file by the same strict compiler.
+     */
+    public function storeFromTeam(Request $request, TeamTemplate $teamTemplate, UseTemplateData $data, #[CurrentUser] User $user, TemplateCatalog $catalog, CreateProjectFromTemplate $create, DeployEnvironment $deploy, #[CurrentTeam] Team $team): RedirectResponse
+    {
+        abort_unless($teamTemplate->team_id === $team->id, 404);
+        Gate::authorize('create', [Project::class, $team]);
+        Gate::authorize('view', $teamTemplate);
+        $definition = $catalog->teamTemplate($teamTemplate);
+
+        if (! $definition instanceof TemplateDefinition) {
+            Toast::error("{$teamTemplate->name} doesn’t pass launchroom’s checks any more. Open it to see why.");
+
+            return back();
+        }
+
+        return $this->create($request, $definition, $data, $user, $create, $deploy, $team, $teamTemplate->public_id);
+    }
+
+    private function create(Request $request, TemplateDefinition $definition, UseTemplateData $data, User $user, CreateProjectFromTemplate $create, DeployEnvironment $deploy, Team $team, ?string $teamTemplate = null): RedirectResponse
+    {
         $actor = $this->auditActor($request, $user);
-        $project = $create->handle($team, $definition, $data, $user, $actor);
+        $project = $create->handle($team, $definition, $data, $user, $actor, $teamTemplate);
         $production = $project->production()->sole();
 
         if (! $data->deploy) {

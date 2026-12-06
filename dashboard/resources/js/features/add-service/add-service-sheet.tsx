@@ -41,7 +41,8 @@ export const choices: {
         heading: 'Add a database',
         logo: 'postgres',
         title: 'Database',
-        description: 'Postgres, MySQL, Redis, Valkey, MongoDB or ClickHouse.',
+        description:
+            'Postgres, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse.',
     },
     {
         id: 'image',

@@ -18,7 +18,7 @@ final class DataTabData extends Data
     public function __construct(
         public bool $available,
         public ?string $unavailableReason,
-        /** DatabaseEngine value (`postgres`, `mysql`, `redis`, `valkey`, `mongodb`, `clickhouse`). */
+        /** DatabaseEngine value (`postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongodb`, `clickhouse`). */
         public string $engine,
         public string $engineLabel,
         /**

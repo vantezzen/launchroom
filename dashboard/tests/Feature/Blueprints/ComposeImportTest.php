@@ -47,9 +47,9 @@ test('the preview shows the canvas and the notes, never a value', function (): v
         ->assertJsonPath('suggestedName', 'wordpress')
         ->assertJsonPath('preview.services.0.key', 'wordpress')
         ->assertJsonPath('preview.services.0.group', 'public')
-        ->assertJsonPath('preview.services.0.variables.2', ['key' => 'WORDPRESS_DB_PASSWORD', 'secret' => true, 'generated' => false, 'reference' => false])
-        ->assertJsonPath('preview.services.1.choice.engine', 'mysql')
-        ->assertJsonPath('preview.services.1.choice.managed', false)
+        ->assertJsonPath('preview.services.0.variables.2', ['key' => 'WORDPRESS_DB_PASSWORD', 'secret' => true, 'generated' => false, 'reference' => true])
+        ->assertJsonPath('preview.services.1.choice.engine', 'mariadb')
+        ->assertJsonPath('preview.services.1.choice.managed', true)
         ->assertJsonPath('preview.services.0.notes.0.kind', 'refused')
         ->assertJsonPath('preview.services.0.notes.0.line', 15);
 
@@ -93,7 +93,7 @@ test('importing creates the services, keeps secrets encrypted and deploys right 
     expect($services->keys()->sort()->values()->all())->toBe(['db', 'wordpress'])
         ->and($services['db']->kind)->toBe(ServiceKind::Database)
         ->and($wordpress->icon)->toBe('wordpress')
-        ->and($store->plaintext($project, $password))->toBe('${{db.MYSQL_PASSWORD}}')
+        ->and($store->plaintext($project, $password))->toBe('${{db.MARIADB_PASSWORD}}')
         ->and($password->type)->toBe(VariableType::Secret)
         ->and(Volume::query()->whereRelation('serviceInstance', 'service_id', $wordpress->id)->pluck('mount_path')->all())->toBe(['/var/www/html'])
         ->and(Connection::query()->where('from_service_id', $wordpress->id)->where('to_service_id', $services['db']->id)->exists())->toBeTrue()
@@ -103,7 +103,7 @@ test('importing creates the services, keeps secrets encrypted and deploys right 
     expect($audit->meta)->toMatchArray(['source' => 'compose', 'services' => ['image', 'database']])
         ->and(json_encode($audit->meta))->not->toContain('exampleuser');
 
-    $databasePassword = Variable::query()->where('service_id', $services['db']->id)->where('key', 'MYSQL_PASSWORD')->sole();
+    $databasePassword = Variable::query()->where('service_id', $services['db']->id)->where('key', 'MARIADB_PASSWORD')->sole();
     $generated = $store->plaintext($project, $databasePassword);
     expect($generated)->toMatch('/^[A-Za-z0-9]{32}$/')
         ->and(implode("\n", $logged))->not->toContain($generated);

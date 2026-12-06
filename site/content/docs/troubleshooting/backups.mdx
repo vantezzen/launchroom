@@ -73,7 +73,7 @@ An import stops before it changes anything when the file or the target doesn't f
 | "This dump comes from PostgreSQL 18.1, but postgres runs PostgreSQL 17" | A dump only imports into the same or a newer major version. Create the database with the newer version, or dump with the older version's `pg_dump` |
 | "postgres isn't empty (14 tables)" | Choose **Replace everything** (a safety snapshot is taken first), or `--replace` with the CLI |
 | "Couldn't reach db.example.com:5432 from server-1" | The source must be reachable from the database's server. Private and mesh addresses are blocked for imports like for apps. Check the host, port, password and TLS mode, or import a dump file instead |
-| "launchroom couldn't recognise this file" | Use `pg_dump -Fc` or plain SQL, `mysqldump`, or `mongodump --archive`. `pg_dumpall` files and `pg_dump -Fd`/`-Ft` aren't supported |
+| "launchroom couldn't recognise this file" | Use `pg_dump -Fc` or plain SQL, `mysqldump` or `mariadb-dump`, or `mongodump --archive`. `pg_dumpall` files and `pg_dump -Fd`/`-Ft` aren't supported |
 | "This dump holds more than one database" | Dump one database: `mysqldump <database>`, or `mongodump --db <database> --archive` |
 | An error from `pg_restore`, `psql`, `mysql` or `mongorestore` | The last lines of the tool's output are shown as they came. With **Replace everything**, the safety snapshot in Settings → Backups brings the old data back |
 | "The archive contains … outside the volume" | Volume imports refuse absolute paths, `..`, links pointing outside the archive and device files. Create the archive from inside the folder: `tar -czf uploads.tar.gz -C uploads .` |

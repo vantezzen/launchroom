@@ -1,0 +1,51 @@
+schema: launchroom.template/v1
+id: appsmith
+name: Appsmith
+tagline: Build internal tools, admin panels and dashboards on your data.
+description: >-
+    Drag-and-drop UI on top of your databases and APIs, with JavaScript where
+    you need it. The Community Edition runs as one container with its own
+    database on a volume, backed up with it.
+category: developer
+logo: appsmith
+website: https://www.appsmith.com
+license: Apache-2.0
+repositories:
+    - https://github.com/appsmithorg/appsmith
+notes:
+    - Plan for 4 GB of memory. The first start takes up to 5 minutes.
+    - Open the address right after the deploy to create the administrator account, then turn off sign-up in Admin settings under Authentication and invite your team.
+    - Appsmith keeps its MongoDB and Redis inside the container, so its volume backups pause it for a moment.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Leave empty to use the generated address.
+services:
+    appsmith:
+        image: docker.io/appsmith/appsmith-ce:v2.7.3@sha256:5d77d11240fb8f0348705e8162219bbfb474af380ad874536d1252577cf51ce4
+        ports: ['8000']
+        environment:
+            # Appsmith's own Caddy listens here; TLS ends at launchroom's edge.
+            PORT: '8000'
+            APPSMITH_BASE_URL: ${self.public_url}
+            APPSMITH_ENCRYPTION_PASSWORD: ${generate:hex:32}
+            APPSMITH_ENCRYPTION_SALT: ${generate:hex:32}
+            APPSMITH_DISABLE_TELEMETRY: 'true'
+        volumes:
+            - stacks:/appsmith-stacks
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:8000/api/v1/health']
+            start_period: 600s
+        deploy:
+            resources:
+                limits:
+                    memory: 4g
+        x-launchroom:
+            releases: https://github.com/appsmithorg/appsmith/releases
+            name: Appsmith
+            logo: appsmith
+            domain: ${input.domain}
+            backup: pause

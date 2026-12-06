@@ -1,5 +1,5 @@
 {
-  "description": "Database dump samples and what a sniffer must read from them (docs/14 \u00a712.3). A sample is `text` or `base64` bytes, gzipped first when `gzip` is true. expect: the format (protocol DataFormat), the family that made it (engine id; mariadb imports into mysql), versions, or refused (not importable at all) or generic (SQL without a dump tool's header). compatibility: whether a sample imports into engine at targetVersion. launchroomd (daemon/internal/backup) decides; the dashboard's FileSniffer gives early feedback with the same rules. Both tests read this file.",
+  "description": "Database dump samples and what a sniffer must read from them (docs/14 §12.3). A sample is `text` or `base64` bytes, gzipped first when `gzip` is true. expect: the format (protocol DataFormat), the family whose server made it (engine id; the server line decides, the tool's header only without one), versions, or refused (not importable at all) or generic (SQL without a dump tool's header). compatibility: whether a sample imports into engine at targetVersion (D135: MySQL dumps never into MariaDB; MariaDB dumps into MySQL unless they use MariaDB-only collations). launchroomd (daemon/internal/backup) decides; the dashboard's FileSniffer gives early feedback with the same rules. Both tests read this file.",
   "samples": [
     {
       "name": "pg-custom-15",
@@ -118,6 +118,26 @@
       }
     },
     {
+      "name": "mariadb-11.8-uca1400",
+      "text": "/*M!999999\\- enable the sandbox mode */ \n-- MariaDB dump 10.19-11.8.2-MariaDB, for debian-linux-gnu (x86_64)\n--\n-- Host: localhost    Database: wiki\n-- ------------------------------------------------------\n-- Server version\t11.8.2-MariaDB-ubu2404\n\nDROP TABLE IF EXISTS `pages`;\nCREATE TABLE `pages` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `title` varchar(255) NOT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;\n",
+      "expect": {
+        "format": "mysql_sql",
+        "family": "mariadb",
+        "serverVersion": "11.8.2",
+        "compressed": false
+      }
+    },
+    {
+      "name": "mariadb-dump-of-mysql-8.0",
+      "text": "/*M!999999\\- enable the sandbox mode */ \n-- MariaDB dump 10.19-11.4.2-MariaDB, for debian-linux-gnu (x86_64)\n--\n-- Host: db    Database: app\n-- ------------------------------------------------------\n-- Server version\t8.0.36\n",
+      "expect": {
+        "format": "mysql_sql",
+        "family": "mysql",
+        "serverVersion": "8.0.36",
+        "compressed": false
+      }
+    },
+    {
       "name": "mongo-archive-7.0",
       "base64": "beKZgWYAAAAQY29uY3VycmVudF9jb2xsZWN0aW9ucwAEAAAAAnZlcnNpb24ABAAAADAuMQACc2VydmVyX3ZlcnNpb24ABgAAADcuMC41AAJ0b29sX3ZlcnNpb24ACAAAADEwMC45LjQAAP////8=",
       "expect": {
@@ -213,6 +233,54 @@
       "engine": "mysql",
       "targetVersion": "8.4",
       "importable": true
+    },
+    {
+      "sample": "mariadb-11.4",
+      "engine": "mariadb",
+      "targetVersion": "11.4",
+      "importable": true
+    },
+    {
+      "sample": "mariadb-11.4",
+      "engine": "mariadb",
+      "targetVersion": "12.3",
+      "importable": true
+    },
+    {
+      "sample": "mariadb-11.8-uca1400",
+      "engine": "mariadb",
+      "targetVersion": "12.3",
+      "importable": true
+    },
+    {
+      "sample": "mariadb-11.8-uca1400",
+      "engine": "mariadb",
+      "targetVersion": "11.4",
+      "importable": false
+    },
+    {
+      "sample": "mariadb-11.8-uca1400",
+      "engine": "mysql",
+      "targetVersion": "8.4",
+      "importable": false
+    },
+    {
+      "sample": "mysql-8.0",
+      "engine": "mariadb",
+      "targetVersion": "12.3",
+      "importable": false
+    },
+    {
+      "sample": "mariadb-dump-of-mysql-8.0",
+      "engine": "mysql",
+      "targetVersion": "8.4",
+      "importable": true
+    },
+    {
+      "sample": "mariadb-dump-of-mysql-8.0",
+      "engine": "mariadb",
+      "targetVersion": "12.3",
+      "importable": false
     },
     {
       "sample": "mongo-archive-7.0",

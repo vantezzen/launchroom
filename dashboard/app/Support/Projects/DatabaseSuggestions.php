@@ -89,8 +89,12 @@ final class DatabaseSuggestions
             return [DatabaseEngine::Postgres, 'DB_CONNECTION=pgsql in '.$source];
         }
 
-        if (in_array($connection, ['mysql', 'mariadb'], true)) {
-            return [DatabaseEngine::MySql, "DB_CONNECTION={$connection} in {$source}"];
+        if ($connection === 'mysql') {
+            return [DatabaseEngine::MySql, 'DB_CONNECTION=mysql in '.$source];
+        }
+
+        if ($connection === 'mariadb') {
+            return [DatabaseEngine::MariaDb, 'DB_CONNECTION=mariadb in '.$source];
         }
 
         if ($connection === 'mongodb') {
@@ -105,7 +109,8 @@ final class DatabaseSuggestions
             $scheme = strtolower((string) strtok($variables[$key], ':'));
 
             return match (true) {
-                str_starts_with($scheme, 'mysql') || $scheme === 'mariadb' => [DatabaseEngine::MySql, "{$key} in {$source}"],
+                str_starts_with($scheme, 'mariadb') => [DatabaseEngine::MariaDb, "{$key} in {$source}"],
+                str_starts_with($scheme, 'mysql') => [DatabaseEngine::MySql, "{$key} in {$source}"],
                 str_starts_with($scheme, 'mongodb') => [DatabaseEngine::MongoDb, "{$key} in {$source}"],
                 str_starts_with($scheme, 'sqlite') || $scheme === 'file' => null,
                 default => [DatabaseEngine::Postgres, "{$key} in {$source}"],
@@ -116,6 +121,10 @@ final class DatabaseSuggestions
 
         if (($key = self::first($keys, ['PGHOST', 'PGDATABASE', 'POSTGRES_HOST', 'POSTGRES_DB', 'POSTGRES_PASSWORD'])) !== null) {
             return [DatabaseEngine::Postgres, "{$key} in {$source}"];
+        }
+
+        if (($key = self::first($keys, ['MARIADB_HOST', 'MARIADB_DATABASE', 'MARIADB_URL'])) !== null) {
+            return [DatabaseEngine::MariaDb, "{$key} in {$source}"];
         }
 
         if (($key = self::first($keys, ['MYSQL_HOST', 'MYSQL_DATABASE', 'MYSQL_URL'])) !== null) {

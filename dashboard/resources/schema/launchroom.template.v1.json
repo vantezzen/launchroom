@@ -1,0 +1,488 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://launchroom.vantezzen.io/schema/launchroom.template.v1.json",
+    "title": "launchroom template",
+    "description": "A launchroom template (launchroom.template/v1): an app or stack with its services, databases and generated secrets. launchroom checks every line with the same strict rules as its own templates. Docs: https://launchroom.vantezzen.io/docs/projects/write-your-own-template",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "schema",
+        "id",
+        "name",
+        "tagline",
+        "description",
+        "category",
+        "logo",
+        "services"
+    ],
+    "properties": {
+        "schema": {
+            "description": "The format and its version.",
+            "const": "launchroom.template/v1"
+        },
+        "id": {
+            "description": "The template's id: lowercase letters, digits and dashes. Adding a file with the same id replaces your team's template.",
+            "$ref": "#/$defs/slug"
+        },
+        "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+        },
+        "tagline": {
+            "description": "One line on the card.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+        },
+        "description": {
+            "description": "Two sentences on the detail sheet.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+        },
+        "category": {
+            "enum": [
+                "stacks",
+                "analytics",
+                "automation",
+                "content",
+                "developer",
+                "storage",
+                "search",
+                "monitoring",
+                "data"
+            ]
+        },
+        "logo": {
+            "description": "A glyph key (umami, postgres, docker, app, …). See the docs for the list.",
+            "type": "string",
+            "maxLength": 64,
+            "examples": ["app", "docker", "postgres", "node", "python"]
+        },
+        "website": {
+            "type": "string",
+            "pattern": "^https://",
+            "maxLength": 255
+        },
+        "license": {
+            "description": "The app's licence, shown on the sheet.",
+            "type": "string",
+            "maxLength": 40
+        },
+        "repositories": {
+            "description": "Only used by launchroom's own templates.",
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+                "type": "string"
+            }
+        },
+        "starter": {
+            "description": "Stacks with a repository input: a public starter repository (canonical https URL).",
+            "type": "string"
+        },
+        "signIn": {
+            "description": "The first sign-in, shown with copy buttons: a user and either a published default password or the variable that holds a generated one.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["user"],
+            "properties": {
+                "user": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._@+-]{1,64}$"
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "passwordVariable": {
+                    "type": "string"
+                }
+            }
+        },
+        "notes": {
+            "description": "Requirements and limits on the detail sheet.",
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+            }
+        },
+        "inputs": {
+            "description": "The few things the setup asks for. Everything else is generated.",
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+                "$ref": "#/$defs/input"
+            }
+        },
+        "services": {
+            "description": "Compose services, a strict subset translated by launchroom's allow-list. Keys are slugs.",
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+                "$ref": "#/$defs/slug"
+            },
+            "additionalProperties": {
+                "$ref": "#/$defs/service"
+            }
+        },
+        "configs": {
+            "description": "Compose configs with inline content only, written as read-only files. Literal: no expressions, no secrets.",
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "required": ["content"],
+                "additionalProperties": false,
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "maxLength": 65536
+                    }
+                }
+            }
+        }
+    },
+    "$defs": {
+        "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        },
+        "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "type"],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9_]{0,31}$"
+                },
+                "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                },
+                "type": {
+                    "description": "text, email, domain, or repository (stacks built from your code).",
+                    "enum": ["text", "email", "domain", "repository"]
+                },
+                "optional": {
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "placeholder": {
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
+        "service": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "image": {
+                    "description": "The image to run: a reference with a tag, ideally pinned by digest (ghcr.io/owner/app:1.2.3@sha256:…). Leave it out for a managed database (x-launchroom.database) or an app built from the repository input.",
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "build": {
+                    "description": "Apps built from the repository input (x-launchroom.source: repository): the root directory, Dockerfile and stage.",
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "context": {
+                                    "type": "string"
+                                },
+                                "dockerfile": {
+                                    "type": "string"
+                                },
+                                "target": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        }
+                    ]
+                },
+                "command": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "maxLength": 4096
+                        },
+                        {
+                            "type": "array",
+                            "maxItems": 256,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 4096
+                            }
+                        }
+                    ],
+                    "description": "The start command. A list of arguments, or a string split like a shell splits words, without any shell syntax."
+                },
+                "entrypoint": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "maxLength": 4096
+                        },
+                        {
+                            "type": "array",
+                            "maxItems": 256,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 4096
+                            }
+                        }
+                    ],
+                    "description": "Overrides the image's entrypoint, as arguments."
+                },
+                "ports": {
+                    "description": "The container port the service listens on. It becomes public with a generated domain. Host ports are never published.",
+                    "type": "array",
+                    "items": {
+                        "type": ["string", "integer", "object"]
+                    }
+                },
+                "expose": {
+                    "description": "More private ports next to the main one (also non-HTTP ports such as 5672). Other services reach them as <service>:<port>, also from other servers; they never get a domain. At most 8.",
+                    "type": "array",
+                    "items": {
+                        "type": ["string", "integer"]
+                    }
+                },
+                "environment": {
+                    "description": "Variables. Values may use ${generate:…}, ${service.<key>.…}, ${self.…} and ${input.<id>}.",
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": ["string", "number", "boolean", "null"]
+                            }
+                        },
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    ]
+                },
+                "depends_on": {
+                    "description": "Connections to databases and web services of the template (canvas edges).",
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        {
+                            "type": "object"
+                        }
+                    ]
+                },
+                "volumes": {
+                    "description": "Named or anonymous volumes (name:/path or /path). Server folders, files and the Docker socket are refused.",
+                    "type": "array",
+                    "items": {
+                        "type": ["string", "object"]
+                    }
+                },
+                "configs": {
+                    "description": "Config files from the top-level configs, written read-only before the service starts.",
+                    "type": "array",
+                    "items": {
+                        "type": ["string", "object"]
+                    }
+                },
+                "healthcheck": {
+                    "description": "curl or wget against localhost becomes an HTTP check, nc -z localhost <port> a TCP check, anything else a TCP check on the service's port. A URL or nc port other than the service's checks that port (a health or management port). launchroom probes from outside and never runs the test.",
+                    "type": "object"
+                },
+                "stop_grace_period": {
+                    "description": "Stop timeout, up to 5 minutes (30s, 1m30s).",
+                    "type": "string"
+                },
+                "stop_signal": {
+                    "description": "SIGTERM or SIGINT.",
+                    "enum": ["SIGTERM", "SIGINT"]
+                },
+                "deploy": {
+                    "description": "replicas and resources.limits (cpus, memory). On a managed database only resources.limits applies: its size, within the limits people can set (memory 16 MB to 1 TB, 0.05 to 1024 CPUs).",
+                    "type": "object"
+                },
+                "scale": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64
+                },
+                "cpus": {
+                    "type": ["number", "string"]
+                },
+                "mem_limit": {
+                    "type": ["string", "integer"]
+                },
+                "shm_size": {
+                    "type": ["string", "integer"]
+                },
+                "tmpfs": {
+                    "type": ["string", "array"]
+                },
+                "user": {
+                    "description": "A user name or uid[:gid].",
+                    "type": "string"
+                },
+                "cap_add": {
+                    "description": "Capabilities from launchroom's allow-list only.",
+                    "type": "array",
+                    "items": {
+                        "enum": [
+                            "CHOWN",
+                            "DAC_OVERRIDE",
+                            "FOWNER",
+                            "NET_BIND_SERVICE",
+                            "SETGID",
+                            "SETUID"
+                        ]
+                    }
+                },
+                "x-launchroom": {
+                    "$ref": "#/$defs/launchroom"
+                }
+            }
+        },
+        "launchroom": {
+            "description": "launchroom's settings for the service.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "description": "The service's display name.",
+                    "type": "string",
+                    "maxLength": 60
+                },
+                "logo": {
+                    "description": "A glyph key.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "database": {
+                    "description": "A managed database instead of an image.",
+                    "type": "object",
+                    "required": ["engine", "version"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "engine": {
+                            "enum": [
+                                "postgres",
+                                "mysql",
+                                "mariadb",
+                                "redis",
+                                "valkey",
+                                "mongodb",
+                                "clickhouse"
+                            ]
+                        },
+                        "version": {
+                            "type": "string"
+                        },
+                        "flavour": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "source": {
+                    "description": "An app built from the repository input.",
+                    "const": "repository"
+                },
+                "parent": {
+                    "description": "Worker or cron of another service (same image or build).",
+                    "$ref": "#/$defs/slug"
+                },
+                "public": {
+                    "type": "boolean"
+                },
+                "domain": {
+                    "description": "A custom domain, usually \"${input.domain}\".",
+                    "type": "string"
+                },
+                "connect": {
+                    "description": "Connection style per target: url, laravel or parts.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "enum": ["url", "laravel", "parts"]
+                    }
+                },
+                "backup": {
+                    "description": "pause: volume backups freeze the service while they read its volumes.",
+                    "const": "pause"
+                },
+                "provides": {
+                    "description": "What a connection to this service injects instead of <SLUG>_URL.",
+                    "type": "object",
+                    "maxProperties": 16,
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "firewall": {
+                    "description": "Web firewall exceptions the service needs, added like exceptions people add by hand and shown before anything is created. Only detection rules of the firewall (911000 to 944999), always below a path prefix, at most 16 rules per service in total.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["exceptions"],
+                    "properties": {
+                        "exceptions": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 16,
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rules", "path"],
+                                "properties": {
+                                    "rules": {
+                                        "description": "CRS rule ids, such as 911100.",
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "maxItems": 8,
+                                        "items": {
+                                            "type": "integer",
+                                            "minimum": 911000,
+                                            "maximum": 944999
+                                        }
+                                    },
+                                    "path": {
+                                        "description": "A path prefix below /, such as /remote.php/.",
+                                        "type": "string",
+                                        "pattern": "^/[A-Za-z0-9._~/-]{1,127}$"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "releases": {
+                    "description": "https link to the image's release notes.",
+                    "type": "string",
+                    "pattern": "^https://"
+                },
+                "schedule": {
+                    "description": "Cron services.",
+                    "type": ["object", "string"]
+                }
+            }
+        }
+    }
+}

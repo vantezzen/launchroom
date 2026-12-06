@@ -90,6 +90,13 @@ final class WorkloadSpec extends Data
         public ?array $tmpfs = null,
         /** The container user, a name or uid[:gid] (daemon feature `runtimeOptions`, D130). */
         public ?string $user = null,
+        /**
+         * More container ports published on the mesh IP next to
+         * `publishOnMesh` (daemon feature `meshExtraPorts`, D137).
+         *
+         * @var list<array{target: int, port: int}>|null
+         */
+        public ?array $publishOnMeshExtra = null,
     ) {}
 
     /**
@@ -158,6 +165,7 @@ final class WorkloadSpec extends Data
                 ? array_map(static fn (object $tmpfs): array => ['target' => Wire::string($tmpfs, 'target'), 'sizeMb' => Wire::int($tmpfs, 'sizeMb')], Wire::objects($wire, 'tmpfs'))
                 : null,
             user: Wire::nullableString($wire, 'user'),
+            publishOnMeshExtra: $mesh === null || ! is_array($mesh->extra ?? null) ? null : array_map(static fn (object $extra): array => ['target' => Wire::int($extra, 'target'), 'port' => Wire::int($extra, 'port')], Wire::objects($mesh, 'extra')),
         );
     }
 
@@ -243,7 +251,7 @@ final class WorkloadSpec extends Data
         }
 
         if ($this->publishOnMesh !== null) {
-            $wire['publishOnMesh'] = ['port' => $this->publishOnMesh];
+            $wire['publishOnMesh'] = ['port' => $this->publishOnMesh, ...($this->publishOnMeshExtra === null || $this->publishOnMeshExtra === [] ? [] : ['extra' => $this->publishOnMeshExtra])];
         }
 
         $wire['restart'] = $this->restart;

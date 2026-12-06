@@ -370,6 +370,35 @@ func TestEngineArgv(t *testing.T) {
 	}
 }
 
+// TestMySQLFamilyRestoresAsRoot: dumps keep root as DEFINER of objects root
+// created, which the service's user can't set (ERROR 1227), so MySQL and
+// MariaDB restores and verifications load as root when the service has
+// its password, and as the service's user otherwise (D135).
+func TestMySQLFamilyRestoresAsRoot(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		engine state.DatabaseEngine
+		prefix string
+		bin    string
+	}{{state.EngineMySQL, "MYSQL", "mysql"}, {state.EngineMariaDB, "MARIADB", "mariadb"}} {
+		en, _ := engineFor(c.engine)
+		env := map[string]secret.Secret{c.prefix + "_USER": "app", c.prefix + "_DATABASE": "shop", c.prefix + "_PASSWORD": "pw-123456", c.prefix + "_ROOT_PASSWORD": "root-123456"}
+		cmd, err := en.restore(env)
+		if err != nil || cmd.argv[0] != c.bin || !slices.Contains(cmd.argv, "--user=root") || !slices.Contains(cmd.argv, "--database=shop") || !slices.Equal(cmd.env, []string{"MYSQL_PWD=root-123456"}) {
+			t.Fatalf("%s restore with root = %+v, %v", c.engine, cmd, err)
+		}
+		delete(env, c.prefix+"_ROOT_PASSWORD")
+		cmd, err = en.restore(env)
+		if err != nil || !slices.Contains(cmd.argv, "--user=app") || !slices.Equal(cmd.env, []string{"MYSQL_PWD=pw-123456"}) {
+			t.Fatalf("%s restore without root = %+v, %v", c.engine, cmd, err)
+		}
+		venv, _ := verifyEnv(c.engine)
+		if cmd, err = en.restore(venv); err != nil || !slices.Contains(cmd.argv, "--user=root") {
+			t.Fatalf("%s verification restore = %+v, %v", c.engine, cmd, err)
+		}
+	}
+}
+
 func restoreSpec() *state.RestoreSpec {
 	return &state.RestoreSpec{
 		Kind: state.BackupDatabase, Snapshot: state.SnapshotID(snapshotID[:8]), Mode: state.RestoreNewService,

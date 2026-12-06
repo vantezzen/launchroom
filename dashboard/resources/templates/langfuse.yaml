@@ -1,0 +1,188 @@
+schema: launchroom.template/v1
+id: langfuse
+name: Langfuse
+tagline: Tracing, evals and prompt management for LLM apps.
+description: >-
+    See every LLM call of your app with its cost and latency, run evals and
+    version prompts. Langfuse v4 with its worker, a managed Postgres,
+    ClickHouse and Redis, and S3-compatible storage for raw events.
+category: monitoring
+logo: langfuse
+website: https://langfuse.com
+license: MIT
+repositories:
+    - https://github.com/langfuse/langfuse
+notes:
+    - Sign in with the email you entered. The password is LANGFUSE_INIT_USER_PASSWORD in the Langfuse service's variables.
+    - The first project's API keys are LANGFUSE_INIT_PROJECT_PUBLIC_KEY and LANGFUSE_INIT_PROJECT_SECRET_KEY in the same place. Sign-up is closed; invite your team from the organization settings.
+    - Plan for 6 GB of memory. ClickHouse may use up to 4 GB; for production traffic Langfuse suggests 8 GB, set in its Settings → Resources. The first start runs the migrations and takes a few minutes.
+    - Storage stays on the private network, so traces work but images and files attached to traces don't. To use them, give the storage service a domain and set LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT on Langfuse to it.
+inputs:
+    - id: email
+      label: Your email
+      type: email
+      description: Your sign-in for the first account.
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Your app's SDK sends traces here. Leave empty to use the generated address.
+services:
+    langfuse:
+        image: docker.io/langfuse/langfuse:4.94.0@sha256:6a08d0f90e11e05149197117602735d9aaa98c30eeeb445bc1844538f499aa67
+        ports: ['3000']
+        environment:
+            HOSTNAME: 0.0.0.0
+            # Node sizes its heap at half the memory limit by default, too little for Langfuse.
+            NODE_OPTIONS: --max-old-space-size=1536
+            NEXTAUTH_URL: ${self.public_url}
+            NEXTAUTH_SECRET: ${generate:base64:32}
+            SALT: ${generate:base64:32}
+            ENCRYPTION_KEY: ${generate:hex:32}
+            TELEMETRY_ENABLED: 'false'
+            AUTH_DISABLE_SIGNUP: 'true'
+            DATABASE_URL: ${service.db.url}
+            CLICKHOUSE_URL: http://${service.events.host}:${service.events.port}
+            CLICKHOUSE_MIGRATION_URL: clickhouse://${service.events.host}:${service.events.env.CLICKHOUSE_NATIVE_PORT}
+            CLICKHOUSE_USER: ${service.events.user}
+            CLICKHOUSE_PASSWORD: ${service.events.password}
+            CLICKHOUSE_DB: ${service.events.database}
+            CLICKHOUSE_CLUSTER_ENABLED: 'false'
+            REDIS_CONNECTION_STRING: ${service.cache.url}
+            LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+            LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+            LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+            LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://${service.storage.host}:7070
+            LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${service.storage.env.ROOT_ACCESS_KEY}
+            LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${service.storage.env.ROOT_SECRET_KEY}
+            LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+            LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+            LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+            LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+            LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://${service.storage.host}:7070
+            LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${service.storage.env.ROOT_ACCESS_KEY}
+            LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${service.storage.env.ROOT_SECRET_KEY}
+            LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+            LANGFUSE_S3_BATCH_EXPORT_ENABLED: 'false'
+            # The first organization, project and account, created on the first start.
+            LANGFUSE_INIT_ORG_ID: default
+            LANGFUSE_INIT_ORG_NAME: My organization
+            LANGFUSE_INIT_PROJECT_ID: default
+            LANGFUSE_INIT_PROJECT_NAME: My project
+            LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-${generate:uuid}
+            LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-${generate:uuid}
+            LANGFUSE_INIT_USER_EMAIL: ${input.email}
+            LANGFUSE_INIT_USER_NAME: Admin
+            LANGFUSE_INIT_USER_PASSWORD: ${generate:password:24}
+        depends_on: [db, events, cache, storage]
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'wget',
+                    '-qO-',
+                    'http://localhost:3000/api/public/health',
+                ]
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 2g
+        x-launchroom:
+            releases: https://github.com/langfuse/langfuse/releases
+            name: Langfuse
+            logo: langfuse
+            domain: ${input.domain}
+            provides:
+                LANGFUSE_HOST: ${self.public_url}
+                LANGFUSE_PUBLIC_KEY: ${self.env.LANGFUSE_INIT_PROJECT_PUBLIC_KEY}
+                LANGFUSE_SECRET_KEY: ${self.env.LANGFUSE_INIT_PROJECT_SECRET_KEY}
+    worker:
+        image: docker.io/langfuse/langfuse-worker:4.94.0@sha256:32b94b87c99ad51375e5dddf15c57f572e3d8a59aa602c63e68158c014caad8d
+        expose: ['3030']
+        environment:
+            HOSTNAME: 0.0.0.0
+            NEXTAUTH_URL: ${service.langfuse.public_url}
+            SALT: ${service.langfuse.env.SALT}
+            ENCRYPTION_KEY: ${service.langfuse.env.ENCRYPTION_KEY}
+            TELEMETRY_ENABLED: 'false'
+            DATABASE_URL: ${service.db.url}
+            CLICKHOUSE_URL: http://${service.events.host}:${service.events.port}
+            CLICKHOUSE_MIGRATION_URL: clickhouse://${service.events.host}:${service.events.env.CLICKHOUSE_NATIVE_PORT}
+            CLICKHOUSE_USER: ${service.events.user}
+            CLICKHOUSE_PASSWORD: ${service.events.password}
+            CLICKHOUSE_DB: ${service.events.database}
+            CLICKHOUSE_CLUSTER_ENABLED: 'false'
+            REDIS_CONNECTION_STRING: ${service.cache.url}
+            LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+            LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+            LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+            LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://${service.storage.host}:7070
+            LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${service.storage.env.ROOT_ACCESS_KEY}
+            LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${service.storage.env.ROOT_SECRET_KEY}
+            LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+            LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+            LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+            LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+            LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://${service.storage.host}:7070
+            LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${service.storage.env.ROOT_ACCESS_KEY}
+            LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${service.storage.env.ROOT_SECRET_KEY}
+            LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+            LANGFUSE_S3_BATCH_EXPORT_ENABLED: 'false'
+        depends_on: [db, events, cache, storage]
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://localhost:3030/api/health']
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
+        x-launchroom:
+            releases: https://github.com/langfuse/langfuse/releases
+            name: Langfuse worker
+            logo: langfuse
+    storage:
+        image: docker.io/versity/versitygw:v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5
+        # Langfuse doesn't create its bucket: a folder in the gateway's root is one.
+        entrypoint:
+            [
+                'sh',
+                '-c',
+                'mkdir -p /data/langfuse && exec versitygw --port :7070 posix /data',
+            ]
+        expose: ['7070']
+        environment:
+            ROOT_ACCESS_KEY: ${generate:password:20}
+            ROOT_SECRET_KEY: ${generate:password:40}
+        volumes:
+            - data:/data
+        healthcheck:
+            test: ['CMD', 'nc', '-z', 'localhost', '7070']
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            releases: https://github.com/versity/versitygw/releases
+            name: Storage
+            logo: s3
+    events:
+        # ClickHouse sizes its caches and merges by the memory it gets.
+        # Langfuse asks for 2 CPUs and 8 GB in production; 4 GB carries a
+        # small team, and Settings → Resources raises it.
+        deploy:
+            resources:
+                limits:
+                    cpus: '2'
+                    memory: 4g
+        x-launchroom:
+            name: ClickHouse
+            database: { engine: clickhouse, version: '26.8' }
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18' }
+    cache:
+        x-launchroom:
+            name: Redis
+            database: { engine: redis, version: '7' }

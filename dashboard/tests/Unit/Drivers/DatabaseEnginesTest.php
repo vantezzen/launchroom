@@ -74,6 +74,32 @@ test('connection variables are references to the provider, per framework style',
         ->and(DatabaseEngines::fromConfig()->for(DatabaseEngine::Redis)->connectionVariables(ConnectionStyle::Url, 'cache'))->toBe(['REDIS_URL' => '${{cache.REDIS_URL}}']);
 });
 
+test('MySQL keeps its variables; MariaDB has its own names and a mysql:// URL every client reads (D135)', function (): void {
+    $engines = DatabaseEngines::fromConfig();
+    $mysql = $engines->for(DatabaseEngine::MySql);
+    $maria = $engines->for(DatabaseEngine::MariaDb);
+    $keys = static fn ($driver): array => array_map(static fn ($variable): string => $variable->key, $driver->variables());
+    $url = static fn ($driver): string => collect($driver->variables())->firstWhere('key', 'DATABASE_URL')->value;
+
+    expect($keys($mysql))->toBe(['MYSQL_USER', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD', 'MYSQL_DATABASE', 'MYSQLHOST', 'MYSQLPORT', 'DATABASE_URL'])
+        ->and($url($mysql))->toBe('mysql://${{MYSQL_USER}}:${{MYSQL_PASSWORD}}@${{PRIVATE_HOST}}:3306/${{MYSQL_DATABASE}}')
+        ->and($mysql->connectionVariables(ConnectionStyle::Laravel, 'db'))->toBe([
+            'DB_CONNECTION' => 'mysql', 'DB_HOST' => '${{db.MYSQLHOST}}', 'DB_PORT' => '${{db.MYSQLPORT}}',
+            'DB_DATABASE' => '${{db.MYSQL_DATABASE}}', 'DB_USERNAME' => '${{db.MYSQL_USER}}', 'DB_PASSWORD' => '${{db.MYSQL_PASSWORD}}',
+        ])
+        ->and($mysql->connectionVariables(ConnectionStyle::Parts, 'db'))->toHaveKeys(['MYSQL_HOST', 'MYSQL_PORT', 'MYSQL_USER', 'MYSQL_PASSWORD', 'MYSQL_DATABASE'])
+        ->and($keys($maria))->toBe(['MARIADB_USER', 'MARIADB_PASSWORD', 'MARIADB_ROOT_PASSWORD', 'MARIADB_DATABASE', 'MARIADB_HOST', 'MARIADB_PORT', 'MARIADB_AUTO_UPGRADE', 'DATABASE_URL'])
+        ->and($url($maria))->toBe('mysql://${{MARIADB_USER}}:${{MARIADB_PASSWORD}}@${{PRIVATE_HOST}}:3306/${{MARIADB_DATABASE}}')
+        ->and($maria->connectionVariables(ConnectionStyle::Laravel, 'db'))->toMatchArray(['DB_CONNECTION' => 'mysql', 'DB_HOST' => '${{db.MARIADB_HOST}}', 'DB_PASSWORD' => '${{db.MARIADB_PASSWORD}}'])
+        ->and($maria->connectionVariables(ConnectionStyle::Parts, 'db'))->toBe([
+            'MARIADB_HOST' => '${{db.MARIADB_HOST}}', 'MARIADB_PORT' => '${{db.MARIADB_PORT}}', 'MARIADB_USER' => '${{db.MARIADB_USER}}',
+            'MARIADB_PASSWORD' => '${{db.MARIADB_PASSWORD}}', 'MARIADB_DATABASE' => '${{db.MARIADB_DATABASE}}',
+        ])
+        ->and($maria->versions())->toBe(['12.3', '11.8', '11.4'])
+        ->and($maria->volumeMountPath('12.3'))->toBe('/var/lib/mysql')
+        ->and($maria->importFormat()->urlSchemes)->toBe(['mariadb', 'mysql']);
+});
+
 test('redis-compatible engines never put the password in argv', function (DatabaseEngine $engine): void {
     $args = DatabaseEngines::fromConfig()->for($engine)->args('8') ?? [];
 
@@ -106,6 +132,7 @@ test('each engine states what it can do (docs/14 §7, §10, §12; docs/08 §15)'
         'postgres' => ['import' => ['postgres_custom', 'postgres_sql'], 'restore' => true, 'pitr' => 15, 'access' => 'postgres', 'client' => 'psql', 'export' => 'dump', 'php' => 'pdo_pgsql'],
         // launchroomd gzips MySQL exports (backup.exportFormat).
         'mysql' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mysql', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
+        'mariadb' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mariadb', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
         'redis' => ['import' => null, 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'redis-cli', 'export' => 'rdb', 'php' => 'redis'],
         'valkey' => ['import' => null, 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
         'mongodb' => ['import' => ['mongodb_archive'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'archive', 'php' => 'mongodb'],

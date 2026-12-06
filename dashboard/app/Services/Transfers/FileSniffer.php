@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Transfers;
 
 use App\Drivers\DatabaseEngines\DumpImport;
+use App\Enums\DatabaseEngine;
 
 /**
  * Recognises an uploaded file from its first bytes (docs/14 §12.3), so the
@@ -27,6 +28,9 @@ final class FileSniffer
     private const int TEXT_LIMIT = 1024 * 1024;
 
     /** SQL that starts with a statement after comments (launchroomd's reSQLStart). */
+    /** MariaDB's UCA 14.0 collations (its default since 11.5): MySQL has none of them. */
+    private const string MARIADB_ONLY = '~\b(?:utf8mb[34]|ucs2|utf16|utf32)_uca1400_~i';
+
     private const string SQL_START = '~^(?:\s++|--[^\n]*+\n|/\*.*?\*/)*+(?:SET|CREATE|INSERT|BEGIN|START|DROP|ALTER|COPY|SELECT|LOCK|USE)\b~is';
 
     public function database(string $head): SniffResult
@@ -70,10 +74,12 @@ final class FileSniffer
 
         if ($mariaHeader || str_contains($text, '-- MySQL dump')) {
             $server = self::match('/^-- Server version\s+([0-9][0-9A-Za-z.+_~-]*)/m', $text);
-            $family = $mariaHeader || ($server !== null && stripos($server, 'mariadb') !== false) ? 'mariadb' : 'mysql';
+            // The server made the data (mariadb-dump also dumps MySQL
+            // servers); the tool's header only when the server isn't named.
+            $family = ($server === null ? $mariaHeader : stripos($server, 'mariadb') !== false) ? 'mariadb' : 'mysql';
             $version = $server === null ? null : self::match('/^([0-9]+(?:\.[0-9]+){0,2})/', $server);
 
-            return new SniffResult('mysql_sql', $compressed, $family, $version);
+            return new SniffResult('mysql_sql', $compressed, $family, $version, mariaDbOnly: preg_match(self::MARIADB_ONLY, $text) === 1);
         }
 
         // No dump tool's header: launchroomd imports it as SQL of the target engine.
@@ -132,7 +138,17 @@ final class FileSniffer
             return "This is a {$result->detail()}, but {$serviceName} is {$label}.";
         }
 
-        // Another family (MariaDB into MySQL) has no comparable versions: a warning when it runs.
+        // MySQL and MariaDB are different engines (D135): a MySQL dump never
+        // goes into MariaDB; a MariaDB dump goes into MySQL with a warning
+        // unless it uses what only MariaDB has. Their versions don't compare.
+        if ($result->family === 'mysql' && $import->engine === DatabaseEngine::MariaDb) {
+            return "This dump comes from {$result->sourceVersionLabel(true)}, but {$serviceName} is MariaDB. Import it into a MySQL database, or dump the data from MariaDB.";
+        }
+
+        if ($result->family === 'mariadb' && $import->engine === DatabaseEngine::MySql && $result->mariaDbOnly) {
+            return "This dump comes from {$result->sourceVersionLabel(true)} and uses collations MySQL doesn’t have (utf8mb4_uca1400_ai_ci). Import it into a MariaDB database.";
+        }
+
         if ($result->family !== null && $result->family !== $import->engine->value) {
             return null;
         }

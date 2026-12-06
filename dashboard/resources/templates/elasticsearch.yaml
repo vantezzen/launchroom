@@ -1,0 +1,92 @@
+schema: launchroom.template/v1
+id: elasticsearch
+name: Elasticsearch
+tagline: Search and analytics engine, with Kibana to explore your data.
+description: >-
+    A single Elasticsearch node on the private network for full-text search,
+    logs and vectors, and Kibana as the web interface. Connect an app to
+    Elasticsearch on the canvas to hand it ELASTICSEARCH_URL.
+category: search
+logo: elasticsearch
+website: https://www.elastic.co/elasticsearch
+license: Elastic-2.0
+repositories:
+    - https://github.com/elastic/elasticsearch
+    - https://github.com/elastic/kibana
+signIn:
+    user: elastic
+    passwordVariable: KIBANA_ELASTIC_PASSWORD
+notes:
+    - Plan for 3 GB of memory. Elasticsearch gets a 1 GB heap; raise ES_JAVA_OPTS and its memory limit together.
+    - Elasticsearch stays on the private network. Kibana is the public address and needs the elastic user to sign in.
+    - Memory-mapped index files are off because launchroom can't raise the server's vm.max_map_count. Indexing and search work as usual, a little slower on large indices.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Kibana's address. Leave empty to use the generated one.
+services:
+    elasticsearch:
+        image: docker.io/library/elasticsearch:9.5.7@sha256:5de5288b464c7bc4445637979d505255fc673fa45ad938ba846badc866c4464d
+        expose: ['9200']
+        environment:
+            ES_SETTING_DISCOVERY_TYPE: single-node
+            ES_SETTING_XPACK_SECURITY_ENABLED: 'true'
+            ES_SETTING_XPACK_SECURITY_HTTP_SSL_ENABLED: 'false'
+            ES_SETTING_XPACK_SECURITY_TRANSPORT_SSL_ENABLED: 'false'
+            ES_SETTING_NODE_STORE_ALLOW__MMAP: 'false'
+            ES_JAVA_OPTS: -Xms1g -Xmx1g
+            ELASTIC_PASSWORD: ${generate:password:32}
+            ELASTICSEARCH_URL: http://elastic:${self.env.ELASTIC_PASSWORD}@${self.host}:9200
+        volumes:
+            - data:/usr/share/elasticsearch/data
+        healthcheck:
+            test: ['CMD', 'nc', '-z', 'localhost', '9200']
+            start_period: 120s
+        deploy:
+            resources:
+                limits:
+                    memory: 2g
+        x-launchroom:
+            releases: https://www.elastic.co/docs/release-notes/elasticsearch
+            name: Elasticsearch
+            logo: elasticsearch
+            provides:
+                ELASTICSEARCH_URL: ${self.env.ELASTICSEARCH_URL}
+    kibana:
+        image: docker.io/library/kibana:9.5.7@sha256:fae308901fedd4bc46f34427aff4b96584c5cf00b466b840518178ef88c718b5
+        # Kibana signs in as kibana_system: set that user's password with the
+        # elastic user first (the official Compose file's setup step), then start.
+        command:
+            [
+                'sh',
+                '-c',
+                'until curl -s -X POST -u "elastic:$$KIBANA_ELASTIC_PASSWORD" -H "Content-Type: application/json" "$$ELASTICSEARCH_HOSTS/_security/user/kibana_system/_password" -d "{\"password\":\"$$ELASTICSEARCH_PASSWORD\"}" | grep -q "^{}"; do echo "Waiting for Elasticsearch"; sleep 5; done; exec /usr/local/bin/kibana-docker',
+            ]
+        ports: ['5601']
+        environment:
+            ELASTICSEARCH_HOSTS: http://${service.elasticsearch.host}:9200
+            ELASTICSEARCH_USERNAME: kibana_system
+            ELASTICSEARCH_PASSWORD: ${generate:password:32}
+            KIBANA_ELASTIC_PASSWORD: ${service.elasticsearch.env.ELASTIC_PASSWORD}
+            SERVER_PUBLICBASEURL: ${self.public_url}
+            XPACK_SECURITY_ENCRYPTIONKEY: ${generate:password:32}
+            XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${generate:password:32}
+            XPACK_REPORTING_ENCRYPTIONKEY: ${generate:password:32}
+            STATUS_ALLOWANONYMOUS: 'true'
+            TELEMETRY_OPTIN: 'false'
+            NODE_OPTIONS: --max-old-space-size=1024
+        depends_on: [elasticsearch]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:5601/api/status']
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 1536m
+        x-launchroom:
+            releases: https://www.elastic.co/docs/release-notes/kibana
+            name: Kibana
+            logo: kibana
+            domain: ${input.domain}

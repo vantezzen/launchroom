@@ -17,6 +17,7 @@ use App\Data\Imports\SourceProject;
 use App\Data\Imports\SourceService;
 use App\Data\Imports\SourceVariable;
 use App\Data\Imports\SourceVolume;
+use App\Enums\DatabaseEngine;
 use App\Enums\Imports\DataPath;
 use App\Enums\Imports\DataUnlock;
 use App\Enums\Imports\ImportSourceKind;
@@ -313,6 +314,11 @@ it('plans the shared database as one project with both logical databases', funct
     $links = array_values(array_filter($plan->links, fn (InferredLink $link): bool => $link->to === 'uGQO3BJMme0NHjzP3TpzD'));
     expect(array_map(fn (InferredLink $link): LinkKind => $link->kind, $links))->each->toBe(LinkKind::Hostname)
         ->and(array_map(fn (InferredLink $link): string => $link->evidence, $links))->toContain('DATABASE_URL in blog-web points at shop-db.', 'DB_HOST in shop-worker names shop-db.');
+
+    // D135: MariaDB stays MariaDB, at its own version.
+    $legacy = array_find($plan->projects, fn ($project): bool => $project->name === 'legacy');
+    $wiki = array_find($legacy->blueprint->services, fn (BlueprintService $service): bool => $service->origin?->ref === dokployDatabase($inventory, 'wiki-mariadb')->ref);
+    expect([$wiki?->database?->engine, $wiki?->database?->version])->toBe([DatabaseEngine::MariaDb, '11.4']);
 
     // The never-deployed databases of legacy aren't reachable; the stack goes on as its own project.
     $types = array_map(fn (NeedsYouQuestion $question): string => $question->id, $plan->questions);

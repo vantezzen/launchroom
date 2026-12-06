@@ -57,6 +57,9 @@ func dbStopEngines() []dbStopEngine {
 	mysql := func(args ...string) []string {
 		return append([]string{"mysql", "--protocol=TCP", "--host=127.0.0.1", "--user=app", "--batch", "--skip-column-names", "app"}, args...)
 	}
+	mariadb := func(args ...string) []string {
+		return append([]string{"mariadb", "--protocol=TCP", "--host=127.0.0.1", "--user=app", "--batch", "--skip-column-names", "app"}, args...)
+	}
 	mongosh := func(script string) []string {
 		return []string{"mongosh", "--quiet", "--norc", "mongodb://app:pw-dbstop-123456@127.0.0.1:27017/app?authSource=admin", "--eval", script}
 	}
@@ -81,6 +84,17 @@ func dbStopEngines() []dbStopEngine {
 			read:    mysql("-e", "SELECT body FROM notes"), want: "kept",
 			stopped:     "Shutdown complete",
 			uncleanLogs: []string{"crash recovery", "not shut down normally"},
+		},
+		{
+			// D135: mariadbd is PID 1 after the entrypoint's gosu.
+			name: "mariadb", image: mariadbImage, mount: "/var/lib/mysql", signal: state.SignalTerm, memoryMB: 1024,
+			env:     mariaEnv("pw-dbstop-123456"),
+			execEnv: []string{"MYSQL_PWD=pw-dbstop-123456"},
+			ready:   mariadb("-e", "SELECT 1"),
+			write:   mariadb("-e", "CREATE TABLE notes (body text); INSERT INTO notes VALUES ('kept')"),
+			read:    mariadb("-e", "SELECT body FROM notes"), want: "kept",
+			stopped:     "mariadbd: Shutdown complete",
+			uncleanLogs: []string{"crash recovery", "Starting crash recovery"},
 		},
 		{
 			// The driver feeds requirepass through stdin from a fixed shell

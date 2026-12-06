@@ -34,6 +34,8 @@ final class BlueprintService extends Data
      * @param  VolumeConsistency|null  $backupConsistency  how backups read its volumes (null: the default, live)
      * @param  list<TmpfsMount>  $tmpfs  in-memory folders (D130)
      * @param  list<BlueprintDomain>  $domains  custom domains to add, besides `domain`
+     * @param  list<int>  $privatePorts  more ports other services reach besides `port`, never routed (D137)
+     * @param  list<BlueprintFirewallException>  $firewallExceptions  templates only: web firewall exceptions (D137)
      */
     public function __construct(
         public string $key,
@@ -75,6 +77,8 @@ final class BlueprintService extends Data
         public array $domains = [],
         /** Imports: where the service came from, stored as `services.imported_from` (D134). */
         public ?BlueprintOrigin $origin = null,
+        public array $privatePorts = [],
+        public array $firewallExceptions = [],
     ) {}
 
     /**

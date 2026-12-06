@@ -7,6 +7,7 @@ namespace App\Support\Compose;
 use App\Data\Blueprints\BlueprintBuild;
 use App\Data\Blueprints\BlueprintConnection;
 use App\Data\Blueprints\BlueprintDatabase;
+use App\Data\Blueprints\BlueprintFirewallException;
 use App\Data\Blueprints\BlueprintNote;
 use App\Data\Blueprints\BlueprintScaling;
 use App\Data\Blueprints\BlueprintService;
@@ -117,6 +118,12 @@ final class ServiceDraft
     /** @var array<string, string> templates' `x-launchroom.provides`: what a connection to it injects (D65) */
     public array $provides = [];
 
+    /** @var list<int> more ports other services reach (Compose `expose` and further `ports`, D137) */
+    public array $privatePorts = [];
+
+    /** @var list<BlueprintFirewallException> templates' `x-launchroom.firewall.exceptions` (D137) */
+    public array $firewallExceptions = [];
+
     /** Templates' `x-launchroom.backup`: how backups read its volumes (`pause` for databases kept as images). */
     public ?VolumeConsistency $backupConsistency = null;
 
@@ -160,7 +167,7 @@ final class ServiceDraft
             entrypoint: $this->kind === ServiceKind::Database ? null : $this->entrypoint,
             startCommand: $this->kind === ServiceKind::Database ? null : $this->command,
             healthcheck: $this->kind->isWeb() ? $this->healthcheck : null,
-            scaling: $this->scaling->isEmpty() || $this->kind === ServiceKind::Database ? null : $this->scaling,
+            scaling: $this->blueprintScaling(),
             capabilities: $this->kind === ServiceKind::Database ? [] : $this->capabilities,
             volumes: $this->kind->ownsVolumes() ? $this->volumes : [],
             variables: $this->kind === ServiceKind::Database ? [] : array_map(
@@ -186,7 +193,22 @@ final class ServiceDraft
             shmSizeMb: $this->kind === ServiceKind::Database ? null : $this->shmSizeMb,
             tmpfs: $this->kind === ServiceKind::Database ? [] : $this->tmpfs,
             user: $this->kind === ServiceKind::Database ? null : $this->user,
+            privatePorts: $this->kind->isWeb() ? array_values(array_diff($this->privatePorts, [$this->port])) : [],
+            firewallExceptions: $this->kind->isWeb() ? $this->firewallExceptions : [],
         );
+    }
+
+    /**
+     * A managed database keeps its single replica but takes a CPU and
+     * memory limit (D137); other services keep what the file said.
+     */
+    private function blueprintScaling(): ?BlueprintScaling
+    {
+        $scaling = $this->kind === ServiceKind::Database
+            ? new BlueprintScaling(cpus: $this->scaling->cpus, memoryMb: $this->scaling->memoryMb)
+            : $this->scaling;
+
+        return $scaling->isEmpty() ? null : $scaling;
     }
 
     private static function rank(BlueprintNoteKind $kind): int

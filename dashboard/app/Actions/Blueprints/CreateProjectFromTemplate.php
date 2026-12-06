@@ -28,9 +28,11 @@ final readonly class CreateProjectFromTemplate
     ) {}
 
     /**
+     * @param  string|null  $teamTemplate  public id of the team's own template it came from (D136)
+     *
      * @throws DomainRuleViolation
      */
-    public function handle(Team $team, TemplateDefinition $template, UseTemplateData $data, User $user, AuditActor $actor): Project
+    public function handle(Team $team, TemplateDefinition $template, UseTemplateData $data, User $user, AuditActor $actor, ?string $teamTemplate = null): Project
     {
         $name = trim($data->name ?? $template->name);
 
@@ -54,7 +56,7 @@ final readonly class CreateProjectFromTemplate
             $translation->blueprint,
             $template->needsRepository() ? $data->repository : null,
             $template->needsRepository() ? $data->branch : null,
-            ['source' => 'template', 'template' => $template->id],
+            ['source' => 'template', 'template' => $template->id, ...($teamTemplate === null ? [] : ['teamTemplate' => $teamTemplate])],
             $user,
             $actor,
         );

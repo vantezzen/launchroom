@@ -1100,7 +1100,7 @@ final class ImportPlanner
         );
     }
 
-    /** The managed engine a source engine maps to only when it is the same product (MariaDB → MySQL is a change). */
+    /** The managed engine a source engine maps to only when it is the same product (KeyDB → Valkey is a change). */
     private function sameEngine(SourceDatabase $database): ?DatabaseEngine
     {
         return DatabaseEngine::tryFrom($database->engine->value);
@@ -1842,6 +1842,7 @@ final class ImportPlanner
         $dumpEngine = match ($translated->database?->engine) {
             DatabaseEngine::Postgres => 'postgres',
             DatabaseEngine::MySql => 'mysql',
+            DatabaseEngine::MariaDb => 'mariadb',
             DatabaseEngine::MongoDb => 'mongodb',
             default => null,
         };
@@ -2163,7 +2164,7 @@ final class ImportPlanner
     {
         return match ($engine) {
             DatabaseEngine::Postgres => 'postgresql',
-            DatabaseEngine::MySql => 'mysql',
+            DatabaseEngine::MySql, DatabaseEngine::MariaDb => 'mysql',
             DatabaseEngine::MongoDb => 'mongodb',
             DatabaseEngine::Redis, DatabaseEngine::Valkey => 'redis',
             DatabaseEngine::ClickHouse => 'clickhouse',

@@ -11,6 +11,7 @@ enum DatabaseEngine: string
 {
     case Postgres = 'postgres';
     case MySql = 'mysql';
+    case MariaDb = 'mariadb';
     case Redis = 'redis';
     case Valkey = 'valkey';
     case MongoDb = 'mongodb';
@@ -21,6 +22,7 @@ enum DatabaseEngine: string
         return match ($this) {
             self::Postgres => 'PostgreSQL',
             self::MySql => 'MySQL',
+            self::MariaDb => 'MariaDB',
             self::Redis => 'Redis',
             self::Valkey => 'Valkey',
             self::MongoDb => 'MongoDB',
@@ -34,6 +36,7 @@ enum DatabaseEngine: string
         return match ($this) {
             self::Postgres => 'Relational, the default',
             self::MySql => 'Relational',
+            self::MariaDb => 'MySQL-compatible',
             self::Redis => 'Cache and queues',
             self::Valkey => 'Redis-compatible',
             self::MongoDb => 'Documents',
@@ -62,7 +65,7 @@ enum DatabaseEngine: string
     public function dataDialect(): string
     {
         return match ($this) {
-            self::Postgres, self::MySql, self::ClickHouse => 'sql',
+            self::Postgres, self::MySql, self::MariaDb, self::ClickHouse => 'sql',
             self::Redis, self::Valkey => 'redis',
             self::MongoDb => 'mongo',
         };

@@ -88,6 +88,7 @@ Goal: `api` on server B keeps using `postgres:5432`, placement can change withou
 2. The provider server's daemon allows that port in nftables **only from the mesh IPs of servers currently hosting consumers in the same project environment**. WireGuard binds source IP to peer key, so the source IP is authenticated.
 3. On the consumer server, launchroomd runs an **ambassador**, a TCP forwarder attached to the environment network with the alias `postgres` and port 5432. It forwards to `100.64.0.7:31001`; with several upstream replicas it load-balances with TCP health checks.
 4. When everything is on one server, no ambassador exists: Docker DNS resolves the real container.
+5. **Private ports** (D137): a service's other declared ports (`deploy.privatePorts`, Compose `expose`, such as RabbitMQ's AMQP 5672 next to its management UI) get mesh ports of their own when the main one is allocated (`placements.mesh_extra_ports`, container port → mesh port, from the same range under the same lock, sticky like `mesh_port`), are published through `publishOnMesh.extra`, allowed by `meshAllow` from the same peers and served by one more ambassador listener each (`alias:5672`). A server without the daemon feature `meshExtraPorts` publishes the main port only.
 
 Details:
 

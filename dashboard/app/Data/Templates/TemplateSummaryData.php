@@ -35,5 +35,7 @@ final class TemplateSummaryData extends Data
         public ?string $starter = null,
         /** How to sign in the first time (U27); null when the app asks you to register. */
         public ?TemplateSignInData $signIn = null,
+        /** Added by the team (D136); null for launchroom's own templates. */
+        public ?TeamTemplateFactsData $teamTemplate = null,
     ) {}
 }

@@ -13,7 +13,9 @@ launchroomd, the program launchroom runs on each server, checks every new replic
 - **TCP**: a connection to the port is enough. Databases and other non-HTTP services use this.
 - **None**: workers and cron jobs have no probe. A worker counts as healthy once it has run for a while without exiting.
 
-The settings live in the service's **Settings → Deploy → Health check**: Path, **Time to start** (default 30 seconds), **Check every** (5 seconds), **Answer within** (3 seconds) and **Unhealthy after** (3 failed checks). A deployment fails with `health_timeout` when the new replica isn't healthy within the **Health check timeout** (Settings → Deploy → Rollout). By default that is the time to start, plus the checks, plus a minute, at least 90 seconds.
+The check goes to the service's port. Apps with a separate health or management port (Keycloak answers `/health/ready` on 9000) set **Port** in the health check settings, and launchroom checks that port instead; it never gets a domain.
+
+The settings live in the service's **Settings → Deploy → Health check**: Path, Port, **Time to start** (default 30 seconds), **Check every** (5 seconds), **Answer within** (3 seconds) and **Unhealthy after** (3 failed checks). A deployment fails with `health_timeout` when the new replica isn't healthy within the **Health check timeout** (Settings → Deploy → Rollout). By default that is the time to start, plus the checks, plus a minute, at least 90 seconds.
 
 A failed health check never touches the live version. In production, launchroom watches a new version of an app or image for 10 minutes after it goes live. If it keeps crashing or every replica is down for 2 minutes, launchroom rolls back once to the previous version and pauses auto-deploy. The deployment list marks it **Rolled back automatically** with the reason. Database migrations are not reverted, and the reason says so. This never happens for databases, previews, workers or cron jobs, and at most once an hour per service.
 

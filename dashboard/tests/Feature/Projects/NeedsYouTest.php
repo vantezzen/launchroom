@@ -35,7 +35,7 @@ function failWeb(DeploymentUi $world): Deployment
     return $deployment;
 }
 
-test('a healthy team needs nothing and the attention list is deferred', function (): void {
+test('a healthy team needs nothing, in the first response', function (): void {
     $world = DeploymentUi::make();
     $viewer = $world->member(TeamRole::Viewer);
 
@@ -46,8 +46,8 @@ test('a healthy team needs nothing and the attention list is deferred', function
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('projects/index')
-            ->missing('attention')
-            ->loadDeferredProps(fn (Assert $reload): Assert => $reload->where('attention.items', [])->where('attention.more', 0)->etc())
+            ->where('attention.items', [])
+            ->where('attention.more', 0)
             ->etc());
 });
 
@@ -72,14 +72,12 @@ test('a failed service is named on its card and links to why', function (): void
             ->where('projects.0.environments.0.problems.0.sentence', 'web failed to deploy')
             ->where('projects.0.environments.0.problems.0.href', $href)
             ->where('projects.1.environments.0.problems', [])
-            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
-                ->where('attention.items.0.kind', 'service')
-                ->where('attention.items.0.state', 'failed')
-                ->where('attention.items.0.title', 'web failed to deploy')
-                ->where('attention.items.0.context', 'shop')
-                ->where('attention.items.0.href', $href)
-                ->where('attention.items.0.action', 'See why')
-                ->etc())
+            ->where('attention.items.0.kind', 'service')
+            ->where('attention.items.0.state', 'failed')
+            ->where('attention.items.0.title', 'web failed to deploy')
+            ->where('attention.items.0.context', 'shop')
+            ->where('attention.items.0.href', $href)
+            ->where('attention.items.0.action', 'See why')
             ->etc());
 });
 

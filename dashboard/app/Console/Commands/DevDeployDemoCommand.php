@@ -59,6 +59,7 @@ final class DevDeployDemoCommand extends Command
             'kind' => ServiceKind::Database,
             'source' => ['type' => 'database', 'engine' => $engine, 'version' => is_string($version) ? $version : match ($engine) {
                 'mysql' => '8.4',
+                'mariadb' => '12.3',
                 'redis' => '7',
                 'valkey' => '8',
                 // The dev VM's kernel (7.0.5) is one MongoDB 8.x refuses (SERVER-121912): dev uses 7.0.

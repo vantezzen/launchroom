@@ -1,0 +1,257 @@
+---
+title: Write your own template
+description: Publish an app as a launchroom template file, add it to your team by upload, paste or URL, and share the file with others.
+---
+
+launchroom's template catalog keeps to apps many people run. Anything else can be a template of your own: a YAML file
+in exactly the format launchroom uses for its built-in templates. Add it to your team and it shows up under **Your
+templates** in the template gallery and in **Add → From the catalog** on every canvas. Publish the file on GitHub and
+anyone can add it to their own launchroom.
+
+A template of your own goes through the same checks as launchroom's templates. Every line has to be something launchroom
+runs: no host access, no Docker socket, only the allowed capabilities. A template is data, so it can't run code or
+include other files.
+
+## A complete example
+
+This template runs a guestbook image with a managed PostgreSQL database, a generated secret and an optional domain.
+
+```yaml title="guestbook.yaml"
+# yaml-language-server: $schema=https://launchroom.vantezzen.io/schema/launchroom.template.v1.json
+schema: launchroom.template/v1
+id: guestbook
+name: Guestbook
+tagline: Lets visitors leave a note on your site.
+description: A small guestbook with a PostgreSQL database. Notes are kept in the database and shown newest first.
+category: content
+logo: app
+license: MIT
+notes:
+  - Plan for 512 MB of memory.
+inputs:
+  - {id: domain, label: Domain, type: domain, optional: true}
+services:
+  web:
+    image: ghcr.io/acme/guestbook:1.4.2@sha256:9f2c1d0b8e7a6f5d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a291807f6e5d
+    ports: ["8080"]
+    environment:
+      DATABASE_URL: ${service.db.url}
+      SECRET_KEY: ${generate:hex:32}
+      PUBLIC_URL: ${self.public_url}
+    depends_on: [db]
+    healthcheck: {test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]}
+    x-launchroom: {name: Guestbook, domain: "${input.domain}"}
+  db:
+    x-launchroom: {database: {engine: postgres, version: "17"}}
+```
+
+The first line points editors such as VS Code (with the YAML extension) at the
+[JSON Schema](https://launchroom.vantezzen.io/schema/launchroom.template.v1.json), so they complete keys and flag
+mistakes while you type.
+
+## Format reference
+
+### Top level
+
+| Key | Required | What it is |
+|---|---|---|
+| `schema` | yes | Always `launchroom.template/v1` |
+| `id` | yes | The template's id: lowercase letters, digits and dashes (`my-app`). It can't be the id of one of launchroom's own templates. Adding a file with an id your team already has replaces that template |
+| `name` | yes | Up to 60 characters |
+| `tagline` | yes | One line on the card, up to 120 characters |
+| `description` | yes | Two sentences on the detail sheet, up to 600 characters |
+| `category` | yes | `stacks`, `analytics`, `automation`, `content`, `developer`, `storage`, `search`, `monitoring` or `data` |
+| `logo` | yes | A glyph key, see [Logos](#logos) |
+| `website` | no | An https link to the app's website |
+| `license` | no | The app's licence, shown on the sheet |
+| `notes` | no | Up to 6 short lines on the sheet: requirements and limits |
+| `signIn` | no | The first sign-in: `user` and either `password` (a published default) or `passwordVariable` (a generated variable of the main service) |
+| `inputs` | no | Up to 6 things the setup asks for, see [Inputs](#inputs) |
+| `starter` | no | Stacks with a repository input: a public starter repository, like `https://github.com/laravel/laravel` |
+| `services` | yes | The services, as Compose services, see [Services](#services) |
+| `configs` | no | Compose configs with inline `content`, written as read-only files into the container before it starts. The content is literal: no expressions and no secrets |
+
+`repositories` is accepted but only used by launchroom's own templates.
+
+### Inputs
+
+Each input has an `id` (a letter, then letters, digits or `_`), a `label` and a `type`:
+
+| Type | What the setup shows |
+|---|---|
+| `text` | A text field. `placeholder` is its starting value |
+| `email` | An email field |
+| `domain` | A domain field (`app.example.com`), usually optional |
+| `repository` | The repository picker. Templates with it build your code instead of an image |
+
+Add `optional: true` for inputs that may stay empty and `description` for one line under the field. Every input other
+than `repository` has to appear somewhere as `${input.<id>}`.
+
+### Services
+
+`services` is a Compose `services` map. The service keys become the services' names on the private network, so they
+are lowercase slugs like `web` or `db`. launchroom translates each service with the same allow-list as a
+[Compose import](/docs/projects/templates-and-compose#how-the-file-is-translated), with one difference: in a template
+every line has to be translated. A key launchroom would ignore or refuse in a Compose file makes the template invalid.
+
+The keys you can use: `image`, `build`, `command`, `entrypoint`, `ports`, `expose`, `environment`, `depends_on`,
+`volumes` (named or anonymous), `configs`, `healthcheck`, `stop_grace_period`, `stop_signal`, `deploy` (`replicas`,
+`resources.limits`), `scale`, `cpus`, `mem_limit`, `shm_size`, `tmpfs`, `user`, `cap_add` (only `CHOWN`,
+`DAC_OVERRIDE`, `FOWNER`, `NET_BIND_SERVICE`, `SETGID`, `SETUID`) and `x-launchroom`.
+
+A few keys do more in a template than in a plain Compose file:
+
+- **`expose`** next to `ports` declares more private ports. A message broker can serve its web UI on a domain and its
+  protocol port privately: `ports: ["15672"]` and `expose: ["5672"]`. Other services in the project reach the private
+  port as `<service>:5672`, also when they run on another server. Up to 8 per service. Private ports never get a domain.
+- **`healthcheck`** may check another port than the service's. A test like
+  `["CMD", "curl", "-f", "http://localhost:9000/health/ready"]` makes launchroom request `/health/ready` on port 9000,
+  for apps with a separate management port. `["CMD", "nc", "-z", "localhost", "5672"]` checks that port 5672 accepts
+  connections. launchroom runs the check from outside; the command itself never runs.
+- **`deploy.resources.limits`** (or `cpus` and `mem_limit`) on a managed database sets its size, within the limits you
+  can set in its Resources settings. A database always runs one replica.
+
+```yaml
+  events:
+    deploy:
+      resources:
+        limits: {cpus: "2", memory: 4g}
+    x-launchroom: {database: {engine: clickhouse, version: "26.8"}}
+```
+
+Images can come from any public registry. Pin them by digest (`:1.4.2@sha256:…`) so every project gets the same build;
+launchroom shows a note for an image without one. Before anyone creates a project from your template, the sheet lists
+every image it runs.
+
+### x-launchroom
+
+launchroom's own settings for a service:
+
+| Key | What it does |
+|---|---|
+| `name` | The service's display name |
+| `logo` | A glyph key for the service's tile |
+| `database` | A managed database instead of an image: `{engine, version}`. Engines: `postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongodb`, `clickhouse` |
+| `source: repository` | An app built from the repository input. `build.context` is its root directory |
+| `parent` | Makes the service a worker of another service in the template: same image or build, its own command |
+| `public` | `true` or `false` to override whether the service gets a domain |
+| `domain` | A custom domain to add, usually `"${input.domain}"` |
+| `connect` | The connection style per target: `{db: laravel}`. Styles: `url`, `laravel`, `parts` |
+| `backup: pause` | Volume backups pause the service while they read its volumes |
+| `provides` | What a connection to this service injects instead of `<SLUG>_URL`, built from `${self.public_url}` and `${self.env.VAR}` (up to 16) |
+| `releases` | An https link to the image's release notes |
+| `firewall` | Web firewall exceptions the service needs, see [Firewall exceptions](#firewall-exceptions) |
+
+### Firewall exceptions
+
+The [web firewall](/docs/security/web-firewall) blocks requests that look like attacks. Some apps need requests it blocks
+by default: WebDAV methods for file sync, for example. A template can turn off specific rules below one path:
+
+```yaml
+  files:
+    image: docker.io/library/nextcloud:35.0.3-apache@sha256:…
+    ports: ["80"]
+    x-launchroom:
+      firewall:
+        exceptions:
+          - rules: [911100, 920340, 920640, 921150]
+            path: /remote.php/
+```
+
+Each rule under the path becomes one exception of the service, the same as one you add by hand. They show in the
+service's **Settings → Web firewall** as "from the template", and anyone with the Developer role can remove them.
+
+What a template may turn off is narrower than what you can do by hand:
+
+- Only detection rules of the firewall (911000 to 944999) that launchroom knows by name.
+- Always below a path, and the path can't be `/`. It uses letters, digits, `.`, `_`, `~`, `-` and `/`, with no `//`,
+  `.` or `..` segments.
+- 1 to 8 rules per entry and up to 16 exceptions per service, on app and image services only.
+
+Before anyone creates a project, the template's sheet says what it turns off, for example "This template turns off 4
+firewall rules under /remote.php/ on Nextcloud", with what each rule checks. For a template your team added, the sheet
+also says that launchroom didn't review it. Keep exceptions to the paths that need them: requests everywhere else are
+still checked.
+
+### Expressions
+
+`${generate:…}`, `${service.…}` and `${self.…}` work in `environment` values and in `x-launchroom.provides`.
+`${input.<id>}` works in any value. launchroom resolves them when a project is created from the template.
+
+| Expression | Becomes |
+|---|---|
+| `${generate:password:N}` | N random letters and digits (N from 8 to 1024), stored as a secret |
+| `${generate:hex:N}`, `${generate:base64:N}`, `${generate:base64url:N}` | N random bytes in that encoding, stored as a secret |
+| `${generate:uuid}` | A random UUID, stored as a secret |
+| `${generate:jwt:<role>:<KEY>}` | An HS256 token for that role, signed with the variable KEY of the same service |
+| `${service.<key>.url}` | The URL of another service in the template: a database's connection URL (`DATABASE_URL`, `REDIS_URL`, …), a web service's private URL |
+| `${service.<key>.public_url}`, `.host`, `.port` | That service's public URL, private host name and port |
+| `${service.<key>.user}`, `.password`, `.database` | A managed database's credentials |
+| `${service.<key>.env.VAR}` | The variable VAR of another service |
+| `${self.public_url}`, `${self.domain}`, `${self.port}`, `${self.host}`, `${self.env.VAR}` | The same values for the service itself |
+| `${input.<id>}` | What someone entered for that input |
+
+Generated values are created per environment, so production and every preview get their own. They are never shown in
+the preview and never part of the template. `${service.…}` expressions become references
+(`${{db.DATABASE_URL}}`), so the value always matches the other service.
+
+### Logos
+
+`logo` takes a glyph key. Generic ones: `app`, `docker`, `worker`, `cron`, `static`, `api`, `auth`, `storage`,
+`realtime`. Languages and frameworks: `node`, `python`, `go`, `rust`, `ruby`, `php`, `bun`, `deno`, `nextjs`, `nuxt`,
+`remix`, `astro`, `svelte`, `vite`, `laravel`, `django`, `fastapi`, `flask`, `rails`. Databases and tools: `postgres`,
+`mysql`, `mariadb`, `redis`, `valkey`, `mongodb`, `clickhouse`, `nginx`, `minio`, `s3`, `rabbitmq`, `elasticsearch`,
+`meilisearch`, `prometheus`, `grafana`. The keys of launchroom's own templates (`umami`, `n8n`, `ghost`, …) work too.
+
+## Add it to your team
+
+Owners and admins add templates. Open **New project → All templates** and choose **Add your own template** at the end
+of the gallery.
+
+<Steps>
+<Step>
+### Give launchroom the file
+
+Choose **Upload** for a file on your computer, **Paste** for the YAML itself, or **From URL** for an https address. A
+GitHub file page (`github.com/you/templates/blob/main/guestbook.yaml`) is read from its raw address. The file can be up
+to 128 KB, and a team keeps up to 50 templates.
+</Step>
+<Step>
+### Read the check
+
+launchroom checks the file as you type. When it passes, you see the services it creates, the resources they use and the
+images it runs. When it doesn't, every problem is listed with its line.
+</Step>
+<Step>
+### Save
+
+Choose **Add to your templates**. Everyone in the team who can create projects can now use it, on New project and on
+the canvas.
+</Step>
+</Steps>
+
+To change an uploaded or pasted template, add the new version: a file with the same `id` replaces it. A template from a
+URL has **Check for updates** on its sheet. It reads the file again and lists what would change (a new image, variables
+added or removed, firewall exceptions, other settings). Nothing changes until you choose **Update template**. **Remove** takes a template off
+the shelf. Projects created from it keep running either way.
+
+## Publish it for others
+
+A template is a single file, so sharing one is publishing a file:
+
+1. Put the file in a public GitHub repository, for example `templates/guestbook.yaml`.
+2. Open the file on GitHub and choose **Raw**. The address looks like
+   `https://raw.githubusercontent.com/you/templates/main/guestbook.yaml`.
+3. Share that address. Others paste it under **Add your own template → From URL**, and **Check for updates** picks up
+   the changes you push.
+
+A [gist](https://gist.github.com) works the same way: share the address of its **Raw** button. Pin images by digest,
+so everyone who adds the template gets the build you tested.
+
+## Next steps
+
+<Cards>
+  <Card title="Templates and Compose import" href="/docs/projects/templates-and-compose" description="The built-in templates and how Compose keys are translated." />
+  <Card title="Variables" href="/docs/projects/variables" description="References, generated secrets and environments." />
+  <Card title="Managed databases" href="/docs/databases/managed-databases" description="Engines, versions and backups." />
+</Cards>

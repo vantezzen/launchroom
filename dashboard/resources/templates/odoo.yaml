@@ -1,0 +1,70 @@
+schema: launchroom.template/v1
+id: odoo
+name: Odoo
+tagline: 'Open source business apps for CRM, sales, invoicing, inventory and more.'
+description: >-
+    The Odoo Community Edition with one company database in a managed
+    Postgres with backups. Install the apps you need from the Apps menu after
+    the first sign-in.
+category: automation
+logo: odoo
+website: https://www.odoo.com
+license: LGPL-3.0
+repositories:
+    - https://github.com/odoo/odoo
+signIn:
+    user: admin
+    passwordVariable: ODOO_ADMIN_PASSWORD
+notes:
+    - The first start prepares the database and takes a few minutes before the address answers.
+    - The database manager is off. Back up and restore the company database through launchroom's Postgres backups.
+    - Plan for 2 GB of memory. Files attached in Odoo live on the service's volume.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Leave empty to use the generated address.
+services:
+    odoo:
+        image: docker.io/library/odoo:20.0-20261203@sha256:d6055b1c76fab523e9e441c8ce89d8392c634a18f28f604ad4b4d89c9dcff11b
+        # Odoo doesn't initialise an empty database it was given: install the
+        # base module once, replace the published admin/admin password with
+        # the generated one, then serve that one database (no manager).
+        command:
+            - sh
+            - -c
+            - |
+                set -e
+                if [ "$$(psql -tAc "select to_regclass('public.ir_module_module') is not null")" != t ]; then
+                  odoo -d "$$PGDATABASE" -i base --stop-after-init --no-http
+                  printf '%s\n' "env['res.users'].browse(2).password = __import__('os').environ['ODOO_ADMIN_PASSWORD']" "env.cr.commit()" | odoo shell -d "$$PGDATABASE" --no-http
+                fi
+                exec odoo --proxy-mode --no-database-list -d "$$PGDATABASE" --db-filter "^$$PGDATABASE$$"
+        ports: ['8069']
+        environment:
+            PGHOST: ${service.db.host}
+            PGPORT: ${service.db.port}
+            PGUSER: ${service.db.user}
+            PGPASSWORD: ${service.db.password}
+            PGDATABASE: ${service.db.database}
+            ODOO_ADMIN_PASSWORD: ${generate:password:24}
+        volumes:
+            - data:/var/lib/odoo
+        depends_on: [db]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:8069/web/health']
+            start_period: 600s
+        deploy:
+            resources:
+                limits:
+                    memory: 2g
+        x-launchroom:
+            releases: https://github.com/odoo/odoo/releases
+            name: Odoo
+            logo: odoo
+            domain: ${input.domain}
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18' }

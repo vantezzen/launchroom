@@ -179,7 +179,7 @@ final readonly class ConfigFileValidator
             if (! $service->has($key)) {
                 $errors[] = $problems->at($service->pointer, "{$slug} needs \"{$key}\".", match ($key) {
                     'image' => 'Name the image to run, like "image": "ghcr.io/org/app:1.2".',
-                    'engine' => 'Pick the engine: "engine": "postgres" (or mysql, redis, valkey, mongodb, clickhouse).',
+                    'engine' => 'Pick the engine: "engine": "postgres" (or mysql, mariadb, redis, valkey, mongodb, clickhouse).',
                     'version' => 'Pick a major version, like "version": "18".',
                     default => 'Name the app whose image it runs, like "of": "api".',
                 }, key: true);

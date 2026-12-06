@@ -12,6 +12,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ScheduleSettings;
@@ -24,6 +25,7 @@ use App\Support\Hostname;
 use App\Support\Images\ImageReference;
 use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
+use App\Support\Security\FirewallExceptionRules;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
@@ -193,9 +195,27 @@ final class BlueprintValidator
             }
         }
 
-        if ($service->kind === ServiceKind::Database && ($service->entrypoint !== null || $service->startCommand !== null || $service->releaseCommand !== null || $service->volumes !== [] || $service->capabilities !== [] || $service->scaling instanceof BlueprintScaling)) {
-            $errors[] = "{$key}: the engine driver manages a database’s command, volume and size.";
+        if ($service->kind === ServiceKind::Database && ($service->entrypoint !== null || $service->startCommand !== null || $service->releaseCommand !== null || $service->volumes !== [] || $service->capabilities !== [] || $service->scaling?->replicas !== null)) {
+            $errors[] = "{$key}: the engine driver manages a database’s command, volume and replica.";
         }
+
+        if ($service->privatePorts !== []) {
+            if (! $web || count($service->privatePorts) > DeploySettings::MAX_PRIVATE_PORTS || count(array_unique($service->privatePorts)) !== count($service->privatePorts)) {
+                $errors[] = "{$key}: only app and image services have private ports, at most ".DeploySettings::MAX_PRIVATE_PORTS.', each once.';
+            }
+
+            foreach ($service->privatePorts as $port) {
+                if ($port < 1 || $port > 65535 || $port === $service->port) {
+                    $errors[] = "{$key}: private port {$port} must be 1–65535 and not the service’s port.";
+                }
+            }
+        }
+
+        if ($service->healthcheck instanceof HealthcheckSettings && $service->healthcheck->port !== null && ($service->healthcheck->port < 1 || $service->healthcheck->port > 65535)) {
+            $errors[] = "{$key}: the health check port must be 1–65535.";
+        }
+
+        $errors = [...$errors, ...array_map(static fn (string $problem): string => "{$key}: {$problem}", FirewallExceptionRules::errors($service->firewallExceptions, $web))];
 
         if (array_diff($service->capabilities, WorkloadCapability::values()) !== []) {
             $errors[] = "{$key}: capabilities must be among ".implode(', ', WorkloadCapability::values()).'.';

@@ -1,4 +1,4 @@
-import { Search, TriangleAlert } from 'lucide-react';
+import { Plus, Search, TriangleAlert, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { Input } from '@/components/ui/input';
@@ -9,10 +9,17 @@ import { largerThanBiggest, memoryWords } from './fit';
 type Template = App.Data.Templates.TemplateSummaryData;
 type Room = App.Data.Templates.ServerRoomData;
 
+/** A stable key: a team's template may share its id with another team's. */
+export function templateKey(template: Template): string {
+    return template.teamTemplate?.publicId ?? template.id;
+}
+
 /**
  * The catalog as an app grid (docs/17 §4): search, category pills and a
  * card per template (logo, name, one line, what it runs). `compact` is the
- * two-column version inside the canvas' add sheet.
+ * two-column version inside the canvas' add sheet. launchroom's templates
+ * come first; the team's own follow under "Your templates" (D136), with
+ * "Add your own template" for people who may add one.
  */
 export function TemplateGallery({
     templates,
@@ -20,6 +27,7 @@ export function TemplateGallery({
     onOpen,
     compact = false,
     room,
+    onAdd,
 }: {
     templates: Template[];
     categories: Record<string, string>;
@@ -27,11 +35,22 @@ export function TemplateGallery({
     compact?: boolean;
     /** The team's servers, for "More than your biggest server" (U27). */
     room?: Room | null;
+    /** Opens "Add your own template"; absent for people who can't add one. */
+    onAdd?: () => void;
 }) {
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState<string | null>(null);
     const used = Object.entries(categories).filter(([id]) =>
         templates.some((template) => template.category === id),
+    );
+    const hasTeam = templates.some(
+        (template) => template.teamTemplate !== null,
+    );
+    const grid = cn(
+        'grid gap-4',
+        compact
+            ? 'grid-cols-1 sm:grid-cols-2'
+            : 'sm:grid-cols-2 lg:grid-cols-3',
     );
     const shown = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -45,6 +64,8 @@ export function TemplateGallery({
                         .includes(query)),
         );
     }, [templates, categories, category, search]);
+    const builtIn = shown.filter((template) => template.teamTemplate === null);
+    const own = shown.filter((template) => template.teamTemplate !== null);
 
     return (
         <div className="flex flex-col gap-5">
@@ -92,36 +113,119 @@ export function TemplateGallery({
                 </div>
             </div>
 
-            {shown.length === 0 ? (
+            {builtIn.length === 0 && (!hasTeam || own.length === 0) ? (
                 <p className="rounded-xl border border-dashed p-8 text-center type-body text-muted-foreground">
                     Nothing matches “{search}”.
                 </p>
             ) : (
-                <ul
-                    className={cn(
-                        'grid gap-4',
-                        compact
-                            ? 'grid-cols-1 sm:grid-cols-2'
-                            : 'sm:grid-cols-2 lg:grid-cols-3',
-                    )}
+                builtIn.length > 0 && (
+                    <ul className={grid}>
+                        {builtIn.map((template) => (
+                            <li key={templateKey(template)}>
+                                <TemplateCard
+                                    template={template}
+                                    category={categories[template.category]}
+                                    onOpen={onOpen}
+                                    compact={compact}
+                                    tooBig={largerThanBiggest(
+                                        template.preview,
+                                        room,
+                                    )}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                )
+            )}
+
+            {hasTeam ? (
+                <section
+                    aria-labelledby="your-templates"
+                    className={cn('flex flex-col gap-3', !compact && 'mt-4')}
                 >
-                    {shown.map((template) => (
-                        <li key={template.id}>
-                            <TemplateCard
-                                template={template}
-                                category={categories[template.category]}
-                                onOpen={onOpen}
-                                compact={compact}
-                                tooBig={largerThanBiggest(
-                                    template.preview,
-                                    room,
-                                )}
-                            />
-                        </li>
-                    ))}
-                </ul>
+                    <h2 id="your-templates" className="type-heading">
+                        Your templates
+                    </h2>
+                    <ul className={grid}>
+                        {own.map((template) => (
+                            <li key={templateKey(template)}>
+                                <TemplateCard
+                                    template={template}
+                                    category={categories[template.category]}
+                                    onOpen={onOpen}
+                                    compact={compact}
+                                    tooBig={largerThanBiggest(
+                                        template.preview,
+                                        room,
+                                    )}
+                                />
+                            </li>
+                        ))}
+                        {onAdd && (
+                            <li>
+                                <AddTemplateTile
+                                    onAdd={onAdd}
+                                    compact={compact}
+                                />
+                            </li>
+                        )}
+                    </ul>
+                </section>
+            ) : (
+                onAdd && <AddTemplateRow onAdd={onAdd} />
             )}
         </div>
+    );
+}
+
+/**
+ * The last tile of "Your templates": the same footprint as a card, dashed,
+ * so it reads as a place for one more.
+ */
+function AddTemplateTile({
+    onAdd,
+    compact,
+}: {
+    onAdd: () => void;
+    compact: boolean;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onAdd}
+            className={cn(
+                'flex h-full min-h-32 w-full flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed text-center text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
+                compact ? 'p-4' : 'p-5',
+            )}
+        >
+            <Plus aria-hidden="true" className="size-5" />
+            <span className="type-label">Add your own template</span>
+        </button>
+    );
+}
+
+/**
+ * Before the team has a template of its own: one quiet row under the
+ * catalog, so the way to add one is there without a section for nothing.
+ */
+function AddTemplateRow({ onAdd }: { onAdd: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onAdd}
+            className="group flex w-full items-center gap-3 rounded-[14px] border border-dashed px-4 py-3 text-left transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-recessed text-muted-foreground group-hover:text-foreground">
+                <Plus aria-hidden="true" className="size-4" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+                <span className="type-label">Add your own template</span>
+                <span className="type-small text-muted-foreground">
+                    Upload a template file or paste its GitHub address. It shows
+                    up here for your whole team.
+                </span>
+            </span>
+        </button>
     );
 }
 
@@ -138,6 +242,7 @@ function TemplateCard({
     compact: boolean;
     tooBig: boolean;
 }) {
+    const broken = (template.teamTemplate?.problems.length ?? 0) > 0;
     const logos = compact
         ? []
         : [
@@ -164,10 +269,17 @@ function TemplateCard({
                 />
                 <span className="flex min-w-0 flex-col gap-0.5 pt-0.5">
                     <span className="type-heading">{template.name}</span>
-                    {category && (
-                        <span className="type-small text-muted-foreground">
-                            {category}
+                    {template.teamTemplate ? (
+                        <span className="flex items-center gap-1 type-small text-muted-foreground">
+                            <Users aria-hidden="true" className="size-3" />
+                            Added by your team
                         </span>
+                    ) : (
+                        category && (
+                            <span className="type-small text-muted-foreground">
+                                {category}
+                            </span>
+                        )
                     )}
                 </span>
             </span>
@@ -187,10 +299,24 @@ function TemplateCard({
                     ))}
                 </span>
                 <span className="flex min-w-0 flex-col">
-                    <span className="truncate">
-                        {plural(template.preview.services.length, 'service')}{' '}
-                        using up to {memoryWords(template.preview.memoryMb)}
-                    </span>
+                    {broken ? (
+                        <span className="flex items-center gap-1 text-foreground">
+                            <TriangleAlert
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-status-progress"
+                            />
+                            <span className="sr-only">Warning: </span>
+                            Doesn’t pass launchroom’s checks
+                        </span>
+                    ) : (
+                        <span className="truncate">
+                            {plural(
+                                template.preview.services.length,
+                                'service',
+                            )}{' '}
+                            using up to {memoryWords(template.preview.memoryMb)}
+                        </span>
+                    )}
                     {tooBig && (
                         <span className="flex items-center gap-1 text-foreground">
                             <TriangleAlert

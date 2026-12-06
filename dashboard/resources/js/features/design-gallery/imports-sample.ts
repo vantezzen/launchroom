@@ -607,6 +607,8 @@ const tile = (
         variables: [],
         notes: [],
         choice: null,
+        privatePorts: [],
+        firewallExceptions: [],
     }) as App.Data.Blueprints.BlueprintServicePreviewData;
 
 export const PREVIEWS: Record<

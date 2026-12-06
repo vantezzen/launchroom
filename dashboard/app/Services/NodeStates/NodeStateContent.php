@@ -28,6 +28,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
+use App\Enums\HealthcheckType;
 use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
@@ -137,7 +138,7 @@ final readonly class NodeStateContent
                 continue;
             }
 
-            $workload = $this->workload($server, $placement, $previews, $links['publish'][$placement->workload_id] ?? null, $sharedVolumes);
+            $workload = $this->workload($server, $placement, $previews, $links['publish'][$placement->workload_id] ?? null, $sharedVolumes, $links['publishExtra'][$placement->workload_id] ?? []);
 
             if (! $workload instanceof WorkloadSpec) {
                 continue;
@@ -206,8 +207,9 @@ final readonly class NodeStateContent
 
     /**
      * @param  array<string, Volume>  $shared  volumes of other services, by public id ({@see sharedVolumes})
+     * @param  list<array{target: int, port: int}>  $meshExtra  its private ports' mesh ports (D137)
      */
-    private function workload(Server $server, Placement $placement, PreviewRoutes $previews, ?int $meshPort, array $shared = []): ?WorkloadSpec
+    private function workload(Server $server, Placement $placement, PreviewRoutes $previews, ?int $meshPort, array $shared = [], array $meshExtra = []): ?WorkloadSpec
     {
         $deployment = $placement->deployment;
         $instance = $placement->serviceInstance;
@@ -319,7 +321,7 @@ final readonly class NodeStateContent
             command: $argv['command'],
             args: $wal['args'] ?? $argv['args'],
             port: $port,
-            health: $port === null ? null : $this->health($effective->healthcheck, $spec, $source),
+            health: $port === null ? null : $this->health($server, $effective->healthcheck, $spec, $source, $port),
             capabilities: $source instanceof DatabaseSource
                 ? $this->engines->for($source->engine)->capabilities()
                 : $this->appCapabilities($spec->deploy->capabilities, $deployment),
@@ -339,6 +341,7 @@ final readonly class NodeStateContent
             shmSizeMb: $spec->deploy->shmSizeMb,
             tmpfs: $source instanceof DatabaseSource || $spec->deploy->tmpfs === [] ? null : array_map(static fn (TmpfsMount $tmpfs): array => ['target' => $tmpfs->target, 'sizeMb' => $tmpfs->sizeMb], $spec->deploy->tmpfs),
             user: $source instanceof DatabaseSource ? null : $spec->deploy->user,
+            publishOnMeshExtra: $port === null || $meshPort === null || $meshExtra === [] ? null : $meshExtra,
         );
     }
 
@@ -439,8 +442,16 @@ final readonly class NodeStateContent
      *
      * Servers without the features drop `host` and `restartAfter` (FeatureGate).
      */
-    private function health(HealthcheckSettings $settings, ServiceSpec $spec, mixed $source): ?HealthSpec
+    private function health(Server $server, HealthcheckSettings $settings, ServiceSpec $spec, mixed $source, int $port): ?HealthSpec
     {
+        // A check on another port (D137): servers without probePort check
+        // that the service's own port accepts connections instead.
+        if ($settings->port !== null && $settings->port !== $port && ! FeatureGate::accepts($server, NodeStateField::HealthPort)) {
+            $settings = new HealthcheckSettings(HealthcheckType::Tcp, '/', '2xx-3xx', $settings->startPeriodSeconds, $settings->intervalSeconds, $settings->timeoutSeconds, $settings->failureThreshold, $settings->restartAfterSeconds);
+        } elseif ($settings->port === $port) {
+            $settings = HealthcheckSettings::from([...$settings->toArray(), 'port' => null]);
+        }
+
         $health = HealthSpec::fromSettings($settings);
 
         if (! $health instanceof HealthSpec) {
@@ -460,6 +471,7 @@ final readonly class NodeStateContent
             $http && $settings->implicitPath() ? '2xx-4xx' : $health->expectStatus,
             $http ? SystemVariables::primaryDomain($spec) : null,
             $restartAfter === null ? null : "{$restartAfter}s",
+            $health->port,
         );
     }
 

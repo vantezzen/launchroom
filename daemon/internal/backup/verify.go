@@ -195,6 +195,7 @@ func verifyEnv(engine state.DatabaseEngine) (map[string]secret.Secret, []string)
 		env := map[string]secret.Secret{
 			prefix + "_USER": "verify", prefix + "_PASSWORD": secret.Secret(pw), prefix + "_DATABASE": "verify",
 		}
+		env[prefix+"_ROOT_PASSWORD"] = secret.Secret(pw)
 		return env, []string{prefix + "_ROOT_PASSWORD=" + pw, prefix + "_USER=verify", prefix + "_PASSWORD=" + pw, prefix + "_DATABASE=verify"}
 	default:
 		env := map[string]secret.Secret{"POSTGRES_USER": "verify", "POSTGRES_PASSWORD": secret.Secret(pw), "POSTGRES_DB": "verify"}

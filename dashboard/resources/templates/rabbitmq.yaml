@@ -1,0 +1,66 @@
+schema: launchroom.template/v1
+id: rabbitmq
+name: RabbitMQ
+tagline: The message broker for queues, pub/sub and streams.
+description: >-
+    A single RabbitMQ node with the management UI. Apps on the same project
+    connect over AMQP on the private network; connect a service to it on the
+    canvas to hand it RABBITMQ_URL.
+category: data
+logo: rabbitmq
+website: https://www.rabbitmq.com
+license: MPL-2.0
+repositories:
+    - https://github.com/rabbitmq/rabbitmq-server
+signIn:
+    user: admin
+    passwordVariable: RABBITMQ_DEFAULT_PASS
+notes:
+    - AMQP (port 5672) stays on the private network, where your other services reach it as rabbitmq:5672. The address opens the management UI.
+    - The broker keeps its data on a volume and is sized for 1 GB of memory. Raise the limit in Settings → Resources and the matching value in /etc/rabbitmq/conf.d/90-launchroom.conf together.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: The management UI. Leave empty to use the generated address.
+services:
+    rabbitmq:
+        image: docker.io/library/rabbitmq:4.4.1-management@sha256:d74949457982b2e9d353f8c983f6b490b3b19b83c75209761c338df4c886fc52
+        ports: ['15672']
+        # AMQP: private, reached as rabbitmq:5672 (also from other servers).
+        expose: ['5672']
+        environment:
+            RABBITMQ_DEFAULT_USER: admin
+            RABBITMQ_DEFAULT_PASS: ${generate:password:32}
+            # The data folder is named after the node: a fixed name keeps it when
+            # the container gets a new host name on the next deploy.
+            RABBITMQ_NODENAME: rabbit@localhost
+            RABBITMQ_URL: amqp://${self.env.RABBITMQ_DEFAULT_USER}:${self.env.RABBITMQ_DEFAULT_PASS}@${self.host}:5672
+        volumes:
+            - data:/var/lib/rabbitmq
+        configs:
+            - source: memory
+              target: /etc/rabbitmq/conf.d/90-launchroom.conf
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:15672/']
+            start_period: 60s
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
+        x-launchroom:
+            releases: https://github.com/rabbitmq/rabbitmq-server/releases
+            name: RabbitMQ
+            logo: rabbitmq
+            domain: ${input.domain}
+            provides:
+                RABBITMQ_URL: ${self.env.RABBITMQ_URL}
+configs:
+    memory:
+        content: |
+            # RabbitMQ can't always read the container's memory limit: tell it
+            # (keep in step with the service's memory limit). It stops
+            # publishers at 60 % of this by default.
+            total_memory_available_override_value = 1GiB

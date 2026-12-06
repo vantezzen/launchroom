@@ -50,6 +50,11 @@ services:
         x-launchroom:
             name: ClickHouse
             database: { engine: clickhouse, version: '26.8' }
+        # ClickHouse runs out of memory on merges at the 512 MB default.
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
     db:
         x-launchroom:
             name: Postgres

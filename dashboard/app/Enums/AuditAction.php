@@ -267,4 +267,10 @@ enum AuditAction: string
     case ImportFinished = 'import.finished';
     case ImportCancelled = 'import.cancelled';
     case ImportItemSkipped = 'import.item_skipped';
+
+    // A team's own templates (D136): which file, where from and its hash, never the content.
+    case TeamTemplateAdded = 'template.added';
+    case TeamTemplateReplaced = 'template.replaced';
+    case TeamTemplateUpdated = 'template.updated';
+    case TeamTemplateRemoved = 'template.removed';
 }

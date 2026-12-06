@@ -38,6 +38,8 @@ function service(
         variables: [],
         notes: [],
         choice: null,
+        privatePorts: [],
+        firewallExceptions: [],
         ...extra,
     };
 }
@@ -75,6 +77,7 @@ function template(
         notes: [],
         starter: null,
         signIn: null,
+        teamTemplate: null,
         ...extra,
     };
 }

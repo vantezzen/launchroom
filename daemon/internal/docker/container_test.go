@@ -140,6 +140,24 @@ func TestBuildContainerPostgresWithMeshPublish(t *testing.T) {
 	}
 }
 
+func TestBuildContainerPublishesExtraPortsOnTheMesh(t *testing.T) {
+	in := webInput()
+	in.Spec.PublishOnMesh = &state.MeshPublish{Port: 31001, Extra: []state.MeshExtraPort{{Target: 5672, Port: 31002}}}
+	in.MeshIP = netip.MustParseAddr("100.64.0.7")
+
+	cc, err := BuildContainer(in, policy.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := cc.HostConfig.PortBindings[network.MustParsePort("5672/tcp")]
+	if len(b) != 1 || b[0].HostIP != in.MeshIP || b[0].HostPort != "31002" {
+		t.Errorf("port bindings = %+v", cc.HostConfig.PortBindings)
+	}
+	if _, ok := cc.Config.ExposedPorts[network.MustParsePort("5672/tcp")]; !ok || len(cc.HostConfig.PortBindings) != 2 {
+		t.Errorf("exposed = %+v, bindings = %+v", cc.Config.ExposedPorts, cc.HostConfig.PortBindings)
+	}
+}
+
 func TestBuildContainerRejects(t *testing.T) {
 	cases := map[string]func(*WorkloadInput){
 		"foreign registry": func(in *WorkloadInput) { in.Spec.Image = "docker.io/library/nginx" + digest },

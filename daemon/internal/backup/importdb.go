@@ -597,8 +597,8 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 			if err != nil {
 				return nil, err
 			}
-			res.SourceVersion = strings.TrimSpace(dumpsOf(spec.Engine).family + " " + v.String())
-			if _, err := checkCompatible(Sniffed{Format: dumpsOf(spec.Engine).format, Family: dumpsOf(spec.Engine).family, Server: v}, spec.Engine, before.version, t.name); err != nil {
+			res.SourceVersion = strings.TrimSpace(sourceFamily(spec.Engine, v) + " " + v.String())
+			if _, err := checkCompatible(Sniffed{Format: dumpsOf(spec.Engine).format, Family: sourceFamily(spec.Engine, v), Server: v}, spec.Engine, before.version, t.name); err != nil {
 				return nil, err
 			}
 		case remote != nil:
@@ -675,7 +675,7 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 		if err != nil {
 			return nil, err
 		}
-		sniffed = Sniffed{Format: dumpsOf(spec.Engine).format, Family: dumpsOf(spec.Engine).family, Server: v, InnerGzip: false}
+		sniffed = Sniffed{Format: dumpsOf(spec.Engine).format, Family: sourceFamily(spec.Engine, v), Server: v, InnerGzip: false}
 		res.SourceVersion = sniffed.SourceVersion()
 		w, err := checkCompatible(sniffed, spec.Engine, before.version, t.name)
 		if err != nil {
@@ -736,6 +736,18 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	}
 	logf("Imported %s (%s)", describeContents(t.engine, after), humanBytes(after.size))
 	return res, nil
+}
+
+// sourceFamily is the family of a source server reached by URL: MySQL or
+// MariaDB by its version string, else the target engine's.
+func sourceFamily(engine state.DatabaseEngine, v Version) string {
+	if (engine == state.EngineMySQL || engine == state.EngineMariaDB) && v.Known() {
+		if v.MariaDB {
+			return familyMariaDB
+		}
+		return familyMySQL
+	}
+	return dumpsOf(engine).family
 }
 
 // checkFile completes a sniffed file's format (generic SQL is the target

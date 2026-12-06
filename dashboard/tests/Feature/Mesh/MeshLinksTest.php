@@ -7,8 +7,10 @@ use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Servers\PrepareNodeStateRender;
 use App\Actions\Servers\RenderNodeState;
 use App\Data\Audit\AuditActor;
+use App\Data\Services\DeploySettings;
 use App\Enums\AdvisoryLock;
 use App\Enums\ClientCertificateMode;
+use App\Enums\DaemonFeature;
 use App\Enums\DeploymentStatus;
 use App\Enums\IngressCredentialPurpose;
 use App\Enums\Mesh\MeshMode;
@@ -72,7 +74,7 @@ function meshRender(Server $server): array
  *
  * @return array{Server, Server, Project, Placement, Placement}
  */
-function meshProject(Team $team): array
+function meshProject(Team $team, array $apiPrivatePorts = []): array
 {
     [$a] = Projects::server($team, [ServerRole::Runtime]);
     [$b] = Projects::server($team, [ServerRole::Runtime], ip: '203.0.113.9');
@@ -87,6 +89,12 @@ function meshProject(Team $team): array
     $project = Projects::create($team, 'shop');
     $postgres = Projects::postgres($project);
     $api = Projects::image($project, 'api', port: 3000);
+
+    if ($apiPrivatePorts !== []) {
+        $instance = ServiceInstance::query()->where('service_id', $api->id)->sole();
+        $instance->forceFill(['deploy' => DeploySettings::from([...$instance->deploy->toArray(), 'privatePorts' => $apiPrivatePorts])])->save();
+    }
+
     resolve(DeployEnvironment::class)->handle($project->production()->sole(), null, AuditActor::system());
 
     $db = Placement::query()->whereIn('service_instance_id', ServiceInstance::query()->select('id')->where('service_id', $postgres->id))->sole();
@@ -130,6 +138,31 @@ test('a dependency on another server is published on the mesh IP, allowed only f
     expect($state['ambassadors'])->toBe([])
         ->and($state['firewall']['meshAllow'])->toBe([])
         ->and(workloadOf($state, $db->workload_id)['publishOnMesh'])->toBe(['port' => 31000]);
+});
+
+test('a service’s private ports get mesh ports of their own, allowed and served by ambassadors like the main one (D137)', function (): void {
+    $team = Team::factory()->create();
+    [$a, $b, $project, $db, $app] = meshProject($team, [5672]);
+    $b->forceFill(['daemon_features' => [DaemonFeature::MeshExtraPorts->value]])->save();
+
+    $consumer = meshRender($b);
+    $provider = meshRender($a);
+    $app->refresh();
+    $network = $project->production()->sole()->networkId();
+
+    expect($app->mesh_port)->toBe(31000)
+        ->and($app->mesh_extra_ports)->toBe(['5672' => 31001])
+        ->and(workloadOf($consumer, $app->workload_id)['publishOnMesh'])->toBe(['port' => 31000, 'extra' => [['target' => 5672, 'port' => 31001]]])
+        ->and($consumer['firewall']['meshAllow'])->toBe([['port' => 31000, 'from' => ['100.64.0.1']], ['port' => 31001, 'from' => ['100.64.0.1']]])
+        ->and($provider['ambassadors'])->toBe([
+            ['network' => $network, 'alias' => 'api', 'port' => 3000, 'upstreams' => ['100.64.0.2:31000']],
+            ['network' => $network, 'alias' => 'api', 'port' => 5672, 'upstreams' => ['100.64.0.2:31001']],
+        ]);
+
+    // A launchroomd without the feature publishes the main port only.
+    $b->forceFill(['daemon_features' => []])->save();
+
+    expect(workloadOf(meshRender($b), $app->workload_id)['publishOnMesh'])->toBe(['port' => 31000]);
 });
 
 test('without the mesh nothing is published', function (): void {

@@ -15,7 +15,7 @@
     }
   },
   "add-database": {
-    "alt": "Add database sheet with engine choices PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse, a version picker and a service name.",
+    "alt": "Add database sheet with engine choices PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB and ClickHouse, a version picker and a service name.",
     "caption": "Six database engines, credentials generated per environment.",
     "scale": 2,
     "light": {

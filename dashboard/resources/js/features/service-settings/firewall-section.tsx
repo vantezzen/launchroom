@@ -417,9 +417,11 @@ function Exceptions({
                                     ) : (
                                         ' on every path'
                                     )}
-                                    {x.addedBy
-                                        ? `, added by ${x.addedBy} `
-                                        : ', added '}
+                                    {x.fromTemplate
+                                        ? ', from the template, added '
+                                        : x.addedBy
+                                          ? `, added by ${x.addedBy} `
+                                          : ', added '}
                                     <TimeAgo value={x.addedAt} />
                                 </span>
                                 {x.note && (

@@ -113,7 +113,7 @@ ImportSource (token) ─► SourceReader::discover ─► SourceInventory + Seal
    - volumes are created empty (`volume_data` offers an upload), host folders become volumes, file mounts become config files;
    - custom domains are kept (the platform's own addresses are dropped; `www.x → x` collapses into x with its www redirect; a redirect to a domain outside the service becomes a note);
    - **variables** become launchroom references when they point at something imported with them, keeping the source's scheme, path and extra query (TLS and replica-set settings are dropped: the database is reached privately); everything else keeps its value by ref (`PlannedLiteral`), and a value that still names the source (`sourceHosts`) or something not imported is a warning;
-   - databases become managed databases: pgvector and PostGIS become flavours, other extensions ask `unsupported_extension`, MariaDB becomes MySQL, KeyDB and Dragonfly become Valkey, versions map to the closest configured one with a note, extra logins are a warning (one launchroom user owns every imported database).
+   - databases become managed databases: pgvector and PostGIS become flavours, other extensions ask `unsupported_extension`, MariaDB stays MariaDB at its version when launchroom offers it (D135; MySQL stays MySQL), KeyDB and Dragonfly become Valkey, versions map to the closest configured one with a note, extra logins are a warning (one launchroom user owns every imported database).
    The blueprint must pass `BlueprintValidator`; an invalid one is a bug (`LogicException`).
    - **persistent environments** (§3.5): lasting non-production environments become `PlannedEnvironment`s of the project.
 6. **Data, volume and domain items** (§4).

@@ -429,8 +429,9 @@ test('databases map to managed engines, flavours and versions with notes', funct
 
     expect(ipService($project, 'vectors')->database?->flavour?->value)->toBe('pgvector')
         ->and(ipService($project, 'vectors')->database?->version)->toBe('16')
-        ->and(ipService($project, 'maria')->database?->engine)->toBe(DatabaseEngine::MySql)
-        ->and(collect(ipService($project, 'maria')->notes)->pluck('message')->all())->toContain('MariaDB becomes managed mysql.')
+        ->and(ipService($project, 'maria')->database?->engine)->toBe(DatabaseEngine::MariaDb)
+        ->and(ipService($project, 'maria')->database?->version)->toBe('11.4')
+        ->and(collect(ipService($project, 'maria')->notes)->pluck('message')->all())->not->toContain('MariaDB becomes managed mariadb.')
         ->and(collect(ipService($project, 'cache')->notes)->pluck('message')->all())->toBe(['Used as a cache, so it starts empty.'])
         ->and($result->plan->question('unsupported_extension:db-ts')?->extension)->toBe('timescaledb')
         ->and(collect($result->plan->services)->firstWhere('ref', 'db-sqlite')?->status)->toBe(PlannedServiceStatus::CantImport)

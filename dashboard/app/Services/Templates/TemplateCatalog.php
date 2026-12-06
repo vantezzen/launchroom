@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Templates;
 
+use App\Data\Blueprints\BlueprintNote;
+use App\Data\Blueprints\BlueprintPreviewData;
+use App\Data\Templates\TeamTemplateFactsData;
 use App\Data\Templates\TemplateSummaryData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Enums\BlueprintNoteKind;
+use App\Models\Team;
+use App\Models\Templates\TeamTemplate;
 use App\Support\Blueprints\BlueprintPreview;
 use App\Support\Git\PublicRepositoryUrl;
 use App\Support\Images\CuratedPin;
+use App\Support\Templates\TeamTemplateCheck;
+use App\Support\Templates\TeamTemplateCheckResult;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateDefinition;
 use App\Support\Templates\TemplateInvalid;
@@ -19,6 +27,11 @@ use Illuminate\Filesystem\Filesystem;
  * (docs/17 §3.2). Files are part of the release, reviewed like code and
  * validated by `make lint-templates`; a file that doesn't parse is left
  * out of the catalog (and fails the lint).
+ *
+ * A team's own templates (D136, docs/17 §3.6) join it after the built-ins:
+ * the stored file is checked again by the same strict compiler every time
+ * it is read, so a template that stops passing (a stricter launchroom) says
+ * why instead of being used.
  */
 final class TemplateCatalog
 {
@@ -163,7 +176,105 @@ final class TemplateCatalog
         return $summaries;
     }
 
-    public function summary(TemplateDefinition $template): ?TemplateSummaryData
+    /**
+     * launchroom's templates first, then the team's own.
+     *
+     * @return list<TemplateSummaryData>
+     */
+    public function summariesFor(Team $team): array
+    {
+        return [...$this->summaries(), ...$this->teamSummaries($team)];
+    }
+
+    /**
+     * Ids of launchroom's own templates: a team's template can't take one.
+     *
+     * @return list<string>
+     */
+    public function builtInIds(): array
+    {
+        return array_map(strval(...), array_keys($this->paths()));
+    }
+
+    /**
+     * @return list<TemplateSummaryData>
+     */
+    public function teamSummaries(Team $team): array
+    {
+        return array_values(TeamTemplate::query()
+            ->where('team_id', $team->id)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (TeamTemplate $template): TemplateSummaryData => $this->teamSummary($template))
+            ->all());
+    }
+
+    /**
+     * The team's template as the gallery shows it; when the stored file no
+     * longer passes, a card that says why (it can still be removed or
+     * updated).
+     */
+    public function teamSummary(TeamTemplate $template): TemplateSummaryData
+    {
+        $check = $this->check($template);
+        $summary = $check->template instanceof TemplateDefinition ? $this->summary($check->template, $this->facts($template, $check)) : null;
+
+        if ($summary instanceof TemplateSummaryData) {
+            return $summary;
+        }
+
+        $facts = $this->facts($template, $check);
+
+        if ($facts->problems === []) {
+            $facts->problems = [new BlueprintNote(BlueprintNoteKind::Refused, 'The template no longer compiles.')];
+        }
+
+        return new TemplateSummaryData(
+            id: $template->slug,
+            name: $template->name,
+            tagline: 'Open it to see what to fix.',
+            description: '',
+            category: 'developer',
+            logo: 'app',
+            website: null,
+            license: null,
+            inputs: [],
+            preview: new BlueprintPreviewData([], [], 0.0, 0, 0),
+            needsRepository: false,
+            teamTemplate: $facts,
+        );
+    }
+
+    /**
+     * The team's template, ready to compile; null when it no longer passes.
+     */
+    public function teamTemplate(TeamTemplate $template): ?TemplateDefinition
+    {
+        return $this->check($template)->template;
+    }
+
+    private function check(TeamTemplate $template): TeamTemplateCheckResult
+    {
+        // No reserved ids here: a template stored before launchroom shipped
+        // one with the same id stays usable (they have their own routes).
+        return TeamTemplateCheck::of($template->content, $this->engines);
+    }
+
+    private function facts(TeamTemplate $template, TeamTemplateCheckResult $check): TeamTemplateFactsData
+    {
+        return new TeamTemplateFactsData(
+            publicId: $template->public_id,
+            source: $template->source,
+            sourceUrl: $template->source_url,
+            fetchedAt: $template->fetched_at?->toIso8601String(),
+            updatedAt: $template->updated_at?->toIso8601String(),
+            images: $check->images,
+            problems: array_values(array_filter($check->notes, static fn (BlueprintNote $note): bool => $note->kind === BlueprintNoteKind::Refused)),
+        );
+    }
+
+    public function summary(TemplateDefinition $template, ?TeamTemplateFactsData $teamTemplate = null): ?TemplateSummaryData
     {
         $samples = [];
 
@@ -197,6 +308,7 @@ final class TemplateCatalog
             notes: $template->notes,
             starter: $template->starter,
             signIn: $template->signIn,
+            teamTemplate: $teamTemplate,
         );
     }
 }

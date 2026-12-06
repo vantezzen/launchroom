@@ -8,7 +8,7 @@ use App\Enums\DatabaseEngine;
 
 /**
  * A database engine as the source names it (docs/25 §4). Engines launchroom
- * doesn't manage map to the nearest one it does (MariaDB → MySQL, KeyDB and
+ * doesn't manage map to the nearest one it does (KeyDB and
  * Dragonfly → Valkey) or to none (SQLite, libSQL).
  */
 enum SourceDatabaseEngine: string
@@ -47,7 +47,8 @@ enum SourceDatabaseEngine: string
     {
         return match ($this) {
             self::Postgres => DatabaseEngine::Postgres,
-            self::MySql, self::MariaDb => DatabaseEngine::MySql,
+            self::MySql => DatabaseEngine::MySql,
+            self::MariaDb => DatabaseEngine::MariaDb,
             self::MongoDb => DatabaseEngine::MongoDb,
             self::Redis => DatabaseEngine::Redis,
             self::Valkey, self::KeyDb, self::Dragonfly => DatabaseEngine::Valkey,

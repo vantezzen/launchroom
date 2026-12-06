@@ -14,9 +14,11 @@ use App\Drivers\DatabaseEngines\DatabaseEngineDriver;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\DomainKind;
 use App\Enums\PreviewStrategy;
+use App\Enums\Security\WafExclusionOrigin;
 use App\Enums\ServiceKind;
 use App\Models\Domain;
 use App\Models\Environment;
+use App\Models\Security\WafExclusion;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\User;
@@ -29,7 +31,8 @@ use App\Services\Variables\VariableStore;
  * there: settings (defaults per kind, or copied from a template instance),
  * the engine's volume and per-environment generated credentials for
  * databases (docs/06 §3.1: generated once per environment), and a generated
- * domain for app services and image services with a port (docs/05 §5). Callers own the
+ * domain for app services and image services with a port (docs/05 §5), and
+ * the firewall exceptions a template brought (D137). Callers own the
  * transaction and authorization.
  */
 final readonly class ServiceProvisioner
@@ -83,6 +86,24 @@ final readonly class ServiceProvisioner
                     $this->variables->create($project, $service, $variable->key, $variable->value, $variable->type, $target, actor: $actor);
                 }
             });
+        }
+
+        // Firewall exceptions a template brought (D137) belong to the service:
+        // a new environment or preview copied from another keeps them.
+        // Exceptions people added stay with their environment.
+        if ($template instanceof ServiceInstance) {
+            foreach (WafExclusion::query()->where('service_instance_id', $template->id)->where('origin', WafExclusionOrigin::Template->value)->orderBy('id')->get() as $exclusion) {
+                WafExclusion::query()->create([
+                    'team_id' => $service->team_id,
+                    'service_instance_id' => $instance->id,
+                    'rule_id' => $exclusion->rule_id,
+                    'path_prefix' => $exclusion->path_prefix,
+                    'target' => $exclusion->target,
+                    'note' => $exclusion->note,
+                    'created_by' => $exclusion->created_by,
+                    'origin' => WafExclusionOrigin::Template,
+                ]);
+            }
         }
 
         // Built apps usually learn their port from the build (docs/04 §13), so

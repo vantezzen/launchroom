@@ -1,0 +1,62 @@
+schema: launchroom.template/v1
+id: grafana
+name: Grafana
+tagline: Dashboards and alerts over your metrics, logs and databases.
+description: >-
+    Build dashboards and alerts on Prometheus, Postgres, ClickHouse and dozens
+    of other sources. Users, dashboards and alert rules live in a managed
+    Postgres with backups, and sign-up stays closed: you invite your team.
+category: monitoring
+logo: grafana
+website: https://grafana.com/oss/grafana/
+license: AGPL-3.0
+repositories:
+    - https://github.com/grafana/grafana
+signIn:
+    user: admin
+    passwordVariable: GF_SECURITY_ADMIN_PASSWORD
+notes:
+    - Add data sources under Connections. A Prometheus from the catalog in the same project is at http://prometheus:9090.
+    - The admin password only applies on the first start. Change it later in Grafana's profile page.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Leave empty to use the generated address.
+services:
+    grafana:
+        image: docker.io/grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+        ports: ['3000']
+        environment:
+            GF_SERVER_ROOT_URL: ${self.public_url}/
+            GF_SECURITY_ADMIN_USER: admin
+            GF_SECURITY_ADMIN_PASSWORD: ${generate:password:24}
+            GF_SECURITY_SECRET_KEY: ${generate:password:40}
+            GF_USERS_ALLOW_SIGN_UP: 'false'
+            GF_ANALYTICS_REPORTING_ENABLED: 'false'
+            GF_DATABASE_TYPE: postgres
+            GF_DATABASE_HOST: ${service.db.host}:${service.db.port}
+            GF_DATABASE_NAME: ${service.db.database}
+            GF_DATABASE_USER: ${service.db.user}
+            GF_DATABASE_PASSWORD: ${service.db.password}
+            GF_DATABASE_SSL_MODE: disable
+        volumes:
+            - data:/var/lib/grafana
+        depends_on: [db]
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/api/health']
+            start_period: 60s
+        deploy:
+            resources:
+                limits:
+                    memory: 512m
+        x-launchroom:
+            releases: https://github.com/grafana/grafana/releases
+            name: Grafana
+            logo: grafana
+            domain: ${input.domain}
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18' }

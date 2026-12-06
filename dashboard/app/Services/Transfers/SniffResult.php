@@ -12,7 +12,7 @@ use App\Enums\DatabaseEngine;
  */
 final readonly class SniffResult
 {
-    /** Who can make a dump: the importable engines plus MariaDB, which imports into MySQL. */
+    /** Who can make a dump: the importable engines. */
     public const array FAMILIES = ['postgres', 'mysql', 'mariadb', 'mongodb'];
 
     /**
@@ -23,6 +23,7 @@ final readonly class SniffResult
      * @param  list<string>  $entries  first archive entries (volumes)
      * @param  bool  $entriesComplete  every entry was listed
      * @param  bool  $generic  SQL without a dump tool's header: imported as SQL of the target engine
+     * @param  bool  $mariaDbOnly  a MariaDB dump using collations only MariaDB has (utf8mb4_uca1400_ai_ci)
      */
     public function __construct(
         public ?string $format,
@@ -34,6 +35,7 @@ final readonly class SniffResult
         public array $entries = [],
         public bool $entriesComplete = false,
         public bool $generic = false,
+        public bool $mariaDbOnly = false,
     ) {}
 
     /**
@@ -55,15 +57,15 @@ final readonly class SniffResult
     /**
      * "PostgreSQL 15.8", "MySQL 8.0.36", "MariaDB 10.11.6", "MongoDB 7.0.5".
      */
-    public function sourceVersionLabel(): ?string
+    public function sourceVersionLabel(bool $familyAlone = false): ?string
     {
-        if ($this->serverVersion === null || $this->family === null) {
+        if ($this->family === null || ($this->serverVersion === null && ! $familyAlone)) {
             return null;
         }
 
-        $label = $this->family === 'mariadb' ? 'MariaDB' : DatabaseEngine::from($this->family)->label();
+        $label = DatabaseEngine::from($this->family)->label();
 
-        return $label.' '.$this->serverVersion;
+        return $this->serverVersion === null ? $label : $label.' '.$this->serverVersion;
     }
 
     /**

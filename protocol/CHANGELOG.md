@@ -4,6 +4,22 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Health check ports and private ports on the mesh (2026-12-06, D137)
+
+Additive, two new daemon features, both announced unconditionally:
+
+- `probePort`: `HealthSpec.port`, the container port the probe connects to instead of the workload's port. The dashboard sends it only to servers that announce the feature; others get a TCP check of the workload port.
+- `meshExtraPorts`: `WorkloadSpec.publishOnMesh.extra [{target, port}]` (≤ 8), more container ports bound on the mesh IP like `publishOnMesh.port`. Targets are distinct and never the workload port; mesh ports are unique across the document (main and extra). FeatureGate drops `extra` for servers without the feature.
+
+### Managed MariaDB (2026-12-05, D135)
+
+No schema change: `DatabaseEngine` already had `mariadb` (backups, restores, verification, sessions, `db_import`/`db_export`); the dashboard now sends it for managed MariaDB services.
+
+- Dump family is the server's: `-- Server version` decides MySQL or MariaDB, the tool's header only without one; a URL source's family comes from its `VERSION()`.
+- `db_import` into `mariadb` refuses MySQL dumps and MySQL servers; into `mysql`, MariaDB dumps still import with a warning unless their sniffed start uses MariaDB's `*_uca1400_*` collations (refused). Restoring a `mysql.sql` snapshot into `mariadb` (or `mariadb.sql` into `mysql`) fails with a sentence naming both.
+- MySQL and MariaDB restores and verifications load as root when the workload has `MYSQL_ROOT_PASSWORD` / `MARIADB_ROOT_PASSWORD` (dumps keep root as `DEFINER`; MySQL failed with `ERROR 1227` before).
+- Fixtures: `sniff/databases.json` gained MariaDB samples (a uca1400 dump, a `mariadb-dump` of a MySQL server) and MariaDB compatibility rows.
+
 ### Project imports: remote dump files and target databases (2026-12-05, D134)
 
 Additive. New daemon feature `projectImports`, announced together with `dataTransfer`; the dashboard sends the new fields only to servers that announce it (`DbImportSpec::requiredFeatures()`).

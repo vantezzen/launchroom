@@ -136,6 +136,8 @@ func TestSniff(t *testing.T) {
 			format: state.FormatMySQLSQL, family: familyMySQL, server: "8.0.36"},
 		"mariadb sandbox": {in: []byte(mariaSandbox + "\n-- MariaDB dump 10.19-11.4.2-MariaDB, for debian-linux-gnu (x86_64)\n--\n-- Server version\t11.4.2-MariaDB-ubu2404\n"),
 			format: state.FormatMySQLSQL, family: familyMariaDB, server: "11.4.2"},
+		"mariadb-dump of a mysql server": {in: []byte(mariaSandbox + "\n-- MariaDB dump 10.19-11.4.2-MariaDB, for debian-linux-gnu (x86_64)\n--\n-- Server version\t8.0.36\n"),
+			format: state.FormatMySQLSQL, family: familyMySQL, server: "8.0.36"},
 		"mongo archive gzip collections": {in: mongoArchive(true, "app"), format: state.FormatMongoArchive, family: familyMongoDB, server: "7.0.5", innerGzip: true},
 		"mongo archive gzipped whole":    {in: gz(t, mongoArchive(false, "app")), format: state.FormatMongoArchive, family: familyMongoDB, server: "7.0.5", compressed: true},
 	}
@@ -193,6 +195,29 @@ func TestCheckCompatible(t *testing.T) {
 	maria := Sniffed{Format: state.FormatMySQLSQL, Family: familyMariaDB, Server: ParseVersion("11.4.2")}
 	if w, err := checkCompatible(maria, state.EngineMySQL, ParseVersion("8.4.3"), "db"); err != nil || len(w) != 1 {
 		t.Fatalf("mariadb into mysql: %v %v", w, err)
+	}
+	// D135: MariaDB is its own engine.
+	if _, err := checkCompatible(my, state.EngineMariaDB, ParseVersion("12.3.4"), "db"); err == nil || !strings.Contains(err.Error(), "is MariaDB. Import it into a MySQL database") {
+		t.Fatalf("mysql into mariadb: %v", err)
+	}
+	if w, err := checkCompatible(maria, state.EngineMariaDB, ParseVersion("12.3.4"), "db"); err != nil || len(w) != 0 {
+		t.Fatalf("mariadb into mariadb: %v %v", w, err)
+	}
+	if _, err := checkCompatible(maria, state.EngineMariaDB, ParseVersion("11.3.2"), "db"); err == nil || !strings.Contains(err.Error(), "MariaDB 11.4") {
+		t.Fatalf("mariadb newer: %v", err)
+	}
+	maria.MariaDBOnly = true
+	if _, err := checkCompatible(maria, state.EngineMySQL, ParseVersion("8.4.3"), "db"); err == nil || !strings.Contains(err.Error(), "utf8mb4_uca1400_ai_ci") {
+		t.Fatalf("mariadb-only collations into mysql: %v", err)
+	}
+	if v := ParseVersion("11.8.2-MariaDB-ubu2404"); !v.MariaDB || sourceFamily(state.EngineMariaDB, v) != familyMariaDB || sourceFamily(state.EngineMariaDB, ParseVersion("8.4.3")) != familyMySQL {
+		t.Fatalf("source family of %+v", v)
+	}
+	if err := crossEngineSnapshot([]string{"/mysql.sql"}, state.EngineMariaDB); err == nil || !strings.Contains(err.Error(), "backup is of a MySQL database, but the target is MariaDB") {
+		t.Fatalf("cross snapshot: %v", err)
+	}
+	if err := crossEngineSnapshot([]string{"/postgres.dump"}, state.EngineMariaDB); err != nil {
+		t.Fatalf("other snapshot: %v", err)
 	}
 	if _, err := checkCompatible(my, state.EnginePostgres, ParseVersion("17"), "db"); err == nil {
 		t.Fatal("mysql dump into postgres passed")

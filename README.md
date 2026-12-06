@@ -30,7 +30,7 @@ Everything a cloud host does for your apps, on your own server. Pick a repositor
 
 - **Add a server with one line.** Run the command from the dashboard on another machine and it joins. Servers connect over a private network on their own: no SSH keys, no ports to open.
 - **Your computer at home builds, your VPS serves.** A machine behind your router can be a build server; launchroom routes builds to it and ships the images to the servers that run them.
-- **Drop in a database.** Add Postgres, MySQL, Redis/Valkey, MongoDB or ClickHouse to the canvas and it is connected: credentials, private network path and startup order are set up for you. Backups go to your own S3 storage, with point-in-time recovery for Postgres.
+- **Drop in a database.** Add Postgres, MySQL, MariaDB, Redis/Valkey, MongoDB or ClickHouse to the canvas and it is connected: credentials, private network path and startup order are set up for you. Backups go to your own S3 storage, with point-in-time recovery for Postgres.
 - **A preview for every pull request.** Each pull request gets its own address and its own database, and the link is posted in the pull request.
 - **Every server on one screen.** See each server's load, which service takes how much CPU and memory, and how the servers are connected.
 - **Builds without a Dockerfile.** Next.js, Laravel, Django, FastAPI, Node servers, static sites and more are detected and built; a repository Dockerfile is used when there is one.

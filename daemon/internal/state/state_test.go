@@ -67,6 +67,26 @@ func TestNodeStateCrossReferences(t *testing.T) {
 			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001}
 		},
 		"mesh port outside range": func(ns *NodeState) { ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 8080} },
+		"extra mesh port outside range": func(ns *NodeState) {
+			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: []MeshExtraPort{{Target: 5672, Port: 8080}}}
+		},
+		"extra mesh port on the workload port": func(ns *NodeState) {
+			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: []MeshExtraPort{{Target: *ns.Workloads[0].Port, Port: 31002}}}
+		},
+		"extra mesh port twice": func(ns *NodeState) {
+			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: []MeshExtraPort{{Target: 5672, Port: 31002}, {Target: 5672, Port: 31003}}}
+		},
+		"extra mesh port equals the main mesh port": func(ns *NodeState) {
+			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: []MeshExtraPort{{Target: 5672, Port: 31001}}}
+		},
+		"too many extra mesh ports": func(ns *NodeState) {
+			extra := make([]MeshExtraPort, 0, MaxMeshExtraPorts+1)
+			for i := range MaxMeshExtraPorts + 1 {
+				extra = append(extra, MeshExtraPort{Target: Port(6000 + i), Port: MeshPort(31002 + i)})
+			}
+			ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: extra}
+		},
+		"probe port out of range": func(ns *NodeState) { ns.Workloads[0].Health.Port = 70000 },
 		"redirect host not in hosts": func(ns *NodeState) {
 			ns.Routes[0].RedirectWWWTo = "other.example.com"
 		},
@@ -444,5 +464,21 @@ func TestStore(t *testing.T) {
 	}
 	if s3.Current() != nil {
 		t.Fatal("tampered state used")
+	}
+}
+
+func TestNodeStateAcceptsProbePortAndExtraMeshPorts(t *testing.T) {
+	ns := validNodeState(t)
+	ns.Workloads[0].Health.Port = 9000
+	ns.Workloads[0].PublishOnMesh = &MeshPublish{Port: 31001, Extra: []MeshExtraPort{{Target: 5672, Port: 31002}}}
+	if err := ns.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := ns.Workloads[0].Health.ProbePort(*ns.Workloads[0].Port); got != 9000 {
+		t.Fatalf("probe port %d", got)
+	}
+	ns.Workloads[0].Health.Port = 0
+	if got := ns.Workloads[0].Health.ProbePort(*ns.Workloads[0].Port); got != *ns.Workloads[0].Port {
+		t.Fatalf("probe port without override %d", got)
 	}
 }

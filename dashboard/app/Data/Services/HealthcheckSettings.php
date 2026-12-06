@@ -38,6 +38,13 @@ final class HealthcheckSettings extends Data
          */
         #[Min(0), Max(3600)]
         public ?int $restartAfterSeconds = null,
+        /**
+         * The container port the check connects to when it isn't the
+         * service's port: a health or management port (D137); null: the
+         * service's port.
+         */
+        #[Min(1), Max(65535)]
+        public ?int $port = null,
     ) {}
 
     public const int RESTART_AFTER_DEFAULT = 300;
@@ -64,9 +71,15 @@ final class HealthcheckSettings extends Data
         return $this->type === HealthcheckType::Http && $this->path === '/' && $this->expectStatus === '2xx-3xx';
     }
 
-    public static function tcp(int $startPeriodSeconds = 30, int $intervalSeconds = 5, int $failureThreshold = 3): self
+    public static function tcp(int $startPeriodSeconds = 30, int $intervalSeconds = 5, int $failureThreshold = 3, ?int $port = null): self
     {
-        return new self(HealthcheckType::Tcp, startPeriodSeconds: $startPeriodSeconds, intervalSeconds: $intervalSeconds, failureThreshold: $failureThreshold);
+        return new self(HealthcheckType::Tcp, startPeriodSeconds: $startPeriodSeconds, intervalSeconds: $intervalSeconds, failureThreshold: $failureThreshold, port: $port);
+    }
+
+    /** The port the check connects to: its own, else the service's ($servicePort). */
+    public function probePort(?int $servicePort): ?int
+    {
+        return $this->port ?? $servicePort;
     }
 
     public static function none(): self

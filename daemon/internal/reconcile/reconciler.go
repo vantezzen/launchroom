@@ -352,7 +352,9 @@ func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired,
 		r.mu.Unlock()
 		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID]}
 		if spec.PublishOnMesh != nil {
-			dw.MeshBinding = netip.AddrPortFrom(meshIP, uint16(spec.PublishOnMesh.Port)) //nolint:gosec // validated mesh port range
+			for _, port := range spec.PublishOnMesh.Ports() {
+				dw.MeshBindings = append(dw.MeshBindings, netip.AddrPortFrom(meshIP, uint16(port))) //nolint:gosec // validated mesh port range
+			}
 		}
 		d.Workloads = append(d.Workloads, dw)
 	}
@@ -801,7 +803,7 @@ func (r *Reconciler) syncHealth(ns *state.NodeState) {
 		}
 		targets = append(targets, health.Target{
 			Workload: s.ID, ContainerID: o.c.ID, Spec: *s.Health, StartedAt: o.c.StartedAt,
-			Addr: netip.AddrPortFrom(o.ip, uint16(*s.Port)), //nolint:gosec // validated 1-65535
+			Addr: netip.AddrPortFrom(o.ip, uint16(s.Health.ProbePort(*s.Port))), //nolint:gosec // validated 1-65535
 		})
 	}
 	r.mu.Unlock()

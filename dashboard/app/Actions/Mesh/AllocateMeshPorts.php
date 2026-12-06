@@ -28,7 +28,9 @@ use Illuminate\Support\Facades\Log;
  * another edge (edges route every service). Ports are sticky: they stay with
  * the placement until the row is deleted. The lowest free port per server is
  * taken under one global lock; the partial unique index
- * (server_id, mesh_port) is the backstop.
+ * (server_id, mesh_port) is the backstop. A service's private ports (D137)
+ * get theirs in the same step (`mesh_extra_ports`), from the same free
+ * range, guarded by the same lock.
  */
 final readonly class AllocateMeshPorts
 {
@@ -122,31 +124,50 @@ final readonly class AllocateMeshPorts
             $servers = array_values(array_unique(array_map(static fn (Placement $placement): int => $placement->server_id, $missing)));
             $used = [];
 
-            foreach (Placement::query()->whereIn('server_id', $servers)->whereNotNull('mesh_port')->get(['server_id', 'mesh_port']) as $row) {
+            foreach (Placement::query()->whereIn('server_id', $servers)->whereNotNull('mesh_port')->get(['server_id', 'mesh_port', 'mesh_extra_ports']) as $row) {
                 $used[$row->server_id][(int) $row->mesh_port] = true;
+
+                foreach ($row->mesh_extra_ports ?? [] as $extra) {
+                    $used[$row->server_id][(int) $extra] = true;
+                }
             }
 
             $changed = [];
 
             foreach ($missing as $placement) {
+                // The main port first, then one per private port (D137), all at once.
+                $wanted = 1 + count(MeshLinks::privatePorts($placement));
+                $ports = [];
                 $port = Mesh::FIRST_PORT;
 
-                while ($port <= Mesh::LAST_PORT && isset($used[$placement->server_id][$port])) {
+                while (count($ports) < $wanted && $port <= Mesh::LAST_PORT) {
+                    if (! isset($used[$placement->server_id][$port])) {
+                        $ports[] = $port;
+                    }
+
                     $port++;
                 }
 
-                if ($port > Mesh::LAST_PORT) {
+                if (count($ports) < $wanted) {
                     Log::error('No free mesh-published port left on the server ('.Mesh::FIRST_PORT.'–'.Mesh::LAST_PORT.').', ['server' => $placement->server_id, 'workload' => $placement->workload_id]);
 
                     continue;
                 }
 
+                $main = array_shift($ports);
+                $extra = $ports === [] ? null : array_combine(array_map(strval(...), MeshLinks::privatePorts($placement)), $ports);
+
                 // Allocated concurrently: the row already has one.
-                if (Placement::query()->whereKey($placement->id)->whereNull('mesh_port')->update(['mesh_port' => $port]) === 0) {
+                if (Placement::query()->whereKey($placement->id)->whereNull('mesh_port')->update(['mesh_port' => $main, 'mesh_extra_ports' => $extra === null ? null : json_encode($extra, JSON_THROW_ON_ERROR)]) === 0) {
                     continue;
                 }
 
-                $used[$placement->server_id][$port] = true;
+                $used[$placement->server_id][$main] = true;
+
+                foreach ($ports as $taken) {
+                    $used[$placement->server_id][$taken] = true;
+                }
+
                 $changed[$placement->server_id] = true;
             }
 

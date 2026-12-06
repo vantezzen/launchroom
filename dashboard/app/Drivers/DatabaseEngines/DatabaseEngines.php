@@ -71,6 +71,7 @@ final readonly class DatabaseEngines
         return match ($engine) {
             DatabaseEngine::Postgres => new Postgres($this->images),
             DatabaseEngine::MySql => new MySql($this->images),
+            DatabaseEngine::MariaDb => new MariaDb($this->images),
             DatabaseEngine::Redis => new Redis($this->images),
             DatabaseEngine::Valkey => new Valkey($this->images),
             DatabaseEngine::MongoDb => new MongoDb($this->images),

@@ -7,18 +7,21 @@ namespace App\Actions\Blueprints;
 use App\Actions\Canvas\AddService;
 use App\Actions\Connections\CreateConnection;
 use App\Actions\Domains\AddDomain;
+use App\Actions\Security\AddWafExclusions;
 use App\Actions\Services\AddServiceVolume;
 use App\Actions\Services\UpdateServiceSettings;
 use App\Actions\Variables\CreateVariable;
 use App\Data\Audit\AuditActor;
 use App\Data\Blueprints\BlueprintBuild;
 use App\Data\Blueprints\BlueprintDomain;
+use App\Data\Blueprints\BlueprintFirewallException;
 use App\Data\Blueprints\BlueprintOrigin;
 use App\Data\Blueprints\BlueprintScaling;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Canvas\AddServiceData;
+use App\Data\Security\AddWafExclusionData;
 use App\Data\Services\AddVolumeData;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\ConnectionVariableData;
@@ -30,6 +33,7 @@ use App\Data\Variables\VariableTargetData;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\ConnectionMode;
 use App\Enums\DomainKind;
+use App\Enums\Security\WafExclusionOrigin;
 use App\Enums\ServiceKind;
 use App\Enums\VariableExposure;
 use App\Enums\VariableType;
@@ -59,7 +63,9 @@ use Spatie\LaravelData\Optional;
  * get the slug their name gives them (or the next free one), and every
  * `${{key.…}}` reference is rewritten to it. Staged like any other change;
  * the caller decides whether to deploy. An imported service keeps where it
- * came from (`services.imported_from`, D134).
+ * came from (`services.imported_from`, D134). A template's firewall
+ * exceptions go through AddWafExclusions with the origin `template`, and
+ * its database sizes through UpdateServiceSettings (D137).
  */
 final readonly class ApplyBlueprint
 {
@@ -75,6 +81,7 @@ final readonly class ApplyBlueprint
         private CreateVariable $createVariable,
         private AddDomain $addDomain,
         private VariableStore $variables,
+        private AddWafExclusions $addExclusions,
     ) {}
 
     /**
@@ -115,7 +122,7 @@ final readonly class ApplyBlueprint
             $slugs = array_map(static fn (Service $service): string => $service->slug, $services);
 
             foreach ($blueprint->services as $service) {
-                $this->configure($environment, $service, $services[$service->key], $actor);
+                $this->configure($environment, $service, $services[$service->key], $user, $actor);
             }
 
             foreach ($blueprint->sharedVariables as $variable) {
@@ -186,16 +193,30 @@ final readonly class ApplyBlueprint
         return $model;
     }
 
-    private function configure(Environment $environment, BlueprintService $service, Service $model, AuditActor $actor): void
+    private function configure(Environment $environment, BlueprintService $service, Service $model, User $user, AuditActor $actor): void
     {
-        if ($service->kind === ServiceKind::Database) {
-            return;
-        }
-
         $instance = ServiceInstance::query()
             ->where('service_id', $model->id)
             ->where('environment_id', $environment->id)
             ->firstOrFail();
+
+        if ($service->kind === ServiceKind::Database) {
+            // A template's size for its database (D137); everything else is the engine's.
+            if ($service->scaling instanceof BlueprintScaling && ($service->scaling->cpus !== null || $service->scaling->memoryMb !== null)) {
+                try {
+                    $this->updateSettings->handle($instance, new UpdateServiceSettingsData(scaling: new ScalingSettings(
+                        replicas: 1,
+                        cpus: $service->scaling->cpus ?? $instance->scaling->cpus,
+                        memoryMb: $service->scaling->memoryMb ?? $instance->scaling->memoryMb,
+                    )));
+                } catch (DomainRuleViolation $e) {
+                    throw DomainRuleViolation::on('services.'.$service->key, "{$service->name}: {$e->getMessage()}");
+                }
+            }
+
+            return;
+        }
+
         $deploy = $instance->deploy;
 
         $settings = new UpdateServiceSettingsData(
@@ -225,6 +246,7 @@ final readonly class ApplyBlueprint
                 shmSizeMb: $service->shmSizeMb ?? $deploy->shmSizeMb,
                 tmpfs: $service->tmpfs !== [] ? $service->tmpfs : $deploy->tmpfs,
                 user: $service->user ?? $deploy->user,
+                privatePorts: $service->privatePorts !== [] ? $service->privatePorts : $deploy->privatePorts,
             ),
             scaling: $service->scaling instanceof BlueprintScaling && ! $service->scaling->isEmpty()
                 ? new ScalingSettings(
@@ -257,6 +279,14 @@ final readonly class ApplyBlueprint
 
             foreach ($domains as $domain) {
                 $this->addDomain->handle($instance, $domain->hostname, $actor, $domain->redirectTo, $domain->www);
+            }
+
+            // A template's firewall exceptions (D137): like ones added by hand, with their origin.
+            if ($service->firewallExceptions !== []) {
+                $this->addExclusions->handle($instance, array_map(
+                    static fn (BlueprintFirewallException $exception): AddWafExclusionData => new AddWafExclusionData($exception->rule, $exception->path),
+                    $service->firewallExceptions,
+                ), $user, $actor, WafExclusionOrigin::Template);
             }
         } catch (DomainRuleViolation $e) {
             throw DomainRuleViolation::on('services.'.$service->key, "{$service->name}: {$e->getMessage()}");

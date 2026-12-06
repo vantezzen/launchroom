@@ -28,10 +28,29 @@ repository instead.
 | Django + Postgres + Celery | Web, Celery worker, PostgreSQL and a Redis broker |
 | Rails + Postgres + Sidekiq | Web, Sidekiq, PostgreSQL and Redis |
 
-**Backends**: [Supabase](/docs/projects/supabase) (Postgres with auth, a REST API, realtime, storage and Studio).
+**Backends**: [Supabase](/docs/projects/supabase) (Postgres with auth, a REST API, realtime, storage and Studio) and
+Appwrite (auth, databases, storage, messaging and realtime behind one address; Functions and Sites aren't included,
+because Appwrite runs them through the server's Docker socket).
 
-**Apps** run a prebuilt image: Plausible (with managed ClickHouse and PostgreSQL), Umami, Uptime Kuma, n8n, Ghost (with
-MySQL), Gitea, Listmonk (with PostgreSQL), versitygw (S3-compatible storage), Meilisearch, PocketBase and Metabase.
+**Apps** run a prebuilt image:
+
+| Category | Templates |
+|---|---|
+| Analytics | Plausible (with managed ClickHouse and PostgreSQL), Umami |
+| Automation | n8n, Odoo (with PostgreSQL) |
+| Content | Ghost (with MySQL), WordPress (with MariaDB), Listmonk (with PostgreSQL) |
+| Developer tools | Gitea, PocketBase, Appsmith, Keycloak (with PostgreSQL), Anubis |
+| Storage | Nextcloud (with PostgreSQL and Valkey), versitygw (S3-compatible storage) |
+| Search | Meilisearch, Elasticsearch (with Kibana) |
+| Monitoring | Uptime Kuma, Grafana (with PostgreSQL), Prometheus, Langfuse (with PostgreSQL, ClickHouse, Redis and S3 storage) |
+| Data | Metabase, RabbitMQ, Postgres with pgvector, Postgres with PostGIS |
+
+**Anubis** protects another service from AI scrapers: add it from the catalog on the canvas of the project it protects,
+enter the service's private address (such as `http://web:3000`), then move the app's domain to Anubis.
+
+**Nextcloud** syncs files over WebDAV, which the web firewall blocks by default. The template adds exceptions for the
+four rules WebDAV trips (911100, 920340, 920640 and 921150), only under `/remote.php/`; its sheet shows them before you
+create the project.
 
 Open a template to see **What you get**: a picture of its services and connections, one line per service, and the CPU,
 memory and volumes it needs. Under **Set it up**, enter the project name and the inputs the template asks for (a
@@ -53,6 +72,13 @@ and each preview gets its own values. Database credentials come from the managed
 connections, as references like `${{db.DATABASE_URL}}`.
 
 Every image a template uses is pinned by digest, so a template deploys the version it was tested with.
+
+### Your own templates
+
+Owners and admins can add templates of their own in the same format launchroom uses: upload a file, paste it, or give
+the https address of a file on GitHub. They appear under **Your templates** after launchroom's, for everyone in the
+team. See [Write your own template](/docs/projects/write-your-own-template) for the format and how to share a template
+as a file.
 
 ### Add a template to an existing project
 
@@ -106,18 +132,18 @@ need and refuses anything that would give a container access to the server. It n
 | `build` | An app built from the repository, with the context as root directory and its Dockerfile |
 | Same `build` with another `command` | A worker of that app (one build feeds both) |
 | `ports` | The service's port, public with a generated domain. Host ports are never published: traffic enters through your edge servers |
-| `expose` | The service's port, private. Other ports than HTTP, like `5432`, too: they get a TCP health check |
+| `expose` | The service's port, private. Other ports than HTTP, like `5432`, too: they get a TCP health check. Next to `ports`, or as a second entry, more private ports (up to 8) that other services reach by name, also from other servers |
 | `configs` with inline `content` | Config files, written read-only into the container before it starts (up to 32 files, 64 KB each). Keep secrets in variables |
 | `environment`, `env_file` | Variables. Secret-looking keys and values become secrets, and other services' host names are rewritten to their slugs |
 | `depends_on` | Connections on the canvas (databases deploy first) |
 | Named or anonymous volumes | Volumes of that service |
 | Bind mounts of project folders (`./data:/data`) | A volume, with the **Convert to volumes** switch (on by default) |
-| `healthcheck` | An HTTP check when the test calls `curl` or `wget` against `localhost`, otherwise a TCP check on the port. A private image service without one, on a port that isn't usually HTTP (80, 3000, 4000, 5000, 8000, 8008, 8080, 8081, 8088, 8888), gets a TCP check |
+| `healthcheck` | An HTTP check when the test calls `curl` or `wget` against `localhost` (on the port in the URL, which may be another than the service's), a TCP check of the port for `nc -z localhost <port>`, otherwise a TCP check on the port. A private image service without one, on a port that isn't usually HTTP (80, 3000, 4000, 5000, 8000, 8008, 8080, 8081, 8088, 8888), gets a TCP check |
 | `stop_grace_period` | The stop timeout, up to 5 minutes |
 | `stop_signal` | The stop signal, `SIGTERM` or `SIGINT`. Other signals are ignored with a note |
 | `command`, `entrypoint` | Start command and entrypoint, as lists of arguments |
 | `deploy.replicas`, `scale` | Replicas (up to 64; databases run one) |
-| `deploy.resources.limits`, `cpus`, `mem_limit` | CPU and memory per replica |
+| `deploy.resources.limits`, `cpus`, `mem_limit` | CPU and memory per replica. On a database that becomes a managed one, its size |
 | `cap_add` | Capabilities, only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `NET_BIND_SERVICE`, `SETGID` and `SETUID` |
 
 String commands are split into arguments the way a shell splits words, without any expansion. A command with shell
@@ -125,11 +151,12 @@ syntax (`&&`, `|`, `;`, redirects, `$(…)`) is refused with "Write it as a list
 
 ### Databases become managed
 
-Well-known database images (`postgres`, `mysql`, `redis`, `valkey`, `mongo`, `clickhouse/clickhouse-server`, also their
-`bitnami/*` and `-alpine` variants) become **managed databases**, with the version taken from the tag. They get generated
+Well-known database images (`postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongo`, `clickhouse/clickhouse-server`,
+also their `bitnami/*` and `-alpine` variants) become **managed databases**, with the version taken from the tag. They get generated
 credentials, backups and clean stops. Passwords the other services repeat (`POSTGRES_PASSWORD`, URLs like
 `postgres://user:pass@db:5432/app`) become references to the managed database's own credentials. Each database card
-has a **Keep as a container** option. MariaDB stays a container by default, with managed MySQL as an option.
+has a **Keep as a container** option. MariaDB images become a managed MariaDB, never MySQL: its dumps don't load into
+MySQL.
 
 ### What is refused
 
@@ -165,4 +192,5 @@ Template and Compose projects can also keep their configuration in [launchroom.j
   <Card title="Canvas and services" href="/docs/projects/canvas-and-services" description="What each service kind does." />
   <Card title="Managed databases" href="/docs/databases/managed-databases" description="Credentials, versions and backups of managed databases." />
   <Card title="Variables" href="/docs/projects/variables" description="References and generated secrets." />
+  <Card title="Write your own template" href="/docs/projects/write-your-own-template" description="The template format, and how to publish one as a file." />
 </Cards>

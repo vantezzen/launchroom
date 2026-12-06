@@ -10,7 +10,7 @@ use Tests\Support\Projects;
 
 beforeEach(fn () => Projects::useTestKek());
 
-test('the projects page lists the team\'s last three deployments, deferred', function (): void {
+test('the projects page lists the team\'s last three deployments in the first response', function (): void {
     $world = DeploymentUi::make();
     // Two more deploys of a changed web: more than three deployments in the team.
     $world->variable('GREETING', 'hi');
@@ -25,15 +25,12 @@ test('the projects page lists the team\'s last three deployments, deferred', fun
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('projects/index')
-            ->missing('recentDeployments')
-            ->loadDeferredProps('recent', fn (Assert $reload): Assert => $reload
-                ->has('recentDeployments', 3)
-                ->where('recentDeployments.0.deployment.id', $newest[0])
-                ->where('recentDeployments.1.deployment.id', $newest[1])
-                ->where('recentDeployments.2.deployment.id', $newest[2])
-                ->where('recentDeployments.0.projectName', 'shop')
-                ->where('recentDeployments.0.deployment.projectId', $world->project->public_id)
-                ->etc())
+            ->has('recentDeployments', 3)
+            ->where('recentDeployments.0.deployment.id', $newest[0])
+            ->where('recentDeployments.1.deployment.id', $newest[1])
+            ->where('recentDeployments.2.deployment.id', $newest[2])
+            ->where('recentDeployments.0.projectName', 'shop')
+            ->where('recentDeployments.0.deployment.projectId', $world->project->public_id)
             ->etc());
 });
 
@@ -49,15 +46,13 @@ test('recent deployments never show another team\'s deployments', function (): v
     $this->actingAs($mine->member(TeamRole::Viewer))
         ->get(route('projects.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page): Assert => $page
-            ->loadDeferredProps('recent', function (Assert $reload) use ($ours, $theirs): Assert {
-                $ids = array_column(array_column($reload->toArray()['props']['recentDeployments'], 'deployment'), 'id');
+        ->assertInertia(function (Assert $page) use ($ours, $theirs): Assert {
+            $ids = array_column(array_column($page->toArray()['props']['recentDeployments'], 'deployment'), 'id');
 
-                expect($ids)->toHaveCount(count($ours))
-                    ->and(array_diff($ids, $ours))->toBe([])
-                    ->and(array_intersect($ids, $theirs))->toBe([]);
+            expect($ids)->toHaveCount(count($ours))
+                ->and(array_diff($ids, $ours))->toBe([])
+                ->and(array_intersect($ids, $theirs))->toBe([]);
 
-                return $reload->etc();
-            })
-            ->etc());
+            return $page->etc();
+        });
 });

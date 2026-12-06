@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { requestJson } from '@/lib/http';
 import { catalog } from '@/routes/projects';
+import { NoteList } from '@/features/blueprints/note-list';
 import { store } from '@/routes/projects/catalog';
-import { TemplateGallery } from './template-gallery';
+import { store as storeTeam } from '@/routes/projects/catalog/team';
+import { TemplateGallery, templateKey } from './template-gallery';
 import { TemplateSetup } from './template-setup';
 
 type Template = App.Data.Templates.TemplateSummaryData;
@@ -84,14 +86,29 @@ export function CatalogPicker({
                         </Button>
                     </div>
                 </SheetSection>
-                <TemplateSetup
-                    key={picked.id}
-                    template={picked}
-                    url={store([project, environment, picked.id]).url}
-                    askName={false}
-                    submitLabel="Add to canvas"
-                    onDone={onDone}
-                />
+                {picked.teamTemplate &&
+                picked.teamTemplate.problems.length > 0 ? (
+                    <SheetSection title="This template doesn’t pass launchroom’s checks">
+                        <NoteList notes={picked.teamTemplate.problems} />
+                    </SheetSection>
+                ) : (
+                    <TemplateSetup
+                        key={templateKey(picked)}
+                        template={picked}
+                        url={
+                            picked.teamTemplate
+                                ? storeTeam([
+                                      project,
+                                      environment,
+                                      picked.teamTemplate.publicId,
+                                  ]).url
+                                : store([project, environment, picked.id]).url
+                        }
+                        askName={false}
+                        submitLabel="Add to canvas"
+                        onDone={onDone}
+                    />
+                )}
             </div>
         );
     }

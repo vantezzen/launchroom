@@ -429,6 +429,19 @@ type HealthSpec struct {
 	// most 3 times an hour, then issue "unresponsive"). Omitted: never
 	// (daemon feature "livenessRestart").
 	RestartAfter Duration `json:"restartAfter,omitzero" lr:"feature=livenessRestart"`
+	// Port is the container port the probe connects to when it isn't the
+	// workload's port: a health or management port such as Keycloak's 9000
+	// (daemon feature "probePort", D137). Omitted: WorkloadSpec.port.
+	Port Port `json:"port,omitzero" lr:"feature=probePort"`
+}
+
+// ProbePort is the container port the probe connects to: Port when set,
+// else the workload's port.
+func (h HealthSpec) ProbePort(workload Port) Port {
+	if h.Port != 0 {
+		return h.Port
+	}
+	return workload
 }
 
 // Bounds of HealthSpec.restartAfter.
@@ -465,6 +478,32 @@ type Mount struct {
 // MeshPublish publishes the workload port on the mesh IP.
 type MeshPublish struct {
 	Port MeshPort `json:"port"`
+	// Extra publishes more container ports of the workload on the mesh IP:
+	// the private ports a service declares besides its main one (Compose
+	// `expose`, such as RabbitMQ's AMQP 5672 next to its management UI),
+	// so consumers on other servers reach them too (daemon feature
+	// "meshExtraPorts", D137).
+	Extra []MeshExtraPort `json:"extra,omitzero" jsonschema:"nullable,maxItems=8" lr:"feature=meshExtraPorts"`
+}
+
+// MeshExtraPort publishes one more container port on the mesh IP.
+type MeshExtraPort struct {
+	// Target is the container port.
+	Target Port `json:"target"`
+	// Port is the mesh-published port.
+	Port MeshPort `json:"port"`
+}
+
+// MaxMeshExtraPorts bounds MeshPublish.extra.
+const MaxMeshExtraPorts = 8
+
+// Ports lists the mesh-published ports: the main one first, then the extra ones.
+func (m *MeshPublish) Ports() []MeshPort {
+	ports := []MeshPort{m.Port}
+	for _, x := range m.Extra {
+		ports = append(ports, x.Port)
+	}
+	return ports
 }
 
 // AmbassadorSpec is one listener of the lr-ambassador container (docs/05 §3).
@@ -678,7 +717,7 @@ func (s *NodeState) Validate() error {
 		wlIDs = append(wlIDs, w.ID)
 		wlSet[w.ID] = true
 		if w.PublishOnMesh != nil {
-			meshPorts = append(meshPorts, w.PublishOnMesh.Port)
+			meshPorts = append(meshPorts, w.PublishOnMesh.Ports()...)
 		}
 	}
 	unique(&e, "workloads.id", wlIDs)
@@ -881,6 +920,18 @@ func (w *WorkloadSpec) validate(e *errs, p string, nets map[NetworkID]bool, vols
 		if w.Port == nil {
 			e.addf(p+".publishOnMesh", "requires port")
 		}
+		checkCount(e, p+".publishOnMesh.extra", len(w.PublishOnMesh.Extra), 0, MaxMeshExtraPorts)
+		targets := make([]Port, 0, len(w.PublishOnMesh.Extra))
+		for i, x := range w.PublishOnMesh.Extra {
+			xp := idx(p+".publishOnMesh.extra", i)
+			e.check(xp+".target", x.Target)
+			e.check(xp+".port", x.Port)
+			if w.Port != nil && x.Target == *w.Port {
+				e.addf(xp+".target", "must differ from the workload port")
+			}
+			targets = append(targets, x.Target)
+		}
+		unique(e, p+".publishOnMesh.extra.target", targets)
 	}
 	e.check(p+".restart", w.Restart)
 	e.check(p+".role", w.Role)
@@ -924,6 +975,9 @@ func (h *HealthSpec) validate(e *errs, p string) {
 		if h.Path != "" || h.ExpectStatus != "" || h.Host != "" {
 			e.addf(p, "path, expectStatus and host are only valid for http probes")
 		}
+	}
+	if h.Port != 0 {
+		e.check(p+".port", h.Port)
 	}
 	if h.RestartAfter != "" {
 		e.check(p+".restartAfter", h.RestartAfter)

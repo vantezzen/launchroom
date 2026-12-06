@@ -7,6 +7,7 @@ import {
     KeyRound,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { CopyButton } from '@/components/copy-button';
 import { logoLabel } from '@/components/logo';
 import { Callout } from '@/components/patterns/callout';
@@ -24,6 +25,8 @@ import { addUrl } from '@/routes/projects/import';
 import { fitWords, memoryWords, templateFit } from './fit';
 import { RepositoryField } from './repository-field';
 import type { RepositoryChoice } from './repository-field';
+import { TemplateImages } from './team-template-section';
+import { TemplateFirewall } from './template-firewall';
 
 type Template = App.Data.Templates.TemplateSummaryData;
 type Room = App.Data.Templates.ServerRoomData;
@@ -67,6 +70,7 @@ export function TemplateSetup({
     submitLabel,
     onDone,
     room,
+    source: sourceSection,
 }: {
     template: Template;
     url: string;
@@ -76,6 +80,8 @@ export function TemplateSetup({
     onDone?: () => void;
     /** Where it would go: "Fits on fra-1 (2.1 GB free)" (U27). */
     room?: Room | null;
+    /** A team's own template (D136): where it came from, under the description. */
+    source?: ReactNode;
 }) {
     const [name, setName] = useState(template.name);
     const [inputs, setInputs] = useState<Record<string, string>>(() =>
@@ -190,6 +196,8 @@ export function TemplateSetup({
                 </p>
             </SheetSection>
 
+            {sourceSection}
+
             <SheetSection title="What you get">
                 <BlueprintCanvas
                     preview={template.preview}
@@ -206,6 +214,9 @@ export function TemplateSetup({
                             : undefined
                     }
                 />
+                {template.teamTemplate && (
+                    <TemplateImages images={template.teamTemplate.images} />
+                )}
                 {generated.length > 0 && (
                     <p className="flex items-start gap-2 type-small text-muted-foreground">
                         <KeyRound
@@ -221,6 +232,17 @@ export function TemplateSetup({
                     </p>
                 )}
             </SheetSection>
+
+            {template.preview.services.some(
+                (service) => service.firewallExceptions.length > 0,
+            ) && (
+                <SheetSection title="Web firewall">
+                    <TemplateFirewall
+                        services={template.preview.services}
+                        team={template.teamTemplate !== null}
+                    />
+                </SheetSection>
+            )}
 
             {template.notes.length > 0 && (
                 <SheetSection title="Good to know">

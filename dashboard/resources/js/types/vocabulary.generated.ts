@@ -214,6 +214,7 @@ export const vocabulary = {
     DatabaseEngine: {
         postgres: { label: 'PostgreSQL' },
         mysql: { label: 'MySQL' },
+        mariadb: { label: 'MariaDB' },
         redis: { label: 'Redis' },
         valkey: { label: 'Valkey' },
         mongodb: { label: 'MongoDB' },
@@ -673,6 +674,10 @@ export const vocabulary = {
             java: { label: 'Java attacks' },
             other: { label: 'Other' },
         },
+        WafExclusionOrigin: {
+            manual: { label: 'Added by hand' },
+            template: { label: 'From the template' },
+        },
         WafMode: {
             off: { label: 'Off' },
             log: { label: 'Log only' },
@@ -742,6 +747,13 @@ export const vocabulary = {
         admin: { label: 'Admin', summary: 'Manages servers, members, backups and projects', takesGrants: false },
         developer: { label: 'Developer', summary: 'Deploys and edits projects. Can’t change servers, members or backups, or read secret values', takesGrants: true },
         viewer: { label: 'Viewer', summary: 'Can view everything but not change it', takesGrants: false },
+    },
+    Templates: {
+        TeamTemplateSource: {
+            upload: { label: 'Uploaded' },
+            paste: { label: 'Pasted' },
+            url: { label: 'From a URL' },
+        },
     },
     Traces: {
         TraceFailure: {

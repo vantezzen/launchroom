@@ -121,28 +121,47 @@ test('the notes point at their lines', function (): void {
         ->and($byField['services.api.deploy.replicas'])->toBe(31);
 });
 
-test('WordPress keeps MariaDB as a container unless a managed database is chosen', function (): void {
+test('WordPress: MariaDB becomes a managed MariaDB of the same version unless kept as a container', function (): void {
     $translation = bpCompose('wordpress.yml');
     $db = bpService($translation, 'db');
 
-    expect($db->kind)->toBe(ServiceKind::Image)
-        ->and($db->public)->toBeFalse()
-        ->and($db->port)->toBe(3306)
-        ->and($db->volumes)->toBe(['/var/lib/mysql'])
-        ->and($db->capabilities)->toContain('SETUID')
-        ->and($db->healthcheck?->type)->toBe(HealthcheckType::Tcp)
-        ->and($translation->choices['db']->engine)->toBe(DatabaseEngine::MySql)
-        ->and($translation->choices['db']->managed)->toBeFalse()
+    expect($db->kind)->toBe(ServiceKind::Database)
+        ->and($db->database?->engine)->toBe(DatabaseEngine::MariaDb)
+        ->and($db->database?->version)->toBe('11.4')
+        ->and($db->logo)->toBe('mariadb')
+        ->and($translation->choices['db']->engine)->toBe(DatabaseEngine::MariaDb)
+        ->and($translation->choices['db']->managed)->toBeTrue()
+        ->and(bpVariable(bpService($translation, 'wordpress'), 'WORDPRESS_DB_PASSWORD'))->toBe('${{db.MARIADB_PASSWORD}}')
+        ->and(bpVariable(bpService($translation, 'wordpress'), 'WORDPRESS_DB_USER'))->toBe('${{db.MARIADB_USER}}')
+        ->and(bpVariable(bpService($translation, 'wordpress'), 'WORDPRESS_DB_HOST'))->toBe('${{db.MARIADB_HOST}}')
         ->and(bpNotes(bpService($translation, 'wordpress'), BlueprintNoteKind::Refused)[0])->toContain('./uploads.ini');
 
-    $managed = bpCompose('wordpress.yml', ['databases' => ['db' => 'managed']]);
+    $container = bpCompose('wordpress.yml', ['databases' => ['db' => 'container']]);
+    $kept = bpService($container, 'db');
 
-    expect(bpService($managed, 'db')->kind)->toBe(ServiceKind::Database)
-        ->and(bpService($managed, 'db')->database?->engine)->toBe(DatabaseEngine::MySql)
-        ->and(bpVariable(bpService($managed, 'wordpress'), 'WORDPRESS_DB_PASSWORD'))->toBe('${{db.MYSQL_PASSWORD}}')
-        ->and(bpVariable(bpService($managed, 'wordpress'), 'WORDPRESS_DB_USER'))->toBe('${{db.MYSQL_USER}}')
-        ->and(bpVariable(bpService($managed, 'wordpress'), 'WORDPRESS_DB_HOST'))->toBe('${{db.MYSQLHOST}}');
+    expect($kept->kind)->toBe(ServiceKind::Image)
+        ->and($kept->public)->toBeFalse()
+        ->and($kept->port)->toBe(3306)
+        ->and($kept->volumes)->toBe(['/var/lib/mysql'])
+        ->and($kept->capabilities)->toContain('SETUID')
+        ->and($kept->logo)->toBe('mariadb')
+        ->and($kept->healthcheck?->type)->toBe(HealthcheckType::Tcp);
 });
+
+test('MariaDB images and tags map to the offered MariaDB lines, MySQL stays MySQL', function (string $image, DatabaseEngine $engine, string $version): void {
+    $translation = bpCompose("services:\n  db:\n    image: {$image}\n");
+
+    expect(bpService($translation, 'db')->database?->engine)->toBe($engine)
+        ->and(bpService($translation, 'db')->database?->version)->toBe($version);
+})->with([
+    ['mariadb:11.8', DatabaseEngine::MariaDb, '11.8'],
+    ['mariadb:10.11', DatabaseEngine::MariaDb, '11.4'],
+    ['mariadb:lts', DatabaseEngine::MariaDb, '12.3'],
+    ['bitnami/mariadb:11.4.5-debian-12-r0', DatabaseEngine::MariaDb, '11.4'],
+    ['lscr.io/linuxserver/mariadb:latest', DatabaseEngine::MariaDb, '12.3'],
+    ['yobasystems/alpine-mariadb:11.4', DatabaseEngine::MariaDb, '11.4'],
+    ['mysql:8.0', DatabaseEngine::MySql, '8.4'],
+]);
 
 test('Postgres can stay a plain container too', function (): void {
     $translation = bpCompose('node-api.yml', ['databases' => ['db' => 'container']]);

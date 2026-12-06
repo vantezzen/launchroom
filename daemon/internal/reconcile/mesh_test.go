@@ -99,6 +99,19 @@ func TestUnboundMeshPortIsRebound(t *testing.T) {
 	}
 }
 
+// An extra published port (D137) that Docker didn't bind recreates the
+// container like the main one.
+func TestUnboundExtraMeshPortIsRebound(t *testing.T) {
+	bound := []netip.AddrPort{netip.MustParseAddrPort("100.64.0.7:31001")}
+	want := []netip.AddrPort{netip.MustParseAddrPort("100.64.0.7:31001"), netip.MustParseAddrPort("100.64.0.7:31002")}
+	if missing, ok := unboundPort(want, bound); !ok || missing.Port() != 31002 {
+		t.Fatalf("missing %v %v", missing, ok)
+	}
+	if _, ok := unboundPort(want, append(bound, want[1])); ok {
+		t.Fatal("all bound but reported missing")
+	}
+}
+
 // System containers (the ambassador) are detached from an environment
 // network before the reconciler removes it; Docker refuses otherwise.
 func TestDetachBeforeNetworkRemove(t *testing.T) {

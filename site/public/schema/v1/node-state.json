@@ -402,6 +402,12 @@
           "type": "string",
           "pattern": "^[1-9][0-9]{0,5}(?:ms|s|m|h)$",
           "description": "RestartAfter makes launchroomd restart a serving workload whose probe\nhas failed continuously for this long in steady state (1m to 1h; at\nmost 3 times an hour, then issue \"unresponsive\"). Omitted: never\n(daemon feature \"livenessRestart\")."
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1,
+          "description": "Port is the container port the probe connects to when it isn't the\nworkload's port: a health or management port such as Keycloak's 9000\n(daemon feature \"probePort\", D137). Omitted: WorkloadSpec.port."
         }
       },
       "additionalProperties": false,
@@ -609,12 +615,50 @@
       ],
       "description": "MeshAllowRule allows a mesh-published port from specific peer mesh IPs."
     },
+    "MeshExtraPort": {
+      "properties": {
+        "target": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1,
+          "description": "Target is the container port."
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 32999,
+          "minimum": 31000,
+          "description": "Port is the mesh-published port."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "target",
+        "port"
+      ],
+      "description": "MeshExtraPort publishes one more container port on the mesh IP."
+    },
     "MeshPublish": {
       "properties": {
         "port": {
           "type": "integer",
           "maximum": 32999,
           "minimum": 31000
+        },
+        "extra": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/MeshExtraPort"
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "Extra publishes more container ports of the workload on the mesh IP:\nthe private ports a service declares besides its main one (Compose\n`expose`, such as RabbitMQ's AMQP 5672 next to its management UI),\nso consumers on other servers reach them too (daemon feature\n\"meshExtraPorts\", D137)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

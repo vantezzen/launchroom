@@ -346,10 +346,14 @@ final class TemplateCompiler
 
     /**
      * Everything that keeps a template out of the catalog (docs/17 §3.3).
+     * A team's own template (D136, `$curated` false) passes the same checks
+     * except the curated catalog's image rule (docker.io or ghcr.io, pinned
+     * by digest): its images are whatever its author pins, like a Compose
+     * file's.
      *
      * @return list<string>
      */
-    public static function lint(TemplateDefinition $template, DatabaseEngines $engines): array
+    public static function lint(TemplateDefinition $template, DatabaseEngines $engines, bool $curated = true): array
     {
         $problems = [];
 
@@ -385,7 +389,11 @@ final class TemplateCompiler
             if (isset($service['image'])) {
                 $image = is_string($service['image']) ? $service['image'] : '';
 
-                if (preg_match('#^(docker\.io|ghcr\.io)/[a-z0-9._/-]+:[A-Za-z0-9_.-]+@'.ImageReference::DIGEST_BODY.'$#D', $image) !== 1) {
+                if (! $curated) {
+                    if (! ImageReference::tryParse($image) instanceof ImageReference) {
+                        $problems[] = "{$name}: the image must be an image reference like ghcr.io/owner/app:1.2.3.";
+                    }
+                } elseif (preg_match('#^(docker\.io|ghcr\.io)/[a-z0-9._/-]+:[A-Za-z0-9_.-]+@'.ImageReference::DIGEST_BODY.'$#D', $image) !== 1) {
                     $problems[] = "{$name}: the image must be docker.io/… or ghcr.io/… with a tag and pinned by digest (@sha256:…).";
                 }
             }

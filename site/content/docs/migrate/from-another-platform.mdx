@@ -14,7 +14,7 @@ For any other platform, or to move a single app by hand, follow the steps on thi
 5. Switch DNS.
 6. Remove it from your old platform.
 
-The examples move **Umami** (website analytics on PostgreSQL). The same steps work for any app with a PostgreSQL, MySQL or MongoDB database and files on disk.
+The examples move **Umami** (website analytics on PostgreSQL). The same steps work for any app with a PostgreSQL, MySQL, MariaDB or MongoDB database and files on disk.
 
 ## Before you start
 
@@ -79,8 +79,11 @@ Dump it with the engine's own tool. The dump streams to a file on your old serve
 # PostgreSQL: custom format, compressed
 docker exec umami-db pg_dump -Fc -U umami umami > umami.dump
 
-# MySQL or MariaDB (password from the container's env)
+# MySQL (password from the container's env)
 docker exec shop-db sh -c 'exec mysqldump --single-transaction --routines --triggers -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' | gzip > shop.sql.gz
+
+# MariaDB: import into a MariaDB database, not MySQL
+docker exec wiki-db sh -c 'exec mariadb-dump --single-transaction --routines --triggers -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' | gzip > wiki.sql.gz
 
 # MongoDB
 docker exec chat-db mongodump --archive --gzip --db chat -u app -p '<password>' --authenticationDatabase admin > chat.archive

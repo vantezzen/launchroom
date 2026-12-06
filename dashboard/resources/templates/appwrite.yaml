@@ -1,0 +1,316 @@
+schema: launchroom.template/v1
+id: appwrite
+name: Appwrite
+tagline: Backend for web and mobile apps with auth, databases, storage and realtime.
+description: >-
+    Sign-in with dozens of providers, databases with permissions, file
+    storage, messaging and realtime events, managed in the Appwrite console.
+    Postgres and Redis are managed, files go to S3-compatible storage on a
+    volume.
+category: data
+logo: appwrite
+website: https://appwrite.io
+license: BSD-3-Clause
+repositories:
+    - https://github.com/appwrite/appwrite
+notes:
+    - Functions and Sites aren't included. Appwrite runs them through the server's Docker socket, which launchroom never hands to a service. Turn them off per project in the console's settings.
+    - Open the address to create the first console account. After that, new console accounts need an invitation.
+    - Plan for 4 GB of memory for the whole stack. The first start sets up the database and takes a few minutes.
+    - Add SMTP settings (_APP_SMTP_*) to the API and Worker services to send sign-in and invitation emails.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: The console and the API are served here. Leave empty to use the generated address.
+services:
+    appwrite:
+        # Routes like upstream's Traefik rules: realtime, then the API, then the
+        # console, on one address (the console calls the API on its own origin).
+        image: docker.io/nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+        ports: ['8080']
+        environment:
+            APPWRITE_DOMAIN: ${self.domain}
+            API_HOST: ${service.api.host}
+            REALTIME_HOST: ${service.realtime.host}
+            CONSOLE_HOST: ${service.console.host}
+        configs:
+            - source: router
+              target: /etc/nginx/templates/default.conf.template
+        depends_on: [api, realtime, console]
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'wget',
+                    '-qO-',
+                    'http://localhost:8080/v1/health/version',
+                ]
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 128m
+        x-launchroom:
+            releases: https://github.com/appwrite/appwrite/releases
+            name: Appwrite
+            logo: appwrite
+            domain: ${input.domain}
+    api:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        expose: ['80']
+        environment:
+            <<: &base
+                _APP_ENV: production
+                _APP_EDITION: self-hosted
+                _APP_LOCALE: en
+                _APP_WORKER_PER_CORE: '2'
+                _APP_MEMORY_LIMIT: 512M
+                _APP_LOGGING_FORMAT: json
+                _APP_DOMAIN: ${service.appwrite.env.APPWRITE_DOMAIN}
+                _APP_CONSOLE_DOMAIN: ${service.appwrite.env.APPWRITE_DOMAIN}
+                _APP_DOMAIN_TARGET_CNAME: ${service.appwrite.env.APPWRITE_DOMAIN}
+                _APP_CONSOLE_URL: ${service.appwrite.public_url}
+                # TLS ends at launchroom's edge.
+                _APP_OPTIONS_FORCE_HTTPS: disabled
+                _APP_OPTIONS_ROUTER_FORCE_HTTPS: disabled
+                _APP_ROUTER_AUTO_CERTIFICATES: disabled
+                _APP_OPTIONS_ABUSE: enabled
+                _APP_CONSOLE_WHITELIST_ROOT: enabled
+                _APP_USAGE_STATS: disabled
+                _APP_EMBEDDING: disabled
+                _APP_DOCUMENTSDB: disabled
+                _APP_VECTORSDB: disabled
+                _APP_GEO_ENDPOINT: ''
+                _APP_AUTOGRAVITY_HOST: ''
+                _APP_EXIFTOOL_HOST: ''
+                _APP_MIGRATION_HOST: ${service.api.host}
+                _APP_OPENSSL_KEY_CURRENT: '1'
+                _APP_DB_ADAPTER: postgresql
+                _APP_DB_HOST: ${service.db.host}
+                _APP_DB_PORT: ${service.db.port}
+                _APP_DB_SCHEMA: ${service.db.database}
+                _APP_DB_USER: ${service.db.user}
+                _APP_DB_PASS: ${service.db.password}
+                _APP_REDIS_HOST: ${service.cache.host}
+                _APP_REDIS_PORT: ${service.cache.port}
+                _APP_REDIS_PASS: ${service.cache.password}
+                _APP_STORAGE_DEVICE: s3
+                _APP_STORAGE_S3_ENDPOINT: http://${service.storage.host}:7070
+                _APP_STORAGE_S3_PATH_STYLE: enabled
+                _APP_STORAGE_S3_BUCKET: appwrite
+                _APP_STORAGE_S3_REGION: us-east-1
+                _APP_STORAGE_S3_ACCESS_KEY: ${service.storage.env.ROOT_ACCESS_KEY}
+                _APP_STORAGE_S3_SECRET: ${service.storage.env.ROOT_SECRET_KEY}
+                _APP_SYSTEM_EMAIL_NAME: Appwrite
+                _APP_SMTP_HOST: ''
+                # Upstream's .env values: Appwrite reads an unset limit as 0.
+                _APP_CONSOLE_HOSTNAMES: ${service.appwrite.env.APPWRITE_DOMAIN}
+                _APP_STORAGE_LIMIT: '30000000'
+                _APP_STORAGE_PREVIEW_LIMIT: '20000000'
+                _APP_COMPRESSION_ENABLED: enabled
+                _APP_COMPRESSION_MIN_SIZE_BYTES: '1024'
+                _APP_LIMIT_DATABASE_BATCH: '1000'
+                _APP_FUNCTIONS_CREATION_ABUSE_LIMIT: '5000'
+                _APP_GRAPHQL_INTROSPECTION: enabled
+                _APP_GRAPHQL_MAX_BATCH_SIZE: '10'
+                _APP_GRAPHQL_MAX_COMPLEXITY: '250'
+                _APP_GRAPHQL_MAX_DEPTH: '4'
+                _APP_STATS_RESOURCES_INTERVAL: '3600'
+                _APP_MAINTENANCE_INTERVAL: '86400'
+                _APP_MAINTENANCE_INACTIVE_INTERVAL: '604800'
+                _APP_MAINTENANCE_START_TIME: '12:00'
+                _APP_MAINTENANCE_RETENTION_ABUSE: '86400'
+                _APP_MAINTENANCE_RETENTION_AUDIT: '1209600'
+                _APP_MAINTENANCE_RETENTION_AUDIT_CONSOLE: '15778800'
+                _APP_MAINTENANCE_RETENTION_CACHE: '2592000'
+                _APP_MAINTENANCE_RETENTION_EXECUTION: '1209600'
+                _APP_MAINTENANCE_RETENTION_SCHEDULES: '86400'
+                _APP_MAINTENANCE_RETENTION_ALERTS: '7776000'
+            # Encrypts stored secrets: never change it after the first start.
+            _APP_OPENSSL_KEY_V1: ${generate:hex:32}
+            _APP_EXECUTOR_SECRET: ${generate:hex:32}
+            _APP_JOBS_SECRET: ${generate:hex:32}
+            _APP_NOTIFICATIONS_TRACKING_SECRET: ${generate:hex:32}
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER, NET_BIND_SERVICE]
+        depends_on: [db, cache, storage]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:80/v1/health/version']
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
+        x-launchroom:
+            releases: https://github.com/appwrite/appwrite/releases
+            name: API
+            logo: api
+    console:
+        image: docker.io/appwrite/new:1.2.181-self-hosted@sha256:064f4d71dc6c74f59028db8bb6b219e13a466bb90287f91ed282eeccc3fe2e29
+        expose: ['3000']
+        environment:
+            VITE_CONSOLE_PROFILE: self-hosted
+            VITE_APPWRITE_VERSION: 2.7.5
+            APPWRITE_ENDPOINT_SAME_ORIGIN: 'true'
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/']
+            start_period: 60s
+        deploy:
+            resources:
+                limits:
+                    memory: 512m
+        x-launchroom:
+            name: Console
+            logo: appwrite
+    realtime:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        entrypoint: ['realtime']
+        expose: ['80']
+        environment: &shared
+            <<: *base
+            _APP_OPENSSL_KEY_V1: ${service.api.env._APP_OPENSSL_KEY_V1}
+            _APP_EXECUTOR_SECRET: ${service.api.env._APP_EXECUTOR_SECRET}
+            _APP_JOBS_SECRET: ${service.api.env._APP_JOBS_SECRET}
+            _APP_NOTIFICATIONS_TRACKING_SECRET: ${service.api.env._APP_NOTIFICATIONS_TRACKING_SECRET}
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER, NET_BIND_SERVICE]
+        depends_on: [db, cache]
+        healthcheck:
+            test: ['CMD', 'nc', '-z', 'localhost', '80']
+            start_period: 300s
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            name: Realtime
+            logo: realtime
+    worker:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        # Every queue in one process (upstream's default topology).
+        entrypoint: ['worker']
+        environment:
+            <<: *shared
+            _APP_WORKERS_NUM: '1'
+            _APP_WORKER_MAX_COROUTINES: '83'
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        depends_on: [db, cache, storage]
+        deploy:
+            resources:
+                limits:
+                    memory: 512m
+        x-launchroom:
+            name: Worker
+            logo: worker
+    scheduler:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        entrypoint: ['schedule']
+        environment:
+            <<: *shared
+            _APP_WORKER_MAX_COROUTINES: '8'
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        depends_on: [db, cache]
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            name: Scheduler
+            logo: cron
+    maintenance:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        entrypoint: ['maintenance']
+        environment: *shared
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        depends_on: [db, cache]
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            name: Maintenance
+            logo: cron
+    interval:
+        image: docker.io/appwrite/appwrite:2.7.5@sha256:254e1d0a91b1642d72f259b2e939b140d426d1c65b891586e5092b11b0dcf56f
+        entrypoint: ['interval']
+        environment: *shared
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+        depends_on: [db, cache]
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            name: Interval
+            logo: cron
+    storage:
+        image: docker.io/versity/versitygw:v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5
+        # Appwrite doesn't create its bucket: a folder in the gateway's root is one.
+        entrypoint:
+            [
+                'sh',
+                '-c',
+                'mkdir -p /data/appwrite && exec versitygw --port :7070 posix /data',
+            ]
+        expose: ['7070']
+        environment:
+            ROOT_ACCESS_KEY: ${generate:password:20}
+            ROOT_SECRET_KEY: ${generate:password:40}
+        volumes:
+            - data:/data
+        healthcheck:
+            test: ['CMD', 'nc', '-z', 'localhost', '7070']
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            releases: https://github.com/versity/versitygw/releases
+            name: Storage
+            logo: s3
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18', flavour: pgvector }
+    cache:
+        x-launchroom:
+            name: Redis
+            database: { engine: redis, version: '7' }
+configs:
+    router:
+        # nginx fills in ${…} from the service's variables when it starts ($$ is a literal $).
+        content: |
+            map $$http_upgrade $$connection_upgrade {
+                default upgrade;
+                '' close;
+            }
+
+            # launchroom's edge ends TLS and says so in X-Forwarded-Proto.
+            map $$http_x_forwarded_proto $$forwarded_proto {
+                default $$http_x_forwarded_proto;
+                '' $$scheme;
+            }
+
+            server {
+                listen 8080;
+                client_max_body_size 0;
+                resolver 127.0.0.11 valid=10s ipv6=off;
+
+                proxy_http_version 1.1;
+                proxy_set_header Host $$host;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$forwarded_proto;
+                proxy_set_header Upgrade $$http_upgrade;
+                proxy_set_header Connection $$connection_upgrade;
+                proxy_read_timeout 1h;
+                proxy_request_buffering off;
+
+                set $$api http://$${API_HOST}:80;
+                set $$realtime http://$${REALTIME_HOST}:80;
+                set $$console http://$${CONSOLE_HOST}:3000;
+
+                location /v1/realtime { proxy_pass $$realtime; }
+                location /v1 { proxy_pass $$api; }
+                location /.well-known/ { proxy_pass $$api; }
+                location / { proxy_pass $$console; }
+            }

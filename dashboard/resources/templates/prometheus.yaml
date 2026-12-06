@@ -1,0 +1,79 @@
+schema: launchroom.template/v1
+id: prometheus
+name: Prometheus
+tagline: Metrics collection and alerting with a time series database.
+description: >-
+    Scrapes metrics from your services on a schedule and keeps them for 15
+    days on a volume. Other services and agents can also push metrics to it
+    with remote write. Query it here or add it to Grafana as a data source.
+category: monitoring
+logo: prometheus
+website: https://prometheus.io
+license: Apache-2.0
+repositories:
+    - https://github.com/prometheus/prometheus
+notes:
+    - Prometheus has no sign-in of its own. Turn on Only team members under Project settings → Environments, or remove its domain and reach it from Grafana.
+    - Scrape targets live in /etc/prometheus/prometheus.yml. Edit the config file in the service's settings to add your services, for example web:3000.
+    - Grafana in the same project reaches it at http://prometheus:9090.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Leave empty to use the generated address.
+services:
+    prometheus:
+        image: docker.io/prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+        command:
+            [
+                '--config.file=/etc/prometheus/prometheus.yml',
+                '--storage.tsdb.path=/prometheus',
+                '--web.enable-remote-write-receiver',
+            ]
+        ports: ['9090']
+        environment:
+            PROMETHEUS_INTERNAL_URL: http://${self.host}:9090
+        volumes:
+            - data:/prometheus
+        configs:
+            - source: prometheus
+              target: /etc/prometheus/prometheus.yml
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://localhost:9090/-/ready']
+            start_period: 30s
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
+        x-launchroom:
+            releases: https://github.com/prometheus/prometheus/releases
+            name: Prometheus
+            logo: prometheus
+            domain: ${input.domain}
+            provides:
+                PROMETHEUS_URL: ${self.env.PROMETHEUS_INTERNAL_URL}
+configs:
+    prometheus:
+        content: |
+            # Prometheus configuration: https://prometheus.io/docs/prometheus/latest/configuration/configuration/
+            global:
+              scrape_interval: 15s
+              evaluation_interval: 15s
+
+            storage:
+              tsdb:
+                retention:
+                  time: 15d
+
+            scrape_configs:
+              # Prometheus itself.
+              - job_name: prometheus
+                static_configs:
+                  - targets: ['localhost:9090']
+
+              # Add your services here: their name on the canvas and the port
+              # that serves /metrics.
+              # - job_name: web
+              #   static_configs:
+              #     - targets: ['web:3000']

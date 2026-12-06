@@ -1,0 +1,62 @@
+schema: launchroom.template/v1
+id: keycloak
+name: Keycloak
+tagline: Single sign-on, OpenID Connect and SAML for your apps.
+description: >-
+    One sign-in for all your apps: users, groups, social and enterprise
+    logins, two-factor and OpenID Connect or SAML clients. Realms and users
+    live in a managed Postgres with backups.
+category: developer
+logo: keycloak
+website: https://www.keycloak.org
+license: Apache-2.0
+repositories:
+    - https://github.com/keycloak/keycloak
+signIn:
+    user: admin
+    passwordVariable: KC_BOOTSTRAP_ADMIN_PASSWORD
+notes:
+    - The first admin is temporary by design. Create a permanent admin in the master realm and delete this one.
+    - Plan for 1.5 GB of memory. Keycloak prepares its configuration on every start, so starts take a minute.
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Sign-in pages and the OpenID issuer use this address. Leave empty to use the generated one.
+services:
+    keycloak:
+        image: docker.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+        command: ['start']
+        ports: ['8080']
+        environment:
+            KC_HOSTNAME: ${self.public_url}
+            KC_HTTP_ENABLED: 'true'
+            # TLS ends at launchroom's edge, which sends X-Forwarded-* from the private network.
+            KC_PROXY_HEADERS: xforwarded
+            KC_PROXY_TRUSTED_ADDRESSES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10
+            KC_DB: postgres
+            KC_DB_URL: jdbc:postgresql://${service.db.host}:${service.db.port}/${service.db.database}
+            KC_DB_USERNAME: ${service.db.user}
+            KC_DB_PASSWORD: ${service.db.password}
+            KC_BOOTSTRAP_ADMIN_USERNAME: admin
+            KC_BOOTSTRAP_ADMIN_PASSWORD: ${generate:password:24}
+            # Readiness on the management port (9000), which never gets a domain.
+            KC_HEALTH_ENABLED: 'true'
+        depends_on: [db]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:9000/health/ready']
+            start_period: 180s
+        deploy:
+            resources:
+                limits:
+                    memory: 1536m
+        x-launchroom:
+            releases: https://github.com/keycloak/keycloak/releases
+            name: Keycloak
+            logo: keycloak
+            domain: ${input.domain}
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18' }

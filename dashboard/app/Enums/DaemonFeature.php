@@ -101,4 +101,8 @@ enum DaemonFeature: string
     case BuildOptions = 'buildOptions';
     /** `WorkloadSpec.shmSizeMb`, `.tmpfs` and `.user`: shared memory, in-memory folders and the container user (D130). */
     case RuntimeOptions = 'runtimeOptions';
+    /** `HealthSpec.port`: the probe connects to another container port than the workload's (D137). */
+    case ProbePort = 'probePort';
+    /** `WorkloadSpec.publishOnMesh.extra`: a service's private ports published on the mesh too (D137). */
+    case MeshExtraPorts = 'meshExtraPorts';
 }

@@ -81,7 +81,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureRecoverySessions,
 	FeatureWatchdog, FeatureCleanupTask, FeatureCertificateRetry, FeatureRequestTrace, FeatureCommandRuns,
 	FeatureHibernation, FeatureRouteRules, FeatureCronTimeout,
-	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports,
+	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports, FeatureProbePort, FeatureMeshExtraPorts,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;

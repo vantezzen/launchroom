@@ -99,9 +99,9 @@ type DesiredWorkload struct {
 	Spec state.WorkloadSpec
 	// Hash identifies the container spec (incl. a keyed digest of the env).
 	Hash string
-	// MeshBinding is the mesh ip:port the workload must be published on
-	// (zero = none).
-	MeshBinding netip.AddrPort
+	// MeshBindings are the mesh ip:ports the workload must be published
+	// on: its main port first, then its extra ports (none = not published).
+	MeshBindings []netip.AddrPort
 	// Hibernating: a member of a hibernation group that sleeps; its
 	// container is created stopped and never started here (docs/24 §4.6).
 	Hibernating bool
@@ -269,13 +269,15 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 		if mode.wantsStart(*keep, s.Restart) {
 			workloadSteps = append(workloadSteps, Action{Kind: StartContainer, Workload: s.ID, ContainerID: keep.ID, Reason: "not running (" + string(keep.State) + ")"})
 		}
-		if keep.Running() && w.MeshBinding.IsValid() && !slices.Contains(keep.HostPorts, w.MeshBinding) {
-			// Docker started it while the mesh address was missing (e.g. its
-			// restart policy at boot) and runs it without the published
-			// port; a restart does not bind it either (Docker 29), so the
-			// container is recreated.
-			workloadSteps = append(workloadSteps, removal(*keep, s.ID, grace, "published port "+w.MeshBinding.String()+" not bound", state.ReasonPortNotBound),
-				Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: "recreate: published port not bound"})
+		if keep.Running() {
+			if missing, ok := unboundPort(w.MeshBindings, keep.HostPorts); ok {
+				// Docker started it while the mesh address was missing (e.g. its
+				// restart policy at boot) and runs it without the published
+				// port; a restart does not bind it either (Docker 29), so the
+				// container is recreated.
+				workloadSteps = append(workloadSteps, removal(*keep, s.ID, grace, "published port "+missing.String()+" not bound", state.ReasonPortNotBound),
+					Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: "recreate: published port not bound"})
+			}
 		}
 	}
 
@@ -417,4 +419,14 @@ func needsStart(c docker.Container, restart state.RestartPolicy) bool {
 		return restart == state.RestartAlways || restart == state.RestartUnlessStopped
 	}
 	return false
+}
+
+// unboundPort is the first wanted mesh binding the container doesn't hold.
+func unboundPort(want, bound []netip.AddrPort) (netip.AddrPort, bool) {
+	for _, b := range want {
+		if b.IsValid() && !slices.Contains(bound, b) {
+			return b, true
+		}
+	}
+	return netip.AddrPort{}, false
 }

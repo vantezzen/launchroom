@@ -30,7 +30,7 @@ final class SnapshotFloor
         }
 
         return match ($engine) {
-            DatabaseEngine::Postgres, DatabaseEngine::MySql => 64,
+            DatabaseEngine::Postgres, DatabaseEngine::MySql, DatabaseEngine::MariaDb => 64,
             // "REDIS0011" + EOF + 8-byte checksum.
             DatabaseEngine::Redis, DatabaseEngine::Valkey => 18,
             DatabaseEngine::MongoDb => 16,

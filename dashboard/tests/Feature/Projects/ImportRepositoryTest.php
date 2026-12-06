@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\ConnectionStyle;
 use App\Enums\DaemonTaskStatus;
+use App\Enums\DatabaseEngine;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
 use App\Models\AuditEvent;
@@ -53,7 +54,7 @@ test('the import page is for people who can create projects', function (): void 
             ->component('projects/new')
             ->where('githubConnected', true)
             ->where('buildServerOnline', false)
-            ->has('engines', 6));
+            ->has('engines', count(DatabaseEngine::cases())));
 });
 
 test('inspecting finds the monorepo apps and the databases their .env.example asks for', function (): void {

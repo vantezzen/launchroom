@@ -36,7 +36,7 @@ final readonly class CreateProjectFromBlueprint
     ) {}
 
     /**
-     * @param  array{source: 'compose'|'template'|'import', template?: string, platform?: string}  $origin
+     * @param  array{source: 'compose'|'template'|'import', template?: string, teamTemplate?: string, platform?: string}  $origin
      *
      * @throws DomainRuleViolation
      */

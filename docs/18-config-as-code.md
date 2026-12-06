@@ -83,7 +83,7 @@ The dashboard parses the file with its own small position-tracking parser (`App\
 | `name` | all | Display name (1–63). Identity (§3.3) |
 | `rootDirectory` | app | Directory of the app in this repository. Identity |
 | `image` | image, required | Image reference (`ghcr.io/org/app:1.2`, `…@sha256:…`). Identity |
-| `engine`, `version` | database, required | `postgres` · `mysql` · `redis` · `valkey` · `mongodb` · `clickhouse` (D47) and a supported major version. Must match an existing database (engine changes and upgrades stay in the dashboard) |
+| `engine`, `version` | database, required | `postgres` · `mysql` · `mariadb` · `redis` · `valkey` · `mongodb` · `clickhouse` (D47, D135) and a supported major version. Must match an existing database (engine changes and upgrades stay in the dashboard) |
 | `of` | worker, cron, required | The app whose image it runs |
 | `branch` | app, worker, cron | Branch override for this service (environment-specific) |
 | `enabled` | all | `false` keeps the service out of this environment |

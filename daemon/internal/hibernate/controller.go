@@ -1023,7 +1023,8 @@ func (c *Controller) startAndWait(ctx context.Context, rt Runtime, m member, dea
 	var last error
 	for {
 		if m.spec.Health != nil {
-			t := health.Target{Workload: m.id, ContainerID: s.ContainerID, Addr: addr, Spec: *m.spec.Health, StartedAt: s.StartedAt}
+			probe := netip.AddrPortFrom(s.Addr, uint16(m.spec.Health.ProbePort(*m.spec.Port))) //nolint:gosec // validated 1-65535
+			t := health.Target{Workload: m.id, ContainerID: s.ContainerID, Addr: probe, Spec: *m.spec.Health, StartedAt: s.StartedAt}
 			timeout := min(max(m.spec.Health.Timeout.Std(), 100*time.Millisecond), 2*time.Second)
 			pctx, cancel := context.WithTimeout(ctx, timeout)
 			last = c.o.Probe(pctx, t)

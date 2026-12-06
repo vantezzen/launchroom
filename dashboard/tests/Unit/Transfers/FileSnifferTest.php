@@ -60,7 +60,12 @@ test('plain SQL dumps, gzipped or not, are recognised by their header', function
         ->and(FileSniffer::refusal($sniffer->database($mysql), sniffImport('mysql'), '8.4', 'mysql'))->toBeNull()
         ->and($sniffer->database($maria)->family)->toBe('mariadb')
         ->and(FileSniffer::refusal($sniffer->database($maria), sniffImport('mysql'), '8.4', 'mysql'))->toBeNull()
-        ->and(FileSniffer::refusal($sniffer->database(str_replace('8.0.36', '9.1.0', $mysql)), sniffImport('mysql'), '8.4', 'mysql'))->toContain('MySQL 9.1.0');
+        ->and(FileSniffer::refusal($sniffer->database(str_replace('8.0.36', '9.1.0', $mysql)), sniffImport('mysql'), '8.4', 'mysql'))->toContain('MySQL 9.1.0')
+        // D135: MariaDB is its own engine.
+        ->and(FileSniffer::refusal($sniffer->database($maria), sniffImport('mariadb'), '12.3', 'wiki'))->toBeNull()
+        ->and(FileSniffer::refusal($sniffer->database($mysql), sniffImport('mariadb'), '12.3', 'wiki'))->toBe('This dump comes from MySQL 8.0.36, but wiki is MariaDB. Import it into a MySQL database, or dump the data from MariaDB.')
+        ->and(FileSniffer::refusal($sniffer->database($maria."CREATE TABLE `t` (`id` int) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;\n"), sniffImport('mysql'), '8.4', 'db'))->toContain('utf8mb4_uca1400_ai_ci')
+        ->and($sniffer->database($maria)->detail())->toBe('MariaDB SQL dump from MariaDB 11.4.2');
 });
 
 test('wrong engines, cluster dumps and unknown files are refused clearly', function (): void {

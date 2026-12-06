@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\NodeStates;
 
+use App\Data\Services\DeploySettings;
 use App\Data\Services\ScheduleSettings;
 use App\Support\Cron\CronGrammar;
 use App\Support\Ingress\RouteRules;
@@ -193,6 +194,11 @@ final class NodeStateValidator
 
             if (is_array($mesh)) {
                 $this->unique('workloads.publishOnMesh.port', $i, $this->str($mesh['port'] ?? null), $meshPorts);
+
+                // Private ports (D137) share the server's mesh port space.
+                foreach ($this->list($mesh['extra'] ?? []) as $extra) {
+                    $this->unique('workloads.publishOnMesh.port', $i, $this->str($extra['port'] ?? null), $meshPorts);
+                }
             }
         }
 
@@ -425,6 +431,15 @@ final class NodeStateValidator
 
         if (isset($w['publishOnMesh']) && ! $hasPort) {
             $this->add("{$p}.publishOnMesh", 'requires port');
+        }
+
+        if (is_array($w['publishOnMesh'] ?? null) && isset($w['publishOnMesh']['extra'])) {
+            $extra = $this->list($w['publishOnMesh']['extra']);
+            $targets = array_map(fn (array $x): string => $this->str($x['target'] ?? null), $extra);
+
+            if (count($extra) > DeploySettings::MAX_PRIVATE_PORTS || count(array_unique($targets)) !== count($targets) || in_array($this->str($w['port'] ?? null), $targets, true)) {
+                $this->add("{$p}.publishOnMesh.extra", 'needs at most '.DeploySettings::MAX_PRIVATE_PORTS.' distinct targets other than the workload port');
+            }
         }
 
         if (is_array($w['health'] ?? null)) {

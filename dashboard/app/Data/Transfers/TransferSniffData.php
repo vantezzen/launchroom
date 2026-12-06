@@ -22,5 +22,6 @@ final class TransferSniffData extends Data
         public array $entries = [],
         public bool $entriesComplete = false,
         public ?string $topFolder = null,
+        public bool $mariaDbOnly = false,
     ) {}
 }

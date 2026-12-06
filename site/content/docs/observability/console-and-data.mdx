@@ -116,7 +116,7 @@ Every session starts **Read-only**. To change data, switch on **Allow writes** f
 | Engine | Browse | Query | Read-only means |
 |---|---|---|---|
 | PostgreSQL | Schemas, tables, views | SQL | A read-only transaction |
-| MySQL | Tables | SQL | `TRANSACTION READ ONLY` |
+| MySQL, MariaDB | Tables | SQL | `TRANSACTION READ ONLY` |
 | ClickHouse | Tables | SQL | ClickHouse's own `readonly=1` |
 | Redis, Valkey | Keys by pattern | Redis commands | Only reading commands (`GET`, `HGETALL`, `SCAN`, …) |
 | MongoDB | Collections and documents | A database command as JSON, for example `{"find": "users", "filter": {}}` | Only reading commands (`find`, `aggregate` without `$out`/`$merge`, `count`, …) |

@@ -38,6 +38,8 @@ var ErrUnrecognised = errors.New("launchroom couldn't recognise this file. Suppo
 type Version struct {
 	Major, Minor int
 	Raw          string
+	// MariaDB: the version string names MariaDB ("11.8.2-MariaDB-ubu2404").
+	MariaDB bool
 }
 
 // Known reports whether the version was found.
@@ -63,7 +65,7 @@ func ParseVersion(s string) Version {
 	if m[3] != "" {
 		raw += "." + m[3]
 	}
-	return Version{Major: maj, Minor: mnr, Raw: raw}
+	return Version{Major: maj, Minor: mnr, Raw: raw, MariaDB: strings.Contains(strings.ToLower(s), "mariadb")}
 }
 
 // Sniffed describes a dump file.
@@ -81,6 +83,9 @@ type Sniffed struct {
 	Databases []string
 	// Generic: SQL without a dump tool's header (imported as SQL of the target engine).
 	Generic bool
+	// MariaDBOnly: a MariaDB dump using collations only MariaDB has
+	// (utf8mb4_uca1400_ai_ci, its default since 11.5), seen in the sniffed head.
+	MariaDBOnly bool
 }
 
 // SourceVersion is the result's "PostgreSQL 16.4".
@@ -147,18 +152,27 @@ func sniffHead(head []byte) (Sniffed, error) {
 			Tool:   ParseVersion(lineAfter(s, "-- Dumped by pg_dump version")),
 		}, nil
 	case strings.Contains(s, "-- MySQL dump") || strings.Contains(s, "-- MariaDB dump") || strings.HasPrefix(s, mariaSandbox):
-		family := familyMySQL
+		// The server made the data (mariadb-dump also dumps MySQL servers);
+		// the tool's header decides only when the server isn't named.
 		server := lineAfter(s, "-- Server version")
-		if strings.Contains(server, "MariaDB") || strings.Contains(s, "-- MariaDB dump") || strings.HasPrefix(s, mariaSandbox) {
+		maria := strings.Contains(s, "-- MariaDB dump") || strings.HasPrefix(s, mariaSandbox)
+		if server != "" {
+			maria = strings.Contains(server, "MariaDB")
+		}
+		family := familyMySQL
+		if maria {
 			family = familyMariaDB
 		}
-		return Sniffed{Format: state.FormatMySQLSQL, Family: family, Server: ParseVersion(server)}, nil
+		return Sniffed{Format: state.FormatMySQLSQL, Family: family, Server: ParseVersion(server), MariaDBOnly: maria && reMariaDBOnly.MatchString(s)}, nil
 	}
 	if looksLikeSQL(s) {
 		return Sniffed{Generic: true}, nil
 	}
 	return Sniffed{}, ErrUnrecognised
 }
+
+// reMariaDBOnly matches MariaDB's UCA 14.0 collations; MySQL has none of them.
+var reMariaDBOnly = regexp.MustCompile(`(?i)\b(?:utf8mb[34]|ucs2|utf16|utf32)_uca1400_`)
 
 // trimTornRune drops a rune cut off at the end of the sniffed prefix.
 func trimTornRune(b []byte) []byte {
@@ -460,6 +474,16 @@ func checkCompatible(s Sniffed, engine state.DatabaseEngine, targetVersion Versi
 	case state.EngineMySQL, state.EngineMariaDB:
 		if s.Format != state.FormatMySQLSQL {
 			return nil, fmt.Errorf("this is a %s file, but %s is %s", describeFormat(s), target, targetFamily)
+		}
+		// MySQL and MariaDB are different engines (D135): MySQL data never
+		// goes into MariaDB; MariaDB data goes into MySQL with a warning
+		// unless it uses what only MariaDB has.
+		from := strings.TrimSpace(s.Family + " " + s.Server.String())
+		switch {
+		case engine == state.EngineMariaDB && s.Family == familyMySQL:
+			return nil, fmt.Errorf("this dump comes from %s, but %s is MariaDB. Import it into a MySQL database, or dump the data from MariaDB", from, target)
+		case engine == state.EngineMySQL && s.Family == familyMariaDB && s.MariaDBOnly:
+			return nil, fmt.Errorf("this dump comes from %s and uses collations MySQL doesn't have (utf8mb4_uca1400_ai_ci). Import it into a MariaDB database", from)
 		}
 		if s.Family != targetFamily {
 			warnings = append(warnings, fmt.Sprintf("This dump comes from %s; %s-only syntax may not import", strings.TrimSpace(s.Family+" "+s.Server.String()), s.Family))

@@ -6,6 +6,7 @@ namespace App\Support\Compose;
 
 use App\Data\Blueprints\BlueprintBuild;
 use App\Data\Blueprints\BlueprintDatabase;
+use App\Data\Blueprints\BlueprintFirewallException;
 use App\Data\Blueprints\BlueprintNote;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
@@ -14,6 +15,7 @@ use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Blueprints\ServiceChoiceData;
 use App\Data\Blueprints\SkippedServiceData;
 use App\Data\Services\ConfigFile;
+use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\TmpfsMount;
 use App\Drivers\DatabaseEngines\ConnectionPart;
@@ -35,6 +37,7 @@ use App\Support\Images\ImageReference;
 use App\Support\Images\RegistryLayout;
 use App\Support\Protocol\Grammar;
 use App\Support\Protocol\Limits;
+use App\Support\Security\FirewallExceptionRules;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
@@ -508,13 +511,12 @@ final class ComposeTranslator
             $engine = $this->databaseEngine($reference);
 
             if ($engine !== null) {
-                $draft->databaseImage = $engine === 'mariadb' ? DatabaseEngine::MySql : DatabaseEngine::from($engine);
-                $choice = $this->options->databases[$draft->composeName] ?? ($engine === 'mariadb' ? 'container' : 'managed');
+                $draft->databaseImage = DatabaseEngine::from($engine);
+                $choice = $this->options->databases[$draft->composeName] ?? 'managed';
 
                 if ($choice === 'managed') {
                     $draft->managed = true;
-                    $version = $engine === 'mariadb' ? null : $this->tagVersion($reference->tag);
-                    $this->managedDatabase($draft, $draft->databaseImage, $version, $base, $engine === 'mariadb' ? 'MariaDB' : null, $this->databaseFlavour($reference));
+                    $this->managedDatabase($draft, $draft->databaseImage, $this->tagVersion($reference->tag), $base, $this->databaseFlavour($reference));
 
                     return;
                 }
@@ -561,13 +563,13 @@ final class ComposeTranslator
         if ($draft->databaseImage instanceof DatabaseEngine) {
             $note = "Kept as a container ({$this->engineLabel($reference)}). A managed database adds backups, generated credentials and clean stops.";
             $draft->capabilities = ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'];
-            $draft->logo = $draft->databaseImage->value === 'mysql' && str_contains($reference->repository, 'mariadb') ? 'mariadb' : $draft->databaseImage->value;
+            $draft->logo = $draft->databaseImage->value;
         }
 
         $draft->note(Note::Translated, $note, "{$base}.image", $this->lines->line("{$base}.image"));
     }
 
-    private function managedDatabase(ServiceDraft $draft, DatabaseEngine $engine, ?string $requested, string $base, ?string $from = null, ?DatabaseFlavour $flavour = null): void
+    private function managedDatabase(ServiceDraft $draft, DatabaseEngine $engine, ?string $requested, string $base, ?DatabaseFlavour $flavour = null): void
     {
         $draft->kind = ServiceKind::Database;
         $draft->managed = true;
@@ -594,11 +596,9 @@ final class ComposeTranslator
 
         $draft->database = new BlueprintDatabase($engine, $version, $flavour);
         $label = $engine->label().' '.$version.($flavour instanceof DatabaseFlavour ? ' with '.$flavour->label() : '');
-        $message = $from !== null
-            ? "Becomes a managed {$label} (instead of {$from}): launchroom creates its credentials, volume and backups."
-            : "Becomes a managed {$label}: launchroom creates its credentials, volume and backups.";
+        $message = "Becomes a managed {$label}: launchroom creates its credentials, volume and backups.";
 
-        if ($requested !== null && $requested !== $version && $from === null) {
+        if ($requested !== null && $requested !== $version) {
             $message .= " ({$engine->label()} {$requested} isn’t offered, so it uses {$version}.)";
         }
 
@@ -612,7 +612,7 @@ final class ComposeTranslator
         return match ($repository) {
             'library/postgres', 'bitnami/postgresql', 'pgvector/pgvector', 'postgis/postgis' => 'postgres',
             'library/mysql', 'bitnami/mysql', 'mysql/mysql-server' => 'mysql',
-            'library/mariadb', 'bitnami/mariadb' => 'mariadb',
+            'library/mariadb', 'bitnami/mariadb', 'linuxserver/mariadb', 'yobasystems/alpine-mariadb' => 'mariadb',
             'library/redis', 'bitnami/redis' => 'redis',
             'valkey/valkey', 'bitnami/valkey' => 'valkey',
             'library/mongo', 'bitnami/mongodb', 'mongodb/mongodb-community-server' => 'mongodb',
@@ -990,6 +990,9 @@ final class ComposeTranslator
                 in_array($field, ['ports', 'expose'], true) => $draft->note(Note::Ignored, 'Databases stay private: connect services to it on the canvas.', $path, $line),
                 $field === 'volumes' => $draft->note(Note::Ignored, "launchroom gives {$label} its own volume (backed up with the database).", $path, $line),
                 $field === 'healthcheck' => $draft->note(Note::Ignored, "launchroom checks {$label} itself.", $path, $line),
+                // Its size (D137): CPU and memory within the limits people can set; one replica.
+                $field === 'deploy' => $this->databaseDeploy($draft, $value, $path),
+                in_array($field, ['cpus', 'mem_limit'], true) => $this->databaseResource($draft, $field),
                 isset(self::REFUSED[$field]) => $draft->note(Note::Refused, self::REFUSED[$field], $path, $line),
                 default => $draft->note(Note::Ignored, "launchroom manages {$field} for databases.", $path, $line),
             };
@@ -1008,6 +1011,39 @@ final class ComposeTranslator
         }
 
         $draft->env = [];
+    }
+
+    private function databaseResource(ServiceDraft $draft, string $field): null
+    {
+        $this->resources($draft, $field);
+
+        return null;
+    }
+
+    /**
+     * `deploy` on a managed database: the resource limits size it (D137);
+     * replicas and everything else stay launchroom's.
+     */
+    private function databaseDeploy(ServiceDraft $draft, mixed $deploy, string $path): null
+    {
+        if (! is_array($deploy)) {
+            return $draft->note(Note::Ignored, 'deploy can’t be read.', $path, $this->lines->line($path));
+        }
+
+        foreach ($deploy as $key => $value) {
+            $key = (string) $key;
+            $line = $this->lines->line("{$path}.{$key}");
+
+            if ($key === 'resources') {
+                $this->limits($draft, $value, "{$path}.resources");
+            } elseif ($key === 'replicas') {
+                $draft->note(Note::Ignored, 'A managed database runs one replica.', "{$path}.{$key}", $line);
+            } else {
+                $draft->note(Note::Ignored, "deploy.{$key} is ignored: launchroom places and updates databases itself.", "{$path}.{$key}", $line);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1106,6 +1142,10 @@ final class ComposeTranslator
             }
         }
 
+        if (array_key_exists('firewall', $extension)) {
+            $this->firewall($draft, $extension['firewall']);
+        }
+
         if (is_array($extension['connect'] ?? null)) {
             foreach ($extension['connect'] as $to => $style) {
                 $target = $this->drafts[(string) $to] ?? null;
@@ -1115,6 +1155,67 @@ final class ComposeTranslator
                     $draft->connectStyles[$target->key] = $style;
                 }
             }
+        }
+    }
+
+    /**
+     * `x-launchroom.firewall.exceptions` (D137): web firewall exceptions the
+     * template brings, `[{rules: [911100, …], path: /remote.php/}]`. Each
+     * rule under the path becomes one exception like one added by hand;
+     * FirewallExceptionRules decides what a template may turn off.
+     */
+    private function firewall(ServiceDraft $draft, mixed $firewall): void
+    {
+        $base = "services.{$draft->composeName}.x-launchroom.firewall";
+        $entries = is_array($firewall) && array_keys($firewall) === ['exceptions'] ? $firewall['exceptions'] : null;
+
+        if (! is_array($entries) || ! array_is_list($entries) || $entries === []) {
+            $draft->note(Note::Refused, 'firewall needs exceptions: a list of {rules, path}.', $base, $this->lines->line($base));
+
+            return;
+        }
+
+        if (! $draft->kind->isWeb() || $draft->kind === ServiceKind::Database) {
+            $draft->note(Note::Refused, 'Only app and image services have firewall exceptions.', $base, $this->lines->line($base));
+
+            return;
+        }
+
+        foreach ($entries as $index => $entry) {
+            $path = "{$base}.exceptions.{$index}";
+            $line = $this->lines->line($path);
+            $rules = is_array($entry) ? ($entry['rules'] ?? null) : null;
+            $prefix = is_array($entry) ? ($entry['path'] ?? null) : null;
+
+            if (! is_array($entry) || array_diff(array_keys($entry), ['rules', 'path']) !== [] || ! is_array($rules) || ! array_is_list($rules) || $rules === [] || count($rules) > 8 || ! is_string($prefix)) {
+                $draft->note(Note::Refused, 'A firewall exception needs rules (a list of 1 to 8 rule ids) and a path.', $path, $line);
+
+                continue;
+            }
+
+            foreach ($rules as $rule) {
+                $error = is_int($rule) ? FirewallExceptionRules::error($rule, $prefix) : 'rules are numbers like 911100.';
+
+                if ($error !== null || ! is_int($rule)) {
+                    $draft->note(Note::Refused, ucfirst((string) $error), $path, $line);
+
+                    continue;
+                }
+
+                if (count($draft->firewallExceptions) >= FirewallExceptionRules::MAX_PER_SERVICE) {
+                    $draft->note(Note::Refused, 'A service has at most '.FirewallExceptionRules::MAX_PER_SERVICE.' firewall exceptions.', $path, $line);
+
+                    return;
+                }
+
+                if (! array_any($draft->firewallExceptions, static fn (BlueprintFirewallException $x): bool => $x->rule === $rule && $x->path === $prefix)) {
+                    $draft->firewallExceptions[] = new BlueprintFirewallException($rule, $prefix);
+                }
+            }
+        }
+
+        if ($draft->firewallExceptions !== []) {
+            $draft->note(Note::Translated, implode(' ', FirewallExceptionRules::summary($draft->firewallExceptions)).' They are added to the service’s web firewall exceptions.', $base, $this->lines->line($base));
         }
     }
 
@@ -1211,9 +1312,24 @@ final class ComposeTranslator
             : 'Port '.$chosen['port'].' stays private: other services reach it as '.$draft->key.':'.$chosen['port'].'.';
         $draft->note(Note::Translated, $message, $chosen['path'], $chosen['line']);
 
-        foreach ([...$published, ...$routable] as $entry) {
-            if ($entry['port'] !== $chosen['port']) {
-                $draft->note(Note::Ignored, "Only one port per service gets a domain; {$entry['port']} stays private ({$draft->key}:{$entry['port']}).", $entry['path'], $entry['line']);
+        // Every other port stays private: other services reach it by name, and
+        // over the mesh from other servers (D137). Non-HTTP ports refused for a
+        // domain above are kept the same way.
+        foreach ([...$published, ...$private] as $entry) {
+            if ($entry['port'] === $chosen['port'] || in_array($entry['port'], $draft->privatePorts, true)) {
+                continue;
+            }
+
+            if (count($draft->privatePorts) >= DeploySettings::MAX_PRIVATE_PORTS) {
+                $draft->note(Note::Ignored, 'A service has at most '.DeploySettings::MAX_PRIVATE_PORTS." private ports; {$entry['port']} isn’t declared.", $entry['path'], $entry['line']);
+
+                continue;
+            }
+
+            $draft->privatePorts[] = $entry['port'];
+
+            if ($entry['routable'] ?? true) {
+                $draft->note(Note::Translated, "Port {$entry['port']} stays private: other services reach it as {$draft->key}:{$entry['port']}.", $entry['path'], $entry['line']);
             }
         }
     }
@@ -1355,8 +1471,21 @@ final class ComposeTranslator
                 $draft->port = $port;
             }
 
-            $draft->healthcheck = new HealthcheckSettings(HealthcheckType::Http, $path, '2xx-3xx', ...$timing);
-            $draft->note(Note::Translated, "Health check: launchroom requests {$path} from outside.", "{$base}.test", $line);
+            // A health or management port of its own (D137): probed there.
+            $other = $port !== null && $port !== $draft->port ? $port : null;
+            $draft->healthcheck = new HealthcheckSettings(HealthcheckType::Http, $path, '2xx-3xx', ...$timing, port: $other);
+            $draft->note(Note::Translated, "Health check: launchroom requests {$path}".($other !== null ? " on port {$other}" : '').' from outside.', "{$base}.test", $line);
+
+            return;
+        }
+
+        $tcp = $argv === null ? null : $this->tcpProbe($draft, $argv);
+
+        if ($tcp !== null) {
+            $draft->port ??= $tcp;
+            $other = $tcp !== $draft->port ? $tcp : null;
+            $draft->healthcheck = new HealthcheckSettings(HealthcheckType::Tcp, '/', '2xx-3xx', ...$timing, port: $other);
+            $draft->note(Note::Translated, "Health check: launchroom checks that port {$tcp} accepts connections, from outside.", "{$base}.test", $line);
 
             return;
         }
@@ -1433,7 +1562,7 @@ final class ComposeTranslator
 
             $port = ($m[2] ?? '') === '' ? null : (int) $m[2];
 
-            if ($draft->port !== null && $port !== null && $port !== $draft->port) {
+            if ($port !== null && ($port < 1 || $port > 65535)) {
                 return null;
             }
 
@@ -1441,6 +1570,47 @@ final class ComposeTranslator
         }
 
         return null;
+    }
+
+    /**
+     * `nc -z localhost 5672` (also `-zv`, `-w 3`) → 5672: a TCP check of
+     * that port, which may be another than the service's (D137).
+     *
+     * @param  list<string>  $argv
+     */
+    private function tcpProbe(ServiceDraft $draft, array $argv): ?int
+    {
+        if (! in_array(basename($argv[0] ?? ''), ['nc', 'netcat'], true) || count($argv) < 4) {
+            return null;
+        }
+
+        $words = array_slice($argv, 1);
+        $port = array_pop($words);
+        $host = array_pop($words);
+        $zero = false;
+
+        for ($i = 0, $n = count($words); $i < $n; $i++) {
+            $word = $words[$i];
+
+            if (preg_match('/^-[a-zA-Z]+$/D', $word) !== 1) {
+                return null;
+            }
+
+            $zero = $zero || str_contains($word, 'z');
+
+            // `-w 3`: a timeout launchroom's own check replaces.
+            if (str_ends_with($word, 'w') && isset($words[$i + 1]) && ctype_digit($words[$i + 1])) {
+                $i++;
+            }
+        }
+
+        if (! $zero || ! in_array(strtolower((string) $host), ['localhost', '127.0.0.1', '0.0.0.0', '::1', ...$draft->aliases], true) || ! ctype_digit((string) $port)) {
+            return null;
+        }
+
+        $port = (int) $port;
+
+        return $port >= 1 && $port <= 65535 ? $port : null;
     }
 
     private function environment(ServiceDraft $draft): void

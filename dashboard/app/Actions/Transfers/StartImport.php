@@ -191,6 +191,7 @@ final readonly class StartImport
                 in_array($sniff?->family, SniffResult::FAMILIES, true) ? $sniff->family : null,
                 $sniff?->serverVersion,
                 $sniff?->toolVersion,
+                mariaDbOnly: $sniff->mariaDbOnly ?? false,
             );
             $refusal = FileSniffer::refusal($result, $target->import(), $target->database->version, $instance->service->name);
 

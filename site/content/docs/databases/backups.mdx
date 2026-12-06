@@ -52,7 +52,7 @@ Every database's dump has a header, even for a new, empty database. When a backu
 
 ## How it works
 
-launchroom uses **restic**. Backups run on the server that holds the data. launchroomd streams the database's dump (`pg_dump`, `mysqldump`, a Redis or Valkey RDB file, `mongodump`, or ClickHouse's native `BACKUP`) straight into restic without writing it to local disk first, so a full disk doesn't break a backup. Both the dump and the upload must succeed. A failed dump never leaves a valid-looking empty snapshot.
+launchroom uses **restic**. Backups run on the server that holds the data. launchroomd streams the database's dump (`pg_dump`, `mysqldump`, `mariadb-dump`, a Redis or Valkey RDB file, `mongodump`, or ClickHouse's native `BACKUP`) straight into restic without writing it to local disk first, so a full disk doesn't break a backup. Both the dump and the upload must succeed. A failed dump never leaves a valid-looking empty snapshot.
 
 restic encrypts everything on the client, so your storage provider sees only encrypted chunks. restic also deduplicates: after the first run, backups upload only what changed.
 
@@ -151,7 +151,7 @@ Every week launchroom restores the newest backup of each protected database and 
 | Engine | Check |
 |---|---|
 | PostgreSQL | Restore, exact table and row counts, `pg_amcheck` |
-| MySQL | Restore, counts, `CHECK TABLE` on every table |
+| MySQL, MariaDB | Restore, counts, `CHECK TABLE` on every table |
 | Redis, Valkey | `redis-check-rdb` / `valkey-check-rdb` |
 | MongoDB | Restore, collection and document counts, `validate` |
 | ClickHouse | Restore, table and row counts, `CHECK TABLE` |
@@ -161,7 +161,7 @@ The service's **Settings → Backups** shows "Last verified" with the result, an
 
 ## Download a backup
 
-In the service's **Settings → Backups**, the download button on a snapshot's row gives you the decrypted backup in the engine's own format: a `pg_dump -Fc` file, gzipped SQL for MySQL, a `mongodump` archive, ClickHouse's backup zip, a Redis or Valkey RDB file, or a `.tar.gz` of a volume. **Download now** gives you the current data without making a backup first. Downloads need the Owner or Admin role, and each link works once. See [Import and export](/docs/databases/import-and-export#download).
+In the service's **Settings → Backups**, the download button on a snapshot's row gives you the decrypted backup in the engine's own format: a `pg_dump -Fc` file, gzipped SQL for MySQL and MariaDB, a `mongodump` archive, ClickHouse's backup zip, a Redis or Valkey RDB file, or a `.tar.gz` of a volume. **Download now** gives you the current data without making a backup first. Downloads need the Owner or Admin role, and each link works once. See [Import and export](/docs/databases/import-and-export#download).
 
 ## Retention and maintenance
 

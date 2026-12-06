@@ -126,7 +126,7 @@ errors as you type. The schema refuses unknown keys, so a typo is an error and i
 | `name` | all | Display name (1 to 63 characters) |
 | `rootDirectory` | app | Directory of the app in the repository, for example `apps/web`; empty for the root |
 | `image` | image, required | The image to run, such as `ghcr.io/org/app:1.2` or `…@sha256:…` |
-| `engine`, `version` | database, required | `postgres`, `mysql`, `redis`, `valkey`, `mongodb` or `clickhouse`, and the major version (`"18"`). Must match the existing database; upgrades happen in the dashboard |
+| `engine`, `version` | database, required | `postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongodb` or `clickhouse`, and the major version (`"18"`). Must match the existing database; upgrades happen in the dashboard |
 | `of` | worker, cron, required | The app whose image this process runs |
 | `branch` | app, worker, cron | Deploy this service from another branch than the environment's |
 | `enabled` | all | `false` keeps the service out of this environment |

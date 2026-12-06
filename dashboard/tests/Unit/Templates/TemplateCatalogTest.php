@@ -62,7 +62,7 @@ test('the catalog lists every template with a picture of what it creates', funct
     $summaries = resolve(TemplateCatalog::class)->summaries();
     $ids = array_map(static fn (TemplateSummaryData $summary): string => $summary->id, $summaries);
 
-    expect($ids)->toContain('umami', 'uptime-kuma', 'n8n', 'ghost', 'gitea', 'versitygw', 'meilisearch', 'pocketbase', 'metabase', 'plausible', 'nextjs-postgres', 'laravel-mysql-redis', 'django-postgres-celery', 'rails-postgres-sidekiq')
+    expect($ids)->toContain('umami', 'uptime-kuma', 'n8n', 'ghost', 'gitea', 'versitygw', 'meilisearch', 'pocketbase', 'metabase', 'plausible', 'nextjs-postgres', 'laravel-mysql-redis', 'django-postgres-celery', 'rails-postgres-sidekiq', 'wordpress')
         ->and($ids[0])->toBe('django-postgres-celery');
 
     foreach ($summaries as $summary) {

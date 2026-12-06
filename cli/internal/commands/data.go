@@ -62,7 +62,7 @@ func (a *App) dbImportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import <service> <file>",
 		Short: "Import a dump file into a database",
-		Long: "Uploads a dump (pg_dump -Fc or plain SQL, mysqldump SQL, mongodump --archive; .gz works too) and imports it into the database.\n\n" +
+		Long: "Uploads a dump (pg_dump -Fc or plain SQL, mysqldump or mariadb-dump SQL, mongodump --archive; .gz works too) and imports it into the database.\n\n" +
 			"An upload that was interrupted continues where it stopped when you run the same command again.\n" +
 			"A database that isn't empty is only replaced with --replace: launchroom takes a safety snapshot first,\n" +
 			"then drops and recreates the database. The apps that use it are stopped while it runs\n" +

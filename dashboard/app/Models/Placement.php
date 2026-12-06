@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property WorkloadIssueData|null $issue clearly wrong (crash loop, port mismatch; D68)
  * @property ContainerExitData|null $last_exit the container's last exit (D68)
  * @property int|null $mesh_port mesh-published port on its server's mesh IP (App\Actions\Mesh\AllocateMeshPorts)
+ * @property array<string, int>|null $mesh_extra_ports container port => mesh port of its service's private ports (D137)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Deployment $deployment
@@ -130,6 +131,7 @@ final class Placement extends Model
             'probe' => ProbeProgressData::class,
             'issue' => WorkloadIssueData::class,
             'last_exit' => ContainerExitData::class,
+            'mesh_extra_ports' => 'array',
         ];
     }
 }

@@ -496,6 +496,13 @@ return [
         'mysql' => ['images' => [
             '8.4' => 'docker.io/library/mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70', // 8.4
         ]],
+        // D135: MariaDB's LTS lines, newest first (12.3 the default; 11.8
+        // and 11.4 for apps and dumps made on them).
+        'mariadb' => ['images' => [
+            '12.3' => 'docker.io/library/mariadb@sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba', // 12.3.4
+            '11.8' => 'docker.io/library/mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24', // 11.8.10
+            '11.4' => 'docker.io/library/mariadb@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476', // 11.4.14
+        ]],
         'redis' => ['images' => [
             '7' => 'docker.io/library/redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499', // 7-alpine
         ]],
@@ -1074,6 +1081,18 @@ return [
         // A gap this long between two moves of a running import counts as a
         // restart ("Picked up where it stopped at …").
         'resume_gap_seconds' => 300,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Your own templates (D136, docs/17 §3.6)
+    |--------------------------------------------------------------------------
+    */
+
+    'templates' => [
+        // Template URLs on a private network (and plain http) are refused
+        // (docs/09 R5); local dev serves its test templates from a container.
+        'private_network_urls' => (bool) env('LAUNCHROOM_TEMPLATE_PRIVATE_URLS', env('APP_ENV') === 'local'),
     ],
 
 ];

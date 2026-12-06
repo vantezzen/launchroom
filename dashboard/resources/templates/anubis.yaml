@@ -1,0 +1,52 @@
+schema: launchroom.template/v1
+id: anubis
+name: Anubis
+tagline: Keep AI scrapers away from your app with a proof-of-work check.
+description: >-
+    A small proxy that sits in front of one of your services and asks
+    browsers to solve a short proof-of-work before they reach it. People pass
+    once, mass scrapers give up. Add it next to the app it protects.
+category: developer
+logo: anubis
+website: https://anubis.techaro.lol
+license: MIT
+repositories:
+    - https://github.com/techarohq/anubis
+notes:
+    - Add it from the catalog on the canvas of the project it protects, then move the app's domain to Anubis and remove the app's own public address, so nobody can go around it.
+    - The protected address is the app's name on the canvas and its port, for example http://web:3000.
+    - Apps that rely on WebSockets or are called by other programs (APIs, webhooks) are a poor fit.
+inputs:
+    - id: target
+      label: Protected service
+      type: text
+      placeholder: http://web:3000
+      description: The private address of the service to protect, as http://<service>:<port>.
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: The address visitors use. Leave empty to use the generated one.
+services:
+    anubis:
+        image: ghcr.io/techarohq/anubis:v1.28.2@sha256:5fcbce70ee6168be5b226d19bec90111d0acd0daf13028fa06b044cf3ebbbd5f
+        ports: ['8923']
+        environment:
+            BIND: ':8923'
+            METRICS_BIND: ':9090'
+            TARGET: ${input.target}
+            # A fixed signing key: passed checks survive restarts and deploys.
+            ED25519_PRIVATE_KEY_HEX: ${generate:hex:32}
+            SERVE_ROBOTS_TXT: 'true'
+            OG_PASSTHROUGH: 'true'
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://localhost:9090/healthz']
+        deploy:
+            resources:
+                limits:
+                    memory: 256m
+        x-launchroom:
+            releases: https://github.com/techarohq/anubis/releases
+            name: Anubis
+            logo: anubis
+            domain: ${input.domain}

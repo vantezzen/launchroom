@@ -20,5 +20,7 @@ final class WafExclusionData extends Data
         public ?string $note,
         public ?string $addedBy,
         public string $addedAt,
+        /** Brought by the template that created the service (D137). */
+        public bool $fromTemplate = false,
     ) {}
 }

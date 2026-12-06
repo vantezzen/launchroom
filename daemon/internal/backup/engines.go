@@ -186,9 +186,17 @@ func mysqlEngine(e state.DatabaseEngine, file string) *engine {
 			}, nil
 		},
 		restore: func(env map[string]secret.Secret) (command, error) {
-			user, db, pw, err := conn(e, env)
+			l, err := dbengine.LoginOf(e, env)
 			if err != nil {
 				return command{}, err
+			}
+			user, db, pw := l.User, l.Database, l.Password
+			// Restores run as root when the service has its password: a dump
+			// keeps DEFINER=`root`@`%` on views, triggers and routines root
+			// created, which the service's user may not set (MySQL:
+			// SYSTEM_USER/SET_ANY_DEFINER, MariaDB: SET USER).
+			if l.Root != "" {
+				user, pw = "root", l.Root
 			}
 			return command{
 				argv: []string{clientBin, "--protocol=tcp", "--host=127.0.0.1", "--user=" + user, "--database=" + db},
@@ -269,3 +277,13 @@ func mongoConn(env map[string]secret.Secret) (user, db, pw string, err error) {
 // which launchroomd then streams out; see clickhouse.go. dump/restore are
 // unused for it.
 var clickhouse = engine{file: ClickHouseFile}
+
+// crossEngineSnapshot explains a MySQL snapshot restored into MariaDB or
+// the other way round (D135: different engines, the dumps don't convert).
+func crossEngineSnapshot(paths []string, target state.DatabaseEngine) error {
+	from := map[string]string{"/mysql.sql": familyMySQL, "/mariadb.sql": familyMariaDB}
+	if len(paths) != 1 || from[paths[0]] == "" || (target != state.EngineMySQL && target != state.EngineMariaDB) {
+		return nil
+	}
+	return fmt.Errorf("this backup is of a %s database, but the target is %s. Restore it into a %s database", from[paths[0]], dumpsOf(target).family, from[paths[0]])
+}

@@ -48,6 +48,11 @@ final readonly class SafeHttpClient
         return new self($this->http, $this->guard, $this->connectTimeoutSeconds, $seconds, $this->maxResponseBytes);
     }
 
+    public function withMaxResponseBytes(int $bytes): self
+    {
+        return new self($this->http, $this->guard, $this->connectTimeoutSeconds, $this->timeoutSeconds, $bytes);
+    }
+
     /**
      * @throws UnsafeUrl
      */

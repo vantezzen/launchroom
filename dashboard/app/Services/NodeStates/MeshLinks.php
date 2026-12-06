@@ -6,6 +6,7 @@ namespace App\Services\NodeStates;
 
 use App\Data\Protocol\V1\AmbassadorSpec;
 use App\Data\Protocol\V1\MeshAllowRule;
+use App\Data\Services\DeploySettings;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\Mesh\MeshMode;
 use App\Enums\WorkloadPhase;
@@ -34,6 +35,11 @@ use App\Support\Network\Mesh;
  *   listener `alias:port` on the environment network (alias = service slug)
  *   forwarding to those replicas (serving ones; draining ones only when no
  *   serving one exists).
+ *
+ * - Private ports (D137): a service's other declared ports get mesh
+ *   ports of their own when the main one is allocated
+ *   (`placements.mesh_extra_ports`), published, allowed and served by
+ *   ambassadors like the main port.
  *
  * Only with the mesh on and for servers with a mesh IP. Reads only: a
  * placement without a port yet is neither published nor an upstream.
@@ -71,11 +77,11 @@ final readonly class MeshLinks
      * disagreement with AllocateMeshPorts can only delay a workload.
      *
      * @param  list<Placement>  $placements  this server's placements
-     * @return array{publish: array<string, int>, meshAllow: list<MeshAllowRule>, ambassadors: list<AmbassadorSpec>, awaitingPort: list<string>}
+     * @return array{publish: array<string, int>, publishExtra: array<string, list<array{target: int, port: int}>>, meshAllow: list<MeshAllowRule>, ambassadors: list<AmbassadorSpec>, awaitingPort: list<string>}
      */
     public function for(Server $server, array $placements): array
     {
-        $none = ['publish' => [], 'meshAllow' => [], 'ambassadors' => [], 'awaitingPort' => []];
+        $none = ['publish' => [], 'publishExtra' => [], 'meshAllow' => [], 'ambassadors' => [], 'awaitingPort' => []];
 
         if (! $this->active() || Mesh::ip($server->mesh_ip) === null || $placements === []) {
             return $none;
@@ -128,6 +134,7 @@ final readonly class MeshLinks
 
         return [
             'publish' => $this->published($server, $all),
+            'publishExtra' => $this->publishedExtra($server, $all),
             'meshAllow' => $this->allowList($server, $all, $peers, $edges),
             'ambassadors' => $this->ambassadors($ambassadorCandidates),
             'awaitingPort' => $this->awaitingPort($server, $all, $peers, $edges),
@@ -220,6 +227,67 @@ final readonly class MeshLinks
 
     /**
      * @param  list<Placement>  $all
+     * @return array<string, list<array{target: int, port: int}>> workload id => extra mesh ports
+     */
+    private function publishedExtra(Server $server, array $all): array
+    {
+        $publish = [];
+
+        foreach ($all as $placement) {
+            if ($placement->server_id === $server->id && Mesh::isPublishedPort($placement->mesh_port) && self::containerPort($placement) !== null) {
+                $extra = self::extraPorts($placement);
+
+                if ($extra !== []) {
+                    $publish[$placement->workload_id] = array_map(static fn (int $target, int $port): array => ['target' => $target, 'port' => $port], array_keys($extra), $extra);
+                }
+            }
+        }
+
+        return $publish;
+    }
+
+    /**
+     * The placement's published private ports (D137): container port =>
+     * mesh port, only those its deployment still declares and that are in
+     * the mesh range.
+     *
+     * @return array<int, int>
+     */
+    public static function extraPorts(Placement $placement): array
+    {
+        $declared = self::privatePorts($placement);
+        $extra = [];
+
+        foreach ($placement->mesh_extra_ports ?? [] as $target => $port) {
+            if (in_array((int) $target, $declared, true) && Mesh::isPublishedPort($port)) {
+                $extra[(int) $target] = (int) $port;
+            }
+        }
+
+        ksort($extra);
+
+        return $extra;
+    }
+
+    /**
+     * The private ports of the placement's deployment (D137), without its main port.
+     *
+     * @return list<int>
+     */
+    public static function privatePorts(Placement $placement): array
+    {
+        $spec = self::spec($placement);
+        $main = self::containerPort($placement);
+
+        if (! $spec instanceof ServiceSpec || $main === null || ! $spec->kind->isWeb()) {
+            return [];
+        }
+
+        return array_slice(array_values(array_diff(array_unique($spec->deploy->privatePorts), [$main])), 0, DeploySettings::MAX_PRIVATE_PORTS);
+    }
+
+    /**
+     * @param  list<Placement>  $all
      * @param  array<int, array<int, string|null>>  $peers
      * @param  list<string>  $edges
      * @return list<MeshAllowRule>
@@ -244,6 +312,11 @@ final readonly class MeshLinks
 
             if ($from !== []) {
                 $rules[(int) $placement->mesh_port] = new MeshAllowRule((int) $placement->mesh_port, array_slice($from, 0, Mesh::MAX_ALLOW_FROM));
+
+                // Private ports (D137): reachable from the same servers.
+                foreach (self::extraPorts($placement) as $port) {
+                    $rules[$port] = new MeshAllowRule($port, array_slice($from, 0, Mesh::MAX_ALLOW_FROM));
+                }
             }
         }
 
@@ -283,9 +356,12 @@ final readonly class MeshLinks
                 }
 
                 $network = $placement->serviceInstance->environment->networkId();
-                $key = $network.'|'.$spec->slug.'|'.$port;
-                $listeners[$key] ??= ['network' => $network, 'alias' => $spec->slug, 'port' => $port, 'upstreams' => []];
-                $listeners[$key]['upstreams'][] = $ip.':'.$placement->mesh_port;
+
+                foreach ([$port => (int) $placement->mesh_port] + self::extraPorts($placement) as $target => $published) {
+                    $key = $network.'|'.$spec->slug.'|'.$target;
+                    $listeners[$key] ??= ['network' => $network, 'alias' => $spec->slug, 'port' => $target, 'upstreams' => []];
+                    $listeners[$key]['upstreams'][] = $ip.':'.$published;
+                }
             }
         }
 

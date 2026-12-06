@@ -367,6 +367,9 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 	}
 	want := "/" + en.file
 	if !slices.Equal(snaps[0].Paths, []string{want}) {
+		if err := crossEngineSnapshot(snaps[0].Paths, spec.Target.Engine); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("backup: snapshot %s does not hold a %s dump (%s)", spec.Snapshot, spec.Target.Engine, want)
 	}
 	logf("Restoring snapshot %s into %s", short(snaps[0].ID), spec.Target.Engine)

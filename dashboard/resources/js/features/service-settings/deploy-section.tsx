@@ -28,6 +28,10 @@ type DeployForm = {
     release: string;
     healthType: App.Enums.HealthcheckType;
     healthPath: string;
+    /** Another port to check (D137); empty: the service's port. */
+    healthPort: string;
+    /** More ports other services reach, comma separated (D137). */
+    privatePorts: string;
     expectStatus: string;
     startPeriod: number;
     interval: number;
@@ -53,6 +57,8 @@ const DEPLOY_FIELDS: FieldLabels = {
     release: ['Release command', 'release-command'],
     healthType: ['Health check', 'health-check'],
     healthPath: ['Health check path', 'health-path'],
+    healthPort: ['Health check port', 'health-port'],
+    privatePorts: ['Private ports', 'private-ports'],
     expectStatus: ['Expected status', 'health-path'],
     startPeriod: ['Time to start', 'health-timing'],
     interval: ['Check interval', 'health-timing'],
@@ -146,6 +152,14 @@ export function ShortGapCard({
     );
 }
 
+/** "5672, 15692" → [5672, 15692]; anything unreadable is sent as is for the server to refuse. */
+function parsePorts(value: string): number[] {
+    return value
+        .split(/[\s,]+/)
+        .filter((part) => part !== '')
+        .map((part) => Number(part));
+}
+
 /** The stop timeout without a setting: 10 s for web services, 30 s for workers and crons. */
 function defaultStopTimeout(
     limits: App.Data.Services.DeployLimitsData,
@@ -171,6 +185,11 @@ function fromSettings(
         release: formatArgv(deploy.releaseCommand),
         healthType: deploy.healthcheck.type,
         healthPath: deploy.healthcheck.path,
+        healthPort:
+            deploy.healthcheck.port === null
+                ? ''
+                : String(deploy.healthcheck.port),
+        privatePorts: deploy.privatePorts.join(', '),
         expectStatus: deploy.healthcheck.expectStatus,
         startPeriod: deploy.healthcheck.startPeriodSeconds,
         interval: deploy.healthcheck.intervalSeconds,
@@ -294,6 +313,10 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                 healthcheck: {
                     type: values.healthType,
                     path: values.healthPath,
+                    port:
+                        values.healthPort.trim() === ''
+                            ? null
+                            : Number(values.healthPort),
                     expectStatus: values.expectStatus,
                     startPeriodSeconds: values.startPeriod,
                     intervalSeconds: values.interval,
@@ -307,6 +330,7 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                           ? null
                           : values.restartMinutes * 60,
                 },
+                privatePorts: parsePorts(values.privatePorts),
                 drainSeconds: values.drain,
                 rolloutTimeoutSeconds:
                     values.rolloutTimeout === limits.rolloutTimeoutDefault
@@ -329,11 +353,15 @@ export function DeploySection({ context }: { context: SettingsContext }) {
         });
     };
 
+    const onPort =
+        data.healthPort.trim() === ''
+            ? ''
+            : ` on port ${data.healthPort.trim()}`;
     const healthSentence =
         data.healthType === 'http'
-            ? `Ready when GET ${data.healthPath || '/'} answers ${data.expectStatus || '2xx'} within ${data.timeout}s.`
+            ? `Ready when GET ${data.healthPath || '/'}${onPort} answers ${data.expectStatus || '2xx'} within ${data.timeout}s.`
             : data.healthType === 'tcp'
-              ? `Ready when the port accepts a connection within ${data.timeout}s.`
+              ? `Ready when ${onPort === '' ? 'the port' : `port ${data.healthPort.trim()}`} accepts a connection within ${data.timeout}s.`
               : 'Traffic switches to a new replica as soon as it is running.';
 
     return (
@@ -407,6 +435,36 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                                 </div>
                             </SettingsRow>
                         ))}
+                    {web && (
+                        <SettingsRow
+                            setting="private-ports"
+                            label="Private ports"
+                            description="More ports other services in the project reach as this service’s name and the port. They never get a domain."
+                            htmlFor="deploy-private-ports"
+                        >
+                            <div className="flex flex-col gap-1">
+                                <Input
+                                    id="deploy-private-ports"
+                                    value={data.privatePorts}
+                                    disabled={!canUpdate}
+                                    placeholder="None"
+                                    className="w-full font-mono text-[13px] sm:w-48"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'privatePorts',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError
+                                    message={
+                                        error('privatePorts') ??
+                                        error('privatePorts.0')
+                                    }
+                                />
+                            </div>
+                        </SettingsRow>
+                    )}
                     {built && (
                         <SettingsRow
                             setting="release-command"
@@ -488,6 +546,34 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                                 />
                                 <InputError
                                     message={error('healthcheck.path')}
+                                />
+                            </div>
+                        </SettingsRow>
+                    )}
+                    {data.healthType !== 'none' && node.kind !== 'database' && (
+                        <SettingsRow
+                            setting="health-port"
+                            label="Port"
+                            description="Only when the check answers on another port than the service, such as a management port."
+                            htmlFor="deploy-health-port"
+                        >
+                            <div className="flex flex-col gap-1">
+                                <Input
+                                    id="deploy-health-port"
+                                    inputMode="numeric"
+                                    value={data.healthPort}
+                                    disabled={!canUpdate}
+                                    placeholder={data.port ?? 'Service port'}
+                                    className="w-32 tabular-nums"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'healthPort',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError
+                                    message={error('healthcheck.port')}
                                 />
                             </div>
                         </SettingsRow>

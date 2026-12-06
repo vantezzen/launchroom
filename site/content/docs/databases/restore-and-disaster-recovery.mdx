@@ -37,7 +37,7 @@ This replaces the data of the existing database. Owners and admins can do this, 
 2. The services connected to the database in that environment are stopped, so nothing writes during the restore. Web services among them return errors meanwhile, so plan it as a maintenance window.
 3. The database is restored:
    - PostgreSQL drops and recreates its objects in a single transaction.
-   - MySQL loads the dump.
+   - MySQL and MariaDB load the dump.
    - MongoDB replaces its collections.
    - ClickHouse drops and restores the database.
 4. The connected services start again, also when the restore failed.

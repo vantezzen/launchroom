@@ -7,6 +7,8 @@ namespace App\Support\Blueprints;
 use App\Data\Blueprints\BlueprintBuild;
 use App\Data\Blueprints\BlueprintDatabase;
 use App\Data\Blueprints\BlueprintEdgeData;
+use App\Data\Blueprints\BlueprintFirewallException;
+use App\Data\Blueprints\BlueprintFirewallPreviewData;
 use App\Data\Blueprints\BlueprintPreviewData;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintServicePreviewData;
@@ -18,6 +20,7 @@ use App\Data\Services\ScalingSettings;
 use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
 use App\Support\Canvas\ServiceGlyph;
+use App\Support\Security\CrsRules;
 use App\Support\Variables\GeneratedValues;
 use App\Support\Variables\VariableReferences;
 
@@ -74,6 +77,12 @@ final class BlueprintPreview
                 ), $service->variables),
                 notes: $service->notes,
                 choice: $choices[$service->key] ?? null,
+                privatePorts: $service->privatePorts,
+                firewallExceptions: array_map(static fn (BlueprintFirewallException $exception): BlueprintFirewallPreviewData => new BlueprintFirewallPreviewData(
+                    $exception->rule,
+                    $exception->path,
+                    CrsRules::message($exception->rule),
+                ), $service->firewallExceptions),
             );
 
             foreach ($service->connections as $connection) {

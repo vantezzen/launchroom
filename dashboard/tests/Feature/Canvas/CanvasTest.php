@@ -7,6 +7,7 @@ use App\Actions\Deployments\DeployEnvironment;
 use App\Data\Audit\AuditActor;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
+use App\Enums\DatabaseEngine;
 use App\Enums\Sessions\InteractiveSessionKind;
 use App\Enums\TeamRole;
 use App\Models\CanvasLayout;
@@ -55,7 +56,7 @@ test('the canvas has a node per service, connection edges and the viewer’s abi
             ->where('edges.0.target', $this->postgres->public_id)
             ->where('edges.0.variables', ['DATABASE_URL'])
             ->where('panel', null)
-            ->has('engines', 6));
+            ->has('engines', count(DatabaseEngine::cases())));
 
     $this->actingAs($this->developer)->get(route('projects.canvas', [$this->project, $this->production]))
         ->assertInertia(fn ($page) => $page->where('abilities', ['manage' => true, 'connect' => true, 'deploy' => true, 'console' => false]));

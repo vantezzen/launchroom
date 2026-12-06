@@ -17,6 +17,7 @@ use App\Providers\InteractiveSessionsServiceProvider;
 use App\Providers\PreviewsServiceProvider;
 use App\Providers\RemoteAccessServiceProvider;
 use App\Providers\SecurityServiceProvider;
+use App\Providers\TemplatesServiceProvider;
 use App\Providers\TransfersServiceProvider;
 use App\Providers\TypeScriptTransformerServiceProvider;
 
@@ -36,6 +37,7 @@ return [
     PreviewsServiceProvider::class,
     RemoteAccessServiceProvider::class,
     SecurityServiceProvider::class,
+    TemplatesServiceProvider::class,
     TransfersServiceProvider::class,
     TypeScriptTransformerServiceProvider::class,
 ];

@@ -16,6 +16,8 @@ final class BlueprintServicePreviewData extends Data
     /**
      * @param  list<BlueprintVariablePreviewData>  $variables
      * @param  list<BlueprintNote>  $notes
+     * @param  list<int>  $privatePorts  more ports other services reach (D137)
+     * @param  list<BlueprintFirewallPreviewData>  $firewallExceptions  firewall rules the template turns off (D137)
      */
     public function __construct(
         public string $key,
@@ -35,5 +37,7 @@ final class BlueprintServicePreviewData extends Data
         public array $variables,
         public array $notes,
         public ?ServiceChoiceData $choice = null,
+        public array $privatePorts = [],
+        public array $firewallExceptions = [],
     ) {}
 }

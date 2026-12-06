@@ -42,6 +42,8 @@ enum NodeStateField: string
     case WorkloadShmSize = 'workloads[].shmSizeMb';
     case WorkloadTmpfs = 'workloads[].tmpfs';
     case WorkloadUser = 'workloads[].user';
+    case HealthPort = 'workloads[].health.port';
+    case MeshExtraPorts = 'workloads[].publishOnMesh.extra';
 
     public function feature(): DaemonFeature
     {
@@ -69,6 +71,8 @@ enum NodeStateField: string
             self::RouteRedirect, self::RoutePaths, self::RouteAllowFrom, self::ProtectionExcept => DaemonFeature::RouteRules,
             self::RoutePathService, self::RoutePathUpstreamServer => DaemonFeature::RequestTrace,
             self::WorkloadShmSize, self::WorkloadTmpfs, self::WorkloadUser => DaemonFeature::RuntimeOptions,
+            self::HealthPort => DaemonFeature::ProbePort,
+            self::MeshExtraPorts => DaemonFeature::MeshExtraPorts,
         };
     }
 
@@ -86,7 +90,8 @@ enum NodeStateField: string
      * hibernates; a redirect or allow-listed domain gets no route, path
      * rules and protection exceptions are left out (D126-D128); a container
      * keeps Docker's /dev/shm, no in-memory folders and the image's user
-     * (D130).
+     * (D130); a check on another port becomes a TCP check of the service's
+     * port, and only the main port is published on the mesh (D137).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -96,11 +101,11 @@ enum NodeStateField: string
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
-            self::WorkloadUser => FeatureDowngrade::DropField,
+            self::WorkloadUser, self::MeshExtraPorts => FeatureDowngrade::DropField,
             self::PreparedVolume => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
-            self::RouteAllowFrom => FeatureDowngrade::RenderWithout,
+            self::RouteAllowFrom, self::HealthPort => FeatureDowngrade::RenderWithout,
         };
     }
 }

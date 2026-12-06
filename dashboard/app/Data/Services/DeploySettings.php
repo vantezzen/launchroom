@@ -98,7 +98,20 @@ final class DeploySettings extends Data
         /** Run as this user instead of the image's: a name or uid[:gid] (D130). Capabilities stay dropped. */
         #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Structural)]
         public ?string $user = null,
+        /**
+         * More ports the process listens on besides `port`, reached by other
+         * services of the environment as `<slug>:<port>` and over the mesh
+         * from other servers; never routed to a domain unless a domain picks
+         * one as its second port (D137, D127). Compose `expose`.
+         *
+         * @var list<int>
+         */
+        #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Structural)]
+        public array $privatePorts = [],
     ) {}
+
+    /** At most this many private ports per service (WorkloadSpec.publishOnMesh.extra). */
+    public const int MAX_PRIVATE_PORTS = 8;
 
     public const int ROLLOUT_TIMEOUT_DEFAULT = 600;
 
@@ -172,6 +185,8 @@ final class DeploySettings extends Data
             'tmpfs.*.target' => ['required', 'string', 'max:1024', 'regex:'.Grammar::CONTAINER_PATH],
             'tmpfs.*.sizeMb' => ['required', 'integer', 'min:1', 'max:'.Limits::TMPFS_SIZE_MB],
             'user' => ['nullable', 'string', 'max:32', 'regex:'.Grammar::CONTAINER_USER],
+            'privatePorts' => ['sometimes', 'array', 'max:'.self::MAX_PRIVATE_PORTS],
+            'privatePorts.*' => ['integer', 'min:1', 'max:65535', 'distinct'],
         ];
     }
 }

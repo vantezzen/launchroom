@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Security;
 
+use App\Enums\Security\WafExclusionOrigin;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use App\Models\ServiceInstance;
@@ -28,18 +29,22 @@ use Illuminate\Support\Carbon;
  * @property string|null $target
  * @property string|null $note
  * @property int|null $created_by
+ * @property WafExclusionOrigin $origin added by a person, or brought by a template (D137)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceInstance $serviceInstance
  * @property-read User|null $creator
  */
-#[Fillable(['team_id', 'service_instance_id', 'rule_id', 'path_prefix', 'target', 'note', 'created_by'])]
+#[Fillable(['team_id', 'service_instance_id', 'rule_id', 'path_prefix', 'target', 'note', 'created_by', 'origin'])]
 #[Table(name: 'waf_exclusions')]
 final class WafExclusion extends Model
 {
     use BelongsToTeam, HasPublicId;
 
     public const int MAX_PER_INSTANCE = 50;
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['origin' => 'manual'];
 
     public static function publicIdPrefix(): string
     {
@@ -69,6 +74,7 @@ final class WafExclusion extends Model
     {
         return [
             'rule_id' => 'integer',
+            'origin' => WafExclusionOrigin::class,
         ];
     }
 }

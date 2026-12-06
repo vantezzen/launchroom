@@ -401,7 +401,7 @@ func TestInteractiveSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
 	t.Run("console", func(t *testing.T) {
@@ -624,6 +624,91 @@ func TestInteractiveSessions(t *testing.T) {
 		}
 		if res.Session.EndReason != state.EndEnded || len(res.Session.Commands) != 8 {
 			t.Fatalf("result %+v", res.Session)
+		}
+	})
+	t.Run("data mariadb", func(t *testing.T) {
+		env := mariaEnv("pw-session-123456")
+		var kv []string
+		for k, v := range env {
+			kv = append(kv, k+"="+v.Reveal())
+		}
+		wl := s.start(ctx, t, mariadbImage, kv, nil)
+		cs, err := s.engine.ListContainers(ctx, map[string]string{names.LabelWorkload: string(wl)})
+		if err != nil || len(cs) != 1 {
+			t.Fatalf("container: %v", err)
+		}
+		deadline := time.Now().Add(3 * time.Minute)
+		for {
+			res, err := s.engine.ExecStream(ctx, cs[0].ID, docker.ExecOptions{
+				Argv: []string{"mariadb", "--protocol=tcp", "--host=127.0.0.1", "--user=app", "--database=app", "-e", "SELECT 1"}, Env: []string{"MYSQL_PWD=pw-session-123456"},
+			})
+			if err == nil && res.ExitCode == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("mariadb did not become ready")
+			}
+			time.Sleep(time.Second)
+		}
+
+		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+		trusted := identity.KeySet{"cp1": pub}
+		sid := state.SessionID(randomID("ses"))
+		spec := &state.SessionSpec{Session: sid, Kind: state.SessionData, Workload: wl, Engine: state.EngineMariaDB}
+		key, done, errc := s.runSession(ctx, t, spec, env, trusted)
+		b := dialBrowser(ctx, t, s.relay, key, sid)
+		b.await(session.TReady, nil)
+		b.send(ctx, session.Payload{T: session.THello})
+		b.await(session.TStarted, nil)
+
+		command := func(c state.SessionCommand) map[string]any {
+			t.Helper()
+			c.TypeMeta = state.NewTypeMeta(state.KindSessionCommand)
+			c.Session, c.Op, c.IssuedAt = sid, state.OpID(randomID("op")), time.Now().UTC()
+			payload, err := json.Marshal(&c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sig, _ := identity.SignResponse("cp1", priv, payload)
+			data, _ := json.Marshal(map[string]string{"payload": string(payload), "signature": sig})
+			event := state.SessionEventCommand
+			if c.Command == state.CommandEnd {
+				event = state.SessionEventEnd
+			}
+			s.relay.inject(t, string(spec.Channel), event, string(data))
+			if c.Command == state.CommandEnd {
+				return nil
+			}
+			return b.result(c.Op)
+		}
+
+		r := command(state.SessionCommand{Command: state.CommandQuery, Statement: "SELECT 1 AS one, NULL AS nothing"})
+		if r["status"] != "ok" || fmt.Sprint(r["columns"]) != "[one nothing]" || fmt.Sprint(r["rows"]) != "[[1 <nil>]]" {
+			t.Fatalf("select: %v", r)
+		}
+		r = command(state.SessionCommand{Command: state.CommandQuery, AllowWrites: true, Statement: "CREATE TABLE notes (id int, body text) COLLATE utf8mb4_uca1400_ai_ci; INSERT INTO notes VALUES (1, 'a'), (2, 'b')"})
+		if r["status"] != "ok" {
+			t.Fatalf("write: %v", r)
+		}
+		r = command(state.SessionCommand{Command: state.CommandQuery, Statement: "INSERT INTO notes VALUES (3, 'c')"})
+		if r["status"] == "ok" {
+			t.Fatalf("read-only INSERT: %v", r)
+		}
+		r = command(state.SessionCommand{Command: state.CommandRows, Table: &state.TableRef{Name: "notes"}, PageSize: 1, Page: 1})
+		if fmt.Sprint(r["rows"]) != "[[2 b]]" {
+			t.Fatalf("rows: %v", r)
+		}
+		r = command(state.SessionCommand{Command: state.CommandSchema})
+		if notes := fmt.Sprint(r["schema"]); !strings.Contains(notes, "name:notes rows:2]") {
+			t.Fatalf("schema: %v", r)
+		}
+		command(state.SessionCommand{Command: state.CommandEnd, Reason: "test over"})
+		if end := b.await(session.TEnd, nil); end.Reason != string(state.EndEnded) {
+			t.Fatalf("end %q", end.Reason)
+		}
+		<-done
+		if err := <-errc; err != nil {
+			t.Fatal(err)
 		}
 	})
 }

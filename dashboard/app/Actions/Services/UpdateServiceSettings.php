@@ -47,6 +47,10 @@ final readonly class UpdateServiceSettings
                 $this->checkSchedule($instance->service->kind, $data->deploy->schedule);
             }
 
+            if (! $data->deploy instanceof Optional && $data->deploy->privatePorts !== []) {
+                $this->checkPrivatePorts($instance, $data->deploy);
+            }
+
             if (! $data->deploy instanceof Optional && $data->deploy->files !== []) {
                 $this->checkFiles($instance, $data->deploy->files);
             }
@@ -90,6 +94,21 @@ final readonly class UpdateServiceSettings
 
             return $instance;
         });
+    }
+
+    /**
+     * Private ports (D137): app and image services only, each once and
+     * never the main port.
+     */
+    private function checkPrivatePorts(ServiceInstance $instance, DeploySettings $deploy): void
+    {
+        if (! $instance->service->kind->isWeb()) {
+            throw DomainRuleViolation::on('deploy.privatePorts', 'Only app and image services have private ports.');
+        }
+
+        if ($deploy->port !== null && in_array($deploy->port, $deploy->privatePorts, true)) {
+            throw DomainRuleViolation::on('deploy.privatePorts', "Port {$deploy->port} is already the service’s port.");
+        }
     }
 
     /**

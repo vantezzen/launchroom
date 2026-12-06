@@ -1,0 +1,41 @@
+schema: launchroom.template/v1
+id: wordpress
+name: WordPress
+tagline: Websites and blogs with themes and plugins.
+description: >-
+    The WordPress Apache image with a managed MariaDB. Open the address to
+    pick a language and create the admin account.
+category: content
+logo: wordpress
+website: https://wordpress.org
+license: GPL-2.0-or-later
+repositories:
+    - https://github.com/wordpress/wordpress
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: WordPress links every page to this address. Leave empty to use the generated one.
+services:
+    wordpress:
+        image: docker.io/library/wordpress:6.9.4-php8.4-apache@sha256:92c49bfd9aa52aa28108a04712eaa8938f8aacd267ff744d42b486d7fc85769f
+        ports: ['80']
+        environment:
+            WORDPRESS_DB_HOST: ${service.db.host}
+            WORDPRESS_DB_USER: ${service.db.user}
+            WORDPRESS_DB_PASSWORD: ${service.db.password}
+            WORDPRESS_DB_NAME: ${service.db.database}
+        volumes:
+            - html:/var/www/html
+        cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER, NET_BIND_SERVICE]
+        depends_on: [db]
+        x-launchroom:
+            releases: https://wordpress.org/news/category/releases/
+            name: WordPress
+            logo: wordpress
+            domain: ${input.domain}
+    db:
+        x-launchroom:
+            name: MariaDB
+            database: { engine: mariadb, version: '12.3' }

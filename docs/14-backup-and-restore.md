@@ -12,7 +12,7 @@ User guides on the site: [Backups](https://launchroom.vantezzen.io/docs/database
 |---|---|---|
 | Control-plane DB (teams, projects, services, variables, revisions, deployments, servers…) | No | Logical `pg_dump`, encrypted |
 | Control-plane keys (`APP_KEY`, `LAUNCHROOM_KEK`, signing key) and `.env` | No (without them encrypted values are garbage, and daemons won't trust a new key) | Part of the control-plane backup, additionally sealed to the **recovery passphrase** |
-| Database services (Postgres, MySQL, Redis, MongoDB, ClickHouse) | No | Engine-native logical dumps (RDB for Redis, a native BACKUP for ClickHouse), streamed |
+| Database services (Postgres, MySQL, MariaDB, Redis, MongoDB, ClickHouse) | No | Engine-native logical dumps (RDB for Redis, a native BACKUP for ClickHouse), streamed |
 | App volumes (uploads, SQLite files, anything mounted) | No | File-level snapshots |
 | Headscale state | Mostly (nodes can re-register) | Included in the control-plane backup, so the mesh recovers without re-registering |
 | Registry images | **Yes**: rebuildable from git at the recorded commit, and base images re-pullable | Optional. Recommended: put Zot's storage on S3 (§9.11), which makes the registry itself durable |
@@ -215,6 +215,7 @@ restic is pinned at **0.19.1** (SHA-256 per architecture) in the launchroomd ima
 ### 9.3 Tasks (protocol v1, see protocol/CHANGELOG.md)
 
 - Destination credentials are a sealed `TaskEnv` bound to server + task with exactly `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `RESTIC_PASSWORD`, sealed when the server leases the task ([03](03-daemon-protocol.md) §7.2); the stored spec only references the destination. Backup tasks have `max_attempts = 1` (a blind retry would take another snapshot or re-run a restore); one heavy task per server at a time.
+- MySQL and MariaDB restores (in place, as new, verification) load as `root` when the workload has `MYSQL_ROOT_PASSWORD` / `MARIADB_ROOT_PASSWORD` (D135): `mysqldump` and `mariadb-dump` keep `DEFINER=` on views, triggers and routines, and the service's user can't set root as their definer (MySQL failed with `ERROR 1227`, `SYSTEM_USER`). Without a root password they load as the service's user. D55 imports still strip `DEFINER` (the source's users don't exist here).
 - Per engine launchroomd writes one stdin file: `postgres.dump` (`pg_dump --format=custom`), `mysql.sql` / `mariadb.sql`, `redis.rdb` / `valkey.rdb` (`--rdb -`), `mongodb.archive`, `clickhouse.zip` (§11). Both exit codes are checked; a failed dump fails the task and the stray snapshot is forgotten. Restore needs the matching file, so engines can't be mixed.
 - Restore: Postgres `pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction --exit-on-error`; MySQL `mysql` from stdin; MongoDB and ClickHouse: §11. Redis and Valkey are backup only.
 - Retention: a daily `forget` per schedule restricted to the subject's tags (`kind:database`, `environment:`, `service:`; volumes per volume) applied as one group (scheduled, pre-delete and pre-restore snapshots all count), pruning when something was removed; plus one `prune` per repository per day. Control plane: the dashboard runs `forget` per part (`kind:control-plane,part:database` / `part:keys`, grouped by host) and `prune`.
@@ -502,7 +503,8 @@ Moving data **in** (a dump file or a reachable database into a managed database;
 | Subject | Import from a file | Import from a URL | Export (backup or now) |
 |---|---|---|---|
 | Postgres | `pg_dump -Fc`, plain SQL (`.sql`, `.sql.gz`) | `postgres://`, `postgresql://` | `pg_dump -Fc` (`.dump`) |
-| MySQL | `mysqldump` / `mariadb-dump` SQL (`.sql`, `.sql.gz`) | `mysql://`, `mariadb://` | SQL, gzipped (`.sql.gz`) |
+| MySQL | `mysqldump` SQL, MariaDB dumps without MariaDB-only collations (`.sql`, `.sql.gz`) | `mysql://`, `mariadb://` | SQL, gzipped (`.sql.gz`) |
+| MariaDB | `mariadb-dump` SQL (`.sql`, `.sql.gz`) | `mariadb://`, `mysql://` | SQL, gzipped (`.sql.gz`) |
 | MongoDB | `mongodump --archive` (whole file gzipped or `--gzip` collections) | `mongodb://`, `mongodb+srv://` (with a database in the path) | `mongodump --archive --gzip` (`.archive`) |
 | ClickHouse, Redis, Valkey | no (the UI says so) | no | native backup zip (`.zip`), RDB (`.rdb`) |
 | Volumes | `.tar`, `.tar.gz`, `.zip` | no | `.tar.gz` |
@@ -585,7 +587,8 @@ CLI: `launchroom db import <service> <file> [--replace] [--keep-apps-running] [-
 ### 12.8 Limits
 
 - The file must fit on the control-plane server's disk while it is imported (and once more on the target server while launchroomd reads it).
-- MySQL dumps with users, `--all-databases` or several databases are refused; MariaDB-only syntax (system-versioned tables, `uca1400` collations) fails in MySQL with MySQL's own error.
+- MySQL dumps with users, `--all-databases` or several databases are refused.
+- **MySQL and MariaDB are different engines** (D135). The family is the server's (`-- Server version` names MariaDB or not; the tool's header only when there is no server line, so a `mariadb-dump` of a MySQL server is MySQL data); a URL source's family is read from its `VERSION()`. A MySQL dump or server never goes into a MariaDB service: "This dump comes from MySQL 8.4.3, but app is MariaDB. Import it into a MySQL database, or dump the data from MariaDB." A MariaDB dump goes into MySQL with a warning, as before, unless its sniffed start uses MariaDB's UCA 14.0 collations (`utf8mb4_uca1400_ai_ci`, MariaDB's default since 11.5), which MySQL doesn't have: then it is refused naming the collation. A MySQL snapshot restored into MariaDB (or the other way round) fails with "This backup is of a MySQL database, but the target is MariaDB." The dashboard's `FileSniffer` gives the same answers early (shared vectors `protocol/fixtures/sniff/databases.json`). No conversion is attempted: launchroom reads only the start of a file, so it can't prove a rewrite of collations, system-versioned tables or sequences safe.
 - A URL import needs the source to be reachable from the target server's environment network: private and mesh addresses are blocked like for apps (use a dump file, or allow the range locally with `LR_FIREWALL_ALLOW_PRIVATE`).
 - A remote file must be reachable over `https` from launchroomd on the target server: public addresses only, unless the operator allows a private range with `LR_FIREWALL_ALLOW_PRIVATE`. It must also fit on that server's disk while it is imported.
 - Point-in-time downloads, Redis/Valkey and ClickHouse imports and volume imports from a URL are not supported.
@@ -792,7 +795,7 @@ exporting → importing → succeeded
 ### 14.3 Checks before it starts (`CopyPlanner`)
 
 - Source and target are different instances of the same service in the same project and team; both are current (not removed) and not stopped; the target runs on a server with `dataTransfer` (live sources too).
-- **Engine and versions**: the source's engine must import into the target's (`ImportTarget::import()`, same family; MariaDB into MySQL works with launchroomd's warning). A source whose major version is newer than the target's is refused, naming both: "production runs PostgreSQL 18 and staging runs PostgreSQL 17. A dump can’t go into an older major version. Pick 18 for staging’s postgres first." launchroomd checks the file again (§12.3).
+- **Engine and versions**: the source's engine must import into the target's (`ImportTarget::import()`, same engine: a copy pairs the same service in two environments, so MySQL copies into MySQL and MariaDB into MariaDB). A source whose major version is newer than the target's is refused, naming both: "production runs PostgreSQL 18 and staging runs PostgreSQL 17. A dump can’t go into an older major version. Pick 18 for staging’s postgres first." launchroomd checks the file again (§12.3).
 - **Fork previews** (`secrets_withheld`) never receive data, as they never receive secrets or clones (docs/09 R20).
 - **Sizes**: a backup point shows the backup's size; a fresh copy shows the source's size from an inspection (§12.2, `db_import` mode `inspect` on the source: read-only). The target's inspection says whether it holds data and how much.
 - **How long the target stops**: only during steps 3–5. The dialog shows an estimate from the size (30 s plus 1 minute per 1.5 GB of dump, rounded up to minutes), labelled as an estimate, and names the apps that stop.

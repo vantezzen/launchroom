@@ -6,6 +6,7 @@ namespace App\Queries\Security;
 
 use App\Data\Security\ServiceFirewallData;
 use App\Data\Security\WafExclusionData;
+use App\Enums\Security\WafExclusionOrigin;
 use App\Enums\Security\WafMode;
 use App\Models\Security\SecurityFinding;
 use App\Models\Security\SecurityInvestigation;
@@ -81,6 +82,7 @@ final readonly class ServiceFirewall
                 $x->note,
                 $x->creator?->name,
                 ($x->created_at ?? $now)->toIso8601ZuluString(),
+                $x->origin === WafExclusionOrigin::Template,
             ))->values()->all()),
             edges: $edges,
             recent: $this->waf->events($instance->team_id, $refs, $networks, 10, $instance->id),

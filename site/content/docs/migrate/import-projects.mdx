@@ -64,7 +64,7 @@ Choose **Start import**. launchroom creates the projects, copies the data, deplo
 - **Workers.** A worker built from the same code as an app becomes that app's worker, so the code is built once. Otherwise it becomes its own app.
 - **Cron jobs.** Scheduled commands become [cron jobs](/docs/projects/cron-jobs) that run in a new container of the app's image. A command that relied on files inside the running container behaves differently, and the plan notes it.
 - **Compose stacks**, through the [Compose import](/docs/projects/templates-and-compose#import-a-compose-file).
-- **Databases with their data.** PostgreSQL, MySQL, MariaDB and MongoDB become managed databases and their data is copied. MariaDB becomes MySQL, KeyDB and Dragonfly become Valkey, and pgvector and PostGIS become database flavours. Several logical databases on one database server become one launchroom database service that holds all of them.
+- **Databases with their data.** PostgreSQL, MySQL, MariaDB and MongoDB become managed databases and their data is copied. MariaDB stays MariaDB, KeyDB and Dragonfly become Valkey, and pgvector and PostGIS become database flavours. Several logical databases on one database server become one launchroom database service that holds all of them.
 - **Variables.** A variable that points at something imported with it, such as a database URL, becomes a [reference](/docs/projects/variables#references), so it follows credential changes. Other values are copied. A value that still names the old platform is flagged in the review.
 - **Volumes**, created empty. You upload their files after the import.
 - **Domains**, with their www redirect. The platform's own generated addresses are dropped; each app gets a launchroom address instead.

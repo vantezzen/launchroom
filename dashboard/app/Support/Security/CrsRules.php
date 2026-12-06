@@ -301,6 +301,12 @@ final class CrsRules
         944300 => 'Base64 encoded string matched suspicious keyword',
     ];
 
+    /** A detection rule of the pinned CRS (templates may only name these, D137). */
+    public static function isKnown(int $rule): bool
+    {
+        return isset(self::MESSAGES[$rule]);
+    }
+
     public static function message(int $rule): string
     {
         return self::MESSAGES[$rule] ?? WafCategory::ofRule($rule)->label()." rule {$rule}";

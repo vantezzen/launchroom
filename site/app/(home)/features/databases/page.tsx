@@ -7,7 +7,7 @@ import { RecoveryCard } from '@/components/marketing/visuals';
 export const metadata: Metadata = {
     title: 'Databases and backups',
     description:
-        'PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse on your own server, with encrypted backups to your S3 and point-in-time recovery.',
+        'PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB and ClickHouse on your own server, with encrypted backups to your S3 and point-in-time recovery.',
     alternates: { canonical: '/features/databases' },
 };
 
@@ -36,7 +36,7 @@ export default function Page() {
                     title="Drop it on the canvas. It’s connected."
                     visual={<Screenshot id="add-database" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
                     points={[
-                        'PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse',
+                        'PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB and ClickHouse',
                         'Credentials are generated and given to the apps you connect',
                         'Data lives on named volumes and survives every redeploy',
                     ]}

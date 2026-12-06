@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+    Blocks,
     Box,
     Braces,
     Clock,
@@ -12,26 +13,34 @@ import {
     Mail,
     Radio,
     Server,
+    ShieldCheck,
+    Waypoints,
     Webhook,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { SimpleIcon } from 'simple-icons';
 import {
+    siAppwrite,
     siCelery,
     siCoolify,
+    siElasticsearch,
     siForgejo,
     siGandi,
     siGhost,
     siGitea,
     siGrafana,
+    siKeycloak,
+    siKibana,
     siListmonk,
     siMetabase,
     siN8n,
     siNetcup,
     siNextcloud,
+    siOdoo,
     siPlausibleanalytics,
     siPocketbase,
     siPorkbun,
+    siPrometheus,
     siRailway,
     siSidekiq,
     siSupabase,
@@ -152,6 +161,17 @@ const marks: Record<string, Mark> = {
     celery: { icon: siCelery, label: 'Celery' },
     sidekiq: { icon: siSidekiq, label: 'Sidekiq' },
     supabase: { icon: siSupabase, label: 'Supabase' },
+    appwrite: { icon: siAppwrite, label: 'Appwrite' },
+    elasticsearch: { icon: siElasticsearch, label: 'Elasticsearch' },
+    kibana: { icon: siKibana, label: 'Kibana' },
+    keycloak: { icon: siKeycloak, label: 'Keycloak' },
+    odoo: { icon: siOdoo, label: 'Odoo' },
+    prometheus: { icon: siPrometheus, label: 'Prometheus' },
+    // Apps without a simple-icon get a lucide glyph (docs/17 §3.2)
+    // Appsmith's simple-icon is a wordmark, unreadable at tile size
+    appsmith: { lucide: Blocks, label: 'Appsmith' },
+    langfuse: { lucide: Waypoints, label: 'Langfuse' },
+    anubis: { lucide: ShieldCheck, label: 'Anubis' },
     // Parts of a stack without a mark of their own (Supabase's services)
     auth: { lucide: KeyRound, label: 'Auth' },
     api: { lucide: Braces, label: 'API' },

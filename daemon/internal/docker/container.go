@@ -172,6 +172,15 @@ func BuildContainer(in WorkloadInput, pc policy.Config) (*ContainerCreate, error
 				HostIP:   in.MeshIP,
 				HostPort: strconv.Itoa(int(spec.PublishOnMesh.Port)),
 			}}}
+			// Extra private ports (D137): published on the mesh IP only, like the main one.
+			for _, x := range spec.PublishOnMesh.Extra {
+				extra, ok := network.PortFrom(uint16(x.Target), network.TCP) //nolint:gosec // validated range 1-65535
+				if !ok {
+					return nil, fmt.Errorf("docker: invalid port %d", x.Target)
+				}
+				cfg.ExposedPorts[extra] = struct{}{}
+				hc.PortBindings[extra] = []network.PortBinding{{HostIP: in.MeshIP, HostPort: strconv.Itoa(int(x.Port))}}
+			}
 		}
 	}
 

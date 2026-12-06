@@ -143,6 +143,7 @@ test('mirror enums have the schema\'s values', function (string $enum, string $p
     'IngressFailureReason' => [IngressFailureReason::class, 'report.json#/$defs/IngressStatus/properties/reason'],
     'CertFailureKind' => [CertFailureKind::class, 'report.json#/$defs/CertificateStatus/properties/failureKind'],
     'EnvAliasSource' => [EnvAliasSource::class, 'task-completion.json#/$defs/EnvAlias/properties/from'],
+    'DatabaseEngine' => [DatabaseEngine::class, 'task-lease.json#/$defs/AccessSpec/properties/engine'],
 ]);
 
 test('dashboard enums that differ from the schema say why', function (string $enum, string $pointer, array $onlyOurs, array $onlyTheirs): void {
@@ -158,8 +159,6 @@ test('dashboard enums that differ from the schema say why', function (string $en
     'ClientCertificateMode' => [ClientCertificateMode::class, 'node-state.json#/$defs/RouteClientAuth/properties/mode', ['off'], []],
     // A summary names the builder the plan chose; `auto` is only an input (BuilderSpec.kind).
     'ChosenBuilder' => [ChosenBuilder::class, 'task-completion.json#/$defs/BuildSummary/properties/builder', [], ['auto']],
-    // launchroomd can back up and reach MariaDB; the dashboard doesn't offer it as a service.
-    'DatabaseEngine' => [DatabaseEngine::class, 'task-lease.json#/$defs/AccessSpec/properties/engine', [], ['mariadb']],
 ]);
 
 test('the dashboard\'s platforms are the protocol\'s', function (): void {
