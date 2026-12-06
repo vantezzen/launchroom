@@ -215,7 +215,8 @@ export default function ProjectCanvas({
                                     onRedeploy={redeploy}
                                     onAdd={
                                         abilities.manage
-                                            ? () => openAddService()
+                                            ? (request) =>
+                                                  openAddService(request)
                                             : undefined
                                     }
                                     edgeBadges={preview?.edgeBadges}

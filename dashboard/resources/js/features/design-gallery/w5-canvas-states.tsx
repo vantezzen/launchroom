@@ -1,14 +1,16 @@
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { AddServiceSheet } from '@/features/add-service/add-service-sheet';
 import { openAddService } from '@/features/add-service/store';
+import { CanvasContextMenu } from '@/features/canvas/canvas-context-menu';
 import { CanvasList } from '@/features/canvas/canvas-list';
 import { ConnectionEdge } from '@/features/canvas/connection-edge';
 import { GroupFrame } from '@/features/canvas/group-frame';
 import { framesFor, groupOf } from '@/features/canvas/groups';
+import { NodeContextMenu } from '@/features/canvas/node-context-menu';
 import {
     NodeActionsContext,
     ServiceNode,
@@ -16,7 +18,8 @@ import {
 import type { NodeActions } from '@/features/canvas/service-node';
 import '@/features/canvas/canvas.css';
 
-export const title = 'Canvas nodes, groups and the Add sheet';
+export const title =
+    'Canvas nodes, groups, right click menus and the Add sheet';
 
 const minutesAgo = (minutes: number) =>
     new Date(Date.now() - minutes * 60_000).toISOString();
@@ -329,6 +332,93 @@ function SampleCanvas() {
     );
 }
 
+type XY = { x: number; y: number };
+
+/**
+ * Right click on the canvas and on a node, as the project canvas wires
+ * them: the canvas menu lists the Add sheet's choices, the node menu is
+ * the one ⋯ opens. Picking an item only closes the menu here.
+ */
+function ContextMenuCanvas() {
+    const [pane, setPane] = useState<XY | null>(null);
+    const [nodeMenu, setNodeMenu] = useState<XY | null>(null);
+    const web = SAMPLE[0].node;
+    const nodes = useMemo(
+        (): Node[] => [
+            {
+                id: web.id,
+                type: 'service',
+                position: { x: 0, y: 0 },
+                data: { ...web, connectable: false },
+                draggable: false,
+            },
+        ],
+        [web],
+    );
+    const at = (event: { clientX: number; clientY: number }): XY => ({
+        x: event.clientX,
+        y: event.clientY,
+    });
+
+    return (
+        <div
+            className="relative h-[420px] overflow-hidden rounded-xl border"
+            data-gallery="canvas-context-menu"
+        >
+            <NodeActionsContext.Provider
+                value={{ ...actions, openMenu: (_id, xy) => setNodeMenu(xy) }}
+            >
+                <ReactFlow
+                    className="launchroom-canvas"
+                    nodes={nodes}
+                    edges={[]}
+                    nodeTypes={nodeTypes}
+                    fitView
+                    fitViewOptions={{ padding: 1.2, maxZoom: 1 }}
+                    nodesDraggable={false}
+                    nodesConnectable={false}
+                    onPaneContextMenu={(event) => {
+                        event.preventDefault();
+                        setNodeMenu(null);
+                        setPane(at(event));
+                    }}
+                    onNodeContextMenu={(event) => {
+                        event.preventDefault();
+                        setPane(null);
+                        setNodeMenu(at(event));
+                    }}
+                    proOptions={{ hideAttribution: true }}
+                />
+            </NodeActionsContext.Provider>
+            <p className="pointer-events-none absolute top-3 left-4 type-small text-muted-foreground">
+                Right click the canvas or the service
+            </p>
+            {pane && (
+                <CanvasContextMenu
+                    position={pane}
+                    onAdd={() => setPane(null)}
+                    onFit={() => setPane(null)}
+                    onTidy={() => setPane(null)}
+                    onClose={() => setPane(null)}
+                />
+            )}
+            {nodeMenu && (
+                <NodeContextMenu
+                    node={{
+                        ...web,
+                        status: { ...web.status, deploymentId: 'dpl_web' },
+                    }}
+                    position={nodeMenu}
+                    canDeploy
+                    canManage
+                    onAction={() => setNodeMenu(null)}
+                    onClose={() => setNodeMenu(null)}
+                />
+            )}
+        </div>
+    );
+}
+
 function State({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="flex flex-col gap-2">
@@ -352,6 +442,9 @@ export default function W5CanvasStates() {
             <div className="flex flex-col gap-8">
                 <State label="Canvas: two Public services framed, Data framed, a lone cron with its heading only">
                     <SampleCanvas />
+                </State>
+                <State label="Right click: the canvas menu (Add a service, Fit, Tidy) and the node menu">
+                    <ContextMenuCanvas />
                 </State>
                 <State label="Phone list">
                     <div className="max-w-[390px] rounded-xl border bg-background">

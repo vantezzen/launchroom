@@ -75,10 +75,13 @@ type Recent = App.Data.Deployments.RecentDeploymentData;
 
 type Props = {
     projects: Summary[];
-    /** Deferred: undefined until it has loaded. Three rows and a count. */
-    attention?: Attention;
-    /** Deferred: the team's last 3 deployments. */
-    recentDeployments?: Recent[];
+    /**
+     * Three rows and a count. Like everything above the cards it comes in
+     * the first response: nothing may push the cards once they are drawn.
+     */
+    attention: Attention;
+    /** The team's last 3 deployments. */
+    recentDeployments: Recent[];
     canCreate: boolean;
     /** Whether the team has a server to deploy to (U06). */
     serverReadiness: App.Data.Projects.ServerReadinessData;
@@ -617,14 +620,9 @@ function ProjectRow({ project }: { project: Summary }) {
 /**
  * "Needs you" (docs/08 §13, U26): the three most urgent things in the team,
  * each row a link to the place that fixes it, then one summary row for the
- * rest that opens Activity. One muted line when nothing does; nothing at
- * all while it loads.
+ * rest that opens Activity. One muted line when nothing does.
  */
-function NeedsYou({ attention }: { attention: Attention | undefined }) {
-    if (attention === undefined) {
-        return null;
-    }
-
+function NeedsYou({ attention }: { attention: Attention }) {
     const { items, more } = attention;
 
     if (items.length === 0) {
@@ -722,11 +720,11 @@ function NeedsYou({ attention }: { attention: Attention | undefined }) {
 /**
  * "Recent deployments" (docs/08 §13): the team's last three deployments
  * across projects, each a link to its page (prefetched on hover), and a
- * link to the deploys on the activity page. Nothing while it loads or
- * before the first deployment.
+ * link to the deploys on the activity page. Nothing before the first
+ * deployment.
  */
-function RecentDeployments({ items }: { items: Recent[] | undefined }) {
-    if (items === undefined || items.length === 0) {
+function RecentDeployments({ items }: { items: Recent[] }) {
+    if (items.length === 0) {
         return null;
     }
 
@@ -1216,6 +1214,7 @@ export default function ProjectsIndex({
                         ) : view === 'list' ? (
                             <ul
                                 aria-label="Projects"
+                                data-project-list
                                 className="divide-y overflow-hidden rounded-[14px] border bg-card"
                             >
                                 {visible.map((project) => (
@@ -1226,7 +1225,10 @@ export default function ProjectsIndex({
                                 ))}
                             </ul>
                         ) : (
-                            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            <div
+                                data-project-list
+                                className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                            >
                                 {visible.map((project) => (
                                     <Card key={project.id} project={project} />
                                 ))}

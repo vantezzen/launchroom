@@ -98,6 +98,18 @@ export function ConnectionEdge({
                                 y: rect.bottom,
                             });
                         }}
+                        // Right click opens the same (Shift: the browser's menu).
+                        onContextMenu={(event) => {
+                            if (event.shiftKey) {
+                                return;
+                            }
+
+                            event.preventDefault();
+                            data.onOpen?.(data.id, {
+                                x: event.clientX,
+                                y: event.clientY,
+                            });
+                        }}
                     >
                         <span className="max-w-full truncate">{label}</span>
                         {data.badge && (

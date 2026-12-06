@@ -1,12 +1,9 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuShortcut,
-    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
     Popover,
@@ -14,6 +11,7 @@ import {
     PopoverContent,
 } from '@/components/ui/popover';
 import { LIFECYCLE_CONSEQUENCE } from '@/features/service-lifecycle/lifecycle';
+import { PointerMenu } from './pointer-menu';
 
 export type NodeMenuAction =
     | 'open'
@@ -27,8 +25,9 @@ export type NodeMenuAction =
     | 'delete';
 
 /**
- * Right-click (or Shift+F10 / context-menu key) menu of a canvas node,
- * anchored at the pointer through an invisible trigger.
+ * The node menu: right click, Shift+F10 / the context-menu key on a
+ * focused node, and the node toolbar's ⋯ all open this one, at the pointer
+ * or under the button.
  */
 export function NodeContextMenu({
     node,
@@ -50,69 +49,57 @@ export function NodeContextMenu({
         node.status.state === 'idle' && node.status.reason !== 'hibernating';
 
     return (
-        <DropdownMenu open onOpenChange={(open) => !open && onClose()}>
-            <DropdownMenuTrigger asChild>
-                <span
-                    aria-hidden="true"
-                    className="pointer-events-none fixed size-px"
-                    style={{ left: position.x, top: position.y }}
-                />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-                align="start"
-                className="w-56"
-                aria-label={`${node.name} actions`}
-                onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-                <DropdownMenuItem onSelect={() => onAction('open')}>
-                    Open
-                    <DropdownMenuShortcut>Enter</DropdownMenuShortcut>
+        <PointerMenu
+            position={position}
+            label={`${node.name} actions`}
+            onClose={onClose}
+        >
+            <DropdownMenuItem onSelect={() => onAction('open')}>
+                Open
+                <DropdownMenuShortcut>Enter</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction('logs')}>
+                Logs
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction('analytics')}>
+                Analytics
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction('variables')}>
+                Variables
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction('settings')}>
+                Settings
+            </DropdownMenuItem>
+            {node.privateAddress && (
+                <DropdownMenuItem onSelect={() => onAction('copy-private')}>
+                    Copy private address
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAction('logs')}>
-                    Logs
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAction('analytics')}>
-                    Analytics
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAction('variables')}>
-                    Variables
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAction('settings')}>
-                    Settings
-                </DropdownMenuItem>
-                {node.privateAddress && (
-                    <DropdownMenuItem onSelect={() => onAction('copy-private')}>
-                        Copy private address
+            )}
+            {canDeploy && deployed && (
+                <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => onAction('redeploy')}>
+                        Redeploy…
                     </DropdownMenuItem>
-                )}
-                {canDeploy && deployed && (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => onAction('redeploy')}>
-                            Redeploy…
+                    {!stopped && (
+                        <DropdownMenuItem onSelect={() => onAction('restart')}>
+                            Restart…
                         </DropdownMenuItem>
-                        {!stopped && (
-                            <DropdownMenuItem
-                                onSelect={() => onAction('restart')}
-                            >
-                                Restart…
-                            </DropdownMenuItem>
-                        )}
-                    </>
-                )}
-                {canManage && !node.removed && (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => onAction('delete')}
-                        >
-                            Remove from environment
-                        </DropdownMenuItem>
-                    </>
-                )}
-            </DropdownMenuContent>
-        </DropdownMenu>
+                    )}
+                </>
+            )}
+            {canManage && !node.removed && (
+                <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => onAction('delete')}
+                    >
+                        Remove from environment
+                    </DropdownMenuItem>
+                </>
+            )}
+        </PointerMenu>
     );
 }
 

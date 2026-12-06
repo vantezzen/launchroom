@@ -172,6 +172,18 @@ export function MountEdge({
                                 y: rect.bottom,
                             });
                         }}
+                        // Right click opens the same (Shift: the browser's menu).
+                        onContextMenu={(event) => {
+                            if (event.shiftKey) {
+                                return;
+                            }
+
+                            event.preventDefault();
+                            data.onOpen?.(data.volumeId, {
+                                x: event.clientX,
+                                y: event.clientY,
+                            });
+                        }}
                     >
                         {data.mountPath}
                     </button>

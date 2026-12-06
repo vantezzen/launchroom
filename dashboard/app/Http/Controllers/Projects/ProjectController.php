@@ -35,10 +35,15 @@ final class ProjectController extends Controller
     private const int RECENT_DEPLOYMENTS = 3;
 
     /**
-     * The team's home (docs/08 §13): "Needs you" (deferred: it diffs every
-     * environment's staged changes; three rows and a count), the team's last
-     * deployments (deferred), the project cards, whether the team has a
-     * server and the one-time welcome for a new member.
+     * The team's home (docs/08 §13): "Needs you" (three rows and a count),
+     * the team's last deployments, the project cards, whether the team has
+     * a server and the one-time welcome for a new member.
+     *
+     * Everything comes in the first response: "Needs you" and "Recent
+     * deployments" sit above the cards, so loading them later moved the
+     * cards under the pointer. Deferring also cost a second request that
+     * built the project summaries again; the staged-changes diff in "Needs
+     * you" is the one slow part (about 4 ms per environment).
      */
     public function index(#[CurrentUser] User $user, ProjectSummaries $summaries, TeamAttention $attention, TeamRecentDeployments $recent, TeamServerReadiness $readiness, TeamWelcome $welcome, #[CurrentTeam] Team $team): Response
     {
@@ -51,9 +56,8 @@ final class ProjectController extends Controller
 
         return Inertia::render('projects/index', [
             'projects' => $load,
-            'attention' => Inertia::defer(static fn (): AttentionSummaryData => $attention->summary($team, $user, $load())),
-            // Its own group: it doesn't wait for the staged-changes diff above.
-            'recentDeployments' => Inertia::defer(static fn (): array => $recent->for($team, self::RECENT_DEPLOYMENTS), 'recent'),
+            'attention' => static fn (): AttentionSummaryData => $attention->summary($team, $user, $load()),
+            'recentDeployments' => static fn (): array => $recent->for($team, self::RECENT_DEPLOYMENTS),
             'canCreate' => Gate::allows('create', [Project::class, $team]),
             // "This team has no server yet" (U06) and the one-time welcome (U26).
             'serverReadiness' => static fn (): ServerReadinessData => $readiness->for($team, $user),

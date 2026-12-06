@@ -46,6 +46,22 @@ function backupAlert(Team $team, string $subject, int $daysAgo): void
     Alert::query()->where('team_id', $team->id)->where('subject_key', $subject)->update(['opened_at' => now()->subDays($daysAgo)]);
 }
 
+test('everything above the project cards comes in the first response, nothing deferred', function (): void {
+    // "Needs you" and "Recent deployments" sit above the cards: loading them
+    // later moved the cards under the pointer (layout shift).
+    $world = DeploymentUi::make();
+    downServers($world->team, 1);
+
+    $response = $this->actingAs($world->member(TeamRole::Viewer))->get(route('projects.index'))->assertOk();
+
+    expect($response->viewData('page')['deferredProps'] ?? [])->toBe([]);
+    $response->assertInertia(fn (Assert $page): Assert => $page
+        ->has('attention.items', 1)
+        ->has('recentDeployments')
+        ->has('projects', 1)
+        ->etc());
+});
+
 test('Needs you shows three rows and counts the rest', function (): void {
     $world = DeploymentUi::make();
     downServers($world->team, 5);
@@ -71,10 +87,8 @@ test('Needs you shows three rows and counts the rest', function (): void {
     $this->actingAs($viewer)
         ->get(route('projects.index'))
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
-                ->has('attention.items', 3)
-                ->where('attention.more', 2)
-                ->etc())
+            ->has('attention.items', 3)
+            ->where('attention.more', 2)
             ->etc());
 });
 

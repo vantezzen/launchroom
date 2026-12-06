@@ -29,13 +29,15 @@ site, deployments, logs and settings, and copies its domain. A project without s
 
 ## Service kinds
 
-Open **Add** in the canvas toolbar to add a service. The add sheet lists these kinds:
+Open **Add** in the canvas toolbar to add a service, or right-click an empty spot on the canvas and pick a kind from the
+menu: the new service lands where you clicked. Hold Shift while right-clicking to get your browser's own menu. The add
+sheet lists these kinds:
 
 | Kind | What it runs | Built |
 |---|---|---|
 | **GitHub repository** (app) | Your code from a connected repository and branch, with an optional root directory for monorepos | Yes, on every push |
 | **Docker image** | A prebuilt image from a registry, such as `ghcr.io/org/app:1.2` | No, the image is pulled and pinned |
-| **Database** | A managed PostgreSQL, MySQL, Redis, Valkey, MongoDB or ClickHouse instance with generated credentials, a volume and backups | No |
+| **Database** | A managed PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse instance with generated credentials, a volume and backups | No |
 | **Worker** | A second process of one of your apps, such as a queue worker, with its own start command | Reuses the app's image |
 | **Cron** | A command of one of your apps that runs on a schedule | Reuses the app's image |
 | **From the catalog** | A ready-made app or stack from the [template gallery](/docs/projects/templates-and-compose) | Depends on the template |
@@ -142,7 +144,8 @@ service: its traffic when it has a domain, its CPU and memory otherwise.
 <Screenshot id="service-panel" />
 
 Right-click a box (or use its `⋯` menu) for **Open**, **Variables**, **Settings**, **Copy private address**,
-**Redeploy** and **Remove from environment**.
+**Redeploy** and **Remove from environment**. Shift+F10 opens the same menu for the box that has keyboard focus.
+Right-clicking a connection's label shows what it injects and **Remove connection**.
 
 ## Service settings
 

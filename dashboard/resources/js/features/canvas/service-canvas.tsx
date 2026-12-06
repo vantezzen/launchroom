@@ -8,6 +8,7 @@ import {
 } from '@xyflow/react';
 import type {
     Connection,
+    EdgeMouseHandler,
     IsValidConnection,
     Node,
     NodeMouseHandler,
@@ -15,7 +16,10 @@ import type {
     OnNodeDrag,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type {
+    KeyboardEvent as ReactKeyboardEvent,
+    MouseEvent as ReactMouseEvent,
+} from 'react';
 import { router } from '@inertiajs/react';
 import { toast } from 'sonner';
 import { useClipboard } from '@/hooks/use-clipboard';
@@ -26,6 +30,8 @@ import { layout as layoutRoute } from '@/routes/projects';
 import services from '@/routes/projects/services';
 import { autoLayout, NODE_HEIGHT, NODE_WIDTH } from './auto-layout';
 import { StagedToolbarButton } from '@/features/staged-changes/staged-changes-pill';
+import type { AddChoice } from '@/features/add-service/store';
+import { CanvasContextMenu } from './canvas-context-menu';
 import { CanvasMap, useCanvasMap } from './canvas-map';
 import { CanvasToolbar } from './canvas-toolbar';
 import { ConnectPopover } from './connect-popover';
@@ -122,8 +128,11 @@ type ServiceCanvasProps = {
     onHoverService?: (serviceId: string | null) => void;
     onClosePanel: () => void;
     onRedeploy: (serviceId: string) => void;
-    /** Opens the add sheet (toolbar "Add"); absent without the permission. */
-    onAdd?: () => void;
+    /**
+     * Opens the add sheet (toolbar "Add", or a choice of the canvas' right
+     * click menu with where the click was); absent without the permission.
+     */
+    onAdd?: (request?: { choice?: AddChoice; position?: XY }) => void;
     /** Previews: badges on edges into shared/cloned databases. */
     edgeBadges?: App.Data.Previews.PreviewEdgeBadgeData[];
     /** App volumes as nodes, shared between services (D73). */
@@ -175,6 +184,11 @@ export function ServiceCanvas({
         anchor: XY;
     } | null>(null);
     const [menu, setMenu] = useState<{ id: string; position: XY } | null>(null);
+    // Right click on the empty canvas: where on screen, and that spot on the canvas.
+    const [paneMenu, setPaneMenu] = useState<{
+        screen: XY;
+        flow: XY;
+    } | null>(null);
     // Redeploy and Restart from the node menu ask first (design-system §6).
     const [confirming, setConfirming] = useState<{
         id: string;
@@ -712,20 +726,87 @@ export function ServiceCanvas({
         [onOpenService, anchorFor],
     );
 
-    const onNodeContextMenu: NodeMouseHandler<CanvasNode> = useCallback(
-        (event, node) => {
-            event.preventDefault();
-
-            if (!isService(node)) {
+    // Right click opens launchroom's menus; with Shift held the browser's
+    // own menu shows (inspecting, copying a label).
+    const openPaneMenu = useCallback(
+        (event: MouseEvent | ReactMouseEvent) => {
+            if (event.shiftKey) {
                 return;
             }
 
-            setMenu({
-                id: node.id,
-                position: { x: event.clientX, y: event.clientY },
-            });
+            event.preventDefault();
+            const screen = { x: event.clientX, y: event.clientY };
+            setMenu(null);
+            setPaneMenu({ screen, flow: flow.screenToFlowPosition(screen) });
         },
-        [],
+        [flow],
+    );
+
+    const onNodeContextMenu: NodeMouseHandler<CanvasNode> = useCallback(
+        (event, node) => {
+            if (event.shiftKey) {
+                return;
+            }
+
+            const pointer = { x: event.clientX, y: event.clientY };
+
+            if (isService(node)) {
+                event.preventDefault();
+                setPaneMenu(null);
+                setMenu({ id: node.id, position: pointer });
+
+                return;
+            }
+
+            if (isVolume(node)) {
+                event.preventDefault();
+                setOpenVolume({ id: node.id, anchor: pointer });
+
+                return;
+            }
+
+            // A group's frame is empty canvas with a heading.
+            openPaneMenu(event);
+        },
+        [openPaneMenu],
+    );
+
+    // An edge opens what clicking its label opens (details and Remove for a
+    // connection, the volume for a mount); the dotted process links have
+    // nothing of their own, so they get the canvas menu.
+    const onEdgeContextMenu: EdgeMouseHandler<CanvasEdge> = useCallback(
+        (event, edge) => {
+            if (event.shiftKey) {
+                return;
+            }
+
+            const pointer = { x: event.clientX, y: event.clientY };
+
+            if (
+                edge.type === 'mount' &&
+                edge.data &&
+                volumesById.has(edge.data.volumeId)
+            ) {
+                event.preventDefault();
+                setOpenVolume({ id: edge.data.volumeId, anchor: pointer });
+
+                return;
+            }
+
+            if (
+                edge.type === 'connection' &&
+                (edge.data?.type === 'connection' ||
+                    edge.data?.type === 'inherited')
+            ) {
+                event.preventDefault();
+                setOpenEdge({ id: edge.id, anchor: pointer });
+
+                return;
+            }
+
+            openPaneMenu(event);
+        },
+        [openPaneMenu, volumesById],
     );
 
     const focusNode = useCallback(
@@ -967,6 +1048,8 @@ export function ServiceCanvas({
                     }
                     onNodeMouseLeave={() => onHoverService?.(null)}
                     onNodeContextMenu={onNodeContextMenu}
+                    onPaneContextMenu={openPaneMenu}
+                    onEdgeContextMenu={onEdgeContextMenu}
                     onPaneClick={() => activeServiceId && onClosePanel()}
                     onConnect={onConnect}
                     onConnectStart={() => setConnecting(true)}
@@ -1018,7 +1101,7 @@ export function ServiceCanvas({
                 {nodes.length > 0 && !activeServiceId && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
                         <CanvasToolbar
-                            onAdd={onAdd}
+                            onAdd={onAdd ? () => onAdd() : undefined}
                             map={{ shown: map.shown, onToggle: map.toggle }}
                             onTidy={
                                 abilities.manage && nodes.length > 1
@@ -1097,6 +1180,38 @@ export function ServiceCanvas({
                         canManage={abilities.manage}
                         onAction={onMenuAction}
                         onClose={() => setMenu(null)}
+                    />
+                )}
+
+                {paneMenu && (
+                    <CanvasContextMenu
+                        position={paneMenu.screen}
+                        onAdd={
+                            onAdd
+                                ? (choice) =>
+                                      onAdd({
+                                          choice,
+                                          // The new node's corner where the click was.
+                                          position: {
+                                              x: Math.round(paneMenu.flow.x),
+                                              y: Math.round(paneMenu.flow.y),
+                                          },
+                                      })
+                                : undefined
+                        }
+                        onFit={() =>
+                            void flow.fitView({
+                                padding: 0.25,
+                                maxZoom: 1,
+                                duration: prefersReducedMotion() ? 0 : 180,
+                            })
+                        }
+                        onTidy={
+                            abilities.manage && nodes.length > 1
+                                ? () => void tidyUp(true)
+                                : undefined
+                        }
+                        onClose={() => setPaneMenu(null)}
                     />
                 )}
 
