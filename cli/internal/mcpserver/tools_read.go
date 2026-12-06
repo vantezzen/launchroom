@@ -20,7 +20,7 @@ var (
 
 func (s *server) tools() []entry {
 	var all []entry
-	for _, group := range [][]entry{s.readTools(), s.logTools(), s.deployTools(), s.commandTools(), s.envTools(), s.insightTools(), s.updateTools()} {
+	for _, group := range [][]entry{s.readTools(), s.logTools(), s.deployTools(), s.commandTools(), s.envTools(), s.insightTools(), s.updateTools(), s.importTools()} {
 		all = append(all, group...)
 	}
 	return all

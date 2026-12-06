@@ -1,9 +1,9 @@
 ---
 title: Import from another platform
-description: Bring whole projects from Dokploy, Coolify or Railway into launchroom with an API token. Apps, databases with their data, variables, domains and cron jobs come across, and your old setup keeps serving until you switch each domain.
+description: Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render into launchroom with an API token. Apps, static sites, databases with their data, variables, domains and cron jobs come across, and your old setup keeps serving until you switch each domain.
 ---
 
-launchroom reads your setup from Dokploy, Coolify or Railway through the platform's API, plans the matching launchroom projects and builds them on your servers, data included. It only reads from the old platform and never changes, stops or deletes anything there. Every app first runs on its launchroom address, and the old platform keeps serving your domains until you switch their DNS.
+launchroom reads your setup from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render through the platform's API, plans the matching launchroom projects and builds them on your servers, data included. It only reads from the old platform and never changes, stops or deletes anything there. Every app first runs on its launchroom address, and the old platform keeps serving your domains until you switch their DNS.
 
 Importing needs the **Owner** or **Admin** role and at least one app server.
 
@@ -11,7 +11,8 @@ Importing needs the **Owner** or **Admin** role and at least one app server.
 
 - Open the command palette and choose **Import projects**.
 - Open **New project** and choose **Another platform**.
-- On the empty projects page, choose **Import your projects from Dokploy, Coolify or Railway**.
+- On the empty projects page, choose the link to import your projects.
+- From a terminal or a script, use `launchroom import` in the [CLI](/docs/reference/cli) or the [API](#from-the-cli-or-the-api).
 
 While an import runs, it has its own entry in the sidebar with its progress, and a dot when it needs an answer from you.
 
@@ -21,12 +22,14 @@ While an import runs, it has its own entry in the sidebar with its progress, and
 <Step>
 ### Choose the platform
 
-Pick Dokploy, Coolify or Railway. Each tile says what comes across. Other platforms show as not available yet.
+Pick Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render. Each tile says what comes across. Other platforms show as not available yet.
 </Step>
 <Step>
 ### Connect with a token
 
-Paste a token from the old platform. For Dokploy and Coolify, also enter the address you open the panel at. Where to create the token and which permissions it needs is described per platform: [Dokploy](/docs/migrate/from-another-platform#dokploy), [Coolify](/docs/migrate/from-another-platform#coolify), [Railway](/docs/migrate/from-another-platform#railway).
+Paste a token from the old platform. The form says where to create it, which permissions it needs and what launchroom reads with it. For Dokploy and Coolify, also enter the address you open the panel at. Each platform's steps are described in detail: [Dokploy](/docs/migrate/from-another-platform#dokploy), [Coolify](/docs/migrate/from-another-platform#coolify), [Railway](/docs/migrate/from-another-platform#railway), [Heroku](/docs/migrate/from-another-platform#heroku), [Vercel](/docs/migrate/from-another-platform#vercel), [Netlify](/docs/migrate/from-another-platform#netlify), [Render](/docs/migrate/from-another-platform#render).
+
+For Heroku, Vercel, Netlify and Render, an optional **Team** (**Workspace** for Render) limits the import to one team when the token reaches several. Leave it empty to read every team the token reaches.
 
 launchroom checks the token with one read and shows the account it belongs to. If the token lacks a permission, the form names it and says what it is for.
 
@@ -36,6 +39,8 @@ If your panel runs on a private address such as `10.x` or `192.168.x`, an owner 
 ### Let launchroom read
 
 launchroom reads every project, environment, app, database, variable and domain the token can see. This usually takes under a minute. You can close the page; reading continues on its own. If the platform limits how often its API answers, reading pauses and picks up by itself.
+
+Part of a setup on Heroku, Vercel, Netlify and Render lives in the repository: `Procfile`, `app.json`, `heroku.yml`, `render.yaml`, `vercel.json`, `netlify.toml`, `_redirects` and `_headers`. launchroom reads these files through your team's [git connections](/docs/builds/git-providers), on the app's branch. It never reads a repository your team hasn't connected.
 </Step>
 <Step>
 ### Choose projects
@@ -59,36 +64,59 @@ Choose **Start import**. launchroom creates the projects, copies the data, deplo
 ## What comes across
 
 - **Projects.** Apps that share a database land in one launchroom project, also when they come from different source projects. The review says why projects were joined.
-- **Apps** from git, with their repository, branch, root directory and builder. Dockerfile, static and Railpack builds carry over. Nixpacks and buildpack apps use launchroom's own detection, with a note.
+- **Apps** from git, with their repository, branch, root directory and builder. Dockerfile, static and Railpack builds carry over. Nixpacks and buildpack apps use launchroom's own detection, with a note. A release command, such as Heroku's release phase or Render's pre-deploy command, becomes the app's release command.
+- **Static sites.** A Vercel or Netlify project without a server, and a Render static site, becomes a static site that launchroom builds and serves.
 - **Image apps.** A private image needs [registry sign-in details](/docs/projects/private-images) in launchroom.
 - **Workers.** A worker built from the same code as an app becomes that app's worker, so the code is built once. Otherwise it becomes its own app.
-- **Cron jobs.** Scheduled commands become [cron jobs](/docs/projects/cron-jobs) that run in a new container of the app's image. A command that relied on files inside the running container behaves differently, and the plan notes it.
+- **Cron jobs.** Scheduled commands become [cron jobs](/docs/projects/cron-jobs) that run in a new container of the app's image. A command that relied on files inside the running container behaves differently, and the plan notes it. Vercel cron jobs call a path of the app, so they become cron jobs that [request a path](/docs/projects/cron-jobs#request-a-path), with `Authorization: Bearer <CRON_SECRET>` when the project sets `CRON_SECRET`.
 - **Compose stacks**, through the [Compose import](/docs/projects/templates-and-compose#import-a-compose-file).
 - **Databases with their data.** PostgreSQL, MySQL, MariaDB and MongoDB become managed databases and their data is copied. MariaDB stays MariaDB, KeyDB and Dragonfly become Valkey, and pgvector and PostGIS become database flavours. Several logical databases on one database server become one launchroom database service that holds all of them.
 - **Variables.** A variable that points at something imported with it, such as a database URL, becomes a [reference](/docs/projects/variables#references), so it follows credential changes. Other values are copied. A value that still names the old platform is flagged in the review.
+- **Preview values.** A value the platform sets only for previews, such as a Vercel Preview value, a Netlify Deploy Previews value, Render's `previewValue` or Heroku's review app config vars, becomes a variable that [targets all previews](/docs/projects/variables#targeting) when it differs from production's.
 - **Volumes**, created empty. You upload their files after the import.
 - **Domains**, with their www redirect. The platform's own generated addresses are dropped; each app gets a launchroom address instead.
 - **Staging environments** become [persistent environments](/docs/projects/environments) of the project, with their own databases and only the variables that differ from production.
-- **Pull request environments** are not copied. launchroom creates [previews](/docs/projects/previews) of pull requests itself; turn them on in the project's preview settings.
+- **Pull request environments** and review apps are not copied. launchroom creates [previews](/docs/projects/previews) of pull requests itself; turn them on in the project's preview settings.
 
 Redis and Valkey databases start empty, as most hold a cache. ClickHouse databases start empty. Object storage buckets are not read.
+
+## Database data
+
+launchroom copies a database's data from your launchroom server, in one of three ways:
+
+- **By its connection URL**, when the database accepts connections from the internet: Heroku Postgres, Render Postgres with an open allow list, Marketplace databases on Vercel, Netlify Database, and databases on Dokploy, Coolify or Railway that you opened to the internet.
+- **From its newest backup**, for Dokploy and Coolify databases with S3 backups. The review notes the time of the backup.
+- **From a dump you upload** on the run page, when launchroom can't reach the database. The question for the database says how to make the dump on that platform.
+
+PostgreSQL, MySQL, MariaDB and MongoDB data is copied. Redis, Valkey, Key Value, Key-Value Store and ClickHouse databases start empty.
+
+## What can't be imported
+
+The review lists each item that can't come across, with the reason. The common ones:
+
+- **Functions without a server.** launchroom runs servers and static sites. A Vercel project that only serves functions, a Netlify static site with Functions or Edge Functions, and Netlify scheduled functions can't be imported. Next to a server framework, functions are noted and the app imports.
+- **Platform services**, such as Vercel Blob and Edge Config, Netlify Forms, Identity and Blobs, and Heroku add-ons other than Postgres and Key-Value Store. Their variables are copied where they have any, and the app keeps using them at the platform. Their contents, such as form submissions or stored files, aren't moved.
+- **Rules for single paths.** Redirects, rewrites and headers for some paths aren't carried over, as launchroom has no rules per path. A redirect of a whole domain becomes that domain's redirect.
+- **Branch values.** Values for one branch and values set only for local development aren't copied.
 
 ## What needs you
 
 | Question | Your answer |
 |---|---|
-| A value the platform doesn't hand out (Railway sealed variables, Coolify locked variables) | Paste it, or leave it empty. The app waits for it before its first deploy. |
-| A database launchroom can't reach from outside the old platform and that has no backup it can read | Open it to the internet and choose **Check again** (launchroom reads the platform once more), upload a dump, or start it empty. |
+| A value the platform doesn't hand out (Railway sealed variables, Coolify locked variables, Vercel Sensitive values, Netlify secret values) | Paste it, or leave it empty. launchroom seals a pasted value at once and never shows it again. The app waits for it before its first deploy. |
+| A database launchroom can't reach from outside the old platform and that has no backup it can read | Open it to the internet and choose **Check again** (launchroom reads the platform once more), paste a link to a dump (such as `heroku pg:backups:url`), upload a dump, or start it empty. |
+| A database whose connection string is a secret value (Vercel, Netlify) | Make a dump at the database's provider and upload it, or start it empty. |
+| A scheduled job without a schedule (Heroku Scheduler) | Enter the schedule as five cron fields in UTC, or keep the job at the source. |
 | Files in a volume | Upload them after the import, or start empty. |
 | A project name already taken | Use the suggested name, or rename it. |
 | A domain already on another service | Leave it there, or move it to the imported project. |
 | No server with enough room | Choose a server. The question names the memory or disk needed and what is free. |
-| A repository launchroom can't match to your git connections | Pick the repository. |
+| A repository launchroom can't match to your git connections, or one the platform doesn't name (Heroku) | Pick the repository. |
 | A private image without sign-in details | Add the registry's sign-in details. |
-| A Redis database that keeps data | Start it empty, or keep it at the source. |
+| A Redis or Key Value database that keeps data | Start it empty, or keep it at the source. |
 | A database extension launchroom doesn't offer | Import without it, or keep the database at the source. |
 
-When a database can't be reached, the question shows the step on the old platform, such as setting an external port in Dokploy or turning on public networking in Railway.
+When a database can't be reached, the question shows the step on the old platform, such as setting an external port in Dokploy, turning on public networking in Railway, adding your server's IP address to a Render allow list or downloading a Heroku backup.
 
 ## While it runs
 
@@ -107,7 +135,7 @@ Cancelling stops the rows that haven't started. Projects created so far stay, an
 Once the apps run, open **Switch domains**. Each domain gets a card with two steps:
 
 1. **Check the app on its launchroom address.** Open it, compare it with the old setup and tick **It works there**.
-2. **Point DNS here.** Change the domain's records to the ones the card shows, at your DNS provider. launchroom never changes DNS records for you. It watches the domain until it points here, then the card says launchroom serves it. **Check now** runs the check right away.
+2. **Point DNS here.** Change the domain's records to the ones the card shows, at your DNS provider. When Vercel or Netlify hosts the domain's DNS, the card says so: change the records there. launchroom never changes DNS records for you. It watches the domain until it points here, then the card says launchroom serves it. **Check now** runs the check right away.
 
 Lower the records' TTL to 5 minutes a day before you switch, so the change shows within minutes and you can switch back as fast. The old platform keeps running until you turn it off there.
 
@@ -117,17 +145,21 @@ Requests that reach the old platform after the import still write data there. Ri
 
 - It replaces the data in the launchroom database with what is at the source now.
 - The launchroom apps that use the database stop until the copy is in, then start again.
-- Stop the apps at the source first. Writes made there during the copy are lost.
+- Stop the apps at the source first. Writes made there during the copy are lost. On Heroku, turn on maintenance mode and scale the workers to 0: `heroku maintenance:on --app <app>` and `heroku ps:scale worker=0 --app <app>`.
 
 Copy latest data is available for 7 days after the import ends. After that, launchroom has deleted what it read from the old platform; [import a dump](/docs/databases/import-and-export) instead.
 
 ## Revoke the token
 
-When the import ends, launchroom deletes the token, unless you turned on **Keep this connection after the import** for further imports. Revoke the token on the old platform as well. Nothing after the reading step calls the old platform, so revoking it doesn't stop a run that already started.
+When the import ends, launchroom deletes the token, unless you turned on **Keep this connection after the import** for further imports. Revoke the token on the old platform as well. The done screen says where, and so does each platform's section in the [platform notes](/docs/migrate/from-another-platform). Nothing after the reading step calls the old platform, so revoking it doesn't stop a run that already started.
 
 ## Import again
 
 Importing from the same source again marks what an earlier import created as **Already imported** and leaves it alone. Choose **Import again** on an item to create a second copy.
+
+## From the CLI or the API
+
+`launchroom import` in the [CLI](/docs/reference/cli#import-projects-from-another-platform) runs the same steps in a terminal: pick the platform, paste the token, review the plan, answer what needs you and follow the run. Scripts use the [Project imports API](/docs/reference/api#project-imports). Both need a token with the `projects:import` ability, created by an owner or admin, that reaches every project of the team. Uploading a dump needs `data:transfer` too.
 
 ## Limits
 
@@ -140,7 +172,7 @@ Importing from the same source again marks what an earlier import created as **A
 ## Next steps
 
 <Cards>
-  <Card title="Platform notes" href="/docs/migrate/from-another-platform#dokploy" description="Tokens, panel addresses and database access for Dokploy, Coolify and Railway." />
+  <Card title="Platform notes" href="/docs/migrate/from-another-platform#dokploy" description="Tokens, panel addresses and database access for each platform." />
   <Card title="Import and export" href="/docs/databases/import-and-export" description="Upload a dump or volume files by hand." />
   <Card title="Backups" href="/docs/databases/backups" description="Add a destination so imported data is backed up." />
 </Cards>

@@ -166,6 +166,78 @@
       ],
       "description": "ControlPlaneSpec is NodeState.system.controlPlane: the dashboard's canonical public origin."
     },
+    "CronRequestSpec": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "service": {
+          "type": "string",
+          "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "deployment": {
+          "type": "string",
+          "pattern": "^dpl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Target is the parent app; it must differ from service."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^/[A-Za-z0-9._~!$\u0026'()*+,;=:@%/?-]*$",
+          "description": "Path is the request path with an optional query; never starts with \"//\"."
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+          "description": "Host is sent as the Host header (the app's primary domain), with\nX-Forwarded-Proto https and X-Forwarded-Host, as HealthSpec.host is.\nOmitted: the container address."
+        },
+        "headers": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Sealed",
+              "description": "Headers are fixed request headers sealed to this daemon's X25519 key:\nthe plaintext is CronRequestHeaders, bound to this server and id.\nOmitted: none."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedule": {
+          "$ref": "#/$defs/ScheduleSpec",
+          "description": "Schedule is when the request is sent; timeoutSeconds bounds one\nrequest (omitted: 1 h)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "service",
+        "environment",
+        "deployment",
+        "target",
+        "method",
+        "path",
+        "schedule"
+      ],
+      "description": "CronRequestSpec is a cron service that requests a path on its parent app instead of running a command (D139): launchroomd sends the request at every due minute of the schedule, to the private address and port of a serving, ready workload of the target service in the same environment on this server, never through the edge and never to another host."
+    },
     "DNSChallengeSpec": {
       "properties": {
         "provider": {
@@ -1948,6 +2020,21 @@
         {
           "$ref": "#/$defs/HibernationSpec",
           "description": "Hibernation lists the groups of services that may hibernate on this\nserver (D115, docs/24; daemon feature \"hibernation\"). Omitted: none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cronRequests": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/CronRequestSpec"
+          },
+          "type": "array",
+          "maxItems": 1024,
+          "description": "CronRequests are cron services that request a path on their parent\napp on a schedule (D139, daemon feature \"cronRequest\"); they have no\ncontainer. Omitted: none."
         },
         {
           "type": "null"

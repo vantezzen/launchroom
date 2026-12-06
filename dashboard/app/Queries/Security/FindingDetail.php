@@ -15,6 +15,7 @@ use App\Data\Security\InvestigationLineData;
 use App\Data\Security\InvestigationLinkData;
 use App\Data\Security\InvestigationReplicaData;
 use App\Data\Security\InvestigationReportData;
+use App\Enums\Security\FindingLevel;
 use App\Enums\Security\InventorySource;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Models\Deployment;
@@ -123,6 +124,7 @@ final readonly class FindingDetail
             service: $card->service->name,
             lockfile: $lockfile,
             resolved: $finding->status === SecurityFindingStatus::Resolved,
+            automatic: $finding->status === SecurityFindingStatus::Open && $finding->level === FindingLevel::Fixing,
         );
 
         if ($fix->kind === 'redeploy' && $gate->allows('deploy', $instance->environment)) {

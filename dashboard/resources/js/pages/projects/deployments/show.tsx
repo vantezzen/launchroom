@@ -40,6 +40,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RollbackRows } from '@/features/deployments/rollback-rows';
+import { SecurityPatchesCard } from '@/features/deployments/security-patches-card';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import {
     optimisticQueued,
@@ -553,6 +554,13 @@ function DeploymentPage({
                         />
                     )}
                 </div>
+
+                {!pending && (
+                    <SecurityPatchesCard
+                        patches={detail.securityPatches}
+                        automatic={deployment.trigger === 'security_update'}
+                    />
+                )}
 
                 {/* Nothing ran for a launchroom.json problem: no steps. */}
                 {!configProblem && (

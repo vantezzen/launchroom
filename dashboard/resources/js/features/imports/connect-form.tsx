@@ -1,6 +1,7 @@
 import { ChevronRight, CircleX, Info } from 'lucide-react';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import PasswordInput from '@/components/password-input';
 import { LearnMore } from '@/components/patterns/learn-more';
 import { LiveWait } from '@/components/patterns/live-wait';
@@ -19,6 +20,8 @@ export type ConnectValues = {
     baseUrl: string;
     allowPrivateNetwork: boolean;
     keep: boolean;
+    /** The team or workspace to read, for hosted platforms with teams (empty: all). */
+    scope: string;
 };
 
 /** Validation errors from `imports.sources.store`: token, baseUrl, kind and one `scopes.<n>` per missing scope. */
@@ -164,7 +167,7 @@ export function ConnectForm({
                 hint={<TokenPath path={tokenPath(option)} />}
                 aside={
                     <LearnMore
-                        page={sourceDocs(option.kind)}
+                        page={sourceDocs(option)}
                         className="type-small"
                     />
                 }
@@ -181,6 +184,35 @@ export function ConnectForm({
                     className="font-mono"
                 />
             </Field>
+
+            {(option.tokenNote || option.tokenCommand) && (
+                <TokenHelp
+                    note={option.tokenNote}
+                    command={option.tokenCommand}
+                    label={option.label}
+                />
+            )}
+
+            {option.scopeLabel && (
+                <Field
+                    id="import-scope"
+                    label={`${option.scopeLabel} (optional)`}
+                    hint={option.scopeHint}
+                    error={errors.scope}
+                >
+                    <Input
+                        id="import-scope"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={option.scopePlaceholder ?? undefined}
+                        value={values.scope}
+                        onChange={(event) => set('scope', event.target.value)}
+                        aria-invalid={errors.scope ? true : undefined}
+                        aria-describedby="import-scope-hint"
+                        className="font-mono"
+                    />
+                </Field>
+            )}
 
             <ScopeRows rows={scopes} footnote={option.readOnly} />
 
@@ -225,6 +257,47 @@ export function ConnectedRow({
                 </span>
             </span>
             {action}
+        </div>
+    );
+}
+
+/**
+ * What to pick when creating the token, and the platform's own command
+ * that creates one, with copy.
+ */
+function TokenHelp({
+    note,
+    command,
+    label,
+}: {
+    note: string | null;
+    command: string | null;
+    label: string;
+}) {
+    return (
+        <div className="flex flex-col gap-2 rounded-lg bg-recessed px-3.5 py-3">
+            {note && (
+                <p className="flex items-start gap-2 type-small">
+                    <Info
+                        aria-hidden="true"
+                        className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                    />
+                    {note}
+                </p>
+            )}
+            {command && (
+                <div className="flex flex-col gap-1">
+                    <span className="type-small text-muted-foreground">
+                        Or create it with the {label} CLI:
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1 rounded-md border bg-card py-1 pr-1 pl-2.5">
+                        <code className="min-w-0 flex-1 type-mono-small [overflow-wrap:anywhere]">
+                            {command}
+                        </code>
+                        <CopyButton value={command} label="command" size="xs" />
+                    </span>
+                </div>
+            )}
         </div>
     );
 }

@@ -1,0 +1,24 @@
+{
+  "projects": [
+    {
+      "id": "prj_StoreFront01",
+      "name": "storefront",
+      "framework": "nextjs"
+    },
+    {
+      "id": "prj_Docs02",
+      "name": "docs",
+      "framework": "vite"
+    },
+    {
+      "id": "prj_Hooks03",
+      "name": "webhooks-api",
+      "framework": null
+    }
+  ],
+  "pagination": {
+    "count": 3,
+    "next": null,
+    "prev": null
+  }
+}

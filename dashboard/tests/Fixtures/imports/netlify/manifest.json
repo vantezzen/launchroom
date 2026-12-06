@@ -1,0 +1,73 @@
+[
+  {
+    "method": "GET",
+    "path": "/user",
+    "file": "user.json"
+  },
+  {
+    "method": "GET",
+    "path": "/accounts",
+    "file": "accounts.json"
+  },
+  {
+    "method": "GET",
+    "path": "/acme/sites?page=1&per_page=100",
+    "file": "sites.json"
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/5f0c2a9e8b7d6c5a4f3e2d1c/env",
+    "file": "env.team.json"
+  },
+  {
+    "method": "GET",
+    "path": "/dns_zones?account_slug=acme",
+    "file": "dns_zones.json"
+  },
+  {
+    "method": "GET",
+    "path": "/dns_zones/64a1f0e2b3c4d5e6f7a8b9c0/dns_records",
+    "file": "dns_records.acme.io.json"
+  },
+  {
+    "method": "GET",
+    "path": "/sites/3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+    "file": "site.acme-marketing.json"
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/5f0c2a9e8b7d6c5a4f3e2d1c/env?site_id=3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+    "file": "env.acme-marketing.json"
+  },
+  {
+    "method": "GET",
+    "path": "/sites/3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e/forms",
+    "file": "forms.acme-marketing.json"
+  },
+  {
+    "method": "GET",
+    "path": "/sites/3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e/database?role=netlifydb_owner",
+    "file": "not-found.json",
+    "status": 404
+  },
+  {
+    "method": "GET",
+    "path": "/sites/7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7",
+    "file": "site.acme-shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/accounts/5f0c2a9e8b7d6c5a4f3e2d1c/env?site_id=7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7",
+    "file": "env.acme-shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/sites/7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7/forms",
+    "file": "forms.acme-shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/sites/7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7/database?role=netlifydb_owner",
+    "file": "database.acme-shop.json"
+  }
+]

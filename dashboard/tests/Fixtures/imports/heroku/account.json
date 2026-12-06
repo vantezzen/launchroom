@@ -1,0 +1,4 @@
+{
+  "id": "forbidden",
+  "message": "This token doesn\u2019t have the identity scope."
+}

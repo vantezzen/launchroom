@@ -1,0 +1,107 @@
+[
+  {
+    "method": "GET",
+    "path": "/owners?limit=100",
+    "file": "owners.json"
+  },
+  {
+    "method": "GET",
+    "path": "/projects?limit=100&ownerId=tea-cq1a2b3c4d5e6f7g8h90",
+    "file": "projects.json"
+  },
+  {
+    "method": "GET",
+    "path": "/environments?limit=100&projectId=prj-cq2a2b3c4d5e6f7g8h91",
+    "file": "environments.shop.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services?includePreviews=false&limit=100&ownerId=tea-cq1a2b3c4d5e6f7g8h90",
+    "file": "services.json"
+  },
+  {
+    "method": "GET",
+    "path": "/postgres?includeReplicas=false&limit=100&ownerId=tea-cq1a2b3c4d5e6f7g8h90",
+    "file": "postgres.json"
+  },
+  {
+    "method": "GET",
+    "path": "/key-value?limit=100&ownerId=tea-cq1a2b3c4d5e6f7g8h90",
+    "file": "key-value.json"
+  },
+  {
+    "method": "GET",
+    "path": "/env-groups?limit=100&ownerId=tea-cq1a2b3c4d5e6f7g8h90",
+    "file": "env-groups.json"
+  },
+  {
+    "method": "GET",
+    "path": "/env-groups/evg-cqaa2b3c4d5e6f7g8h99",
+    "file": "env-group.shop-shared.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq4a2b3c4d5e6f7g8h93/env-vars?limit=100",
+    "file": "env-vars.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq4a2b3c4d5e6f7g8h93/secret-files?limit=100",
+    "file": "secret-files.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq4a2b3c4d5e6f7g8h93/custom-domains?limit=100",
+    "file": "custom-domains.shop-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq5a2b3c4d5e6f7g8h94/env-vars?limit=100",
+    "file": "env-vars.shop-search.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq5a2b3c4d5e6f7g8h94/secret-files?limit=100",
+    "file": "secret-files.shop-search.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/crn-cq6a2b3c4d5e6f7g8h95/env-vars?limit=100",
+    "file": "env-vars.shop-nightly.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/crn-cq6a2b3c4d5e6f7g8h95/secret-files?limit=100",
+    "file": "secret-files.shop-nightly.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq7a2b3c4d5e6f7g8h96/env-vars?limit=100",
+    "file": "env-vars.docs-site.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq7a2b3c4d5e6f7g8h96/secret-files?limit=100",
+    "file": "secret-files.docs-site.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq7a2b3c4d5e6f7g8h96/custom-domains?limit=100",
+    "file": "custom-domains.docs-site.json"
+  },
+  {
+    "method": "GET",
+    "path": "/services/srv-cq7a2b3c4d5e6f7g8h96/routes?limit=100",
+    "file": "routes.docs-site.json"
+  },
+  {
+    "method": "GET",
+    "path": "/postgres/dpg-cq8a2b3c4d5e6f7g8h97-a/connection-info",
+    "file": "postgres.shop-db.connection-info.json"
+  },
+  {
+    "method": "GET",
+    "path": "/key-value/red-cq9a2b3c4d5e6f7g8h98/connection-info",
+    "file": "key-value.shop-cache.connection-info.json"
+  }
+]

@@ -7,14 +7,19 @@ namespace App\Support\Security;
 use App\Data\Security\FindingCheckData;
 use App\Enums\Security\FindingLevel;
 use App\Enums\Security\FindingReason;
+use App\Enums\Security\ImpactClass;
 use App\Enums\Security\Severity;
 
 /**
- * The alert-level rules of docs/22 §5.2: a finding is "Action needed" when
- * every rule A1–A6 holds (A7, dismissal, is the finding's status). Known
- * exploited lifts A2c, A3, A4, A5 and A6, never A1, dev or browser scope,
- * or an OS package off the exposed list. When in doubt it is "Worth
- * knowing". Pure: everything it needs is in FindingFacts.
+ * The outcome rules of docs/22 §5.2 (D140): a finding is "Act now" (stored
+ * `action_needed`) when every rule A1–A6 and A8 holds and no automatic fix
+ * handles it (A9); A7, dismissal, is the finding's status. An automatic fix
+ * that covers it (expected or pending) makes it "Fixing automatically"
+ * whatever the other rules say; a failed or stalled one leaves it to them.
+ * Known exploited lifts A2c, A3, A4, A5, A6 and A8, never A1, dev or
+ * browser scope, an OS package off the exposed list, or A9. Severity alone
+ * never makes a finding urgent: A8 asks what an attacker could do. When in
+ * doubt it is "Worth knowing". Pure: everything it needs is in FindingFacts.
  */
 final class FindingRules
 {
@@ -76,11 +81,31 @@ final class FindingRules
             $reasons[] = FindingReason::NotPublic;
         }
 
-        return new FindingVerdict(
-            $reasons === [] ? FindingLevel::ActionNeeded : FindingLevel::WorthKnowing,
-            $reasons,
-            $checks,
-        );
+        // A8: what an attacker could do. Code execution, getting past
+        // access checks, injection that reaches data and reading data are
+        // urgent; denial of service and other limited kinds never are. An
+        // advisory without a mapped CWE counts only when it is critical.
+        $impact = $facts->impact;
+        $serious = $impact->urgent() || ($impact === ImpactClass::Unknown && $facts->severity === Severity::Critical);
+        $checks[] = self::check('A8', $serious || $kev, self::impactLabel($facts, $serious));
+
+        if (! $serious && ! $kev && $impact->reason() instanceof FindingReason) {
+            $reasons[] = $impact->reason();
+        }
+
+        $level = $reasons === [] ? FindingLevel::ActionNeeded : FindingLevel::WorthKnowing;
+
+        // A9: no automatic fix handles it. One that does makes it "Fixing
+        // automatically"; one that failed falls back to the rules above.
+        if ($facts->autoFix instanceof AutoFixCoverage) {
+            $checks[] = self::check('A9', ! $facts->autoFix->covers(), $facts->autoFix->label);
+
+            if ($facts->autoFix->covers()) {
+                $level = FindingLevel::Fixing;
+            }
+        }
+
+        return new FindingVerdict($level, $reasons, $checks);
     }
 
     /**
@@ -144,6 +169,21 @@ final class FindingRules
             $facts->knownExploited => 'Known to be exploited',
             $facts->severity === Severity::Unknown => 'No severity published',
             default => $facts->severity->label().' severity'.$score,
+        };
+    }
+
+    private static function impactLabel(FindingFacts $facts, bool $serious): string
+    {
+        $words = $facts->impact->words();
+
+        return match (true) {
+            $facts->impact->urgent() && $words !== null => 'Attackers could '.$words,
+            $serious => 'Critical, with no published impact',
+            $facts->knownExploited && $words !== null => "Attackers could {$words}, and it is known to be exploited",
+            $facts->knownExploited => 'No published impact, but it is known to be exploited',
+            $facts->impact === ImpactClass::DenialOfService => 'Can only crash or slow down the service',
+            $words !== null => "Attackers could {$words}, but not run code or reach data",
+            default => 'No published impact, and not critical',
         };
     }
 

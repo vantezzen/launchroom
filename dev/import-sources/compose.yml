@@ -65,6 +65,80 @@ services:
     ports:
       - 127.0.0.1:${LR_DEV_SRC_COOLIFY_PORT:-8010}:8000
 
+  # The hosted platforms (Heroku, Vercel, Netlify, Render) replayed from the
+  # reader fixtures (profile "replay", `make up-import-replay`, replay/server.py),
+  # with a Postgres that holds the databases their connection strings name.
+  replay-certs:
+    profiles: [replay]
+    image: ${LR_FIXTURE_PYTHON_IMAGE:?run through make (deploy/pins.env)}
+    labels: *labels
+    network_mode: none
+    volumes:
+      - replay-certs:/certs
+    # A self-signed certificate: the fixtures' URLs ask for sslmode=require.
+    command:
+      - sh
+      - -c
+      - >-
+        test -s /certs/server.key ||
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=launchroom-dev-src-replay-db
+        -keyout /certs/server.key -out /certs/server.crt
+
+  replay-db:
+    profiles: [replay]
+    container_name: launchroom-dev-src-replay-db
+    image: ${LR_SRC_POSTGRES_IMAGE:?run through make (deploy/pins.env)}
+    labels: *labels
+    restart: unless-stopped
+    networks: [dev]
+    depends_on:
+      replay-certs:
+        condition: service_completed_successfully
+    environment:
+      # Dev-only: any password logs in, like the fixtures' made-up ones.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - replay-db:/var/lib/postgresql/data
+      - replay-certs:/certs:ro
+      - replay-files:/files
+      - ./replay:/src/replay:ro
+      - ./data:/src/data:ro
+    command:
+      - sh
+      - -c
+      - >-
+        install -o postgres -m 600 /certs/server.key /var/lib/postgresql/server.key &&
+        install -o postgres -m 644 /certs/server.crt /var/lib/postgresql/server.crt &&
+        chown postgres /files &&
+        exec docker-entrypoint.sh postgres -c ssl=on
+        -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  replay:
+    profiles: [replay]
+    container_name: launchroom-dev-src-replay
+    image: ${LR_FIXTURE_PYTHON_IMAGE:?run through make (deploy/pins.env)}
+    labels: *labels
+    restart: unless-stopped
+    networks: [dev]
+    depends_on:
+      replay-db:
+        condition: service_healthy
+    volumes:
+      - ./replay:/app:ro
+      - ../../dashboard/tests/Fixtures/imports:/fixtures:ro
+      - replay-files:/files:ro
+    command: ["python3", "-u", "/app/server.py"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 networks:
   # The dev stack's network (make up): the fake servers, git-fixtures and
   # versitygw live there.
@@ -77,3 +151,6 @@ volumes:
   dokploy-etc: { labels: *labels }
   coolify-docker: { labels: *labels }
   coolify-data: { labels: *labels }
+  replay-certs: { labels: *labels }
+  replay-db: { labels: *labels }
+  replay-files: { labels: *labels }

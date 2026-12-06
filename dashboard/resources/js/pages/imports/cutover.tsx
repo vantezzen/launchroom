@@ -6,6 +6,7 @@ import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
 import {
     CopyLatestList,
+    CutoverHints,
     DomainCutoverCard,
     useCutoverChecks,
 } from '@/features/imports/cutover-view';
@@ -29,6 +30,7 @@ export default function ImportCutover({
     domains,
     databases,
     lowerTtlHint,
+    hints,
 }: Props) {
     const team = usePage().props.teams?.current?.id;
     const [checked, setChecked] = useCutoverChecks();
@@ -51,6 +53,7 @@ export default function ImportCutover({
                                 'domains',
                                 'databases',
                                 'lowerTtlHint',
+                                'hints',
                             ]);
                         }
                     }}
@@ -80,6 +83,7 @@ export default function ImportCutover({
                         title="Latest data"
                         description={`Copy what changed on ${platform} since the import, right before you switch.`}
                     >
+                        <CutoverHints hints={hints} />
                         <CopyLatestList
                             databases={databases}
                             sourceLabel={platform}

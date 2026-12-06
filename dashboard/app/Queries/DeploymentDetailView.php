@@ -11,11 +11,13 @@ use App\Data\Deployments\DeploymentDetailData;
 use App\Data\Deployments\DeploymentFailureData;
 use App\Data\Deployments\DeploymentRefData;
 use App\Data\Deployments\DeploymentReplicaData;
+use App\Data\Deployments\DeploymentSecurityPatchData;
 use App\Data\Deployments\DeploymentServerData;
 use App\Data\Deployments\DeploymentStepData;
 use App\Data\Deployments\EnvSnapshotEntryData;
 use App\Data\Deployments\ResolvedConfigEntryData;
 use App\Data\Git\RepositoryRef;
+use App\Data\Protocol\V1\SecurityPatch;
 use App\Data\Servers\DeviceData;
 use App\Data\Services\GitSource;
 use App\Data\Specs\ServiceSpec;
@@ -38,6 +40,7 @@ use App\Services\Deployments\RolloutStatus;
 use App\Services\Git\GitProviders;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Deployments\EffectiveDeploy;
+use App\Support\Security\PatchRules;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
@@ -110,7 +113,31 @@ final readonly class DeploymentDetailView
             older: $this->neighbour($deployment, newer: false),
             checks: $deployment->checks,
             canSkipChecks: Gate::allows('skipChecks', $deployment),
+            securityPatches: $this->securityPatches($deployment),
         );
+    }
+
+    /**
+     * "Security updates" (D140): the build's results and the runtimes the
+     * rebuild itself updated, else (still building) the patches it was sent.
+     *
+     * @return list<DeploymentSecurityPatchData>
+     */
+    private function securityPatches(Deployment $deployment): array
+    {
+        $results = $deployment->securityPatchResults();
+        $list = $deployment->securityPatchList();
+
+        if ($results === [] && ! $deployment->status->isFinished()) {
+            return array_map(DeploymentSecurityPatchData::waiting(...), $list);
+        }
+
+        // PHP and FrankenPHP: no result from the build, the rebuild is the update.
+        $rebuilt = $deployment->image !== null
+            ? array_values(array_filter($list, static fn (SecurityPatch $patch): bool => PatchRules::isRebuild($patch->ecosystem, $patch->name)))
+            : [];
+
+        return [...array_map(DeploymentSecurityPatchData::of(...), $results), ...array_map(DeploymentSecurityPatchData::rebuilt(...), $rebuilt)];
     }
 
     /** The adjacent deployment of the same service instance, by creation order. */

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { LiveWait } from '@/components/patterns/live-wait';
 import { TrafficSwitch } from '@/components/patterns/traffic-switch';
@@ -77,6 +78,47 @@ export function useCutoverChecks(): [
  * time of the last copy and **Copy latest data**, stated as a consequence
  * and confirmed, because writes made at the source during the copy are lost.
  */
+/**
+ * What to do at the source before the last copy (Heroku: maintenance mode
+ * and workers to 0), with the source's own commands to copy.
+ */
+export function CutoverHints({
+    hints,
+}: {
+    hints: App.Data.Imports.Pages.ImportCutoverHintData[];
+}) {
+    if (hints.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5">
+            {hints.map((hint) => (
+                <div key={hint.text} className="flex flex-col gap-2">
+                    <p className="type-body">{hint.text}</p>
+                    <ul className="flex flex-col gap-1.5">
+                        {hint.commands.map((command) => (
+                            <li
+                                key={command}
+                                className="flex min-w-0 items-center gap-1 rounded-md bg-recessed py-1 pr-1 pl-2.5"
+                            >
+                                <code className="min-w-0 flex-1 type-mono-small [overflow-wrap:anywhere]">
+                                    {command}
+                                </code>
+                                <CopyButton
+                                    value={command}
+                                    label="command"
+                                    size="xs"
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function CopyLatestList({
     databases,
     sourceLabel,
@@ -150,6 +192,36 @@ export function CopyLatestList({
                 </li>
             ))}
         </ul>
+    );
+}
+
+/**
+ * The records the source's DNS has for the domain now: the ones to replace
+ * with launchroom's below.
+ */
+function SourceRecords({
+    records,
+    sourceLabel,
+}: {
+    records: string[];
+    sourceLabel: string;
+}) {
+    return (
+        <div className="flex flex-col gap-1.5">
+            <p className="type-small text-muted-foreground">
+                At {sourceLabel} now, to replace:
+            </p>
+            <ul className="flex flex-col gap-1 rounded-lg bg-recessed px-3 py-2">
+                {records.map((record) => (
+                    <li
+                        key={record}
+                        className="type-mono-small [overflow-wrap:anywhere] text-muted-foreground"
+                    >
+                        {record}
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }
 
@@ -269,6 +341,13 @@ export function DomainCutoverCard({
                                     Change the records there.
                                 </p>
                             )}
+                            {domain.dnsAtSource &&
+                                domain.sourceRecords.length > 0 && (
+                                    <SourceRecords
+                                        records={domain.sourceRecords}
+                                        sourceLabel={sourceLabel}
+                                    />
+                                )}
                             <DnsRecordTable records={records} />
                             {domain.state === 'switching' || checked ? (
                                 <LiveWait

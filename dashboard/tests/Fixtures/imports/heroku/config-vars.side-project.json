@@ -1,0 +1,4 @@
+{
+  "DATABASE_URL": "postgres://upriv8a7b6:pHk-private-0f1e2d3c@ec2-10-0-1-5.compute-1.amazonaws.com:5432/dpriv1a2b3c",
+  "SESSION_SECRET": "hk-side-session-4d5e6f"
+}

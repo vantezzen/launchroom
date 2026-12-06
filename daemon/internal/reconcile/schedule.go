@@ -190,6 +190,11 @@ func (r *Reconciler) stopOverdue(ctx context.Context, specs []state.WorkloadSpec
 // next one. It reports whether it started or stopped anything (the caller
 // then reconciles, which refreshes the observed statuses).
 func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
+	requested := r.runDueRequests(ctx, now)
+	return r.runDueContainers(ctx, now) || requested
+}
+
+func (r *Reconciler) runDueContainers(ctx context.Context, now time.Time) bool {
 	r.mu.Lock()
 	var specs []state.WorkloadSpec
 	if r.ns != nil {

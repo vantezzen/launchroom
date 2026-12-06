@@ -28,12 +28,12 @@ final readonly class SourceVerifier
     /**
      * @throws ValidationException
      */
-    public function verify(ImportSourceKind $kind, #[SensitiveParameter] string $token, ?string $baseUrl, bool $allowPrivateNetwork): SourceAccount
+    public function verify(ImportSourceKind $kind, #[SensitiveParameter] string $token, ?string $baseUrl, bool $allowPrivateNetwork, ?string $scope = null): SourceAccount
     {
         $field = $kind->selfHosted() ? 'baseUrl' : 'token';
 
         try {
-            $account = $this->readers->for($kind)->verify(new SourceConnection($kind, $token, $baseUrl, null, $allowPrivateNetwork));
+            $account = $this->readers->for($kind)->verify(new SourceConnection($kind, $token, $baseUrl, $scope, $allowPrivateNetwork));
         } catch (SourceReaderFailed $e) {
             throw ValidationException::withMessages(match ($e->reason) {
                 SourceFailureReason::Unauthorized, SourceFailureReason::RateLimited => ['token' => [$e->getMessage()]],

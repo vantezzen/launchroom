@@ -1,0 +1,48 @@
+{
+  "records": [
+    {
+      "id": "rec_1",
+      "slug": "acme.dev.-alias",
+      "name": "",
+      "type": "ALIAS",
+      "value": "cname.vercel-dns-017.com",
+      "creator": "system",
+      "created": 1730000000000,
+      "updated": 1730000000000,
+      "ttl": 60
+    },
+    {
+      "id": "rec_2",
+      "slug": "www.acme.dev.-cname",
+      "name": "www",
+      "type": "CNAME",
+      "value": "cname.vercel-dns-017.com",
+      "creator": "system",
+      "ttl": 60
+    },
+    {
+      "id": "rec_3",
+      "slug": "acme.dev.-mx",
+      "name": "",
+      "type": "MX",
+      "value": "mx1.mail.example",
+      "mxPriority": 10,
+      "creator": "usr_Jd8f2kQ",
+      "ttl": 3600
+    },
+    {
+      "id": "rec_4",
+      "slug": "staging.acme.dev.-cname",
+      "name": "staging",
+      "type": "CNAME",
+      "value": "cname.vercel-dns-017.com",
+      "creator": "system",
+      "ttl": 60
+    }
+  ],
+  "pagination": {
+    "count": 4,
+    "next": null,
+    "prev": null
+  }
+}

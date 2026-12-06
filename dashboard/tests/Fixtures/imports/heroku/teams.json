@@ -1,0 +1,10 @@
+[
+  {
+    "id": "5c8e1f3a-2b4d-4e6f-8a1c-3d5e7f9a1b20",
+    "name": "acme",
+    "type": "team",
+    "default": false,
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

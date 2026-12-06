@@ -9,7 +9,9 @@ use App\Data\ConfigAsCode\ManagedByFileData;
 use App\Data\Dockerfiles\DockerfileGenerationPanelData;
 use App\Data\Domains\RoutingOptionsData;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Services\BuildSettings;
+use App\Data\Services\CronAppData;
 use App\Data\Services\DeployLimitsData;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScalingSettings;
@@ -61,5 +63,9 @@ final class ServiceSettingsData extends Data
         public ?RoutingOptionsData $routing = null,
         /** Settings → Deploy → Deploy hooks (D124); null for services that can't have one. */
         public ?ServiceDeployHooksData $deployHooks = null,
+        /** Cron services: their app, for "Request a path" (D139). */
+        public ?CronAppData $cronApp = null,
+        /** Settings → Build → Security updates (D140); null for services that don't build. */
+        public ?SecurityUpdatesSettingData $securityUpdates = null,
     ) {}
 }

@@ -112,6 +112,7 @@ final readonly class RenderNodeState
                 deleteVolumes: $this->retirements->deletions($server, $declared),
                 ingress: $this->edgeIngress->for($server),
                 hibernation: $content['hibernation'],
+                cronRequests: $content['cronRequests'],
             ), $server);
 
             $latest = NodeStateVersion::query()
@@ -215,7 +216,15 @@ final readonly class RenderNodeState
         foreach ($problems as $problem) {
             $index = $problem->index;
 
-            if ($index === null || ! in_array($problem->section, ['workloads', 'routes', 'networks', 'volumes'], true)) {
+            if ($index === null || ! in_array($problem->section, ['workloads', 'routes', 'networks', 'volumes', 'cronRequests'], true)) {
+                continue;
+            }
+
+            if ($problem->section === 'cronRequests') {
+                if (isset($state->cronRequests[$index])) {
+                    $publicIds[$state->cronRequests[$index]->deployment] = true;
+                }
+
                 continue;
             }
 

@@ -21,7 +21,7 @@ final class ImportSourceOptionData extends Data
         public ImportSourceKind $kind,
         public string $label,
         public ImportSourceGroup $group,
-        /** A reader exists (phase 1: Dokploy, Coolify, Railway); the rest show as not available yet. */
+        /** A reader exists; the rest show as not available yet. */
         public bool $available,
         /** One line of what comes across. */
         public string $summary,
@@ -37,5 +37,15 @@ final class ImportSourceOptionData extends Data
         public string $readOnly,
         /** A step at the source before the token works (Coolify: turn on API access). */
         public ?string $prerequisite = null,
+        /** What to pick when creating the token ("Give it the read-protected scope."). */
+        public ?string $tokenNote = null,
+        /** The source's own command that creates the token, when it has one. */
+        public ?string $tokenCommand = null,
+        /** Hosted platforms with teams: the optional field that limits the import to one ("Team"). */
+        public ?string $scopeLabel = null,
+        public ?string $scopeHint = null,
+        public ?string $scopePlaceholder = null,
+        /** The user guide's section for this platform, a path under the docs ("migrate/from-another-platform#heroku"). */
+        public string $docs = 'migrate/from-another-platform',
     ) {}
 }

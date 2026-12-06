@@ -102,6 +102,7 @@ function detail(
         older: null,
         checks: null,
         canSkipChecks: false,
+        securityPatches: [],
     };
 }
 

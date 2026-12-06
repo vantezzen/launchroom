@@ -94,6 +94,11 @@ Every command also accepts `--project`, `--environment` and `--service` to overr
 | `launchroom db import SERVICE FILE` | Upload a dump and import it into a database |
 | `launchroom db export SERVICE` | Download a database's data (or `--backup` a backup) |
 | `launchroom volume export SERVICE VOLUME` | Download a volume's files as a `.tar.gz` |
+| `launchroom import` | Import projects from another platform: connect, choose, review, answer, start |
+| `launchroom import status [RUN]` | Follow an import, retry or skip a row |
+| `launchroom import ls` | Imports, newest first |
+| `launchroom import answer RUN QUESTION CHOICE` | Answer a Needs-you question |
+| `launchroom import cancel [RUN]` | Cancel an import (projects it created stay) |
 
 ### Global options
 
@@ -299,6 +304,30 @@ These need a token with the `data:transfer` ability and the Owner or Admin role.
 | `--yes` | Don't ask before replacing |
 
 `db export` and `volume export` wait until the file is ready, then download it to `NAME.part` and rename it once the size matches. Without `-o` the file gets the name the dashboard suggests in the current directory. `-o -` writes to stdout. An existing file is only overwritten with `--force`.
+
+## Import projects from another platform
+
+```sh
+launchroom import                                        # pick the platform, paste the token, choose, review, start
+launchroom import --source vercel --team acme --token-stdin --everything --yes < token.txt
+launchroom import status                                 # follow the newest open import
+launchroom import status irn_… --retry iri_…             # retry a failed row (--skip: skip it)
+launchroom import answer irn_… value_unknown:web:STRIPE_KEY provide_value --value-stdin < key.txt
+launchroom import answer irn_… pick_repository:… pick_repository               # list the repositories you can pick
+launchroom import answer irn_… pick_repository:… pick_repository --repository acme/shop
+```
+
+`launchroom import` does what the dashboard's import does. It asks for the platform (or `--source`, `--url` for a self-hosted panel, `--from isr_…` for a kept connection), shows where to create the token and reads it with hidden input. Without a terminal it reads the token from stdin (`--token-stdin`) or `LAUNCHROOM_IMPORT_TOKEN`; it never takes one as an argument. `--team` limits a hosted platform to one team or workspace. It follows the reading, lets you choose everything or some projects (`--everything`, `--project`, `--leave-out`), prints the review (the numbers, each project with its services and why projects were joined, what can't be imported) and asks each Needs-you question inline, a value with hidden input. Then it starts after you confirm (`--yes` without a terminal) and follows the run unless `--detach`. `--json` prints the import as JSON on stdout.
+
+Without a terminal, questions that hold the start are printed with the `launchroom import answer` command for each, and the command exits 2. For a repository question, `import answer` without `--repository` lists the repositories your git connections reach; `--repository` takes the name or the id. Importing needs a token with **Import projects** (`projects:import`) and the Owner or Admin role, team-wide: a project-scoped token is refused. Uploading a dump for a database and Copy latest data stay on the import's page in the dashboard. See [Import projects](/docs/migrate/import-projects).
+
+| Exit code | |
+|---|---|
+| 0 | Imported, or still running with `--detach` or `--no-follow` |
+| 2 | It waits on you: a question, an upload, a failed row, or it hasn't started |
+| 4 | The token lacks `projects:import` (the CLI prints the `launchroom login --abilities …` line) |
+| 6 | Cancelled or refused |
+| 11 | Reading the platform failed, or the import finished with issues |
 
 ## AI agents (MCP)
 

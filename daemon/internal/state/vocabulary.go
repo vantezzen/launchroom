@@ -66,6 +66,7 @@ var TaskFeatures = map[string]DaemonFeature{
 	string(TaskCertRetry):                               FeatureCertificateRetry,
 	string(TaskSession) + ":" + string(SessionRecovery): FeatureRecoverySessions,
 	string(TaskHibernation):                             FeatureHibernation,
+	string(TaskCronRequest):                             FeatureCronRequest,
 }
 
 // AllFeatures are the features of this protocol version, including those a
@@ -81,7 +82,8 @@ var AllFeatures = []DaemonFeature{
 	FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureRecoverySessions,
 	FeatureWatchdog, FeatureCleanupTask, FeatureCertificateRetry, FeatureRequestTrace, FeatureCommandRuns,
 	FeatureHibernation, FeatureRouteRules, FeatureCronTimeout,
-	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports, FeatureProbePort, FeatureMeshExtraPorts,
+	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest,
+	FeatureSecurityPatches,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -145,6 +147,10 @@ func ProtocolVocabulary() Vocabulary {
 			"accessPrefix":         reAccessPrefix.String(),
 			"containerUser":        reContainerUser.String(),
 			"stageName":            reStageName.String(),
+			"httpHeaderName":       reHTTPHeaderName.String(),
+			"patchName":            rePatchName.String(),
+			"npmPackage":           reNpmName.String(),
+			"patchVersion":         rePatchVersion.String(),
 		},
 		ForbiddenMountTargets: slices.Clone(forbiddenContainerPaths),
 		Limits: map[string]int{
@@ -185,6 +191,9 @@ func ProtocolVocabulary() Vocabulary {
 			"headerValueBytes":          maxHeaderValue,
 			"tmpfsMounts":               MaxTmpfsMounts,
 			"tmpfsSizeMb":               MaxTmpfsSizeMB,
+			"cronRequestHeaders":        MaxCronRequestHeaders,
+			"cronRequestHeaderBytes":    MaxCronRequestHeaderValue,
+			"securityPatches":           MaxSecurityPatches,
 		},
 		IntSets: map[string][]int{
 			"wafInspectBodyKib": tagInts(RouteWaf{}, "InspectBodyKiB", "enum"),

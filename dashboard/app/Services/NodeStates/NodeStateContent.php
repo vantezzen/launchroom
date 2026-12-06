@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\NodeStates;
 
 use App\Data\Protocol\V1\AmbassadorSpec;
+use App\Data\Protocol\V1\CronRequestSpec;
 use App\Data\Protocol\V1\HealthSpec;
 use App\Data\Protocol\V1\HibernationGroupSpec;
 use App\Data\Protocol\V1\ImageFacts;
@@ -14,6 +15,8 @@ use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Data\Services\ConfigFile;
+use App\Data\Services\CronRequest;
+use App\Data\Services\CronRequestHeader;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
@@ -52,6 +55,8 @@ use App\Services\Previews\PreviewRoutes;
 use App\Services\Previews\PreviewUrls;
 use App\Services\Security\WafRoutes;
 use App\Support\Cron\CronGrammar;
+use App\Support\Cron\CronRequestRules;
+use App\Support\Crypto\CronRequestHeaderSealer;
 use App\Support\Crypto\WorkloadEnvSealer;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Ingress\DomainRoute;
@@ -100,7 +105,7 @@ final readonly class NodeStateContent
     ) {}
 
     /**
-     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>}
+     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>}
      */
     public function for(Server $server): array
     {
@@ -119,6 +124,7 @@ final readonly class NodeStateContent
         $networks = [];
         $volumes = [];
         $workloads = [];
+        $cronRequests = [];
         $previews = new PreviewRoutes($this->previewUrls, $server);
         $links = $this->meshLinks->for($server, array_values($placements->all()));
         $held = Holds::instanceIds();
@@ -135,6 +141,17 @@ final readonly class NodeStateContent
 
             // Created once, with its mesh port (MeshLinks::for, awaitingPort).
             if (in_array($placement->workload_id, $links['awaitingPort'], true)) {
+                continue;
+            }
+
+            // A request-path cron runs no container: launchroomd requests its app's path (D139).
+            if ($this->requestsPath($placement)) {
+                $cron = $this->cronRequest($server, $placement);
+
+                if ($cron instanceof CronRequestSpec) {
+                    $cronRequests[] = $cron;
+                }
+
                 continue;
             }
 
@@ -202,7 +219,83 @@ final readonly class NodeStateContent
             'meshAllow' => $links['meshAllow'],
             // What may hibernate here (docs/24 §4.1).
             'hibernation' => $this->hibernation->for($server, $placements, $workloads, $routes),
+            'cronRequests' => $cronRequests,
         ];
+    }
+
+    private function requestsPath(Placement $placement): bool
+    {
+        $spec = $placement->deployment->revision?->spec->service($placement->serviceInstance->service->public_id);
+
+        return $spec !== null && $spec->kind === ServiceKind::Cron && $spec->deploy->schedule?->request instanceof CronRequest;
+    }
+
+    /**
+     * A request-path cron (D139): only its serving placement, only for
+     * servers with `cronRequest` (the placer never puts one elsewhere).
+     * Header values get the cron's variables (`${CRON_SECRET}`) and are
+     * sealed to the server, bound to the cron's workload id; a value that
+     * resolves to something launchroomd would refuse leaves the cron out.
+     * The Host header is its app's primary domain, as health probes send.
+     */
+    private function cronRequest(Server $server, Placement $placement): ?CronRequestSpec
+    {
+        $deployment = $placement->deployment;
+        $instance = $placement->serviceInstance;
+        $revision = $deployment->revision?->spec;
+        $spec = $revision?->service($instance->service->public_id);
+        $schedule = $spec?->deploy->schedule;
+        $request = $schedule?->request;
+
+        if ($placement->role !== WorkloadRole::Serving || $spec === null || $spec->parentId === null || ! $schedule instanceof ScheduleSettings || ! $request instanceof CronRequest || ! FeatureGate::accepts($server, NodeStateField::CronRequests)) {
+            return null;
+        }
+
+        $sealed = null;
+
+        if ($request->headers !== []) {
+            if ($deployment->env_snapshot === null) {
+                return null;
+            }
+
+            $env = $this->keyring->decryptSnapshot($deployment->environment->project, $deployment->public_id, $deployment->env_snapshot);
+            $headers = [];
+
+            foreach ($request->headers as $header) {
+                $value = CronRequestRules::resolve($header->value, $env);
+
+                if ($value === null) {
+                    Log::warning('Request-path cron left out: a header value is not a valid header after its variables were filled in', ['workload' => $placement->workload_id, 'header' => $header->name]);
+
+                    return null;
+                }
+
+                $headers[$header->name] = $value;
+            }
+
+            $sealed = CronRequestHeaderSealer::seal($server->sealing_public_key, $server->public_id, $placement->workload_id, $headers);
+        }
+
+        $parent = $revision->service($spec->parentId);
+
+        return new CronRequestSpec(
+            id: $placement->workload_id,
+            service: $instance->service->public_id,
+            environment: $deployment->environment->public_id,
+            deployment: $deployment->public_id,
+            target: $spec->parentId,
+            method: $request->method->value,
+            path: $request->path,
+            schedule: [
+                'cron' => CronGrammar::expand($schedule->cron),
+                'timeZone' => $schedule->timeZone,
+                ...($schedule->timeoutSeconds !== null && FeatureGate::accepts($server, NodeStateField::CronRequestTimeout) ? ['timeoutSeconds' => $schedule->timeoutSeconds] : []),
+            ],
+            host: $parent === null ? null : SystemVariables::primaryDomain($parent),
+            sealedHeaders: $sealed,
+            // Stable per deployment and secret-free: a hash of the env ciphertext and the header names.
+            headersFingerprint: $sealed === null ? null : hash('sha256', ($deployment->env_snapshot ?? '').'|'.implode(',', array_map(static fn (CronRequestHeader $header): string => $header->name.'='.hash('sha256', $header->value), $request->headers))),
+        );
     }
 
     /**

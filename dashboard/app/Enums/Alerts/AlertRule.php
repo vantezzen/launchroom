@@ -83,7 +83,7 @@ enum AlertRule: string
             self::DiskFull => 'The disk Docker stores images, volumes and builds on.',
             self::CertificateExpiring => 'Renewal starts 30 days before expiry, so this alert means renewal keeps failing.',
             self::BackupFailed => 'Database, volume and launchroom backups.',
-            self::Vulnerability => 'Only for findings marked Action needed on the Security page.',
+            self::Vulnerability => 'Only for findings marked Act now on the Security page, and once when an automatic security update doesn’t go live.',
             self::WafUnavailable => 'The server keeps serving requests without the firewall for 5 minutes.',
             self::IngressDown => 'Its web server is down for 2 minutes, for example because another program holds port 80.',
             self::CertificateFailed => '30 minutes after the domain’s DNS is correct, or right away when the certificate authority’s limit is reached.',

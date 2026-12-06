@@ -1,0 +1,37 @@
+[
+  {
+    "cursor": "c-pg-1",
+    "postgres": {
+      "id": "dpg-cq8a2b3c4d5e6f7g8h97-a",
+      "name": "shop-db",
+      "databaseName": "shop",
+      "databaseUser": "shop",
+      "plan": "basic_1gb",
+      "region": "frankfurt",
+      "version": "16",
+      "status": "available",
+      "suspended": "not_suspended",
+      "suspenders": [],
+      "owner": {
+        "id": "tea-cq1a2b3c4d5e6f7g8h90",
+        "name": "Acme",
+        "email": "ops@acme.dev",
+        "type": "team"
+      },
+      "ipAllowList": [
+        {
+          "cidrBlock": "198.51.100.0/24",
+          "description": "office"
+        }
+      ],
+      "environmentId": "evm-cq3a2b3c4d5e6f7g8h92",
+      "diskSizeGB": 15,
+      "highAvailabilityEnabled": false,
+      "readReplicas": [],
+      "role": "primary",
+      "dashboardUrl": "https://dashboard.render.com/d/dpg-cq8a2b3c4d5e6f7g8h97-a",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z"
+    }
+  }
+]

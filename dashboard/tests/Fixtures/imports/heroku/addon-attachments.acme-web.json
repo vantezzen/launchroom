@@ -1,0 +1,78 @@
+[
+  {
+    "id": "b0000000-0000-4000-8000-000000000001",
+    "name": "DATABASE",
+    "namespace": null,
+    "addon": {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c01",
+      "name": "postgresql-acme-12345",
+      "app": {
+        "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+        "name": "acme-web"
+      }
+    },
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "b0000000-0000-4000-8000-000000000002",
+    "name": "REDIS",
+    "namespace": null,
+    "addon": {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c02",
+      "name": "redis-acme-67890",
+      "app": {
+        "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+        "name": "acme-web"
+      }
+    },
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "b0000000-0000-4000-8000-000000000003",
+    "name": "PAPERTRAIL",
+    "namespace": null,
+    "addon": {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c03",
+      "name": "papertrail-acme-11111",
+      "app": {
+        "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+        "name": "acme-web"
+      }
+    },
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "b0000000-0000-4000-8000-000000000004",
+    "name": "SCHEDULER",
+    "namespace": null,
+    "addon": {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c04",
+      "name": "scheduler-acme-22222",
+      "app": {
+        "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+        "name": "acme-web"
+      }
+    },
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

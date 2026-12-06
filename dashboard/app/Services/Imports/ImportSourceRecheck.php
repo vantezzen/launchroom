@@ -32,11 +32,15 @@ final readonly class ImportSourceRecheck
     ) {}
 
     /**
-     * Whether the database is reachable from outside now. Call it outside a
+     * Whether the database is reachable from outside now: open to the
+     * internet, or behind an allow list (Render) that lets every one of
+     * $serverIps in (the servers the copy may run on). Call it outside a
      * transaction: it reads the source. Returns false when it isn't, or when
      * the source can't be read (no token, rate limited, refused).
+     *
+     * @param  list<string>  $serverIps
      */
-    public function database(ImportRun $run, string $ref): bool
+    public function database(ImportRun $run, string $ref, array $serverIps = []): bool
     {
         $source = $run->source;
 
@@ -60,7 +64,7 @@ final readonly class ImportSourceRecheck
 
         $parsed = $url === null ? null : ConnectionString::parse($url);
 
-        if (! $found instanceof SourceDatabase || ! $found->access->public || $url === null || ! $parsed instanceof ConnectionString) {
+        if (! $found instanceof SourceDatabase || ! $found->access->letsIn($serverIps) || $url === null || ! $parsed instanceof ConnectionString) {
             return false;
         }
 
@@ -72,7 +76,7 @@ final readonly class ImportSourceRecheck
             return false;
         }
 
-        $known->access = new DataAccess(url: $values->seal($url), public: true, unlock: $known->access->unlock, backups: $known->access->backups);
+        $known->access = new DataAccess(url: $values->seal($url), public: $found->access->public, unlock: $known->access->unlock, backups: $known->access->backups, allowList: $found->access->allowList);
 
         // A running run's copies read the refs its frozen plan holds.
         foreach ($run->plan->data ?? [] as $item) {

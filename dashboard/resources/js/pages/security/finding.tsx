@@ -46,6 +46,15 @@ function StatusWord({ detail }: { detail: Detail }) {
         );
     }
 
+    if (detail.finding.level === 'fixing') {
+        return (
+            <span className="inline-flex items-center gap-1.5">
+                <StatusIcon state="progress" />
+                Fixing automatically
+            </span>
+        );
+    }
+
     return (
         <span className="inline-flex items-center gap-1.5">
             <StatusIcon
@@ -64,7 +73,7 @@ function StatusWord({ detail }: { detail: Detail }) {
  * A finding on its own page (docs/22 §9.3), the same content as the sheet
  * on the Security page; links from notifications land here. The header
  * carries the state (open, not affected, fixed; first seen; last checked),
- * the actions and previous / next across the open "Action needed" list.
+ * the actions and previous / next across the open "Act now" list.
  */
 export default function FindingPage({
     detail: initial,

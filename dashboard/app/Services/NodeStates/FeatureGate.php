@@ -126,7 +126,7 @@ final class FeatureGate
                 // RenderWithout: the renderer already asked accepts() while building.
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,
                 NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider,
-                NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort => null,
+                NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort, NodeStateField::CronRequests, NodeStateField::CronRequestTimeout => null,
             };
         }
 

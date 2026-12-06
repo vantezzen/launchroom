@@ -30,6 +30,7 @@ const triggerLabels: Record<DeploymentTrigger, string> = {
     restart: 'Restart',
     start: 'Start',
     update: 'Update',
+    security_update: 'Security update',
 };
 
 export function triggerLabel(trigger: DeploymentTrigger): string {
@@ -93,6 +94,7 @@ export function startedBy(
         restart: 'restarted',
         start: 'started',
         update: 'updated',
+        security_update: 'updated by launchroom',
     };
 
     // Probation rolled it back (docs/04 §8): no person did.

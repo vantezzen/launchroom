@@ -1,6 +1,7 @@
 import { Check, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,8 @@ type AnswerProps = {
     onAnswer: (answer: Answer) => void;
     busy?: boolean;
     repositories?: RepositoryOption[];
+    /** The team's app servers' public addresses, for a source's IP allow list. */
+    serverIps?: string[];
 };
 
 /** The unlock step per platform, for `reach_database`. */
@@ -50,6 +53,23 @@ const UNLOCK: Record<App.Enums.Imports.DataUnlock, string[]> = {
         'Open the database service in Railway.',
         'Under Settings, Networking, turn on public networking (TCP proxy).',
     ],
+    secret_connection_string: [
+        'Its connection string is a secret variable, and the platform never hands those out.',
+        'Make a dump at the database’s provider (pg_dump), then upload it here.',
+    ],
+    netlify_database_owner: [
+        'This token can only read the database’s read-only connection.',
+        'Create the token as an owner of the Netlify team and reconnect, or upload a dump of the database.',
+    ],
+    heroku_pg_backups: [
+        'The database runs in a Private Space, so it isn’t reachable from outside Heroku.',
+        'Capture a backup with heroku pg:backups:capture --app <app>.',
+        'Paste the link heroku pg:backups:url --app <app> prints below, or download the backup with heroku pg:backups:download and upload it.',
+    ],
+    render_ip_allow_list: [
+        'Open the database in Render and go to Networking, Access Control.',
+        'Add the public IP address of each launchroom server that may get the database, then check again.',
+    ],
 };
 
 /**
@@ -63,6 +83,7 @@ export function NeedsYouList({
     onAnswer,
     busy = false,
     repositories,
+    serverIps,
     className,
 }: {
     questions: Question[];
@@ -70,6 +91,7 @@ export function NeedsYouList({
     onAnswer: (answer: Answer) => void;
     busy?: boolean;
     repositories?: RepositoryOption[];
+    serverIps?: string[];
     className?: string;
 }) {
     const headingId = useId();
@@ -115,6 +137,7 @@ export function NeedsYouList({
                             onAnswer={onAnswer}
                             busy={busy}
                             repositories={repositories}
+                            serverIps={serverIps}
                         />
                     </li>
                 ))}
@@ -534,7 +557,17 @@ function ReachDatabase(props: AnswerProps) {
                             >
                                 {index + 1}
                             </span>
-                            {step}
+                            <span className="flex min-w-0 flex-col gap-1.5">
+                                {step}
+                                {props.question.unlock ===
+                                    'render_ip_allow_list' &&
+                                    index === steps.length - 1 &&
+                                    (props.serverIps ?? []).length > 0 && (
+                                        <ServerIps
+                                            ips={props.serverIps ?? []}
+                                        />
+                                    )}
+                            </span>
                         </li>
                     ))}
                 </ol>
@@ -552,7 +585,91 @@ function ReachDatabase(props: AnswerProps) {
                     { choice: 'start_empty', label: 'Start empty' },
                 ]}
             />
+            {props.question.choices.includes('backup_link') && (
+                <BackupLink {...props} />
+            )}
         </div>
+    );
+}
+
+/**
+ * A link to a dump the user made at the source (Heroku `pg:backups:url`):
+ * the server downloads it once. The link carries access, so it is sealed
+ * like a pasted value and never shown again.
+ */
+function BackupLink({ question, source, onAnswer, busy }: AnswerProps) {
+    const [link, setLink] = useState('');
+    const id = useId();
+    const chosen = question.answer?.choice === 'backup_link';
+
+    return (
+        <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+
+                if (link.trim() !== '') {
+                    onAnswer({
+                        questionId: question.id,
+                        choice: 'backup_link',
+                        value: link.trim(),
+                    });
+                    setLink('');
+                }
+            }}
+        >
+            <label htmlFor={id} className="type-small text-muted-foreground">
+                {chosen
+                    ? 'Copies from the link you pasted. Paste another to replace it.'
+                    : source === 'heroku'
+                      ? 'Or paste the link heroku pg:backups:url prints for a fresh backup.'
+                      : 'Or paste a link to a dump of it.'}
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="min-w-0 flex-1">
+                    <PasswordInput
+                        id={id}
+                        aria-label="Link to a dump"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="https://"
+                        value={link}
+                        onChange={(event) => setLink(event.target.value)}
+                        className="font-mono"
+                    />
+                </div>
+                <Button
+                    type="submit"
+                    size="sm"
+                    variant={chosen ? 'default' : 'outline'}
+                    className="h-9"
+                    disabled={busy || link.trim() === ''}
+                >
+                    {chosen && <Check aria-hidden="true" />}
+                    Copy from this link
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+/** The servers' public addresses to add to a source's allow list, with copy. */
+function ServerIps({ ips }: { ips: string[] }) {
+    return (
+        <span className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground">
+                {ips.length === 1 ? 'Your server:' : 'Your servers:'}
+            </span>
+            {ips.map((ip) => (
+                <span
+                    key={ip}
+                    className="inline-flex items-center gap-0.5 rounded-md border bg-card py-0.5 pr-0.5 pl-2"
+                >
+                    <code className="type-mono-small">{ip}</code>
+                    <CopyButton value={ip} label={`address ${ip}`} size="xs" />
+                </span>
+            ))}
+        </span>
     );
 }
 
@@ -709,6 +826,8 @@ function answerSummary(question: Question): string {
             return 'Moves to the imported project';
         case 'check_again':
             return 'Checks again when the import starts';
+        case 'backup_link':
+            return 'Copies from the link you pasted';
         case 'upload':
             return 'You upload it after the import';
         case 'start_empty':

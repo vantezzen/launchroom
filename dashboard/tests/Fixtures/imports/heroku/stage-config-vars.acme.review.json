@@ -1,0 +1,4 @@
+{
+  "RAILS_ENV": "review",
+  "STRIPE_SECRET_KEY": "sk_test_hk-review-51a2b3"
+}

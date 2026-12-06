@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Listeners;
 
 use App\Actions\Commands\FinishCommandRun;
+use App\Actions\Crons\RecordCronRequestRun;
 use App\Actions\RemoteAccess\FinishRemoteAccess;
 use App\Actions\Security\AdvanceInvestigation;
 use App\Actions\Security\FailInventory;
@@ -44,6 +45,7 @@ final readonly class RouteFinishedDaemonTask
         private FailInventory $failInventory,
         private AdvanceInvestigation $advanceInvestigation,
         private FinishCommandRun $finishCommand,
+        private RecordCronRequestRun $recordCronRequest,
     ) {}
 
     public function handle(DaemonTaskFinished $event): void
@@ -67,6 +69,7 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::Access => $this->finishAccess->handle(...),
             DaemonTaskType::Inventory => $this->inventory(...),
             DaemonTaskType::InspectContainer => $this->advanceInvestigation->handle(...),
+            DaemonTaskType::CronRequest => $this->recordCronRequest->handle(...),
             DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation => null,
         };
 

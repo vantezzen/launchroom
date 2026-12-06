@@ -9,6 +9,7 @@ use SensitiveParameter;
 use Spatie\LaravelData\Attributes\Hidden;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
+use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 
 /**
@@ -29,5 +30,8 @@ final class ConnectImportSourceData extends Data
         public bool $allowPrivateNetwork = false,
         /** Keep the source connected after the run (else its token is deleted when the run ends). */
         public bool $keep = false,
+        /** Hosted platforms: the team or workspace to read (an id, a slug or a name), when the token reaches several. Empty: every one it reaches. */
+        #[Max(255), Regex('/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,254}$/D')]
+        public ?string $scope = null,
     ) {}
 }

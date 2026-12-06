@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Data\Imports;
 
+use App\Data\Protocol\MapTransformer;
+use Spatie\LaravelData\Attributes\WithTransformer;
 use Spatie\LaravelData\Data;
 
 /**
@@ -25,6 +27,8 @@ final class ImportChoices extends Data
         public array $projects = [],
         public array $leaveOut = [],
         public array $importAgain = [],
+        /** A JSON object even when empty: API clients (the CLI) read it as a map. */
+        #[WithTransformer(MapTransformer::class)]
         public array $names = [],
         public array $answers = [],
     ) {}

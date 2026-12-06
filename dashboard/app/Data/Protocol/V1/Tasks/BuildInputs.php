@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1\Tasks;
 
 use App\Data\Protocol\V1\Sealed;
+use App\Data\Protocol\V1\SecurityPatch;
 use App\Enums\DaemonFeature;
 use Spatie\LaravelData\Data;
 
@@ -16,6 +17,7 @@ final class BuildInputs extends Data
 {
     /**
      * @param  list<string>|null  $buildArgs
+     * @param  list<SecurityPatch>|null  $securityPatches
      */
     public function __construct(
         public string $service,
@@ -32,12 +34,14 @@ final class BuildInputs extends Data
         public ?Sealed $env = null,
         /** Rebuild without BuildKit's layer cache (daemon feature `buildOptions`, D132); null when cached. */
         public ?bool $noCache = null,
+        /** Fixable vulnerabilities the build patches (daemon feature `securityPatches`, D140); build tasks only, null without any. */
+        public ?array $securityPatches = null,
     ) {}
 
     /**
      * The repository's (RepoSpec::needsGitProviders()), an inline Dockerfile
      * (docs/20 §6), PHP database drivers (docs/04 §3.1), a build without
-     * cache or of one stage (D132).
+     * cache or of one stage (D132), security patches (D140).
      *
      * @return list<DaemonFeature>
      */
@@ -48,6 +52,7 @@ final class BuildInputs extends Data
             $this->builder->dockerfile !== null ? DaemonFeature::GeneratedDockerfile : null,
             $this->builder->phpExtensions !== null ? DaemonFeature::PhpExtensions : null,
             $this->noCache === true || $this->builder->target !== null ? DaemonFeature::BuildOptions : null,
+            $this->securityPatches !== null ? DaemonFeature::SecurityPatches : null,
         ]));
     }
 }

@@ -44,6 +44,8 @@ enum NodeStateField: string
     case WorkloadUser = 'workloads[].user';
     case HealthPort = 'workloads[].health.port';
     case MeshExtraPorts = 'workloads[].publishOnMesh.extra';
+    case CronRequests = 'cronRequests';
+    case CronRequestTimeout = 'cronRequests[].schedule.timeoutSeconds';
 
     public function feature(): DaemonFeature
     {
@@ -73,6 +75,8 @@ enum NodeStateField: string
             self::WorkloadShmSize, self::WorkloadTmpfs, self::WorkloadUser => DaemonFeature::RuntimeOptions,
             self::HealthPort => DaemonFeature::ProbePort,
             self::MeshExtraPorts => DaemonFeature::MeshExtraPorts,
+            self::CronRequests => DaemonFeature::CronRequest,
+            self::CronRequestTimeout => DaemonFeature::CronTimeout,
         };
     }
 
@@ -91,7 +95,8 @@ enum NodeStateField: string
      * rules and protection exceptions are left out (D126-D128); a container
      * keeps Docker's /dev/shm, no in-memory folders and the image's user
      * (D130); a check on another port becomes a TCP check of the service's
-     * port, and only the main port is published on the mesh (D137).
+     * port, and only the main port is published on the mesh (D137); a
+     * request-path cron is never placed on the server (D139).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -105,7 +110,7 @@ enum NodeStateField: string
             self::PreparedVolume => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
-            self::RouteAllowFrom, self::HealthPort => FeatureDowngrade::RenderWithout,
+            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout => FeatureDowngrade::RenderWithout,
         };
     }
 }

@@ -50,7 +50,7 @@ beforeEach(function (): void {
     Security::inventory($apiDeployment, [Security::component('npm', 'lodash', '4.17.20'), Security::component('npm', 'next', '14.1.0')]);
     Security::inventory($siteDeployment, [Security::component('npm', 'lodash', '4.17.20')]);
     Security::advisory('GHSA-35jh-r3h4-6jhm', ['summary' => 'Command injection in lodash', 'cwe_ids' => ['CWE-94']]);
-    Security::advisory('GHSA-29mw-wpgm-hmr9', ['summary' => 'ReDoS in lodash', 'severity_label' => 'HIGH', 'cwe_ids' => ['CWE-1333'], 'affected' => [['ecosystem' => 'npm', 'name' => 'lodash', 'fixed' => ['4.17.21']]]]);
+    Security::advisory('GHSA-29mw-wpgm-hmr9', ['summary' => 'Path traversal in lodash', 'severity_label' => 'HIGH', 'cwe_ids' => ['CWE-22'], 'affected' => [['ecosystem' => 'npm', 'name' => 'lodash', 'fixed' => ['4.17.21']]]]);
     Security::advisory('GHSA-f82v-jwr5-mffw', ['summary' => 'Authorization bypass in Next.js middleware', 'cwe_ids' => ['CWE-285'], 'affected' => [['ecosystem' => 'npm', 'name' => 'next', 'fixed' => ['14.2.25']]]]);
     Security::match('npm', 'lodash', '4.17.20', ['GHSA-35jh-r3h4-6jhm', 'GHSA-29mw-wpgm-hmr9']);
     Security::match('npm', 'next', '14.1.0', ['GHSA-f82v-jwr5-mffw']);
@@ -81,7 +81,7 @@ test('the page shows one group per package with its services and advisories', fu
         ->and($lodash['fixedVersion'])->toBe('4.17.21')
         ->and($lodash['versions'])->toBe(['4.17.20'])
         ->and($lodash['production'])->toBeTrue()
-        ->and($lodash['impact'])->toBe('Attackers could run code on the server or crash or slow down the service.')
+        ->and($lodash['impact'])->toBe('Attackers could run code on the server or read files on the server.')
         ->and(array_column($lodash['advisories'], 'id'))->toBe(['GHSA-35jh-r3h4-6jhm', 'GHSA-29mw-wpgm-hmr9'])
         ->and(array_map(static fn (array $s): string => $s['service']['name'], $lodash['services']))->toBe(['api', 'site'])
         ->and(array_column($lodash['services'], 'production'))->toBe([true, false])

@@ -20,6 +20,10 @@ final class Limits
 
     public const int CERT_STORAGE_MESH_PORT = 6379;
 
+    public const int CRON_REQUEST_HEADER_BYTES = 4096;
+
+    public const int CRON_REQUEST_HEADERS = 16;
+
     public const int ENV_VALUE_BYTES = 131072;
 
     public const int ENV_VARS = 1024;
@@ -69,6 +73,8 @@ final class Limits
     public const int ROUTE_PATHS = 16;
 
     public const int ROUTE_UPSTREAMS = 64;
+
+    public const int SECURITY_PATCHES = 64;
 
     public const int STOP_TIMEOUT_SECONDS = 300;
 

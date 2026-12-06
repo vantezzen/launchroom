@@ -17,6 +17,7 @@ import {
 import type { ConnectValues } from '@/features/imports/connect-form';
 import {
     CopyLatestList,
+    CutoverHints,
     DomainCutoverCard,
 } from '@/features/imports/cutover-view';
 import { DiscoveryProgress } from '@/features/imports/discovery-progress';
@@ -46,6 +47,7 @@ import {
     DOKPLOY,
     DONE_ISSUES,
     DONE_OK,
+    HEROKU,
     OPTIONS,
     PLAN,
     PREVIEWS,
@@ -57,6 +59,7 @@ import {
     runProjects,
     SOURCE_PROJECTS,
     STATS,
+    VERCEL,
 } from './imports-sample';
 
 /**
@@ -127,6 +130,7 @@ const emptyValues: ConnectValues = {
     baseUrl: '',
     allowPrivateNetwork: false,
     keep: false,
+    scope: '',
 };
 
 function ConnectStates() {
@@ -196,6 +200,21 @@ function ConnectStates() {
                         }}
                     />
                 </Wizard>
+            </Frame>
+            <Frame
+                id="imports-connect-hosted"
+                label="Connect: Heroku (scope note and CLI command) and Vercel with a team"
+            >
+                <ConnectForm
+                    option={HEROKU}
+                    values={emptyValues}
+                    onChange={noop}
+                />
+                <ConnectForm
+                    option={VERCEL}
+                    values={{ ...emptyValues, scope: 'acme' }}
+                    onChange={noop}
+                />
             </Frame>
             <Frame
                 id="imports-connect-coolify"
@@ -444,8 +463,43 @@ function CutoverStates() {
                     onCopy={noop}
                 />
             </section>
+            <section className="flex flex-col gap-3.5">
+                <h2 className="type-heading">Latest data, from Heroku</h2>
+                <CutoverHints
+                    hints={[
+                        {
+                            text: 'Before Copy latest data, turn on maintenance mode at Heroku and scale the workers to 0, so nothing writes to the old database.',
+                            commands: [
+                                'heroku maintenance:on --app acme-shop',
+                                'heroku ps:scale worker=0 --app acme-shop',
+                            ],
+                        },
+                    ]}
+                />
+            </section>
+            <section className="flex flex-col gap-3.5">
+                <h2 className="type-heading">Needs you: Render allow list</h2>
+                <NeedsYouList
+                    questions={[
+                        {
+                            ...QUESTIONS[2],
+                            id: 'reach_database:render-pg',
+                            type: 'reach_database',
+                            wait: 'copy',
+                            choices: ['check_again', 'upload', 'start_empty'],
+                            answer: null,
+                            title: 'launchroom can’t reach shop-db yet',
+                            detail: 'Render only lets the addresses on its allow list connect.',
+                            unlock: 'render_ip_allow_list',
+                        },
+                    ]}
+                    source="render"
+                    onAnswer={noop}
+                    serverIps={['203.0.113.7']}
+                />
+            </section>
             {[
-                cutoverDomain('at_source'),
+                cutoverDomain('at_source', 'shop.acme.dev', true),
                 cutoverDomain('switching', 'blog.acme.dev'),
                 cutoverDomain('live', 'metabase.acme.dev'),
             ].map((domain) => (

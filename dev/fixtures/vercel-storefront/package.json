@@ -1,0 +1,5 @@
+{
+  "name": "vercel-storefront",
+  "private": true,
+  "description": "launchroom dev fixture: the Vercel import fixture's storefront (dashboard/tests/Fixtures/imports/vercel), a Next.js app in apps/web of a monorepo"
+}

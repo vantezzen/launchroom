@@ -73,6 +73,11 @@ x-dashboard-env: &dashboard-env
   LAUNCHROOM_PREVIEW_AUTH_URL: http://dashboard:8000/auth/preview
   # The dev Forgejo (profile "forgejo") delivers webhooks to the compose name (docs/19 §8).
   LAUNCHROOM_GIT_WEBHOOK_URL: http://dashboard:8000
+  # Imports from Heroku, Vercel, Netlify and Render read the dev replay server
+  # (`make up-import-replay`, dev/import-sources/README.md) instead of the real
+  # APIs; honoured with APP_ENV=local only. Set LR_DEV_IMPORT_REPLAY_URL= (empty)
+  # in dev/.env to read real accounts.
+  LAUNCHROOM_IMPORT_DEV_REPLAY_URL: ${LR_DEV_IMPORT_REPLAY_URL-http://launchroom-dev-src-replay:8080}
   # Apps are served on the host-mapped HTTPS port (LR_INGRESS_HTTPS_PORT).
   LAUNCHROOM_PREVIEW_HTTPS_PORT: "${LR_DEV_HTTPS_PORT:-8443}"
   # The edge Caddy: stock Caddy (deploy/pins.env LR_STOCK_CADDY_IMAGE) unless

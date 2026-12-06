@@ -18,12 +18,14 @@ use App\Enums\Imports\CutoverState;
 use App\Enums\Imports\DataPath;
 use App\Enums\Imports\ImportItemKind;
 use App\Enums\Imports\ImportItemStatus;
+use App\Enums\Imports\ImportSourceKind;
 use App\Enums\Imports\NeedsYouChoice;
 use App\Models\Domain;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\User;
 use App\Services\Dns\EdgeAddresses;
+use App\Support\Imports\SourceGuide;
 use App\Support\Links;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -74,6 +76,7 @@ final readonly class ImportCutoverPage
                 dnsAtSource: $planned->dnsAtSource,
                 records: array_map(static fn (array $record): DnsRecordData => new DnsRecordData($record[0], $planned->hostname, $record[1]), $records),
                 check: $check,
+                sourceRecords: $planned->dnsAtSource ? $this->addressRecords($planned->sourceRecords) : [],
             );
         }
 
@@ -82,6 +85,7 @@ final readonly class ImportCutoverPage
             domains: $rows,
             databases: $this->databases($run, $plan, $items, $canUpdate),
             lowerTtlHint: array_any($rows, static fn (ImportCutoverDomainData $row): bool => $row->state === CutoverState::AtSource),
+            hints: SourceGuide::cutoverHints(ImportSourceKind::from($run->source_kind), $plan),
         );
     }
 
@@ -92,6 +96,18 @@ final readonly class ImportCutoverPage
             DnsCheckStatus::Proxied => CutoverState::Switching,
             default => CutoverState::AtSource,
         };
+    }
+
+    /**
+     * The source's records that send the name's traffic somewhere (the ones
+     * launchroom's records replace); mail and text records stay as they are.
+     *
+     * @param  list<string>  $records  "TYPE name value"
+     * @return list<string>
+     */
+    private function addressRecords(array $records): array
+    {
+        return array_values(array_filter($records, static fn (string $record): bool => in_array(strtoupper(strtok($record, ' ') ?: ''), ['A', 'AAAA', 'ALIAS', 'ANAME', 'CNAME'], true)));
     }
 
     /**
@@ -119,7 +135,8 @@ final readonly class ImportCutoverPage
 
             $rows[] = new ImportCopyLatestData(
                 itemId: $item->public_id,
-                label: $planned->targetDatabase ?? $planned->service,
+                // "postgres in staging": a lasting environment's copy next to production's.
+                label: ($planned->targetDatabase ?? $planned->service).($planned->environment !== null ? ' in '.($plan->environment($planned->environment)->name ?? 'another environment') : ''),
                 running: $item->state->copyAgain,
                 copiedAt: $item->state->copiedAt,
                 canRun: $blocked === null && ! $item->state->copyAgain,

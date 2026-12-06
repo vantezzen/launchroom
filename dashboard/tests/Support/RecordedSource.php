@@ -6,6 +6,8 @@ namespace Tests\Support;
 
 use App\Contracts\DnsResolver;
 use App\Contracts\Imports\DiscoveryProgress;
+use App\Contracts\Imports\RepositoryFiles;
+use App\Data\Imports\SourceGit;
 use App\Enums\Imports\DiscoveryPhase;
 use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -48,6 +50,66 @@ final class RecordedSource
     public static function coolify(): self
     {
         return new self(self::directory('coolify'))->panel(self::COOLIFY_URL.'/api/v1');
+    }
+
+    /**
+     * Heroku's Platform API, answered from tests/Fixtures/imports/heroku/
+     * (built from Heroku's documented shapes, see its README).
+     */
+    public static function heroku(): self
+    {
+        return new self(self::directory('heroku'))->panel('https://api.heroku.com');
+    }
+
+    /**
+     * Render's REST API, answered from tests/Fixtures/imports/render/
+     * (built from Render's documented shapes, see its README).
+     */
+    public static function render(): self
+    {
+        return new self(self::directory('render'))->panel('https://api.render.com/v1');
+    }
+
+    /**
+     * Vercel's REST API, answered from tests/Fixtures/imports/vercel/
+     * (built from Vercel's documented shapes, see its README).
+     */
+    public static function vercel(): self
+    {
+        return new self(self::directory('vercel'))->panel('https://api.vercel.com');
+    }
+
+    /**
+     * Netlify's REST API, answered from tests/Fixtures/imports/netlify/
+     * (built from Netlify's documented shapes, see its README).
+     */
+    public static function netlify(): self
+    {
+        return new self(self::directory('netlify'))->panel('https://api.netlify.com/api/v1');
+    }
+
+    /**
+     * Repository files for readers that read config from git
+     * (SourceConnection::$files): tests/Fixtures/imports/<kind>/repo/<owner>/<name>/<path>.
+     * Every read is listed in `$reads`.
+     */
+    public static function repository(string $kind): RepositoryFiles
+    {
+        return new class(self::directory($kind).'/repo') implements RepositoryFiles
+        {
+            /** @var list<string> */
+            public array $reads = [];
+
+            public function __construct(private readonly string $root) {}
+
+            public function read(SourceGit $git, string $path): ?string
+            {
+                $this->reads[] = $git->repository.':'.$path;
+                $file = $this->root.'/'.$git->repository.'/'.$path;
+
+                return str_contains($path, '..') || ! is_file($file) ? null : (string) file_get_contents($file);
+            }
+        };
     }
 
     public static function railway(): self
@@ -183,7 +245,11 @@ final class RecordedSource
                 if ($entry['method'] === $request->method() && $entryPath === $path && $entryQuery === $query) {
                     $content = (string) file_get_contents($this->directory.'/'.$entry['file']);
 
-                    return Http::response($content, 200, ['Content-Type' => str_ends_with($entry['file'], '.txt') ? 'text/plain' : 'application/json']);
+                    // An entry may answer with another status (`"status": 403`) and headers.
+                    $status = is_int($entry['status'] ?? null) ? $entry['status'] : 200;
+                    $headers = is_array($entry['headers'] ?? null) ? $entry['headers'] : [];
+
+                    return Http::response($content, $status, ['Content-Type' => str_ends_with($entry['file'], '.txt') ? 'text/plain' : 'application/json', ...$headers]);
                 }
             }
 

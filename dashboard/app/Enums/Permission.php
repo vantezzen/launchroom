@@ -22,6 +22,13 @@ enum Permission: string
     /** Create/delete projects, apps and databases. */
     case ManageProjects = 'projects.manage';
 
+    /**
+     * Import projects from another platform (D134, docs/09 R50): connecting
+     * a source hands launchroom a token that reads every secret there, so
+     * only roles with projects.manage and secrets.reveal have it.
+     */
+    case ImportProjects = 'projects.import';
+
     /** Deploy, roll back, restart. */
     case Deploy = 'deployments.create';
 

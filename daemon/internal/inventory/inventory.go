@@ -141,6 +141,7 @@ func Run(ctx context.Context, o Options, task state.TaskID, spec *state.Inventor
 		if src != nil {
 			res.Lockfiles = src.lockfiles
 			notes = append(notes, src.notes...)
+			src.applyPatches(spec.Source.Patches, &notes)
 		}
 	}
 

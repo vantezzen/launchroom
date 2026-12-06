@@ -12,11 +12,13 @@ use App\Enums\DaemonFeature;
 use App\Enums\DomainKind;
 use App\Enums\Security\InventorySource;
 use App\Enums\Security\InventoryStatus;
+use App\Enums\Security\SecurityPatchStatus;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Placement;
 use App\Models\Project;
 use App\Models\Security\ImageInventory;
+use App\Models\Security\SecurityPatch;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
@@ -70,7 +72,7 @@ final class Security
      *
      * @return array{Service, ServiceInstance, Deployment}
      */
-    public static function liveService(Project $project, string $name = 'web', bool $public = true, ?string $image = null): array
+    public static function liveService(Project $project, string $name = 'web', bool $public = true, ?string $image = null, bool $securityUpdates = false): array
     {
         $service = Projects::image($project, $name);
         resolve(DeployEnvironment::class)->handle($project->production()->sole(), null, AuditActor::system());
@@ -78,7 +80,8 @@ final class Security
         $placement = Placement::query()->where('service_instance_id', $instance->id)->latest('id')->firstOrFail();
         $deployment = Deployment::query()->whereKey($placement->deployment_id)->firstOrFail();
         $deployment->forceFill(['image' => $image ?? '127.0.0.1:5000/mirror/docker.io/library/'.$name.'@'.self::DIGEST])->save();
-        $instance->forceFill(['active_deployment_id' => $deployment->id])->save();
+        // Automatic security fixes (D140) are off unless a test is about them.
+        $instance->forceFill(['active_deployment_id' => $deployment->id, 'security_updates' => $securityUpdates])->save();
 
         if ($public) {
             Domain::query()->create([
@@ -212,5 +215,33 @@ final class Security
     public static function kev(string $cve, string $added = '2026-10-03'): void
     {
         DB::table('known_exploited')->insert(['cve_id' => $cve, 'date_added' => $added, 'ransomware' => false]);
+    }
+
+    /**
+     * An automatic security fix (D140) of $instance, as the build side
+     * records it.
+     */
+    public static function patch(ServiceInstance $instance, string $name, string $from, string $to, SecurityPatchStatus $status = SecurityPatchStatus::Pending, ?Deployment $deployment = null, string $ecosystem = 'npm', ?string $lockfile = null, ?string $failure = null): SecurityPatch
+    {
+        $instance->loadMissing('environment');
+        $patch = SecurityPatch::query()->create([
+            'team_id' => $instance->team_id,
+            'project_id' => $instance->environment->project_id,
+            'environment_id' => $instance->environment_id,
+            'service_instance_id' => $instance->id,
+            'deployment_id' => $deployment?->id,
+            'ecosystem' => $ecosystem,
+            'name' => $name,
+            'from_version' => $from,
+            'to_version' => $to,
+            'lockfile' => $lockfile,
+            'started_at' => now(),
+        ]);
+
+        if ($status !== SecurityPatchStatus::Pending) {
+            $patch->transitionTo($status, $failure);
+        }
+
+        return $patch->refresh();
     }
 }

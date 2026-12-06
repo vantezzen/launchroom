@@ -1,0 +1,31 @@
+{
+  "id": "evg-cqaa2b3c4d5e6f7g8h99",
+  "name": "shop-shared",
+  "ownerId": "tea-cq1a2b3c4d5e6f7g8h90",
+  "environmentId": "evm-cq3a2b3c4d5e6f7g8h92",
+  "createdAt": "2026-11-20T10:00:00Z",
+  "updatedAt": "2026-11-20T10:00:00Z",
+  "serviceLinks": [
+    {
+      "id": "srv-cq4a2b3c4d5e6f7g8h93",
+      "name": "shop-web",
+      "type": "web"
+    },
+    {
+      "id": "crn-cq6a2b3c4d5e6f7g8h95",
+      "name": "shop-nightly",
+      "type": "cron"
+    }
+  ],
+  "envVars": [
+    {
+      "key": "SUPPORT_EMAIL",
+      "value": "help@acme.dev"
+    },
+    {
+      "key": "SENTRY_DSN",
+      "value": "https://rnd-sentry-5f4e3d2c@o1.ingest.sentry.io/42"
+    }
+  ],
+  "secretFiles": []
+}

@@ -14,10 +14,15 @@ use Spatie\LaravelData\Data;
  */
 final class InventorySource extends Data
 {
+    /**
+     * @param  list<InventoryPatch>|null  $patches
+     */
     public function __construct(
         public RepoSpec $repo,
         public ?string $rootDir = null,
         public ?Sealed $cloneToken = null,
         public ?Sealed $sshKey = null,
+        /** Security patches the build applied (daemon feature `securityPatches`, D140); null without any. */
+        public ?array $patches = null,
     ) {}
 }

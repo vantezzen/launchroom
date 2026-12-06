@@ -62,6 +62,8 @@ final class CanvasNodeData extends Data
         public ?string $stagedSummary = null,
         /** Crons: the cron expression they run on. */
         public ?string $schedule = null,
+        /** A request-path cron's request ("GET /api/cron", D139). */
+        public ?string $request = null,
         /** Variables of this service whose references point nowhere (staged changes only; Apply refuses them). */
         public int $brokenReferences = 0,
         /** Open "Action needed" findings ("5 security updates", design-system §3.3). */

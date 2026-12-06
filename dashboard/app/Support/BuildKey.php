@@ -52,7 +52,10 @@ final class BuildKey
         return $keys;
     }
 
-    public static function compute(ServiceSpec $service, ?string $commitSha, string $buildSecretsMac): string
+    /**
+     * @param  list<array<mixed>>  $securityPatches  the deployment's security patches (D140); part of the key only when non-empty
+     */
+    public static function compute(ServiceSpec $service, ?string $commitSha, string $buildSecretsMac, array $securityPatches = []): string
     {
         return hash('sha256', CanonicalJson::encode([
             'v' => 1,
@@ -63,6 +66,7 @@ final class BuildKey
             'secrets' => $buildSecretsMac,
             'recipe' => Grammar::BUILD_RECIPE,
             ...($service->phpExtensions === [] ? [] : ['phpExtensions' => array_map(static fn (PhpExtension $extension): array => $extension->toArray(), $service->phpExtensions)]),
+            ...($securityPatches === [] ? [] : ['securityPatches' => $securityPatches]),
         ]));
     }
 }

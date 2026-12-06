@@ -9,6 +9,8 @@ use App\Data\Deployments\DeploymentChecksData;
 use App\Data\Deployments\DeploymentPlanData;
 use App\Data\Deployments\RuntimeFindingData;
 use App\Data\Protocol\V1\ImageFacts;
+use App\Data\Protocol\V1\SecurityPatch;
+use App\Data\Protocol\V1\SecurityPatchResult;
 use App\Enums\CheckGateState;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\DeploymentFailureClass;
@@ -74,6 +76,7 @@ use LogicException;
  * @property string|null $title what changed, in words ("GREETING added", "First deploy"; DeploymentTitles); null: the commit or the trigger says it
  * @property bool $short_gap the old copy stops before the new one starts, allowed for this deployment (docs/04 §8 "Short gap")
  * @property bool $no_cache built again without BuildKit's layer cache and without reusing an image (D132 "Rebuild without cache")
+ * @property list<array{ecosystem: string, name: string, version: string, fixed: string}>|null $security_patches the security patches its build is sent (D140, BuildInputs.securityPatches); null: none
  * @property int|null $actor_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -377,6 +380,26 @@ final class Deployment extends Model
     }
 
     /**
+     * The security patches its build is sent (D140).
+     *
+     * @return list<SecurityPatch>
+     */
+    public function securityPatchList(): array
+    {
+        return array_map(SecurityPatch::from(...), $this->security_patches ?? []);
+    }
+
+    /**
+     * What its build did with each security patch (D140), from the build summary.
+     *
+     * @return list<SecurityPatchResult>
+     */
+    public function securityPatchResults(): array
+    {
+        return $this->plan?->summary->securityPatches ?? [];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -397,6 +420,7 @@ final class Deployment extends Model
             'hold_traffic' => 'boolean',
             'short_gap' => 'boolean',
             'no_cache' => 'boolean',
+            'security_patches' => 'array',
             'probation_until' => 'datetime',
             'image_facts' => ImageFacts::class,
             'runtime_finding' => RuntimeFindingData::class,

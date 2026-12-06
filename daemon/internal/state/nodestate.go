@@ -48,6 +48,10 @@ type NodeState struct {
 	// Hibernation lists the groups of services that may hibernate on this
 	// server (D115, docs/24; daemon feature "hibernation"). Omitted: none.
 	Hibernation *HibernationSpec `json:"hibernation,omitzero" jsonschema:"nullable" lr:"feature=hibernation"`
+	// CronRequests are cron services that request a path on their parent
+	// app on a schedule (D139, daemon feature "cronRequest"); they have no
+	// container. Omitted: none.
+	CronRequests []CronRequestSpec `json:"cronRequests,omitzero" jsonschema:"nullable,maxItems=1024" lr:"feature=cronRequest"`
 }
 
 // VolumeDeletion is one explicit volume deletion request. launchroomd deletes
@@ -719,6 +723,12 @@ func (s *NodeState) Validate() error {
 		if w.PublishOnMesh != nil {
 			meshPorts = append(meshPorts, w.PublishOnMesh.Ports()...)
 		}
+	}
+	checkCount(&e, "cronRequests", len(s.CronRequests), 0, maxListItems)
+	for i := range s.CronRequests {
+		c := &s.CronRequests[i]
+		c.validate(&e, idx("cronRequests", i))
+		wlIDs = append(wlIDs, c.ID)
 	}
 	unique(&e, "workloads.id", wlIDs)
 	unique(&e, "workloads.publishOnMesh.port", meshPorts)

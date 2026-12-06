@@ -61,6 +61,9 @@
             "name": "Deploy hooks"
         },
         {
+            "name": "Project imports"
+        },
+        {
             "name": "Account"
         },
         {
@@ -2936,6 +2939,169 @@
                 }
             }
         },
+        "/environments/{environment}/services/{service}/cron-request-runs": {
+            "post": {
+                "operationId": "runCronRequest",
+                "summary": "Run a cron that requests a path now",
+                "description": "Requests the path on its app's private address from the live version, like a scheduled run. A cron that runs a command runs with POST …/command-runs {\"scheduled\": true} instead. Follow it with GET …/cron-request-runs/{task}.\n\nRequires the `run` ability.",
+                "tags": [
+                    "Commands"
+                ],
+                "x-launchroom-ability": "run",
+                "x-launchroom-scope": "service",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "environment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "service",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CronRequestRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/environments/{environment}/services/{service}/cron-request-runs/{task}": {
+            "get": {
+                "operationId": "getCronRequestRun",
+                "summary": "A request cron's Run now and its outcome",
+                "description": "`run.running` is true until the server reported the answer: status code, duration and, for a failed one, the start of the answer.\n\nRequires the `run` ability.",
+                "tags": [
+                    "Commands"
+                ],
+                "x-launchroom-ability": "run",
+                "x-launchroom-scope": "service",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "environment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "service",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "task",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z]{2,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CronRequestRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
         "/environments/{environment}/services/{service}/deploy": {
             "post": {
                 "operationId": "deployService",
@@ -4569,6 +4735,1521 @@
                 }
             }
         },
+        "/import-platforms": {
+            "get": {
+                "operationId": "listImportPlatforms",
+                "summary": "Platforms launchroom imports from, with where to find each token",
+                "description": "`available` says which have a reader in this version. The rest are listed so clients can say they come later.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ImportSourceOptionData"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs": {
+            "get": {
+                "operationId": "listImportRuns",
+                "summary": "Imports of the token's team, newest first",
+                "description": "The 50 newest.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ImportRunSummaryData"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}": {
+            "get": {
+                "operationId": "getImportRun",
+                "summary": "An import: the reading, then the run with its rows and open questions",
+                "description": "`finished` says it ended. While it reads the source, `discovery` has the progress; once started, `projects` has one block per project with its rows and `questions` what the run waits on.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/answers": {
+            "post": {
+                "operationId": "answerImportQuestion",
+                "summary": "Answer a Needs-you question",
+                "description": "One of the question's `choices`. A pasted value (`provide_value`) is sealed into the import's vault at once and never comes back; `text` names a project or sets a cron schedule; `serverId` and `repositoryId` pick a server or repository from the plan's lists. Works while planning and while the run waits.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AnswerImportQuestionData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportPlanResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/cancel": {
+            "post": {
+                "operationId": "cancelImportRun",
+                "summary": "Cancel an import",
+                "description": "Open rows stop; projects it created stay. The source token is deleted unless the source is kept.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/choices": {
+            "put": {
+                "operationId": "saveImportChoices",
+                "summary": "Choose what to import",
+                "description": "Everything, or source projects by ref; items and environments to leave out; projects to import again; names for the planned projects. Answers the plan for the new choices.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveImportChoicesData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportPlanResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/cutover": {
+            "get": {
+                "operationId": "getImportCutover",
+                "summary": "The switch: who serves each domain, and the databases to copy again",
+                "description": "launchroom never changes DNS records; each domain lists the records to set and its latest check.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportCutoverResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/discover": {
+            "post": {
+                "operationId": "retryImportDiscovery",
+                "summary": "Read the source again after the reading stopped",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/inventory": {
+            "get": {
+                "operationId": "getImportInventory",
+                "summary": "What launchroom read at the source",
+                "description": "Projects, environments, services and databases with variable keys and flags. Never a value. Available once the reading finished, until 7 days after the import ended.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportInventoryResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/items/{importItem}/check": {
+            "post": {
+                "operationId": "checkImportDomain",
+                "summary": "Check a domain row's DNS now",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "importItem",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^iri_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportCutoverResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/items/{importItem}/copy-latest": {
+            "post": {
+                "operationId": "copyLatestImportData",
+                "summary": "Copy a database's latest data before the switch",
+                "description": "Stop the app at the source first and send `sourceStopped: true`. The launchroom apps that use the database stop until the copy is in.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "importItem",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^iri_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CopyLatestDataInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/items/{importItem}/retry": {
+            "post": {
+                "operationId": "retryImportItem",
+                "summary": "Retry a failed row from the step that failed",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "importItem",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^iri_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/items/{importItem}/skip": {
+            "post": {
+                "operationId": "skipImportItem",
+                "summary": "Skip a row",
+                "description": "A database needs `confirmed: true`: its apps then start on an empty database.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "importItem",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^iri_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SkipImportItemData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/items/{importItem}/upload": {
+            "post": {
+                "operationId": "createImportItemUpload",
+                "summary": "Announce a dump upload for a database row",
+                "description": "Needs `data:transfer` too. Send the chunks and complete it with the transfer endpoints (PUT /transfers/{transfer}/chunks/{index}, POST /transfers/{transfer}/complete); the row copies the dump once it is complete.\n\nRequires the `projects:import` and `data:transfer` abilities.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "data:transfer",
+                "x-launchroom-scope": "team",
+                "x-launchroom-abilities": [
+                    "projects:import",
+                    "data:transfer"
+                ],
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "importItem",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^iri_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateTransferInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TransferData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/plan": {
+            "get": {
+                "operationId": "getImportPlan",
+                "summary": "The plan for the current choices",
+                "description": "Computed again on every change while planning, frozen once started. `canStart` and `startBlocked` say whether POST …/start is accepted; `questions` are the Needs-you questions with their choices.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportPlanResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-runs/{importRun}/start": {
+            "post": {
+                "operationId": "startImportRun",
+                "summary": "Start the import",
+                "description": "Freezes the plan and creates the projects, copies, volumes and domains as rows. The apps at the source keep running until you switch domains.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importRun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^irn_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-sources": {
+            "get": {
+                "operationId": "listImportSources",
+                "summary": "Platforms kept connected for more imports",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ImportSourceData"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/ListMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "connectImportSource",
+                "summary": "Connect a platform and start reading it",
+                "description": "Checks the token with one read first: a wrong token, a missing scope or an unreachable panel is a validation error on that field (`scopes.<n>` per missing scope). Then the token is sealed and a new import starts reading; follow it with GET /import-runs/{run}. The token never comes back.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConnectImportSourceData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-sources/{importSource}": {
+            "delete": {
+                "operationId": "deleteImportSource",
+                "summary": "Disconnect a platform and delete its token",
+                "description": "Refused while launchroom reads it. Revoke the token at the platform too.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importSource",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^isr_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Done."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "updateImportSource",
+                "summary": "Keep a platform connected after its import, or not",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importSource",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^isr_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateImportSourceData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportSourceData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-sources/{importSource}/runs": {
+            "post": {
+                "operationId": "startImportFromSource",
+                "summary": "Start another import from a kept platform",
+                "description": "Requires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importSource",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^isr_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/import-sources/{importSource}/token": {
+            "put": {
+                "operationId": "reconnectImportSource",
+                "summary": "Give a connected platform a new token",
+                "description": "Checked like a new connection; a reading that stopped on the old token continues where it stopped.\n\nRequires the `projects:import` ability.",
+                "tags": [
+                    "Project imports"
+                ],
+                "x-launchroom-ability": "projects:import",
+                "x-launchroom-scope": "team",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "importSource",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^isr_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReconnectImportSourceData"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ImportSourceData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
         "/imports/{import}": {
             "get": {
                 "operationId": "getImport",
@@ -4991,7 +6672,7 @@
             "get": {
                 "operationId": "listSecurityFindings",
                 "summary": "Findings of the token's team",
-                "description": "Open findings by default, \"Action needed\" first. `level` is `action_needed` or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from \"Action needed\".\n\nRequires the `read` ability.",
+                "description": "Open findings by default, \"Action needed\" first. `level` is `action_needed` (Act now), `fixing` (an automatic security fix covers it) or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from \"Act now\".\n\nRequires the `read` ability.",
                 "tags": [
                     "Security"
                 ],
@@ -6269,6 +7950,55 @@
                 ],
                 "additionalProperties": false
             },
+            "AnswerImportQuestionData": {
+                "type": "object",
+                "description": "POST imports/{importRun}/answers: the answer to one Needs-you question, in planning or while the run waits. A pasted value (`value`, value_unknown) is sealed into the run's vault and answered by its ref; it never comes back.",
+                "properties": {
+                    "questionId": {
+                        "type": "string",
+                        "maxLength": 512
+                    },
+                    "choice": {
+                        "$ref": "#/components/schemas/NeedsYouChoice"
+                    },
+                    "value": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 65536
+                    },
+                    "text": {
+                        "description": "A project name (rename) or a cron expression (set_schedule).",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 255
+                    },
+                    "serverId": {
+                        "description": "`srv_…` (use_server).",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 40
+                    },
+                    "repositoryId": {
+                        "description": "`ghr_…` / `gir_…` (pick_repository).",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 40
+                    }
+                },
+                "required": [
+                    "questionId",
+                    "choice"
+                ],
+                "additionalProperties": false
+            },
             "ApiAbility": {
                 "type": "string",
                 "enum": [
@@ -6281,9 +8011,10 @@
                     "data:transfer",
                     "run",
                     "fix",
-                    "update"
+                    "update",
+                    "projects:import"
                 ],
-                "description": "What an API token may do. The single list: routes declare one (RequireTokenAbility) and self::grants() narrows the owner's role inside User::hasTeamPermission(), so a token never exceeds its owner and never reaches a permission no ability maps to (servers, members, team, exposure; backups only through the opt-in `data:transfer` on the transfer endpoints; exec only through the opt-in `run` on the command endpoints, D105, and never a console or SSH; image changes only through `update` on the app-update endpoint, D106). Values are stored on tokens: never rename one."
+                "description": "What an API token may do. The single list: routes declare one (RequireTokenAbility) and self::grants() narrows the owner's role inside User::hasTeamPermission(), so a token never exceeds its owner and never reaches a permission no ability maps to (servers, members, team, exposure; backups only through the opt-in `data:transfer` on the transfer endpoints; exec only through the opt-in `run` on the command endpoints, D105, and never a console or SSH; image changes only through `update` on the app-update endpoint, D106; imports from other platforms only through `projects:import` on the import endpoints, D134). Values are stored on tokens: never rename one."
             },
             "ApiCommitData": {
                 "type": "object",
@@ -8105,6 +9836,65 @@
                 ],
                 "description": "The outcome of the last read of an environment's launchroom.json."
             },
+            "ConnectImportSourceData": {
+                "type": "object",
+                "description": "POST imports/sources: connect a platform and start reading it. The token is checked with one read before anything is stored, then sealed (ImportVault); it never comes back.",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "token": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 4096
+                    },
+                    "baseUrl": {
+                        "description": "Self-hosted panels: https://panel.example.com",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 2048
+                    },
+                    "allowPrivateNetwork": {
+                        "description": "Owners only: the panel is on a private address (R5 LAN override).",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "keep": {
+                        "description": "Keep the source connected after the run (else its token is deleted when the run ends).",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "scope": {
+                        "description": "Hosted platforms: the team or workspace to read (an id, a slug or a name), when the token reaches several. Empty: every one it reaches.",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 255,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,254}$"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "token"
+                ],
+                "additionalProperties": false
+            },
+            "CopyLatestDataInput": {
+                "type": "object",
+                "description": "POST imports/{importRun}/items/{importItem}/copy-latest: copy a database's data again, replacing what the first copy brought, once the user stopped the app at the source.",
+                "properties": {
+                    "sourceStopped": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "sourceStopped"
+                ],
+                "additionalProperties": false
+            },
             "CreateDeploymentInput": {
                 "type": "object",
                 "description": "`POST /environments/{environment}/deployments`: a commit of a git service (`sha`, else the head of branch `ref`, else the head of the tracked branch), or `redeploy` of the current commit.",
@@ -8229,6 +10019,145 @@
                 ],
                 "additionalProperties": false
             },
+            "CronRequestRunResource": {
+                "type": "object",
+                "description": "Run now of a cron that requests a path (D139): the task that carries it and the run as the cron's history shows it (status code, duration, the start of a failed answer, masked).",
+                "properties": {
+                    "task": {
+                        "description": "`tsk_…`: follow it with GET …/cron-request-runs/{task}.",
+                        "type": "string"
+                    },
+                    "run": {
+                        "description": "Null until the run is recorded.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CronRunData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "task",
+                    "run"
+                ],
+                "additionalProperties": false
+            },
+            "CronRunData": {
+                "type": "object",
+                "description": "One run of a scheduled cron service (`cron_runs`, G19): when it started and ended, how (`exitMeaning`: ExitMeaning's sentence, null for a clean exit). `running`: no end reported yet. `timedOut`: launchroom stopped it after the cron's timeout (D131). `manual`: started with Run now, as the one-off command run `commandRunId` (D105). A request-path cron's run (D139) has the app's answer: `statusCode`, `durationMs`, the start of the answer as masked text (`response`), or `requestError` when there was none; its Run now is the task `taskId`.",
+                "properties": {
+                    "startedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "exitCode": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "oomKilled": {
+                        "type": "boolean"
+                    },
+                    "running": {
+                        "type": "boolean"
+                    },
+                    "failed": {
+                        "type": "boolean"
+                    },
+                    "exitMeaning": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "timedOut": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "manual": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "commandRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "statusCode": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "durationMs": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "response": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "requestError": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "taskId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "startedAt",
+                    "finishedAt",
+                    "exitCode",
+                    "oomKilled",
+                    "running",
+                    "failed",
+                    "exitMeaning"
+                ],
+                "additionalProperties": false
+            },
+            "CutoverState": {
+                "type": "string",
+                "enum": [
+                    "at_source",
+                    "switching",
+                    "live"
+                ],
+                "description": "Where one imported domain's traffic goes, from its latest DNS check: still the old platform, pointing here but not answering yet (proxy, certificate), or served by launchroom."
+            },
+            "DataPath": {
+                "type": "string",
+                "enum": [
+                    "url",
+                    "backup_file",
+                    "backup_link",
+                    "upload",
+                    "empty"
+                ],
+                "description": "How one logical database's data comes in, best first: pulled by the target server from a connection URL (D55), streamed from a dump file the source already wrote to S3 (`db_import` source `remote_file`), streamed from a dump at a link the user pasted (Heroku's `pg:backups:url`, also `remote_file`), uploaded by the user, or not at all."
+            },
             "DataSubject": {
                 "type": "string",
                 "enum": [
@@ -8236,6 +10165,19 @@
                     "volume"
                 ],
                 "description": "What an import or export reads or writes: a managed database or a service volume."
+            },
+            "DataUnlock": {
+                "type": "string",
+                "enum": [
+                    "dokploy_external_port",
+                    "coolify_make_public",
+                    "railway_public_networking",
+                    "secret_connection_string",
+                    "netlify_database_owner",
+                    "heroku_pg_backups",
+                    "render_ip_allow_list"
+                ],
+                "description": "What the user does at the source so a launchroom server can reach a database for the copy, shown as steps on the reach_database question."
             },
             "DecodeTraceInput": {
                 "type": "object",
@@ -8615,8 +10557,176 @@
                     "api",
                     "restart",
                     "start",
-                    "update"
+                    "update",
+                    "security_update"
                 ]
+            },
+            "DiscoveryPhase": {
+                "type": "string",
+                "enum": [
+                    "projects",
+                    "services",
+                    "variables",
+                    "databases",
+                    "domains",
+                    "backups"
+                ],
+                "description": "What a reader is reading right now, for the progress line while a source is discovered."
+            },
+            "DnsCheckData": {
+                "type": "object",
+                "description": "Outcome of a live DNS check: does `hostname` reach the edge servers?",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/DnsCheckStatus"
+                    },
+                    "hostname": {
+                        "type": "string"
+                    },
+                    "addresses": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "cname": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "checkedAt": {
+                        "type": "string"
+                    },
+                    "proxy": {
+                        "description": "The proxy the records point at (\"Cloudflare\"), when known.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reachedOverHttp": {
+                        "description": "The HTTP check reached one of our servers (proxy, NAT port forward).",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "zone": {
+                        "description": "The DNS zone the name lives in (\"example.co.uk\"), from its NS records.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "provider": {
+                        "description": "Where that zone's DNS is managed, when its nameservers are known ones.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DnsProvider"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "nextCheckAt": {
+                        "description": "When launchroom checks again by itself.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "status",
+                    "hostname",
+                    "addresses",
+                    "expected",
+                    "cname",
+                    "message",
+                    "checkedAt"
+                ],
+                "additionalProperties": false
+            },
+            "DnsCheckStatus": {
+                "type": "string",
+                "enum": [
+                    "ok",
+                    "proxied",
+                    "mismatch",
+                    "missing",
+                    "unknown",
+                    "error"
+                ],
+                "description": "Outcome of a live DNS check. Stored in `domains.verification` and `dashboard_domain_changes.dns`.",
+                "x-launchroom-tones": {
+                    "ok": "active",
+                    "proxied": "warning",
+                    "mismatch": "failed",
+                    "missing": "warning",
+                    "unknown": "warning",
+                    "error": "warning"
+                }
+            },
+            "DnsProvider": {
+                "type": "string",
+                "enum": [
+                    "cloudflare",
+                    "godaddy",
+                    "namecheap",
+                    "squarespace",
+                    "porkbun",
+                    "route53",
+                    "azure",
+                    "digitalocean",
+                    "hetzner",
+                    "ionos",
+                    "ovh",
+                    "gandi",
+                    "hostinger",
+                    "strato",
+                    "namecom",
+                    "dnsimple",
+                    "netlify",
+                    "vercel",
+                    "bunny",
+                    "desec",
+                    "linode",
+                    "vultr",
+                    "infomaniak",
+                    "transip"
+                ],
+                "description": "Where a domain's DNS is managed, recognised from its zone's nameservers. The domains section shows that provider's own steps for adding a record; display only, never routing."
+            },
+            "DnsRecordData": {
+                "type": "object",
+                "description": "A DNS record the user creates at their DNS provider for a custom domain.",
+                "properties": {
+                    "type": {
+                        "description": "`A`, `AAAA` or `CNAME`.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "type",
+                    "name",
+                    "value"
+                ],
+                "additionalProperties": false
             },
             "DomainKind": {
                 "type": "string",
@@ -9251,7 +11361,7 @@
             },
             "FindingFixData": {
                 "type": "object",
-                "description": "\"How to fix\" at the top of a finding: one step in a sentence, built by App\\Support\\Security\\FindingFix. Kinds: `redeploy` (an image service: pulling its tag again brings a fixed build), `update_dependency` (a package in the app's lockfile, with the command), `rebuild` (from the base image of an app launchroom builds), `new_image` (a database or worker image: a newer image version), `none` (no fixed version yet), `fixed` (resolved).",
+                "description": "\"How to fix\" at the top of a finding: one step in a sentence, built by App\\Support\\Security\\FindingFix. Kinds: `redeploy` (an image service: pulling its tag again brings a fixed build), `update_dependency` (a package in the app's lockfile, with the command), `rebuild` (from the base image of an app launchroom builds), `new_image` (a database or worker image: a newer image version), `none` (no fixed version yet), `fixed` (resolved), `automatic` (an automatic security fix is on its way, D140).",
                 "properties": {
                     "kind": {
                         "type": "string"
@@ -9326,9 +11436,1091 @@
                 "type": "string",
                 "enum": [
                     "action_needed",
+                    "fixing",
                     "worth_knowing"
                 ],
-                "description": "The two alert levels: \"Action needed\" notifies and leads the Security page; \"Worth knowing\" is listed quietly and never notifies."
+                "description": "The three outcomes of a finding: \"Act now\" (stored as `action_needed`) notifies and leads the Security page; \"Fixing automatically\" is covered by an automatic security fix and shows in the calm \"Fixed for you\" card; \"Worth knowing\" is listed quietly. Only \"Act now\" notifies and counts. Values are stored: never rename them."
+            },
+            "ImportChoices": {
+                "type": "object",
+                "description": "What the user chose in the Choose and Review steps. Holds no values: a pasted value is sealed into the run's vault first and answered by its ref.",
+                "properties": {
+                    "everything": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "leaveOut": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "importAgain": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "names": {
+                        "description": "A JSON object even when empty: API clients (the CLI) read it as a map.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "answers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NeedsYouAnswer"
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ImportCopyLatestData": {
+                "type": "object",
+                "description": "Copy latest data for one database on the cutover page: the copy runs again with replace once the user confirmed the old app is stopped.",
+                "properties": {
+                    "itemId": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "running": {
+                        "type": "boolean"
+                    },
+                    "copiedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "canRun": {
+                        "type": "boolean"
+                    },
+                    "blocked": {
+                        "description": "Why it can't run now, one sentence.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "itemId",
+                    "label",
+                    "running",
+                    "copiedAt",
+                    "canRun",
+                    "blocked"
+                ],
+                "additionalProperties": false
+            },
+            "ImportCutoverDomainData": {
+                "type": "object",
+                "description": "One domain on the cutover page: who serves it, the launchroom address to check first, the records to set and the latest check.",
+                "properties": {
+                    "itemId": {
+                        "description": "The domain item (`iri_…`): Check now posts to it.",
+                        "type": "string"
+                    },
+                    "hostname": {
+                        "type": "string"
+                    },
+                    "project": {
+                        "type": "string"
+                    },
+                    "service": {
+                        "type": "string"
+                    },
+                    "serviceHref": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "launchroomUrl": {
+                        "description": "The service's launchroom address (\"Open launchroom address\").",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/CutoverState"
+                    },
+                    "dnsAtSource": {
+                        "description": "The old platform hosts this domain's DNS: change the records there.",
+                        "type": "boolean"
+                    },
+                    "records": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DnsRecordData"
+                        }
+                    },
+                    "check": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DnsCheckData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "sourceRecords": {
+                        "description": "The records the source's DNS has for it now (\"TYPE name value\"), when it hosts the zone.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "itemId",
+                    "hostname",
+                    "project",
+                    "service",
+                    "serviceHref",
+                    "launchroomUrl",
+                    "state",
+                    "dnsAtSource",
+                    "records",
+                    "check"
+                ],
+                "additionalProperties": false
+            },
+            "ImportCutoverHintData": {
+                "type": "object",
+                "description": "What to do at the source before the last copy, with the source's own commands filled in for the imported apps.",
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    },
+                    "commands": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "text",
+                    "commands"
+                ],
+                "additionalProperties": false
+            },
+            "ImportCutoverResource": {
+                "type": "object",
+                "description": "The switch: who serves each imported domain now and the records to point it at launchroom, and the databases whose latest data can be copied once the app at the source is stopped.",
+                "properties": {
+                    "run": {
+                        "description": "`irn_…`",
+                        "type": "string"
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportCutoverDomainData"
+                        }
+                    },
+                    "databases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportCopyLatestData"
+                        }
+                    },
+                    "lowerTtlHint": {
+                        "description": "A domain still points at the old platform: lower its TTL first.",
+                        "type": "boolean"
+                    },
+                    "hints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportCutoverHintData"
+                        }
+                    }
+                },
+                "required": [
+                    "run",
+                    "domains",
+                    "databases",
+                    "lowerTtlHint",
+                    "hints"
+                ],
+                "additionalProperties": false
+            },
+            "ImportDiscoveryData": {
+                "type": "object",
+                "description": "How far reading the source got: the phase, requests done of the expected total, when a rate-limited reading continues, and why it stopped.",
+                "properties": {
+                    "phase": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DiscoveryPhase"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "done": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "resumeAt": {
+                        "description": "The source limited the requests: reading continues then.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "failure": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SourceFailureReason"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "missingScopes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingScope"
+                        }
+                    },
+                    "reconnect": {
+                        "description": "The reading stopped on the token: send a new one with PUT /import-sources/{source}/token.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "phase",
+                    "done",
+                    "total",
+                    "resumeAt",
+                    "failure",
+                    "missingScopes",
+                    "reconnect"
+                ],
+                "additionalProperties": false
+            },
+            "ImportDoneData": {
+                "type": "object",
+                "description": "The run-level summary once a run ended.",
+                "properties": {
+                    "tone": {
+                        "description": "The worst row's tone: the header is never greener than it.",
+                        "$ref": "#/components/schemas/StatusTone"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportDoneRowData"
+                        }
+                    },
+                    "staysAtSource": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "domainsToSwitch": {
+                        "description": "Imported domains that still point at the old platform.",
+                        "type": "integer"
+                    },
+                    "tokenDeleted": {
+                        "type": "boolean"
+                    },
+                    "revokeHint": {
+                        "description": "Where to revoke the token at the source.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "tone",
+                    "title",
+                    "rows",
+                    "staysAtSource",
+                    "domainsToSwitch",
+                    "tokenDeleted",
+                    "revokeHint"
+                ],
+                "additionalProperties": false
+            },
+            "ImportDoneRowData": {
+                "type": "object",
+                "description": "One row of the done screen: a result or a next step. The screen is never greener than its worst row.",
+                "properties": {
+                    "tone": {
+                        "$ref": "#/components/schemas/StatusTone"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "href": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "tone",
+                    "title",
+                    "detail",
+                    "href"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryDatabaseData": {
+                "type": "object",
+                "description": "A database at the source and whether launchroom can copy its data.",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "engine": {
+                        "$ref": "#/components/schemas/SourceDatabaseEngine"
+                    },
+                    "version": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "databases": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "sizeBytes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "reachable": {
+                        "description": "A launchroom server can connect to it from the internet now.",
+                        "type": "boolean"
+                    },
+                    "unlock": {
+                        "description": "What to change at the source so launchroom can copy the data.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DataUnlock"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "hasBackups": {
+                        "description": "The source wrote dump files launchroom can copy from.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "ref",
+                    "name",
+                    "engine",
+                    "version",
+                    "databases",
+                    "sizeBytes",
+                    "reachable",
+                    "unlock",
+                    "hasBackups"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryEnvironmentData": {
+                "type": "object",
+                "description": "An environment of a source project with what runs in it.",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "production": {
+                        "type": "boolean"
+                    },
+                    "ephemeral": {
+                        "description": "A pull request's environment: it becomes preview settings, never a launchroom environment.",
+                        "type": "boolean"
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryServiceData"
+                        }
+                    },
+                    "databases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryDatabaseData"
+                        }
+                    },
+                    "sharedVariables": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryVariableData"
+                        }
+                    }
+                },
+                "required": [
+                    "ref",
+                    "name",
+                    "production",
+                    "ephemeral",
+                    "services",
+                    "databases",
+                    "sharedVariables"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryProjectData": {
+                "type": "object",
+                "description": "A project at the source. `ref` is what choices and `leaveOut` name.",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "chosen": {
+                        "description": "The choices include it (everything, or it is one of the chosen projects).",
+                        "type": "boolean"
+                    },
+                    "environments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryEnvironmentData"
+                        }
+                    }
+                },
+                "required": [
+                    "ref",
+                    "name",
+                    "chosen",
+                    "environments"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryResource": {
+                "type": "object",
+                "description": "What launchroom read at the source: projects, their environments, services and databases with variable keys and flags. Never a value: those stay sealed in the import's vault.",
+                "properties": {
+                    "source": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "account": {
+                        "type": "string"
+                    },
+                    "readAt": {
+                        "type": "string"
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryProjectData"
+                        }
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "source",
+                    "account",
+                    "readAt",
+                    "projects",
+                    "warnings"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryServiceData": {
+                "type": "object",
+                "description": "A service at the source: how it builds, its schedule, its custom domains and its variables by key, and what launchroom can't bring along.",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/SourceServiceKind"
+                    },
+                    "repository": {
+                        "description": "\"owner/name\" at its git provider.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "branch": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "image": {
+                        "description": "The image it runs, for image services.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "schedule": {
+                        "description": "Cron services: when it runs.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "replicas": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "variables": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportInventoryVariableData"
+                        }
+                    },
+                    "unsupported": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "ref",
+                    "name",
+                    "kind",
+                    "repository",
+                    "branch",
+                    "image",
+                    "schedule",
+                    "replicas",
+                    "domains",
+                    "variables",
+                    "unsupported"
+                ],
+                "additionalProperties": false
+            },
+            "ImportInventoryVariableData": {
+                "type": "object",
+                "description": "A variable by its key. The value never leaves the vault.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "readable": {
+                        "description": "The source hands out its value (false: it asks for one before the deploy).",
+                        "type": "boolean"
+                    },
+                    "secret": {
+                        "type": "boolean"
+                    },
+                    "reference": {
+                        "description": "It points at another service or database there (a reference).",
+                        "type": "boolean"
+                    },
+                    "preview": {
+                        "description": "Only for preview deployments at the source.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "key",
+                    "readable",
+                    "secret",
+                    "reference",
+                    "preview"
+                ],
+                "additionalProperties": false
+            },
+            "ImportItemKind": {
+                "type": "string",
+                "enum": [
+                    "project",
+                    "database",
+                    "volume",
+                    "domain"
+                ],
+                "description": "One row of an import run: a launchroom project, the data of one logical database, the files of one volume, or one domain to switch."
+            },
+            "ImportItemStatus": {
+                "type": "string",
+                "enum": [
+                    "pending",
+                    "running",
+                    "waiting",
+                    "done",
+                    "failed",
+                    "skipped",
+                    "cancelled"
+                ],
+                "description": "State of one import item, next to its step: pending (queued, or waiting for the items it depends on) → running (its step works) ⇄ waiting (a Needs-you answer or the user's upload) → done; running | waiting → failed (Retry puts it back to pending at the failed step); pending | waiting | failed → skipped; open items → cancelled when the run is."
+            },
+            "ImportItemStep": {
+                "type": "string",
+                "enum": [
+                    "create",
+                    "prepare",
+                    "wait_for_data",
+                    "deploy",
+                    "health",
+                    "ready",
+                    "reach",
+                    "copy",
+                    "verify",
+                    "done",
+                    "upload",
+                    "fill",
+                    "filled",
+                    "dns",
+                    "live"
+                ],
+                "description": "Where an import item is in its kind's sequence. Each step leads only to the next one of the same kind; the last one is final. - project: create (ApplyBlueprint without deploying) → prepare (its databases start alone, prepare_import) → wait_for_data → deploy → health → ready; - database: reach (db_import inspect) → copy (db_import replace) → verify (row or document counts) → done; - volume: upload (waits for the user's archive) → fill (volume_import) → filled; - domain: dns (added, waits for the records to point here) → live."
+            },
+            "ImportPlanDataItemData": {
+                "type": "object",
+                "description": "One logical database whose data comes across, and how.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "project": {
+                        "type": "string"
+                    },
+                    "service": {
+                        "description": "The database service's key in the project.",
+                        "type": "string"
+                    },
+                    "source": {
+                        "description": "The source database's ref.",
+                        "type": "string"
+                    },
+                    "path": {
+                        "$ref": "#/components/schemas/DataPath"
+                    },
+                    "sourceDatabase": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetDatabase": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "unlock": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DataUnlock"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "expectedBytes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "question": {
+                        "description": "The question it waits for.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "environment": {
+                        "description": "The planned environment it fills; null: production.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "key",
+                    "project",
+                    "service",
+                    "source",
+                    "path",
+                    "sourceDatabase",
+                    "targetDatabase",
+                    "unlock",
+                    "expectedBytes",
+                    "question",
+                    "environment"
+                ],
+                "additionalProperties": false
+            },
+            "ImportPlanEnvironmentData": {
+                "type": "object",
+                "description": "A lasting environment (staging) the import creates next to production.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "project": {
+                        "description": "The planned project's key.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "description": "The source environment's ref (for `leaveOut`).",
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "project",
+                    "name",
+                    "source",
+                    "notes"
+                ],
+                "additionalProperties": false
+            },
+            "ImportPlanProjectData": {
+                "type": "object",
+                "description": "One launchroom project the import creates: its services, the source projects it joins and why, and whether it fits a server.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sourceProjects": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "joinedBecause": {
+                        "description": "Why source projects were joined (\"api and blog both use postgres-main\"); null for one source project.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "services": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportPlanServiceData"
+                        }
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "fits": {
+                        "type": "boolean"
+                    },
+                    "serverName": {
+                        "description": "The server it is placed on.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "memoryMb": {
+                        "type": "integer"
+                    },
+                    "diskMb": {
+                        "type": "integer"
+                    },
+                    "problems": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "name",
+                    "sourceProjects",
+                    "joinedBecause",
+                    "services",
+                    "notes",
+                    "fits",
+                    "serverName",
+                    "memoryMb",
+                    "diskMb",
+                    "problems"
+                ],
+                "additionalProperties": false
+            },
+            "ImportPlanResource": {
+                "type": "object",
+                "description": "The plan for the current choices, as Review shows it: the numbers, the launchroom projects with their services and why source projects were joined, where each source item goes or why not, the data copies and domains, and the Needs-you questions. Value-free.",
+                "properties": {
+                    "run": {
+                        "description": "`irn_…`",
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ProjectImportStatus"
+                    },
+                    "canStart": {
+                        "description": "POST /import-runs/{run}/start would be accepted now.",
+                        "type": "boolean"
+                    },
+                    "startBlocked": {
+                        "description": "Why it can't start yet: no server, or a question that holds the start.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "stats": {
+                        "$ref": "#/components/schemas/ImportPlanStatsData"
+                    },
+                    "choices": {
+                        "$ref": "#/components/schemas/ImportChoices"
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportPlanProjectData"
+                        }
+                    },
+                    "environments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportPlanEnvironmentData"
+                        }
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedService"
+                        }
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportPlanDataItemData"
+                        }
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlannedDomainItem"
+                        }
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NeedsYouQuestion"
+                        }
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "servers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportServerData"
+                        }
+                    },
+                    "repositories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRepositoryData"
+                        }
+                    }
+                },
+                "required": [
+                    "run",
+                    "status",
+                    "canStart",
+                    "startBlocked",
+                    "stats",
+                    "choices",
+                    "projects",
+                    "environments",
+                    "items",
+                    "data",
+                    "domains",
+                    "questions",
+                    "warnings",
+                    "servers",
+                    "repositories"
+                ],
+                "additionalProperties": false
+            },
+            "ImportPlanServiceData": {
+                "type": "object",
+                "description": "A service of a planned project, with what changes on the way.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ServiceKind"
+                    },
+                    "parent": {
+                        "description": "Workers and crons: the app they are built with.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "name",
+                    "kind",
+                    "parent",
+                    "notes"
+                ],
+                "additionalProperties": false
+            },
+            "ImportPlanStatsData": {
+                "type": "object",
+                "description": "The Review stat strip and consequence line: what the import creates and copies.",
+                "properties": {
+                    "projects": {
+                        "type": "integer"
+                    },
+                    "environments": {
+                        "type": "integer"
+                    },
+                    "apps": {
+                        "type": "integer"
+                    },
+                    "databases": {
+                        "type": "integer"
+                    },
+                    "crons": {
+                        "type": "integer"
+                    },
+                    "volumes": {
+                        "type": "integer"
+                    },
+                    "domains": {
+                        "type": "integer"
+                    },
+                    "expectedBytes": {
+                        "description": "Data to copy, from the source's sizes (0 when unknown).",
+                        "type": "integer"
+                    },
+                    "unchanged": {
+                        "description": "Imported items that map without a note or question (\"21 of 24 map without changes\").",
+                        "type": "integer"
+                    },
+                    "imported": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "projects",
+                    "environments",
+                    "apps",
+                    "databases",
+                    "crons",
+                    "volumes",
+                    "domains",
+                    "expectedBytes",
+                    "unchanged",
+                    "imported"
+                ],
+                "additionalProperties": false
+            },
+            "ImportRepositoryData": {
+                "type": "object",
+                "description": "A repository the team's git connections reach, offered when the plan asks which repository an app builds from (`pick_repository`).",
+                "properties": {
+                    "id": {
+                        "description": "`ghr_` or `gir_` public id.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "description": "\"owner/name\".",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "additionalProperties": false
             },
             "ImportResultData": {
                 "type": "object",
@@ -9509,6 +12701,390 @@
                 ],
                 "additionalProperties": false
             },
+            "ImportRunItemData": {
+                "type": "object",
+                "description": "One row of the run page: a project or environment, a database's data, a volume's files or a domain, with its step list, its transfer bar and the actions the viewer has.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ImportItemKind"
+                    },
+                    "key": {
+                        "description": "The plan key.",
+                        "type": "string"
+                    },
+                    "label": {
+                        "description": "Service, environment or host name.",
+                        "type": "string"
+                    },
+                    "detail": {
+                        "description": "\"postgres-main → app2\", \"Staging environment\", \"/data\".",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "step": {
+                        "$ref": "#/components/schemas/ImportItemStep"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportItemStep"
+                        }
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ImportItemStatus"
+                    },
+                    "failedStep": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportItemStep"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "message": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedBytes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "copiedBytes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "attempts": {
+                        "type": "integer"
+                    },
+                    "startedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "href": {
+                        "description": "Where it lives in launchroom once created (service, environment).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "question": {
+                        "description": "The Needs-you question it waits for.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "resumeAt": {
+                        "description": "Waiting for a rate limit or a server slot until then (ISO 8601).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "canRetry": {
+                        "type": "boolean"
+                    },
+                    "canSkip": {
+                        "type": "boolean"
+                    },
+                    "skipWarning": {
+                        "description": "Skipping needs a confirmation that says this (a database's apps then run on empty data).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "canCopyLatest": {
+                        "description": "Copy latest data: the copy ran and can run again with replace.",
+                        "type": "boolean"
+                    },
+                    "canUpload": {
+                        "description": "A database item waits for a dump the viewer can upload here (`imports.items.upload`).",
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "key",
+                    "label",
+                    "detail",
+                    "step",
+                    "steps",
+                    "status",
+                    "failedStep",
+                    "message",
+                    "expectedBytes",
+                    "copiedBytes",
+                    "attempts",
+                    "startedAt",
+                    "finishedAt",
+                    "href",
+                    "question",
+                    "resumeAt",
+                    "canRetry",
+                    "canSkip",
+                    "skipWarning",
+                    "canCopyLatest"
+                ],
+                "additionalProperties": false
+            },
+            "ImportRunProgressData": {
+                "type": "object",
+                "description": "The run page's hero numbers.",
+                "properties": {
+                    "projectsTotal": {
+                        "type": "integer"
+                    },
+                    "projectsReady": {
+                        "type": "integer"
+                    },
+                    "bytesExpected": {
+                        "type": "integer"
+                    },
+                    "bytesCopied": {
+                        "type": "integer"
+                    },
+                    "issues": {
+                        "description": "Items that failed or were skipped.",
+                        "type": "integer"
+                    },
+                    "resumedAt": {
+                        "description": "The run continued after launchroom restarted (\"Picked up where it stopped at 14:02\").",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "projectsTotal",
+                    "projectsReady",
+                    "bytesExpected",
+                    "bytesCopied",
+                    "issues",
+                    "resumedAt"
+                ],
+                "additionalProperties": false
+            },
+            "ImportRunProjectData": {
+                "type": "object",
+                "description": "One launchroom project of a run with its rows. `environments` are the persistent environments created from production (project-kind items keyed `env:…`); `databases`, `volumes` and `domains` of every environment of the project.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "projectId": {
+                        "description": "`prj_…` once created.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "href": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "project": {
+                        "$ref": "#/components/schemas/ImportRunItemData"
+                    },
+                    "environments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunItemData"
+                        }
+                    },
+                    "databases": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunItemData"
+                        }
+                    },
+                    "volumes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunItemData"
+                        }
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunItemData"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "name",
+                    "projectId",
+                    "href",
+                    "project",
+                    "environments",
+                    "databases",
+                    "volumes",
+                    "domains"
+                ],
+                "additionalProperties": false
+            },
+            "ImportRunResource": {
+                "type": "object",
+                "description": "One import from another platform through the API: its status, the reading while it discovers, and once it runs the rows per project with the questions it waits on. Names, kinds, counts and steps only; never a token or a value.",
+                "properties": {
+                    "id": {
+                        "description": "`irn_…`",
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ProjectImportStatus"
+                    },
+                    "finished": {
+                        "description": "The run ended (finished, with issues or cancelled): nothing changes anymore.",
+                        "type": "boolean"
+                    },
+                    "sourceKind": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "sourceLabel": {
+                        "type": "string"
+                    },
+                    "account": {
+                        "description": "The account or team the source token belongs to.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "source": {
+                        "description": "The connected source; null once it was removed.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportSourceData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "startedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "error": {
+                        "description": "Why reading the source stopped.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "url": {
+                        "description": "The import's page in the dashboard.",
+                        "type": "string"
+                    },
+                    "discovery": {
+                        "description": "While launchroom reads the source, or when the reading stopped.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportDiscoveryData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "progress": {
+                        "description": "Once the run started.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportRunProgressData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunProjectData"
+                        }
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NeedsYouQuestion"
+                        }
+                    },
+                    "done": {
+                        "description": "Once the run ended: what came across and what stays at the source.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportDoneData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "finished",
+                    "sourceKind",
+                    "sourceLabel",
+                    "account",
+                    "source",
+                    "createdAt",
+                    "startedAt",
+                    "finishedAt",
+                    "error",
+                    "url",
+                    "discovery",
+                    "progress",
+                    "projects",
+                    "questions",
+                    "done"
+                ],
+                "additionalProperties": false
+            },
             "ImportRunStatus": {
                 "type": "string",
                 "enum": [
@@ -9521,6 +13097,181 @@
                 ],
                 "description": "Lifecycle of an import: a safety snapshot first when replacing, then the services that use the data are held, then the task imports. Before the task starts a run can still be cancelled."
             },
+            "ImportRunSummaryData": {
+                "type": "object",
+                "description": "One import in the list of a team's imports.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ProjectImportStatus"
+                    },
+                    "finished": {
+                        "description": "It ended (finished, with issues or cancelled): nothing changes anymore.",
+                        "type": "boolean"
+                    },
+                    "sourceKind": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "sourceLabel": {
+                        "type": "string"
+                    },
+                    "projectsTotal": {
+                        "type": "integer"
+                    },
+                    "projectsReady": {
+                        "type": "integer"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "startedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "href": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "finished",
+                    "sourceKind",
+                    "sourceLabel",
+                    "projectsTotal",
+                    "projectsReady",
+                    "createdAt",
+                    "startedAt",
+                    "finishedAt",
+                    "href"
+                ],
+                "additionalProperties": false
+            },
+            "ImportServerData": {
+                "type": "object",
+                "description": "A server of the team as the fit check sees it: free memory as the scheduler measures it (the template room, D72), free disk and its platform. Built outside the planner, which never reads the database.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "freeMemoryMb": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "freeDiskMb": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "platform": {
+                        "description": "`linux/amd64` or `linux/arm64`; null when unknown.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "publicIp": {
+                        "description": "The address it reaches the internet from (IPv4 first), for a source's IP allow list.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "additionalProperties": false
+            },
+            "ImportSourceData": {
+                "type": "object",
+                "description": "A connected source as the import pages show it. Never the token: only whether one is still stored.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "account": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "baseUrl": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "keep": {
+                        "description": "Stays connected after the run (else its token is deleted when the run ends).",
+                        "type": "boolean"
+                    },
+                    "connected": {
+                        "description": "The token is still stored.",
+                        "type": "boolean"
+                    },
+                    "allowPrivateNetwork": {
+                        "type": "boolean"
+                    },
+                    "verifiedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lastError": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "label",
+                    "account",
+                    "baseUrl",
+                    "keep",
+                    "connected",
+                    "allowPrivateNetwork",
+                    "verifiedAt",
+                    "lastError"
+                ],
+                "additionalProperties": false
+            },
+            "ImportSourceGroup": {
+                "type": "string",
+                "enum": [
+                    "hosted",
+                    "panel",
+                    "docker"
+                ],
+                "description": "The groups of the Source step's tiles: hosted platforms, panels the user runs on their own servers, and a plain Docker host."
+            },
             "ImportSourceKind": {
                 "type": "string",
                 "enum": [
@@ -9529,6 +13280,116 @@
                     "remote_file"
                 ],
                 "description": "Where an import reads from (protocol ImportSourceKind)."
+            },
+            "ImportSourceOptionData": {
+                "type": "object",
+                "description": "One tile of the Source step and its Connect form: what comes across, where to find the token, what launchroom can do with it.",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/ProjectImportSourceKind"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "group": {
+                        "$ref": "#/components/schemas/ImportSourceGroup"
+                    },
+                    "available": {
+                        "description": "A reader exists; the rest show as not available yet.",
+                        "type": "boolean"
+                    },
+                    "summary": {
+                        "description": "One line of what comes across.",
+                        "type": "string"
+                    },
+                    "needsBaseUrl": {
+                        "description": "Self-hosted panels: the form asks for the panel's address.",
+                        "type": "boolean"
+                    },
+                    "baseUrlPlaceholder": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tokenLabel": {
+                        "description": "\"API key\", \"Account token\".",
+                        "type": "string"
+                    },
+                    "tokenWhere": {
+                        "description": "Where to find it, as a path (\"Settings → Profile → API/CLI\").",
+                        "type": "string"
+                    },
+                    "scopes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "readOnly": {
+                        "description": "\"launchroom only reads from Dokploy. Nothing there is changed.\"",
+                        "type": "string"
+                    },
+                    "prerequisite": {
+                        "description": "A step at the source before the token works (Coolify: turn on API access).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tokenNote": {
+                        "description": "What to pick when creating the token (\"Give it the read-protected scope.\").",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tokenCommand": {
+                        "description": "The source's own command that creates the token, when it has one.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "scopeLabel": {
+                        "description": "Hosted platforms with teams: the optional field that limits the import to one (\"Team\").",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "scopeHint": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "scopePlaceholder": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "docs": {
+                        "description": "The user guide's section for this platform, a path under the docs (\"migrate/from-another-platform#heroku\").",
+                        "type": "string",
+                        "default": "migrate/from-another-platform"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "label",
+                    "group",
+                    "available",
+                    "summary",
+                    "needsBaseUrl",
+                    "baseUrlPlaceholder",
+                    "tokenLabel",
+                    "tokenWhere",
+                    "scopes",
+                    "readOnly"
+                ],
+                "additionalProperties": false
             },
             "InventoryComponentResource": {
                 "type": "object",
@@ -10104,6 +13965,245 @@
                 ],
                 "additionalProperties": false
             },
+            "MissingScope": {
+                "type": "object",
+                "description": "A scope or role the token lacks, by the platform's own name, and what the import needs it for (\"read:sensitive: to read variable values\").",
+                "properties": {
+                    "scope": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "scope",
+                    "reason"
+                ],
+                "additionalProperties": false
+            },
+            "NeedsYouAnswer": {
+                "type": "object",
+                "description": "The answer to one Needs-you question. Which field goes with the choice is named on App\\Enums\\Imports\\NeedsYouChoice; a pasted value is never here, only its vault ref.",
+                "properties": {
+                    "questionId": {
+                        "type": "string"
+                    },
+                    "choice": {
+                        "$ref": "#/components/schemas/NeedsYouChoice"
+                    },
+                    "valueRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "text": {
+                        "description": "A project name (rename) or a cron expression (set_schedule).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "serverId": {
+                        "description": "A server's public id (`srv_…`).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "repositoryId": {
+                        "description": "A picker repository id (`ghr_…`, `gir_…`).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "questionId",
+                    "choice"
+                ],
+                "additionalProperties": false
+            },
+            "NeedsYouChoice": {
+                "type": "string",
+                "enum": [
+                    "provide_value",
+                    "leave_empty",
+                    "use_server",
+                    "use_suggested_name",
+                    "rename",
+                    "leave",
+                    "move_here",
+                    "check_again",
+                    "backup_link",
+                    "upload",
+                    "start_empty",
+                    "credentials_added",
+                    "keep_at_source",
+                    "without_extension",
+                    "set_schedule",
+                    "pick_repository"
+                ],
+                "description": "One answer to a Needs-you question (NeedsYouType::choices())."
+            },
+            "NeedsYouQuestion": {
+                "type": "object",
+                "description": "One decision the import can't make. `id` is stable across plans (`type:subject[:detail]`), so answers survive every recomputation. The fields after `subject` are the facts its one component shows; the type says which are set. Never a value.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "$ref": "#/components/schemas/NeedsYouType"
+                    },
+                    "wait": {
+                        "$ref": "#/components/schemas/NeedsYouWait"
+                    },
+                    "subject": {
+                        "description": "The source item it is about.",
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "choices": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NeedsYouChoice"
+                        }
+                    },
+                    "project": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "detail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "answer": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/NeedsYouAnswer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "variable": {
+                        "description": "value_unknown: the variable; null service key: a shared variable.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "service": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "suggestion": {
+                        "description": "domain_taken, name_taken: the hostname or the suggested name.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "servers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportServerData"
+                        }
+                    },
+                    "unlock": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DataUnlock"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "registry": {
+                        "description": "registry_credentials: the registry host.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "mountPath": {
+                        "description": "volume_data: where it is mounted.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "extension": {
+                        "description": "unsupported_extension: the extension.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "command": {
+                        "description": "cron_schedule: the command it runs. pick_repository: the repository at the source.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "repository": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "type",
+                    "wait",
+                    "subject",
+                    "title",
+                    "choices"
+                ],
+                "additionalProperties": false
+            },
+            "NeedsYouType": {
+                "type": "string",
+                "enum": [
+                    "value_unknown",
+                    "choose_server",
+                    "name_taken",
+                    "domain_taken",
+                    "reach_database",
+                    "registry_credentials",
+                    "volume_data",
+                    "persistent_redis",
+                    "unsupported_extension",
+                    "cron_schedule",
+                    "pick_repository"
+                ],
+                "description": "The decisions an import can't make itself, each with one inline answer. `split_central_database` of the proposal is gone: a central database is always one project (D134)."
+            },
+            "NeedsYouWait": {
+                "type": "string",
+                "enum": [
+                    "start",
+                    "deploy",
+                    "copy",
+                    "nothing"
+                ],
+                "description": "What an open Needs-you question holds back: the start of the run, the project's deploy step, the database's copy step, or nothing (the plan's default answer applies)."
+            },
             "OwnerInput": {
                 "type": "object",
                 "properties": {
@@ -10123,6 +14223,117 @@
                     "gid"
                 ],
                 "additionalProperties": false
+            },
+            "PlannedDomainItem": {
+                "type": "object",
+                "description": "A hostname that moves to launchroom when the user switches its DNS. It is added with the project and serves nothing until its records point here.",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "project": {
+                        "type": "string"
+                    },
+                    "service": {
+                        "type": "string"
+                    },
+                    "hostname": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "dnsAtSource": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "redirectTo": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "headers": {
+                        "description": "Response headers it keeps from the source (D127), name => value.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "sourceRecords": {
+                        "description": "The source's DNS records for it (\"TYPE name value\") when the source hosts the zone.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "project",
+                    "service",
+                    "hostname",
+                    "source"
+                ],
+                "additionalProperties": false
+            },
+            "PlannedService": {
+                "type": "object",
+                "description": "What became of one source service or database: where it goes (`project`, `key` in that project's blueprint), or why it doesn't.",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sourceProject": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/PlannedServiceStatus"
+                    },
+                    "database": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "project": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "key": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "ref",
+                    "name",
+                    "sourceProject",
+                    "status"
+                ],
+                "additionalProperties": false
+            },
+            "PlannedServiceStatus": {
+                "type": "string",
+                "enum": [
+                    "ready",
+                    "needs_you",
+                    "cant_import",
+                    "left_out",
+                    "already_imported"
+                ],
+                "description": "What the plan does with one source service or database."
             },
             "PreviewHealth": {
                 "type": "string",
@@ -10274,6 +14485,37 @@
                 ],
                 "additionalProperties": false
             },
+            "ProjectImportSourceKind": {
+                "type": "string",
+                "enum": [
+                    "dokploy",
+                    "coolify",
+                    "railway",
+                    "heroku",
+                    "vercel",
+                    "netlify",
+                    "render",
+                    "supabase",
+                    "fly",
+                    "caprover",
+                    "portainer",
+                    "docker_host"
+                ],
+                "description": "A platform launchroom imports projects from. Every kind the design names is listed; App\\Services\\Imports\\Readers\\SourceReaderRegistry says which ones have a reader (phase 1: Dokploy, Coolify, Railway)."
+            },
+            "ProjectImportStatus": {
+                "type": "string",
+                "enum": [
+                    "discovering",
+                    "planning",
+                    "running",
+                    "needs_you",
+                    "finished",
+                    "finished_with_issues",
+                    "cancelled"
+                ],
+                "description": "Lifecycle of an import: discovering (the reader reads the source, resumable) → planning (the user chooses and reviews; the plan is recomputed on every change) → running (items advance) ⇄ needs_you (an item waits for an answer) → finished, or finished_with_issues when an item failed or was skipped. A retried item puts a finished_with_issues run back to running. Cancelled from any open state: queued items stop, created projects stay."
+            },
             "ProjectResource": {
                 "type": "object",
                 "description": "A project with its environments (previews included).",
@@ -10319,6 +14561,21 @@
                 ],
                 "description": "How a field behaves when promoting configuration between environments. Declared on Data properties with #[App\\Data\\Attributes\\Promotion]."
             },
+            "ReconnectImportSourceData": {
+                "type": "object",
+                "description": "PUT imports/sources/{importSource}/token: a new token for a source whose token stopped working (\"Reconnect Railway\"); reading continues where it stopped.",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 4096
+                    }
+                },
+                "required": [
+                    "token"
+                ],
+                "additionalProperties": false
+            },
             "RedeployInput": {
                 "type": "object",
                 "description": "A redeploy, optionally without cache (D132): `noCache` builds again even when an image of the same commit exists, without BuildKit's layer cache. The body is optional; the dashboard's deployment menu sends the same.",
@@ -10358,6 +14615,57 @@
                     "withheld",
                     "revision"
                 ],
+                "additionalProperties": false
+            },
+            "SaveImportChoicesData": {
+                "type": "object",
+                "description": "PUT imports/{importRun}/choices: what to import. The plan is recomputed from it; answers are separate (POST imports/{importRun}/answers) and kept.",
+                "properties": {
+                    "everything": {
+                        "type": "boolean",
+                        "default": true
+                    },
+                    "projects": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 500
+                    },
+                    "leaveOut": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 2000
+                    },
+                    "importAgain": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 500
+                    },
+                    "names": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "maximum": 500
+                    }
+                },
                 "additionalProperties": false
             },
             "SecurityFindingStatus": {
@@ -10725,6 +15033,58 @@
                 ],
                 "description": "Severity of an advisory group: the GHSA label, else the highest CVSS v3 base score, else unknown."
             },
+            "SkipImportItemData": {
+                "type": "object",
+                "description": "POST imports/{importRun}/items/{importItem}/skip. Skipping a database needs `confirmed` (its apps then deploy against an empty database).",
+                "properties": {
+                    "confirmed": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "additionalProperties": false
+            },
+            "SourceDatabaseEngine": {
+                "type": "string",
+                "enum": [
+                    "postgres",
+                    "mysql",
+                    "mariadb",
+                    "mongodb",
+                    "redis",
+                    "valkey",
+                    "keydb",
+                    "dragonfly",
+                    "clickhouse",
+                    "sqlite",
+                    "libsql"
+                ],
+                "description": "A database engine as the source names it. Engines launchroom doesn't manage map to the nearest one it does (KeyDB and Dragonfly → Valkey) or to none (SQLite, libSQL)."
+            },
+            "SourceFailureReason": {
+                "type": "string",
+                "enum": [
+                    "unreachable",
+                    "unauthorized",
+                    "missing_scope",
+                    "api_disabled",
+                    "rate_limited",
+                    "unexpected_response"
+                ],
+                "description": "Why a reader couldn't verify or read a source (App\\Exceptions\\Imports\\SourceReaderFailed)."
+            },
+            "SourceServiceKind": {
+                "type": "string",
+                "enum": [
+                    "app",
+                    "static",
+                    "worker",
+                    "cron",
+                    "image",
+                    "compose"
+                ],
+                "description": "What a service at the source is: an app built from git, a static site, a background worker, a scheduled job, a prebuilt image or a Compose stack."
+            },
             "StartAppUpdateData": {
                 "type": "object",
                 "description": "Update a service to one of its available releases. The tag must be a candidate of the service's latest check; a major needs the release notes read.",
@@ -10893,6 +15253,18 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "StatusTone": {
+                "type": "string",
+                "enum": [
+                    "active",
+                    "progress",
+                    "failed",
+                    "warning",
+                    "idle",
+                    "staged"
+                ],
+                "description": "The visual state behind a status word. The UI pairs each with an icon and the word, never colour alone."
             },
             "StreamReconnectEvent": {
                 "type": "object",
@@ -11253,6 +15625,19 @@
                     "failed"
                 ],
                 "description": "The outcome of the latest version check of a service instance."
+            },
+            "UpdateImportSourceData": {
+                "type": "object",
+                "description": "PUT imports/sources/{importSource}: keep the source connected after its run, or not.",
+                "properties": {
+                    "keep": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "keep"
+                ],
+                "additionalProperties": false
             },
             "UpdateKind": {
                 "type": "string",

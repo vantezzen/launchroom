@@ -6,8 +6,10 @@ namespace App\Actions\Imports;
 
 use App\Actions\Domains\AddDomain;
 use App\Actions\Domains\RemoveDomain;
+use App\Actions\Domains\UpdateDomainRouting;
 use App\Data\Audit\AuditActor;
 use App\Data\Blueprints\BlueprintDomain;
+use App\Data\Domains\DomainRoutingData;
 use App\Data\Imports\NeedsYouQuestion;
 use App\Data\Imports\PlannedDomainItem;
 use App\Enums\Domains\DnsCheckStatus;
@@ -37,6 +39,7 @@ final readonly class AdvanceDomainItem
 {
     public function __construct(
         private AddDomain $add,
+        private UpdateDomainRouting $routing,
         private RemoveDomain $remove,
     ) {}
 
@@ -94,7 +97,12 @@ final readonly class AdvanceDomainItem
     private function add(ImportRun $run, ImportRunItem $item, PlannedDomainItem $planned, ServiceInstance $instance, User $user): bool
     {
         try {
-            $domain = DB::transaction(fn (): Domain => $this->add->handle($instance, $planned->hostname, AuditActor::user($user), $planned->redirectTo, $this->www($run, $planned)));
+            $domain = DB::transaction(function () use ($run, $planned, $instance, $user): Domain {
+                $domain = $this->add->handle($instance, $planned->hostname, AuditActor::user($user), $planned->redirectTo, $this->www($run, $planned));
+
+                // The response headers it had at the source (D127).
+                return $planned->headers === [] ? $domain : $this->routing->handle($domain, DomainRoutingData::forHeaders($planned->headers), AuditActor::user($user));
+            });
         } catch (DomainRuleViolation $e) {
             return ItemFlow::to($item, ImportItemStatus::Failed, $e->getMessage());
         }

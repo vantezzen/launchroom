@@ -105,4 +105,8 @@ enum DaemonFeature: string
     case ProbePort = 'probePort';
     /** `WorkloadSpec.publishOnMesh.extra`: a service's private ports published on the mesh too (D137). */
     case MeshExtraPorts = 'meshExtraPorts';
+    /** `NodeState.cronRequests`, `WorkloadEvent.request`, the `cron_request` task and `TaskCompletion.cronRequest`: crons that request a path on their app (D139). */
+    case CronRequest = 'cronRequest';
+    /** BuildInputs.securityPatches, BuildSummary.securityPatches, InventorySource.patches (D140). */
+    case SecurityPatches = 'securityPatches';
 }

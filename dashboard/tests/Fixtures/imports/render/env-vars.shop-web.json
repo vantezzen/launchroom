@@ -1,0 +1,37 @@
+[
+  {
+    "cursor": "c-ev-0",
+    "envVar": {
+      "key": "DATABASE_URL",
+      "value": "postgresql://shop:Rnd-pg-prod-2b7e9c41@dpg-cq8a2b3c4d5e6f7g8h97-a/shop"
+    }
+  },
+  {
+    "cursor": "c-ev-1",
+    "envVar": {
+      "key": "REDIS_URL",
+      "value": "redis://red-cq9a2b3c4d5e6f7g8h98:6379"
+    }
+  },
+  {
+    "cursor": "c-ev-2",
+    "envVar": {
+      "key": "SESSION_SECRET",
+      "value": "rnd-session-1c2d3e4f"
+    }
+  },
+  {
+    "cursor": "c-ev-3",
+    "envVar": {
+      "key": "SEARCH_URL",
+      "value": "http://shop-search-x1y2:7700"
+    }
+  },
+  {
+    "cursor": "c-ev-4",
+    "envVar": {
+      "key": "NODE_ENV",
+      "value": "production"
+    }
+  }
+]

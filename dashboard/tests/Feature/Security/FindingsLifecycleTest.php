@@ -21,7 +21,9 @@ use App\Models\Security\SecurityFinding;
 use App\Models\Team;
 use App\Support\Security\FixGroup;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Alerts;
 use Tests\Support\Projects;
@@ -238,4 +240,59 @@ test('teams never see each other\'s findings', function (): void {
 
     expect(resolve(EvaluateSecurityFindings::class)->handle($other))->toBe(['open' => 0, 'actionNeeded' => 0, 'resolved' => 0])
         ->and(SecurityFinding::query()->where('team_id', $other->id)->count())->toBe(0);
+});
+
+test('a package with more findings than a batch is evaluated in bounded batches', function (): void {
+    $count = EvaluateSecurityFindings::BATCH * 2 + 100;
+    $ids = [];
+
+    for ($i = 0; $i < $count; $i++) {
+        $ids[] = $id = sprintf('DEBIAN-CVE-2026-%05d', $i);
+        Security::advisory($id, ['severity_label' => 'LOW', 'cvss' => [], 'attack_vector' => null, 'affected' => [['ecosystem' => 'npm', 'name' => 'kernel-headers', 'fixed' => []]]]);
+    }
+
+    Security::components($this->inventory, [Security::component('npm', 'kernel-headers', '6.1.0')]);
+    Security::match('npm', 'kernel-headers', '6.1.0', $ids);
+
+    // Findings hydrated per query and advisory ids per query stay within a batch.
+    $hydrated = 0;
+    $most = 0;
+    $advisoryIds = 0;
+    $findingUpdates = 0;
+    Event::listen('eloquent.retrieved: '.SecurityFinding::class, function () use (&$hydrated, &$most): void {
+        $most = max($most, ++$hydrated);
+    });
+    DB::listen(function (QueryExecuted $query) use (&$hydrated, &$advisoryIds, &$findingUpdates): void {
+        $hydrated = 0;
+
+        if (str_contains($query->sql, 'from "advisories"')) {
+            $advisoryIds = max($advisoryIds, count($query->bindings));
+        }
+
+        if (str_starts_with($query->sql, 'update "security_findings"')) {
+            $findingUpdates++;
+        }
+    });
+
+    expect(($this->evaluate)())->toMatchArray(['open' => $count + 1, 'resolved' => 0])
+        ->and($most)->toBeLessThanOrEqual(EvaluateSecurityFindings::BATCH)
+        ->and($advisoryIds)->toBeLessThanOrEqual(EvaluateSecurityFindings::BATCH);
+
+    // Nothing changed: the findings are touched in bulk, not saved one by one.
+    CarbonImmutable::setTestNow('2026-10-20 12:05:00');
+    $findingUpdates = 0;
+    $most = 0;
+
+    expect(($this->evaluate)())->toMatchArray(['open' => $count + 1, 'resolved' => 0])
+        ->and($findingUpdates)->toBeLessThanOrEqual((int) ceil(($count + 1) / EvaluateSecurityFindings::BATCH) + 1)
+        ->and($most)->toBeLessThanOrEqual(EvaluateSecurityFindings::BATCH)
+        ->and(SecurityFinding::query()->where('last_seen_at', '<', '2026-10-20 12:05:00')->count())->toBe(0);
+
+    // The version leaves the image: its findings resolve, a batch at a time.
+    Security::match('npm', 'kernel-headers', '6.1.0', []);
+    $most = 0;
+
+    expect(($this->evaluate)())->toMatchArray(['open' => 1, 'resolved' => $count])
+        ->and($most)->toBeLessThanOrEqual(EvaluateSecurityFindings::BATCH)
+        ->and(SecurityFinding::query()->where('name', 'lodash')->sole()->status)->toBe(SecurityFindingStatus::Open);
 });

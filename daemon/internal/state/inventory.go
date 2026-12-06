@@ -74,6 +74,9 @@ type InventorySource struct {
 	SSHKey     *Sealed `json:"sshKey,omitzero" jsonschema:"nullable"`
 	// RootDir is the repo-relative app directory. Omitted: repo root.
 	RootDir RelPath `json:"rootDir,omitzero"`
+	// Patches are the security patches the build applied (D140): the
+	// lockfile's From is reported as To, the version the image installs.
+	Patches []InventoryPatch `json:"patches,omitzero" jsonschema:"nullable,maxItems=64" lr:"feature=securityPatches"`
 }
 
 // TaskType implements TaskSpec.
@@ -109,6 +112,7 @@ func (s *InventorySpec) Validate() error {
 		if s.Source.RootDir != "" {
 			e.check("source.rootDir", s.Source.RootDir)
 		}
+		validateInventoryPatches(&e, "source.patches", s.Source.Patches)
 	}
 	return e.err()
 }

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { create } from '@/routes/imports';
 import { SourceLogo } from './source-picker';
 
-/** Who may import: owners and admins (`projects.manage` + `secrets.reveal`). */
+/** Who may import: owners and admins (`projects.import`). */
 export function useCanImport(): boolean {
     return usePage().props.teams?.canImport ?? false;
 }
@@ -36,9 +36,11 @@ export function ImportEntryRow({ className }: { className?: string }) {
                 <SourceLogo kind="dokploy" size={20} />
                 <SourceLogo kind="coolify" size={20} className="relative" />
                 <SourceLogo kind="railway" size={20} className="relative" />
+                <SourceLogo kind="heroku" size={20} className="relative" />
+                <SourceLogo kind="vercel" size={20} className="relative" />
             </span>
             <span className="min-w-0">
-                Import your projects from Dokploy, Coolify or Railway
+                Import your projects from another platform
             </span>
             <ArrowRight
                 aria-hidden="true"

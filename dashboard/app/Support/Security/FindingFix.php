@@ -17,6 +17,8 @@ use App\Data\Security\FindingFixData;
  *   (with the command for its package manager), an operating system
  *   package or runtime comes with a newer base image on the next build.
  *
+ * When an automatic security fix covers it (D140), the step says so.
+ *
  * Redeploying the same commit of a built app reuses its image (build key,
  * docs/04 §7), so it is never offered as the fix for a built app. Pure;
  * the URLs are added by the caller.
@@ -32,9 +34,15 @@ final class FindingFix
         string $service,
         ?string $lockfile,
         bool $resolved = false,
+        bool $automatic = false,
     ): FindingFixData {
         if ($resolved) {
             return new FindingFixData('fixed', "Fixed: {$service} no longer runs this version of {$package}.");
+        }
+
+        // An automatic security fix covers it (D140, docs/22 §5.7).
+        if ($automatic && $fixedVersion !== null) {
+            return new FindingFixData('automatic', "launchroom is updating {$package} to {$fixedVersion} in {$service} for you. It shows under Fixed for you once it’s live.");
         }
 
         if ($fixedVersion === null) {

@@ -55,16 +55,19 @@ final readonly class ConnectImportSource
         }
 
         $baseUrl = $data->kind->selfHosted() ? $this->baseUrl($data->baseUrl, $data->kind, $data->allowPrivateNetwork) : null;
-        $account = $this->verifier->verify($data->kind, $data->token, $baseUrl, $data->allowPrivateNetwork);
+        $scope = $data->kind->selfHosted() || $data->scope === null || trim($data->scope) === '' ? null : trim($data->scope);
+        $account = $this->verifier->verify($data->kind, $data->token, $baseUrl, $data->allowPrivateNetwork, $scope);
+        $kept = $account->scope ?? $scope;
 
-        return DB::transaction(function () use ($team, $data, $user, $actor, $baseUrl, $account): ImportRun {
+        return DB::transaction(function () use ($team, $data, $user, $actor, $baseUrl, $account, $kept): ImportRun {
             $source = new ImportSource([
                 'team_id' => $team->id,
                 'kind' => $data->kind,
-                'label' => mb_strcut($account->name !== '' ? "{$data->kind->label()} ({$account->name})" : $data->kind->label(), 0, 100),
+                // "Heroku (Heroku)" says nothing twice: an account named like its platform is the platform's label.
+                'label' => mb_strcut($account->name !== '' && mb_strtolower($account->name) !== mb_strtolower($data->kind->label()) ? "{$data->kind->label()} ({$account->name})" : $data->kind->label(), 0, 100),
                 'base_url' => $baseUrl,
                 'account' => mb_strcut($account->name, 0, 255),
-                'scope' => $account->scope === null ? null : mb_strcut($account->scope, 0, 255),
+                'scope' => $kept === null ? null : mb_strcut($kept, 0, 255),
                 'allow_private_network' => $data->allowPrivateNetwork,
                 'keep' => $data->keep,
                 'created_by' => $user->id,

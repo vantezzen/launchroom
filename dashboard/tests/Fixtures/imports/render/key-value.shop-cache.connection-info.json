@@ -1,0 +1,5 @@
+{
+  "internalConnectionString": "redis://red-cq9a2b3c4d5e6f7g8h98:6379",
+  "externalConnectionString": "rediss://red-cq9a2b3c4d5e6f7g8h98:Rnd-kv-3e4f5a6b@frankfurt-keyvalue.render.com:6379",
+  "cliCommand": "redis-cli --user red-cq9a2b3c4d5e6f7g8h98 -a Rnd-kv-3e4f5a6b -h frankfurt-keyvalue.render.com -p 6379 --tls"
+}

@@ -74,8 +74,13 @@ type Options struct {
 	MarksFile string
 	// Hibernation is the hibernation controller (docs/24 §4.6); nil = none.
 	Hibernation Hibernation
-	Log         *slog.Logger
-	Now         func() time.Time
+	// OpenHeaders opens the sealed headers of cron requests (D139); nil:
+	// crons with headers are not sent.
+	OpenHeaders HeaderOpener
+	// Request sends cron requests (default cronrequest.Do).
+	Request Requester
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 // Reconciler converges Docker to a NodeState. Reconcile must not be called
@@ -116,6 +121,8 @@ type Reconciler struct {
 	host   *hostPlatform
 	// passHealth: how the last passes went and whether Docker answered.
 	passHealth passHealth
+	// cron: the "Request a path" crons (cronrequest.go, D139).
+	cron cronBook
 }
 
 type observed struct {
@@ -893,6 +900,7 @@ func (r *Reconciler) Snapshot() (version int64, workloads []state.WorkloadStatus
 			out = append(out, state.WorkloadStatus{ID: id, Phase: state.PhaseRemoved, ObservedAt: n.at.UTC()})
 		}
 	}
+	out = append(out, r.cronStatusesLocked(now)...)
 	slices.SortFunc(out, func(a, b state.WorkloadStatus) int {
 		if a.ID < b.ID {
 			return -1

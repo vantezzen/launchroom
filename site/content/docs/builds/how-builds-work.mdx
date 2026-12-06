@@ -120,6 +120,10 @@ An app with its own lockfile, or with a non-Node manifest such as `composer.json
 
 Changes to build settings are staged like every other change and apply on the next deploy.
 
+### Security updates
+
+When a package or runtime your app runs has a fixable vulnerability, the build installs the fixed version without changing your repository and says so in the build log: "Security update: package-lock.json wants nanoid 3.3.6; this build uses 3.3.11 instead. Update your lockfile next time you work on this project." [Security updates](/docs/security/security-updates) covers what is updated and how to turn it off.
+
 ## Build-time and runtime variables
 
 Most variables are runtime only. Changing one restarts the service with the same image, without a rebuild. Some variables are needed while building, and launchroom recognizes them automatically:

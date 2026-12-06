@@ -4,20 +4,21 @@ package api
 
 // APIAbility values (components.schemas.ApiAbility).
 const (
-	APIAbilityRead         = "read"
-	APIAbilityDeploy       = "deploy"
-	APIAbilityEnvRead      = "env:read"
-	APIAbilityEnvWrite     = "env:write"
-	APIAbilitySecretsRead  = "secrets:read"
-	APIAbilityDomainsWrite = "domains:write"
-	APIAbilityDataTransfer = "data:transfer"
-	APIAbilityRun          = "run"
-	APIAbilityFix          = "fix"
-	APIAbilityUpdate       = "update"
+	APIAbilityRead           = "read"
+	APIAbilityDeploy         = "deploy"
+	APIAbilityEnvRead        = "env:read"
+	APIAbilityEnvWrite       = "env:write"
+	APIAbilitySecretsRead    = "secrets:read"
+	APIAbilityDomainsWrite   = "domains:write"
+	APIAbilityDataTransfer   = "data:transfer"
+	APIAbilityRun            = "run"
+	APIAbilityFix            = "fix"
+	APIAbilityUpdate         = "update"
+	APIAbilityProjectsImport = "projects:import"
 )
 
 // APIAbilityValues lists every APIAbility value in the API's order.
-var APIAbilityValues = []string{APIAbilityRead, APIAbilityDeploy, APIAbilityEnvRead, APIAbilityEnvWrite, APIAbilitySecretsRead, APIAbilityDomainsWrite, APIAbilityDataTransfer, APIAbilityRun, APIAbilityFix, APIAbilityUpdate}
+var APIAbilityValues = []string{APIAbilityRead, APIAbilityDeploy, APIAbilityEnvRead, APIAbilityEnvWrite, APIAbilitySecretsRead, APIAbilityDomainsWrite, APIAbilityDataTransfer, APIAbilityRun, APIAbilityFix, APIAbilityUpdate, APIAbilityProjectsImport}
 
 // APITokenClient values (components.schemas.ApiTokenClient).
 const (
@@ -196,6 +197,28 @@ const (
 // ConfigFileStatusValues lists every ConfigFileStatus value in the API's order.
 var ConfigFileStatusValues = []string{ConfigFileStatusApplied, ConfigFileStatusStaged, ConfigFileStatusUnchanged, ConfigFileStatusInvalid, ConfigFileStatusMissing}
 
+// CutoverState values (components.schemas.CutoverState).
+const (
+	CutoverStateAtSource  = "at_source"
+	CutoverStateSwitching = "switching"
+	CutoverStateLive      = "live"
+)
+
+// CutoverStateValues lists every CutoverState value in the API's order.
+var CutoverStateValues = []string{CutoverStateAtSource, CutoverStateSwitching, CutoverStateLive}
+
+// DataPath values (components.schemas.DataPath).
+const (
+	DataPathUrl        = "url"
+	DataPathBackupFile = "backup_file"
+	DataPathBackupLink = "backup_link"
+	DataPathUpload     = "upload"
+	DataPathEmpty      = "empty"
+)
+
+// DataPathValues lists every DataPath value in the API's order.
+var DataPathValues = []string{DataPathUrl, DataPathBackupFile, DataPathBackupLink, DataPathUpload, DataPathEmpty}
+
 // DataSubject values (components.schemas.DataSubject).
 const (
 	DataSubjectDatabase = "database"
@@ -204,6 +227,20 @@ const (
 
 // DataSubjectValues lists every DataSubject value in the API's order.
 var DataSubjectValues = []string{DataSubjectDatabase, DataSubjectVolume}
+
+// DataUnlock values (components.schemas.DataUnlock).
+const (
+	DataUnlockDokployExternalPort     = "dokploy_external_port"
+	DataUnlockCoolifyMakePublic       = "coolify_make_public"
+	DataUnlockRailwayPublicNetworking = "railway_public_networking"
+	DataUnlockSecretConnectionString  = "secret_connection_string"
+	DataUnlockNetlifyDatabaseOwner    = "netlify_database_owner"
+	DataUnlockHerokuPgBackups         = "heroku_pg_backups"
+	DataUnlockRenderIpAllowList       = "render_ip_allow_list"
+)
+
+// DataUnlockValues lists every DataUnlock value in the API's order.
+var DataUnlockValues = []string{DataUnlockDokployExternalPort, DataUnlockCoolifyMakePublic, DataUnlockRailwayPublicNetworking, DataUnlockSecretConnectionString, DataUnlockNetlifyDatabaseOwner, DataUnlockHerokuPgBackups, DataUnlockRenderIpAllowList}
 
 // DeploymentFailureClass values (components.schemas.DeploymentFailureClass).
 const (
@@ -271,21 +308,89 @@ var DeploymentStepNameValues = []string{DeploymentStepNamePlan, DeploymentStepNa
 
 // DeploymentTrigger values (components.schemas.DeploymentTrigger).
 const (
-	DeploymentTriggerPush     = "push"
-	DeploymentTriggerPr       = "pr"
-	DeploymentTriggerTag      = "tag"
-	DeploymentTriggerManual   = "manual"
-	DeploymentTriggerRollback = "rollback"
-	DeploymentTriggerPromote  = "promote"
-	DeploymentTriggerConfig   = "config"
-	DeploymentTriggerAPI      = "api"
-	DeploymentTriggerRestart  = "restart"
-	DeploymentTriggerStart    = "start"
-	DeploymentTriggerUpdate   = "update"
+	DeploymentTriggerPush           = "push"
+	DeploymentTriggerPr             = "pr"
+	DeploymentTriggerTag            = "tag"
+	DeploymentTriggerManual         = "manual"
+	DeploymentTriggerRollback       = "rollback"
+	DeploymentTriggerPromote        = "promote"
+	DeploymentTriggerConfig         = "config"
+	DeploymentTriggerAPI            = "api"
+	DeploymentTriggerRestart        = "restart"
+	DeploymentTriggerStart          = "start"
+	DeploymentTriggerUpdate         = "update"
+	DeploymentTriggerSecurityUpdate = "security_update"
 )
 
 // DeploymentTriggerValues lists every DeploymentTrigger value in the API's order.
-var DeploymentTriggerValues = []string{DeploymentTriggerPush, DeploymentTriggerPr, DeploymentTriggerTag, DeploymentTriggerManual, DeploymentTriggerRollback, DeploymentTriggerPromote, DeploymentTriggerConfig, DeploymentTriggerAPI, DeploymentTriggerRestart, DeploymentTriggerStart, DeploymentTriggerUpdate}
+var DeploymentTriggerValues = []string{DeploymentTriggerPush, DeploymentTriggerPr, DeploymentTriggerTag, DeploymentTriggerManual, DeploymentTriggerRollback, DeploymentTriggerPromote, DeploymentTriggerConfig, DeploymentTriggerAPI, DeploymentTriggerRestart, DeploymentTriggerStart, DeploymentTriggerUpdate, DeploymentTriggerSecurityUpdate}
+
+// DiscoveryPhase values (components.schemas.DiscoveryPhase).
+const (
+	DiscoveryPhaseProjects  = "projects"
+	DiscoveryPhaseServices  = "services"
+	DiscoveryPhaseVariables = "variables"
+	DiscoveryPhaseDatabases = "databases"
+	DiscoveryPhaseDomains   = "domains"
+	DiscoveryPhaseBackups   = "backups"
+)
+
+// DiscoveryPhaseValues lists every DiscoveryPhase value in the API's order.
+var DiscoveryPhaseValues = []string{DiscoveryPhaseProjects, DiscoveryPhaseServices, DiscoveryPhaseVariables, DiscoveryPhaseDatabases, DiscoveryPhaseDomains, DiscoveryPhaseBackups}
+
+// DnsCheckStatus values (components.schemas.DnsCheckStatus).
+const (
+	DnsCheckStatusOk       = "ok"
+	DnsCheckStatusProxied  = "proxied"
+	DnsCheckStatusMismatch = "mismatch"
+	DnsCheckStatusMissing  = "missing"
+	DnsCheckStatusUnknown  = "unknown"
+	DnsCheckStatusError    = "error"
+)
+
+// DnsCheckStatusValues lists every DnsCheckStatus value in the API's order.
+var DnsCheckStatusValues = []string{DnsCheckStatusOk, DnsCheckStatusProxied, DnsCheckStatusMismatch, DnsCheckStatusMissing, DnsCheckStatusUnknown, DnsCheckStatusError}
+
+// DnsCheckStatusTones is each DnsCheckStatus value's status tone (the dashboard's StatusTone).
+var DnsCheckStatusTones = map[string]string{
+	DnsCheckStatusOk:       "active",
+	DnsCheckStatusProxied:  "warning",
+	DnsCheckStatusMismatch: "failed",
+	DnsCheckStatusMissing:  "warning",
+	DnsCheckStatusUnknown:  "warning",
+	DnsCheckStatusError:    "warning",
+}
+
+// DnsProvider values (components.schemas.DnsProvider).
+const (
+	DnsProviderCloudflare   = "cloudflare"
+	DnsProviderGodaddy      = "godaddy"
+	DnsProviderNamecheap    = "namecheap"
+	DnsProviderSquarespace  = "squarespace"
+	DnsProviderPorkbun      = "porkbun"
+	DnsProviderRoute53      = "route53"
+	DnsProviderAzure        = "azure"
+	DnsProviderDigitalocean = "digitalocean"
+	DnsProviderHetzner      = "hetzner"
+	DnsProviderIonos        = "ionos"
+	DnsProviderOvh          = "ovh"
+	DnsProviderGandi        = "gandi"
+	DnsProviderHostinger    = "hostinger"
+	DnsProviderStrato       = "strato"
+	DnsProviderNamecom      = "namecom"
+	DnsProviderDnsimple     = "dnsimple"
+	DnsProviderNetlify      = "netlify"
+	DnsProviderVercel       = "vercel"
+	DnsProviderBunny        = "bunny"
+	DnsProviderDesec        = "desec"
+	DnsProviderLinode       = "linode"
+	DnsProviderVultr        = "vultr"
+	DnsProviderInfomaniak   = "infomaniak"
+	DnsProviderTransip      = "transip"
+)
+
+// DnsProviderValues lists every DnsProvider value in the API's order.
+var DnsProviderValues = []string{DnsProviderCloudflare, DnsProviderGodaddy, DnsProviderNamecheap, DnsProviderSquarespace, DnsProviderPorkbun, DnsProviderRoute53, DnsProviderAzure, DnsProviderDigitalocean, DnsProviderHetzner, DnsProviderIonos, DnsProviderOvh, DnsProviderGandi, DnsProviderHostinger, DnsProviderStrato, DnsProviderNamecom, DnsProviderDnsimple, DnsProviderNetlify, DnsProviderVercel, DnsProviderBunny, DnsProviderDesec, DnsProviderLinode, DnsProviderVultr, DnsProviderInfomaniak, DnsProviderTransip}
 
 // DomainKind values (components.schemas.DomainKind).
 const (
@@ -360,11 +465,12 @@ var FailureFixOutcomeValues = []string{FailureFixOutcomeDeploying, FailureFixOut
 // FindingLevel values (components.schemas.FindingLevel).
 const (
 	FindingLevelActionNeeded = "action_needed"
+	FindingLevelFixing       = "fixing"
 	FindingLevelWorthKnowing = "worth_knowing"
 )
 
 // FindingLevelValues lists every FindingLevel value in the API's order.
-var FindingLevelValues = []string{FindingLevelActionNeeded, FindingLevelWorthKnowing}
+var FindingLevelValues = []string{FindingLevelActionNeeded, FindingLevelFixing, FindingLevelWorthKnowing}
 
 // FindingStatus values (GET /security/findings ?status).
 const (
@@ -375,6 +481,53 @@ const (
 
 // FindingStatusValues lists every FindingStatus value in the API's order.
 var FindingStatusValues = []string{FindingStatusOpen, FindingStatusDismissed, FindingStatusResolved}
+
+// ImportItemKind values (components.schemas.ImportItemKind).
+const (
+	ImportItemKindProject  = "project"
+	ImportItemKindDatabase = "database"
+	ImportItemKindVolume   = "volume"
+	ImportItemKindDomain   = "domain"
+)
+
+// ImportItemKindValues lists every ImportItemKind value in the API's order.
+var ImportItemKindValues = []string{ImportItemKindProject, ImportItemKindDatabase, ImportItemKindVolume, ImportItemKindDomain}
+
+// ImportItemStatus values (components.schemas.ImportItemStatus).
+const (
+	ImportItemStatusPending   = "pending"
+	ImportItemStatusRunning   = "running"
+	ImportItemStatusWaiting   = "waiting"
+	ImportItemStatusDone      = "done"
+	ImportItemStatusFailed    = "failed"
+	ImportItemStatusSkipped   = "skipped"
+	ImportItemStatusCancelled = "cancelled"
+)
+
+// ImportItemStatusValues lists every ImportItemStatus value in the API's order.
+var ImportItemStatusValues = []string{ImportItemStatusPending, ImportItemStatusRunning, ImportItemStatusWaiting, ImportItemStatusDone, ImportItemStatusFailed, ImportItemStatusSkipped, ImportItemStatusCancelled}
+
+// ImportItemStep values (components.schemas.ImportItemStep).
+const (
+	ImportItemStepCreate      = "create"
+	ImportItemStepPrepare     = "prepare"
+	ImportItemStepWaitForData = "wait_for_data"
+	ImportItemStepDeploy      = "deploy"
+	ImportItemStepHealth      = "health"
+	ImportItemStepReady       = "ready"
+	ImportItemStepReach       = "reach"
+	ImportItemStepCopy        = "copy"
+	ImportItemStepVerify      = "verify"
+	ImportItemStepDone        = "done"
+	ImportItemStepUpload      = "upload"
+	ImportItemStepFill        = "fill"
+	ImportItemStepFilled      = "filled"
+	ImportItemStepDns         = "dns"
+	ImportItemStepLive        = "live"
+)
+
+// ImportItemStepValues lists every ImportItemStep value in the API's order.
+var ImportItemStepValues = []string{ImportItemStepCreate, ImportItemStepPrepare, ImportItemStepWaitForData, ImportItemStepDeploy, ImportItemStepHealth, ImportItemStepReady, ImportItemStepReach, ImportItemStepCopy, ImportItemStepVerify, ImportItemStepDone, ImportItemStepUpload, ImportItemStepFill, ImportItemStepFilled, ImportItemStepDns, ImportItemStepLive}
 
 // ImportRunStatus values (components.schemas.ImportRunStatus).
 const (
@@ -388,6 +541,16 @@ const (
 
 // ImportRunStatusValues lists every ImportRunStatus value in the API's order.
 var ImportRunStatusValues = []string{ImportRunStatusWaitingForSafetyBackup, ImportRunStatusHolding, ImportRunStatusImporting, ImportRunStatusSucceeded, ImportRunStatusFailed, ImportRunStatusCancelled}
+
+// ImportSourceGroup values (components.schemas.ImportSourceGroup).
+const (
+	ImportSourceGroupHosted = "hosted"
+	ImportSourceGroupPanel  = "panel"
+	ImportSourceGroupDocker = "docker"
+)
+
+// ImportSourceGroupValues lists every ImportSourceGroup value in the API's order.
+var ImportSourceGroupValues = []string{ImportSourceGroupHosted, ImportSourceGroupPanel, ImportSourceGroupDocker}
 
 // ImportSourceKind values (components.schemas.ImportSourceKind).
 const (
@@ -462,6 +625,70 @@ const (
 // LogStreamValues lists every LogStream value in the API's order.
 var LogStreamValues = []string{LogStreamStdout, LogStreamStderr, LogStreamSystem}
 
+// NeedsYouChoice values (components.schemas.NeedsYouChoice).
+const (
+	NeedsYouChoiceProvideValue     = "provide_value"
+	NeedsYouChoiceLeaveEmpty       = "leave_empty"
+	NeedsYouChoiceUseServer        = "use_server"
+	NeedsYouChoiceUseSuggestedName = "use_suggested_name"
+	NeedsYouChoiceRename           = "rename"
+	NeedsYouChoiceLeave            = "leave"
+	NeedsYouChoiceMoveHere         = "move_here"
+	NeedsYouChoiceCheckAgain       = "check_again"
+	NeedsYouChoiceBackupLink       = "backup_link"
+	NeedsYouChoiceUpload           = "upload"
+	NeedsYouChoiceStartEmpty       = "start_empty"
+	NeedsYouChoiceCredentialsAdded = "credentials_added"
+	NeedsYouChoiceKeepAtSource     = "keep_at_source"
+	NeedsYouChoiceWithoutExtension = "without_extension"
+	NeedsYouChoiceSetSchedule      = "set_schedule"
+	NeedsYouChoicePickRepository   = "pick_repository"
+)
+
+// NeedsYouChoiceValues lists every NeedsYouChoice value in the API's order.
+var NeedsYouChoiceValues = []string{NeedsYouChoiceProvideValue, NeedsYouChoiceLeaveEmpty, NeedsYouChoiceUseServer, NeedsYouChoiceUseSuggestedName, NeedsYouChoiceRename, NeedsYouChoiceLeave, NeedsYouChoiceMoveHere, NeedsYouChoiceCheckAgain, NeedsYouChoiceBackupLink, NeedsYouChoiceUpload, NeedsYouChoiceStartEmpty, NeedsYouChoiceCredentialsAdded, NeedsYouChoiceKeepAtSource, NeedsYouChoiceWithoutExtension, NeedsYouChoiceSetSchedule, NeedsYouChoicePickRepository}
+
+// NeedsYouType values (components.schemas.NeedsYouType).
+const (
+	NeedsYouTypeValueUnknown         = "value_unknown"
+	NeedsYouTypeChooseServer         = "choose_server"
+	NeedsYouTypeNameTaken            = "name_taken"
+	NeedsYouTypeDomainTaken          = "domain_taken"
+	NeedsYouTypeReachDatabase        = "reach_database"
+	NeedsYouTypeRegistryCredentials  = "registry_credentials"
+	NeedsYouTypeVolumeData           = "volume_data"
+	NeedsYouTypePersistentRedis      = "persistent_redis"
+	NeedsYouTypeUnsupportedExtension = "unsupported_extension"
+	NeedsYouTypeCronSchedule         = "cron_schedule"
+	NeedsYouTypePickRepository       = "pick_repository"
+)
+
+// NeedsYouTypeValues lists every NeedsYouType value in the API's order.
+var NeedsYouTypeValues = []string{NeedsYouTypeValueUnknown, NeedsYouTypeChooseServer, NeedsYouTypeNameTaken, NeedsYouTypeDomainTaken, NeedsYouTypeReachDatabase, NeedsYouTypeRegistryCredentials, NeedsYouTypeVolumeData, NeedsYouTypePersistentRedis, NeedsYouTypeUnsupportedExtension, NeedsYouTypeCronSchedule, NeedsYouTypePickRepository}
+
+// NeedsYouWait values (components.schemas.NeedsYouWait).
+const (
+	NeedsYouWaitStart   = "start"
+	NeedsYouWaitDeploy  = "deploy"
+	NeedsYouWaitCopy    = "copy"
+	NeedsYouWaitNothing = "nothing"
+)
+
+// NeedsYouWaitValues lists every NeedsYouWait value in the API's order.
+var NeedsYouWaitValues = []string{NeedsYouWaitStart, NeedsYouWaitDeploy, NeedsYouWaitCopy, NeedsYouWaitNothing}
+
+// PlannedServiceStatus values (components.schemas.PlannedServiceStatus).
+const (
+	PlannedServiceStatusReady           = "ready"
+	PlannedServiceStatusNeedsYou        = "needs_you"
+	PlannedServiceStatusCantImport      = "cant_import"
+	PlannedServiceStatusLeftOut         = "left_out"
+	PlannedServiceStatusAlreadyImported = "already_imported"
+)
+
+// PlannedServiceStatusValues lists every PlannedServiceStatus value in the API's order.
+var PlannedServiceStatusValues = []string{PlannedServiceStatusReady, PlannedServiceStatusNeedsYou, PlannedServiceStatusCantImport, PlannedServiceStatusLeftOut, PlannedServiceStatusAlreadyImported}
+
 // PreviewHealth values (components.schemas.PreviewHealth).
 const (
 	PreviewHealthNone     = "none"
@@ -500,6 +727,39 @@ var PreviewStatusTones = map[string]string{
 	PreviewStatusClosed:           "idle",
 	PreviewStatusExpired:          "idle",
 }
+
+// ProjectImportSourceKind values (components.schemas.ProjectImportSourceKind).
+const (
+	ProjectImportSourceKindDokploy    = "dokploy"
+	ProjectImportSourceKindCoolify    = "coolify"
+	ProjectImportSourceKindRailway    = "railway"
+	ProjectImportSourceKindHeroku     = "heroku"
+	ProjectImportSourceKindVercel     = "vercel"
+	ProjectImportSourceKindNetlify    = "netlify"
+	ProjectImportSourceKindRender     = "render"
+	ProjectImportSourceKindSupabase   = "supabase"
+	ProjectImportSourceKindFly        = "fly"
+	ProjectImportSourceKindCaprover   = "caprover"
+	ProjectImportSourceKindPortainer  = "portainer"
+	ProjectImportSourceKindDockerHost = "docker_host"
+)
+
+// ProjectImportSourceKindValues lists every ProjectImportSourceKind value in the API's order.
+var ProjectImportSourceKindValues = []string{ProjectImportSourceKindDokploy, ProjectImportSourceKindCoolify, ProjectImportSourceKindRailway, ProjectImportSourceKindHeroku, ProjectImportSourceKindVercel, ProjectImportSourceKindNetlify, ProjectImportSourceKindRender, ProjectImportSourceKindSupabase, ProjectImportSourceKindFly, ProjectImportSourceKindCaprover, ProjectImportSourceKindPortainer, ProjectImportSourceKindDockerHost}
+
+// ProjectImportStatus values (components.schemas.ProjectImportStatus).
+const (
+	ProjectImportStatusDiscovering        = "discovering"
+	ProjectImportStatusPlanning           = "planning"
+	ProjectImportStatusRunning            = "running"
+	ProjectImportStatusNeedsYou           = "needs_you"
+	ProjectImportStatusFinished           = "finished"
+	ProjectImportStatusFinishedWithIssues = "finished_with_issues"
+	ProjectImportStatusCancelled          = "cancelled"
+)
+
+// ProjectImportStatusValues lists every ProjectImportStatus value in the API's order.
+var ProjectImportStatusValues = []string{ProjectImportStatusDiscovering, ProjectImportStatusPlanning, ProjectImportStatusRunning, ProjectImportStatusNeedsYou, ProjectImportStatusFinished, ProjectImportStatusFinishedWithIssues, ProjectImportStatusCancelled}
 
 // PromotionClass values (components.schemas.PromotionClass).
 const (
@@ -576,6 +836,63 @@ const (
 
 // SeverityValues lists every Severity value in the API's order.
 var SeverityValues = []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow, SeverityUnknown}
+
+// SourceDatabaseEngine values (components.schemas.SourceDatabaseEngine).
+const (
+	SourceDatabaseEnginePostgres   = "postgres"
+	SourceDatabaseEngineMysql      = "mysql"
+	SourceDatabaseEngineMariadb    = "mariadb"
+	SourceDatabaseEngineMongodb    = "mongodb"
+	SourceDatabaseEngineRedis      = "redis"
+	SourceDatabaseEngineValkey     = "valkey"
+	SourceDatabaseEngineKeydb      = "keydb"
+	SourceDatabaseEngineDragonfly  = "dragonfly"
+	SourceDatabaseEngineClickhouse = "clickhouse"
+	SourceDatabaseEngineSqlite     = "sqlite"
+	SourceDatabaseEngineLibsql     = "libsql"
+)
+
+// SourceDatabaseEngineValues lists every SourceDatabaseEngine value in the API's order.
+var SourceDatabaseEngineValues = []string{SourceDatabaseEnginePostgres, SourceDatabaseEngineMysql, SourceDatabaseEngineMariadb, SourceDatabaseEngineMongodb, SourceDatabaseEngineRedis, SourceDatabaseEngineValkey, SourceDatabaseEngineKeydb, SourceDatabaseEngineDragonfly, SourceDatabaseEngineClickhouse, SourceDatabaseEngineSqlite, SourceDatabaseEngineLibsql}
+
+// SourceFailureReason values (components.schemas.SourceFailureReason).
+const (
+	SourceFailureReasonUnreachable        = "unreachable"
+	SourceFailureReasonUnauthorized       = "unauthorized"
+	SourceFailureReasonMissingScope       = "missing_scope"
+	SourceFailureReasonAPIDisabled        = "api_disabled"
+	SourceFailureReasonRateLimited        = "rate_limited"
+	SourceFailureReasonUnexpectedResponse = "unexpected_response"
+)
+
+// SourceFailureReasonValues lists every SourceFailureReason value in the API's order.
+var SourceFailureReasonValues = []string{SourceFailureReasonUnreachable, SourceFailureReasonUnauthorized, SourceFailureReasonMissingScope, SourceFailureReasonAPIDisabled, SourceFailureReasonRateLimited, SourceFailureReasonUnexpectedResponse}
+
+// SourceServiceKind values (components.schemas.SourceServiceKind).
+const (
+	SourceServiceKindApp     = "app"
+	SourceServiceKindStatic  = "static"
+	SourceServiceKindWorker  = "worker"
+	SourceServiceKindCron    = "cron"
+	SourceServiceKindImage   = "image"
+	SourceServiceKindCompose = "compose"
+)
+
+// SourceServiceKindValues lists every SourceServiceKind value in the API's order.
+var SourceServiceKindValues = []string{SourceServiceKindApp, SourceServiceKindStatic, SourceServiceKindWorker, SourceServiceKindCron, SourceServiceKindImage, SourceServiceKindCompose}
+
+// StatusTone values (components.schemas.StatusTone).
+const (
+	StatusToneActive   = "active"
+	StatusToneProgress = "progress"
+	StatusToneFailed   = "failed"
+	StatusToneWarning  = "warning"
+	StatusToneIdle     = "idle"
+	StatusToneStaged   = "staged"
+)
+
+// StatusToneValues lists every StatusTone value in the API's order.
+var StatusToneValues = []string{StatusToneActive, StatusToneProgress, StatusToneFailed, StatusToneWarning, StatusToneIdle, StatusToneStaged}
 
 // TeamRole values (components.schemas.TeamRole).
 const (

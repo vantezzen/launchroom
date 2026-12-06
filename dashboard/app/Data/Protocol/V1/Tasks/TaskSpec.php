@@ -119,6 +119,7 @@ abstract class TaskSpec extends Data
             DaemonTaskType::Cleanup => CleanupSpec::class,
             DaemonTaskType::CertRetry => CertRetrySpec::class,
             DaemonTaskType::Hibernation => HibernationTaskSpec::class,
+            DaemonTaskType::CronRequest => CronRequestTaskSpec::class,
         };
     }
 

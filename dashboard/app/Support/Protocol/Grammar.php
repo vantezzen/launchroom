@@ -92,6 +92,10 @@ final class Grammar
 
     public const string HOSTNAME_BODY = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 
+    public const string HTTP_HEADER_NAME = '/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/D';
+
+    public const string HTTP_HEADER_NAME_BODY = '[A-Za-z0-9][A-Za-z0-9-]{0,63}';
+
     public const string HTTP_PATH = '/^\\/[A-Za-z0-9._~!$&\'()*+,;=:@%\\/?-]*$/D';
 
     public const string HTTP_PATH_BODY = '/[A-Za-z0-9._~!$&\'()*+,;=:@%/?-]*';
@@ -108,9 +112,21 @@ final class Grammar
 
     public const string LABEL_BODY = '[A-Za-z0-9._-]{1,128}';
 
+    public const string NPM_PACKAGE = '/^(?:@[a-z0-9][a-z0-9._-]{0,100}\\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/D';
+
+    public const string NPM_PACKAGE_BODY = '(?:@[a-z0-9][a-z0-9._-]{0,100}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,150}';
+
     public const string OBJECT_PREFIX = '/^(?:[A-Za-z0-9._-]+\\/)*[A-Za-z0-9._-]*$/D';
 
     public const string OBJECT_PREFIX_BODY = '(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]*';
+
+    public const string PATCH_NAME = '/^@?[A-Za-z0-9][A-Za-z0-9._-]{0,150}(?:\\/[a-z0-9][a-z0-9._-]{0,150})?$/D';
+
+    public const string PATCH_NAME_BODY = '@?[A-Za-z0-9][A-Za-z0-9._-]{0,150}(?:/[a-z0-9][a-z0-9._-]{0,150})?';
+
+    public const string PATCH_VERSION = '/^(?:(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?)$/D';
+
+    public const string PATCH_VERSION_BODY = '(?:(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?)';
 
     public const string PHP_EXTENSION_IDENT = '/^[a-z][a-z0-9_]{0,31}$/D';
 

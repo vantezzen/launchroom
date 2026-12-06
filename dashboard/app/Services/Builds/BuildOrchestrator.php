@@ -345,7 +345,7 @@ final readonly class BuildOrchestrator
         }
 
         $deployment->forceFill([
-            'build_key' => BuildKey::compute($service, $deployment->commit_sha, $this->keyring->mac($project, 'build-secrets', CanonicalJson::encode($values))),
+            'build_key' => BuildKey::compute($service, $deployment->commit_sha, $this->keyring->mac($project, 'build-secrets', CanonicalJson::encode($values)), $deployment->security_patches ?? []),
         ])->save();
 
         // Adds LAUNCHROOM_GIT_COMMIT_SHA now that the commit is known.

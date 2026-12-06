@@ -22,7 +22,7 @@ type FixGroup = App.Data.Security.FixGroupData;
 const at = '2026-11-20T08:12:00Z';
 const now = new Date().toISOString();
 
-function ref(
+export function ref(
     name: string,
     project: string,
     environment = 'production',
@@ -45,7 +45,7 @@ function ref(
     };
 }
 
-function group(
+export function group(
     pkg: string,
     services: ServiceRef[],
     over: Partial<FixGroup> = {},
@@ -117,7 +117,10 @@ function firewall(
     };
 }
 
-function page(fixGroups: FixGroup[], over: Partial<PageData> = {}): PageData {
+export function page(
+    fixGroups: FixGroup[],
+    over: Partial<PageData> = {},
+): PageData {
     return {
         hasServices: true,
         checkedAt: now,
@@ -151,6 +154,7 @@ function page(fixGroups: FixGroup[], over: Partial<PageData> = {}): PageData {
         scope: null,
         dismissedFindings: [],
         fixedFindings: [],
+        automaticFixes: null,
         ...over,
     };
 }
@@ -171,7 +175,7 @@ const others = [
     ref('web', 'shop', 'staging'),
 ];
 
-function detail(over: Partial<Detail> & { fix: Detail['fix'] }): Detail {
+export function detail(over: Partial<Detail> & { fix: Detail['fix'] }): Detail {
     return {
         finding: {
             id: 'fnd_1',
@@ -348,7 +352,13 @@ const fixed = detail({
     },
 });
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
+export function Labelled({
+    label,
+    children,
+}: {
+    label: string;
+    children: ReactNode;
+}) {
     return (
         <div className="flex flex-col gap-2">
             <p className="type-label text-muted-foreground">{label}</p>
@@ -357,7 +367,7 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-function Finding({ detail }: { detail: Detail }) {
+export function Finding({ detail }: { detail: Detail }) {
     return (
         <div className="flex max-w-3xl flex-col gap-3">
             <p className="type-title text-[22px] leading-7">

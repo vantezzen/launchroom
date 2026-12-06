@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Actions\Servers;
 
+use App\Data\Protocol\V1\CronRequestOutcome;
 use App\Data\Protocol\V1\WorkloadEvent;
 use App\Enums\ServiceKind;
 use App\Enums\WorkloadEventKind;
 use App\Enums\WorkloadEventReason;
 use App\Enums\WorkloadFailureCode;
 use App\Models\Server;
+use App\Services\Deployments\DeploymentLogMasker;
+use App\Support\Cron\CronRunColumns;
 use App\Support\Metrics\Cast;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * - `cron_runs`: a scheduled cron's `started` opens a run, its `exited`
  *   closes the newest open one with the exit code (docs/04 §1 "Cron
  *   schedules"), a `stopped` with reason `timed_out` closes it as timed
- *   out (D131); `cron_failed` reads them (G19);
+ *   out (D131); a request-path cron's events carry the answer's status,
+ *   duration and snippet (D139); `cron_failed` reads them (G19);
  * - `service_crashes`: an `exited` with an error of a replica of the live
  *   deployment that launchroom didn't stop itself; `service_crashed` and the
  *   panel's "restarted 3 times today" read them (G7).
@@ -31,6 +35,10 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class RecordWorkloadRuns
 {
+    public function __construct(
+        private DeploymentLogMasker $masker,
+    ) {}
+
     /**
      * @param  list<WorkloadEvent>  $events
      */
@@ -117,12 +125,16 @@ final readonly class RecordWorkloadRuns
             return;
         }
 
+        $request = $event->request instanceof CronRequestOutcome
+            ? CronRunColumns::request($event->request, fn (string $text): string => $this->masker->mask($row['deployment_id'], $text))
+            : [];
+
         if ($event->kind === WorkloadEventKind::Stopped) {
             // launchroomd stopped the run after its timeout; the exit that follows is its own stop.
             $open = (clone $runs)->whereNull('finished_at')->where('started_at', '<=', $at)->latest('started_at')->value('id');
 
             if ($open !== null) {
-                DB::table('cron_runs')->where('id', $open)->update(['finished_at' => $at, 'timed_out' => true, 'updated_at' => now()]);
+                DB::table('cron_runs')->where('id', $open)->update(['finished_at' => $at, 'timed_out' => true, ...$request, 'updated_at' => now()]);
             }
 
             return;
@@ -136,6 +148,7 @@ final readonly class RecordWorkloadRuns
             'finished_at' => $at,
             'exit_code' => is_int($event->exitCode) ? $event->exitCode : null,
             'oom_killed' => $event->oomKilled === true,
+            ...$request,
             'updated_at' => now(),
         ];
         $open = (clone $runs)->whereNull('finished_at')->where('started_at', '<=', $at)->latest('started_at')->value('id');

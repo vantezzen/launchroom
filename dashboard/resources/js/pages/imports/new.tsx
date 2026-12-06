@@ -40,6 +40,7 @@ export default function ImportNew({
         baseUrl: '',
         allowPrivateNetwork: false,
         keep: false,
+        scope: '',
     });
     const errors = form.errors as Record<string, string | undefined>;
     const pick = (kind: App.Enums.Imports.ImportSourceKind) =>
@@ -55,6 +56,7 @@ export default function ImportNew({
             baseUrl: option?.needsBaseUrl ? data.baseUrl : null,
             allowPrivateNetwork: data.allowPrivateNetwork,
             keep: data.keep,
+            scope: option?.scopeLabel ? data.scope.trim() || null : null,
         }));
         form.post(store().url, { preserveScroll: true });
     };

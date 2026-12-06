@@ -1,0 +1,17 @@
+{
+  "name": "storefront-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "launchroom dev fixture: Next.js in apps/web with Vercel crons under /api/cron/*",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "16.4.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -26,7 +26,7 @@ final class PlannedDataItem extends Data
         public DataPath $path,
         public ?string $sourceDatabase = null,
         public ?string $targetDatabase = null,
-        /** DataPath::Url: vault ref of the connection URL, with the logical database in its path. */
+        /** DataPath::Url: vault ref of the connection URL, with the logical database in its path. DataPath::BackupLink: vault ref of the pasted link. */
         public ?string $urlRef = null,
         /** DataPath::BackupFile: the dump at the source's S3. */
         public ?SourceBackupFile $backup = null,

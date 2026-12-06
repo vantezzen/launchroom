@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Api\OpenApi;
 
+use App\Enums\Imports\ImportRunStatus;
+use App\Enums\Imports\ImportSourceKind;
 use App\Enums\StatusTone;
 use BackedEnum;
 use Illuminate\Support\Facades\File;
@@ -31,6 +33,17 @@ use Spatie\LaravelData\Optional;
  */
 final class SchemaBuilder
 {
+    /**
+     * Schema names for classes whose short name another schema has already
+     * (project imports, D134, next to the data imports of docs/14 §12.7).
+     *
+     * @var array<class-string, string>
+     */
+    private const array NAMES = [
+        ImportRunStatus::class => 'ProjectImportStatus',
+        ImportSourceKind::class => 'ProjectImportSourceKind',
+    ];
+
     /** @var array<string, array<string, mixed>> component name => schema */
     private array $components = [];
 
@@ -88,7 +101,7 @@ final class SchemaBuilder
      */
     private function register(string $class): string
     {
-        $name = new ReflectionClass($class)->getShortName();
+        $name = self::NAMES[$class] ?? new ReflectionClass($class)->getShortName();
 
         if (isset($this->owners[$name])) {
             if ($this->owners[$name] !== $class) {

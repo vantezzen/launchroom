@@ -27,5 +27,19 @@ final class SourceDomain extends Data
         public bool $dnsAtSource = false,
         /** Compose stacks: the stack's service it routes to. */
         public ?string $composeService = null,
+        /**
+         * Response headers the source sets on every path of this domain
+         * (D127 `domains.headers`; already checked against the header grammar).
+         *
+         * @var array<string, string>
+         */
+        public array $headers = [],
+        /**
+         * The source's DNS records for this name when it hosts the zone
+         * (`ALIAS @ cname.vercel-dns-017.com`), for the cutover hint.
+         *
+         * @var list<string>
+         */
+        public array $sourceRecords = [],
     ) {}
 }

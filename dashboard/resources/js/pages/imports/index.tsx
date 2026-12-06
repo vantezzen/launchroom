@@ -179,7 +179,8 @@ function EmptyImports() {
                 <p className="type-heading">Bring your projects over</p>
                 <p className="max-w-[52ch] type-body text-muted-foreground">
                     Apps, databases with their data, variables, domains and cron
-                    jobs, from Dokploy, Coolify or Railway.
+                    jobs, from Dokploy, Coolify, Railway, Heroku, Vercel,
+                    Netlify or Render.
                 </p>
             </div>
             <Button asChild>

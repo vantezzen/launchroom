@@ -29,6 +29,7 @@ import {
 import { FindingSheet } from './finding-detail';
 import { FixGroupList } from './action-needed';
 import { FirewallSection } from './firewall-section';
+import { FixedForYou } from './fixed-for-you';
 import { card } from './format';
 import { HowItWorks } from './how-it-works';
 import { InventorySection } from './inventory-section';
@@ -214,11 +215,8 @@ export function SecurityOverview({
 
                     <SecurityHero data={data} groups={groups} range={range} />
 
-                    {(groups.length > 0 ||
-                        scoped ||
-                        data.dismissedFindings.length > 0 ||
-                        data.fixedFindings.length > 0) && (
-                        <Section id="action-needed" title="Action needed">
+                    {(groups.length > 0 || scoped) && (
+                        <Section id="action-needed" title="Act now">
                             <div className="flex flex-col gap-4">
                                 {groups.length > 0 ? (
                                     <FixGroupList
@@ -236,10 +234,8 @@ export function SecurityOverview({
                                         variant="framed"
                                     >
                                         {service
-                                            ? 'Nothing needs action in this service.'
-                                            : project
-                                              ? 'Nothing needs action in this project.'
-                                              : 'Nothing needs action.'}
+                                            ? 'Nothing needs you in this service.'
+                                            : 'Nothing needs you in this project.'}
                                     </EmptyState>
                                 )}
                                 <PastFindings
@@ -249,6 +245,19 @@ export function SecurityOverview({
                                 />
                             </div>
                         </Section>
+                    )}
+
+                    {data.automaticFixes && (
+                        <FixedForYou fixes={data.automaticFixes} />
+                    )}
+
+                    {/* Nothing to act on: the hero says so, past findings stay findable. */}
+                    {groups.length === 0 && !scoped && (
+                        <PastFindings
+                            dismissed={data.dismissedFindings}
+                            fixed={data.fixedFindings}
+                            onOpen={(f) => setFinding(f.id)}
+                        />
                     )}
 
                     <FirewallSection

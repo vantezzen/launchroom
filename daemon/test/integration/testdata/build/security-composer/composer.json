@@ -1,0 +1,12 @@
+{
+    "name": "launchroom/security-composer",
+    "description": "A plain PHP app whose lockfile has guzzlehttp/psr7 2.4.4 (CVE-2023-29197, fixed in 2.4.5).",
+    "type": "project",
+    "require": {
+        "php": ">=8.2",
+        "guzzlehttp/psr7": "^2.4"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

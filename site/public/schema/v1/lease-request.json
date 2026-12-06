@@ -39,7 +39,8 @@
           "inspect_container",
           "cleanup",
           "cert_retry",
-          "hibernation"
+          "hibernation",
+          "cron_request"
         ]
       },
       "type": "array",

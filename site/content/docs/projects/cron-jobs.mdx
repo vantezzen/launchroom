@@ -1,10 +1,12 @@
 ---
 title: Cron jobs
-description: Run a command of your app on a schedule. Your servers keep the schedule, even while the dashboard is offline.
+description: Run a command of your app on a schedule, or request a path on it. Your servers keep the schedule, even while the dashboard is offline.
 ---
 
 A cron job runs a command of one of your apps on a schedule, for example a nightly report or a cleanup every 15
-minutes. It uses the same image as the app, so it runs the same code. The server that runs it keeps the schedule.
+minutes. It uses the same image as the app, so it runs the same code. It can also
+[request a path](#request-a-path) on the app instead, such as `/api/cron/cleanup`. The server that runs it keeps the
+schedule.
 
 <Screenshot id="cron" />
 
@@ -78,6 +80,48 @@ UTC. It follows that zone's clock, including daylight saving time:
 
 The Next runs list shows times in the schedule's zone, with your own time next to them when it differs.
 
+## Request a path
+
+Some apps do their scheduled work in an HTTP route, such as `/api/cron/cleanup` in a Next.js app. Under **Schedule**,
+set **Each run** to **Request a path** and enter the **Path**, with its query if it has one, and the method (**GET**,
+or **POST** for routes that only answer posts; it's sent without a body).
+
+At every matching minute, the server requests that path from one of the app's running copies, at its private address
+and port. The request never leaves the server and never goes through the app's domains, so the firewall, password
+protection and the public internet aren't involved. It carries the app's main domain as its `Host` header, as a
+visitor's request would.
+
+- **A 2xx answer counts as success.** Anything else, a redirect included, counts as failed, and so does no answer
+  within the timeout (an hour when the job has none).
+- **Recent runs** say what the app answered ("HTTP 200 in 140 ms") and show the start of a failed answer.
+- The app has to run on the same server. launchroom puts the cron job where its app runs.
+
+### Headers and CRON_SECRET
+
+**Send CRON_SECRET** adds `Authorization: Bearer <value of CRON_SECRET>`, the header Vercel sends its cron jobs, so
+code that checks it keeps working:
+
+```ts title="app/api/cron/cleanup/route.ts"
+export function GET(request: Request) {
+  if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+  // the job
+  return Response.json({ ok: true });
+}
+```
+
+The cron job uses the app's CRON_SECRET. If the app has none yet, **Add a generated CRON_SECRET** creates a random one
+on the app. Apply it so the app gets it too.
+
+**Headers** adds more fixed headers, up to 16. A value can use the job's variables as `${NAME}`, for example
+`${API_KEY}`. launchroom fills them in on the server's side and sends them encrypted, so keep secrets in variables
+rather than typing them into a header. Headers launchroom sets itself, such as `Host` or `Content-Length`, aren't
+allowed.
+
+A server that runs an older version of launchroom can't send these requests. The deploy then stops and says to update
+launchroom on the app's server.
+
 ## Timeout
 
 **Timeout** stops a run that is still going after a set time, from 5 minutes to 24 hours (any value from 1 minute to 24
@@ -93,9 +137,10 @@ job's variables and volumes. Use it to test a new job or to run a nightly job ea
 at most after an hour. The schedule goes on unchanged.
 
 The page shows how the run goes. It also appears in the job's **Recent runs** as "Run now", and in its **Commands** tab
-with its output. Run now needs the permission to run commands, like the Console. Through the API it is
+with its output. For a job that [requests a path](#request-a-path), Run now sends that request once and shows the
+app's answer. Run now needs the permission to run commands, like the Console. Through the API it is
 `POST /api/v1/environments/{environment}/services/{service}/command-runs` with `{"scheduled": true}` and a token with the
-`run` ability.
+`run` ability; a job that requests a path uses `POST …/services/{service}/cron-request-runs` instead.
 
 ## How runs work
 
@@ -141,6 +186,31 @@ Cron jobs can live in [launchroom.json](/docs/config-as-code) next to your code:
 ```
 
 `"schedule": null` makes the job run continuously.
+
+A job that requests a path has `request` in its schedule and no start command:
+
+```json title="launchroom.json"
+{
+  "services": {
+    "cleanup": {
+      "kind": "cron",
+      "of": "web",
+      "deploy": {
+        "schedule": {
+          "cron": "0 * * * *",
+          "request": {
+            "path": "/api/cron/cleanup",
+            "method": "GET",
+            "headers": [{ "name": "Authorization", "value": "Bearer ${CRON_SECRET}" }]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Projects imported from Vercel get one such job per entry of `crons` in `vercel.json`.
 
 ## Next steps
 

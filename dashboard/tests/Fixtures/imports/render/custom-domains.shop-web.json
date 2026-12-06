@@ -1,0 +1,34 @@
+[
+  {
+    "cursor": "c-cd-1",
+    "customDomain": {
+      "id": "cdm-cqca2b3c4d5e6f7g8h9b",
+      "name": "shop.acme.dev",
+      "domainType": "apex",
+      "publicSuffix": "dev",
+      "redirectForName": "",
+      "verificationStatus": "verified",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "server": {
+        "id": "srv-cq4a2b3c4d5e6f7g8h93",
+        "name": "shop-web"
+      }
+    }
+  },
+  {
+    "cursor": "c-cd-2",
+    "customDomain": {
+      "id": "cdm-cqda2b3c4d5e6f7g8h9c",
+      "name": "www.shop.acme.dev",
+      "domainType": "subdomain",
+      "publicSuffix": "dev",
+      "redirectForName": "shop.acme.dev",
+      "verificationStatus": "verified",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "server": {
+        "id": "srv-cq4a2b3c4d5e6f7g8h93",
+        "name": "shop-web"
+      }
+    }
+  }
+]

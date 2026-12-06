@@ -1,0 +1,56 @@
+{
+  "id": "7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7",
+  "site_id": "7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7",
+  "name": "acme-shop",
+  "state": "current",
+  "account_id": "5f0c2a9e8b7d6c5a4f3e2d1c",
+  "account_slug": "acme",
+  "custom_domain": "shop.acme.io",
+  "domain_aliases": [],
+  "managed_dns": true,
+  "url": "https://shop.acme.io",
+  "ssl_url": "https://acme-shop.netlify.app",
+  "build_settings": {
+    "provider": "github",
+    "repo_path": "acme/shop",
+    "repo_branch": "main",
+    "cmd": "npm run build",
+    "dir": ".next",
+    "functions_dir": "netlify/functions",
+    "base": ""
+  },
+  "published_deploy": {
+    "id": "6761b0b1c2d3e4f5a6b7c8e0",
+    "site_id": "7e2c4a6b-8d0f-4b1a-a3c5-e7f9a1b3c5d7",
+    "state": "ready",
+    "context": "production",
+    "branch": "main",
+    "framework": "next",
+    "available_functions": [
+      {
+        "n": "___netlify-server-handler",
+        "c": "function",
+        "r": "nodejs"
+      },
+      {
+        "n": "send-receipt",
+        "c": "function",
+        "r": "nodejs"
+      },
+      {
+        "n": "nightly-report",
+        "c": "function",
+        "r": "nodejs",
+        "s": "@daily"
+      }
+    ],
+    "function_schedules": [
+      {
+        "name": "nightly-report",
+        "cron": "@daily"
+      }
+    ],
+    "edge_functions_present": true,
+    "published_at": "2026-11-30T12:00:00.000Z"
+  }
+}

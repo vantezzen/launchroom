@@ -523,7 +523,7 @@ test-apps: dev/.env ## Sample apps end to end: import each fixture with no setti
 
 ## Import sources (dev only: Dokploy and Coolify in dind "old VPS" containers, dev/import-sources/README.md)
 
-.PHONY: up-import-sources seed-import-sources down-import-sources lint-import-sources
+.PHONY: up-import-sources seed-import-sources down-import-sources lint-import-sources up-import-replay down-import-replay
 
 SRC ?= dokploy coolify
 SRC_COMPOSE := docker compose --project-directory dev/import-sources --env-file deploy/pins.env --env-file dev/.env -f dev/import-sources/compose.yml
@@ -550,7 +550,18 @@ down-import-sources: ## Remove the import-source containers and their volumes (S
 	$(SRC_COMPOSE) $(foreach s,$(SRC),--profile $(s)) rm --stop --force -v $(SRC)
 	@for s in $(SRC); do docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_$$s-" | xargs -r docker volume rm; done
 
+up-import-replay: dev/.env ## Start the replay server for Heroku, Vercel, Netlify and Render imports and seed its database (dev/import-sources/README.md; needs `make up`)
+	@docker network inspect launchroom-dev_default >/dev/null 2>&1 || { echo "the dev stack's network is missing: run \`make up\` first" >&2; exit 1; }
+	$(SRC_COMPOSE) --profile replay up -d --wait --wait-timeout 120 replay
+	docker exec launchroom-dev-src-replay-db sh /src/replay/seed.sh
+	@echo "Replay server: http://launchroom-dev-src-replay:8080 (dashboard: LAUNCHROOM_IMPORT_DEV_REPLAY_URL)"
+	@echo "Heroku backup link: http://$$(docker inspect -f '{{(index .NetworkSettings.Networks "launchroom-dev_default").IPAddress}}' launchroom-dev-src-replay):8080/files/heroku-private.dump"
+
+down-import-replay: ## Remove the replay server, its database and their volumes
+	$(SRC_COMPOSE) --profile replay rm --stop --force -v replay replay-db replay-certs
+	@docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_replay-" | xargs -r docker volume rm
+
 lint-import-sources: ## Shellcheck the import-source scripts (bash, run inside the containers)
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR):/repo:ro" -w /repo $(SHELLCHECK_IMAGE) -x \
 		dev/import-sources/host/entrypoint.sh dev/import-sources/lib.sh dev/import-sources/topology.sh \
-		$(wildcard dev/import-sources/dokploy/*.sh dev/import-sources/coolify/*.sh)
+		$(wildcard dev/import-sources/dokploy/*.sh dev/import-sources/coolify/*.sh dev/import-sources/replay/*.sh)

@@ -1,0 +1,11 @@
+[
+  {
+    "cursor": "c-own-1",
+    "owner": {
+      "id": "tea-cq1a2b3c4d5e6f7g8h90",
+      "name": "Acme",
+      "email": "ops@acme.dev",
+      "type": "team"
+    }
+  }
+]

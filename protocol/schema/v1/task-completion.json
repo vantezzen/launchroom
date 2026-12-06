@@ -650,6 +650,21 @@
               "type": "null"
             }
           ]
+        },
+        "securityPatches": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SecurityPatchResult"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "SecurityPatches says what the build did with each of\nBuildInputs.securityPatches (D140): applied (checked after the\ninstall) or skipped with a reason."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1053,6 +1068,46 @@
         "entries"
       ],
       "description": "ContainerProcesses is the container's process list (Docker's top with its default ps arguments)."
+    },
+    "CronRequestResult": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "timedOut": {
+          "type": "boolean",
+          "description": "TimedOut: no answer within the cron's timeout (at most 1 h)."
+        },
+        "status": {
+          "type": "integer",
+          "maximum": 599,
+          "minimum": 100,
+          "description": "Status is the HTTP status of the answer; omitted when none came."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "DurationMs is how long the request took."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Body is the start of the answer as text (at most MaxProbeBody bytes;\nthe dashboard masks it like a log line)."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Error is a short, secret-free reason when no answer came or none\ncould be asked for (\"connection refused\", \"no answer within 5m0s\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "durationMs"
+      ],
+      "description": "CronRequestResult is the result of a cron_request task."
     },
     "DataExportResult": {
       "properties": {
@@ -2114,6 +2169,92 @@
       ],
       "description": "SchedulerFact is a library that runs scheduled or repeating jobs inside the app's own process (node-cron, APScheduler, sidekiq-cron, Spring @Scheduled, …): such jobs don't run while the app hibernates (docs/24 §3.3)."
     },
+    "SecurityPatchResult": {
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "enum": [
+            "npm",
+            "pypi",
+            "go",
+            "maven",
+            "nuget",
+            "cargo",
+            "rubygems",
+            "packagist",
+            "hex",
+            "pub",
+            "deb",
+            "apk",
+            "rpm",
+            "binary"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._-]{0,150}(?:/[a-z0-9][a-z0-9._-]{0,150})?$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        },
+        "fixed": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "skipped"
+          ]
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$",
+          "description": "To is the version the build installs (applied only)."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "dockerfile",
+            "not_found",
+            "already_fixed",
+            "no_lockfile",
+            "unsupported",
+            "own_override",
+            "own_install_command",
+            "several_lines",
+            "resolution_failed",
+            "install_failed",
+            "not_verified",
+            "no_release",
+            "set_in_launchroom"
+          ],
+          "description": "Reason says why the patch was skipped (skipped only)."
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "Source is the repository file that still asks for Version: the\nlockfile (dependencies) or the file that pins the runtime (.nvmrc,\npackage.json, …); omitted when nothing in the repository pins it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ecosystem",
+        "name",
+        "version",
+        "fixed",
+        "status"
+      ],
+      "description": "SecurityPatchResult is what a build did with one SecurityPatch (same ecosystem, name, version and fixed as sent)."
+    },
     "SelfUpdateResult": {
       "properties": {
         "scope": {
@@ -2732,6 +2873,17 @@
         {
           "$ref": "#/$defs/CleanupResult",
           "description": "Cleanup is set for succeeded cleanup tasks (trigger \"manual\")."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cronRequest": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CronRequestResult",
+          "description": "CronRequest is set for succeeded cron_request tasks (D139)."
         },
         {
           "type": "null"

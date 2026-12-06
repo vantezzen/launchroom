@@ -94,6 +94,31 @@ final class TokenScopes
         // Filtered by the token's scope in the controller.
         'api.app-updates.index' => TokenScopeLevel::Service,
         'api.app-updates.apply' => TokenScopeLevel::Service,
+        'api.cron-request-runs.store' => TokenScopeLevel::Service,
+        'api.cron-request-runs.show' => TokenScopeLevel::Service,
+        // Imports create projects from another platform: team-wide (D134).
+        'api.import-platforms.index' => TokenScopeLevel::Team,
+        'api.import-sources.index' => TokenScopeLevel::Team,
+        'api.import-sources.store' => TokenScopeLevel::Team,
+        'api.import-sources.update' => TokenScopeLevel::Team,
+        'api.import-sources.token' => TokenScopeLevel::Team,
+        'api.import-sources.destroy' => TokenScopeLevel::Team,
+        'api.import-sources.runs.store' => TokenScopeLevel::Team,
+        'api.import-runs.index' => TokenScopeLevel::Team,
+        'api.import-runs.show' => TokenScopeLevel::Team,
+        'api.import-runs.inventory' => TokenScopeLevel::Team,
+        'api.import-runs.plan' => TokenScopeLevel::Team,
+        'api.import-runs.cutover' => TokenScopeLevel::Team,
+        'api.import-runs.choices' => TokenScopeLevel::Team,
+        'api.import-runs.answers' => TokenScopeLevel::Team,
+        'api.import-runs.start' => TokenScopeLevel::Team,
+        'api.import-runs.discover' => TokenScopeLevel::Team,
+        'api.import-runs.cancel' => TokenScopeLevel::Team,
+        'api.import-runs.items.retry' => TokenScopeLevel::Team,
+        'api.import-runs.items.skip' => TokenScopeLevel::Team,
+        'api.import-runs.items.copy-latest' => TokenScopeLevel::Team,
+        'api.import-runs.items.check' => TokenScopeLevel::Team,
+        'api.import-runs.items.upload' => TokenScopeLevel::Team,
     ];
 
     /**

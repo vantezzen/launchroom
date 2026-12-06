@@ -91,6 +91,20 @@ func OpenWorkloadEnv(s state.Sealed, priv *ecdh.PrivateKey, server state.ServerI
 	return env.Env, nil
 }
 
+// OpenCronRequestHeaders opens a cron request's sealed headers and checks
+// that they were sealed for exactly this server and cron (no re-targeting,
+// D139). The values are secrets; errors never contain them.
+func OpenCronRequestHeaders(s state.Sealed, priv *ecdh.PrivateKey, server state.ServerID, workload state.WorkloadID) (map[string]secret.Secret, error) {
+	h, err := openDoc[state.CronRequestHeaders](s, priv, "CronRequestHeaders")
+	if err != nil {
+		return nil, err
+	}
+	if h.ServerID != server || h.WorkloadID != workload {
+		return nil, fmt.Errorf("sealed: headers were sealed for %s/%s, not %s/%s", h.ServerID, h.WorkloadID, server, workload)
+	}
+	return h.Headers, nil
+}
+
 // SealWorkloadEnv seals env to pub. It is used by tests and fixtures; the
 // dashboard does the same with sodium_crypto_box_seal.
 func SealWorkloadEnv(env state.WorkloadEnv, pub *ecdh.PublicKey, rand io.Reader) (state.Sealed, error) {

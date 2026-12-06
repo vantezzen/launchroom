@@ -1,12 +1,12 @@
 # 22: Security center
 
-The **Security** page shows what runs in every project, which published vulnerabilities affect it, what the web firewall stops, and helps investigate a service when a vulnerability matters. Decisions **D63** (security center), **D64** (no central patch channel) and **D107** (grouped by what to fix) in the [decision log](README.md). Security rules: [09](09-security.md) R40, R41.
+The **Security** page shows what runs in every project, which published vulnerabilities affect it, what the web firewall stops, and helps investigate a service when a vulnerability matters. Decisions **D63** (security center), **D64** (no central patch channel), **D107** (grouped by what to fix) and **D140** (Act now only when it matters, automatic security updates) in the [decision log](README.md). Security rules: [09](09-security.md) R40, R41.
 
 Parts:
 
 1. **Inventory** (§3): the packages and runtimes of every running image, read from an SBOM of the image and the build's lockfiles.
 2. **Advisories** (§4): public vulnerability data from OSV, CISA's Known Exploited Vulnerabilities catalogue and endoflife.date, pulled and matched by each dashboard.
-3. **Alert levels** (§5): "Action needed" (notifies) and "Worth knowing" (listed quietly), with exact rules.
+3. **Outcomes** (§5, D140): "Act now" (notifies), "Fixed for you" (a security update fixes it at build time; quiet) and "Worth knowing" (listed quietly), with exact rules.
 4. **Web firewall** (§6): Coraza with the OWASP Core Rule Set in launchroom's Caddy, per service Off, Log only or Block.
 5. **Investigation** (§7): container changes and processes from the server, firewall and request history, and what the service can reach, combined into a report with next steps.
 
@@ -15,7 +15,7 @@ Parts:
 Goals:
 
 - Answer "do we run X version Y?" for every project in one search.
-- Alert only when a user has to act. An alert that turns out to be irrelevant costs more trust than a missed "Worth knowing" entry.
+- Alert only when a user has to act now (D140, "the boy who cried wolf"): in a normal month the page says "Nothing needs you". An alert that turns out to be irrelevant costs more trust than a missed "Worth knowing" entry.
 - Block common attacks at the edge without a rule list launchroom maintains.
 - After an alert, help answer "was it used against us?" with the data launchroom already has, and say plainly what that data can't prove.
 - Show the protections through their results (counts, charts, timestamps), not explanations.
@@ -23,7 +23,7 @@ Goals:
 Non-goals (this round):
 
 - A launchroom-run advisory, rule or patch feed (D64). Each instance pulls public data and decides locally.
-- Automatic remediation. Every action is a button a person presses.
+- Automatic remediation beyond security updates (D140). Automatic: a security update of a vulnerable npm or Composer package the app runs, or of the Node.js, Python, Ruby or Go version launchroom installs, at build time, within the same major version, for services with **Security updates** on (§5.7). Still a button a person presses: major updates, apps built from their own Dockerfile, images launchroom didn't build (Redeploy, a newer image), dismissals, investigations, firewall changes.
 - Per-service outbound network rules and detecting a shell spawned in a container at runtime (§15).
 - Scanning launchroom's own images. They are covered by signed releases and Settings → Updates ([09](09-security.md) R30, R31).
 - License compliance, secret scanning of images, malware signatures.
@@ -184,7 +184,13 @@ From endoflife.date, for runtimes and engines in use (product table `App\Support
 
 ## 5. Alert levels
 
-Two levels. "Action needed" notifies and leads the page. "Worth knowing" is listed, grouped, and never notifies. When the inputs leave doubt, the finding is "Worth knowing".
+Three outcomes (D140; before it, two levels where severity alone made a finding urgent, which put 15 warnings on a five-service team's page in a month, half of them denial of service nobody could reach and half fixable by a patch update):
+
+- **"Act now"** (`level` `action_needed`): notifies, leads the page, counts in the sidebar badge and the projects page's Needs you. Only for what an attacker could use against the service and nothing will fix on its own.
+- **"Fixing automatically" / "Fixed for you"** (`level` `fixing` while a security update is expected or on its way; the finding resolves once the update is live): the calm "Fixed for you" card (§9.2). Never notifies while the update works; a failed one notifies once per package and falls back to the rules.
+- **"Worth knowing"** (`worth_knowing`): listed, grouped, never notifies.
+
+When the inputs leave doubt, the finding is "Worth knowing".
 
 ### 5.1 Inputs
 
@@ -197,11 +203,13 @@ Two levels. "Action needed" notifies and leads the page. "Worth knowing" is list
 | Severity label or CVSS score, attack vector | `advisories` (§4.5) |
 | Fixed version exists | `advisories.affected` |
 | Known exploited | KEV (§4.1) |
+| Impact class: what an attacker could do | `advisories.cwe_ids` of the advisory group (`App\Support\Security\Impact`, `ImpactClass`) |
+| Automatic fix coverage | the service's `security_updates` switch, the live deployment's builder (`plan.summary.builder`), the latest `security_patches` row of the version (§5.7) |
 | Dismissed by a user | `security_findings.status` |
 
-### 5.2 "Action needed"
+### 5.2 "Act now"
 
-A finding is "Action needed" when **every** rule holds:
+A finding is "Act now" when **every** rule holds:
 
 | # | Rule | Data |
 |---|---|---|
@@ -215,8 +223,12 @@ A finding is "Action needed" when **every** rule holds:
 | A5 | It can be reached over the network: the CVSS attack vector is `N` (network) or `A` (adjacent), or there is no vector; **or** known exploited. | advisory |
 | A6 | The service is **public** (§5.1); **or** known exploited. A service without a public domain (workers, databases, internal APIs) gets "Worth knowing" with the reason "No public domain". | domains |
 | A7 | The finding isn't dismissed. | finding |
+| A8 | **Impact**: the advisory group's most serious impact class is urgent: code execution (CWE-77/78/88/94–97/502/434/917/1336), getting past authentication or authorization (CWE-269/284–288/290/306/347/639/862/863/1390), injection that reaches data (SQL and NoSQL, CWE-89/564/943; requests from the server to internal addresses, CWE-918) or data disclosure (files: CWE-22/23/35/36/73/98/552/611; data: CWE-200/201/209/359/532); **or** no CWE is mapped and the severity is critical; **or** known exploited. Denial of service (CWE-400/401/404/405/407/409/674/770/776/789/834/835/1333), request smuggling, prototype pollution, cache poisoning, XSS and open redirects never are. | advisory CWEs |
+| A9 | **No automatic fix handles it** (§5.7): security updates are off for the service, the app builds from its own Dockerfile, the image isn't launchroom's, the package isn't one the build side patches, the fix is a new major version, or the update failed, was rolled back or stalled. When a fix covers it, the finding is "Fixing automatically" whatever A1–A8 say. | §5.7 |
 
-Known exploited lifts A2c, A3, A4, A5 and A6, never A1, A2a for `dev`/`client` scope, or A2b: an actively exploited flaw in a dev dependency or an unexposed OS library still can't be triggered by a request.
+Known exploited lifts A2c, A3, A4, A5, A6 and A8, never A1, A2a for `dev`/`client` scope, A2b or A9: an actively exploited flaw in a dev dependency or an unexposed OS library still can't be triggered by a request, and a security update on its way handles a known exploited flaw too (if it fails, the finding is "Act now" at once).
+
+Severity alone never makes a finding urgent (D140): A3 stays as a floor, A8 decides. Why a critical without a CWE still counts: OSV records without weakness data are mostly fresh CVEs whose analysis is pending; a critical score there is the only signal, and A9 still keeps it quiet when a security update covers it. A high one without a CWE is "Worth knowing" (`impact_unknown`). The rules are table-tested per impact class, per CWE, per lift and per automatic-fix state (`tests/Unit/Security/FindingRulesTest.php`, `AutoFixTest.php`).
 
 ### 5.3 Exposed list
 
@@ -253,6 +265,9 @@ Every other matched advisory, plus version facts (§4.6), feed problems (§4.4) 
 | `third_party_image` | Part of the image, waiting for a fixed version from its maintainers |
 | `low_severity` | Low or medium severity |
 | `severity_unknown` | No severity published |
+| `denial_of_service` | Can only crash or slow down the service (A8) |
+| `limited_impact` | Can’t run code or reach data (A8) |
+| `impact_unknown` | No published impact, and not critical (A8) |
 | `no_fix` | No fixed version yet |
 | `local_vector` | Needs local access to the server |
 | `not_public` | No public domain |
@@ -264,18 +279,32 @@ Groups on the page are by reason, most severe first inside each group.
 ### 5.5 Findings lifecycle
 
 - A finding is one (service instance, advisory group, component name and version). `security_findings.status`: `open` → `resolved` (the live deployment no longer contains the version, the advisory was withdrawn, or the instance was removed) or `dismissed`; `dismissed` → `open` (reopened by a user, or automatically when the level rises from "Worth knowing" to "Action needed" or the advisory becomes known exploited after dismissal); `resolved` → `open` (the version comes back, e.g. a rollback). `SecurityFindingStatus` owns the transitions.
-- Levels are recomputed for a team after each sync, inventory, live deployment, domain change (`ApplyDomainRoutes`) and KEV update (`EvaluateSecurityFindings`, idempotent, one team at a time under an advisory lock). Preview protection doesn't need its own trigger: previews aren't evaluated.
+- Levels are recomputed for a team after each sync, inventory, live deployment, domain change (`ApplyDomainRoutes`) and KEV update (`EvaluateSecurityFindings`, idempotent, one team at a time under an advisory lock). Memory stays bounded by one image, not the team: it walks the live inventories one at a time, reads each matched component's advisories `BATCH` (500) at a time and folds them into their groups at once, upserts each instance's matches in batches against only the findings of that batch (locked), touches findings whose only change is `last_seen_at` with one update per batch, and resolves the unmatched ones by id in batches (a kernel headers package with 7,000 advisories on one instance is fine; regression test in FindingsLifecycleTest). Preview protection doesn't need its own trigger: previews aren't evaluated.
+- **Re-evaluation under D140**: no data migration. The hourly `launchroom:security:backfill` re-evaluates every team, so existing findings take the new levels within an hour of the update and the alerts of packages left without an "Act now" finding resolve. Dismissed findings stay dismissed: a failed automatic fix ("Fixing automatically" → "Act now") doesn't reopen one; only a rise from "Worth knowing" or becoming known exploited does. A finding that becomes "Act now" from "Fixing automatically" notifies again (`notified_at` cleared).
 - **Dismiss** ("Not affected"): reason (`not_used` "We don't use the affected code", `mitigated` "Mitigated another way", `accepted` "Accepted risk"), optional note (≤ 500 characters), applies to that service instance and advisory group; audited; needs `projects.manage`.
 - **Dismiss a fix group** (§5.6): `POST /security/findings/dismiss` with the open findings of the services the user left ticked (`DismissFindingsData`: ≤ 1,000 `fnd_` ids, reason, note; `DismissFindings`). Ids are resolved inside the current team and only open ones change; none left is a 409. One `security.finding_dismissed` audit event per service (`meta.findings` ≤ 50 ids, `count`, `package`, `reason`). The dismissal stays per finding, so a service that later gets the package, or a new advisory, opens a new finding and brings the group back with only the new part; the exceptions stay open.
 
 ### 5.6 Fix groups (D107)
 
-"Action needed" is shown, counted and notified **per thing to fix**: one group per package (`ecosystem`, `name`) with every open "Action needed" finding of it, because one update fixes all its advisories in every service. Before D107 the page had one card per advisory: a Node.js runtime with 19 advisories in 13 services made 19 cards of 13 identical rows each (a 29,000 px page), and every service sent its own notification.
+"Act now" is shown, counted and notified **per thing to fix**: one group per package (`ecosystem`, `name`) with every open "Act now" finding of it, because one update fixes all its advisories in every service. Before D107 the page had one card per advisory: a Node.js runtime with 19 advisories in 13 services made 19 cards of 13 identical rows each (a 29,000 px page), and every service sent its own notification.
 
 - **Query**: `App\Queries\Security\FixGroups` builds `FixGroupData` from the findings on read; nothing is stored. Key `fix_` + the first 16 hex characters of `sha256(ecosystem \0 name)` (`App\Support\Security\FixGroup::key`): stable across evaluations, safe in an alert subject and a URL fragment (the card's anchor).
 - **Content**: the installed versions (most used first); the fixed version per service (the highest `fixed_version` of its findings) and for the group (the highest of those, so "Update next to 15.5.24" fixes every advisory everywhere); severity (the highest), CVSS (the highest), known exploited (since the earliest date); **impact**, what an attacker could do in plain words, mapped from the advisories' CWE ids (`FixGroup::impact`, the two most serious kinds: "Attackers could run code on the server, get past authorization and more."; null without a mapped CWE, then the most severe advisory's summary is shown); the services (production first, then known exploited, severity, name) with their findings, lead finding and latest investigation; the advisories (known exploited, severity) with the finding they open.
 - **Priority**: known exploited, then a production service affected, then severity, then the number of services, then the package name. Groups whose services are all outside production (persistent environments; previews are never evaluated) are listed after the others under "Only outside production".
 - **Counts**: the sidebar badge, the projects page's Needs you row ("3 security fixes needed", `TeamAttention`), the hero ("4 things to fix") and the finding page's previous/next all count these groups (`FixGroups::count`, `count(DISTINCT (ecosystem, name))`).
+
+### 5.7 Automatic security fixes (D140)
+
+The build side (the build half of D140, docs/04) updates a vulnerable package to its fixed version at build time and deploys the result; the security center decides levels from it and shows it. One predicate serves both, `App\Support\Security\AutoFix::coverage(AutoFixFacts)` (pure), so the page never promises a fix the build side doesn't make:
+
+- **Covered** (`AutoFixState`): `expected` when the image is launchroom's, built from its own plan (not a repository Dockerfile), the service's **Security updates** switch is on (`service_instances.security_updates`, default on), the package is a runtime library of a patchable ecosystem (`AutoFix::LIBRARY_ECOSYSTEMS`: npm, Packagist) or a runtime launchroom installs in a chosen patch release (`AutoFix::RUNTIMES` = `PatchRules::RUNTIMES`: `binary` node, python and ruby, Go's `stdlib`) or a runtime a rebuild updates (`AutoFix::REBUILDS` = `PatchRules::REBUILDS`: `binary` php and frankenphp, which come from the FrankenPHP image of the app's PHP minor line, resolved at build time, so a rebuild brings the line's newest patch; label "Security updates will rebuild it on the newest image, which brings 8.4.26 or newer"), and the fixed version is in the same release line (major, or `0.minor` before 1.0; major and minor for runtimes and PHP) and is a release version the build side can name (`PatchRules::patch`, the protocol's `patchVersion` grammar); `pending` while the latest `security_patches` row of the version is pending.
+- **Not covered**: `none` (a gap above; its sentence is rule A9's label), `failed` (the latest row failed, or it deployed but the version is still live), `stalled` (expected for more than `EXPECT_MINUTES` = 60 without a row, from `security_findings.auto_fix_since`; or pending for more than `PENDING_HOURS` = 24).
+
+`security_patches` (written by the build side, read here): one row per (service instance, package, old version) attempt: `ecosystem`, `name`, `from_version` (= the finding's version), `to_version`, `deployment_id`, `lockfile` (the repository lockfile that still asks for the old version, since the update is a build-time override), `status` (`SecurityPatchStatus`: `pending` → `deployed` | `failed`), `failure` (plain words, never build output), `started_at`, `finished_at`, `notified_at`. The latest row per key wins; a new attempt is a new row. The build side re-evaluates the team (`EvaluateSecurityFindingsJob`) after each change.
+
+**The build side** ([04](04-build-and-deploy.md) §15): `StartSecurityUpdates` (every minute) starts a `pending` row for each production finding in state `expected` within a minute, rebuilds the live version of the app with the patches (at most once an hour per app, never next to an unfinished deployment, trigger `security_update`, probation and automatic rollback as for any deployment) and closes the rows from the build's results (`BuildSummary.securityPatches`) once the deployment went live and passed probation, or failed. Every deployment of an app carries the patch list and takes over waiting rows. A failed attempt gets a new row only when a newer fixed version appears or a deployment of the user went live after it. The image's inventory reports the patched version instead of the lockfile's (`InventorySource.patches`), so the finding resolves.
+
+**Fixed for you** (`App\Queries\Security\AutomaticFixes`, `AutomaticFixesData`): the latest row per key that is pending, or went live or failed in the last 30 days (a failed one only while its finding is open); the vulnerability count is the advisory groups of the findings the live ones resolved.
 
 ## 6. Web firewall
 
@@ -533,12 +562,14 @@ All tenant tables carry `team_id` and are reached through team relations (R7).
 | `known_exploited` | `cve_id` PK, `date_added`, `due_date`, `ransomware`, `vendor`, `product`, `name` | KEV |
 | `lifecycle_releases` | (`product`, `cycle`) PK, `latest`, `latest_date`, `eol` (date, null = no date), `is_eol`, `fetched_at` | endoflife.date |
 | `advisory_feeds` | `feed` PK (`osv`/`kev`/`eol`), `enabled`, `last_success_at`, `last_attempt_at`, `last_error`, `etag`, `items`, `cursor` | Feed state (§4.4) |
-| `security_findings` | `public_id` (`fnd_`), `team_id`, `project_id`, `environment_id`, `service_instance_id`, `deployment_id`, `inventory_id`, `group_key`, `advisory_ids` (text[]), `ecosystem`, `name`, `version`, `level` (`action_needed`/`worth_knowing`), `reasons` (jsonb, codes of §5.4), `known_exploited`, `status` (`SecurityFindingStatus`), `first_seen_at`, `last_seen_at`, `resolved_at`, `dismissed_at`, `dismissed_by`, `dismiss_reason`, `dismiss_note`, `notified_at`, `investigation_id` | Partial unique (`service_instance_id`, `group_key`, `ecosystem`, `name`, `version`) where status ≠ resolved. Resolved findings kept 90 days |
+| `security_findings` | `public_id` (`fnd_`), `team_id`, `project_id`, `environment_id`, `service_instance_id`, `deployment_id`, `inventory_id`, `group_key`, `advisory_ids` (text[]), `ecosystem`, `name`, `version`, `level` (`action_needed`/`fixing`/`worth_knowing`), `reasons` (jsonb, codes of §5.4), `known_exploited`, `status` (`SecurityFindingStatus`), `first_seen_at`, `last_seen_at`, `resolved_at`, `dismissed_at`, `dismissed_by`, `dismiss_reason`, `dismiss_note`, `notified_at`, `investigation_id` | Partial unique (`service_instance_id`, `group_key`, `ecosystem`, `name`, `version`) where status ≠ resolved. Resolved findings kept 90 days |
+| `security_patches` (D140) | `public_id` (`spt_`), `team_id`, `project_id`, `environment_id`, `service_instance_id`, `deployment_id`, `ecosystem`, `name`, `from_version`, `to_version`, `lockfile`, `status` (`pending`/`deployed`/`failed`, `SecurityPatchStatus`), `failure`, `started_at`, `finished_at`, `notified_at` | §5.7; written by the build side. Indexes (`team_id`, `status`, `finished_at`), (`service_instance_id`, `ecosystem`, `name`, `from_version`) |
 | `security_investigations` | `public_id` (`ivg_`), `team_id`, `project_id`, `service_instance_id`, `finding_id` (nullable), `status` (`running`/`completed`/`partial`/`failed`), `started_by`, `started_at`, `finished_at`, `inspections` (encrypted under the project DEK, AD `investigation\|<team>\|<project>\|<ivg_ id>`: the `ContainerInspectionResult`s), `report` (jsonb `InvestigationReportData`: sentences and steps, no process commands) | 90 days |
 | `waf_samples` | PK (`server_id`, `route_id`, `resolution`, `at`), `service_instance_id`, `project_id`, `blocked`, `detected`, `categories` (jsonb), `rules` (jsonb ≤ 20), `paths` (jsonb ≤ 10), `other_*`, `dropped` | Resolutions 10 and 60; retention §6.5 |
 | `waf_events` | `id`, `server_id`, `route_id`, `service_instance_id`, `project_id`, `at`, `action`, `method`, `path`, `rule_ids` (int[]), `categories` (text[]), `targets` (text[]), `client_network` (cidr, /24 or /48, validated again), `score`, `reference` | 7 days; indexes (`service_instance_id`, `at`), (`project_id`, `at`) |
 | `waf_exclusions` | `public_id` (`wfx_`), `team_id`, `service_instance_id`, `rule_id`, `path_prefix`, `target`, `note`, `created_by`, `origin` (`manual`/`template`, D137), `created_at` | ≤ 50 per instance |
 | `service_instances` (columns) | `waf_mode` (`off`/`log`/`block`), `waf_paranoia` (1/2), `waf_mode_changed_at` | Defaults §6.2 |
+| `service_instances` (column) | `security_updates` (bool, default true, D140) | §5.7 |
 | `servers` (column) | `waf_status` (jsonb, the edge's last `IngressStatus.waf`) | Read by the Security page and `waf_unavailable` |
 
 ## 9. UI
@@ -547,10 +578,10 @@ Follows the [design system](design-system.md): monochrome chrome, colour only fo
 
 ### 9.1 Navigation
 
-- Sidebar: **Security** between Analytics and Logs (icon `ShieldCheck`, or `ShieldAlert` with the number of vulnerabilities that need action as a badge; the number is the non-colour cue). The badge counts things to fix (§5.6: open "Action needed" packages), like the hero's "4 things to fix", so a package with five advisories in ten services counts once; it stops at "99+" (`App\Queries\ShellSignals`). The projects page's Needs you row uses the same count. Visible to every team member.
+- Sidebar: **Security** between Analytics and Logs (icon `ShieldCheck`, or `ShieldAlert` with the number of vulnerabilities that need action as a badge; the number is the non-colour cue). The badge counts things to fix (§5.6: open "Act now" packages; "Fixing automatically" and "Worth knowing" never count, D140), like the hero's "4 things to fix", so a package with five advisories in ten services counts once; it stops at "99+" (`App\Queries\ShellSignals`). The projects page's Needs you row uses the same count. Visible to every team member.
 - Routes: `/security` (page `security`), `/security/findings/{finding}` (finding detail, also opened as a sheet from the page), `/security/inventory?q=` (inventory search state in the URL).
 - Service panel: a chip "5 security updates" in the panel header (D121) links to `/security?service=svc_…`. Settings → Networking gets a **Web firewall** section (§9.6).
-- **Scope**: `/security?service=svc_…` (the service in every environment) or `?project=prj_…` narrows every section: the hero's numbers, Action needed, the firewall chart, Watching, Recent blocks, Most targeted, Worth knowing, runtimes and base images, notices and the dismissed count (`App\Queries\Security\SecurityScope`, resolved inside the current team; `SecurityPageData.scope`). The header then says "Only api in shop." with **Show every service** (or project) beside the range select. An id that doesn't match its grammar or isn't the team's is a 404 on `/security/-/data` and ignored on the page. The inventory search stays team-wide. Links into the page: the service panel's Action needed chip, the service's firewall settings (§9.6), and the Analytics **Blocked** tile ([15](15-observability.md) §5.4), which adds `#firewall`.
+- **Scope**: `/security?service=svc_…` (the service in every environment) or `?project=prj_…` narrows every section: the hero's numbers, Act now, Fixed for you, the firewall chart, Watching, Recent blocks, Most targeted, Worth knowing, runtimes and base images, notices and the dismissed count (`App\Queries\Security\SecurityScope`, resolved inside the current team; `SecurityPageData.scope`). The header then says "Only api in shop." with **Show every service** (or project) beside the range select. An id that doesn't match its grammar or isn't the team's is a 404 on `/security/-/data` and ignored on the page. The inventory search stays team-wide. Links into the page: the service panel's Action needed chip, the service's firewall settings (§9.6), and the Analytics **Blocked** tile ([15](15-observability.md) §5.4), which adds `#firewall`.
 
 ### 9.2 Page layout
 
@@ -564,7 +595,7 @@ Follows the [design system](design-system.md): monochrome chrome, colour only fo
 | Attacks blocked | blocked count in the range, delta against the previous period (neutral) | the share of requests ("0.4% of requests in the last 7 days", `SecuritySummaryData.requests`) or the range in words without traffic; `Sparkline` of blocked per bucket |
 | Protected services | "9 of 11" | `Meter`; "2 only log attacks" (⚠), "1 with the firewall off" or "Every public service blocks attacks" (green dot) |
 
-**2. Action needed** (when non-empty, when `?service=` filters the page (then the description names the service and **Show every service** clears the filter), or when there are past findings): one card per fix group (§5.6, `FixGroupList` in `features/security/action-needed.tsx`), in the server's priority order; groups only outside production follow under the label "Only outside production". The first four cards show, then **Show N more fixes**. A card:
+**2. Act now** (D140; called "Action needed" before; when non-empty, when `?service=` filters the page (then the description names the service and **Show every service** clears the filter), or when there are past findings): one card per fix group (§5.6, `FixGroupList` in `features/security/action-needed.tsx`), in the server's priority order; groups only outside production follow under the label "Only outside production". The first four cards show, then **Show N more fixes**. A card:
 - a `MetaLine`: the severity word and its cue (red ✕ for critical and high) with the CVSS score, "⚠ Attackers use this now since 3 Oct" (known exploited; the tooltip names the list), and "19 vulnerabilities" (or the advisory id in mono when there is one);
 - the fix as the title: "Update next to 15.5.24", or "No fixed version of node yet";
 - one line: the impact (§5.6) or the most severe advisory's summary, then "Installed: 14.1.0, 14.2.30" in mono (a scanner's "UNKNOWN" or "(devel)" reads "version unknown", `versionText`, everywhere on the page);
@@ -572,6 +603,8 @@ Follows the [design system](design-system.md): monochrome chrome, colour only fo
 - one investigation line only when it says something: "✕ 2 concerning findings in node-hello" or "⚠ 1 thing worth a look in worker", "and 2 more services" (`worstVerdict`). "Couldn't be checked", clean and missing checks stay in the rows;
 - right: **See the fix** (the group's lead finding: the most severe finding of the first service) and, for `projects.manage`, a ⋯ menu with **Not affected…**: a dialog with every service ticked (untick the exceptions), the reason and the note (§5.5);
 - a disclosure row at the bottom, "13 services and 19 vulnerabilities". Open, it lists one row per service (logo, name, project and environment, "20.11.1 → 22.23.4" in mono, the investigation verdict with its time, **Investigate again** for `projects.manage` at ≥ 640 px, a chevron opening its finding) and then the advisories (severity word, summary, id; six, then "Show 13 more"; a row opens the finding of its first service). When most services share one verdict (three or more, a majority), it is said once above the rows ("⚠ The container couldn't be checked in 12 of 13 services", `commonVerdict`) and those rows leave it out.
+
+**2b. Fixed for you** (`FixedForYou`, `features/security/fixed-for-you.tsx`, `SecurityPageData.automaticFixes`, D140; titled "Fixing automatically" while nothing went live yet): after Act now (or right under the hero when nothing needs you), one calm card: a 40 px `PackageCheck` tile on the ok tone, the headline "7 vulnerabilities in 3 services" with a `MetaLine` ("In the last 30 days", "1 more update on the way", "⚠ 1 didn’t go live"), then one row per package and service (service logo, the package in mono with "3.3.6 → 3.3.8", "web in shop, 2 vulnerabilities", a failure sentence when it failed; right: Live ✓ / Updating / ⚠ Didn’t go live with the time, linking to the deployment), five rows then **Show N more updates**, and a recessed footer with one line per lockfile that still asks for the old version: "package-lock.json in web still asks for nanoid 3.3.6. Update it next time you work on shop." Nothing in it needs anyone, so no buttons. Gallery: Security D140 in `/dev/design#d140-security`; screenshots `dev/screenshots/security-d140/`.
 
 Under the cards, past findings stay findable (`PastFindings`, `SecurityPageData.dismissedFindings` and `fixedFindings`, at most 50 each): up to two quiet rows in the Worth-knowing style, "**3** Marked not affected" and "**5** Fixed in the last 30 days" (one row spans the width), each opening its list in a sheet; a row there opens the finding. With nothing open but past findings, the section shows "Nothing needs action." above them.
 
@@ -593,7 +626,7 @@ Under the cards, past findings stay findable (`PastFindings`, `SecurityPageData.
 Empty states:
 - No live services: "Deploy a service to see what it runs and how it's protected."
 - Inventories pending: the Packages watched metric reads "Reading packages of 3 images" and updates live.
-- Nothing needs action: the hero's green "Nothing needs you" with the protections on; the Action needed section is left out unless there are past findings.
+- Nothing needs action (the normal case, D140): the hero's green "Nothing needs you" with the protections on, then Fixed for you; the Act now section is left out on the team-wide page and the past-findings rows follow Fixed for you.
 - Sources off: "Vulnerability checks are off on this launchroom" with a link to Settings → Certificates & audit for owners.
 - No firewall events: the chart is hidden; the section shows the calm card described in part 3.
 
@@ -612,6 +645,7 @@ Sheet (wide) or page. It leads with how to fix (D125), not with the advisory tex
 | `update_dependency` | a library in an app launchroom builds | "Update lodash to 4.17.21 or newer in pnpm-lock.yaml, then push the change and deploy it." | the package manager's command with a copy button, chosen by ecosystem and lockfile (`pnpm add lodash@4.17.21`, `poetry add "django>=4.2.1"`, `composer require "vendor/pkg:^1.2.3"`, `go get …@v1.2.3`, …; none for Maven) |
 | `rebuild` | an operating system package, a runtime binary or Go's stdlib in an app launchroom builds | "nodejs comes from the base image web is built on. Deploy a new commit so it builds on a newer base image with nodejs 22.12.0." | none: redeploying the same commit reuses its image (build key, [04](04-build-and-deploy.md) §7) |
 | `none` | no fixed version | "No fixed version of next yet. launchroom checks every day and shows the update here once there is one." | **Block attacks on web** (its firewall settings) when it is public, not in Block and the user may change it |
+| `automatic` | "Fixing automatically" (§5.7, D140) | "launchroom is updating next to 15.5.7 in web for you. It shows under Fixed for you once it’s live." | none |
 | `fixed` | resolved | "Fixed: clickhouse no longer runs this version of libssl3." | none (no strip) |
 
 - **Facts** as label-over-value pairs in two columns: service (project and environment), public domains, scope and presence (with the lockfile), ecosystem, **Found in** ("The deploy from 5 days ago" linking to the deployment, the short commit after it; never the `dpl_` id; `FindingDeploymentData.at`), **Also in** ("7 more services in 2 projects", collapsed; open, the services grouped by project as chips with their environment, each linking to the service; `AlsoIn`, `byProject`).
@@ -636,7 +670,7 @@ In the service panel's Settings → Networking, for services with routes: mode a
 
 ### 9.7 How it works (modal)
 
-The only explanatory text. Sections, two or three sentences each: Vulnerability checks (sources, what is sent, how often), Action needed and Worth knowing (the rules in one sentence and a link to the docs), Web firewall (rule set and version, modes, what isn't inspected), Investigations (what is read, what it can't prove), Your data (the client's network, never the full address, for 7 days; nothing else per request).
+The only explanatory text. Sections, two or three sentences each: Vulnerability checks (sources, what is sent, how often), Act now, Fixed for you and Worth knowing (the rules in one sentence and a link to the docs), Web firewall (rule set and version, modes, what isn't inspected), Investigations (what is read, what it can't prove), Your data (the client's network, never the full address, for 7 days; nothing else per request).
 
 ### 9.8 Settings
 
@@ -648,12 +682,13 @@ Two new `AlertRule` cases ([15](15-observability.md) §3), on by default:
 
 | Rule | Subject | Raised | Severity | Resolves |
 |---|---|---|---|---|
-| `vulnerability` | `security:<fix group key>` (§5.6, D107) | a finding of the package becomes "Action needed"; `occurrence` = a hash of the affected (service, advisory) pairs, so a new service or advisory notifies again after the repeat window (60 min) | critical when known exploited or CVSS ≥ 9.0 in production, else warning | no open "Action needed" finding of the package left |
+| `vulnerability` | `security:<fix group key>` (§5.6, D107) | a finding of the package becomes "Act now" (also from "Fixing automatically" when its update failed or stalled), or an automatic fix of the package failed; `occurrence` = a hash of the affected (service, advisory) pairs, so a new service or advisory notifies again after the repeat window (60 min) | critical when known exploited or CVSS ≥ 9.0 in production, else warning | no open "Action needed" finding of the package left |
 | `waf_unavailable` | `server:<public id>` | an edge reports `waf.state` `error` for 5 minutes while it has routes with the firewall on | warning | state `on` again |
 
 - One alert per package, however many services and advisories (D107): a scan that finds lodash in six services sends one message, not six. One service: "api uses lodash 4.17.20, which has a critical vulnerability" / "Fixed in 4.17.21. Checked the container: nothing unusual. 2 requests matched SQL injection rules in the last 7 days.", linked to the finding when it has one advisory. Several: "lodash 4.17.20 in 6 services has 2 vulnerabilities, including a critical one" / "Fixed in 4.17.21. Affects api in Shop, web in Shop (staging), site in Blog and 3 more services.", linked to the card (`/security#fix_…`), attached to the project when all services share one. Facts: Advisory (or Advisories with the count), Package, Fixed in, Services, Known exploited. Raised by `RaiseVulnerabilityAlert` for a package with findings nobody was notified about (after their automatic investigation, or after 10 minutes), which marks them all notified; resolved by the evaluation and by dismissals (`ResolveVulnerabilityAlerts`). Alerts raised per service before D107 (`security:svc_…`) stay until their service has nothing urgent left.
 - Activity folds vulnerability alerts opened less than 30 minutes apart into one row, "Security updates needed for node and lodash" with "Most urgent: …" and a link to the Security page (`TeamActivity`), so deploys stay visible. Never process commands, paths from containers or client networks (they go to third-party chat services).
-- "Worth knowing", blocked attacks and Log only detections never notify.
+- **Automatic fixes (D140)**: successes never notify (there is no digest in the notification system; the Fixed for you card is the record). A failed one notifies once per package on the same rule and subject (`RaiseFailedFixAlert`, marks `security_patches.notified_at`): when the package has "Act now" findings, their alert carries "The automatic update didn’t go live."; otherwise a warning of its own, "launchroom couldn’t update nanoid in web automatically" / "web keeps running nanoid 3.3.6. The update to 3.3.8 didn’t go live. The build failed.". It resolves once no open finding of the package waits on a failed fix. The build side keeps the patch deployment from also raising `deploy_failed`.
+- "Worth knowing", "Fixing automatically", blocked attacks and Log only detections never notify.
 
 ## 11. API and CLI
 
@@ -667,7 +702,7 @@ Public API v1 ([16](16-api-and-cli.md)), ability `read`, team-scoped like every 
 | `GET /api/v1/environments/{environment}/services/{service}/inventory` | the live image's components |
 | `GET /api/v1/security/waf?range=` | firewall totals, per category and per service |
 
-No write endpoints in this round. CLI (`cli/`): `launchroom security` (open "Action needed" findings; exit code 12 with `--fail-on action-needed` when there are any, for CI), `launchroom security inventory <query>`.
+No write endpoints in this round. CLI (`cli/`): `launchroom security` (open "Act now" findings; exit code 12 with `--fail-on action-needed` when there are any, for CI), `launchroom security inventory <query>`.
 
 ## 12. Permissions and audit
 
@@ -715,6 +750,7 @@ Targeted runs per AGENTS.md; the full suites run once at integration.
 
 **Dashboard** (`make check-dashboard FILES=… TEST_DB=launchroom_test_security`):
 - The level rules as a table-driven test: one case per rule A1–A7 and per reason code, including known-exploited lifts and the cases it doesn't lift.
+- D140: every impact class and CWE mapping, A8 lifts by known exploited, every automatic-fix state (`FindingRulesTest`, `AutoFixTest`); lifecycle with "Fixing automatically", stalled and failed fixes, failed-fix notifications once per package, Fixed for you counts, re-evaluation and dismissals (`AutomaticFixesTest`); `fixedForYouSummary` and `lockfileNotes` (`shape.test.ts`).
 - OSV client with recorded responses (`Http::fake`): batching, pagination, 429 back-off, partial failure, withdrawn records, alias grouping, severity selection, fixed versions; KEV and endoflife parsing; feed failure keeps findings unchanged.
 - Findings lifecycle: open, resolve on new deployment, reopen on rollback, dismiss and automatic reopen on escalation.
 - Alerts: one alert per service instance, repeat on a new advisory, resolve.
@@ -768,7 +804,7 @@ Order: (1) migrations, models, Data mirrors validated against the fixtures; (2) 
 
 Where the dashboard differs from the text above:
 
-- Array columns are `jsonb` lists instead of `text[]`. Extra columns: `inventory_components.osv_version`; `advisory_queries.modified`; `advisory_feeds.failing_since`, `last_modified`, `backoff_seconds`, `retry_at`, `manual_check_at`; `security_findings.kind`, `scope`, `presence`, `direct`, `checks`, `attack_vector`, `severity`, `cvss_score`, `fixed_version`, `known_exploited_since`, `public`, `level_changed_at`; `security_investigations.automatic`, `replicas`; `servers.waf_status`.
+- Array columns are `jsonb` lists instead of `text[]`. Extra columns: `inventory_components.osv_version`; `advisory_queries.modified`; `advisory_feeds.failing_since`, `last_modified`, `backoff_seconds`, `retry_at`, `manual_check_at`; `security_findings.kind`, `scope`, `presence`, `direct`, `checks`, `attack_vector`, `severity`, `cvss_score`, `fixed_version`, `known_exploited_since`, `public`, `level_changed_at`, `auto_fix` (`AutoFixState`), `auto_fix_since` (D140); `security_investigations.automatic`, `replicas`; `servers.waf_status`.
 - The source switches are `advisory_feeds.enabled` (Settings → Certificates & audit → Vulnerability data); there is no `instance_settings.security`.
 - Inventories are requested when a deployment goes live (listener on the live event, plus an hourly backfill for live deployments without one), not at build success, and the task isn't pinned to the building server. The update flow doesn't trigger a backfill; the hourly one covers it.
 - Version ordering is launchroom's own (`App\Support\Security\VersionOrder`), no composer/semver dependency. OSV records are fetched one after another (within the limit of 4 in parallel).
@@ -794,7 +830,7 @@ A new section **Security** in `site/content/docs/security/` (sidebar group "Oper
 |---|---|
 | `index.mdx` "Security overview" | What the Security page shows and where each part is explained |
 | `vulnerability-checks.mdx` | Where package data comes from, the sources, what is sent to osv.dev, how often, switching sources off |
-| `alert-levels.mdx` | When something is "Action needed" and when it's "Worth knowing", with every rule and reason in words |
+| `alert-levels.mdx` | When something is "Act now", "Fixed for you" or "Worth knowing", with every rule and reason in words |
 | `inventory.mdx` | Searching packages and runtimes, scopes, images launchroom didn't build, version tracking |
 | `web-firewall.mdx` | Modes, defaults, paranoia levels, the body inspection setting, what isn't inspected (bytes past the body limit, fields past the 256th) and that the firewall is a filter, not a guarantee (§6.7), what is logged and kept, performance, proxies and client networks |
 | `firewall-exceptions.mdx` | Handling a blocked legitimate request: the reference id, adding and removing exceptions |

@@ -15,30 +15,24 @@ const ALL_PHASES: Phase[] = [
 ];
 
 /**
- * What the screens add per platform beyond the server's option copy: the
- * docs anchor and the phases its reader goes through.
+ * The phases each reader goes through (hosted platforms keep no backups
+ * launchroom reads; Vercel finds its databases through variables).
  */
-const EXTRAS: Partial<Record<SourceKind, { docs: string; phases: Phase[] }>> = {
-    dokploy: {
-        docs: 'migrate/from-another-platform#dokploy',
-        phases: ALL_PHASES,
-    },
-    coolify: {
-        docs: 'migrate/from-another-platform#coolify',
-        phases: ALL_PHASES,
-    },
-    railway: {
-        docs: 'migrate/from-another-platform#railway',
-        phases: ALL_PHASES.filter((phase) => phase !== 'backups'),
-    },
+const PHASES: Partial<Record<SourceKind, Phase[]>> = {
+    railway: ALL_PHASES.filter((phase) => phase !== 'backups'),
+    heroku: ALL_PHASES.filter((phase) => phase !== 'backups'),
+    netlify: ALL_PHASES.filter((phase) => phase !== 'backups'),
+    render: ALL_PHASES.filter((phase) => phase !== 'backups'),
+    vercel: ['projects', 'services', 'variables', 'domains'],
 };
 
-export function sourceDocs(kind: SourceKind): string {
-    return EXTRAS[kind]?.docs ?? 'migrate/from-another-platform';
+/** The user guide's section for a platform (the server's option says it). */
+export function sourceDocs(option: Pick<SourceOption, 'docs'>): string {
+    return option.docs;
 }
 
 export function sourcePhases(kind: SourceKind): Phase[] {
-    return EXTRAS[kind]?.phases ?? ALL_PHASES;
+    return PHASES[kind] ?? ALL_PHASES;
 }
 
 /**

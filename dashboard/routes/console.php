@@ -118,6 +118,8 @@ Schedule::command('launchroom:security:sync')->everySixHours()->withoutOverlappi
 Schedule::command('launchroom:security:feeds')->dailyAt('05:11')->withoutOverlapping(120);
 Schedule::command('launchroom:security:backfill')->hourlyAt(23)->withoutOverlapping(60);
 Schedule::command('launchroom:security:prune')->dailyAt('04:29')->withoutOverlapping(120);
+// Security updates at build time (D140): start fixes within a minute of a finding, close outcomes after probation.
+Schedule::command('launchroom:security:updates')->everyMinute()->withoutOverlapping(10);
 
 // Generate a Dockerfile (docs/20 §5): timeouts and missed task events, then housekeeping.
 Schedule::command('launchroom:dockerfile-generations:sweep')->everyMinute()->withoutOverlapping(10);

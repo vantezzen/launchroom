@@ -14,7 +14,8 @@ use Spatie\LaravelData\Data;
  * fixed build), `update_dependency` (a package in the app's lockfile, with
  * the command), `rebuild` (from the base image of an app launchroom
  * builds), `new_image` (a database or worker image: a newer image
- * version), `none` (no fixed version yet), `fixed` (resolved).
+ * version), `none` (no fixed version yet), `fixed` (resolved),
+ * `automatic` (an automatic security fix is on its way, D140).
  */
 final class FindingFixData extends Data
 {

@@ -20,6 +20,9 @@ enum FindingReason: string
     case ThirdPartyImage = 'third_party_image';
     case LowSeverity = 'low_severity';
     case SeverityUnknown = 'severity_unknown';
+    case DenialOfService = 'denial_of_service';
+    case LimitedImpact = 'limited_impact';
+    case ImpactUnknown = 'impact_unknown';
     case NoFix = 'no_fix';
     case LocalVector = 'local_vector';
     case NotPublic = 'not_public';
@@ -39,6 +42,9 @@ enum FindingReason: string
             self::ThirdPartyImage => 'Part of the image, waiting for a fixed version from its maintainers',
             self::LowSeverity => 'Low or medium severity',
             self::SeverityUnknown => 'No severity published',
+            self::DenialOfService => 'Can only crash or slow down the service',
+            self::LimitedImpact => 'Can’t run code or reach data',
+            self::ImpactUnknown => 'No published impact, and not critical',
             self::NoFix => 'No fixed version yet',
             self::LocalVector => 'Needs local access to the server',
             self::NotPublic => 'No public domain',
@@ -63,6 +69,9 @@ enum FindingReason: string
             self::ThirdPartyImage => 'waiting for image maintainers',
             self::LowSeverity => 'with low or medium severity',
             self::SeverityUnknown => 'without a published severity',
+            self::DenialOfService => 'that can only crash or slow down a service',
+            self::LimitedImpact => 'that can’t run code or reach data',
+            self::ImpactUnknown => 'without a published impact',
             self::NoFix => 'without a fixed version yet',
             self::LocalVector => 'that need local access',
             self::NotPublic => 'in services without a public domain',

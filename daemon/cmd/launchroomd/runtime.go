@@ -326,6 +326,9 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		OpenEnv: func(s *state.WorkloadSpec) (map[string]secret.Secret, error) {
 			return sealed.OpenWorkloadEnv(s.Env, priv, serverID, s.ID)
 		},
+		OpenHeaders: func(s *state.CronRequestSpec) (map[string]secret.Secret, error) {
+			return sealed.OpenCronRequestHeaders(*s.Headers, priv, serverID, s.ID)
+		},
 		OnProgress: rt.kickReport,
 		OnPullDone: rt.kickReconcile,
 		MeshIP:     rt.meshIP,
@@ -1282,6 +1285,7 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	rt.addUpdateHandler(h)
 	h[state.TaskCleanup] = rt.cleanupTask
 	h[state.TaskCertRetry] = rt.certRetryTask
+	h[state.TaskCronRequest] = rt.cronRequestTask
 	if d, ok := rt.docker.(inspect.Docker); ok {
 		h[state.TaskInspectContainer] = inspect.Handler(inspect.Options{
 			Docker: d, Workload: rt.workloadSpec, Now: rt.now,
@@ -1319,6 +1323,21 @@ func (rt *daemonRuntime) certRetryTask(ctx context.Context, t state.Task) (state
 	rt.log.Info("certificate retry started", "hosts", started)
 	rt.kickReport()
 	return state.TaskResults{}, nil
+}
+
+// cronRequestTask sends a cron's request now (task cron_request, Run now,
+// D139) and reports how it went; the schedule goes on unchanged.
+func (rt *daemonRuntime) cronRequestTask(ctx context.Context, t state.Task) (state.TaskResults, error) {
+	spec, ok := t.Spec.(*state.CronRequestTaskSpec)
+	if !ok {
+		return state.TaskResults{}, errors.New("cron_request: unexpected spec")
+	}
+	res, err := rt.rec.RunCronRequestNow(ctx, spec.Workload)
+	if err != nil {
+		return state.TaskResults{}, err
+	}
+	rt.kickReport()
+	return state.TaskResults{CronRequest: &res}, nil
 }
 
 // verifiedState is the verified NodeState (nil before the first one).

@@ -24,6 +24,8 @@ use App\Data\Imports\SourceSchedule;
 use App\Data\Imports\SourceService;
 use App\Data\Imports\SourceVariableReference;
 use App\Data\Imports\SourceVolume;
+use App\Data\Services\CronRequest;
+use App\Data\Services\CronRequestHeader;
 use App\Enums\BlueprintNoteKind;
 use App\Enums\DatabaseEngine;
 use App\Enums\Imports\DataPath;
@@ -386,6 +388,27 @@ test('scheduled commands of an app become its crons; one without a schedule asks
 
     expect(ipService($answered->plan->projects[0], 'web-report')->schedule?->cron)->toBe('30 6 * * 1')
         ->and($answered->plan->canStart())->toBeTrue();
+});
+
+test('a schedule that requests a path becomes a request-path cron of the app (D139)', function (): void {
+    $source = new ImportInventories;
+    $secret = new CronRequest('/api/cron/cleanup', headers: [new CronRequestHeader(CronRequest::BEARER_SECRET_HEADER, CronRequest::BEARER_SECRET_VALUE)]);
+    $app = $source->app('app-1', 'web', overrides: ['tasks' => [
+        new SourceSchedule('cleanup', 'GET /api/cron/cleanup', '0 5 * * *', request: $secret),
+        new SourceSchedule('broken', 'GET //elsewhere', '0 5 * * *', request: new CronRequest('//elsewhere')),
+    ]]);
+    $result = ipPlan($source, [ImportInventories::project('p', 'Shop', [$app])]);
+    $project = $result->plan->projects[0];
+    $cron = ipService($project, 'web-cleanup');
+
+    expect($cron->kind)->toBe(ServiceKind::Cron)
+        ->and($cron->parent)->toBe('web')
+        ->and($cron->startCommand)->toBeNull()
+        ->and($cron->schedule?->cron)->toBe('0 5 * * *')
+        ->and($cron->schedule?->request?->path)->toBe('/api/cron/cleanup')
+        ->and($cron->schedule?->request?->sendsCronSecret())->toBeTrue()
+        ->and($project->blueprint->service('web-broken'))->toBeNull()
+        ->and(BlueprintValidator::errors(PlanMaterializer::blueprint($project, $result->values)))->toBe([]);
 });
 
 test('volumes start empty with an upload offered; file mounts become config files kept by ref', function (): void {

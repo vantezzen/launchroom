@@ -100,6 +100,15 @@ final readonly class BuildRouting
     }
 
     /**
+     * Build slots of a build server: `max(1, cores / 4)`, like launchroomd's
+     * default (docs/04 §5).
+     */
+    public static function slots(Server $server): int
+    {
+        return max(1, intdiv($server->cpus() ?? 4, 4));
+    }
+
+    /**
      * @return list<BuildCandidate>
      */
     public function builders(int $teamId): array
@@ -122,7 +131,7 @@ final readonly class BuildRouting
         return array_values($servers->map(static fn (Server $server): BuildCandidate => new BuildCandidate(
             id: $server->id,
             platform: ServerPlatform::of($server),
-            slots: max(1, intdiv($server->cpus() ?? 4, 4)),
+            slots: self::slots($server),
             running: is_numeric($running[$server->id] ?? null) ? (int) $running[$server->id] : 0,
             emulated: ServerPlatform::emulated($server),
         ))->all());

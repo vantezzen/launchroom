@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\AppUpdateController;
 use App\Http\Controllers\Api\V1\CliSessionController;
 use App\Http\Controllers\Api\V1\CommandController;
 use App\Http\Controllers\Api\V1\ConfigController;
+use App\Http\Controllers\Api\V1\CronRequestRunController;
 use App\Http\Controllers\Api\V1\DeploymentController;
 use App\Http\Controllers\Api\V1\DeploymentFailureController;
 use App\Http\Controllers\Api\V1\DomainController;
@@ -15,6 +16,8 @@ use App\Http\Controllers\Api\V1\DownloadController;
 use App\Http\Controllers\Api\V1\EnvironmentController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\ImportController;
+use App\Http\Controllers\Api\V1\ImportRunController;
+use App\Http\Controllers\Api\V1\ImportSourceController;
 use App\Http\Controllers\Api\V1\LogController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OpenApiController;
@@ -158,9 +161,49 @@ Route::middleware(SubstituteBindings::class)->group(function () use ($ability): 
                 Route::get('command-runs/{commandRun}/output', [CommandController::class, 'output'])->name('command-runs.output');
                 Route::get('command-runs/{commandRun}/output/stream', [CommandController::class, 'stream'])->name('command-runs.output.stream');
 
+                // Run now of a cron that requests a path (D139).
+                Route::get('environments/{environment}/services/{service}/cron-request-runs/{task}', [CronRequestRunController::class, 'show'])
+                    ->where('task', '[a-z]{2,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}')
+                    ->name('cron-request-runs.show');
+
                 Route::middleware(['throttle:api-write', IdempotentRequest::class])->group(function (): void {
                     Route::post('environments/{environment}/services/{service}/command-runs', [CommandController::class, 'store'])->name('command-runs.store');
                     Route::post('command-runs/{commandRun}/cancel', [CommandController::class, 'cancel'])->name('command-runs.cancel');
+                    Route::post('environments/{environment}/services/{service}/cron-request-runs', [CronRequestRunController::class, 'store'])->name('cron-request-runs.store');
+                });
+            });
+
+            // Imports from other platforms (D134, docs/25 §6.6): the opt-in `projects:import` ability.
+            Route::middleware([$ability(ApiAbility::ProjectsImport)])->group(function () use ($ability): void {
+                Route::get('import-platforms', [ImportSourceController::class, 'platforms'])->name('import-platforms.index');
+                Route::get('import-sources', [ImportSourceController::class, 'index'])->name('import-sources.index');
+                Route::get('import-runs', [ImportRunController::class, 'index'])->name('import-runs.index');
+                Route::get('import-runs/{importRun}', [ImportRunController::class, 'show'])->name('import-runs.show');
+                Route::get('import-runs/{importRun}/inventory', [ImportRunController::class, 'inventory'])->name('import-runs.inventory');
+                Route::get('import-runs/{importRun}/plan', [ImportRunController::class, 'plan'])->name('import-runs.plan');
+                Route::get('import-runs/{importRun}/cutover', [ImportRunController::class, 'cutover'])->name('import-runs.cutover');
+
+                Route::middleware('throttle:api-write')->group(function () use ($ability): void {
+                    Route::middleware(IdempotentRequest::class)->group(function (): void {
+                        Route::post('import-sources', [ImportSourceController::class, 'store'])->name('import-sources.store');
+                        Route::post('import-sources/{importSource}/runs', [ImportSourceController::class, 'run'])->name('import-sources.runs.store');
+                        Route::post('import-runs/{importRun}/start', [ImportRunController::class, 'start'])->name('import-runs.start');
+                    });
+                    Route::patch('import-sources/{importSource}', [ImportSourceController::class, 'update'])->name('import-sources.update');
+                    Route::put('import-sources/{importSource}/token', [ImportSourceController::class, 'reconnect'])->name('import-sources.token');
+                    Route::delete('import-sources/{importSource}', [ImportSourceController::class, 'destroy'])->name('import-sources.destroy');
+                    Route::put('import-runs/{importRun}/choices', [ImportRunController::class, 'choices'])->name('import-runs.choices');
+                    Route::post('import-runs/{importRun}/answers', [ImportRunController::class, 'answer'])->name('import-runs.answers');
+                    Route::post('import-runs/{importRun}/discover', [ImportRunController::class, 'discover'])->name('import-runs.discover');
+                    Route::post('import-runs/{importRun}/cancel', [ImportRunController::class, 'cancel'])->name('import-runs.cancel');
+                    Route::post('import-runs/{importRun}/items/{importItem}/retry', [ImportRunController::class, 'retry'])->name('import-runs.items.retry');
+                    Route::post('import-runs/{importRun}/items/{importItem}/skip', [ImportRunController::class, 'skip'])->name('import-runs.items.skip');
+                    Route::post('import-runs/{importRun}/items/{importItem}/copy-latest', [ImportRunController::class, 'copyLatest'])->name('import-runs.items.copy-latest');
+                    Route::post('import-runs/{importRun}/items/{importItem}/check', [ImportRunController::class, 'check'])->name('import-runs.items.check');
+                    // A dump for a database row: the upload itself goes through the transfer endpoints (data:transfer).
+                    Route::post('import-runs/{importRun}/items/{importItem}/upload', [ImportRunController::class, 'upload'])
+                        ->middleware([$ability(ApiAbility::DataTransfer), IdempotentRequest::class])
+                        ->name('import-runs.items.upload');
                 });
             });
 

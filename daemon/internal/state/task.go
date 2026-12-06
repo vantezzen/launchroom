@@ -77,6 +77,8 @@ func newSpec(t TaskType) (TaskSpec, error) {
 		return &CertRetrySpec{}, nil
 	case TaskHibernation:
 		return &HibernationTaskSpec{}, nil
+	case TaskCronRequest:
+		return &CronRequestTaskSpec{}, nil
 	default:
 		return nil, fmt.Errorf("unknown task type %q", truncate(string(t)))
 	}
@@ -328,6 +330,11 @@ type BuildInputs struct {
 	// cache and starts with fresh cache mounts (daemon feature
 	// buildOptions, D132). The new cache is still exported.
 	NoCache bool `json:"noCache,omitzero" lr:"feature=buildOptions"`
+	// SecurityPatches are fixable vulnerabilities of the service's live
+	// image: Railpack builds apply them inside the build container and
+	// report each in BuildSummary.securityPatches (daemon feature
+	// securityPatches, D140). Build tasks only.
+	SecurityPatches []SecurityPatch `json:"securityPatches,omitzero" jsonschema:"nullable,maxItems=64" lr:"feature=securityPatches"`
 }
 
 func (b *BuildInputs) validate(e *errs) {
@@ -408,6 +415,7 @@ func (b *BuildInputs) validate(e *errs) {
 	unique(e, "buildArgs", b.BuildArgs)
 	e.check("platform", b.Platform)
 	e.check("cacheKey", b.CacheKey)
+	validateSecurityPatches(e, "securityPatches", b.SecurityPatches)
 }
 
 // validateRepoAccess checks a repository and its clone credential (build,
@@ -502,6 +510,9 @@ func (*PlanSpec) TaskType() TaskType { return TaskPlan }
 func (s *PlanSpec) Validate() error {
 	var e errs
 	s.validate(&e)
+	if len(s.SecurityPatches) > 0 {
+		e.addf("securityPatches", "is only valid for build tasks")
+	}
 	return e.err()
 }
 

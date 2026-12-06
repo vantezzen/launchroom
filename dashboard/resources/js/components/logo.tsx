@@ -29,12 +29,14 @@ import {
     siGhost,
     siGitea,
     siGrafana,
+    siHeroku,
     siKeycloak,
     siKibana,
     siListmonk,
     siMetabase,
     siN8n,
     siNetcup,
+    siNetlify,
     siNextcloud,
     siOdoo,
     siPlausibleanalytics,
@@ -42,10 +44,12 @@ import {
     siPorkbun,
     siPrometheus,
     siRailway,
+    siRender,
     siSidekiq,
     siSupabase,
     siUmami,
     siUptimekuma,
+    siVercel,
     siWordpress,
 } from 'simple-icons';
 import {
@@ -201,9 +205,14 @@ const marks: Record<string, Mark> = {
     tailscale: { icon: siTailscale, label: 'Tailscale' },
     slack: { icon: siSlack, label: 'Slack' },
     discord: { icon: siDiscord, label: 'Discord' },
-    // Platforms a project is imported from (D134; Dokploy has no mark: monogram)
+    // Platforms a project is imported from (D134; Dokploy has no mark: monogram).
+    // Monochrome like every mark here: they name the user's old platform, never launchroom.
     railway: { icon: siRailway, label: 'Railway' },
     coolify: { icon: siCoolify, label: 'Coolify' },
+    heroku: { icon: siHeroku, label: 'Heroku' },
+    vercel: { icon: siVercel, label: 'Vercel' },
+    netlify: { icon: siNetlify, label: 'Netlify' },
+    render: { icon: siRender, label: 'Render' },
     email: { lucide: Mail, label: 'Email' },
     webhook: { lucide: Webhook, label: 'Webhook' },
     static: { lucide: Globe, label: 'Static site' },

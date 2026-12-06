@@ -1,0 +1,15 @@
+{
+  "name": "security-updates-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "launchroom dev fixture: vulnerable lodash (direct) and nanoid (through postcss) for security updates at build time (D140)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "lodash": "^4.17.20",
+    "postcss": "8.4.31"
+  }
+}

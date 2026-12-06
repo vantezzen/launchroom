@@ -16,6 +16,8 @@ final class ImportRunSummaryData extends Data
     public function __construct(
         public string $id,
         public ImportRunStatus $status,
+        /** It ended (finished, with issues or cancelled): nothing changes anymore. */
+        public bool $finished,
         public ImportSourceKind $sourceKind,
         public string $sourceLabel,
         public int $projectsTotal,

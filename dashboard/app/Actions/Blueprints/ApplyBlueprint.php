@@ -7,6 +7,7 @@ namespace App\Actions\Blueprints;
 use App\Actions\Canvas\AddService;
 use App\Actions\Connections\CreateConnection;
 use App\Actions\Domains\AddDomain;
+use App\Actions\Domains\UpdateDomainRouting;
 use App\Actions\Security\AddWafExclusions;
 use App\Actions\Services\AddServiceVolume;
 use App\Actions\Services\UpdateServiceSettings;
@@ -21,6 +22,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Canvas\AddServiceData;
+use App\Data\Domains\DomainRoutingData;
 use App\Data\Security\AddWafExclusionData;
 use App\Data\Services\AddVolumeData;
 use App\Data\Services\BuildSettings;
@@ -80,6 +82,7 @@ final readonly class ApplyBlueprint
         private CreateConnection $createConnection,
         private CreateVariable $createVariable,
         private AddDomain $addDomain,
+        private UpdateDomainRouting $domainRouting,
         private VariableStore $variables,
         private AddWafExclusions $addExclusions,
     ) {}
@@ -278,7 +281,11 @@ final readonly class ApplyBlueprint
             usort($domains, static fn (BlueprintDomain $a, BlueprintDomain $b): int => ($a->redirectTo !== null) <=> ($b->redirectTo !== null));
 
             foreach ($domains as $domain) {
-                $this->addDomain->handle($instance, $domain->hostname, $actor, $domain->redirectTo, $domain->www);
+                $added = $this->addDomain->handle($instance, $domain->hostname, $actor, $domain->redirectTo, $domain->www);
+
+                if ($domain->headers !== []) {
+                    $this->domainRouting->handle($added, DomainRoutingData::forHeaders($domain->headers), $actor);
+                }
             }
 
             // A template's firewall exceptions (D137): like ones added by hand, with their origin.

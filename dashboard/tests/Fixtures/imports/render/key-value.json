@@ -1,0 +1,27 @@
+[
+  {
+    "cursor": "c-kv-1",
+    "keyValue": {
+      "id": "red-cq9a2b3c4d5e6f7g8h98",
+      "name": "shop-cache",
+      "plan": "starter",
+      "region": "frankfurt",
+      "status": "available",
+      "owner": {
+        "id": "tea-cq1a2b3c4d5e6f7g8h90",
+        "name": "Acme",
+        "email": "ops@acme.dev",
+        "type": "team"
+      },
+      "options": {
+        "maxmemoryPolicy": "allkeys_lru"
+      },
+      "ipAllowList": [],
+      "environmentId": "evm-cq3a2b3c4d5e6f7g8h92",
+      "version": "8.1.4",
+      "dashboardUrl": "https://dashboard.render.com/r/red-cq9a2b3c4d5e6f7g8h98",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z"
+    }
+  }
+]

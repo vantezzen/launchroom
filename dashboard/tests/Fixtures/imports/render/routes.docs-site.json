@@ -1,0 +1,12 @@
+[
+  {
+    "cursor": "c-rt-1",
+    "route": {
+      "id": "rdr-cqfa2b3c4d5e6f7g8h9e",
+      "type": "redirect",
+      "source": "/old-guide/*",
+      "destination": "/guide/:splat",
+      "priority": 0
+    }
+  }
+]

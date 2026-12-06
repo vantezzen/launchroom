@@ -346,6 +346,11 @@ export const ServiceNode = memo(function ServiceNode({
                     {schedule && (
                         <span className="min-w-0 truncate">{schedule}</span>
                     )}
+                    {data.kind === 'cron' && data.request && (
+                        <span className="min-w-0 truncate font-mono">
+                            {data.request}
+                        </span>
+                    )}
                     {placement && (
                         <span className="ml-auto min-w-0 truncate">
                             {placement}

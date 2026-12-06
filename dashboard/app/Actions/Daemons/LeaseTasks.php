@@ -10,6 +10,7 @@ use App\Data\Protocol\V1\TaskFailure;
 use App\Data\Protocol\V1\TaskResult;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentTrigger;
 use App\Events\Broadcasts\DeploymentUpdated;
 use App\Events\DaemonTaskLeased;
 use App\Exceptions\TaskSealingFailed;
@@ -28,6 +29,11 @@ use Illuminate\Support\Facades\DB;
  * a task whose secrets can't be sealed fails instead of being handed out.
  * Owners that change state when their task is leased (a session opens)
  * listen to DaemonTaskLeased, inside the lease transaction.
+ *
+ * Automatic security rebuilds (D140) yield to everything else: their build
+ * tasks are leased last. launchroomd leases builds only up to its free build
+ * slots, so when a slot frees up, a waiting build of the user takes it
+ * before any security rebuild that waits in the pool.
  */
 final readonly class LeaseTasks
 {
@@ -47,6 +53,7 @@ final readonly class LeaseTasks
             $tasks = TaskEligibility::leasableBy(DaemonTask::query(), $server)
                 ->where('status', DaemonTaskStatus::Pending->value)
                 ->whereIn('type', array_map(static fn (DaemonTaskType $type): string => $type->value, $request->taskTypes()))
+                ->orderByRaw('CASE WHEN type = ? AND deployment_id IN (SELECT id FROM deployments WHERE trigger = ?) THEN 1 ELSE 0 END', [DaemonTaskType::Build->value, DeploymentTrigger::SecurityUpdate->value])
                 ->orderBy('id')
                 ->limit($request->max)
                 ->lock('for update skip locked')

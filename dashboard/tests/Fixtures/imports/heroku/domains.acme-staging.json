@@ -1,0 +1,12 @@
+[
+  {
+    "id": "d0000000-0000-4000-8000-000000000003",
+    "hostname": "acme-staging-9f8e7d6c5b4a.herokuapp.com",
+    "kind": "heroku",
+    "cname": null,
+    "status": "succeeded",
+    "acm_status": null,
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Security;
 
+use App\Enums\Security\ImpactClass;
 use App\Enums\Security\Severity;
 
 /**
@@ -34,6 +35,10 @@ final readonly class FindingFacts
         public ?string $fixedVersion = null,
         public ?string $domain = null,
         public ?string $lockfile = null,
+        /** What an attacker could do, from the advisories' CWEs (rule A8). */
+        public ImpactClass $impact = ImpactClass::Unknown,
+        /** Whether an automatic security fix handles it (rule A9); null = none considered. */
+        public ?AutoFixCoverage $autoFix = null,
     ) {}
 
     /**

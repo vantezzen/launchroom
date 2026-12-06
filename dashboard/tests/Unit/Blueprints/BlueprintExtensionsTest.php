@@ -24,9 +24,9 @@ function beCron(?ScheduleSettings $schedule, ?string $parent = 'web', ?array $co
     return new BlueprintService(key: 'nightly', name: 'nightly', kind: ServiceKind::Cron, parent: $parent, startCommand: $command, schedule: $schedule);
 }
 
-test('a cron needs an app as its parent, a command and a valid schedule', function (): void {
+test('a cron needs an app as its parent, a command or a path, and a valid schedule', function (): void {
     expect(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', 'Europe/Berlin', 900)))))->toBe([])
-        ->and(BlueprintValidator::errors(beProject(beCron(null))))->toBe(['nightly: a cron service needs an app as its parent, a start command and a schedule.'])
+        ->and(BlueprintValidator::errors(beProject(beCron(null))))->toBe(['nightly: a cron service needs an app as its parent, a schedule and a start command or a path to request.'])
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * *')))))->toContain('nightly: Use five fields separated by single spaces: minute hour day month weekday, for example "0 3 * * *".')
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', 'Mars/Olympus')))))->toHaveCount(1)
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', timeoutSeconds: 10)))))->toBe(['nightly: a run timeout is between 60 seconds and 24 hours.'])

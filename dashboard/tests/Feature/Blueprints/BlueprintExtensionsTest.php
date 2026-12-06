@@ -11,6 +11,7 @@ use App\Data\Blueprints\BlueprintOrigin;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
+use App\Data\Services\CronRequest;
 use App\Data\Services\ScheduleSettings;
 use App\Enums\DatabaseEngine;
 use App\Enums\Imports\ImportSourceKind;
@@ -64,6 +65,8 @@ test('a blueprint creates crons, several domains, per-app repositories, preview 
         ),
         new BlueprintService(key: 'blog', name: 'blog', kind: ServiceKind::App, build: new BlueprintBuild(context: 'site', repository: $blog->public_id, branch: 'trunk'), port: 4000),
         new BlueprintService(key: 'nightly', name: 'nightly', kind: ServiceKind::Cron, parent: 'web', startCommand: ['node', 'nightly.js'], schedule: new ScheduleSettings('30 3 * * *', 'Europe/Berlin', 600)),
+        // A request-path cron (D139): no command, a path on its app.
+        new BlueprintService(key: 'cleanup', name: 'cleanup', kind: ServiceKind::Cron, parent: 'web', schedule: new ScheduleSettings('0 * * * *', request: new CronRequest('/api/cron/cleanup'))),
     ]);
 
     $project = resolve(CreateProjectFromBlueprint::class)->handle($this->team, 'Imported shop', $blueprint, null, null, ['source' => 'import', 'platform' => 'dokploy'], $this->owner, AuditActor::user($this->owner));
@@ -75,6 +78,8 @@ test('a blueprint creates crons, several domains, per-app repositories, preview 
         ->and($instance('nightly')->deploy->schedule?->cron)->toBe('30 3 * * *')
         ->and($instance('nightly')->deploy->schedule?->timeZone)->toBe('Europe/Berlin')
         ->and($instance('nightly')->deploy->schedule?->timeoutSeconds)->toBe(600)
+        ->and($instance('cleanup')->deploy->schedule?->request?->label())->toBe('GET /api/cron/cleanup')
+        ->and($instance('cleanup')->deploy->startCommand)->toBeNull()
         ->and($instance('web')->deploy->releaseCommand)->toBe(['npm', 'run', 'migrate'])
         ->and($instance('web')->build->builder)->toBe('static')
         ->and($instance('web')->build->buildCommand)->toBe('npm run build')

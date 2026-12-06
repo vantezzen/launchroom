@@ -61,6 +61,7 @@ function instantDeploymentProps(
         older: null,
         checks: null,
         canSkipChecks: false,
+        securityPatches: [],
     };
 
     return {

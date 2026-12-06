@@ -86,7 +86,7 @@ final readonly class DaemonTasks
             DaemonTaskType::RunOnce, DaemonTaskType::Backup, DaemonTaskType::Restore, DaemonTaskType::BackupMaintenance,
             DaemonTaskType::BackupSnapshots, DaemonTaskType::VerifyRestore, DaemonTaskType::Logs, DaemonTaskType::Session,
             DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::Access, DaemonTaskType::InspectContainer,
-            DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation => 1,
+            DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::CronRequest => 1,
         };
     }
 }

@@ -114,7 +114,7 @@ test('querybatch asks only ecosystem, name and version, follows pages and hydrat
     $findings = SecurityFinding::query()->orderBy('name')->get();
     expect($findings)->toHaveCount(2)
         ->and($findings[0]->name)->toBe('libssl3')
-        ->and($findings[0]->reasons)->toBe(['tls_at_edge', 'severity_unknown', 'no_fix'])
+        ->and($findings[0]->reasons)->toBe(['tls_at_edge', 'severity_unknown', 'no_fix', 'impact_unknown'])
         ->and($findings[1]->name)->toBe('lodash')
         ->and($findings[1]->advisory_ids)->toBe(['GHSA-35jh-r3h4-6jhm', 'PYSEC-2021-1'])
         ->and($findings[1]->fixed_version)->toBe('4.17.21')

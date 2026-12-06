@@ -339,6 +339,8 @@ type TaskResults struct {
 	ContainerInspection *ContainerInspectionResult `json:"containerInspection,omitzero" jsonschema:"nullable"`
 	// Cleanup is set for succeeded cleanup tasks (trigger "manual").
 	Cleanup *CleanupResult `json:"cleanup,omitzero" jsonschema:"nullable"`
+	// CronRequest is set for succeeded cron_request tasks (D139).
+	CronRequest *CronRequestResult `json:"cronRequest,omitzero" jsonschema:"nullable"`
 }
 
 // ForOutcome returns the results reported for an attempt with outcome o. A
@@ -500,6 +502,9 @@ func (c *TaskCompletion) Validate() error {
 	}
 	if c.Cleanup != nil {
 		c.Cleanup.validate(&e, "cleanup")
+	}
+	if c.CronRequest != nil {
+		c.CronRequest.validate(&e, "cronRequest")
 	}
 	return e.err()
 }

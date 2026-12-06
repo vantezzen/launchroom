@@ -1,0 +1,27 @@
+{
+  "id": "prj_Docs02",
+  "name": "docs",
+  "accountId": "team_7Hq2LmZx9KcW4bN1",
+  "framework": "vite",
+  "rootDirectory": null,
+  "buildCommand": "npm run build:docs",
+  "installCommand": null,
+  "outputDirectory": "site-dist",
+  "nodeVersion": "20.x",
+  "link": {
+    "type": "github",
+    "org": "acme",
+    "repo": "docs",
+    "repoId": 681234568,
+    "productionBranch": "main"
+  },
+  "crons": null,
+  "targets": {
+    "production": {
+      "id": "dpl_Dc1bR",
+      "target": "production",
+      "readyState": "READY"
+    }
+  },
+  "customEnvironments": []
+}

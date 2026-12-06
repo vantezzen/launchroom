@@ -119,6 +119,7 @@ One word per thing, on every surface: pages, cards, toasts, emails, ⌘K, the CL
 | The per-server program | **the server** ("This server is connected", "Server version") | agent, daemon (`launchroomd` only in troubleshooting and log lines) |
 | An older deployment that a newer one replaced | **Replaced** | Superseded |
 | Vulnerable packages with a fix | **N security updates** ("5 security updates", linking to the fix group) | Action needed, Vulnerability +1, CVEs |
+| The three security outcomes (D140) | **Act now** (needs you), **Fixed for you** / **Fixing automatically** (a security update handles it), **Worth knowing** | Action needed, auto-remediated, patched (in sentences) |
 | Services without a public address | **Internal** (the canvas group) | App (as a group name), private, backend |
 | One deploy's set of changes | **Apply** (button), "Applying 1 change" (toast) | Revision, Deploy to apply, commit (for config) |
 | All public traffic through one server | "All public traffic enters through server-1." (a calm row, never a badge) | single point of failure (in titles), SPOF |

@@ -1,0 +1,14 @@
+{
+  "id": "r0000000-0000-4000-8000-000000000001",
+  "pipeline_id": "9a1b3c5d-7e9f-4a1b-8c3d-5e7f9a1b3c40",
+  "repo": {
+    "id": 123456789
+  },
+  "automatic_review_apps": true,
+  "destroy_stale_apps": true,
+  "stale_days": 5,
+  "wait_for_ci": false,
+  "base_name": "acme-web",
+  "deploy_target": null,
+  "enabled": true
+}

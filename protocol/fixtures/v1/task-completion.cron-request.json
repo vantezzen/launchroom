@@ -1,0 +1,12 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "cronRequest": {
+    "startedAt": "2026-12-06T12:00:01Z",
+    "status": 500,
+    "durationMs": 412,
+    "body": "Internal Server Error: cleanup failed"
+  }
+}

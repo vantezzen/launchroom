@@ -51,6 +51,7 @@ final readonly class ImportServers
                 freeMemoryMb: $free === null ? null : max(0, $free),
                 freeDiskMb: $model->host_status?->volumeDiskFreeMb(),
                 platform: $server->platform,
+                publicIp: $model->public_ipv4 ?? $model->public_ipv6,
             );
         }
 

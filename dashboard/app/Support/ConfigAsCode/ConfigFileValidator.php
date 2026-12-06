@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Support\ConfigAsCode;
 
 use App\Data\ConfigAsCode\ConfigFileProblemData;
+use App\Data\Services\CronRequest;
 use App\Enums\ServiceKind;
 use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Support\Cron\CronGrammar;
+use App\Support\Cron\CronRequestRules;
 use App\Support\Hostname;
 use App\Support\Images\ImageReference;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Variables\EnvFileParser;
 use App\Support\Variables\VariableReferences;
+use Throwable;
 
 /**
  * Checks a launchroom.json in three layers (docs/18 §6): JSON syntax with
@@ -378,6 +381,21 @@ final readonly class ConfigFileValidator
 
         if (is_string($schedule['timeZone'] ?? null) && ($problem = CronGrammar::timeZoneError($schedule['timeZone'])) !== null) {
             $errors[] = $problems->at($service->pointerFor('deploy', 'schedule', 'timeZone'), $problem);
+        }
+
+        // A request-path cron (D139): the same rules launchroomd enforces.
+        $request = $schedule['request'] ?? null;
+
+        if (is_array($request) && is_string($request['path'] ?? null)) {
+            try {
+                $parsed = CronRequest::from($request);
+            } catch (Throwable) {
+                return;
+            }
+
+            foreach (CronRequestRules::errors($parsed) as $field => $problem) {
+                $errors[] = $problems->at($service->pointerFor('deploy', 'schedule', 'request', ...explode('.', $field)), $problem);
+            }
         }
     }
 

@@ -33,6 +33,21 @@ final class DomainRoutingData extends Data
     ) {}
 
     /**
+     * Only response headers (name => value), as an imported or templated
+     * domain brings them (D127).
+     *
+     * @param  array<string, string>  $headers
+     */
+    public static function forHeaders(array $headers): self
+    {
+        return new self(headers: array_map(
+            static fn (int|string $name, string $value): DomainHeaderData => new DomainHeaderData((string) $name, $value),
+            array_keys($headers),
+            array_values($headers),
+        ));
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public static function rules(): array

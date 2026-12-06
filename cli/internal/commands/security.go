@@ -18,7 +18,7 @@ func (a *App) securityCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "security",
 		Short: "Show open findings that need action",
-		Long:  "Lists the team's open \"Action needed\" findings. With --fail-on action-needed the command exits with code 12 when there are any (for CI).",
+		Long:  "Lists the team's open \"Act now\" findings (automatic fixes and \"Worth knowing\" are left out). With --fail-on action-needed the command exits with code 12 when there are any (for CI).",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if failOn != "" && failOn != "action-needed" {

@@ -21,3 +21,16 @@ export function sourceProjectNames(
         (ref) => projects.find((project) => project.ref === ref)?.name ?? ref,
     );
 }
+
+/** The servers' public addresses (IPv4 first), for an allow list at the source. */
+export function serverIps(
+    servers: App.Data.Imports.ImportServerData[],
+): string[] {
+    return [
+        ...new Set(
+            servers
+                .map((server) => server.publicIp)
+                .filter((ip): ip is string => ip !== null),
+        ),
+    ];
+}

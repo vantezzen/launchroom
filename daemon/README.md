@@ -27,6 +27,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `internal/reconcile` | Pure `Diff(desired, actual)` → plan; `Reconciler` applies it, feeds health and ingress, builds report snapshots |
 | `internal/health` | HTTP/TCP probes, probe state machine, one monitor goroutine per probed workload, `/proc/<pid>/net/tcp*` port discovery and hints |
 | `internal/cronexpr` | 5-field cron grammar of scheduled cron services (`WorkloadSpec.schedule`), shared with the dashboard's `CronExpression` |
+| `internal/cronrequest` | The HTTP request of a "Request a path" cron (D139): one typed request to a workload's container address on this server, no proxy, no redirects, answer reduced to a snippet; scheduling, target choice and overlap live in `reconcile/cronrequest.go` |
 | `internal/ingress/caddy` | Pure route → Caddy JSON renderer (golden tests), admin client (`POST /load`), the `lr-system-caddy` container, on-demand TLS `ask` handler |
 | `internal/ingress/certstore` | Reads certificates from Caddy's storage (shared Valkey or local files), mirrors them to the data dir, derives per-host certificate status |
 | `internal/traffic` | Request metrics from the edge Caddy's access log (loopback `net` writer, per route and minute, 15-bucket latency histogram, [docs/15](../docs/15-observability.md) §1) |

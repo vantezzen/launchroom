@@ -1,16 +1,17 @@
 ---
 title: Alert levels
-description: When a finding needs action and sends a notification, and when it is only worth knowing.
+description: When a finding needs you now, when launchroom fixes it for you, and when it is only worth knowing.
 ---
 
-Every advisory that matches a package of a live service becomes a finding. A finding has one of two levels:
+Every advisory that matches a package of a live service becomes a finding. A finding ends up in one of three places:
 
-- **Action needed**: it sends a notification and leads the Security page.
+- **Act now**: it sends a notification, leads the Security page and counts in the sidebar.
+- **Fixed for you**: a security update fixes it when your app builds. It never sends a notification while the update works.
 - **Worth knowing**: it is listed quietly and never notifies.
 
-When the data leaves doubt, launchroom chooses **Worth knowing**. An alert that turns out to be irrelevant costs more trust than a quiet entry.
+Most months nothing needs you. launchroom sends a notification only when an attacker could do real harm and nothing will fix it on its own. When the data leaves doubt, it chooses **Worth knowing**: an alert that turns out to be irrelevant costs more trust than a quiet entry.
 
-## When a finding needs action
+## When a finding needs you now
 
 All of these must be true:
 
@@ -23,11 +24,44 @@ All of these must be true:
 4. A fixed version exists, or the vulnerability is known to be exploited.
 5. It can be triggered over the network, or the vulnerability is known to be exploited.
 6. The service has a public domain, or the vulnerability is known to be exploited.
-7. Nobody marked it as not affected.
+7. An attacker could do real harm with it (see below), or the vulnerability is known to be exploited.
+8. No security update will fix it on its own (see below).
+9. Nobody marked it as not affected.
 
-Known exploited vulnerabilities (CISA's catalogue) override rules 3 to 6 and the limits for images launchroom didn't build. They never override rule 1, development or browser-only dependencies, or operating system packages outside the list above.
+Known exploited vulnerabilities (CISA's catalogue) override rules 3 to 7 and the limits for images launchroom didn't build. They never override rule 1, development or browser-only dependencies, operating system packages outside the list above, or rule 8: a security update that is on its way handles a known exploited vulnerability too, and if it fails the finding needs you right away.
 
 Open a finding to see each rule with the data behind it.
+
+### What counts as real harm
+
+launchroom reads the weakness types (CWE) of the advisory. Severity alone never makes a finding urgent.
+
+| Needs you | Worth knowing |
+|---|---|
+| Running code on the server | Crashing or slowing down the service (denial of service, ReDoS, unbounded memory or recursion) |
+| Getting past login or permission checks | Scripts in pages (XSS) |
+| SQL and NoSQL injection | Sending visitors to other sites |
+| Making the server send requests to internal addresses (SSRF) | Smuggling requests, poisoning a cache, changing the app's objects |
+| Reading files or data an attacker shouldn't see | |
+
+An advisory without a weakness type counts only when it is critical.
+
+### When a security update fixes it
+
+With **Security updates** on for a service, launchroom updates a vulnerable package to its fixed version when the app builds and deploys the result. That covers packages your app runs from npm and Composer, the Node.js, Python, Ruby and Go versions launchroom installs, and PHP through a rebuild on the newest image, when the fix stays in the same major version (the same minor version for runtimes). [Security updates](/docs/security/security-updates) explains how. These findings show as **Fixing automatically** while the update is on its way and under **Fixed for you** once it is live.
+
+A finding goes to **Act now** instead when:
+
+- security updates are off for the service;
+- the app builds from your own Dockerfile, which launchroom doesn't change;
+- the fix is a new major version (for example 14.2 to 15.5), which can break your app;
+- the update failed, was rolled back, or didn't go live within a day.
+
+A failed update sends one notification per package, also when the package isn't urgent. Updates that work never notify.
+
+### Fixed for you
+
+The card lists every security update of the last 30 days: the package, the old and new version, the service, when it went live and a link to the deployment. The update happens at build time, so your repository still has the old version. When a lockfile still asks for it, the card says so ("package-lock.json still asks for nanoid 3.3.6"). Update it next time you work on the project, so a build without security updates gets the fixed version too.
 
 ## Worth knowing
 
@@ -44,6 +78,9 @@ Every other finding shows the first rule it didn't meet:
 | Part of the image | In an image launchroom didn't build; its maintainers ship the fix |
 | Low or medium severity | |
 | No severity published | |
+| Can only crash or slow down the service | Denial of service and similar |
+| Can't run code or reach data | Scripts in pages, redirects and similar |
+| No published impact, and not critical | The advisory names no weakness type |
 | No fixed version yet | |
 | Needs local access to the server | |
 | No public domain | Workers, databases and internal services |
@@ -52,4 +89,4 @@ Release facts are listed here too: a runtime, database or distribution past its 
 
 ## Marking a finding as not affected
 
-People with the Developer role or higher can open a finding and choose **Not affected…** with a reason and an optional note. On the Security page, the **⋯** menu of a card marks the package as not affected in every service you leave ticked. Each service's findings are marked one by one, so a new service with the package, or a new advisory, shows up again. The finding stays hidden from **Action needed** until it gets more urgent, for example when the vulnerability becomes known to be exploited. **Reopen** brings it back. Both are recorded in the audit log, and the finding's **History** lists when it was found, investigated, marked not affected and fixed, with who did it. Findings marked not affected stay listed under **Marked not affected** at the bottom of the Security page.
+People with the Developer role or higher can open a finding and choose **Not affected…** with a reason and an optional note. On the Security page, the **⋯** menu of a card marks the package as not affected in every service you leave ticked. Each service's findings are marked one by one, so a new service with the package, or a new advisory, shows up again. The finding stays hidden from **Act now** until it gets more urgent, for example when the vulnerability becomes known to be exploited. **Reopen** brings it back. Both are recorded in the audit log, and the finding's **History** lists when it was found, investigated, marked not affected and fixed, with who did it. Findings marked not affected stay listed under **Marked not affected** at the bottom of the Security page.

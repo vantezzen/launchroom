@@ -38,6 +38,7 @@ final class BuildSummary extends Data
      * @param  list<CommandSuggestion>|null  $commands
      * @param  list<SchedulerFact>|null  $schedulers
      * @param  list<string>|null  $rootCandidates
+     * @param  list<SecurityPatchResult>|null  $securityPatches
      */
     public function __construct(
         public ChosenBuilder $builder,
@@ -97,6 +98,8 @@ final class BuildSummary extends Data
         public ?array $envDefaults = null,
         /** Folders that look like an app when the root directory couldn't be planned (hint app-in-subfolder), repo-relative. */
         public ?array $rootCandidates = null,
+        /** What the build did with each security patch it was sent (D140). */
+        public ?array $securityPatches = null,
     ) {}
 
     /**
@@ -125,6 +128,7 @@ final class BuildSummary extends Data
             'schedulers' => ['nullable', 'array', 'max:16'],
             'rootCandidates' => ['nullable', 'array', 'max:8'],
             'rootCandidates.*' => ['string', 'max:1024', 'regex:'.Grammar::REL_PATH],
+            'securityPatches' => ['nullable', 'array', 'max:64'],
         ];
     }
 }

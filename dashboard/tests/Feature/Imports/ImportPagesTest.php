@@ -135,6 +135,8 @@ test('a running run renders the run page with its rows and actions, without any 
         ->has('projects.0.databases', 1)
         ->where('projects.0.databases.0.skipWarning', SkipImportItem::DATABASE_WARNING)
         ->where('projects.0.domains.0.label', 'shop.example.com')
+        // Skip is offered where the run stopped on a row, not on rows still running or to come.
+        ->where('projects.0.project.canSkip', false)
         ->where('done', null));
 
     expect($response->getContent())->not->toContain(ImportRuns::SECRET)->not->toContain('source-db-password');

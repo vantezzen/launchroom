@@ -6,6 +6,7 @@ namespace App\Models\Security;
 
 use App\Data\Security\FindingCheckData;
 use App\Enums\Contracts\HasTransitionTable;
+use App\Enums\Security\AutoFixState;
 use App\Enums\Security\DismissReason;
 use App\Enums\Security\FindingLevel;
 use App\Enums\Security\SecurityFindingStatus;
@@ -70,6 +71,8 @@ use Spatie\LaravelData\DataCollection;
  * @property DismissReason|null $dismiss_reason
  * @property string|null $dismiss_note
  * @property Carbon|null $notified_at
+ * @property AutoFixState|null $auto_fix whether an automatic fix handles it (D140, rule A9)
+ * @property Carbon|null $auto_fix_since since when launchroom has expected an automatic fix without an attempt
  * @property int|null $investigation_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -81,7 +84,7 @@ use Spatie\LaravelData\DataCollection;
  * @property-read SecurityInvestigation|null $investigation
  * @property-read User|null $dismisser
  */
-#[Fillable(['team_id', 'project_id', 'environment_id', 'service_instance_id', 'deployment_id', 'inventory_id', 'group_key', 'advisory_ids', 'ecosystem', 'name', 'version', 'kind', 'scope', 'presence', 'direct', 'level', 'reasons', 'checks', 'attack_vector', 'severity', 'cvss_score', 'fixed_version', 'known_exploited', 'known_exploited_since', 'public', 'first_seen_at', 'last_seen_at', 'level_changed_at'])]
+#[Fillable(['team_id', 'project_id', 'environment_id', 'service_instance_id', 'deployment_id', 'inventory_id', 'group_key', 'advisory_ids', 'ecosystem', 'name', 'version', 'kind', 'scope', 'presence', 'direct', 'level', 'reasons', 'checks', 'attack_vector', 'severity', 'cvss_score', 'fixed_version', 'known_exploited', 'known_exploited_since', 'public', 'first_seen_at', 'last_seen_at', 'level_changed_at', 'auto_fix', 'auto_fix_since'])]
 #[Table(name: 'security_findings')]
 final class SecurityFinding extends Model
 {
@@ -202,12 +205,14 @@ final class SecurityFinding extends Model
             'dismissed_at' => 'datetime',
             'dismiss_reason' => DismissReason::class,
             'notified_at' => 'datetime',
+            'auto_fix' => AutoFixState::class,
+            'auto_fix_since' => 'datetime',
         ];
     }
 
     /**
-     * Open findings someone should act on (the sidebar badge, the panel chip,
-     * alerts).
+     * Open "Act now" findings (the sidebar badge, the panel chip, alerts);
+     * "Fixing automatically" and "Worth knowing" never count.
      *
      * @param  Builder<self>  $query
      */

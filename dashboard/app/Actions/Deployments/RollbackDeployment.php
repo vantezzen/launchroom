@@ -8,6 +8,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
+use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\EnvironmentKind;
 use App\Exceptions\DomainRuleViolation;
@@ -50,7 +51,7 @@ final readonly class RollbackDeployment
 
             $environment = Environment::query()->whereKey($target->environment_id)->lockForUpdate()->firstOrFail();
 
-            if ($environment->kind === EnvironmentKind::Production) {
+            if ($environment->kind === EnvironmentKind::Production && ($reason === null || ! $this->undoesSecurityUpdate($target))) {
                 // "Production is rolled back. New pushes won't go live." (docs/04 §8)
                 $environment->forceFill(['auto_deploy_paused' => true])->save();
             }
@@ -66,5 +67,21 @@ final readonly class RollbackDeployment
 
             return $deployment;
         });
+    }
+
+    /**
+     * An automatic rollback of a security update by launchroom (D140) leaves
+     * auto-deploy on: the user's code didn't change, and their deploys don't
+     * carry the update that failed.
+     */
+    private function undoesSecurityUpdate(Deployment $target): bool
+    {
+        $live = Deployment::query()
+            ->where('service_instance_id', $target->service_instance_id)
+            ->where('status', DeploymentStatus::Active->value)
+            ->latest('id')
+            ->first();
+
+        return $live instanceof Deployment && $live->trigger === DeploymentTrigger::SecurityUpdate;
     }
 }

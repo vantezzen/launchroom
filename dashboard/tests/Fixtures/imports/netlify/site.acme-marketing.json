@@ -1,0 +1,53 @@
+{
+  "id": "3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+  "site_id": "3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+  "name": "acme-marketing",
+  "state": "current",
+  "plan": "pro",
+  "account_id": "5f0c2a9e8b7d6c5a4f3e2d1c",
+  "account_slug": "acme",
+  "account_name": "Acme",
+  "custom_domain": "acme.io",
+  "domain_aliases": [
+    "www.acme.io",
+    "acme-old.com"
+  ],
+  "managed_dns": true,
+  "ssl": true,
+  "force_ssl": true,
+  "url": "https://acme.io",
+  "ssl_url": "https://acme-marketing.netlify.app",
+  "admin_url": "https://app.netlify.com/sites/acme-marketing",
+  "build_settings": {
+    "provider": "github",
+    "repo_path": "acme/marketing",
+    "repo_branch": "main",
+    "repo_url": "https://github.com/acme/marketing",
+    "cmd": "hugo --minify",
+    "dir": "public",
+    "functions_dir": null,
+    "base": "",
+    "allowed_branches": [
+      "main"
+    ],
+    "installation_id": 12345678,
+    "stop_builds": false
+  },
+  "processing_settings": {
+    "html": {
+      "pretty_urls": true
+    }
+  },
+  "published_deploy": {
+    "id": "6761a0b1c2d3e4f5a6b7c8d9",
+    "site_id": "3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+    "state": "ready",
+    "context": "production",
+    "branch": "main",
+    "framework": "hugo",
+    "available_functions": [],
+    "function_schedules": [],
+    "edge_functions_present": false,
+    "published_at": "2026-11-30T12:00:00.000Z"
+  }
+}

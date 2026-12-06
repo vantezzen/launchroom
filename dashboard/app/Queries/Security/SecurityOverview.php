@@ -61,6 +61,7 @@ final readonly class SecurityOverview
     public function __construct(
         private WafOverview $waf,
         private FixGroups $fixGroups,
+        private AutomaticFixes $automaticFixes,
     ) {}
 
     /**
@@ -165,6 +166,7 @@ final readonly class SecurityOverview
             scope: $scope?->data,
             dismissedFindings: $pastCards(SecurityFindingStatus::Dismissed),
             fixedFindings: $pastCards(SecurityFindingStatus::Resolved),
+            automaticFixes: $this->automaticFixes->handle($team->id, $refs, $scope instanceof SecurityScope ? $scoped : null),
         );
     }
 

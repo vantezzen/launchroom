@@ -6,6 +6,7 @@ namespace App\Services\Deployments;
 
 use App\Data\ConfigAsCode\DeploymentConfigErrorsData;
 use App\Data\Deployments\DeploymentCommit;
+use App\Data\Security\SecurityPatchCandidate;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ImageSource;
 use App\Data\Specs\EnvironmentSpec;
@@ -15,14 +16,17 @@ use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
+use App\Enums\ServiceKind;
 use App\Events\DeploymentQueued;
 use App\Models\Deployment;
 use App\Models\EnvironmentRevision;
 use App\Models\Project;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Queries\Security\SecurityPatchList;
 use App\Services\Builds\BuildOrchestrator;
 use App\Services\Crypto\ProjectKeyring;
+use App\Services\Security\SecurityPatchRecords;
 use App\Support\BuildKey;
 use App\Support\CanonicalJson;
 use App\Support\Images\ImageReference;
@@ -54,6 +58,8 @@ final readonly class DeploymentFactory
         private DeploymentSnapshots $snapshots,
         private BuildOrchestrator $builds,
         private CheckGate $checkGate,
+        private SecurityPatchList $securityPatches,
+        private SecurityPatchRecords $patchRecords,
     ) {}
 
     /**
@@ -75,13 +81,18 @@ final readonly class DeploymentFactory
         ?string $title = null,
         bool $noCache = false,
     ): Deployment {
+        // Security patches at build time (D140): fixed now, so the build key and the build agree.
+        $patches = $service->kind === ServiceKind::App ? $this->securityPatches->for($instance) : [];
+        $patchList = array_map(static fn (SecurityPatchCandidate $candidate): array => $candidate->patch->toArray(), $patches);
+
         $deployment = $this->insert($instance, $revision->id, $trigger, $actor, $commit, [
             // Rebuild without cache (D132): never reuses an image, builds without layer cache.
             'no_cache' => $noCache && $service->kind->isBuilt(),
             // What changed, in words (DeploymentTitles, D118).
             'title' => $title,
             'image' => $this->knownImage($service),
-            'build_key' => $service->kind->isBuilt() ? $this->buildKey($project, $spec, $service, $env, $commit?->sha) : null,
+            'security_patches' => $patchList === [] ? null : $patchList,
+            'build_key' => $service->kind->isBuilt() ? $this->buildKey($project, $spec, $service, $env, $commit?->sha, $patchList) : null,
             // Two copies never share data: a service that stops before it starts isn't staged.
             'hold_traffic' => $holdTraffic && ! $instance->stopsBeforeStart($service),
             // A push may wait for its commit's checks first (D111).
@@ -89,6 +100,11 @@ final readonly class DeploymentFactory
         ]);
 
         $this->snapshots->store($project, $deployment, $env->all());
+
+        if ($patches !== []) {
+            $this->patchRecords->attach($instance, $patches, $deployment);
+        }
+
         $this->supersedeOlder($deployment, $supersedesOlderBuilds);
         event(new DeploymentQueued($deployment->id));
 
@@ -101,8 +117,11 @@ final readonly class DeploymentFactory
      */
     public function prebuild(Project $project, ServiceInstance $instance, EnvironmentRevision $revision, ServiceSpec $service, ResolvedEnvironment $env, string $platform, ?User $actor, ?DeploymentCommit $commit): Deployment
     {
+        // The same security patches as the move's own deployment will send (D140), so its build key matches.
+        $patches = $service->kind === ServiceKind::App ? array_map(static fn (SecurityPatchCandidate $candidate): array => $candidate->patch->toArray(), $this->securityPatches->for($instance)) : [];
         $deployment = $this->insert($instance, $revision->id, DeploymentTrigger::Manual, $actor, $commit, [
-            'build_key' => $this->buildKey($project, $revision->spec, $service, $env, $commit?->sha),
+            'build_key' => $this->buildKey($project, $revision->spec, $service, $env, $commit?->sha, $patches),
+            'security_patches' => $patches === [] ? null : $patches,
             'purpose' => DeploymentPurpose::Prebuild,
             'target_platform' => $platform,
         ]);
@@ -243,7 +262,10 @@ final readonly class DeploymentFactory
         return null;
     }
 
-    private function buildKey(Project $project, EnvironmentSpec $spec, ServiceSpec $service, ResolvedEnvironment $env, ?string $commitSha): string
+    /**
+     * @param  list<array<mixed>>  $securityPatches
+     */
+    private function buildKey(Project $project, EnvironmentSpec $spec, ServiceSpec $service, ResolvedEnvironment $env, ?string $commitSha, array $securityPatches = []): string
     {
         $values = [];
 
@@ -251,6 +273,6 @@ final readonly class DeploymentFactory
             $values[$key] = $env->get($key);
         }
 
-        return BuildKey::compute($service, $commitSha, $this->keyring->mac($project, 'build-secrets', CanonicalJson::encode($values)));
+        return BuildKey::compute($service, $commitSha, $this->keyring->mac($project, 'build-secrets', CanonicalJson::encode($values)), $securityPatches);
     }
 }

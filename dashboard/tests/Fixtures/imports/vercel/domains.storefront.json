@@ -1,0 +1,69 @@
+{
+  "domains": [
+    {
+      "name": "acme.dev",
+      "apexName": "acme.dev",
+      "projectId": "prj_StoreFront01",
+      "redirect": null,
+      "redirectStatusCode": null,
+      "gitBranch": null,
+      "customEnvironmentId": null,
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "name": "www.acme.dev",
+      "apexName": "acme.dev",
+      "projectId": "prj_StoreFront01",
+      "redirect": "acme.dev",
+      "redirectStatusCode": 308,
+      "gitBranch": null,
+      "customEnvironmentId": null,
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "name": "storefront-acme.vercel.app",
+      "apexName": "vercel.app",
+      "projectId": "prj_StoreFront01",
+      "redirect": null,
+      "redirectStatusCode": null,
+      "gitBranch": null,
+      "customEnvironmentId": null,
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "name": "checkout-v2.acme.dev",
+      "apexName": "acme.dev",
+      "projectId": "prj_StoreFront01",
+      "redirect": null,
+      "redirectStatusCode": null,
+      "gitBranch": "checkout-v2",
+      "customEnvironmentId": null,
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "name": "staging.acme.dev",
+      "apexName": "acme.dev",
+      "projectId": "prj_StoreFront01",
+      "redirect": null,
+      "redirectStatusCode": null,
+      "gitBranch": null,
+      "customEnvironmentId": "env_Stg4a9",
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ],
+  "pagination": {
+    "count": 5,
+    "next": null,
+    "prev": null
+  }
+}

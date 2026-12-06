@@ -1,0 +1,9 @@
+{
+  "name": "acme-shop",
+  "private": true,
+  "dependencies": {
+    "next": "15.1.0",
+    "@netlify/database": "^1.0.0",
+    "@netlify/blobs": "^8.1.0"
+  }
+}

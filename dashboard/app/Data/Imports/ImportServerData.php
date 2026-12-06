@@ -20,5 +20,7 @@ final class ImportServerData extends Data
         public ?int $freeDiskMb = null,
         /** `linux/amd64` or `linux/arm64`; null when unknown. */
         public ?string $platform = null,
+        /** The address it reaches the internet from (IPv4 first), for a source's IP allow list. */
+        public ?string $publicIp = null,
     ) {}
 }

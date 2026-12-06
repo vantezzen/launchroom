@@ -44,5 +44,7 @@ final class SecurityPageData extends Data
         public ?SecurityScopeData $scope = null,
         public array $dismissedFindings = [],
         public array $fixedFindings = [],
+        /** "Fixed for you" (D140): automatic security fixes; null when there are none. */
+        public ?AutomaticFixesData $automaticFixes = null,
     ) {}
 }

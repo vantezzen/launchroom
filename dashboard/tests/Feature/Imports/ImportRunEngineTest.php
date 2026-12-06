@@ -9,11 +9,13 @@ use App\Actions\Imports\AdvanceImportRuns;
 use App\Actions\Imports\PurgeImportRuns;
 use App\Data\Audit\AuditActor;
 use App\Data\Blueprints\BlueprintOrigin;
+use App\Data\Domains\DomainHeaderData;
 use App\Data\Imports\DataAccess;
 use App\Data\Imports\SourceAccount;
 use App\Data\Imports\SourceBackupFile;
 use App\Data\Imports\SourceBackupStorage;
 use App\Data\Imports\SourceCompose;
+use App\Data\Imports\SourceDomain;
 use App\Data\Imports\SourceEnvironment;
 use App\Data\Imports\SourceImage;
 use App\Data\Imports\SourceInventory;
@@ -24,11 +26,13 @@ use App\Data\Protocol\V1\LeaseRequest;
 use App\Enums\DaemonFeature;
 use App\Enums\DeploymentStatus;
 use App\Enums\EnvironmentKind;
+use App\Enums\Imports\DataPath;
 use App\Enums\Imports\DataUnlock;
 use App\Enums\Imports\ImportItemStatus;
 use App\Enums\Imports\ImportItemStep;
 use App\Enums\Imports\ImportRunStatus;
 use App\Enums\Imports\ImportSourceKind;
+use App\Enums\Imports\NeedsYouChoice;
 use App\Enums\Imports\PlannedServiceStatus;
 use App\Enums\Imports\SourceServiceKind;
 use App\Enums\TeamRole;
@@ -57,6 +61,7 @@ use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
 use Tests\Support\Alerts;
 use Tests\Support\Backups;
 use Tests\Support\FakeSourceReader;
@@ -495,6 +500,11 @@ test('a staging environment is created from production with its own values and d
         ->and($environmentItem->status)->toBe(ImportItemStatus::Done)
         ->and($run->refresh()->status)->toBe(ImportRunStatus::Finished)
         ->and($run->projects_ready)->toBe(2);
+
+    // Copy latest data names the staging copy apart from production's.
+    $this->get(route('imports.cutover', $run))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('databases.0.label', 'shop-db')
+        ->where('databases.1.label', 'shop-db in staging'));
 });
 
 test('a backup file at the source’s S3 is copied from a presigned link made right before the task', function (): void {
@@ -625,6 +635,82 @@ test('Check again reads the source once more and copies through the address the 
 
     $reach = ImportRuns::lease($server);
     expect(Backups::openTaskEnv($reach->spec->source->url->sealed, $keypair)['env'])->toBe(['SOURCE_URL' => 'postgresql://shop:source-db-password@198.51.100.20:6543/shop']);
+});
+
+test('Check again succeeds once the source’s IP allow list lets the server in (Render)', function (): void {
+    [$team, $server, $keypair, $owner] = ImportRuns::team();
+    $values = new SealedValues;
+    $behindList = static function (SealedValues $values, array $allowList): SourceProject {
+        $project = ImportRuns::shop($values);
+        $project->environments[0]->databases[0]->access = new DataAccess(url: $values->seal('postgresql://shop:source-db-password@198.51.100.20:6543/shop'), public: false, unlock: DataUnlock::RenderIpAllowList, allowList: $allowList);
+
+        return $project;
+    };
+    $run = ImportRuns::planning($team, $owner, [$behindList($values, ['198.51.100.0/24'])], values: $values);
+    $question = 'reach_database:db-shop';
+    expect($run->plan->question($question)?->unlock)->toBe(DataUnlock::RenderIpAllowList);
+
+    // The list doesn't name the server's address yet: refused.
+    $reader = FakeSourceReader::install(new FakeSourceReader(
+        new SourceAccount('acme'),
+        static fn (SealedValues $fresh): DiscoveryResult => DiscoveryResult::complete(new SourceInventory(ImportSourceKind::Render, 'acme', '2026-12-05T11:00:00+00:00', [$behindList($fresh, ['198.51.100.0/24'])])),
+    ));
+    $this->actingAs($owner)->post(route('imports.answers', $run), ['questionId' => $question, 'choice' => 'check_again'])->assertSessionHasErrors('choice');
+
+    // The user added the server's public address ($server->public_ipv4) to the list.
+    $reader->discover = static fn (SealedValues $fresh): DiscoveryResult => DiscoveryResult::complete(new SourceInventory(ImportSourceKind::Render, 'acme', '2026-12-05T11:00:00+00:00', [$behindList($fresh, ['198.51.100.0/24', "{$server->public_ipv4}/32"])]));
+    $this->post(route('imports.answers', $run), ['questionId' => $question, 'choice' => 'check_again'])->assertSessionHasNoErrors();
+    $run = ireStart($this, $run->refresh(), $owner);
+    Projects::report($server);
+    Projects::report($server);
+    ireTick();
+
+    $reach = ImportRuns::lease($server);
+    expect(Backups::openTaskEnv($reach->spec->source->url->sealed, $keypair)['env'])->toBe(['SOURCE_URL' => 'postgresql://shop:source-db-password@198.51.100.20:6543/shop']);
+});
+
+test('a pasted link to a dump (heroku pg:backups:url) is copied as a remote file', function (): void {
+    [$team, $server, $keypair, $owner] = ImportRuns::team();
+    $values = new SealedValues;
+    $run = ImportRuns::planning($team, $owner, [ImportRuns::shop($values, publicDatabase: false)], values: $values);
+    $question = 'reach_database:db-shop';
+    $link = 'https://xfrtu.s3.amazonaws.com/acme/2026-12-06/b001.dump?X-Amz-Signature=deadbeef';
+    expect($run->plan->question($question)?->choices)->toContain(NeedsYouChoice::BackupLink);
+
+    $this->actingAs($owner)->post(route('imports.answers', $run), ['questionId' => $question, 'choice' => 'backup_link', 'value' => 'http://files.example.com/b001.dump'])->assertSessionHasErrors('value');
+    $this->post(route('imports.answers', $run), ['questionId' => $question, 'choice' => 'backup_link', 'value' => $link])->assertSessionHasNoErrors();
+
+    $run->refresh();
+    $item = collect($run->plan->data)->firstWhere('source', 'db-shop');
+    expect($item->path)->toBe(DataPath::BackupLink)
+        ->and($item->question)->toBeNull()
+        ->and(json_encode($run->plan->toArray(), JSON_THROW_ON_ERROR))->not->toContain('X-Amz-Signature');
+
+    $run = ireStart($this, $run, $owner);
+    Projects::report($server);
+    Projects::report($server);
+    ireTick();
+
+    $reach = ImportRuns::lease($server);
+    expect($reach->spec->source->kind)->toBe('remote_file')
+        ->and(Backups::openTaskEnv($reach->spec->source->url->sealed, $keypair)['env'])->toBe(['SOURCE_URL' => $link]);
+});
+
+test('an imported domain keeps its response headers, and the cutover shows the source’s DNS records', function (): void {
+    [$team, , , $owner] = ImportRuns::team();
+    $values = new SealedValues;
+    $project = ImportRuns::shop($values);
+    $project->environments[0]->services[0]->domains = [new SourceDomain('shop.example.com', dnsAtSource: true, headers: ['X-Frame-Options' => 'DENY', 'Permissions-Policy' => 'camera=()'], sourceRecords: ['ALIAS @ cname.vercel-dns-017.com', 'MX @ mx1.mail.example'])];
+    $run = ireStart($this, ImportRuns::planning($team, $owner, [$project], values: $values), $owner);
+
+    $domain = Domain::query()->where('hostname', 'shop.example.com')->sole();
+    expect(ireItems($run)['domain']->status)->toBe(ImportItemStatus::Done)
+        ->and(array_map(static fn (DomainHeaderData $header): array => [$header->name, $header->value], $domain->headers?->all() ?? []))->toBe([['X-Frame-Options', 'DENY'], ['Permissions-Policy', 'camera=()']]);
+
+    $this->get(route('imports.cutover', $run))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('domains.0.dnsAtSource', true)
+        // Only the records launchroom's replace; mail stays.
+        ->where('domains.0.sourceRecords', ['ALIAS @ cname.vercel-dns-017.com']));
 });
 
 test('Retry after a failed deploy deploys again only what failed', function (): void {

@@ -72,6 +72,7 @@ function node(
         analyticsView: 'traffic',
         stagedSummary: null,
         schedule: null,
+        request: null,
         brokenReferences: 0,
         securityUpdates: 0,
         securityFinding: null,

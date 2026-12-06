@@ -55,6 +55,7 @@ use Illuminate\Support\Carbon;
  * @property int $waf_paranoia CRS paranoia level 1 or 2
  * @property int $waf_inspect_body_kib request body inspected by the firewall: 32, 128 or 1024 KiB
  * @property Carbon|null $waf_mode_changed_at
+ * @property bool $security_updates automatic security fixes at build time (D140, docs/22 §5.7)
  * @property Carbon|null $stopped_at stopped in launchroom (D68): keeps its config, domains, volumes and deployments, runs nothing
  * @property int|null $stopped_by_id
  * @property Carbon|null $last_auto_rollback_at launchroom rolled it back by itself (at most once an hour, CheckProbation)
@@ -83,6 +84,7 @@ final class ServiceInstance extends Model
         'waf_paranoia' => 1,
         'waf_inspect_body_kib' => 32,
         'auto_update' => 'off',
+        'security_updates' => true,
     ];
 
     public static function publicIdPrefix(): string
@@ -295,6 +297,7 @@ final class ServiceInstance extends Model
             'waf_paranoia' => 'integer',
             'waf_inspect_body_kib' => 'integer',
             'waf_mode_changed_at' => 'datetime',
+            'security_updates' => 'boolean',
             'stopped_at' => 'datetime',
             'last_auto_rollback_at' => 'datetime',
             'auto_update' => AutoUpdateMode::class,

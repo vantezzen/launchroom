@@ -1,0 +1,148 @@
+[
+  {
+    "method": "GET",
+    "path": "/account",
+    "file": "account.json",
+    "status": 403
+  },
+  {
+    "method": "GET",
+    "path": "/teams",
+    "file": "teams.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps",
+    "file": "apps.json"
+  },
+  {
+    "method": "GET",
+    "path": "/pipelines",
+    "file": "pipelines.json"
+  },
+  {
+    "method": "GET",
+    "path": "/pipeline-couplings",
+    "file": "pipeline-couplings.json"
+  },
+  {
+    "method": "GET",
+    "path": "/pipelines/9a1b3c5d-7e9f-4a1b-8c3d-5e7f9a1b3c40/review-app-config",
+    "file": "review-app-config.acme.json"
+  },
+  {
+    "method": "GET",
+    "path": "/pipelines/9a1b3c5d-7e9f-4a1b-8c3d-5e7f9a1b3c40/review-apps",
+    "file": "review-apps.acme.json"
+  },
+  {
+    "method": "GET",
+    "path": "/pipelines/9a1b3c5d-7e9f-4a1b-8c3d-5e7f9a1b3c40/stage/review/config-vars",
+    "file": "stage-config-vars.acme.review.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/formation",
+    "file": "formation.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/buildpack-installations",
+    "file": "buildpack-installations.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/config-vars",
+    "file": "config-vars.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/addons",
+    "file": "addons.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/addon-attachments",
+    "file": "addon-attachments.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/domains",
+    "file": "domains.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01/builds",
+    "file": "builds.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/formation",
+    "file": "formation.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/buildpack-installations",
+    "file": "buildpack-installations.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/config-vars",
+    "file": "config-vars.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/addons",
+    "file": "addons.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/addon-attachments",
+    "file": "addon-attachments.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/domains",
+    "file": "domains.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02/builds",
+    "file": "builds.acme-staging.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/formation",
+    "file": "formation.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/buildpack-installations",
+    "file": "buildpack-installations.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/config-vars",
+    "file": "config-vars.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/addons",
+    "file": "addons.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/addon-attachments",
+    "file": "addon-attachments.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/domains",
+    "file": "domains.side-project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/apps/1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a04/builds",
+    "file": "builds.side-project.json"
+  }
+]

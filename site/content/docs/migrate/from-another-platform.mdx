@@ -1,9 +1,9 @@
 ---
 title: Move apps from another platform
-description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify and Railway need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
+description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify, Railway, Heroku, Vercel, Netlify and Render need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
 ---
 
-launchroom imports whole setups from Dokploy, Coolify and Railway: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the [Dokploy](#dokploy), [Coolify](#coolify) and [Railway](#railway) sections below for the token and database access each platform needs.
+launchroom imports whole setups from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify and Render: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the sections below for the token and database access each platform needs: [Dokploy](#dokploy), [Coolify](#coolify), [Railway](#railway), [Heroku](#heroku), [Vercel](#vercel), [Netlify](#netlify) and [Render](#render).
 
 For any other platform, or to move a single app by hand, follow the steps on this page. You move one app at a time. Your old platform keeps serving each app until you switch its DNS, so the app stays online the whole time. For every app:
 
@@ -260,10 +260,226 @@ Turn public networking off again once the import and any [Copy latest data](/doc
 
 Delete the token in Railway: **Account Settings → Tokens**.
 
+## Heroku
+
+launchroom reads Heroku through its Platform API with an authorization token. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the authorization
+
+1. In Heroku, open **Account Settings → Applications**. Under **Authorizations**, choose **Create authorization**.
+2. Give it a description such as `launchroom` and the **read-protected** scope. With **read**, Heroku hides config vars, and launchroom names the missing scope when you connect.
+3. In launchroom, paste the token under **Authorization token**.
+
+From a terminal, the Heroku CLI creates the same authorization and prints the token:
+
+```sh
+heroku authorizations:create --scope read-protected --description launchroom
+```
+
+With the token, launchroom reads apps, pipelines, formation and add-ons, config vars and their values, domains and builds. It changes nothing at Heroku.
+
+To import only the apps of one Heroku team, enter the team's name under **Team**. Leave it empty to read every app the token reaches.
+
+### What comes across
+
+- **Pipelines** become projects. The production app is production, staging and development apps become [persistent environments](/docs/projects/environments). An app outside a pipeline becomes a project of its own.
+- **Process types.** `web` becomes the app, with its dyno count as replicas and its domains. Every other process type becomes a worker named `<app>-<type>`. A process scaled to 0 is listed in the review.
+- **Release phase.** A `release` process becomes the app's release command.
+- **Builds.** An app on the `container` stack builds its Dockerfile from `heroku.yml`. Apps on Heroku's official language buildpacks (Ruby, Node.js, Python and the others) build with launchroom's own detection. Other buildpacks are kept, and the review asks you to check the first build.
+- **Repository files.** When the team's git connection reaches the app's repository, launchroom reads its `Procfile`, `app.json` and `heroku.yml`: missing start commands, the release command, the Dockerfile per process type, and the values `app.json` sets for review apps, which become preview values.
+- **Heroku Postgres** becomes a managed PostgreSQL database with its data. **Heroku Key-Value Store** comes across and starts empty, like every Redis. A database shared by several apps comes across once. Each app's attachment variable, such as `DATABASE_URL` or `HEROKU_POSTGRESQL_<COLOR>_URL`, becomes a [reference](/docs/projects/variables#references) to it.
+- **Config vars** are copied with their values. Heroku hands them all out, so none need pasting.
+- **Review apps** aren't copied. The pipeline's review app config vars become preview values of the production app. Turn [previews](/docs/projects/previews) on in the project's preview settings.
+- **Domains.** Custom domains are kept. `*.herokuapp.com` addresses are dropped.
+
+### What needs you
+
+- **The repository.** Heroku's API doesn't say which repository an app deploys from. When GitHub built its newest release, launchroom finds the repository from that build. Otherwise **Needs you** asks you to pick it from your git connections, and launchroom reads its files right after.
+- **Heroku Scheduler.** Heroku has no API for Scheduler jobs. When an app has Heroku Scheduler and a process type scaled to 0, launchroom takes that process as a scheduled job and asks for its schedule, with the command filled in: enter five cron fields in UTC, or keep the job on Heroku. Otherwise the review asks you to add the jobs as [cron jobs](/docs/projects/cron-jobs) after the import.
+- **A database in a Private Space or Shield.** These don't accept connections from outside Heroku. Capture a backup, then paste the link Heroku prints for it into the question, and your server downloads the backup from there:
+
+  ```sh
+  heroku pg:backups:capture --app <app>
+  heroku pg:backups:url --app <app>
+  ```
+
+  The link expires after a short time, so paste it right away, and paste a fresh one if the copy says it expired. You can also download the backup with `heroku pg:backups:download --app <app>` and upload the file on the run page.
+
+### Database data [#heroku-database-data]
+
+Heroku Postgres in the Common Runtime accepts connections from the internet, so launchroom copies it directly by its connection URL. Nothing needs turning on.
+
+### Before you switch
+
+Before **Copy latest data**, stop writes at Heroku: turn on maintenance mode and scale the workers to 0, so nothing writes to the old database during the copy.
+
+```sh
+heroku maintenance:on --app <app>
+heroku ps:scale worker=0 --app <app>
+```
+
+### What can't be imported
+
+Add-ons other than Heroku Postgres and Heroku Key-Value Store keep running at their provider. The review notes each one, and its config vars are copied, so the app keeps using it there. Dyno sizes, log drains and Private Space peering aren't carried over.
+
+### Afterwards
+
+Revoke the authorization: **Account Settings → Applications → Authorizations**, or `heroku authorizations:revoke <id>`.
+
+## Vercel
+
+launchroom reads Vercel through its REST API with an access token. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the token
+
+1. In Vercel, open **Account Settings → Tokens** and choose **Create Token**.
+2. Set its scope to **Full Account**, or to one team. A token scoped to a single project is refused, as it can't see the team's domains and DNS.
+3. In launchroom, paste the token under **Access token**.
+
+Vercel tokens can't be limited to reading. launchroom only reads projects and their latest production deployment, environment variables, domains and DNS records on Vercel, and the connection strings of Marketplace databases. Delete the token when the import is done.
+
+To import only one team, enter its slug under **Team**: the part after `vercel.com/` in the team's address. Leave it empty to read every team the token reaches.
+
+### What comes across
+
+- **Projects** with a server framework, such as Next.js, Remix, Nuxt, SvelteKit or Astro with functions, become apps. A Next.js app runs with `next start`. For SvelteKit, Astro and SolidStart, the review says which adapter to use. Next.js keeps its ISR and image cache inside the container, and the review notes it.
+- **Static projects** and projects without functions become static sites.
+- **Build settings** from the project and from `vercel.json`: repository, production branch, root directory, install and build commands. launchroom reads `vercel.json` from the repository through the team's git connection. The Node.js version comes from `engines` in `package.json` or from `.nvmrc`.
+- **Cron jobs** from the project or `vercel.json` become [cron jobs that request a path](/docs/projects/cron-jobs#request-a-path) on the app, on the same schedule. When the project sets `CRON_SECRET`, each request carries `Authorization: Bearer <CRON_SECRET>`, as on Vercel. Disabled cron jobs stay off.
+- **Environment variables.** Production values are copied. A preview value that differs from production's becomes a preview variable. Vercel's system variables are dropped; launchroom sets its own.
+- **Custom environments** become [persistent environments](/docs/projects/environments), with their branch, their values and their own databases.
+- **Marketplace databases** become managed PostgreSQL databases with their data. See [Database data](#vercel-database-data).
+- **Domains.** Custom domains are kept, and a domain that redirects to another one keeps its redirect. A rule in `vercel.json` that sends every path of a domain to another host becomes that domain's redirect. `*.vercel.app` addresses are dropped. When Vercel hosts the domain's DNS, the switch page says to change the records there.
+
+### Database data [#vercel-database-data]
+
+Vercel's databases live at Marketplace providers. launchroom finds Postgres databases at Neon, Supabase, Prisma, Nile and Aiven through the project's variables, and copies each one directly by its connection URL over the internet. It uses the direct connection, not the pooled one. The variables that held the old connection string become references to the imported database.
+
+- For Supabase, Auth and Storage stay at Supabase, and the review notes it.
+- Upstash Redis starts empty, like every Redis. Its REST variables are kept, with a note.
+- If you turned on IP allow rules at the provider, allow your launchroom server's public IP until the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+
+### What needs you
+
+- **Sensitive values.** Vercel never hands out Sensitive (Secret) values. launchroom lists each one under **Needs you** and asks you to paste it, or leave it empty.
+- **A database whose connection string is Sensitive.** launchroom can't read it. Make a dump at the database's provider with `pg_dump` and upload it on the run page, or start it empty.
+
+### What can't be imported
+
+- **Functions without a server.** A project that only serves Vercel Functions, with no framework that runs a server, can't be imported. The review names its function paths. A static site with functions in `api/` or `functions` in `vercel.json` is refused for the same reason: launchroom runs servers, not functions.
+- **Edge Middleware** on a static site doesn't run on launchroom, and the review notes it.
+- **Vercel Blob and Edge Config.** Their variables are copied, and the app keeps using them on Vercel. Their contents aren't moved.
+- **Branch values.** Values for one Git branch, branch domains and values set only for Development aren't copied. The review lists them.
+- **Path rules.** Redirects, rewrites and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. Bulk redirects, project routing rules and team variables that aren't linked to a project aren't read.
+
+### Afterwards
+
+Delete the token in Vercel: **Account Settings → Tokens**.
+
+## Netlify
+
+launchroom reads Netlify through its API with a personal access token. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the token
+
+1. In Netlify, open **User settings → Applications → Personal access tokens** and choose **New access token**.
+2. Give it a description and an expiration. If a team uses SAML single sign-on, tick **Allow access to my SAML-based Netlify team**.
+3. To copy a Netlify Database, create the token as an owner of the team. Other members' tokens only reach the database's read-only connection.
+4. In launchroom, paste the token under **Personal access token**.
+
+Netlify tokens reach every team of their user and can't be limited to reading. launchroom only reads sites, deploys and build settings, environment variables, domains and DNS records on Netlify, and the Netlify Database connection. Delete the token when the import is done.
+
+To import only one team, enter its slug under **Team**. Leave it empty to read every team the token reaches.
+
+### What comes across
+
+- **Sites** with a framework that renders on a server, such as Next.js, Remix or Nuxt, and Astro, SvelteKit or Gatsby sites with their server function, become apps. The review says which adapter to use. Every other site becomes a static site.
+- **Build settings** from the site and `netlify.toml`: repository, branch, base directory and build command. launchroom reads `netlify.toml`, `_redirects` and `_headers` from the repository through the team's git connection.
+- **Environment variables by deploy context.** Production values (or values for all contexts) are copied. A Deploy Previews value that differs becomes a preview variable. Values in `netlify.toml` under `[build.environment]`, `[context.production.environment]` and `[context.deploy-preview.environment]` are added when the site doesn't set the key. The team's shared variables become shared variables of the environment.
+- **Netlify Database** and Postgres databases at other providers become managed PostgreSQL databases with their data. See [Database data](#netlify-database-data).
+- **Domains.** The custom domain and its aliases are kept, and `www.<your domain>` redirects to it, as on Netlify. A rule that sends every path of a domain to another host becomes that domain's redirect. The single-page fallback (`/* /index.html 200`) needs nothing on launchroom. `*.netlify.app` addresses are dropped. When Netlify hosts the domain's DNS, the switch page says to change the records there.
+
+### Database data [#netlify-database-data]
+
+- **Netlify Database** is copied directly by its owner connection. `NETLIFY_DB_URL` and `NETLIFY_DATABASE_URL` then point at the imported database, unless the site sets them itself.
+- **Postgres at Neon, Supabase and other providers** is found through the site's variables and copied directly by its connection URL, as for [Vercel](#vercel-database-data).
+- Redis databases start empty.
+
+### What needs you
+
+- **Secret values.** Netlify only hands out a secret value for local development. launchroom lists each secret under **Needs you** and asks you to paste it, or leave it empty.
+- **Netlify Database with a member's token.** A member's token only reads the read-only connection. Create the token as an owner of the team and reconnect, upload a dump of the database, or start it empty.
+- **A database whose connection string is secret.** Make a dump at the database's provider with `pg_dump` and upload it on the run page, or start it empty.
+
+### What can't be imported
+
+- **Functions on a static site.** A static site with Netlify Functions or Edge Functions can't be imported: launchroom runs servers, not functions. The review names the reason. Next to a server framework, functions are noted in the review and the site imports.
+- **Scheduled functions** are listed as cron jobs that can't be imported, for the same reason.
+- **Forms.** The site imports, but its forms stop collecting submissions. Netlify doesn't export past submissions.
+- **Identity, Blobs and build plugins** are noted in the review. Identity users and Blobs contents aren't moved.
+- **Branch values.** Branch deploy values, values for one branch and values set only for local development aren't copied. The review lists them.
+- **Path rules.** Redirects, rewrites, proxies and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. A `Basic-Auth` header in `_headers` is dropped and listed.
+
+### Afterwards
+
+Delete the token in Netlify: **User settings → Applications → Personal access tokens**.
+
+## Render
+
+launchroom reads Render through its API with an API key. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the API key
+
+1. In Render, open **Account Settings → API Keys** and choose **Create API Key**.
+2. Pick **Read only** when Render offers it. launchroom needs nothing more.
+3. In launchroom, paste the key under **API key**.
+
+With the key, launchroom reads workspaces, projects and services, environment variables, environment groups and secret files, custom domains and routes, and Postgres connection details.
+
+To import only one workspace, enter its ID under **Workspace**. It starts with `tea-` and is in **Workspace Settings**. Leave it empty to read every workspace the key reaches.
+
+### What comes across
+
+- **Projects and environments.** Each Render project becomes a project. Its production environment (the one named `prod…`, else the first) is production, the others become [persistent environments](/docs/projects/environments). A service outside a project becomes a project of its own, joined with what it uses.
+- **Services.** Web services and private services become apps, background workers become workers, cron jobs become [cron jobs](/docs/projects/cron-jobs) with their schedule, and static sites become static sites. Native runtimes keep their build and start commands, Docker services build their Dockerfile, and image services run their image. A private image needs [registry sign-in details](/docs/projects/private-images) in launchroom.
+- **The pre-deploy command** becomes the release command. Instance counts become replicas. An autoscaled service runs its minimum, with a note.
+- **Disks** become volumes of the same size, created empty. You upload their files after the import.
+- **Environment groups** become shared variables of the environment. A service linked to a group gets a [reference](/docs/projects/variables#references) to each of its keys, and its own value wins, as on Render.
+- **Secret files** of a service and its groups become files at `/etc/secrets/<name>`, the same path as on Render.
+- **`render.yaml`.** launchroom reads it from the repository through the team's git connection. `fromDatabase` and `fromService` values become references to the imported database or service, and `previewValue` becomes a preview value.
+- **Render Postgres** becomes a managed PostgreSQL database with its data. See [Database data](#render-database-data).
+- **Key Value** becomes Valkey (Redis before version 8) and starts empty.
+- **Domains.** Custom domains are kept. `*.onrender.com` addresses are dropped.
+
+### Database data [#render-database-data]
+
+launchroom copies Render Postgres directly by its external connection URL. Render's default IP allow list lets every address in, and then nothing needs changing.
+
+When you limited the list, the database shows up under **Needs you**. Open the database in Render, go to **Networking → Access Control** and add the public IP address of the launchroom server that gets the database (the question shows it; with several servers, add each one, or pick the server first), then choose **Check again**. You can also upload a dump instead, or start it empty.
+
+Once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done, remove the IP address you added.
+
+### What needs you
+
+- **A Postgres database behind an IP allow list.** See [Database data](#render-database-data).
+- **A Key Value instance that keeps data** (its eviction policy is `noeviction`): start it empty, or keep it on Render.
+- **Files on a disk.** Upload them after the import, or start the volume empty.
+
+### What can't be imported
+
+- **Large secret files.** A secret file over 64 KiB, or one that isn't text, isn't copied. The review lists it; add it to the service by hand.
+- **Static site rules.** Redirect and rewrite rules and response headers of a static site are listed in the review as not carried over.
+- **Previews and suspended services** are listed in the review. Turn [previews](/docs/projects/previews) on in the project's preview settings.
+- Read replicas, disk contents and Blueprint files at another path than `render.yaml` aren't read.
+
+### Afterwards
+
+Delete the API key in Render: **Account Settings → API Keys**.
+
 ## Next steps
 
 <Cards>
-  <Card title="Import from another platform" href="/docs/migrate/import-projects" description="Bring whole projects from Dokploy, Coolify or Railway in one run." />
+  <Card title="Import from another platform" href="/docs/migrate/import-projects" description="Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render in one run." />
   <Card title="Moving to launchroom" href="/docs/migrate" description="The whole path, including moving launchroom later and adding a home build server." />
   <Card title="Import and export" href="/docs/databases/import-and-export" description="Formats, versions, replace or merge, owners and downloads." />
   <Card title="Backups" href="/docs/databases/backups" description="Add a destination so imported data is backed up." />

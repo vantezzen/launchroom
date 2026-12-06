@@ -6,9 +6,13 @@ namespace App\Providers;
 
 use App\Services\Imports\Readers\Coolify\CoolifyReader;
 use App\Services\Imports\Readers\Dokploy\DokployReader;
+use App\Services\Imports\Readers\Heroku\HerokuReader;
+use App\Services\Imports\Readers\Netlify\NetlifyReader;
 use App\Services\Imports\Readers\Railway\RailwayReader;
+use App\Services\Imports\Readers\Render\RenderReader;
 use App\Services\Imports\Readers\SourceReader;
 use App\Services\Imports\Readers\SourceReaderRegistry;
+use App\Services\Imports\Readers\Vercel\VercelReader;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -22,7 +26,7 @@ final class ImportsServiceProvider extends ServiceProvider
      *
      * @var list<class-string<SourceReader>>
      */
-    public const array READERS = [DokployReader::class, CoolifyReader::class, RailwayReader::class];
+    public const array READERS = [DokployReader::class, CoolifyReader::class, RailwayReader::class, HerokuReader::class, RenderReader::class, VercelReader::class, NetlifyReader::class];
 
     public function register(): void
     {

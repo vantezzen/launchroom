@@ -4,6 +4,8 @@ import {
     byProject,
     fixTitle,
     fixVerdict,
+    fixedForYouSummary,
+    lockfileNotes,
     projectsNeedingFixes,
     riskFactors,
     splitByProduction,
@@ -250,5 +252,92 @@ describe('versionText', () => {
         expect(versionText('(devel)')).toBe('version unknown');
         expect(versionText('')).toBe('version unknown');
         expect(versionText('3.0.15')).toBe('3.0.15');
+    });
+});
+
+type AutomaticFix = App.Data.Security.AutomaticFixData;
+
+const fix = (over: Partial<AutomaticFix> = {}): AutomaticFix => ({
+    id: 'spt_1',
+    package: 'nanoid',
+    ecosystem: 'npm',
+    fromVersion: '3.3.6',
+    toVersion: '3.3.8',
+    status: 'deployed',
+    service: {
+        id: 'svc_1',
+        name: 'web',
+        logo: null,
+        kind: 'app',
+        projectId: 'prj_1',
+        projectName: 'Shop',
+        environmentId: 'env_1',
+        environmentName: 'production',
+        href: '/x',
+    },
+    at: '2026-12-01T10:00:00Z',
+    deploymentHref: '/d',
+    lockfile: null,
+    failure: null,
+    vulnerabilities: 1,
+    ...over,
+});
+
+describe('fixedForYouSummary', () => {
+    test('counts what went live and adds what is on its way', () => {
+        expect(
+            fixedForYouSummary({
+                vulnerabilities: 7,
+                services: 3,
+                pending: 2,
+                failed: 1,
+                fixes: [
+                    fix(),
+                    fix({ status: 'pending' }),
+                    fix({ status: 'failed' }),
+                ],
+            }),
+        ).toEqual({
+            headline: '7 vulnerabilities in 3 services',
+            meta: [
+                { text: 'In the last 30 days' },
+                { text: '2 more updates on the way' },
+                { text: '1 didn’t go live', warning: true },
+            ],
+        });
+    });
+
+    test('says what is on its way when nothing went live yet', () => {
+        expect(
+            fixedForYouSummary({
+                vulnerabilities: 0,
+                services: 0,
+                pending: 1,
+                failed: 0,
+                fixes: [fix({ status: 'pending' })],
+            }).headline,
+        ).toBe('1 security update on the way');
+    });
+});
+
+describe('lockfileNotes', () => {
+    test('one line per lockfile that still asks for the old version', () => {
+        const notes = lockfileNotes([
+            fix({ lockfile: 'package-lock.json' }),
+            fix({ id: 'spt_2', lockfile: 'package-lock.json' }),
+            fix({
+                id: 'spt_3',
+                status: 'pending',
+                lockfile: 'package-lock.json',
+            }),
+            fix({ id: 'spt_4', package: 'next', lockfile: null }),
+        ]);
+
+        expect(notes.map((n) => [n.lockfile, n.text])).toEqual([
+            [
+                'package-lock.json',
+                'in web still asks for nanoid 3.3.6. Update it next time you work on Shop.',
+            ],
+        ]);
     });
 });

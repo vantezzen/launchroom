@@ -64,6 +64,11 @@ final readonly class StartCommandRun
             throw DomainRuleViolation::on('scheduled', 'Only cron services have a scheduled command.');
         }
 
+        // A cron that requests a path has no command (D139): its Run now is StartCronRequestRun.
+        if ($scheduled && $spec?->deploy->schedule?->request !== null) {
+            throw DomainRuleViolation::on('scheduled', 'This cron requests a path and has no command. Use Run now in its schedule settings, or POST …/cron-request-runs through the API.');
+        }
+
         if (! $deployment instanceof Deployment || $deployment->image === null || ! $spec instanceof ServiceSpec) {
             throw DomainRuleViolation::conflict($scheduled ? 'Run now uses the live version. Deploy this cron first.' : 'Commands run in the live version. Deploy this service first.');
         }

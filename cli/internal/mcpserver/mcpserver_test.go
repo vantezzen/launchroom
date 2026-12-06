@@ -66,7 +66,7 @@ func TestEveryToolIsWellFormed(t *testing.T) {
 			t.Errorf("%s must be marked destructive", name)
 		}
 	}
-	for _, name := range []string{"whoami", "get_logs", "wait_for_deployment", "decode_ray", "check_config", "list_env", "list_app_updates"} {
+	for _, name := range []string{"whoami", "get_logs", "wait_for_deployment", "decode_ray", "check_config", "list_env", "list_app_updates", "list_import_runs", "get_import_run"} {
 		if !toolByName(t, name).Annotations.ReadOnlyHint {
 			t.Errorf("%s must be marked read-only", name)
 		}
@@ -222,6 +222,8 @@ func TestStructuredContentMatchesOutputSchemas(t *testing.T) {
 		"cancel_command_run":     {"run": runID},
 		"list_app_updates":       nil,
 		"apply_app_update":       {"wait": false},
+		"list_import_runs":       {"limit": 5},
+		"get_import_run":         nil,
 	}
 	for _, e := range allEntries() {
 		args, ok := calls[e.tool.Name]
@@ -552,5 +554,43 @@ func TestAppUpdatesListAndApply(t *testing.T) {
 	f.mu.Unlock()
 	if body["tag"] != "v6.3.0" {
 		t.Fatalf("body = %v", body)
+	}
+}
+
+// Imports are team-wide and need projects:import; they are only read, the
+// newest open import by default, and what the platform wrote stays data.
+func TestImportToolsReadTheNewestOpenImport(t *testing.T) {
+	f := newFakeAPI(t)
+	s := connect(t, f, options{linked: true, signedIn: true})
+	r := s.call("get_import_run", nil)
+	if r.isError || !strings.Contains(r.text, "Import "+irnOpen+" from Railway: needs you") || !strings.Contains(r.text, "1 question waiting on the person") {
+		t.Fatalf("get_import_run = %s", r.text)
+	}
+	if !strings.Contains(r.text, `<untrusted-data source="import rows`) || !strings.Contains(r.text, "pg_restore:") || strings.Contains(r.text, injection) {
+		t.Errorf("the platform's text must stay in its untrusted block:\n%s", r.text)
+	}
+	if got := s.call("get_import_run", map[string]any{"run": "irn_nope"}); !got.isError {
+		t.Errorf("a malformed id must be refused: %s", got.text)
+	}
+	list := s.call("list_import_runs", map[string]any{"limit": 1})
+	if imports, _ := list.structured["imports"].([]any); len(imports) != 1 {
+		t.Errorf("limit 1 = %v", list.structured)
+	}
+	for _, name := range []string{"list_import_runs", "get_import_run"} {
+		if a := toolByName(t, name).Annotations; !a.ReadOnlyHint || !a.IdempotentHint || a.DestructiveHint {
+			t.Errorf("%s must be read-only and idempotent: %+v", name, a)
+		}
+	}
+
+	noImport := newFakeAPI(t)
+	noImport.abilities = []string{"read", "deploy"}
+	names := connect(t, noImport, options{linked: true, signedIn: true}).toolNames()
+	scoped := newFakeAPI(t)
+	scoped.scope = map[string]any{"projectId": prjID, "projectName": "shop", "serviceId": nil, "serviceName": nil}
+	names = append(names, connect(t, scoped, options{signedIn: true}).toolNames()...)
+	for _, hidden := range []string{"list_import_runs", "get_import_run"} {
+		if slices.Contains(names, hidden) {
+			t.Errorf("%s must be hidden without projects:import and for a project-scoped token", hidden)
+		}
 	}
 }

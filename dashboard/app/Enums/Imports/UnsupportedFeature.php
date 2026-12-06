@@ -28,6 +28,8 @@ enum UnsupportedFeature: string
     case PlatformService = 'platform_service';
     /** Built from an upload or a local image: there is no source to build from again. */
     case NoSource = 'no_source';
+    /** A feature of the platform itself the site uses (Functions next to a server, Identity, Blob): it stays behind. */
+    case PlatformFeature = 'platform_feature';
     case Other = 'other';
 
     /** The service can't be imported at all. */

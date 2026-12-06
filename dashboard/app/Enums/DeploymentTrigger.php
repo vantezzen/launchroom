@@ -21,6 +21,8 @@ enum DeploymentTrigger: string
     case Start = 'start';
     /** An app update to a newer release of its image (D106). */
     case Update = 'update';
+    /** A rebuild of the live version with security patches (D140), started by launchroom. */
+    case SecurityUpdate = 'security_update';
 
     /**
      * Deployments that run an image again as it is: no build and no

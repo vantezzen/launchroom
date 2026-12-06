@@ -12,6 +12,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Services\CronRequest;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
@@ -20,10 +21,13 @@ use App\Enums\ServiceKind;
 use App\Enums\WorkloadCapability;
 use App\Support\Connections\ProvidedVariables;
 use App\Support\Cron\CronGrammar;
+use App\Support\Cron\CronRequestRules;
 use App\Support\Git\GitRef;
 use App\Support\Hostname;
 use App\Support\Images\ImageReference;
+use App\Support\Ingress\RouteRules;
 use App\Support\Protocol\Grammar;
+use App\Support\Protocol\Limits;
 use App\Support\PublicId;
 use App\Support\Security\FirewallExceptionRules;
 use App\Support\Services\ConfigFileRules;
@@ -135,7 +139,9 @@ final class BlueprintValidator
             ServiceKind::Image => $service->image !== null && count($sources) === 1 && ImageReference::tryParse($service->image) instanceof ImageReference,
             ServiceKind::App => $service->build instanceof BlueprintBuild && count($sources) === 1,
             ServiceKind::Database => $service->database instanceof BlueprintDatabase && count($sources) === 1,
-            ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App && $service->startCommand !== null
+            // A request-path cron (D139) requests a path instead of running a command.
+            ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App
+                && ($service->startCommand !== null || $service->schedule?->request instanceof CronRequest)
                 && ($service->kind === ServiceKind::Cron) === $service->schedule instanceof ScheduleSettings,
         };
 
@@ -145,7 +151,7 @@ final class BlueprintValidator
                 ServiceKind::App => 'a build and nothing else',
                 ServiceKind::Database => 'a database engine and nothing else',
                 ServiceKind::Worker => 'an app as its parent and a start command, and no schedule',
-                ServiceKind::Cron => 'an app as its parent, a start command and a schedule',
+                ServiceKind::Cron => 'an app as its parent, a schedule and a start command or a path to request',
             }.'.';
         }
 
@@ -178,6 +184,13 @@ final class BlueprintValidator
 
             if ($domain->www && (str_starts_with($domain->hostname, 'www.') || in_array('www.'.$domain->hostname, $own, true))) {
                 $errors[] = "{$key}: {$domain->hostname} gets its www redirect only once.";
+            }
+
+            // D127: response headers on a domain that serves the service, by the route grammar.
+            if ($domain->headers !== [] && ($domain->redirectTo !== null || count($domain->headers) > Limits::ROUTE_HEADERS
+                || array_any(array_keys($domain->headers), static fn (int|string $name): bool => RouteRules::headerName((string) $name) === null)
+                || array_any($domain->headers, static fn (string $value): bool => RouteRules::headerValue($value) === null))) {
+                $errors[] = "{$key}: the response headers of {$domain->hostname} need valid names and values (at most ".Limits::ROUTE_HEADERS.', none on a redirect).';
             }
         }
 
@@ -351,6 +364,10 @@ final class BlueprintValidator
 
         if ($schedule->timeoutSeconds !== null && ($schedule->timeoutSeconds < ScheduleSettings::MIN_TIMEOUT_SECONDS || $schedule->timeoutSeconds > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
             $errors[] = "{$key}: a run timeout is between ".ScheduleSettings::MIN_TIMEOUT_SECONDS.' seconds and 24 hours.';
+        }
+
+        foreach ($schedule->request instanceof CronRequest ? CronRequestRules::errors($schedule->request) : [] as $field => $problem) {
+            $errors[] = "{$key}: request {$field}: {$problem}";
         }
 
         return $errors;

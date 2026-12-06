@@ -1,0 +1,6 @@
+{
+  "password": "Rnd-pg-prod-2b7e9c41",
+  "internalConnectionString": "postgresql://shop:Rnd-pg-prod-2b7e9c41@dpg-cq8a2b3c4d5e6f7g8h97-a/shop",
+  "externalConnectionString": "postgresql://shop:Rnd-pg-prod-2b7e9c41@dpg-cq8a2b3c4d5e6f7g8h97-a.frankfurt-postgres.render.com/shop",
+  "psqlCommand": "PGPASSWORD=Rnd-pg-prod-2b7e9c41 psql -h dpg-cq8a2b3c4d5e6f7g8h97-a.frankfurt-postgres.render.com -U shop shop"
+}

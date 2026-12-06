@@ -1,0 +1,12 @@
+[
+  {
+    "id": "d0000000-0000-4000-8000-000000000004",
+    "hostname": "side.example.org",
+    "kind": "custom",
+    "cname": "side.example.org.herokudns.com",
+    "status": "succeeded",
+    "acm_status": "cert issued",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

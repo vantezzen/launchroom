@@ -16,12 +16,20 @@ use App\Data\Imports\SourceService;
 use App\Data\Imports\SourceVariable;
 use App\Data\Imports\SourceVariableReference;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\Imports\DataUnlock;
+use App\Enums\Imports\ImportRunStatus;
 use App\Enums\Imports\ImportSourceKind;
 use App\Enums\Imports\SourceDatabaseEngine;
 use App\Enums\Imports\SourceServiceKind;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportSource;
+use App\Models\Team;
+use App\Services\Imports\ImportVault;
 use App\Support\Imports\PlannerContext;
 use App\Support\Imports\SealedValues;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 
 /**
  * Builds source inventories for planner tests the way a reader would: every
@@ -147,5 +155,36 @@ final class ImportInventories
             'repositories' => $picker,
             ...$overrides,
         ]);
+    }
+
+    /**
+     * A GitLab repository of $team the user picks, serving $files (path => content).
+     *
+     * @param  array<string, string>  $files
+     */
+    public static function pickedRepository(Team $team, array $files): string
+    {
+        GitProviderFake::setUp();
+        $repository = GitProviderFake::repository(GitProviderFake::connection($team, GitProviderKind::GitLab), 42, 'acme/picked');
+        Http::fake([GitProviderFake::GITLAB.'/api/v4/projects/42/repository/files/*' => function (Request $request) use ($files) {
+            $path = rawurldecode((string) preg_replace('#^.*/repository/files/(.+)/raw.*$#', '$1', $request->url()));
+
+            return isset($files[$path]) ? Http::response($files[$path]) : Http::response(['message' => '404 File Not Found'], 404);
+        }]);
+
+        return $repository->public_id;
+    }
+
+    /** A planning run of $team with $inventory in its vault. */
+    public static function planningRun(Team $team, ImportSourceKind $kind, SourceInventory $inventory, SealedValues $values): ImportRun
+    {
+        $source = ImportSource::factory()->kind($kind)->create(['team_id' => $team->id]);
+        $run = ImportRun::factory()->forSource($source)->status(ImportRunStatus::Planning)->create();
+        $vault = resolve(ImportVault::class);
+        $vault->storeInventory($run, $inventory);
+        $vault->storeValues($run, $values);
+        $run->save();
+
+        return $run;
     }
 }

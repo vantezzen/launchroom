@@ -76,6 +76,17 @@ test('connecting checks the token, seals it, reads the source and plans with the
         ->and(AuditEvent::query()->where('action', 'import.source_connected')->exists())->toBeTrue();
 });
 
+test('a source label doesn’t repeat the platform when the account is named like it', function (): void {
+    [, , , $owner] = ImportRuns::team();
+    istReader(verify: new SourceAccount('Dokploy'));
+
+    $this->actingAs($owner)->post(route('imports.sources.store'), [
+        'kind' => 'dokploy', 'token' => IST_TOKEN, 'baseUrl' => 'https://panel.example.com/',
+    ])->assertSessionHasNoErrors();
+
+    expect(ImportSource::query()->sole()->label)->toBe('Dokploy');
+});
+
 test('a token without the scopes the import needs fails in place, naming each scope', function (): void {
     [, , , $owner] = ImportRuns::team();
     istReader(verify: new SourceAccount('acme', missing: [new MissingScope('read:sensitive', 'to read variable values')]));

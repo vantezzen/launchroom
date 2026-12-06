@@ -24,6 +24,7 @@ use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\Security\ImageInventory;
 use App\Models\Security\SecurityFinding;
 use App\Models\Security\SecurityInvestigation;
+use App\Models\Security\SecurityPatch;
 use App\Models\Security\WafExclusion;
 use App\Models\Sessions\DatabaseQuery;
 use App\Models\Sessions\InteractiveSession;
@@ -52,6 +53,7 @@ use App\Policies\RemoteAccess\RemoteAccessPolicy;
 use App\Policies\Security\ImageInventoryPolicy;
 use App\Policies\Security\SecurityFindingPolicy;
 use App\Policies\Security\SecurityInvestigationPolicy;
+use App\Policies\Security\SecurityPatchPolicy;
 use App\Policies\Security\WafExclusionPolicy;
 use App\Policies\Sessions\DatabaseQueryPolicy;
 use App\Policies\Sessions\InteractiveSessionPolicy;
@@ -87,6 +89,7 @@ test('every sub-namespaced model resolves its policy by convention', function (s
     [ImageInventory::class, ImageInventoryPolicy::class],
     [SecurityFinding::class, SecurityFindingPolicy::class],
     [SecurityInvestigation::class, SecurityInvestigationPolicy::class],
+    [SecurityPatch::class, SecurityPatchPolicy::class],
     [WafExclusion::class, WafExclusionPolicy::class],
     [DatabaseQuery::class, DatabaseQueryPolicy::class],
     [InteractiveSession::class, InteractiveSessionPolicy::class],

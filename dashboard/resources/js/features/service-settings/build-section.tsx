@@ -26,6 +26,7 @@ import services from '@/routes/projects/services';
 import { nextHeadline, PlanJsonDialog } from './detected-plan';
 import { OverrideRow } from './override-row';
 import { SaveRow, SettingsPage } from './section';
+import { SecurityUpdatesCard } from './security-updates-card';
 import type { SettingsContext } from './settings-context';
 import { shortSha } from '@/lib/format';
 import { ServiceGlyph } from '@/components/service-glyph';
@@ -747,6 +748,8 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     />
                 )}
             </form>
+
+            <SecurityUpdatesCard context={context} />
 
             {build.builder !== 'dockerfile' && (
                 <SettingsCard

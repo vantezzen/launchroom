@@ -42,7 +42,7 @@ final class SecurityController extends Controller
 {
     use ScopesApiRoutes;
 
-    #[ApiOperation(id: 'listSecurityFindings', summary: 'Findings of the token\'s team', tag: 'Security', response: FindingCardData::class, list: true, query: ListFindingsQuery::class, description: 'Open findings by default, "Action needed" first. `level` is `action_needed` or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from "Action needed".', paginated: true)]
+    #[ApiOperation(id: 'listSecurityFindings', summary: 'Findings of the token\'s team', tag: 'Security', response: FindingCardData::class, list: true, query: ListFindingsQuery::class, description: 'Open findings by default, "Action needed" first. `level` is `action_needed` (Act now), `fixing` (an automatic security fix covers it) or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from "Act now".', paginated: true)]
     public function findings(ListFindingsQuery $query, #[CurrentUser] User $user, SecurityOverview $overview): JsonResponse
     {
         $team = $this->team($user);

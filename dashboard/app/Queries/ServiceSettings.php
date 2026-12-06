@@ -26,7 +26,9 @@ use App\Data\Domains\RoutingOptionsData;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Protocol\V1\NextBuildInfo;
+use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Servers\DeviceData;
+use App\Data\Services\CronAppData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeployLimitsData;
 use App\Data\Services\GitSource;
@@ -38,8 +40,10 @@ use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Enums\Builds\ChosenBuilder;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
+use App\Enums\Security\PatchOutcome;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\ServiceSourceType;
@@ -213,6 +217,29 @@ final readonly class ServiceSettings
             replicaWarnings: $serviceSpec instanceof ServiceSpec ? $this->replicaWarnings->for($service->project, $current, $serviceSpec, $summary) : [],
             routing: $this->routing($instance, $environment),
             deployHooks: $this->hooks->forInstance($instance, Gate::forUser($user)->allows('manageRobotTokens', $instance->team)),
+            cronApp: $service->kind === ServiceKind::Cron && $service->parent !== null
+                ? new CronAppData($service->parent->name, $service->parent->public_id, in_array('CRON_SECRET', $definedKeys, true))
+                : null,
+            securityUpdates: $service->kind === ServiceKind::App ? $this->securityUpdates($instance, $summary) : null,
+        );
+    }
+
+    /**
+     * Settings → Build → Security updates (D140): the switch, whether the
+     * app builds with its own Dockerfile, and what the live build patched.
+     */
+    private function securityUpdates(ServiceInstance $instance, ?BuildSummary $summary): SecurityUpdatesSettingData
+    {
+        $applied = 0;
+
+        foreach ($instance->activeDeployment?->securityPatchResults() ?? [] as $result) {
+            $applied += $result->status === PatchOutcome::Applied ? 1 : 0;
+        }
+
+        return new SecurityUpdatesSettingData(
+            enabled: $instance->security_updates,
+            dockerfile: $summary?->builder === ChosenBuilder::Dockerfile || $instance->build->builder === 'dockerfile',
+            applied: $applied,
         );
     }
 

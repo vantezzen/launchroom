@@ -30,6 +30,12 @@ const option = (
     scopes: [],
     readOnly: `launchroom only reads from ${patch.label}. Nothing there is changed.`,
     prerequisite: null,
+    tokenNote: null,
+    tokenCommand: null,
+    scopeLabel: null,
+    scopeHint: null,
+    scopePlaceholder: null,
+    docs: `migrate/from-another-platform#${patch.kind}`,
     ...patch,
 });
 
@@ -80,10 +86,84 @@ export const OPTIONS: Option[] = [
             'Read database logins to copy your data',
         ],
     }),
-    option({ kind: 'heroku', label: 'Heroku' }),
-    option({ kind: 'vercel', label: 'Vercel' }),
-    option({ kind: 'netlify', label: 'Netlify' }),
-    option({ kind: 'render', label: 'Render' }),
+    option({
+        kind: 'heroku',
+        label: 'Heroku',
+        available: true,
+        summary:
+            'Pipelines and apps with their process types, Postgres with its data, config vars and domains.',
+        tokenLabel: 'Authorization token',
+        tokenWhere:
+            'Account Settings → Applications → Authorizations → Create authorization',
+        scopes: [
+            'Read apps, pipelines, formation and add-ons',
+            'Read config vars and their values (read-protected)',
+            'Read domains and builds',
+        ],
+        tokenNote:
+            'Give it the read-protected scope. With read, Heroku hides config vars.',
+        tokenCommand:
+            'heroku authorizations:create --scope read-protected --description launchroom',
+        scopeLabel: 'Team',
+        scopeHint:
+            'A Heroku team’s name, to import only its apps. Leave it empty for every app the token reaches.',
+        scopePlaceholder: 'acme',
+    }),
+    option({
+        kind: 'vercel',
+        label: 'Vercel',
+        available: true,
+        summary:
+            'Projects with their framework, variables, domains and cron jobs, and Marketplace databases with their data.',
+        tokenLabel: 'Access token',
+        tokenWhere: 'Account Settings → Tokens → Create Token',
+        scopes: [
+            'Read projects and their latest production deployment',
+            'Read environment variables (Sensitive values stay hidden)',
+            'Read domains and DNS records on Vercel',
+            'Read the connection strings of Marketplace databases',
+        ],
+        tokenNote: 'Set its scope to your account or one team, not a project.',
+        scopeLabel: 'Team',
+        scopeHint:
+            'The team’s slug from its address, vercel.com/<slug>. Leave it empty for every team the token reaches.',
+        scopePlaceholder: 'acme',
+    }),
+    option({
+        kind: 'netlify',
+        label: 'Netlify',
+        available: true,
+        summary:
+            'Sites with their framework, variables by deploy context, domains, redirects and Netlify Database.',
+        tokenLabel: 'Personal access token',
+        tokenWhere:
+            'User settings → Applications → Personal access tokens → New access token',
+        scopes: [
+            'Read sites, deploys and build settings',
+            'Read environment variables (secret values stay hidden)',
+            'Read domains and DNS records on Netlify',
+        ],
+        scopeLabel: 'Team',
+        scopePlaceholder: 'acme',
+    }),
+    option({
+        kind: 'render',
+        label: 'Render',
+        available: true,
+        summary:
+            'Services, workers, cron jobs, static sites, environment groups, Postgres with its data and Key Value.',
+        tokenLabel: 'API key',
+        tokenWhere: 'Account Settings → API Keys → Create API Key',
+        scopes: [
+            'Read workspaces, projects and services',
+            'Read environment variables, groups and secret files',
+            'Read Postgres connection details for the copy',
+        ],
+        tokenNote:
+            'A read-only key is enough: pick Read only when Render offers it.',
+        scopeLabel: 'Workspace',
+        scopePlaceholder: 'tea-…',
+    }),
     option({ kind: 'fly', label: 'Fly.io' }),
     option({ kind: 'docker_host', label: 'A Docker host', group: 'docker' }),
 ];
@@ -91,6 +171,8 @@ export const OPTIONS: Option[] = [
 export const DOKPLOY = OPTIONS[0];
 export const COOLIFY = OPTIONS[1];
 export const RAILWAY = OPTIONS[2];
+export const HEROKU = OPTIONS[3];
+export const VERCEL = OPTIONS[4];
 
 const source: App.Data.Imports.Pages.ImportSourceData = {
     id: 'isr_01JDEMO',
@@ -268,17 +350,19 @@ const server = (
     name: string,
     freeMemoryMb: number,
     freeDiskMb: number,
+    publicIp: string,
 ) => ({
     id,
     name,
     freeMemoryMb,
     freeDiskMb,
     platform: 'linux/amd64',
+    publicIp,
 });
 
 export const SERVERS = [
-    server('srv_1', 'fra-1', 5800, 118_000),
-    server('srv_2', 'home-nuc', 2100, 410_000),
+    server('srv_1', 'fra-1', 5800, 118_000, '203.0.113.7'),
+    server('srv_2', 'home-nuc', 2100, 410_000, '198.51.100.24'),
 ];
 
 const question = (
@@ -893,6 +977,8 @@ const record = (type: string, name: string, value: string) => ({
 export function cutoverDomain(
     state: App.Enums.Imports.CutoverState,
     hostname = 'shop.acme.dev',
+    /** The source hosts the zone: its current records show above launchroom's. */
+    atSource = false,
 ): App.Data.Imports.Pages.ImportCutoverDomainData {
     return {
         itemId: `iri_${hostname}`,
@@ -902,7 +988,8 @@ export function cutoverDomain(
         serviceHref: '/p/prj_shop',
         launchroomUrl: 'https://web-shop.203-0-113-10.sslip.io',
         state,
-        dnsAtSource: false,
+        dnsAtSource: atSource,
+        sourceRecords: atSource ? [`A ${hostname} 76.76.21.21`] : [],
         records: [record('A', hostname, '203.0.113.10')],
         check:
             state === 'at_source'

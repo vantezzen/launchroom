@@ -11,7 +11,7 @@ Every line a running service writes, plus its rollout and health checks, is coll
 
 launchroom collects two kinds of lines:
 
-- **Build and deploy logs**: everything a deployment prints, including the build, release commands, the rollout and health checks. They are stored with the deployment and kept as long as the deployment exists. Open a deployment to read its log step by step. Build output stays there; the rollout and health check lines also show in the explorer.
+- **Build and deploy logs**: everything a deployment prints, including the build, release commands, the rollout and health checks. They are stored with the deployment and kept as long as the deployment exists. Open a deployment to read its log step by step. Build output stays there; the rollout and health check lines also show in the explorer. When the build applied [security updates](/docs/security/security-updates), its log has one line per update, with the lockfile change to make.
 - **Runtime logs**: what your services write to stdout and stderr while they run. Production keeps them for a day by default, other environments show them live. Change [retention](#keep-runtime-logs) per environment to store every line for longer.
 
 Secret values are masked before lines are stored. If a variable marked secret shows up in a build or deploy log, you see a placeholder instead of the value. Logs are always shown as text, never rendered as HTML.

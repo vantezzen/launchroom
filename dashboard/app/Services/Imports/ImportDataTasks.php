@@ -110,7 +110,7 @@ final readonly class ImportDataTasks
     {
         $server = $placement->server;
 
-        if (($item->targetDatabase !== null || $item->path === DataPath::BackupFile) && ! $server->supportsDaemonFeature(DaemonFeature::ProjectImports)) {
+        if (($item->targetDatabase !== null || $item->path === DataPath::BackupFile || $item->path === DataPath::BackupLink) && ! $server->supportsDaemonFeature(DaemonFeature::ProjectImports)) {
             throw DomainRuleViolation::on('server', "Update launchroomd on {$server->name} first: this copy needs a newer release there.");
         }
 
@@ -124,6 +124,9 @@ final readonly class ImportDataTasks
                 'SOURCE_URL' => $values->reveal($item->urlRef) ?? throw new LogicException('The connection URL of the copy is missing.'),
             ])),
             DataPath::BackupFile => $this->backup($item->backup ?? throw new LogicException('The backup file of the copy is missing.'), $server, $taskId, $values),
+            DataPath::BackupLink => DbImportSource::remoteFile(TaskSealer::env($server->sealing_public_key, $server->public_id, $taskId, [
+                'SOURCE_URL' => $values->reveal($item->urlRef) ?? throw new LogicException('The link to the dump is missing.'),
+            ]), self::maxBytes($item->expectedBytes)),
             DataPath::Upload, DataPath::Empty => throw new LogicException("A {$item->path->value} item has no source to read."),
         };
     }

@@ -72,6 +72,11 @@ final readonly class AdvanceDatabaseItem
         $question = $planned->question === null ? null : $run->plan->question($planned->question);
         $choice = $question?->choice();
 
+        // A link to a dump pasted while the run waited: the copy reads it instead.
+        if ($choice === NeedsYouChoice::BackupLink && $question->answer?->valueRef !== null) {
+            $planned = PlannedDataItem::from([...$planned->toArray(), 'path' => DataPath::BackupLink, 'urlRef' => $question->answer->valueRef, 'backup' => null]);
+        }
+
         if ($planned->path === DataPath::Empty || $choice === NeedsYouChoice::StartEmpty) {
             // An answered question leaves the planned item without it: look it up by the database.
             $chosen = $choice === NeedsYouChoice::StartEmpty || $run->plan->question(NeedsYouType::ReachDatabase->value.':'.$planned->source)?->choice() === NeedsYouChoice::StartEmpty;

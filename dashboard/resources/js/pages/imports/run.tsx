@@ -9,6 +9,7 @@ import { CancelImport } from '@/features/imports/cancel-import';
 import { DoneSummary } from '@/features/imports/done-view';
 import { NeedsYouList } from '@/features/imports/needs-you';
 import type { Answer } from '@/features/imports/needs-you';
+import { serverIps } from '@/features/imports/plan';
 import {
     ProjectRunCard,
     ResumeRow,
@@ -55,6 +56,7 @@ export default function ImportRun({
     progress,
     projects,
     questions,
+    servers,
     done,
 }: Props) {
     const team = usePage().props.teams?.current?.id;
@@ -157,6 +159,7 @@ export default function ImportRun({
                         source={run.sourceKind}
                         onAnswer={answer}
                         busy={busy !== null}
+                        serverIps={serverIps(servers)}
                     />
                 )}
 

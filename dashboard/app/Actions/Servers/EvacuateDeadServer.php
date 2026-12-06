@@ -21,6 +21,7 @@ use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Scheduling\PlacementFailed;
 use App\Services\Deployments\Placer;
+use App\Services\Deployments\RequestCronPlacements;
 use App\Services\Ingress\EdgeServers;
 use Illuminate\Support\Facades\Log;
 
@@ -36,6 +37,8 @@ use Illuminate\Support\Facades\Log;
  *   is rendered without it, so when the server returns its launchroomd
  *   stops the orphan (the reconciler removes managed containers that left
  *   the desired state);
+ * - a request-path cron (D139) follows its app: it moves to where the app's
+ *   replicas went ({@see RequestCronPlacements});
  * - stateful services are never moved (their volume lives there; no fencing,
  *   so no split-brain): the instance is marked degraded
  *   (`placement_issue.kind = stateful_server_down`), audited once, and the
@@ -50,6 +53,7 @@ final readonly class EvacuateDeadServer
         private Placer $placer,
         private RenderNodeState $renderNodeState,
         private RecordAuditEvent $audit,
+        private RequestCronPlacements $requestCrons,
     ) {}
 
     /**
@@ -71,6 +75,10 @@ final readonly class EvacuateDeadServer
         $touched = [$dead->id];
         $advance = [];
         $moved = [];
+        /** @var list<int> $apps */
+        $apps = [];
+        /** @var list<string> $followed */
+        $followed = [];
         $dropped = 0;
 
         foreach ($placements as $placement) {
@@ -85,6 +93,13 @@ final readonly class EvacuateDeadServer
 
             if ($instance->isStateful()) {
                 $this->markStatefulDown($instance, $dead);
+
+                continue;
+            }
+
+            if (RequestCronPlacements::requestsPath($placement)) {
+                // It follows its app below, wherever the app's replicas go.
+                $followed[] = $placement->workload_id;
 
                 continue;
             }
@@ -119,10 +134,17 @@ final readonly class EvacuateDeadServer
 
             $touched[] = $target;
             $moved[] = $placement->workload_id;
+            $apps[] = $instance->id;
 
             if (in_array($deployment->status, DeploymentStatus::inFlight(), true)) {
                 $advance[$deployment->id] = true;
             }
+        }
+
+        if ($apps !== []) {
+            $after = $this->requestCrons->follow(array_values(array_unique($apps)));
+            $touched = [...$touched, ...$after];
+            $moved = [...$moved, ...array_values(array_filter($followed, static fn (string $workload): bool => ! Placement::query()->where('workload_id', $workload)->exists()))];
         }
 
         if ($moved === [] && $dropped === 0) {

@@ -6,6 +6,7 @@ namespace App\Services\Builds;
 
 use App\Data\Git\RepositoryRef;
 use App\Data\Protocol\V1\PhpExtension;
+use App\Data\Protocol\V1\SecurityPatch;
 use App\Data\Protocol\V1\Tasks\BuilderSpec;
 use App\Data\Protocol\V1\Tasks\BuildInputs;
 use App\Data\Protocol\V1\Tasks\BuildSpec;
@@ -19,6 +20,7 @@ use App\Data\Specs\VariableSpec;
 use App\Data\Tasks\CloneSeal;
 use App\Data\Tasks\EnvSeal;
 use App\Data\Tasks\TaskSeal;
+use App\Enums\DaemonFeature;
 use App\Enums\ServerRole;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
@@ -39,6 +41,7 @@ use App\Support\Git\GitRef;
 use App\Support\Images\AppImage;
 use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
+use App\Support\Security\PatchRules;
 use App\Support\Variables\VariableKey;
 
 /**
@@ -86,6 +89,10 @@ final readonly class BuildTasks
         $inputs = $this->inputs($deployment->team_id, $service->id, $environment->environment->id, $service->build, $this->buildArgs($deployment->environment->project, $environment, $service), $source, $sha, $deployment->public_id, $platform, $deployment->git_ref, phpExtensions: $service->phpExtensions);
         // Rebuild without cache (D132): only servers with buildOptions lease it.
         $inputs->noCache = $deployment->no_cache ? true : null;
+        // Security patches (D140): only when a build server can apply them, else the build runs without.
+        // PHP and FrankenPHP need nothing from launchroomd: the rebuild itself brings the newest image.
+        $patches = array_values(array_filter($deployment->securityPatchList(), static fn (SecurityPatch $patch): bool => ! PatchRules::isRebuild($patch->ecosystem, $patch->name)));
+        $inputs->securityPatches = $patches !== [] && $this->serversPatch($deployment->team_id) ? $patches : null;
         $keys = BuildKey::buildScopedKeys($environment, $service);
 
         return $this->tasks->create(
@@ -233,6 +240,15 @@ final readonly class BuildTasks
             role: ServerRole::Build,
             seal: new TaskSeal(env: $keys === [] ? null : EnvSeal::names($keys), cloneToken: new CloneSeal($source)),
         );
+    }
+
+    /**
+     * Whether a build server of the team applies security patches (daemon feature `securityPatches`).
+     */
+    private function serversPatch(int $teamId): bool
+    {
+        return Server::query()->where('team_id', $teamId)->notRevoked()->withRole(ServerRole::Build)->get()
+            ->contains(static fn (Server $server): bool => $server->supportsDaemonFeature(DaemonFeature::SecurityPatches));
     }
 
     /**

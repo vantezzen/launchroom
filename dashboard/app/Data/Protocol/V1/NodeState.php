@@ -25,6 +25,7 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  list<MeshAllowRule>  $meshAllow
      * @param  list<VolumeDeletion>  $deleteVolumes
      * @param  list<HibernationGroupSpec>  $hibernation
+     * @param  list<CronRequestSpec>  $cronRequests
      */
     public function __construct(
         public string $serverId,
@@ -41,6 +42,8 @@ final class NodeState extends Data implements ProtocolDocument
         public ?IngressSpec $ingress = null,
         /** Groups that may hibernate (docs/24; feature hibernation, App\Services\NodeStates\HibernationGroups). */
         public array $hibernation = [],
+        /** Request-path crons (D139; feature cronRequest, rendered only for servers that have it). */
+        public array $cronRequests = [],
     ) {}
 
     public function toProtocol(): array
@@ -67,6 +70,7 @@ final class NodeState extends Data implements ProtocolDocument
             $this->system->toProtocol(),
             $this->ingress?->toProtocol(),
             array_map(static fn (RouteSpec $route): array => $route->toProtocol(), $this->routes),
+            array_map(static fn (CronRequestSpec $cron): array => $cron->toProtocol(), $this->cronRequests),
         );
     }
 
@@ -84,6 +88,7 @@ final class NodeState extends Data implements ProtocolDocument
             $this->system->toFingerprint(),
             $this->ingress?->toFingerprint(),
             array_map(static fn (RouteSpec $route): array => $route->toFingerprint(), $this->routes),
+            array_map(static fn (CronRequestSpec $cron): array => $cron->toFingerprint(), $this->cronRequests),
         );
     }
 
@@ -92,9 +97,10 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  array<string, mixed>  $system
      * @param  array<string, mixed>|null  $ingress
      * @param  list<array<string, mixed>>  $routes
+     * @param  list<array<string, mixed>>  $cronRequests
      * @return array<string, mixed>
      */
-    private function body(array $workloads, array $system, ?array $ingress, array $routes): array
+    private function body(array $workloads, array $system, ?array $ingress, array $routes, array $cronRequests): array
     {
         $body = [
             'system' => $system,
@@ -114,6 +120,11 @@ final class NodeState extends Data implements ProtocolDocument
         // Only when something may hibernate (feature hibernation, docs/24 §4.1).
         if ($this->hibernation !== []) {
             $body['hibernation'] = ['groups' => array_map(static fn (HibernationGroupSpec $group): array => $group->toProtocol(), $this->hibernation)];
+        }
+
+        // Only when a request-path cron runs here (feature cronRequest, D139).
+        if ($cronRequests !== []) {
+            $body['cronRequests'] = $cronRequests;
         }
 
         // Edge servers only, and only when there is something to configure (docs/05 §5).

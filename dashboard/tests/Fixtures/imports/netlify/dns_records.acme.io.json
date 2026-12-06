@@ -1,0 +1,45 @@
+[
+  {
+    "hostname": "acme.io",
+    "type": "NETLIFY",
+    "ttl": 3600,
+    "priority": null,
+    "weight": null,
+    "port": null,
+    "flag": null,
+    "tag": null,
+    "id": "r1",
+    "site_id": "3d9b6f2a-1c4e-4a7b-9e8d-0f1a2b3c4d5e",
+    "dns_zone_id": "64a1f0e2b3c4d5e6f7a8b9c0",
+    "managed": true,
+    "value": "acme-marketing.netlify.app"
+  },
+  {
+    "hostname": "www.acme.io",
+    "type": "NETLIFY",
+    "ttl": 3600,
+    "id": "r2",
+    "managed": true,
+    "value": "acme-marketing.netlify.app",
+    "dns_zone_id": "64a1f0e2b3c4d5e6f7a8b9c0"
+  },
+  {
+    "hostname": "acme.io",
+    "type": "MX",
+    "ttl": 3600,
+    "priority": 10,
+    "id": "r3",
+    "managed": false,
+    "value": "mx1.mail.example",
+    "dns_zone_id": "64a1f0e2b3c4d5e6f7a8b9c0"
+  },
+  {
+    "hostname": "shop.acme.io",
+    "type": "NETLIFY",
+    "ttl": 3600,
+    "id": "r4",
+    "managed": true,
+    "value": "acme-shop.netlify.app",
+    "dns_zone_id": "64a1f0e2b3c4d5e6f7a8b9c0"
+  }
+]

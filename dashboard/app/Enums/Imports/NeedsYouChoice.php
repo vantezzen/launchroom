@@ -23,6 +23,8 @@ enum NeedsYouChoice: string
     case MoveHere = 'move_here';
     /** reach_database: the user unlocked it at the source; the reach step tries again. */
     case CheckAgain = 'check_again';
+    /** reach_database: a link to a dump file the user pasted (Heroku `pg:backups:url`), NeedsYouAnswer::$valueRef. */
+    case BackupLink = 'backup_link';
     case Upload = 'upload';
     case StartEmpty = 'start_empty';
     /** registry_credentials: the team added the sign-in (D91). */

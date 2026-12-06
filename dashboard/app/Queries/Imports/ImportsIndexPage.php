@@ -37,6 +37,7 @@ final class ImportsIndexPage
         return new ImportRunSummaryData(
             id: $run->public_id,
             status: $run->status,
+            finished: ! $run->status->isOpen(),
             sourceKind: ImportSourceKind::from($run->source_kind),
             sourceLabel: $run->source_label,
             projectsTotal: $run->projects_total,

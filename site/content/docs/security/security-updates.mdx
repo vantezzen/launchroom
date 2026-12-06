@@ -1,0 +1,65 @@
+---
+title: Security updates
+description: launchroom patches vulnerable packages and runtimes while your app builds, without touching your repository.
+---
+
+When a package your app runs has a published vulnerability and a fixed version on the same major version, launchroom builds your app with the fixed version and deploys it. Your repository stays as it is: no pull request, no commit. The build log and the deployment page tell you which change to make yourself the next time you work on the project.
+
+Security updates are on for every app. You can switch them off per service under **Settings → Build → Security updates**.
+
+## What gets updated
+
+| What | How |
+|---|---|
+| npm packages (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` of yarn 1 and yarn 2 or newer) | An override for the affected major version (`overrides`, `pnpm.overrides`, `resolutions`), then a lockfile update inside the build |
+| Composer packages (`composer.lock`) | `composer update` of the package to the fixed version, inside your `composer.json` constraints |
+| Node.js, Python, Ruby and Go | The newest release of the same minor version, for example Node.js 22.11.0 to 22.11.4, also when `.nvmrc`, `.python-version`, `engines` or `go.mod` pins the old one |
+| PHP and FrankenPHP | A rebuild on the newest FrankenPHP image of your PHP minor version (for example PHP 8.4), which comes with that version's newest patch release. When the image doesn't have the fix yet, the finding stays on the Security page after the rebuild |
+
+launchroom only updates what can't break your app on its own terms:
+
+- the fix stays on the same major version (on the same minor version below 1.0, and for runtimes);
+- the package is one your app runs, not a development dependency;
+- the app builds from launchroom's build plan. An app with its own Dockerfile builds exactly as the Dockerfile says.
+
+Fixes that need a new major version stay with you: the Security page shows them under **Act now** with the version to update to.
+
+## How it works
+
+1. The [vulnerability checks](/docs/security/vulnerability-checks) find a fixable vulnerability in a live service.
+2. Within a minute the finding shows as **Fixing automatically**, and launchroom rebuilds the version that is live, with the same commit and settings. Staged changes stay staged.
+3. The build writes the override into its own copy of your manifest, updates only the lockfile, then installs as usual. After the install it reads the lockfile back and checks that the fixed version is there.
+4. The new version goes live with the usual [health checks](/docs/builds/how-builds-work#health-checks). For ten minutes launchroom watches it and rolls back once if it keeps crashing.
+5. Once it is live, the finding moves to **Fixed for you** on the Security page.
+
+launchroom starts at most one security update per service an hour, at most two at a time and only on a free build slot, so your own deploys keep their build slots: when one of your builds is waiting, it goes first; findings that turn up in the meantime go into the next one. It waits while one of your deployments runs, and it never updates previews. Every deployment you start carries the current updates too, so a push never brings an old version back.
+
+## In the build log and on the deployment
+
+Each update writes one line into the build log:
+
+```text
+Security update: package-lock.json wants nanoid 3.3.6; this build uses 3.3.11 instead. Update your lockfile next time you work on this project.
+Security update: .nvmrc asks for Node.js 22.11.0; this build uses 22.11.4 instead, which fixes a security issue. Update .nvmrc next time you work on this project.
+```
+
+The deployment page lists the same updates under **Security updates**, with the old and new version. The deployment list shows deployments launchroom started for an update as **Security update**.
+
+## When an update doesn't apply
+
+An update never fails a build. When it can't be applied, the build installs your lockfile as it is and says why:
+
+| Reason | What happened |
+|---|---|
+| The project already overrides this package itself | Your `overrides`, `resolutions` or yarn patch wins |
+| The package manager couldn't move to the fixed version | A version constraint or another dependency doesn't allow it |
+| The install failed with the fixed version | The build installed the old version instead |
+| The service sets its own install command | launchroom doesn't change a custom install |
+| Yarn 1 can't update one major version of a package installed in several | Update the lockfile yourself |
+| launchroom can't update this lockfile yet | Bun, npm lockfile v1 and pnpm lockfile v5 |
+
+If an update goes live and your app stops working, launchroom rolls back to the version before it, sends one notification for the package and doesn't try that update again until a newer fix appears or you deploy yourself. Auto-deploy stays on: your own deploys don't carry the update that failed.
+
+## Make it permanent
+
+The update lives in the build, not in your code. Update the lockfile in your repository when you can, for example with `npm update nanoid` or `composer update guzzlehttp/psr7`. Once the lockfile asks for a fixed version, launchroom has nothing left to override.

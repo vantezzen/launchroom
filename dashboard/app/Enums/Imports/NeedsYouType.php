@@ -46,7 +46,7 @@ enum NeedsYouType: string
             self::ChooseServer => [NeedsYouChoice::UseServer],
             self::NameTaken => [NeedsYouChoice::UseSuggestedName, NeedsYouChoice::Rename],
             self::DomainTaken => [NeedsYouChoice::Leave, NeedsYouChoice::MoveHere],
-            self::ReachDatabase => [NeedsYouChoice::CheckAgain, NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
+            self::ReachDatabase => [NeedsYouChoice::CheckAgain, NeedsYouChoice::BackupLink, NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
             self::RegistryCredentials => [NeedsYouChoice::CredentialsAdded],
             self::VolumeData => [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
             self::PersistentRedis => [NeedsYouChoice::StartEmpty, NeedsYouChoice::KeepAtSource],

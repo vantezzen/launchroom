@@ -1,0 +1,8 @@
+{
+  "DATABASE_URL": "postgres://u7hk2b9d1x:pHk-prod-7c1e9a4f2b@ec2-34-201-12-34.compute-1.amazonaws.com:5432/d4f8a1b2c3e5",
+  "REDIS_URL": "rediss://:pHk-redis-3b8d1f0a@ec2-52-1-2-3.compute-1.amazonaws.com:21450",
+  "PAPERTRAIL_API_TOKEN": "hk-papertrail-9e8d7c6b",
+  "SECRET_KEY_BASE": "hk-secret-key-base-6a5b4c3d2e1f",
+  "RAILS_ENV": "production",
+  "RAILS_LOG_TO_STDOUT": "enabled"
+}

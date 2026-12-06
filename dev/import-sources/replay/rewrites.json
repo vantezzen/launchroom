@@ -1,0 +1,11 @@
+{
+  "//": "Fixture database hosts → the dev replay database ({db}). Heroku's Private Space host stays: it isn't reachable, by design (pg:backups:url).",
+  "ec2-34-201-12-34.compute-1.amazonaws.com": "{db}",
+  "ec2-3-90-1-2.compute-1.amazonaws.com": "{db}",
+  "ep-misty-sun-a5x7k2q1-pooler.us-east-2.aws.neon.tech": "{db}",
+  "ep-misty-sun-a5x7k2q1.us-east-2.aws.neon.tech": "{db}",
+  "ep-quiet-lake-b6y8m3r2-pooler.us-east-2.aws.neon.tech": "{db}",
+  "ep-quiet-lake-b6y8m3r2.us-east-2.aws.neon.tech": "{db}",
+  "ep-cool-fog-a1b2c3d4.us-east-2.aws.neon.tech": "{db}",
+  "dpg-cq8a2b3c4d5e6f7g8h97-a.frankfurt-postgres.render.com": "{db}"
+}

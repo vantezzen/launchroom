@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Data\Protocol\V1\Tasks\InventoryPatch;
 use App\Data\Protocol\V1\Tasks\InventorySource as RepositorySource;
 use App\Data\Protocol\V1\Tasks\InventorySpec;
 use App\Data\Protocol\V1\Tasks\RepoSpec;
@@ -11,6 +12,7 @@ use App\Data\Services\GitSource;
 use App\Data\Tasks\CloneSeal;
 use App\Data\Tasks\TaskSeal;
 use App\Enums\Security\InventorySource;
+use App\Enums\Security\PatchOutcome;
 use App\Enums\ServerRole;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\DaemonTask;
@@ -80,13 +82,32 @@ final readonly class InventoryTasks
 
                 if (is_string($cloneUrl) && preg_match(GitSource::CLONE_URL_PATTERN, $cloneUrl) === 1
                     && ($root === '' || (preg_match(Grammar::REL_PATH, $root) === 1 && array_intersect(explode('/', $root), ['.', '..']) === []))) {
-                    $spec->source = new RepositorySource(new RepoSpec($source->provider->value, $cloneUrl, $sha), $root === '' ? null : $root);
+                    $spec->source = new RepositorySource(new RepoSpec($source->provider->value, $cloneUrl, $sha), $root === '' ? null : $root, patches: $this->patches($deployment));
                     $seal = new TaskSeal(sourceCloneToken: new CloneSeal($source));
                 }
             }
         }
 
         return ['spec' => $spec, 'seal' => $seal, 'source' => $built ? InventorySource::Built : InventorySource::Registry, 'built' => $built];
+    }
+
+    /**
+     * The security patches the image's build applied (D140): the lockfile's
+     * version is reported as the one the image installs.
+     *
+     * @return list<InventoryPatch>|null
+     */
+    private function patches(Deployment $deployment): ?array
+    {
+        $out = [];
+
+        foreach ($deployment->securityPatchResults() as $result) {
+            if ($result->status === PatchOutcome::Applied && $result->to !== null && in_array($result->ecosystem, ['npm', 'packagist'], true)) {
+                $out[] = new InventoryPatch($result->ecosystem, $result->name, $result->version, $result->to);
+            }
+        }
+
+        return $out === [] ? null : $out;
     }
 
     public function create(int $teamId, InventorySpec $spec, ?TaskSeal $seal): DaemonTask

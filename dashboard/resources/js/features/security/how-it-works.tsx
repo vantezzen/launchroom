@@ -28,8 +28,8 @@ export function HowItWorks({
             link: ['security/vulnerability-checks', 'Vulnerability checks'],
         },
         {
-            title: 'Action needed and Worth knowing',
-            body: 'A finding needs action when the vulnerable code can run while your service handles requests, the advisory is high or critical with a fix, and the service is public, or when it is known to be exploited. Everything else is listed under Worth knowing and never sends a notification.',
+            title: 'Act now, Fixed for you and Worth knowing',
+            body: 'Act now is for a vulnerability that lets attackers run code, get past access checks, reach your data or read it, in code that runs while your public service handles requests, when no automatic update will fix it. Anything known to be exploited counts too. Security updates fix what they can when your app builds, and those show under Fixed for you without a notification. Everything else is listed under Worth knowing.',
             link: ['security/alert-levels', 'Alert levels'],
         },
         {

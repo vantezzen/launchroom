@@ -37,8 +37,9 @@ Create a token under **Settings → Tokens & CLI** (in **For you**) with **Creat
 | `run` | Run one-off commands in a service's live version, follow and cancel them, each audited | `launchroom exec`, migrations in CI |
 | `fix` | Apply the fix launchroom suggests for a failed deployment and redeploy. Needs `deploy` too | `launchroom fix` |
 | `update` | Update an app to a newer release launchroom found, after a backup of its data. Needs `deploy` too | `launchroom updates apply` |
+| `projects:import` | Connect another platform and import its projects, databases and domains. Tokens you send are sealed and never shown again | `launchroom import` |
 
-**Deploy** grants `read`, `deploy`, `env:read`, `env:write` and `fix` (tokens made before `fix` existed keep their abilities). `secrets:read`, `data:transfer`, `run` and `update` are opt-in. `secrets:read` and `data:transfer` only work for owners and admins, `run` for people with Console access. No token can manage servers, members, the team, backup settings or open Console and Data sessions.
+**Deploy** grants `read`, `deploy`, `env:read`, `env:write` and `fix` (tokens made before `fix` existed keep their abilities). `secrets:read`, `data:transfer`, `run`, `update` and `projects:import` are opt-in. `secrets:read`, `data:transfer` and `projects:import` only work for owners and admins, `run` for people with Console access. No token can manage servers, members, the team, backup settings or open Console and Data sessions.
 
 Actions taken with a token appear in the [audit log](/docs/teams-and-security/audit-log) like the same action in the dashboard, marked as done through that token.
 
@@ -216,6 +217,15 @@ After a production rollback, auto-deploy is paused. `POST /environments/{environ
 
 A run's `status` is `queued`, `running`, `succeeded`, `failed` (with `exitCode`), `timed_out`, `cancelled` or `error` (it couldn't run, `error` says why). `argv` runs without a shell.
 
+### Run a cron job now
+
+**Run now** of a [cron job](/docs/projects/cron-jobs#run-now) also needs the `run` ability. A cron job that runs a command runs with `POST …/services/{service}/command-runs` and `{"scheduled": true}`. A cron job that [requests a path](/docs/projects/cron-jobs#request-a-path) has its own endpoints:
+
+| Request | What it does |
+|---|---|
+| `POST /environments/{environment}/services/{service}/cron-request-runs` | Requests the path once on the app's private address, from the live version, like a scheduled run. `201` with the `task` (`tsk_…`) and `run` |
+| `GET …/services/{service}/cron-request-runs/{task}` | The run as **Recent runs** shows it. `run` is `null` until it is recorded, and `run.running` is true until the server reports the answer: `statusCode`, `durationMs`, the start of a failed answer in `response` (secrets masked), or `requestError` when the app didn't answer |
+
 ## Update an app
 
 [App updates](/docs/projects/keep-apps-up-to-date) of apps that run an image:
@@ -226,6 +236,50 @@ A run's `status` is `queued`, `running`, `succeeded`, `failed` (with `exitCode`)
 | `POST /environments/{environment}/services/{service}/update` | Updates to `{"tag": "v6.3.0"}`, one of the `candidates`. A major needs `"releaseNotesRead": true`. `202` with the app's updates and the new `run` |
 
 It needs the `deploy` and `update` abilities and your role's right to change the app's settings. The update works like the **Update** button: a backup of the app's data first, then the new version, and back to the old one if it fails. It's refused while other changes are staged or a deployment is running.
+
+## Project imports
+
+[Imports from another platform](/docs/migrate/import-projects) through the API need the `projects:import` ability. **Full access** includes it; otherwise tick it on a **Custom** token. Like in the dashboard, only owners and admins can import. Imports are team-wide, so a robot token limited to one project or service is refused with `token_scope`. The [CLI](/docs/reference/cli)'s `launchroom import` uses these endpoints.
+
+| Request | What it does |
+|---|---|
+| `GET /import-platforms` | Every platform with what comes across, where to create the token, what launchroom reads with it, the optional team field and a link to its docs. Unavailable ones have `available: false` |
+| `POST /import-sources` | Connects a platform and starts reading it: `{"kind": "vercel", "token": "…"}`, with `baseUrl` for Dokploy and Coolify, an optional `scope` (the team or workspace) and `keep: true` to keep the connection after the import. launchroom checks the token with one read first: a wrong token, a missing permission (`scopes.<n>`) or an unreachable panel is a `validation_failed` on that field. `201` with the import |
+| `GET /import-sources` | Platforms kept connected for more imports |
+| `PATCH /import-sources/{source}` | `{"keep": false}` deletes the token when its import ends |
+| `PUT /import-sources/{source}/token` | A new token, for example after a reading stopped on a revoked one. Reading continues where it stopped |
+| `DELETE /import-sources/{source}` | Disconnects the platform and deletes its token. Refused while launchroom reads it |
+| `POST /import-sources/{source}/runs` | Starts another import from a kept platform |
+| `GET /import-runs` | The team's imports, newest first |
+| `GET /import-runs/{run}` | One import: `status`, `finished`, the reading's progress in `discovery`, then the rows per project with their step and status, and the `questions` the run waits on |
+| `GET /import-runs/{run}/inventory` | What launchroom read at the source: names, kinds and counts, never a value |
+| `GET /import-runs/{run}/plan` | The plan: projects, where each source item ends up, `questions`, `warnings`, the servers and repositories to pick from, and `canStart` |
+| `PUT /import-runs/{run}/choices` | What to import: `everything`, or `projects` by ref; `leaveOut`, `importAgain` and `names`. Answers the new plan |
+| `POST /import-runs/{run}/answers` | Answers a Needs-you question: `{"questionId": "…", "choice": "…"}` with `value`, `text`, `serverId` or `repositoryId` as the question needs. Answers the new plan |
+| `POST /import-runs/{run}/start` | Starts the import. Refused while a question that blocks the start is open |
+| `POST /import-runs/{run}/discover` | Reads the source again after the reading stopped |
+| `POST /import-runs/{run}/cancel` | Stops the rows that haven't started. Created projects stay |
+| `POST /import-runs/{run}/items/{item}/retry` | Runs a failed row again from the step that failed |
+| `POST /import-runs/{run}/items/{item}/skip` | Skips a row. A database needs `{"confirmed": true}`: its apps then start with an empty database |
+| `POST /import-runs/{run}/items/{item}/upload` | Announces a dump for a database row. Needs `data:transfer` too |
+| `GET /import-runs/{run}/cutover` | Who serves each domain now, and the databases you can copy again |
+| `POST /import-runs/{run}/items/{item}/check` | Checks a domain's DNS now |
+| `POST /import-runs/{run}/items/{item}/copy-latest` | [Copies a database's latest data](/docs/migrate/import-projects#copy-latest-data) before the switch. Stop the app at the source first and send `{"sourceStopped": true}` |
+
+A run's `status` is `discovering`, `planning`, `running`, `needs_you`, `finished`, `finished_with_issues` or `cancelled`. Follow `GET /import-runs/{run}` until `finished` is true. Connecting, starting and uploading accept an `Idempotency-Key`.
+
+A token you send in `POST /import-sources` and a value you paste with `"choice": "provide_value"` are sealed at once. No answer, list or log ever contains them again.
+
+Connect Vercel and start reading:
+
+```sh
+curl -s -X POST https://launchroom.example.com/api/v1/import-sources \
+  -H "Authorization: Bearer $LAUNCHROOM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"kind": "vercel", "token": "'"$VERCEL_TOKEN"'", "scope": "acme"}'
+```
+
+To upload a dump for a database row, announce it with `{"purpose": "database_import", "fileName": "shop.dump", "sizeBytes": 52428800}`, then send the parts with `PUT /transfers/{transfer}/chunks/{index}` and finish with `POST /transfers/{transfer}/complete`, the same as [`launchroom db import`](/docs/reference/cli#import-and-export). The row copies the dump once the upload is complete.
 
 ## What the API covers
 
@@ -238,6 +292,8 @@ It needs the `deploy` and `update` abilities and your role's right to change the
 | Previews | A project's previews, or one pull request's |
 | Rays | Decode an `X-Launchroom-Ray` header |
 | App updates | List available updates, update an app |
+| Commands | Run a command or a cron job now, follow and cancel it |
+| Project imports | Connect another platform, read it, choose, answer, start and follow an import, retry or skip rows, copy the latest data, check domains |
 | Variables | List, create, change, delete; read one value; the resolved env of a service (`?secrets=1` to include secrets when allowed) |
 | Domains | List, add, remove |
 | Servers | List and read |

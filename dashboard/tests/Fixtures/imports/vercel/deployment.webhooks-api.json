@@ -1,0 +1,35 @@
+{
+  "id": "dpl_Hk7cZ",
+  "name": "webhooks-api",
+  "url": "webhooks-api-acme-z9.vercel.app",
+  "target": "production",
+  "readyState": "READY",
+  "projectId": "prj_Hooks03",
+  "lambdas": [
+    {
+      "id": "bld_l1",
+      "entrypoint": "api/stripe.ts",
+      "readyState": "READY",
+      "createdAt": 1730000000000,
+      "output": [
+        {
+          "path": "api/stripe",
+          "functionName": "api/stripe.func"
+        }
+      ]
+    },
+    {
+      "id": "bld_l2",
+      "entrypoint": "api/github.ts",
+      "readyState": "READY",
+      "createdAt": 1730000000000,
+      "output": [
+        {
+          "path": "api/github",
+          "functionName": "api/github.func"
+        }
+      ]
+    }
+  ],
+  "createdAt": 1730000000000
+}

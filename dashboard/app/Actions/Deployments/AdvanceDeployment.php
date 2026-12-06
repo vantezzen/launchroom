@@ -45,6 +45,7 @@ use App\Services\AppUpdates\ImageRegistry;
 use App\Services\Builds\BuildOrchestrator;
 use App\Services\Deployments\Placer;
 use App\Services\Deployments\ReleaseRunner;
+use App\Services\Deployments\RequestCronPlacements;
 use App\Services\Deployments\RetiredWorkloads;
 use App\Services\Deployments\RolloutStatus;
 use App\Services\Holds\Holds;
@@ -163,6 +164,7 @@ final readonly class AdvanceDeployment
         private AdoptDetectedPort $adoptPort,
         private MirrorPrivateImage $privateImages,
         private ImageRegistry $registry,
+        private RequestCronPlacements $requestCrons,
     ) {}
 
     public function handle(int $deploymentId): void
@@ -1143,6 +1145,8 @@ final readonly class AdvanceDeployment
                 ...$deployment->placements()->pluck('server_id')->all(),
                 ...$previous->pluck('server_id')->all(),
                 ...$edges,
+                // Its request-path crons go where it serves now (D139), in this render.
+                ...$this->requestCrons->follow([$instance->id]),
             ]);
 
             $versions = [];

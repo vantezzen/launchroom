@@ -14,10 +14,14 @@ use App\Exceptions\Imports\SourceReaderFailed;
 use App\Jobs\Imports\DiscoverImportSourceJob;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportSource;
+use App\Models\Team;
+use App\Services\Git\ConnectedRepositoryLookup;
+use App\Services\Git\GitProviders;
 use App\Services\Imports\ImportPlans;
 use App\Services\Imports\ImportVault;
 use App\Services\Imports\Readers\SourceReaderRegistry;
 use App\Services\Imports\RunDiscoveryProgress;
+use App\Services\Imports\TeamRepositoryFiles;
 use App\Support\Imports\DiscoveryResult;
 use App\Support\Imports\SealedValues;
 use Carbon\CarbonImmutable;
@@ -42,6 +46,8 @@ final readonly class DiscoverImportSource
         private SourceReaderRegistry $readers,
         private ImportVault $vault,
         private ImportPlans $plans,
+        private ConnectedRepositoryLookup $repositories,
+        private GitProviders $providers,
     ) {}
 
     public function handle(int $runId): void
@@ -85,7 +91,8 @@ final readonly class DiscoverImportSource
 
         try {
             $result = $this->readers->for($source->kind)->discover(
-                $this->vault->connection($source),
+                // Hosted readers read config files (vercel.json, netlify.toml) through the team's git connections.
+                $this->vault->connection($source)->withFiles(new TeamRepositoryFiles($this->repositories, $this->providers, Team::query()->findOrFail($run->team_id))),
                 $values,
                 new RunDiscoveryProgress($run),
                 $this->vault->checkpoint($run),

@@ -113,6 +113,10 @@ type WorkloadEvent struct {
 	// removal (at most 100 lines and 16 KiB together; the dashboard masks
 	// them like any other deployment log line).
 	Output []LogLine `json:"output,omitzero" jsonschema:"nullable,maxItems=100"`
+	// Request is how a cron request went (D139): on the exited (exit code
+	// 0 for a 2xx answer, else 1) or stopped (timed_out) event that ends
+	// a run of NodeState.cronRequests.
+	Request *CronRequestOutcome `json:"request,omitzero" jsonschema:"nullable" lr:"feature=cronRequest"`
 }
 
 // Limits of events.
@@ -163,6 +167,9 @@ func (ev *WorkloadEvent) validate(e *errs, p string) {
 	}
 	if total > MaxEventOutputBytes {
 		e.addf(p+".output", "has %d bytes of text, at most %d allowed", total, MaxEventOutputBytes)
+	}
+	if ev.Request != nil {
+		ev.Request.validate(e, p+".request")
 	}
 }
 

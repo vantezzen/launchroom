@@ -13,6 +13,10 @@ use Spatie\LaravelData\Data;
  */
 final class PlannedDomainItem extends Data
 {
+    /**
+     * @param  array<string, string>  $headers
+     * @param  list<string>  $sourceRecords
+     */
     public function __construct(
         public string $key,
         public string $project,
@@ -21,5 +25,9 @@ final class PlannedDomainItem extends Data
         public string $source,
         public bool $dnsAtSource = false,
         public ?string $redirectTo = null,
+        /** Response headers it keeps from the source (D127), name => value. */
+        public array $headers = [],
+        /** The source's DNS records for it ("TYPE name value") when the source hosts the zone. */
+        public array $sourceRecords = [],
     ) {}
 }

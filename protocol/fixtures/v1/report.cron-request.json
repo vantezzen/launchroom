@@ -1,0 +1,79 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-06T12:10:30Z",
+  "seq": 43,
+  "full": true,
+  "appliedVersion": 1900,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "phase": "healthy",
+      "observedAt": "2026-12-06T12:10:30Z",
+      "startedAt": "2026-12-06T12:10:01Z",
+      "message": "scheduled: the last request answered 200",
+      "restartCount": 0
+    },
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9NG",
+      "phase": "healthy",
+      "observedAt": "2026-12-06T12:10:30Z",
+      "message": "scheduled: waiting for the first run",
+      "restartCount": 0
+    }
+  ],
+  "events": [
+    {
+      "seq": 1765022400000001,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9NF",
+      "at": "2026-12-06T12:10:01Z",
+      "kind": "started"
+    },
+    {
+      "seq": 1765022400000002,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9NF",
+      "at": "2026-12-06T12:10:01.2Z",
+      "kind": "exited",
+      "exitCode": 0,
+      "request": {
+        "status": 200,
+        "durationMs": 187,
+        "body": "{\"ok\":true,\"deleted\":12}"
+      }
+    },
+    {
+      "seq": 1765022400000003,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9NF",
+      "at": "2026-12-06T12:00:01Z",
+      "kind": "started"
+    },
+    {
+      "seq": 1765022400000004,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9NF",
+      "at": "2026-12-06T12:05:01Z",
+      "kind": "stopped",
+      "reason": "timed_out",
+      "request": {
+        "durationMs": 300000,
+        "error": "no answer within 5m0s"
+      }
+    },
+    {
+      "seq": 1765022400000005,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9ND",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9NF",
+      "at": "2026-12-06T11:50:01Z",
+      "kind": "exited",
+      "exitCode": 1,
+      "request": {
+        "durationMs": 3,
+        "error": "connection refused"
+      }
+    }
+  ]
+}

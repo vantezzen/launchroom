@@ -1,0 +1,63 @@
+{
+  "id": "prj_StoreFront01",
+  "name": "storefront",
+  "accountId": "team_7Hq2LmZx9KcW4bN1",
+  "framework": "nextjs",
+  "rootDirectory": "apps/web",
+  "buildCommand": null,
+  "installCommand": "pnpm install",
+  "devCommand": null,
+  "outputDirectory": null,
+  "nodeVersion": "22.x",
+  "link": {
+    "type": "github",
+    "org": "acme",
+    "repo": "storefront",
+    "repoId": 681234567,
+    "repoOwnerId": 91234567,
+    "productionBranch": "main",
+    "deployHooks": []
+  },
+  "crons": {
+    "enabledAt": 1730000000000,
+    "disabledAt": null,
+    "updatedAt": 1730000000000,
+    "deploymentId": "dpl_Sf9aQ",
+    "definitions": [
+      {
+        "host": "storefront-acme.vercel.app",
+        "path": "/api/cron/sync-inventory",
+        "schedule": "*/15 * * * *"
+      },
+      {
+        "host": "storefront-acme.vercel.app",
+        "path": "/api/cron/cleanup",
+        "schedule": "0 3 * * *",
+        "description": "Delete expired carts"
+      }
+    ]
+  },
+  "targets": {
+    "production": {
+      "id": "dpl_Sf9aQ",
+      "url": "storefront-acme-x1y2.vercel.app",
+      "target": "production",
+      "readyState": "READY"
+    }
+  },
+  "customEnvironments": [
+    {
+      "id": "env_Stg4a9",
+      "slug": "staging",
+      "type": "preview",
+      "description": "Staging",
+      "branchMatcher": {
+        "type": "equals",
+        "pattern": "staging"
+      },
+      "domains": [],
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ]
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Deployments;
 
+use App\Data\Services\CronRequest;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ScalingSettings;
 use App\Data\Specs\ServiceSpec;
@@ -11,6 +12,7 @@ use App\Enums\EnvironmentKind;
 use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
+use App\Enums\ServiceKind;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Models\Deployment;
@@ -85,9 +87,19 @@ final class Placer
         }
 
         $request = $this->request($instance, $spec->scaling, $deployment, $replicas ?? $spec->scaling->replicas, $existingServerIds);
+        $requestsPath = $spec->kind === ServiceKind::Cron && $spec->deploy->schedule?->request instanceof CronRequest;
+
+        if ($requestsPath) {
+            $request = $this->besideApp($instance, $request);
+        }
+
         $servers = $this->servers($instance->team_id, $instance->id);
         $plan = Scheduler::place($afterStop ? $this->freeingStopped($deployment, $servers) : $servers, $request);
         $mounted = MountedVolumes::for($instance);
+
+        if ($requestsPath && $plan->serverIds !== [] && ($first = Server::query()->whereKey($plan->serverIds[0])->first()) instanceof Server && ! FeatureGate::accepts($first, NodeStateField::CronRequests)) {
+            throw new PlacementFailed('This cron requests a path on its app, and the app\'s server runs an older version of launchroom that can\'t do that. Update launchroom on the server, then deploy again.');
+        }
 
         if ($plan->serverIds !== [] && MountedVolumes::shared($instance)->isNotEmpty() && ($first = Server::query()->whereKey($plan->serverIds[0])->first()) instanceof Server && ! FeatureGate::accepts($first, NodeStateField::SharedVolume)) {
             throw new PlacementFailed('This service mounts a volume of another service, and its server runs an older version of launchroom that can\'t share volumes. Update launchroom on the server, then deploy again.');
@@ -232,6 +244,48 @@ final class Placer
         }
 
         return array_map(static fn (SchedulableServer $server): SchedulableServer => $server->freeing($freed[$server->id] ?? 0), $servers);
+    }
+
+    /**
+     * A request-path cron (D139) runs no container: launchroomd on its app's
+     * server requests the path at the app's private address, never another
+     * host's. So it goes where the app serves in its environment, within the
+     * cron's own allow-list, and needs no memory.
+     *
+     * @throws PlacementFailed
+     */
+    private function besideApp(ServiceInstance $instance, PlacementRequest $request): PlacementRequest
+    {
+        $app = $instance->service->parent;
+        $servers = $app === null ? [] : Placement::query()
+            ->join('service_instances as si', 'si.id', '=', 'placements.service_instance_id')
+            ->where('si.service_id', $app->id)
+            ->where('si.environment_id', $instance->environment_id)
+            ->where('placements.role', WorkloadRole::Serving->value)
+            ->distinct()
+            ->orderBy('placements.server_id')
+            ->pluck('placements.server_id')
+            ->map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0)
+            ->all();
+
+        if ($servers === []) {
+            throw new PlacementFailed('This cron requests a path on '.($app->name ?? 'its app').', which doesn\'t run in this environment yet. Deploy the app first.');
+        }
+
+        return new PlacementRequest(
+            replicas: 1,
+            memoryMb: $request->memoryMb,
+            cpus: $request->cpus,
+            requiredLabels: $request->requiredLabels,
+            previousServerIds: $request->previousServerIds,
+            strategy: $request->strategy,
+            allowServerIds: array_values($request->allowServerIds === null ? $servers : array_intersect($request->allowServerIds, $servers)),
+            denyServerIds: $request->denyServerIds,
+            preview: $request->preview,
+            production: $request->production,
+            existingServerIds: $request->existingServerIds,
+            expectedMemoryMb: 0,
+        );
     }
 
     public function createPlacement(Deployment $deployment, ServiceSpec $spec, int $slot, int $serverId): Placement

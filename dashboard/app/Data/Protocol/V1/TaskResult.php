@@ -33,6 +33,7 @@ final class TaskResult extends Data
         public ?DataExportResult $dataExport = null,
         public ?AccessResult $access = null,
         public ?CleanupResult $cleanup = null,
+        public ?CronRequestResult $cronRequest = null,
     ) {}
 
     /**

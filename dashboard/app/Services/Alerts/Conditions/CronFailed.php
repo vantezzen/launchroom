@@ -98,7 +98,7 @@ final readonly class CronFailed extends AlertCondition
             ->where('service_instance_id', $instance->id)
             ->whereNotNull('finished_at')
             ->latest('finished_at')
-            ->first(['finished_at', 'exit_code', 'oom_killed', 'timed_out']);
+            ->first(['finished_at', 'exit_code', 'oom_killed', 'timed_out', 'http_status', 'request_error']);
 
         if ($run === null) {
             return null;
@@ -122,6 +122,19 @@ final readonly class CronFailed extends AlertCondition
         }
 
         $name = $instance->service->name;
+        $status = is_numeric($run->http_status ?? null) ? (int) $run->http_status : null;
+        $error = is_string($run->request_error ?? null) ? $run->request_error : null;
+
+        // A request-path cron (D139): what the app answered, or why it didn't.
+        if ($status !== null || $error !== null) {
+            return [
+                'title' => "{$name} failed in {$instance->environment->name}",
+                'summary' => $status !== null
+                    ? "The app answered HTTP {$status}. A request counts as done with a 2xx answer. The app’s logs usually say why."
+                    : "The request got no answer: {$error}.",
+                'facts' => $finished,
+            ];
+        }
 
         return [
             'title' => "{$name} failed in {$instance->environment->name}",

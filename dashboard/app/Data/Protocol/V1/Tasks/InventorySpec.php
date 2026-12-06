@@ -27,7 +27,12 @@ final class InventorySpec extends TaskSpec
 
     public function requiredFeatures(): array
     {
-        return $this->source?->repo->needsGitProviders() === true ? [DaemonFeature::Inventory, DaemonFeature::GitProviders] : [DaemonFeature::Inventory];
+        return array_values(array_filter([
+            DaemonFeature::Inventory,
+            $this->source?->repo->needsGitProviders() === true ? DaemonFeature::GitProviders : null,
+            // The build's security patches (D140).
+            $this->source?->patches !== null ? DaemonFeature::SecurityPatches : null,
+        ]));
     }
 
     public function platform(): string

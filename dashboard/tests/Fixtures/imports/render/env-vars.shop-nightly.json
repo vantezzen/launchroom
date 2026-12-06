@@ -1,0 +1,9 @@
+[
+  {
+    "cursor": "c-ev-0",
+    "envVar": {
+      "key": "DATABASE_URL",
+      "value": "postgresql://shop:Rnd-pg-prod-2b7e9c41@dpg-cq8a2b3c4d5e6f7g8h97-a/shop"
+    }
+  }
+]

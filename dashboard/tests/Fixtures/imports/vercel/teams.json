@@ -1,0 +1,18 @@
+{
+  "teams": [
+    {
+      "id": "team_7Hq2LmZx9KcW4bN1",
+      "slug": "acme",
+      "name": "Acme",
+      "createdAt": 1717000000000,
+      "membership": {
+        "role": "OWNER"
+      }
+    }
+  ],
+  "pagination": {
+    "count": 1,
+    "next": null,
+    "prev": null
+  }
+}

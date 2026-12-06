@@ -22,7 +22,7 @@ BlueprintService {
                  (a repository: its own, else the one ApplyBlueprint is given)
   database?      {engine, version}  (managed by the engine driver: credentials, volume, backups)
   parent?        workers and crons: key of their app (same image, different command)
-  schedule?      crons: {cron (5 fields, macros expanded), timeZone, timeoutSeconds?} (D51, D131)
+  schedule?      crons: {cron (5 fields, macros expanded), timeZone, timeoutSeconds?, request?: {path, method, headers}} (D51, D131, D139: a request-path cron needs no start command)
   port?, public  public = gets a generated domain; private services keep only their slug
   domain?        a custom domain to add (templates' "domain" input)
   domains        more custom domains {hostname, redirectTo? (another of its domains), www (adds www.<hostname> → it)}, ≤ 20

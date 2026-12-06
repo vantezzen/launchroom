@@ -1081,6 +1081,15 @@ return [
         // A gap this long between two moves of a running import counts as a
         // restart ("Picked up where it stopped at …").
         'resume_gap_seconds' => 300,
+        // A pasted link to a dump (reach_database, docs/25 §4.1) may be plain
+        // http only where launchroomd also reaches private addresses: local
+        // development, whose replay server serves dumps over http.
+        'plain_http_links' => (bool) env('LAUNCHROOM_IMPORT_PLAIN_HTTP_LINKS', env('APP_ENV') === 'local'),
+        // Local development only (dev/import-sources/replay): the dev replay
+        // server that answers the Heroku, Vercel, Netlify and Render APIs
+        // (at <url>/<kind>) instead of the real ones. Ignored unless the app
+        // runs with APP_ENV=local (App\Services\Imports\Readers\Support\DevApiHosts).
+        'dev_replay_url' => env('LAUNCHROOM_IMPORT_DEV_REPLAY_URL'),
     ],
 
     /*

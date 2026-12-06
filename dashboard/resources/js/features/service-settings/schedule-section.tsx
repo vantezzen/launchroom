@@ -26,6 +26,8 @@ import {
     toBuilder,
 } from './cron';
 import { timeoutLabel } from '@/features/commands/format';
+import { isCronSecretHeader, requestOf, sendsCronSecret } from './cron-request';
+import { RequestCard } from './request-card';
 import { RunNowCard } from './run-now-card';
 import { ScheduleBuilder } from './schedule-builder';
 import { IconTile, SaveRow, SettingsPage } from './section';
@@ -39,12 +41,22 @@ import {
 
 type Mode = 'schedule' | 'continuous';
 
+/** What a due minute does: start the command, or request a path on the app (D139). */
+type Action = 'command' | 'request';
+
 type ScheduleForm = {
     mode: Mode;
+    action: Action;
     cron: string;
     timeZone: string;
     /** Seconds, or 'none': stop a run still going after this long (D131). */
     timeout: string;
+    method: App.Enums.CronRequestMethod;
+    path: string;
+    /** Sends Authorization: Bearer ${CRON_SECRET} (Vercel's convention). */
+    cronSecret: boolean;
+    /** The other fixed headers. */
+    headers: App.Data.Services.CronRequestHeader[];
 };
 
 /** The timeout choices; a saved value outside them is offered too. */
@@ -108,13 +120,21 @@ function formatRun(date: Date, timeZone: string) {
 export function ScheduleSection({ context }: { context: SettingsContext }) {
     const { settings, canUpdate } = context;
     const stored = settings.deploy.schedule;
+    const storedRequest = stored?.request ?? null;
     const form = useForm<ScheduleForm>({
         mode: stored ? 'schedule' : 'continuous',
+        action: storedRequest ? 'request' : 'command',
         cron: stored?.cron ?? '0 3 * * *',
         timeZone: stored?.timeZone ?? browserZone(),
         timeout: stored?.timeoutSeconds
             ? String(stored.timeoutSeconds)
             : 'none',
+        method: storedRequest?.method ?? 'GET',
+        path: storedRequest?.path ?? '/',
+        cronSecret: storedRequest ? sendsCronSecret(storedRequest) : false,
+        headers: (storedRequest?.headers ?? []).filter(
+            (header) => !isCronSecretHeader(header),
+        ),
     });
     const timeoutOptions = Array.from(
         new Set([
@@ -169,6 +189,10 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                                   values.timeout === 'none'
                                       ? null
                                       : Number(values.timeout),
+                              request:
+                                  values.action === 'request'
+                                      ? requestOf(values)
+                                      : null,
                           }
                         : null,
             },
@@ -183,13 +207,14 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
     return (
         <SettingsPage
             title="Schedule"
-            description="When this job runs its command. Servers keep the schedule even while the dashboard is unreachable."
+            description="When this job runs and what it does. Servers keep the schedule even while the dashboard is unreachable."
         >
             <form onSubmit={submit} className="flex flex-col gap-8">
                 {stored && (
                     <RunNowCard
                         context={context}
                         timeoutSeconds={stored.timeoutSeconds}
+                        request={storedRequest}
                     />
                 )}
                 <SettingsCard>
@@ -198,23 +223,79 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                         label="Runs"
                         description={
                             data.mode === 'schedule'
-                                ? 'Starts the command at every matching minute. If a run is still going, the next one is skipped.'
+                                ? `${data.action === 'request' ? 'Requests the path' : 'Starts the command'} at every matching minute. If a run is still going, the next one is skipped.`
                                 : 'Runs the command continuously and restarts it when it exits, like a worker.'
                         }
                     >
                         <TimeRangeSelect<Mode>
                             label="When it runs"
                             value={data.mode}
-                            onChange={(mode) =>
-                                canUpdate && form.setData('mode', mode)
-                            }
+                            onChange={(mode) => {
+                                if (!canUpdate) {
+                                    return;
+                                }
+
+                                form.setData((current) => ({
+                                    ...current,
+                                    mode,
+                                    // A request needs a schedule.
+                                    action:
+                                        mode === 'continuous'
+                                            ? 'command'
+                                            : current.action,
+                                }));
+                            }}
                             options={[
                                 { value: 'schedule', label: 'On a schedule' },
                                 { value: 'continuous', label: 'Continuously' },
                             ]}
                         />
                     </SettingsRow>
+                    {data.mode === 'schedule' && (
+                        <SettingsRow
+                            setting="schedule-action"
+                            label="Each run"
+                            description={
+                                data.action === 'request'
+                                    ? `Requests a path on ${context.settings.cronApp?.name ?? 'the app'} at its private address, never through the internet. A 2xx answer counts as success.`
+                                    : 'Starts the command in a new container of the app’s image.'
+                            }
+                        >
+                            <TimeRangeSelect<Action>
+                                label="What each run does"
+                                value={data.action}
+                                onChange={(action) =>
+                                    canUpdate && form.setData('action', action)
+                                }
+                                options={[
+                                    {
+                                        value: 'command',
+                                        label: 'Run a command',
+                                    },
+                                    {
+                                        value: 'request',
+                                        label: 'Request a path',
+                                    },
+                                ]}
+                            />
+                        </SettingsRow>
+                    )}
                 </SettingsCard>
+
+                {data.mode === 'schedule' && data.action === 'request' && (
+                    <RequestCard
+                        context={context}
+                        value={data}
+                        onChange={(next) => {
+                            form.setData((current) => ({
+                                ...current,
+                                ...next,
+                            }));
+                            form.clearErrors();
+                        }}
+                        error={(key) => error(`request.${key}`)}
+                    />
+                )}
 
                 {data.mode === 'continuous' ? (
                     <SettingsCard>
@@ -586,6 +667,14 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                         fields={form.data}
                         labels={{
                             mode: ['Schedule', 'schedule-mode'],
+                            action: ['Each run', 'schedule-action'],
+                            method: ['Path', 'schedule-request-path'],
+                            path: ['Path', 'schedule-request-path'],
+                            cronSecret: [
+                                'CRON_SECRET',
+                                'schedule-request-secret',
+                            ],
+                            headers: ['Headers', 'schedule-request-headers'],
                             cron: ['Schedule', 'schedule'],
                             timeZone: ['Time zone', 'schedule-time-zone'],
                             timeout: ['Timeout', 'schedule-timeout'],

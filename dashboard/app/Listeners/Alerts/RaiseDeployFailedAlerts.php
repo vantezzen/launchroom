@@ -67,7 +67,17 @@ final readonly class RaiseDeployFailedAlerts
         $subject = 'service:'.$instance->public_id;
         $sha = $deployment->commit_sha !== null ? substr($deployment->commit_sha, 0, 7) : null;
 
+        // A security update by launchroom (D140) that failed or was rolled back is told once per
+        // package by the security center (RaiseFailedFixAlert), not as a failed deploy.
+        if ($event->to === DeploymentStatus::Failed && $deployment->trigger === DeploymentTrigger::SecurityUpdate) {
+            return;
+        }
+
         if ($event->to === DeploymentStatus::Active && is_string($deployment->rollback_reason) && $deployment->rollback_reason !== '') {
+            if ($this->rolledBackSecurityUpdate($deployment)) {
+                return;
+            }
+
             $update = $this->updateBefore($deployment);
 
             $this->raise->handle(new AlertSignal(
@@ -128,6 +138,21 @@ final readonly class RaiseDeployFailedAlerts
             facts: $facts,
             occurrence: $deployment->public_id,
         ));
+    }
+
+    /**
+     * Whether a probation rollback undid a security update by launchroom (D140).
+     */
+    private function rolledBackSecurityUpdate(Deployment $rollback): bool
+    {
+        $undone = Deployment::query()
+            ->where('service_instance_id', $rollback->service_instance_id)
+            ->where('id', '<', $rollback->id)
+            ->whereNotNull('went_live_at')
+            ->latest('id')
+            ->first();
+
+        return $undone instanceof Deployment && $undone->trigger === DeploymentTrigger::SecurityUpdate;
     }
 
     /**

@@ -395,6 +395,21 @@
           "type": "boolean",
           "description": "NoCache rebuilds without BuildKit's layer cache, imports no registry\ncache and starts with fresh cache mounts (daemon feature\nbuildOptions, D132). The new cache is still exported."
         },
+        "securityPatches": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SecurityPatch"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "SecurityPatches are fixable vulnerabilities of the service's live\nimage: Railpack builds apply them inside the build container and\nreport each in BuildSummary.securityPatches (daemon feature\nsecurityPatches, D140). Build tasks only."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "image": {
           "type": "string",
           "maxLength": 256,
@@ -545,6 +560,20 @@
       "additionalProperties": false,
       "type": "object",
       "description": "CleanupSpec asks launchroomd to free disk space now, with the settings of its disk-pressure cleanup (unused launchroom images beyond retention, BuildKit cache, leftover one-off containers; never volumes)."
+    },
+    "CronRequestTaskSpec": {
+      "properties": {
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "workload"
+      ],
+      "description": "CronRequestTaskSpec asks launchroomd to send the request of a cron in its verified NodeState now."
     },
     "DbExportSpec": {
       "properties": {
@@ -803,6 +832,53 @@
       ],
       "description": "InspectContainerSpec asks for the changes and processes of one workload's running container (task \"inspect_container\", daemon feature \"containerInspection\")."
     },
+    "InventoryPatch": {
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "enum": [
+            "npm",
+            "pypi",
+            "go",
+            "maven",
+            "nuget",
+            "cargo",
+            "rubygems",
+            "packagist",
+            "hex",
+            "pub",
+            "deb",
+            "apk",
+            "rpm",
+            "binary"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._-]{0,150}(?:/[a-z0-9][a-z0-9._-]{0,150})?$"
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ecosystem",
+        "name",
+        "from",
+        "to"
+      ],
+      "description": "InventoryPatch tells the inventory that the build replaced From by To for a package its lockfile names (an applied SecurityPatchResult), so the lockfile's From is not reported as a package of the image."
+    },
     "InventorySource": {
       "properties": {
         "repo": {
@@ -834,6 +910,21 @@
           "maxLength": 1024,
           "pattern": "^[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
           "description": "RootDir is the repo-relative app directory. Omitted: repo root."
+        },
+        "patches": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/InventoryPatch"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "Patches are the security patches the build applied (D140): the\nlockfile's From is reported as To, the version the image installs."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1068,6 +1159,21 @@
         "noCache": {
           "type": "boolean",
           "description": "NoCache rebuilds without BuildKit's layer cache, imports no registry\ncache and starts with fresh cache mounts (daemon feature\nbuildOptions, D132). The new cache is still exported."
+        },
+        "securityPatches": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SecurityPatch"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "SecurityPatches are fixable vulnerabilities of the service's live\nimage: Railpack builds apply them inside the build container and\nreport each in BuildSummary.securityPatches (daemon feature\nsecurityPatches, D140). Build tasks only."
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "inspect": {
           "type": "boolean",
@@ -1517,6 +1623,53 @@
         "sealed"
       ],
       "description": "Sealed wraps a sealed payload: {\"sealed\": \"\u003cbase64\u003e\"}."
+    },
+    "SecurityPatch": {
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "enum": [
+            "npm",
+            "pypi",
+            "go",
+            "maven",
+            "nuget",
+            "cargo",
+            "rubygems",
+            "packagist",
+            "hex",
+            "pub",
+            "deb",
+            "apk",
+            "rpm",
+            "binary"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^@?[A-Za-z0-9][A-Za-z0-9._-]{0,150}(?:/[a-z0-9][a-z0-9._-]{0,150})?$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        },
+        "fixed": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(?:v|go)?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "ecosystem",
+        "name",
+        "version",
+        "fixed"
+      ],
+      "description": "SecurityPatch is one fix a build should apply: move Name from Version (what the service's live image runs) to Fixed or a newer release of the same line."
     },
     "SelfUpdateSpec": {
       "properties": {
@@ -2007,6 +2160,25 @@
       "if": {
         "properties": {
           "type": {
+            "const": "cron_request"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/CronRequestTaskSpec"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "db_export"
           }
         },
@@ -2298,7 +2470,8 @@
         "inspect_container",
         "cleanup",
         "cert_retry",
-        "hibernation"
+        "hibernation",
+        "cron_request"
       ]
     },
     "leaseExpiresAt": {

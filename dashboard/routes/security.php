@@ -6,6 +6,7 @@ use App\Http\Controllers\Security\FindingController;
 use App\Http\Controllers\Security\SecurityController;
 use App\Http\Controllers\Security\SecuritySourcesController;
 use App\Http\Controllers\Security\ServiceFirewallController;
+use App\Http\Controllers\Security\ServiceSecurityUpdatesController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -60,6 +61,9 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::delete('p/{project}/{environment}/s/{service}/firewall/exclusions/{wafExclusion}', [ServiceFirewallController::class, 'destroy'])
         ->middleware('throttle:30,1')
         ->name('security.firewall.exclusions.destroy');
+    Route::patch('p/{project}/{environment}/s/{service}/security-updates', [ServiceSecurityUpdatesController::class, 'update'])
+        ->middleware('throttle:30,1')
+        ->name('security.updates.update');
     Route::post('p/{project}/{environment}/s/{service}/investigate', [ServiceFirewallController::class, 'investigate'])
         ->middleware('throttle:12,1')
         ->name('security.services.investigate');

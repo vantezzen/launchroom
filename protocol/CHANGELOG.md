@@ -4,6 +4,29 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Security patches at build time (2026-12-06, D140)
+
+Additive. New daemon feature `securityPatches`, announced unconditionally; the dashboard sends the new fields only to servers that announce it.
+
+- `BuildInputs.securityPatches [SecurityPatch]` (≤ 64, build tasks only; a plan task with patches is refused): `{ecosystem, name, version, fixed}`. Dependencies: `npm` (npm package grammar `npmPackage`) and `packagist` (`composerPackage`); runtimes as the inventory names them: `binary` `node`, `python`, `ruby` and `go` `stdlib`. `version` and `fixed` follow the new grammar `patchVersion` (`1.2.3`, optional `-pre`, optional `v` or `go` prefix); `fixed` is newer than `version` and on its line: the same major for packages (same major and minor below 1.0), the same major and minor for runtimes. Unique by (ecosystem, name, version).
+- `BuildSummary.securityPatches [SecurityPatchResult]` (≤ 64): the patch as sent plus `status` (`applied` with `to` ≥ `fixed`, or `skipped` with `reason`) and `source?` (RelPath: the repository file that still asks for `version`, a lockfile or the runtime's pin). Reasons: `dockerfile`, `not_found`, `already_fixed`, `no_lockfile`, `unsupported`, `own_override`, `own_install_command`, `several_lines`, `resolution_failed`, `install_failed`, `not_verified`, `no_release`, `set_in_launchroom`.
+- `InventorySource.patches [InventoryPatch]` (≤ 64): `{ecosystem: npm|packagist, name, from, to}`, the applied patches of the build the image came from; the inventory reports the lockfile's `from` as `to`.
+- How launchroomd applies them (docs/04 §15): runtimes by planning again with Railpack's version variable set to the newest release of the line; npm (overrides), pnpm (`pnpm.overrides`), yarn 1 and berry (`resolutions`) and Composer (`composer update --with`) inside the install step of the Railpack plan, checked after the install from the lockfile. Dockerfile builds skip every patch.
+- vocabulary.json: grammars `patchName`, `npmPackage`, `patchVersion`; limit `securityPatches` (64); field features `Task(build).spec.securityPatches`, `Task(inventory).spec.source.patches`.
+- Fixtures: `task-lease.build-security.json`, `task-completion.build-security.json`, `task-lease.inventory-patched.json`.
+
+### Request-a-path crons (2026-12-06, D139)
+
+Additive. New daemon feature `cronRequest`, announced unconditionally:
+
+- `NodeState.cronRequests [CronRequestSpec]` (≤ 1024): `{id, service, environment, deployment, target, method: GET|POST, path (HTTPPath, never "//…"), host?, headers? (Sealed), schedule (ScheduleSpec)}`. No container: at every due minute launchroomd sends one HTTP request to a serving, ready workload of `target` (≠ `service`) in the same environment on this server, at its container address and port (never through the edge, never to another host, no proxy, no redirects, `User-Agent: launchroom-cron/1`, POST with an empty body). `host` is sent like `HealthSpec.host` (Host, X-Forwarded-Proto https, X-Forwarded-Host). Timeout: `schedule.timeoutSeconds`, else 1 h. A run still going makes a due minute skip; missed minutes aren't caught up. Ids are unique across `workloads` and `cronRequests`.
+- `headers` plaintext `CronRequestHeaders {serverId, workloadId, headers: {Name: value}}`, crypto_box_seal like `WorkloadEnv`, bound to server and cron. ≤ 16 headers; names by the new grammar `httpHeaderName` (`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`), never host, content-length, transfer-encoding, connection, upgrade, te, trailer, keep-alive, proxy-authorization, proxy-connection, expect, forwarded or x-forwarded-for/-host/-proto; values ≤ 4096 bytes without CR, LF or NUL. A cron whose headers don't open is never sent; its status is `failed`.
+- `WorkloadEvent.request` (`CronRequestOutcome {status?, durationMs, body? (≤ 300, the answer's start as text), error? (≤ 256)}`): a scheduled run is `started`, then `exited` with exit code 0 (2xx) or 1, or `stopped` with reason `timed_out`, each with `request`.
+- `Report.workloads[]` has one status per cron request (no container): `healthy` with "scheduled: waiting for the first run", "scheduled: the last request answered 200", "scheduled: the last request failed: HTTP 500"; `failed` while its headers can't be opened; `removed` for 10 minutes after it left the NodeState.
+- Task `cron_request` (Run now): spec `{workload}`; fails for a cron the server doesn't run ("this cron isn't on this server") or one whose run is still going ("the previous run is still going"); otherwise succeeds with `TaskCompletion.cronRequest {startedAt, timedOut?, status?, durationMs, body?, error?}`, also for a failing answer. Timeout: the cron's, at most 1 h and the task deadline. Not reported as events.
+- Vocabulary: grammar `httpHeaderName`, limits `cronRequestHeaders` (16) and `cronRequestHeaderBytes` (4096).
+- Fixtures: `node-state.cron-request.json`, `report.cron-request.json`, `task-lease.cron-request.json`, `task-completion.cron-request.json`; invalid `cron-request-self-target`, `cron-request-path`, `cron-request-duplicate-id`.
+
 ### Health check ports and private ports on the mesh (2026-12-06, D137)
 
 Additive, two new daemon features, both announced unconditionally:

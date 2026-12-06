@@ -1,0 +1,209 @@
+[
+  {
+    "cursor": "c-srv-0",
+    "service": {
+      "id": "srv-cq4a2b3c4d5e6f7g8h93",
+      "name": "shop-web",
+      "type": "web_service",
+      "ownerId": "tea-cq1a2b3c4d5e6f7g8h90",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z",
+      "dashboardUrl": "https://dashboard.render.com/web/srv-cq4a2b3c4d5e6f7g8h93",
+      "suspended": "not_suspended",
+      "suspenders": [],
+      "autoDeploy": "yes",
+      "autoDeployTrigger": "commit",
+      "notifyOnFail": "default",
+      "slug": "shop-web",
+      "repo": "https://github.com/acme/shop",
+      "branch": "main",
+      "rootDir": "",
+      "buildFilter": {
+        "paths": [],
+        "ignoredPaths": []
+      },
+      "serviceDetails": {
+        "runtime": "node",
+        "env": "node",
+        "envSpecificDetails": {
+          "buildCommand": "npm ci && npm run build",
+          "startCommand": "npm start",
+          "preDeployCommand": "npm run migrate"
+        },
+        "healthCheckPath": "/healthz",
+        "numInstances": 2,
+        "autoscaling": {
+          "enabled": false,
+          "min": 1,
+          "max": 1,
+          "criteria": {
+            "cpu": {
+              "enabled": false,
+              "percentage": 0
+            },
+            "memory": {
+              "enabled": false,
+              "percentage": 0
+            }
+          }
+        },
+        "disk": {
+          "id": "dsk-cqba2b3c4d5e6f7g8h9a",
+          "name": "uploads",
+          "sizeGB": 10,
+          "mountPath": "/var/data/uploads"
+        },
+        "openPorts": [
+          {
+            "port": 10000,
+            "protocol": "TCP"
+          }
+        ],
+        "url": "https://shop-web.onrender.com",
+        "plan": "standard",
+        "region": "frankfurt",
+        "previews": {
+          "generation": "automatic"
+        },
+        "maxShutdownDelaySeconds": 30
+      },
+      "environmentId": "evm-cq3a2b3c4d5e6f7g8h92"
+    }
+  },
+  {
+    "cursor": "c-srv-1",
+    "service": {
+      "id": "srv-cq5a2b3c4d5e6f7g8h94",
+      "name": "shop-search",
+      "type": "private_service",
+      "ownerId": "tea-cq1a2b3c4d5e6f7g8h90",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z",
+      "dashboardUrl": "https://dashboard.render.com/web/srv-cq5a2b3c4d5e6f7g8h94",
+      "suspended": "not_suspended",
+      "suspenders": [],
+      "autoDeploy": "yes",
+      "autoDeployTrigger": "commit",
+      "notifyOnFail": "default",
+      "slug": "shop-search-x1y2",
+      "repo": "https://github.com/acme/shop",
+      "branch": "main",
+      "rootDir": "",
+      "buildFilter": {
+        "paths": [],
+        "ignoredPaths": []
+      },
+      "serviceDetails": {
+        "runtime": "docker",
+        "env": "docker",
+        "envSpecificDetails": {
+          "dockerCommand": "",
+          "dockerContext": "./search",
+          "dockerfilePath": "./search/Dockerfile",
+          "preDeployCommand": null
+        },
+        "numInstances": 1,
+        "autoscaling": {
+          "enabled": true,
+          "min": 1,
+          "max": 3,
+          "criteria": {
+            "cpu": {
+              "enabled": true,
+              "percentage": 70
+            },
+            "memory": {
+              "enabled": false,
+              "percentage": 0
+            }
+          }
+        },
+        "openPorts": [
+          {
+            "port": 7700,
+            "protocol": "TCP"
+          }
+        ],
+        "url": null,
+        "plan": "starter",
+        "region": "frankfurt",
+        "previews": {
+          "generation": "off"
+        }
+      },
+      "environmentId": "evm-cq3a2b3c4d5e6f7g8h92"
+    }
+  },
+  {
+    "cursor": "c-srv-2",
+    "service": {
+      "id": "crn-cq6a2b3c4d5e6f7g8h95",
+      "name": "shop-nightly",
+      "type": "cron_job",
+      "ownerId": "tea-cq1a2b3c4d5e6f7g8h90",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z",
+      "dashboardUrl": "https://dashboard.render.com/web/crn-cq6a2b3c4d5e6f7g8h95",
+      "suspended": "not_suspended",
+      "suspenders": [],
+      "autoDeploy": "yes",
+      "autoDeployTrigger": "commit",
+      "notifyOnFail": "default",
+      "slug": "shop-nightly",
+      "repo": "https://github.com/acme/shop",
+      "branch": "main",
+      "rootDir": "",
+      "buildFilter": {
+        "paths": [],
+        "ignoredPaths": []
+      },
+      "serviceDetails": {
+        "runtime": "node",
+        "env": "node",
+        "envSpecificDetails": {
+          "buildCommand": "npm ci && npm run build",
+          "startCommand": "npm run report:nightly"
+        },
+        "schedule": "0 3 * * *",
+        "lastSuccessfulRunAt": "2026-11-20T10:00:00Z",
+        "plan": "starter",
+        "region": "frankfurt"
+      },
+      "environmentId": "evm-cq3a2b3c4d5e6f7g8h92"
+    }
+  },
+  {
+    "cursor": "c-srv-3",
+    "service": {
+      "id": "srv-cq7a2b3c4d5e6f7g8h96",
+      "name": "docs-site",
+      "type": "static_site",
+      "ownerId": "tea-cq1a2b3c4d5e6f7g8h90",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z",
+      "dashboardUrl": "https://dashboard.render.com/web/srv-cq7a2b3c4d5e6f7g8h96",
+      "suspended": "not_suspended",
+      "suspenders": [],
+      "autoDeploy": "yes",
+      "autoDeployTrigger": "commit",
+      "notifyOnFail": "default",
+      "slug": "docs-site",
+      "repo": "https://github.com/acme/docs",
+      "branch": "main",
+      "rootDir": "",
+      "buildFilter": {
+        "paths": [],
+        "ignoredPaths": []
+      },
+      "serviceDetails": {
+        "buildCommand": "npm ci && npm run docs:build",
+        "publishPath": "docs/dist",
+        "url": "https://docs-site.onrender.com",
+        "pullRequestPreviewsEnabled": "no",
+        "previews": {
+          "generation": "off"
+        }
+      }
+    }
+  }
+]

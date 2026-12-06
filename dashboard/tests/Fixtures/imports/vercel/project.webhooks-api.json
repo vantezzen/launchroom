@@ -1,0 +1,27 @@
+{
+  "id": "prj_Hooks03",
+  "name": "webhooks-api",
+  "accountId": "team_7Hq2LmZx9KcW4bN1",
+  "framework": null,
+  "rootDirectory": null,
+  "buildCommand": null,
+  "installCommand": null,
+  "outputDirectory": null,
+  "nodeVersion": "22.x",
+  "link": {
+    "type": "github",
+    "org": "acme",
+    "repo": "webhooks",
+    "repoId": 681234569,
+    "productionBranch": "main"
+  },
+  "crons": null,
+  "targets": {
+    "production": {
+      "id": "dpl_Hk7cZ",
+      "target": "production",
+      "readyState": "READY"
+    }
+  },
+  "customEnvironments": []
+}

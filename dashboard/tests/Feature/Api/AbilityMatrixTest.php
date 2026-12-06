@@ -5,6 +5,9 @@ declare(strict_types=1);
 use App\Actions\Domains\AddDomain;
 use App\Data\Audit\AuditActor;
 use App\Enums\ApiAbility;
+use App\Enums\Imports\ImportItemKind;
+use App\Enums\Imports\ImportRunStatus as ImportRunStatusEnum;
+use App\Enums\Imports\ImportSourceKind as ImportSourceKindEnum;
 use App\Enums\TeamRole;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ExportRunStatus;
@@ -16,12 +19,16 @@ use App\Enums\Transfers\TransferPurpose;
 use App\Enums\VariableType;
 use App\Http\Middleware\RequireTokenAbility;
 use App\Models\Commands\CommandRun;
+use App\Models\Imports\ImportRun;
+use App\Models\Imports\ImportRunItem;
+use App\Models\Imports\ImportSource;
 use App\Models\Security\SecurityFinding;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Transfers\DataTransfer;
+use App\Models\User;
 use App\Services\Transfers\TransferStore;
 use App\Support\PublicId;
 use Illuminate\Routing\Route;
@@ -97,6 +104,20 @@ function transferIds(Team $team, ServiceInstance $instance): array
 }
 
 /**
+ * A planning import with one row per kind (bindings resolve before abilities).
+ *
+ * @return array{importSource: string, importRun: string, importItem: string}
+ */
+function importIds(Team $team, User $owner): array
+{
+    $source = ImportSource::factory()->kind(ImportSourceKindEnum::Dokploy)->create(['team_id' => $team->id, 'base_url' => 'https://panel.example.com', 'created_by' => $owner->id]);
+    $run = ImportRun::factory()->forSource($source)->status(ImportRunStatusEnum::Running)->create(['started_by' => $owner->id]);
+    $item = ImportRunItem::factory()->kind(ImportItemKind::Database)->create(['import_run_id' => $run->id]);
+
+    return ['importSource' => $source->public_id, 'importRun' => $run->public_id, 'importItem' => $item->public_id];
+}
+
+/**
  * @param  array<string, string>  $ids
  */
 function apiUri(Route $route, array $ids): string
@@ -145,6 +166,10 @@ test('a token without the route\'s ability gets 403 missing_ability; with it, ne
             'team_id' => $world->team->id, 'project_id' => $world->project->id, 'environment_id' => $world->production->id,
             'service_instance_id' => $instance->id, 'argv' => ['ls'], 'timeout_seconds' => 600, 'status' => 'error',
         ])->public_id,
+        // Run now of a request-path cron (D139): any task id; the ability is checked first.
+        'task' => 'tsk_'.str_repeat('0', 26),
+        // Imports from other platforms (D134).
+        ...importIds($world->team, $owner),
         // Security center (docs/22 §11).
         'finding' => SecurityFinding::query()->forceCreate([
             'team_id' => $world->team->id, 'project_id' => $world->project->id, 'environment_id' => $world->production->id,

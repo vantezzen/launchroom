@@ -146,3 +146,28 @@ docker inspect -f '{{(index .NetworkSettings.Networks "launchroom-dev_default").
 - The dev network is a private range (`192.168.x.0/24` here), which launchroom's firewall drops for
   workloads (docs/05 §1). A URL import from a fake server needs that subnet in
   `LR_DEV_FIREWALL_ALLOW_PRIVATE` in `dev/.env`, then the fake server recreated.
+
+## Hosted platforms: the replay server
+
+Heroku, Vercel, Netlify and Render have no dev install. `make up-import-replay` starts
+`launchroom-dev-src-replay` (Python stdlib, `replay/server.py`) and `launchroom-dev-src-replay-db`
+(Postgres 17 with a self-signed certificate, any password logs in), both labelled
+`launchroom.dev=true` on the dev network:
+
+- The replay server answers `GET /<kind>/<path>` from the reader fixtures
+  (`dashboard/tests/Fixtures/imports/<kind>/manifest.json`, read-only), matching method, path and
+  query like the contract tests. Any bearer token works; `wrong-token` answers 401.
+- Database hosts in the answers are rewritten to the replay database's address
+  (`replay/rewrites.json`), so copies really run; `replay/seed.sh` creates the databases the
+  fixtures name, owned by their roles, with the test data of `data/*.sql`. Heroku's Private Space
+  database stays unreachable on purpose; its dump is served at
+  `http://<replay address>:8080/files/heroku-private.dump` (printed by the make target) to paste
+  as the `pg:backups:url` link.
+- The dev dashboard reads the four platforms there through `LAUNCHROOM_IMPORT_DEV_REPLAY_URL`
+  (`dev/compose.yml`, honoured only with `APP_ENV=local`). Set `LR_DEV_IMPORT_REPLAY_URL=` (empty) in
+  `dev/.env` to read real accounts instead.
+- `dev/fixtures/vercel-storefront` is the Vercel storefront's code (Next.js in `apps/web`,
+  `/api/cron/<name>` checks `CRON_SECRET`); add it as a git server (private network) and pick it
+  for `pick_repository`.
+
+`make down-import-replay` removes both containers and their volumes.

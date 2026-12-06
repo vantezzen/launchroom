@@ -131,6 +131,7 @@ final readonly class CanvasGraph
                 analyticsView: AnalyticsView::forService($domain !== null),
                 stagedSummary: ChangeTally::summary(array_values(array_filter($changes->items, static fn (ChangeItem $item): bool => $item->serviceId === $service->public_id))),
                 schedule: $instance->deploy->schedule?->cron,
+                request: $instance->deploy->schedule?->request?->label(),
                 brokenReferences: $instance->removed_at === null ? ($broken[$service->slug] ?? 0) : 0,
                 securityUpdates: $security[$instance->id]['count'] ?? 0,
                 securityFinding: $security[$instance->id]['finding'] ?? null,

@@ -1,0 +1,6 @@
+{
+  "DATABASE_URL": "postgres://u1st4g2b3c:pHk-staging-5d4c3b2a@ec2-3-90-1-2.compute-1.amazonaws.com:5432/d9e8f7a6b5c4",
+  "SECRET_KEY_BASE": "hk-secret-staging-1a2b3c",
+  "RAILS_ENV": "staging",
+  "RAILS_LOG_TO_STDOUT": "enabled"
+}

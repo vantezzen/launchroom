@@ -96,6 +96,9 @@ import W8ServersStates, {
 import W9SettingsStates, {
     title as w9SettingsTitle,
 } from '@/features/design-gallery/w9-settings-states';
+import D140SecurityStates, {
+    title as d140SecurityTitle,
+} from '@/features/design-gallery/d140-security-states';
 import W10SecurityStates, {
     title as w10SecurityTitle,
 } from '@/features/design-gallery/w10-security-states';
@@ -114,6 +117,9 @@ import CustomTemplateStates, {
 import W12CronStates, {
     title as w12CronTitle,
 } from '@/features/design-gallery/w12-cron-states';
+import RequestCronStates, {
+    title as requestCronTitle,
+} from '@/features/design-gallery/request-cron-states';
 import W12DatabaseFlavourStates, {
     title as w12DatabaseFlavourTitle,
 } from '@/features/design-gallery/w12-database-flavour-states';
@@ -780,6 +786,10 @@ export default function DesignSheet() {
                     <W12CronStates />
                 </Section>
 
+                <Section title={requestCronTitle} id="request-cron">
+                    <RequestCronStates />
+                </Section>
+
                 <Section
                     title={w12DatabaseFlavourTitle}
                     id="w12-database-flavours"
@@ -817,6 +827,10 @@ export default function DesignSheet() {
 
                 <Section title={w10SecurityTitle} id="w10-security">
                     <W10SecurityStates />
+                </Section>
+
+                <Section title={d140SecurityTitle} id="d140-security">
+                    <D140SecurityStates />
                 </Section>
 
                 <Section title={w10ObserveTitle} id="w10-observe">

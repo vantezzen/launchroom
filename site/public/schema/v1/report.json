@@ -337,6 +337,37 @@
       ],
       "description": "ControlPlaneStatus is Report.host.controlPlane: which dashboard URL this launchroomd uses (docs/03 §4.2)."
     },
+    "CronRequestOutcome": {
+      "properties": {
+        "status": {
+          "type": "integer",
+          "maximum": 599,
+          "minimum": 100,
+          "description": "Status is the HTTP status of the answer; omitted when none came."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "DurationMs is how long the request took."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Body is the start of the answer as text (at most MaxProbeBody bytes;\nthe dashboard masks it like a log line)."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Error is a short, secret-free reason when no answer came or none\ncould be asked for (\"connection refused\", \"no answer within 5m0s\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "durationMs"
+      ],
+      "description": "CronRequestOutcome is how one cron request went (WorkloadEvent.request and the cron_request task's result)."
+    },
     "DMIFacts": {
       "properties": {
         "sysVendor": {
@@ -3092,6 +3123,17 @@
               "type": "array",
               "maxItems": 100,
               "description": "Output is the container's last lines before an exit, a stop or a\nremoval (at most 100 lines and 16 KiB together; the dashboard masks\nthem like any other deployment log line)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CronRequestOutcome",
+              "description": "Request is how a cron request went (D139): on the exited (exit code\n0 for a 2xx answer, else 1) or stopped (timed_out) event that ends\na run of NodeState.cronRequests."
             },
             {
               "type": "null"

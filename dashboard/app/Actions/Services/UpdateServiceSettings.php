@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Services;
 
 use App\Data\Services\ConfigFile;
+use App\Data\Services\CronRequest;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScheduleSettings;
 use App\Data\Services\UpdateServiceSettingsData;
@@ -18,6 +19,7 @@ use App\Models\VolumeMount;
 use App\Services\Deployments\PlacementConstraints;
 use App\Services\Dockerfiles\GeneratedDockerfiles;
 use App\Support\Cron\CronGrammar;
+use App\Support\Cron\CronRequestRules;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\RuntimeOptionRules;
 use Illuminate\Support\Facades\DB;
@@ -187,6 +189,12 @@ final readonly class UpdateServiceSettings
 
         if ($schedule->timeoutSeconds !== null && ($schedule->timeoutSeconds < ScheduleSettings::MIN_TIMEOUT_SECONDS || $schedule->timeoutSeconds > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
             throw DomainRuleViolation::on('deploy.schedule.timeoutSeconds', 'Use a timeout from 1 minute to 24 hours, or none.');
+        }
+
+        if ($schedule->request instanceof CronRequest && ($errors = CronRequestRules::errors($schedule->request)) !== []) {
+            $key = array_key_first($errors);
+
+            throw DomainRuleViolation::on("deploy.schedule.request.{$key}", $errors[$key]);
         }
     }
 }

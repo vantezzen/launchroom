@@ -1,0 +1,26 @@
+[
+  {
+    "cursor": "c-env-1",
+    "environment": {
+      "id": "evm-cq3a2b3c4d5e6f7g8h92",
+      "name": "Production",
+      "projectId": "prj-cq2a2b3c4d5e6f7g8h91",
+      "databasesIds": [
+        "dpg-cq8a2b3c4d5e6f7g8h97-a"
+      ],
+      "redisIds": [
+        "red-cq9a2b3c4d5e6f7g8h98"
+      ],
+      "serviceIds": [
+        "srv-cq4a2b3c4d5e6f7g8h93",
+        "srv-cq5a2b3c4d5e6f7g8h94",
+        "crn-cq6a2b3c4d5e6f7g8h95"
+      ],
+      "envGroupIds": [
+        "evg-cqaa2b3c4d5e6f7g8h99"
+      ],
+      "protectedStatus": "protected",
+      "networkIsolationEnabled": false
+    }
+  }
+]

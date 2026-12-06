@@ -1,0 +1,3 @@
+# Docs live on their own site.
+/docs/*    https://docs.acme.io/:splat    200
+/pricing   /plans                         302

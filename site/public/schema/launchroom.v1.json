@@ -554,10 +554,52 @@
                     "maxLength": 64
                 },
                 "timeoutSeconds": {
-                    "description": "Stop a run that is still going this many seconds after it started (60 to 86400; launchroom checks once a minute). Default: no limit.",
+                    "description": "Stop a run that is still going this many seconds after it started (60 to 86400; launchroom checks once a minute). Default: no limit, and 3600 for a request.",
                     "type": "integer",
                     "minimum": 60,
                     "maximum": 86400
+                },
+                "request": {
+                    "anyOf": [
+                        { "$ref": "#/$defs/cronRequest" },
+                        { "type": "null" }
+                    ]
+                }
+            }
+        },
+        "cronRequest": {
+            "description": "Request a path on the cron's app instead of running a command: launchroomd sends the request to the app's private address on the environment network at every matching minute. A 2xx answer counts as success.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+                "path": {
+                    "description": "The path and query to request, e.g. \"/api/cron/cleanup\".",
+                    "type": "string",
+                    "maxLength": 1024,
+                    "pattern": "^/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*$"
+                },
+                "method": {
+                    "description": "GET (default) or POST, sent without a body.",
+                    "enum": ["GET", "POST"]
+                },
+                "headers": {
+                    "description": "Fixed headers. A value may name the cron's variables as ${NAME}, e.g. {\"name\": \"Authorization\", \"value\": \"Bearer ${CRON_SECRET}\"}.",
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["name", "value"],
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+                            },
+                            "value": { "type": "string", "maxLength": 4096 }
+                        }
+                    }
                 }
             }
         },

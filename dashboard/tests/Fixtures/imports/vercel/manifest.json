@@ -1,0 +1,82 @@
+[
+  {
+    "method": "GET",
+    "path": "/v2/teams?limit=100",
+    "file": "teams.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/user",
+    "file": "user.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "projects.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v5/domains?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "domains.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_StoreFront01?teamId=team_7Hq2LmZx9KcW4bN1",
+    "file": "project.storefront.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects/prj_StoreFront01/env?teamId=team_7Hq2LmZx9KcW4bN1&decrypt=true",
+    "file": "env.storefront.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_StoreFront01/domains?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "domains.storefront.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v4/domains/acme.dev/records?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "records.acme.dev.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_Docs02?teamId=team_7Hq2LmZx9KcW4bN1",
+    "file": "project.docs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects/prj_Docs02/env?teamId=team_7Hq2LmZx9KcW4bN1&decrypt=true",
+    "file": "env.docs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_Docs02/domains?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "domains.docs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v13/deployments/dpl_Dc1bR?teamId=team_7Hq2LmZx9KcW4bN1",
+    "file": "deployment.docs.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_Hooks03?teamId=team_7Hq2LmZx9KcW4bN1",
+    "file": "project.webhooks-api.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects/prj_Hooks03/env?teamId=team_7Hq2LmZx9KcW4bN1&decrypt=true",
+    "file": "env.webhooks-api.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/prj_Hooks03/domains?teamId=team_7Hq2LmZx9KcW4bN1&limit=100",
+    "file": "domains.webhooks-api.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v13/deployments/dpl_Hk7cZ?teamId=team_7Hq2LmZx9KcW4bN1",
+    "file": "deployment.webhooks-api.json"
+  }
+]

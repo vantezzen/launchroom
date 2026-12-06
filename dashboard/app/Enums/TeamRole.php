@@ -84,6 +84,7 @@ enum TeamRole: string
                 Permission::ManageServers,
                 Permission::ManageMembers,
                 Permission::ManageProjects,
+                Permission::ImportProjects,
                 Permission::Deploy,
                 Permission::WriteVariables,
                 Permission::RevealSecrets,

@@ -1,0 +1,12 @@
+{
+  "name": "security-pnpm",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "postcss": "8.4.31"
+  }
+}

@@ -65,7 +65,10 @@ export function consequenceLine(
 ): string {
     // Only what launchroom copies itself: uploads and empty starts aren't copies.
     const copied = plan.data.filter(
-        (item) => item.path === 'url' || item.path === 'backup_file',
+        (item) =>
+            item.path === 'url' ||
+            item.path === 'backup_file' ||
+            item.path === 'backup_link',
     ).length;
     const copies =
         copied === 0
@@ -195,6 +198,7 @@ export function ReviewStep({
     onAnswer,
     answering = false,
     repositories,
+    serverIps,
 }: {
     plan: Plan;
     stats: Stats;
@@ -206,6 +210,7 @@ export function ReviewStep({
     onAnswer: (answer: Answer) => void;
     answering?: boolean;
     repositories?: RepositoryOption[];
+    serverIps?: string[];
 }) {
     const foldId = useId();
     const [folded, setFolded] = useState(true);
@@ -238,6 +243,7 @@ export function ReviewStep({
                 onAnswer={onAnswer}
                 busy={answering}
                 repositories={repositories}
+                serverIps={serverIps}
             />
 
             <ul className="flex flex-col gap-4">

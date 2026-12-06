@@ -1,0 +1,21 @@
+{
+  "domains": [
+    {
+      "name": "webhooks-api-acme.vercel.app",
+      "apexName": "vercel.app",
+      "projectId": "prj_Hooks03",
+      "redirect": null,
+      "redirectStatusCode": null,
+      "gitBranch": null,
+      "customEnvironmentId": null,
+      "verified": true,
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ],
+  "pagination": {
+    "count": 1,
+    "next": null,
+    "prev": null
+  }
+}

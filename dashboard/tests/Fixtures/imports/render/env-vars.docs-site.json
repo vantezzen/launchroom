@@ -1,0 +1,9 @@
+[
+  {
+    "cursor": "c-ev-0",
+    "envVar": {
+      "key": "DOCS_BASE_URL",
+      "value": "https://docs.acme.dev"
+    }
+  }
+]

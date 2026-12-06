@@ -24,10 +24,13 @@ use App\Models\Team;
 use App\Queries\Imports\ImportServers;
 use App\Services\Git\GitProviders;
 use App\Services\Imports\ImportPlans;
+use App\Services\Imports\ImportRepositoryFiles;
 use App\Services\Imports\ImportSourceRecheck;
 use App\Services\Imports\ImportVault;
 use App\Support\Cron\CronGrammar;
+use App\Support\Imports\DumpLink;
 use Illuminate\Support\Facades\DB;
+use SensitiveParameter;
 
 /**
  * Answers one Needs-you question (docs/25 §5), in planning (the plan is
@@ -43,6 +46,7 @@ final readonly class AnswerImportQuestion
         private ImportServers $servers,
         private GitProviders $repositories,
         private ImportSourceRecheck $recheck,
+        private ImportRepositoryFiles $repositoryFiles,
     ) {}
 
     public function handle(ImportRun $run, AnswerImportQuestionData $data): ImportRun
@@ -52,8 +56,13 @@ final readonly class AnswerImportQuestion
         $question = $run->plan?->question($data->questionId);
 
         if ($question?->type === NeedsYouType::ReachDatabase && $data->choice === NeedsYouChoice::CheckAgain
-            && ! $this->recheck->database($run->loadMissing('source'), $question->subject)) {
+            && ! $this->recheck->database($run->loadMissing('source'), $question->subject, $this->copyServerIps($run, $question))) {
             throw DomainRuleViolation::on('choice', 'launchroom read '.ImportSourceKind::from($run->source_kind)->label().' again and the database still isn’t reachable from outside. Open it there, then check again.');
+        }
+
+        // A picked repository: its Procfile or render.yaml goes into the inventory first (outside the lock: it reads git).
+        if ($question?->type === NeedsYouType::PickRepository && $data->choice === NeedsYouChoice::PickRepository && $data->repositoryId !== null) {
+            $this->repositoryFiles->afterPick($run, $question->subject, $data->repositoryId);
         }
 
         return DB::transaction(function () use ($run, $data): ImportRun {
@@ -109,6 +118,7 @@ final readonly class AnswerImportQuestion
     {
         return match ($data->choice) {
             NeedsYouChoice::ProvideValue => new NeedsYouAnswer($question->id, $data->choice, valueRef: $this->seal($run, $data->value)),
+            NeedsYouChoice::BackupLink => new NeedsYouAnswer($question->id, $data->choice, valueRef: $this->seal($run, $this->dumpLink($data->value))),
             NeedsYouChoice::Rename => new NeedsYouAnswer($question->id, $data->choice, text: $this->name($data->text)),
             NeedsYouChoice::SetSchedule => new NeedsYouAnswer($question->id, $data->choice, text: $this->cron($data->text)),
             NeedsYouChoice::UseServer => new NeedsYouAnswer($question->id, $data->choice, serverId: $this->server($run, $data->serverId)),
@@ -141,6 +151,18 @@ final readonly class AnswerImportQuestion
         return $name;
     }
 
+    private function dumpLink(#[SensitiveParameter] ?string $value): string
+    {
+        $link = trim((string) $value);
+        $error = $link === '' ? 'Paste the link to the dump.' : DumpLink::error($link, config()->boolean('launchroom.imports.plain_http_links'));
+
+        if ($error !== null) {
+            throw DomainRuleViolation::on('value', $error);
+        }
+
+        return $link;
+    }
+
     private function cron(?string $text): string
     {
         $cron = trim((string) $text);
@@ -151,6 +173,23 @@ final readonly class AnswerImportQuestion
         }
 
         return CronGrammar::expand($cron);
+    }
+
+    /**
+     * The public addresses of the servers a copy for $question's project may
+     * run on (the picked one, else every server that runs apps): a source's
+     * IP allow list has to let them in.
+     *
+     * @return list<string>
+     */
+    private function copyServerIps(ImportRun $run, NeedsYouQuestion $question): array
+    {
+        $chosen = $question->project === null ? null : $run->choices->answer(NeedsYouType::ChooseServer->value.':'.$question->project)?->serverId;
+
+        return array_values(array_filter(array_map(
+            static fn (ImportServerData $server): ?string => $chosen === null || $server->id === $chosen ? $server->publicIp : null,
+            $this->servers->for(Team::query()->findOrFail($run->team_id)),
+        ), is_string(...)));
     }
 
     private function server(ImportRun $run, ?string $serverId): string

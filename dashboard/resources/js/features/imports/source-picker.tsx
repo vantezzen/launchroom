@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react';
 import { useId } from 'react';
-import type { CSSProperties } from 'react';
 import { Logo } from '@/components/logo';
 import { listNames } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -36,8 +35,8 @@ export function SourceLogo({
 
 /**
  * Step 1, Source (docs/notes 04 §1): the platforms as logo tiles in their
- * groups (self-hosted panels, hosted platforms), one line each of what
- * comes across. A radio group: arrow keys move inside it. Platforms
+ * groups (self-hosted panels, hosted platforms), two per row, one line each
+ * of what comes across. A radio group: arrow keys move inside it. Platforms
  * without a reader yet are one quiet line, not a wall of greyed tiles.
  */
 export function SourcePicker({
@@ -64,14 +63,7 @@ export function SourcePicker({
             <div
                 role="radiogroup"
                 aria-label="Platform to import from"
-                className="grid gap-5 sm:grid-flow-col sm:[grid-template-columns:var(--cols)]"
-                style={
-                    {
-                        '--cols': groups
-                            .map((entry) => `${entry.options.length}fr`)
-                            .join(' '),
-                    } as CSSProperties
-                }
+                className="flex flex-col gap-5"
             >
                 {groups.map((entry) => (
                     <div
@@ -84,14 +76,7 @@ export function SourcePicker({
                                 entry.group,
                             )}
                         </span>
-                        <div
-                            className="grid gap-3 sm:[grid-template-columns:repeat(var(--n),minmax(0,1fr))]"
-                            style={
-                                {
-                                    '--n': entry.options.length,
-                                } as CSSProperties
-                            }
-                        >
+                        <div className="grid gap-3 sm:grid-cols-2">
                             {entry.options.map((option) => (
                                 <SourceTile
                                     key={option.kind}
@@ -129,7 +114,7 @@ function SourceTile({
     return (
         <label
             className={cn(
-                'relative flex min-w-0 cursor-pointer items-center gap-3.5 rounded-xl border bg-card p-4 text-left shadow-card transition-[border-color,box-shadow] duration-fast sm:min-h-36 sm:flex-col sm:items-start sm:justify-between sm:gap-4',
+                'relative flex min-w-0 cursor-pointer items-start gap-3.5 rounded-xl border bg-card p-4 text-left shadow-card transition-[border-color,box-shadow] duration-fast',
                 'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
                 selected
                     ? 'border-foreground shadow-[0_0_0_0.5px_var(--foreground)]'
@@ -145,7 +130,7 @@ function SourceTile({
                 className="sr-only"
             />
             <SourceLogo kind={option.kind} size={44} />
-            <span className="flex min-w-0 flex-col gap-0.5 pr-5 sm:pr-0">
+            <span className="flex min-w-0 flex-col gap-0.5 pr-6">
                 <span className="type-label text-[14px]">{option.label}</span>
                 <span className="type-small text-muted-foreground">
                     {option.summary}
@@ -154,7 +139,7 @@ function SourceTile({
             <span
                 aria-hidden="true"
                 className={cn(
-                    'absolute top-1/2 right-4 flex size-5 -translate-y-1/2 items-center justify-center rounded-full border transition-colors duration-fast sm:top-3 sm:right-3 sm:translate-y-0',
+                    'absolute top-3 right-3 flex size-5 items-center justify-center rounded-full border transition-colors duration-fast',
                     selected
                         ? 'border-foreground bg-foreground text-background'
                         : 'border-border-strong',

@@ -77,6 +77,14 @@ function View({
     );
 }
 
+const noRequest = {
+    statusCode: null,
+    durationMs: null,
+    response: null,
+    requestError: null,
+    taskId: null,
+};
+
 const history: App.Data.Services.CronRunData[] = [
     {
         startedAt: minutesAgo(2),
@@ -89,6 +97,7 @@ const history: App.Data.Services.CronRunData[] = [
         timedOut: false,
         manual: true,
         commandRunId: 'run_cron_demo',
+        ...noRequest,
     },
     {
         startedAt: minutesAgo(65),
@@ -101,6 +110,7 @@ const history: App.Data.Services.CronRunData[] = [
         timedOut: true,
         manual: false,
         commandRunId: null,
+        ...noRequest,
     },
     {
         startedAt: minutesAgo(125),
@@ -113,6 +123,7 @@ const history: App.Data.Services.CronRunData[] = [
         timedOut: false,
         manual: false,
         commandRunId: null,
+        ...noRequest,
     },
 ];
 

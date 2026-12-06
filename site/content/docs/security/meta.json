@@ -4,6 +4,7 @@
     "index",
     "vulnerability-checks",
     "alert-levels",
+    "security-updates",
     "inventory",
     "web-firewall",
     "firewall-exceptions",

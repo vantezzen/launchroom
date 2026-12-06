@@ -178,6 +178,10 @@ type BuildSummary struct {
 	// Railpack could not plan the root directory (plan_error with hint
 	// app-in-subfolder). The dashboard offers them as the root directory.
 	RootCandidates []RelPath `json:"rootCandidates,omitzero" jsonschema:"nullable,maxItems=8"`
+	// SecurityPatches says what the build did with each of
+	// BuildInputs.securityPatches (D140): applied (checked after the
+	// install) or skipped with a reason.
+	SecurityPatches []SecurityPatchResult `json:"securityPatches,omitzero" jsonschema:"nullable,maxItems=64"`
 }
 
 // Limits of NextBuildInfo.
@@ -407,6 +411,7 @@ func (s *BuildSummary) validate(e *errs, p string) {
 	for i := range s.Schedulers {
 		s.Schedulers[i].validate(e, idx(p+".schedulers", i))
 	}
+	validatePatchResults(e, p+".securityPatches", s.SecurityPatches)
 }
 
 func (b *BuildResult) validate(e *errs) {

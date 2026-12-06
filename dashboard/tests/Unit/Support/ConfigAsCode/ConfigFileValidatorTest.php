@@ -114,6 +114,8 @@ test('rules the schema cannot express', function (array $file, string $expected,
     'schedule on an app' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['schedule' => ['cron' => '0 3 * * *']]]]], '"schedule" only applies to cron services.'],
     'cron out of range' => [['version' => 1, 'services' => ['web' => ['kind' => 'app'], 'nightly' => ['kind' => 'cron', 'of' => 'web', 'deploy' => ['startCommand' => ['true'], 'schedule' => ['cron' => '0 25 * * *']]]]], 'Hour 25 is outside 0-23.'],
     'unknown time zone' => [['version' => 1, 'services' => ['web' => ['kind' => 'app'], 'nightly' => ['kind' => 'cron', 'of' => 'web', 'deploy' => ['startCommand' => ['true'], 'schedule' => ['cron' => '0 3 * * *', 'timeZone' => 'Berlin']]]]], '"Berlin" isn\'t a time zone.'],
+    'request to another host' => [['version' => 1, 'services' => ['web' => ['kind' => 'app'], 'nightly' => ['kind' => 'cron', 'of' => 'web', 'deploy' => ['schedule' => ['cron' => '0 3 * * *', 'request' => ['path' => '//evil.example/x']]]]]], 'path'],
+    'request header launchroom sets' => [['version' => 1, 'services' => ['web' => ['kind' => 'app'], 'nightly' => ['kind' => 'cron', 'of' => 'web', 'deploy' => ['schedule' => ['cron' => '0 3 * * *', 'request' => ['path' => '/cron', 'headers' => [['name' => 'Host', 'value' => 'x']]]]]]]], 'launchroom sets Host itself.'],
 ]);
 
 test('schedules, entrypoints and capabilities are valid deploy settings', function (): void {
@@ -124,6 +126,17 @@ test('schedules, entrypoints and capabilities are valid deploy settings', functi
 
     expect($check->errors)->toBe([])
         ->and(cfvMessages(['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['capabilities' => ['SYS_ADMIN']]]]]))->not->toBe([]);
+});
+
+test('a cron may request a path on its app instead of running a command (D139)', function (): void {
+    $check = cfvCheck(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app'],
+        'cleanup' => ['kind' => 'cron', 'of' => 'web', 'deploy' => ['schedule' => ['cron' => '@hourly', 'request' => [
+            'path' => '/api/cron/cleanup?all=1', 'method' => 'POST', 'headers' => [['name' => 'Authorization', 'value' => 'Bearer ${CRON_SECRET}']],
+        ]]]],
+    ]]);
+
+    expect($check->errors)->toBe([]);
 });
 
 test('secret values are refused and never stored in the excerpt', function (): void {

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "e0000000-0000-4000-8000-000000000004",
+    "status": "succeeded",
+    "source_blob": {
+      "url": "https://api.github.com/repos/acme/acme-web/tarball/8f14e45fceea167a5a36dedd4bea2543",
+      "version": "8f14e45fceea167a5a36dedd4bea2543",
+      "checksum": null
+    },
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z",
+    "stack": "heroku-24"
+  }
+]

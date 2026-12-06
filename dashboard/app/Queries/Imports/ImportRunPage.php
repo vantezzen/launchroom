@@ -147,7 +147,8 @@ final readonly class ImportRunPage
             question: $item->status === ImportItemStatus::Waiting ? $item->state->question : null,
             resumeAt: $item->resume_at?->toIso8601ZuluString(),
             canRetry: $canUpdate && $open && $item->status === ImportItemStatus::Failed && $run->purged_at === null,
-            canSkip: $canUpdate && $open && $item->status->canTransitionTo(ImportItemStatus::Skipped),
+            // Offered where the run stopped on the row (docs/25 §6.2), not on every row still to come.
+            canSkip: $canUpdate && $open && in_array($item->status, [ImportItemStatus::Failed, ImportItemStatus::Waiting], true) && $item->status->canTransitionTo(ImportItemStatus::Skipped),
             skipWarning: $item->kind === ImportItemKind::Database ? SkipImportItem::DATABASE_WARNING : null,
             canCopyLatest: $canUpdate && $copiedFromSource && $item->status === ImportItemStatus::Done && ! $item->state->copyAgain && $run->purged_at === null,
             canUpload: $canUpdate && $open && $data instanceof PlannedDataItem && ($data->path === DataPath::Upload || $choice === NeedsYouChoice::Upload)

@@ -1,0 +1,20 @@
+[
+  {
+    "cursor": "c-prj-1",
+    "project": {
+      "id": "prj-cq2a2b3c4d5e6f7g8h91",
+      "name": "shop",
+      "owner": {
+        "id": "tea-cq1a2b3c4d5e6f7g8h90",
+        "name": "Acme",
+        "email": "ops@acme.dev",
+        "type": "team"
+      },
+      "environmentIds": [
+        "evm-cq3a2b3c4d5e6f7g8h92"
+      ],
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z"
+    }
+  }
+]

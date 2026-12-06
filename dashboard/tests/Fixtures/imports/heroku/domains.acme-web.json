@@ -1,0 +1,22 @@
+[
+  {
+    "id": "d0000000-0000-4000-8000-000000000001",
+    "hostname": "acme-web-0a1b2c3d4e5f.herokuapp.com",
+    "kind": "heroku",
+    "cname": null,
+    "status": "succeeded",
+    "acm_status": null,
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "d0000000-0000-4000-8000-000000000002",
+    "hostname": "www.acme.dev",
+    "kind": "custom",
+    "cname": "sinuous-wildflower-4b2xyz9k1m0a3b4c5d6e7f8g.herokudns.com",
+    "status": "succeeded",
+    "acm_status": "cert issued",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

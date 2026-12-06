@@ -202,6 +202,32 @@ final class NodeStateValidator
             }
         }
 
+        // Request-path crons (D139): ids unique with the workloads', never
+        // their own target, a path on the app, launchroomd's cron grammar.
+        foreach ($this->list($doc['cronRequests'] ?? []) as $i => $cron) {
+            $this->at = ['cronRequests', $i];
+            $p = "cronRequests[{$i}]";
+            $this->unique('workloads.id', count($workloads) + $i, $this->str($cron['id'] ?? null), $wlIds);
+
+            if ($this->str($cron['target'] ?? null) === $this->str($cron['service'] ?? null)) {
+                $this->add("{$p}.target", 'must differ from service');
+            }
+
+            if (str_starts_with($this->str($cron['path'] ?? null), '//')) {
+                $this->add("{$p}.path", 'must not start with //');
+            }
+
+            $schedule = is_array($cron['schedule'] ?? null) ? $cron['schedule'] : [];
+
+            if (($problem = CronGrammar::error($this->str($schedule['cron'] ?? null))) !== null) {
+                $this->add("{$p}.schedule.cron", $problem);
+            }
+
+            if (CronGrammar::timeZoneError($this->str($schedule['timeZone'] ?? null)) !== null) {
+                $this->add("{$p}.schedule.timeZone", 'unknown time zone "'.$this->str($schedule['timeZone'] ?? null).'"');
+            }
+        }
+
         $listeners = [];
 
         $this->at = null;

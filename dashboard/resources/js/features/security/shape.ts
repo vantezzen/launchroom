@@ -1,4 +1,5 @@
 import type { StatusState } from '@/components/status';
+import { plural } from '@/lib/format';
 
 type Investigation = App.Data.Security.FindingInvestigationData | null;
 type FixGroup = App.Data.Security.FixGroupData;
@@ -278,4 +279,80 @@ export function byProject(
     }
 
     return [...groups.values()];
+}
+
+type AutomaticFixes = App.Data.Security.AutomaticFixesData;
+type AutomaticFix = App.Data.Security.AutomaticFixData;
+
+/**
+ * The "Fixed for you" headline and its quiet facts (docs/22 §9.2, D140):
+ * "7 vulnerabilities in 3 services" with "In the last 30 days", then the
+ * updates on their way and the ones that didn't go live (with ⚠).
+ */
+export function fixedForYouSummary(fixes: AutomaticFixes): {
+    headline: string;
+    meta: { text: string; warning?: boolean }[];
+} {
+    const live = fixes.fixes.filter((f) => f.status === 'deployed').length;
+    const services = plural(fixes.services, 'service');
+    const meta: { text: string; warning?: boolean }[] = [];
+    let headline: string;
+
+    if (live > 0) {
+        headline =
+            fixes.vulnerabilities > 0
+                ? `${plural(fixes.vulnerabilities, 'vulnerability', 'vulnerabilities')} in ${services}`
+                : `${plural(live, 'security update')} in ${services}`;
+        meta.push({ text: 'In the last 30 days' });
+
+        if (fixes.pending > 0) {
+            meta.push({
+                text: `${plural(fixes.pending, 'more update')} on the way`,
+            });
+        }
+    } else if (fixes.pending > 0) {
+        headline = `${plural(fixes.pending, 'security update')} on the way`;
+    } else {
+        headline = `${plural(fixes.failed, 'security update')} didn’t go live`;
+    }
+
+    if (fixes.failed > 0 && (live > 0 || fixes.pending > 0)) {
+        meta.push({ text: `${fixes.failed} didn’t go live`, warning: true });
+    }
+
+    return { headline, meta };
+}
+
+/**
+ * One line per lockfile that still asks for a version an update replaced
+ * at build time: "package-lock.json in api still asks for nanoid 3.3.6.
+ * Update it next time you work on Shop." Once per lockfile, package and
+ * version in a service.
+ */
+export function lockfileNotes(
+    fixes: AutomaticFix[],
+): { key: string; lockfile: string; text: string }[] {
+    const seen = new Set<string>();
+    const notes: { key: string; lockfile: string; text: string }[] = [];
+
+    for (const fix of fixes) {
+        if (fix.status !== 'deployed' || !fix.lockfile) {
+            continue;
+        }
+
+        const key = `${fix.service.id}|${fix.lockfile}|${fix.package}|${fix.fromVersion}`;
+
+        if (seen.has(key)) {
+            continue;
+        }
+
+        seen.add(key);
+        notes.push({
+            key,
+            lockfile: fix.lockfile,
+            text: `in ${fix.service.name} still asks for ${fix.package} ${fix.fromVersion}. Update it next time you work on ${fix.service.projectName}.`,
+        });
+    }
+
+    return notes;
 }

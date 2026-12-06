@@ -15,6 +15,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Imports\DataAccess;
 use App\Data\Imports\ImportChoices;
 use App\Data\Imports\ImportPlan;
 use App\Data\Imports\ImportServerData;
@@ -45,6 +46,7 @@ use App\Data\Imports\SourceVariable;
 use App\Data\Imports\SourceVariableReference;
 use App\Data\Imports\SourceVolume;
 use App\Data\Services\ConfigFile;
+use App\Data\Services\CronRequest;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ScheduleSettings;
@@ -72,6 +74,7 @@ use App\Support\Compose\ComposeRejected;
 use App\Support\Compose\ComposeTranslator;
 use App\Support\Compose\TranslationOptions;
 use App\Support\Cron\CronGrammar;
+use App\Support\Cron\CronRequestRules;
 use App\Support\Git\GitRef;
 use App\Support\Hostname;
 use App\Support\Images\ImageReference;
@@ -986,7 +989,7 @@ final class ImportPlanner
 
         $production = $state->databases[$productionRef] ?? ['several' => false, 'names' => [], 'targets' => []];
         $access = $database->access;
-        $url = $access->url !== null && $access->public ? ConnectionString::parse((string) $this->values->reveal($access->url)) : null;
+        $url = $access->url !== null && $this->opensTo($access, $state->project) ? ConnectionString::parse((string) $this->values->reveal($access->url)) : null;
         $names = $production['several'] ? array_values(array_filter($database->databases, static fn (string $name): bool => isset($production['targets'][$name]))) : [null];
 
         foreach ($names as $name) {
@@ -1166,13 +1169,20 @@ final class ImportPlanner
         // A database the source doesn't open to the internet is copied from
         // its newest backup at the source; only one without either asks.
         $backupOf = static fn (?string $name): ?SourceBackupFile => array_find($access->backups, static fn (SourceBackupFile $file): bool => $file->database === $name || ($file->database === null && ! $several));
-        $reachable = $url instanceof ConnectionString && $access->public;
+        $reachable = $url instanceof ConnectionString && $this->opensTo($access, $state->project);
         $needsReach = ! $reach instanceof NeedsYouAnswer && ! $reachable && array_any($logical === [] ? [null] : $logical, static fn (?string $name): bool => ! $backupOf($name) instanceof SourceBackupFile);
         $question = null;
 
         if ($needsReach || $reach instanceof NeedsYouAnswer) {
             $source = $this->inventory->source->label();
-            $question = $this->ask(NeedsYouType::ReachDatabase, $database->ref, "Let launchroom reach {$database->name}", project: $state->project, detail: "{$database->name} isn’t reachable from outside {$source} yet. Open it to the internet for the copy, upload a dump instead, or start it empty.", unlock: $access->unlock)->id;
+            $asked = $this->ask(NeedsYouType::ReachDatabase, $database->ref, "Let launchroom reach {$database->name}", project: $state->project, detail: "{$database->name} isn’t reachable from outside {$source} yet. Open it to the internet for the copy, paste a link to a dump, upload a dump instead, or start it empty.", unlock: $access->unlock);
+
+            // A link holds the dump of one database.
+            if ($several) {
+                $asked->choices = array_values(array_filter($asked->choices, static fn (NeedsYouChoice $choice): bool => $choice !== NeedsYouChoice::BackupLink));
+            }
+
+            $question = $asked->id;
         }
 
         foreach ($logical === [] ? [null] : $logical as $name) {
@@ -1180,6 +1190,7 @@ final class ImportPlanner
             $path = match (true) {
                 $reach?->choice === NeedsYouChoice::Upload => DataPath::Upload,
                 $reach?->choice === NeedsYouChoice::StartEmpty => DataPath::Empty,
+                $reach?->choice === NeedsYouChoice::BackupLink => DataPath::BackupLink,
                 $url instanceof ConnectionString && ($reachable || $reach?->choice === NeedsYouChoice::CheckAgain) => DataPath::Url,
                 $backup instanceof SourceBackupFile => DataPath::BackupFile,
                 $url instanceof ConnectionString => DataPath::Url,
@@ -1196,6 +1207,10 @@ final class ImportPlanner
                 $urlRef = $name !== null && $url->database() !== $name ? $this->values->seal($url->withDatabase($name)) : $access->url;
             }
 
+            if ($path === DataPath::BackupLink) {
+                $urlRef = $reach->valueRef;
+            }
+
             $this->data[] = new PlannedDataItem(
                 key: 'data:'.$database->ref.':'.($name ?? '_'),
                 project: $state->project,
@@ -1208,10 +1223,32 @@ final class ImportPlanner
                 urlRef: $urlRef,
                 backup: $path === DataPath::BackupFile ? $backup : null,
                 unlock: $access->unlock,
-                expectedBytes: $path === DataPath::BackupFile ? $backup->sizeBytes : ($several ? null : $database->sizeBytes),
-                question: $path === DataPath::Empty || $path === DataPath::Upload && $reach instanceof NeedsYouAnswer ? null : $question,
+                expectedBytes: $path === DataPath::BackupFile ? $backup?->sizeBytes : ($several ? null : $database->sizeBytes),
+                question: $path === DataPath::Empty || $path === DataPath::BackupLink || $path === DataPath::Upload && $reach instanceof NeedsYouAnswer ? null : $question,
             );
         }
+    }
+
+    /**
+     * Whether launchroom can read a database from outside its source: open
+     * to the internet, or behind an IP allow list (Render) that lets in the
+     * servers the copy may run on: the one picked for the project, else
+     * every server the import could pick. No server with a known address:
+     * an allow list stays closed.
+     */
+    private function opensTo(DataAccess $access, string $project): bool
+    {
+        if ($access->public || $access->allowList === null) {
+            return $access->public;
+        }
+
+        $chosen = $this->answer(NeedsYouType::ChooseServer->value.':'.$project, NeedsYouType::ChooseServer)?->serverId;
+        $ips = array_values(array_filter(array_map(
+            static fn (ImportServerData $server): ?string => $chosen === null || $server->id === $chosen ? $server->publicIp : null,
+            $this->context->servers,
+        ), is_string(...)));
+
+        return $access->letsIn($ips);
     }
 
     // ── Services ───────────────────────────────────────────────────────
@@ -1236,7 +1273,10 @@ final class ImportPlanner
                 continue;
             }
 
-            $child = in_array($item->kind, [SourceServiceKind::Worker, SourceServiceKind::Cron], true) && $item->volumes === [] && $this->customDomains($item) === [];
+            // Config files ride along on a child (D65); a volume needs a service of its own.
+            $child = in_array($item->kind, [SourceServiceKind::Worker, SourceServiceKind::Cron], true)
+                && array_all($item->volumes, static fn (SourceVolume $volume): bool => $volume->kind === SourceVolumeKind::File)
+                && $this->customDomains($item) === [];
             $forms[$ref] = ['form' => match (true) {
                 $item->kind === SourceServiceKind::Compose => 'compose',
                 $item->git instanceof SourceGit => $child ? 'child' : 'app',
@@ -1349,9 +1389,9 @@ final class ImportPlanner
         }
 
         $build = $kind === ServiceKind::App ? $this->build($service, $state, $notes) : null;
-        [$volumes, $files] = $web ? $this->mounts($service, $key, $state, $notes) : [[], []];
+        [$volumes, $files] = $this->mounts($service, $key, $state, $notes, filesOnly: ! $web, files: $kind !== ServiceKind::Cron);
 
-        if (! $web && $service->volumes !== []) {
+        if (! $web && array_any($service->volumes, static fn (SourceVolume $volume): bool => $volume->kind !== SourceVolumeKind::File)) {
             $notes[] = new BlueprintNote(Note::Ignored, 'Its volumes aren’t imported: it shares its app’s build.');
         }
 
@@ -1415,7 +1455,11 @@ final class ImportPlanner
         $repository = $this->context->repositories[$git->lookupKey()] ?? null;
 
         if ($repository === null) {
-            $question = $this->ask(NeedsYouType::PickRepository, $service->ref, "Pick the repository of {$service->name}", project: $state->project, detail: "launchroom’s git connections don’t reach {$git->repository}. Pick the repository that holds the same code, or connect its provider first.", repository: $git->repository);
+            // A provider named like the source is the platform's own git (Heroku's `git push heroku`): it names no repository.
+            $detail = $git->provider === $this->inventory->source->value
+                ? "{$this->inventory->source->label()} doesn’t say which repository {$service->name} deploys from. Pick the repository that holds its code, or connect its provider first."
+                : "launchroom’s git connections don’t reach {$git->repository}. Pick the repository that holds the same code, or connect its provider first.";
+            $question = $this->ask(NeedsYouType::PickRepository, $service->ref, "Pick the repository of {$service->name}", project: $state->project, detail: $detail, repository: $git->repository);
             $repository = $question->answer?->repositoryId;
         }
 
@@ -1477,17 +1521,29 @@ final class ImportPlanner
 
     /**
      * Volumes (created empty, with an upload offered) and file mounts
-     * (config files with their content kept by ref).
+     * (config files with their content kept by ref). A worker or cron
+     * ($filesOnly) gets its config files only; a cron gets none ($files
+     * false: D65 writes them into long-running containers).
      *
      * @param  list<BlueprintNote>  $notes
      * @return array{list<string>, list<ConfigFile>}
      */
-    private function mounts(SourceService $service, string $key, ProjectState $state, array &$notes): array
+    private function mounts(SourceService $service, string $key, ProjectState $state, array &$notes, bool $filesOnly = false, bool $files = true): array
     {
         $volumes = [];
-        $files = [];
+        $mounted = [];
 
         foreach ($service->volumes as $volume) {
+            if ($filesOnly && $volume->kind !== SourceVolumeKind::File) {
+                continue;
+            }
+
+            if (! $files && $volume->kind === SourceVolumeKind::File) {
+                $notes[] = new BlueprintNote(Note::Ignored, "The file at {$volume->mountPath} isn’t imported: crons run without config files here. Add what it holds as variables, or as a config file on its app.");
+
+                continue;
+            }
+
             if ($volume->kind === SourceVolumeKind::File) {
                 $content = $volume->content;
                 $file = new ConfigFile($volume->mountPath, '');
@@ -1498,7 +1554,7 @@ final class ImportPlanner
                     continue;
                 }
 
-                $files[] = $file;
+                $mounted[] = $file;
                 $state->literal($key, PlannedLiteral::FILE, $volume->mountPath, $content);
 
                 continue;
@@ -1523,7 +1579,7 @@ final class ImportPlanner
             }
         }
 
-        return [$volumes, $files];
+        return [$volumes, $mounted];
     }
 
     /**
@@ -1590,13 +1646,16 @@ final class ImportPlanner
                 $www = false;
             }
 
-            $domains[] = new BlueprintDomain($hostname, $redirect, $www);
+            // Response headers ride along on a domain that serves the app (a redirect sends nothing else).
+            $headers = $redirect === null ? $domain->headers : [];
+            $domains[] = new BlueprintDomain($hostname, $redirect, $www, $headers);
             $this->plannedHostnames[] = $hostname;
-            $this->domains[] = new PlannedDomainItem('domain:'.$hostname, $state->project, $key, $hostname, $service->ref, $domain->dnsAtSource, $redirect);
+            $this->domains[] = new PlannedDomainItem('domain:'.$hostname, $state->project, $key, $hostname, $service->ref, $domain->dnsAtSource, $redirect, $headers, $domain->sourceRecords);
 
             if ($www) {
                 $this->plannedHostnames[] = 'www.'.$hostname;
-                $this->domains[] = new PlannedDomainItem('domain:www.'.$hostname, $state->project, $key, 'www.'.$hostname, $service->ref, $domain->dnsAtSource, $hostname);
+                $wwwAtSource = $hostnames['www.'.$hostname] ?? null;
+                $this->domains[] = new PlannedDomainItem('domain:www.'.$hostname, $state->project, $key, 'www.'.$hostname, $service->ref, $domain->dnsAtSource, $hostname, sourceRecords: $wwwAtSource instanceof SourceDomain ? $wwwAtSource->sourceRecords : []);
             }
         }
 
@@ -1637,6 +1696,32 @@ final class ImportPlanner
 
             $key = $state->freeKey($service->name.'-'.$task->name);
             $state->emit($key);
+
+            // A request-path cron (D139, Vercel crons): the same request on the app's private address.
+            if ($task->request instanceof CronRequest) {
+                $problems = CronRequestRules::errors($task->request);
+
+                if ($problems !== []) {
+                    $state->notes[] = new BlueprintNote(Note::Refused, "{$task->name} of {$service->name}: ".reset($problems));
+
+                    continue;
+                }
+
+                $schedule->request = $task->request;
+                $crons[] = new BlueprintService(
+                    key: $key,
+                    name: $this->serviceName($task->name),
+                    kind: ServiceKind::Cron,
+                    parent: $parent,
+                    notes: [new BlueprintNote(Note::Translated, "Requests {$task->request->label()} on {$service->name} at its private address on every run"
+                        .($task->request->sendsCronSecret() ? ', with its CRON_SECRET as the bearer token' : '').'.')],
+                    schedule: $schedule,
+                    origin: $this->origin($subject, $service->ref),
+                );
+
+                continue;
+            }
+
             $crons[] = new BlueprintService(
                 key: $key,
                 name: $this->serviceName($task->name),
@@ -1926,7 +2011,7 @@ final class ImportPlanner
         $make = static fn (string $value): BlueprintVariable => new BlueprintVariable($name, $value, $secret, $variable->preview);
 
         if (! $variable->readable) {
-            $question = $this->ask(NeedsYouType::ValueUnknown, $owner.':'.$variable->key.($variable->preview ? ':preview' : ''), "Paste the value of {$variable->key}", project: $state->project, detail: "{$this->inventory->source->label()} doesn’t hand out this value. Copy it from where you keep it.", variable: $variable->key, service: $key);
+            $question = $this->ask(NeedsYouType::ValueUnknown, $owner.':'.$variable->key.($variable->preview ? ':preview' : ''), "Paste the value of {$variable->key}".($variable->preview ? ' for previews' : ''), project: $state->project, detail: "{$this->inventory->source->label()} doesn’t hand out this value. Copy it from where you keep it.", variable: $variable->key, service: $key);
             $answer = $question->answer;
 
             if ($answer?->choice === NeedsYouChoice::ProvideValue && $this->values->has($answer->valueRef)) {
@@ -2436,7 +2521,7 @@ final class ImportPlanner
         }
 
         $complete = match ($answer->choice) {
-            NeedsYouChoice::ProvideValue => $this->values->has($answer->valueRef),
+            NeedsYouChoice::ProvideValue, NeedsYouChoice::BackupLink => $this->values->has($answer->valueRef),
             NeedsYouChoice::Rename, NeedsYouChoice::SetSchedule => $answer->text !== null && trim($answer->text) !== '',
             NeedsYouChoice::UseServer => $answer->serverId !== null,
             NeedsYouChoice::PickRepository => $answer->repositoryId !== null,

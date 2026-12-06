@@ -10,6 +10,7 @@ import { ChooseStep, chooseLabel } from '@/features/imports/choose-step';
 import { CancelImport } from '@/features/imports/cancel-import';
 import { ImportWizard } from '@/features/imports/import-wizard';
 import type { Answer } from '@/features/imports/needs-you';
+import { serverIps } from '@/features/imports/plan';
 import {
     consequenceLine,
     ReviewFooter,
@@ -210,6 +211,7 @@ export default function ImportPlan(props: Props) {
                             onAnswer={answer}
                             answering={saving}
                             repositories={props.repositories}
+                            serverIps={serverIps(props.servers)}
                         />
                     )}
                 </ImportWizard>

@@ -1,0 +1,14 @@
+[
+  {
+    "cursor": "c-cd-3",
+    "customDomain": {
+      "id": "cdm-cqea2b3c4d5e6f7g8h9d",
+      "name": "docs.acme.dev",
+      "domainType": "subdomain",
+      "publicSuffix": "dev",
+      "redirectForName": "",
+      "verificationStatus": "verified",
+      "createdAt": "2026-11-20T10:00:00Z"
+    }
+  }
+]

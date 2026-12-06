@@ -12,8 +12,9 @@ namespace App\Enums;
  * exposure; backups only through the opt-in `data:transfer` on the transfer
  * endpoints; exec only through the opt-in `run` on the command endpoints,
  * D105, and never a console or SSH; image changes only through `update` on
- * the app-update endpoint, D106). Values are stored on tokens: never
- * rename one.
+ * the app-update endpoint, D106; imports from other platforms only through
+ * `projects:import` on the import endpoints, D134). Values are stored on
+ * tokens: never rename one.
  */
 enum ApiAbility: string
 {
@@ -27,6 +28,7 @@ enum ApiAbility: string
     case Run = 'run';
     case Fix = 'fix';
     case Update = 'update';
+    case ProjectsImport = 'projects:import';
 
     /**
      * The team permission this ability lets a token exercise (∩ the role),
@@ -50,6 +52,8 @@ enum ApiAbility: string
             self::Fix => Permission::ManageProjects,
             // Only the app-update endpoint is routed with it, next to `deploy` (D106).
             self::Update => Permission::ManageProjects,
+            // Only the import endpoints are routed with it (D134, docs/25 §6.6).
+            self::ProjectsImport => Permission::ImportProjects,
         };
     }
 
@@ -74,6 +78,7 @@ enum ApiAbility: string
             self::Run => 'Run commands',
             self::Fix => 'Apply suggested fixes',
             self::Update => 'Update apps',
+            self::ProjectsImport => 'Import projects',
         };
     }
 
@@ -90,6 +95,7 @@ enum ApiAbility: string
             self::Run => 'Run one-off commands in a service\'s live version, like migrations. Every run is audited.',
             self::Fix => 'Apply the fix launchroom suggests for a failed deployment, like the port the app listens on, and redeploy. Needs Deploy too.',
             self::Update => 'Update image services to a newer release launchroom found, after a backup of their data. Needs Deploy too.',
+            self::ProjectsImport => 'Connect another platform and import its projects, databases and domains. Tokens you send are sealed and never shown again.',
         };
     }
 

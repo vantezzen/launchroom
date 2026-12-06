@@ -29,6 +29,7 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/build/buildkitd"
 	"github.com/vantezzen/launchroom/daemon/internal/build/presets"
+	"github.com/vantezzen/launchroom/daemon/internal/build/secpatch"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -110,6 +111,8 @@ type Job struct {
 	workspace *workspace
 	// contextDir is the workspace root of a workspace app (set by Run).
 	contextDir string
+	// srcDir is the checkout's root (set by Run).
+	srcDir string
 }
 
 // Outcome is a successful build or plan.
@@ -215,6 +218,7 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 		}
 		return nil, fail(class, "clone", err)
 	}
+	job.srcDir = src
 	dir, err := appDir(src, job.Inputs.RootDir)
 	if err != nil {
 		return nil, fail(state.FailureConfig, "clone", err)
@@ -284,7 +288,16 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 		next = &nextCapture{sink: sink}
 		buildSink = next
 	}
+	var patches *secpatch.Capture
+	if res.secPlan != nil && !res.secPlan.Empty() {
+		patches = secpatch.NewCapture(buildSink, res.secPlan)
+		buildSink = patches
+	}
 	img, err := b.build(ctx, &job, work, res, buildSink)
+	if patches != nil {
+		res.summary.SecurityPatches = orderPatchResults(job.Inputs.SecurityPatches, res.summary.SecurityPatches, patches.Results())
+		out.Summary.SecurityPatches = res.summary.SecurityPatches
+	}
 	if err != nil {
 		var be *Error
 		if errors.As(err, &be) && be.Summary == nil {
@@ -325,6 +338,9 @@ type resolved struct {
 	// contextDir is the BuildKit build context: the app folder, or the
 	// workspace root of a workspace app.
 	contextDir string
+	// secPlan is the dependency security patches the build container
+	// applies (D140); nil without any.
+	secPlan *secpatch.Plan
 }
 
 func presetApplied(r *presets.Result, decision string) bool {
@@ -397,6 +413,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 				s.Warnings = append(s.Warnings, phpWarning)
 			}
 			dockerfileRuntime(facts, bs, disabled, s, sink)
+			s.SecurityPatches = skipAllPatches(job.Inputs.SecurityPatches, state.SkipDockerfile, sink)
 		}
 		return inline, err
 	}
@@ -456,6 +473,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 			s.Warnings = append(s.Warnings, phpWarning)
 		}
 		dockerfileRuntime(facts, bs, disabled, s, sink)
+		s.SecurityPatches = skipAllPatches(job.Inputs.SecurityPatches, state.SkipDockerfile, sink)
 		r.dockerfileDir, r.dockerfileName, r.dockerArgs = filepath.Dir(dfPath), filepath.Base(dfPath), df.Args
 		if ws := job.workspace; ws != nil {
 			if raw, err := root.ReadFile(dfName); err == nil && dockerfileWantsWorkspace(string(raw), ws) {
@@ -535,6 +553,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		return nil, e
 	}
 
+	runtimes := b.patchRuntimes(&rp, job, rpEnv, planDir, root.FS(), sink)
 	if rp.info.Provider == "php" && lockFloor.Major > 0 {
 		b.raisePhp(rp, lockFloor, s, sink)
 	}
@@ -619,6 +638,10 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 	s.Port = &p
 	if rp.info.Provider == "node" && b.o.Resources != nil {
 		limitNodeBuild(rp.result.Plan, b.o.Resources(), job.Env)
+	}
+	if len(job.Inputs.SecurityPatches) > 0 {
+		r.secPlan = b.patchDependencies(rp, job, planDir, sink)
+		s.SecurityPatches = orderPatchResults(job.Inputs.SecurityPatches, runtimes, r.secPlan.Decided())
 	}
 	dropConfigSecrets(rp.result.Plan, envNames)
 	raw, err := json.Marshal(rp.result.Plan)

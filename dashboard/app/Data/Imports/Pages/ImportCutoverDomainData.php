@@ -17,6 +17,7 @@ final class ImportCutoverDomainData extends Data
 {
     /**
      * @param  list<DnsRecordData>  $records
+     * @param  list<string>  $sourceRecords
      */
     public function __construct(
         /** The domain item (`iri_…`): Check now posts to it. */
@@ -32,5 +33,7 @@ final class ImportCutoverDomainData extends Data
         public bool $dnsAtSource,
         public array $records,
         public ?DnsCheckData $check,
+        /** The records the source's DNS has for it now ("TYPE name value"), when it hosts the zone. */
+        public array $sourceRecords = [],
     ) {}
 }

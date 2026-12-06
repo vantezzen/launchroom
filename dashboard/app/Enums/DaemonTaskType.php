@@ -42,4 +42,6 @@ enum DaemonTaskType: string
     case CertRetry = 'cert_retry';
     /** Wake a hibernation group or hibernate it now (Wake now, Hibernate now; feature hibernation, docs/24). */
     case Hibernation = 'hibernation';
+    /** Requests a request-path cron's path once now (Run now, D139; feature `cronRequest`). */
+    case CronRequest = 'cron_request';
 }

@@ -18,6 +18,7 @@ final class DeploymentDetailData extends Data
      * @param  list<EnvSnapshotEntryData>  $env
      * @param  list<BuildHistoryEntryData>  $buildHistory  the service instance's last 30 finished deployments, oldest first
      * @param  list<DeploymentServerData>  $servers  where its replicas run (only while they exist: live, rolling out, ready)
+     * @param  list<DeploymentSecurityPatchData>  $securityPatches
      */
     public function __construct(
         public DeploymentSummaryData $deployment,
@@ -60,5 +61,7 @@ final class DeploymentDetailData extends Data
         public ?DeploymentChecksData $checks = null,
         /** "Deploy now" while it waits for its checks. */
         public bool $canSkipChecks = false,
+        /** What its build was asked to patch and did (D140, "Security updates"). */
+        public array $securityPatches = [],
     ) {}
 }

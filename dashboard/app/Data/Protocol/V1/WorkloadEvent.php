@@ -55,6 +55,8 @@ final class WorkloadEvent extends Data
         /** Why a create_failed event failed, typed at the source. */
         #[UnknownCodeAsNull]
         public WorkloadFailureCode|null|Optional $code = new Optional,
+        /** How a request-path cron's request went (`started` has none; feature `cronRequest`, D139). */
+        public CronRequestOutcome|null|Optional $request = new Optional,
     ) {}
 
     /**

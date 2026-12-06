@@ -70,6 +70,7 @@ export const vocabulary = {
         run: { label: 'Run commands' },
         fix: { label: 'Apply suggested fixes' },
         update: { label: 'Update apps' },
+        'projects:import': { label: 'Import projects' },
     },
     AppUpdates: {
         AppUpdateStatus: {
@@ -616,7 +617,8 @@ export const vocabulary = {
             accepted: { label: 'Accepted risk' },
         },
         FindingLevel: {
-            action_needed: { label: 'Action needed' },
+            action_needed: { label: 'Act now' },
+            fixing: { label: 'Fixing automatically' },
             worth_knowing: { label: 'Worth knowing' },
         },
         FindingReason: {
@@ -629,6 +631,9 @@ export const vocabulary = {
             third_party_image: { label: 'Part of the image, waiting for a fixed version from its maintainers' },
             low_severity: { label: 'Low or medium severity' },
             severity_unknown: { label: 'No severity published' },
+            denial_of_service: { label: 'Can only crash or slow down the service' },
+            limited_impact: { label: 'Can’t run code or reach data' },
+            impact_unknown: { label: 'No published impact, and not critical' },
             no_fix: { label: 'No fixed version yet' },
             local_vector: { label: 'Needs local access to the server' },
             not_public: { label: 'No public domain' },
@@ -647,10 +652,34 @@ export const vocabulary = {
             partial: { isTerminal: true },
             failed: { isTerminal: true },
         },
+        PatchOutcome: {
+            applied: { label: 'Updated', tone: 'active' },
+            skipped: { label: 'Not updated', tone: 'idle' },
+        },
+        PatchSkipReason: {
+            dockerfile: { label: 'the service builds with its own Dockerfile, which launchroom doesn’t change' },
+            not_found: { label: 'this build doesn’t contain that version' },
+            already_fixed: { label: 'the lockfile already asks for a fixed version' },
+            no_lockfile: { label: 'there is no lockfile to update' },
+            unsupported: { label: 'launchroom can’t update this lockfile or package manager yet' },
+            own_override: { label: 'the project already overrides this package itself' },
+            own_install_command: { label: 'the service sets its own install command' },
+            several_lines: { label: 'yarn 1 can’t update one major version of a package that is installed in several' },
+            resolution_failed: { label: 'the package manager couldn’t move to the fixed version (version constraints or conflicts)' },
+            install_failed: { label: 'the install failed with the fixed version, so the build installed the old one' },
+            not_verified: { label: 'after the install, the lockfile still had an affected version' },
+            no_release: { label: 'no release of that line with the fix is available yet' },
+            set_in_launchroom: { label: 'the version is set in the service’s build settings' },
+        },
         SecurityFindingStatus: {
             open: { isTerminal: false },
             dismissed: { isTerminal: false },
             resolved: { isTerminal: false },
+        },
+        SecurityPatchStatus: {
+            pending: { isTerminal: false },
+            deployed: { isTerminal: true },
+            failed: { isTerminal: true },
         },
         Severity: {
             critical: { label: 'Critical', rank: 4, isHighOrCritical: true },

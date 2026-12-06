@@ -1,0 +1,9 @@
+[
+  {
+    "buildpack": {
+      "url": "https://buildpack-registry.s3.amazonaws.com/buildpacks/heroku/ruby.tgz",
+      "name": "heroku/ruby"
+    },
+    "ordinal": 0
+  }
+]

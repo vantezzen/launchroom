@@ -1,0 +1,41 @@
+[
+  {
+    "id": "ff2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "type": "web",
+    "command": "bundle exec puma -C config/puma.rb",
+    "quantity": 2,
+    "size": "standard-1x",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "ff2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a02",
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "type": "worker",
+    "command": "bundle exec sidekiq -C config/sidekiq.yml",
+    "quantity": 1,
+    "size": "standard-1x",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  },
+  {
+    "id": "ff2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a03",
+    "app": {
+      "id": "1f2e3d4c-5b6a-4978-8a6b-5c4d3e2f1a01",
+      "name": "acme-web"
+    },
+    "type": "clock",
+    "command": "bundle exec rake reports:nightly",
+    "quantity": 0,
+    "size": "standard-1x",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-11-20T10:00:00Z"
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "domains": [
+    {
+      "name": "acme.dev",
+      "serviceType": "zeit.world",
+      "nameservers": [
+        "ns1.vercel-dns.com",
+        "ns2.vercel-dns.com"
+      ],
+      "verified": true
+    },
+    {
+      "name": "acme-docs.com",
+      "serviceType": "external",
+      "verified": true
+    }
+  ],
+  "pagination": {
+    "count": 2,
+    "next": null,
+    "prev": null
+  }
+}

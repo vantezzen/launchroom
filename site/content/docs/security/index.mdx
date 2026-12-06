@@ -10,7 +10,8 @@ Select **Security** in the sidebar. The page covers every project of your team a
 | Part | What it shows | Details |
 |---|---|---|
 | Status | How many things there are to fix, which protections are on, packages watched, attacks blocked and how many public services block attacks | |
-| Action needed | What to fix now: one card per package with the update that fixes it, what an attacker could do and the affected services | [Alert levels](/docs/security/alert-levels) |
+| Act now | What only you can fix: one card per package with the update that fixes it, what an attacker could do and the affected services. Usually empty | [Alert levels](/docs/security/alert-levels) |
+| Fixed for you | Security updates launchroom made at build time in the last 30 days and the ones on their way, with the versions and the deployment | [Alert levels](/docs/security/alert-levels#fixed-for-you) |
 | Web firewall | Blocked requests per hour, the mix of attack kinds, services that only log attacks, the latest blocks and the most targeted services | [Web firewall](/docs/security/web-firewall) |
 | Worth knowing | Everything else, folded away until you open it: development dependencies, operating system packages, runtimes past their end of life | [Alert levels](/docs/security/alert-levels#worth-knowing) |
 | Inventory | Search for a package or runtime across all services, and the runtimes, engines and base images in use | [Inventory](/docs/security/inventory) |
@@ -21,7 +22,7 @@ Under the cards, past findings stay findable: **Marked not affected** and **Fixe
 
 ## One card per thing to fix
 
-A single update often fixes many advisories at once, in every service that uses the package. So **Action needed** shows one card per package, not one per advisory or service. A card says:
+A single update often fixes many advisories at once, in every service that uses the package. So **Act now** shows one card per package, not one per advisory or service. A card says:
 
 - the update, for example **Update next to 15.5.24**, and the versions you run;
 - what an attacker could do, in plain words, from the kinds of weakness the advisories describe;

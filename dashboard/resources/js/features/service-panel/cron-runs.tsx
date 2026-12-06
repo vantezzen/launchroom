@@ -1,11 +1,14 @@
 import { Check, CircleDashed, X } from 'lucide-react';
+import { formatMs } from '@/features/service-settings/cron-request-api';
 import { formatDuration, relativeTime } from '@/lib/format';
 
 /**
  * A cron service's recent runs, newest first (G19): when each started, how
  * long it took and how it ended, in words for a failed run ("Exited with
  * code 1"). Each state has its own icon and word, not only a colour. A
- * run started with Run now says so (D131).
+ * run started with Run now says so (D131). A request-path cron's run says
+ * what the app answered ("HTTP 200 in 140 ms") and shows the start of a
+ * failed answer (D139).
  */
 export function CronRuns({ runs }: { runs: App.Data.Services.CronRunData[] }) {
     if (runs.length === 0) {
@@ -22,7 +25,17 @@ export function CronRuns({ runs }: { runs: App.Data.Services.CronRunData[] }) {
                         className="flex min-w-0 items-start gap-2"
                     >
                         <RunIcon run={run} />
-                        <span className="min-w-0">{describe(run)}</span>
+                        <span className="flex min-w-0 flex-col">
+                            <span>{describe(run)}</span>
+                            {run.failed && run.response && (
+                                <span
+                                    className="truncate type-mono-small"
+                                    title={run.response}
+                                >
+                                    {run.response}
+                                </span>
+                            )}
+                        </span>
                     </li>
                 ))}
             </ul>
@@ -65,6 +78,18 @@ function describe(run: App.Data.Services.CronRunData): string {
 
     if (run.running) {
         return `${when ?? verb}, still running`;
+    }
+
+    if (run.statusCode !== null || run.requestError !== null) {
+        const head = when ?? `Ended ${relativeTime(run.finishedAt ?? '')}`;
+        const answer =
+            run.statusCode !== null
+                ? `HTTP ${run.statusCode}`
+                : `no answer: ${run.requestError}`;
+        const ms =
+            run.durationMs !== null ? ` in ${formatMs(run.durationMs)}` : '';
+
+        return `${head}, ${run.failed ? 'failed, ' : ''}${answer}${ms}`;
     }
 
     const outcome = run.failed
