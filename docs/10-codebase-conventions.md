@@ -147,7 +147,7 @@ Deliberately **not** used: `lorisleiva/laravel-actions` (plain final classes are
 - **Fake daemon**: an in-process `FakeDaemon` (`tests/Support`) that consumes NodeStates and tasks and emits reports. Used to test the deployment state machine end to end without Docker.
 - **Contract tests**: PHP-rendered NodeStates and task specs validate against `protocol/` JSON Schemas; Go fixtures in `protocol/fixtures` round-trip in both languages.
 - **Scheduler**: property-style tests (anti-affinity holds, stateful services never move, capacity respected).
-- `phpunit.xml` forces the `launchroom_test` DB and array/sync drivers via both `<env>` and `<server>`, so tests can never touch dev data, whichever shell runs them. Parallel workstreams override the database with `TEST_DB` (AGENTS.md). It sets `memory_limit=2048M` for the full suite in one process.
+- `phpunit.xml` forces the `launchroom_test` DB and array/sync drivers via both `<env>` and `<server>`, so tests can never touch dev data, whichever shell runs them. Parallel workstreams override the database with `TEST_DB` (AGENTS.md). It sets `memory_limit=2048M` for the full suite in one process. A parallel run with a workstream's `TEST_DB` drops its worker copies afterwards; `make dev-clean` drops the workstream databases ([11](11-installation-and-dev.md) §6).
 
 ### 2.5 Page props and query budgets
 
@@ -264,6 +264,7 @@ Rules:
 - Structured logging (`log/slog`, JSON). Secrets are typed (`internal/secret`, with a redacting `LogValue`).
 - Host capabilities are probed up front into host facts (`hostinfo`, buildkitd's AppArmor sysctls, Caddy's image labels); an error text decides only where nothing can be probed, and the code says why (BuildKit's I/O weight).
 - Reconciler functions are pure where possible (`plan := Diff(desired, actual)` then `Apply(plan)`), unit-tested on the diff, integration-tested on apply.
+- Integration tests (`daemon/test/integration`, `make test-daemon-integration`) run in an ephemeral dind daemon; after a run it keeps only its pulled images. A test that takes minutes on its own (a full framework build, every database engine) calls `slow(t)`, so `ARGS=-test.short` gives a quick pass without them; the full gate runs everything.
 - Fuzz the NodeState/task parsers, the signature verification path and the guard's request parsing (`internal/state`, `internal/identity`, `internal/guard`). Run `golangci-lint` and `govulncheck` in CI.
 - Every version is reproducibly built, signed (cosign) and multi-arch (amd64, arm64).
 

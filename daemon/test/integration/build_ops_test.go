@@ -52,6 +52,7 @@ func runImage(ctx context.Context, t *testing.T, be *buildEnv, image state.Image
 // A Turborepo app (apps/web, Next.js, importing @repo/ui) builds from the
 // workspace root, filtered to the app, and serves from its folder.
 func TestBuildTurboWorkspaceApp(t *testing.T) {
+	slow(t)
 	be := setupBuild(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
 	defer cancel()
@@ -102,6 +103,7 @@ func TestBuildTurboWorkspaceApp(t *testing.T) {
 // A Laravel 12 app with Filament and Horizon builds without a single
 // extension named by the user: composer.lock asks for intl, zip and pcntl.
 func TestBuildLaravelFilamentDependencyExtensions(t *testing.T) {
+	slow(t)
 	be := setupBuild(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
 	defer cancel()

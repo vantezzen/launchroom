@@ -27,6 +27,7 @@ import (
 // connected to Postgres: the build adds pdo_pgsql through Railpack, and the
 // running image has the driver and uses the pgsql connection (docs/04 §3.1).
 func TestBuildLaravelWithPostgresDriver(t *testing.T) {
+	slow(t)
 	be := setupBuild(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
 	defer cancel()

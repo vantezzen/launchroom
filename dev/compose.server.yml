@@ -21,8 +21,10 @@ services:
     # The ONLY privileged containers in the stack are the dind fake servers.
     privileged: true
     # Everything deployed in dev runs inside the fake servers: cap them so a
-    # busy test app can't take the whole machine.
+    # busy test app can't take the whole machine (CPU and memory; the nested
+    # workloads have their own limits below that).
     cpus: ${LR_DEV_SERVER_CPUS:-2}
+    mem_limit: ${LR_DEV_SERVER_MEM:-4g}
     restart: unless-stopped
     environment:
       # Extra system image pins (host config): `make caddy-image-pin` adds the
@@ -38,6 +40,11 @@ services:
       # Redirects point at the host-mapped HTTPS port (apps on https://<name>.localhost:8443).
       LR_INGRESS_HTTPS_PORT: "${LR_DEV_HTTPS_PORT:-8443}"
       LR_DOCKERD_ARGS: ${LR_DEV_DOCKERD_ARGS:-}
+      # One build at a time: launchroomd derives its slots from the host's
+      # cores (all of the dev VM's), not from the cap above.
+      LR_BUILD_SLOTS: ${LR_DEV_BUILD_SLOTS:-1}
+      # A parallel Postgres copy (D145) gets two jobs within the 2-CPU cap.
+      LR_IMPORT_JOBS: ${LR_DEV_IMPORT_JOBS:-2}
       # Fixture repositories are cloned over plain http from the dev git server
       # and the dev Forgejo (profile "forgejo", docs/19 §8).
       LR_BUILD_INSECURE_GIT_HOSTS: git-fixtures,forgejo

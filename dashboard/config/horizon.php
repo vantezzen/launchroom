@@ -272,9 +272,10 @@ return [
             ],
         ],
 
+        // The dev stack (dev/compose.yml caps the horizon container's memory).
         'local' => [
             'supervisor-1' => [
-                'maxProcesses' => 3,
+                'maxProcesses' => 2,
             ],
             'supervisor-alerts' => [
                 'maxProcesses' => 1,

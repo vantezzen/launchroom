@@ -6,6 +6,7 @@ use App\Jobs\Git\PollTrackedRefsJob;
 use App\Services\Moves\InstanceFreeze;
 use App\Services\Scheduling\ScheduleLocks;
 use App\Services\Scheduling\SchedulerHeartbeat;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule as EventSchedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -14,6 +15,16 @@ use Illuminate\Support\Facades\Schedule;
 // few times its usual run time (never Laravel's default 24 h): a scheduler
 // killed mid-run must not keep a command locked for a day (tests/Arch/ScheduleMutexTest).
 
+// Local dev only (config launchroom.schedule.relaxed): fallback ticks less
+// often, so an idle dev stack doesn't start ~30 PHP processes a minute.
+// Housekeeping sweeps every 5 minutes instead of every minute; the 15 s
+// ticks every minute.
+$relaxed = config()->boolean('launchroom.schedule.relaxed');
+$sweep = $relaxed ? '*/5 * * * *' : '* * * * *';
+$tick = static fn (string $command): Event => $relaxed
+    ? Schedule::command($command)->everyMinute()
+    : Schedule::command($command)->everyFifteenSeconds();
+
 // Liveness hysteresis, rescheduling off dead servers, lease expiry and stuck
 // build pins (docs/03 §7, §9, docs/02 §6). Every 15 s: replicas move 90–105 s
 // after a server's last contact.
@@ -21,7 +32,7 @@ Schedule::command('launchroom:servers:check-liveness')->everyFifteenSeconds()->w
 
 // System image pins and other instance-wide NodeState inputs change with an
 // update: re-render every NodeState once when they differ (RefreshNodeStates).
-Schedule::command('launchroom:node-states:refresh')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:node-states:refresh')->cron($sweep)->withoutOverlapping(10);
 
 // GitHub polling fallback for tracked refs when webhooks are stale (docs/06 §2).
 Schedule::job(new PollTrackedRefsJob)->everyMinute()->name('github:poll-tracked-refs')->withoutOverlapping(10);
@@ -29,11 +40,11 @@ Schedule::job(new PollTrackedRefsJob)->everyMinute()->name('github:poll-tracked-
 // Drained workloads and deployment timeouts (docs/04 §6, §8).
 Schedule::command('launchroom:deployments:sweep')->everyMinute()->withoutOverlapping(10);
 // Push deployments waiting for their commit's checks (D111): the webhook fallback.
-Schedule::command('launchroom:deployments:check-gates')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:deployments:check-gates')->cron($sweep)->withoutOverlapping(10);
 
 // Interactive sessions no server picked up (docs/03 §11.3).
-Schedule::command('launchroom:sessions:sweep')->everyMinute()->withoutOverlapping(10);
-Schedule::command('launchroom:remote-access:sweep')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:sessions:sweep')->cron($sweep)->withoutOverlapping(10);
+Schedule::command('launchroom:remote-access:sweep')->cron($sweep)->withoutOverlapping(10);
 
 // Backups: due schedules, retention, task follow-up, restores (docs/14 §3).
 Schedule::command('launchroom:backups:tick')->everyMinute()->withoutOverlapping(10);
@@ -46,7 +57,7 @@ Schedule::command('launchroom:transfers:sweep')->everyFiveMinutes()->withoutOver
 Schedule::command('launchroom:domains:verify')->everyFiveMinutes()->withoutOverlapping(15);
 
 // A dashboard domain being set up: DNS, certificate, HTTPS test (docs/05 §4.1).
-Schedule::command('launchroom:dashboard-domain:check')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:dashboard-domain:check')->cron($sweep)->withoutOverlapping(10);
 
 // Rollback targets whose images Zot's retention removed (docs/04 §8).
 Schedule::command('launchroom:registry:check-retained-images')->hourly()->withoutOverlapping(60);
@@ -75,7 +86,7 @@ Schedule::command('launchroom:volumes:retire')->everyFifteenMinutes()->withoutOv
 Schedule::command('launchroom:mesh:maintain')->everyFiveMinutes()->withoutOverlapping(15);
 
 // Automatic shared certificate storage: the Valkey ACL user lives in memory only (docs/05 §5).
-Schedule::command('launchroom:ingress:cert-storage-user')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:ingress:cert-storage-user')->cron($sweep)->withoutOverlapping(10);
 
 // Request trace keys: one per edge, rotated every 30 days, readable 90 days (docs/23 §4).
 Schedule::command('launchroom:traces:keys')->hourlyAt(13)->withoutOverlapping(60);
@@ -110,7 +121,7 @@ Schedule::command('launchroom:api:prune')->dailyAt('04:53')->withoutOverlapping(
 Schedule::command('launchroom:audit:checkpoint')->everyTenMinutes()->withoutOverlapping(30)
     ->after(static fn () => Artisan::call('launchroom:audit:verify', ['--from-checkpoint' => true]));
 Schedule::command('launchroom:audit:verify')->dailyAt('03:41')->withoutOverlapping(180);
-Schedule::command('launchroom:audit:deliver')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:audit:deliver')->cron($sweep)->withoutOverlapping(10);
 
 // Security center (docs/22 §3–4): OSV every 6 hours (jittered), KEV and
 // endoflife.date daily, backfill and re-evaluation hourly, retention daily.
@@ -122,17 +133,17 @@ Schedule::command('launchroom:security:prune')->dailyAt('04:29')->withoutOverlap
 Schedule::command('launchroom:security:updates')->everyMinute()->withoutOverlapping(10);
 
 // Generate a Dockerfile (docs/20 §5): timeouts and missed task events, then housekeeping.
-Schedule::command('launchroom:dockerfile-generations:sweep')->everyMinute()->withoutOverlapping(10);
+Schedule::command('launchroom:dockerfile-generations:sweep')->cron($sweep)->withoutOverlapping(10);
 Schedule::command('launchroom:dockerfile-generations:prune')->dailyAt('04:37')->withoutOverlapping(120);
 
 // Server moves and the control-plane move (docs/14 §13): every 15 s, and
 // right after the tasks and deployments they wait for (AdvanceServerMovesJob).
-Schedule::command('launchroom:moves:tick')->everyFifteenSeconds()->withoutOverlapping(5);
+$tick('launchroom:moves:tick')->withoutOverlapping(5);
 
 // Project imports (docs/25 §6): every 15 s, and right after the tasks and
 // deployments they wait for (AdvanceImportRunsJob); what they read from a
 // source goes 7 days after they ended.
-Schedule::command('launchroom:imports:tick')->everyFifteenSeconds()->withoutOverlapping(5);
+$tick('launchroom:imports:tick')->withoutOverlapping(5);
 Schedule::command('launchroom:imports:purge')->dailyAt('04:57')->withoutOverlapping(120);
 
 // While the control plane is handed over to a new server (and after it moved

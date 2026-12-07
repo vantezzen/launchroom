@@ -35,6 +35,7 @@ import (
 // built without the adapter (decision removed → `next start` with the full
 // node_modules) must give a larger image.
 func TestBuildNextAdapterAndRun(t *testing.T) {
+	slow(t)
 	be := setupBuild(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
 	defer cancel()

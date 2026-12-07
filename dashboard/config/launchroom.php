@@ -523,6 +523,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Storage engines of Bucket services (D144)
+    |--------------------------------------------------------------------------
+    |
+    | Like the database engines: digest-pinned upstream images per version,
+    | newest first. versitygw keeps objects as plain files on the volume.
+    |
+    */
+
+    'storage_engines' => [
+        'versitygw' => ['images' => [
+            '1.9' => 'docker.io/versity/versitygw@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7', // v1.9.0 (deploy/pins.env LR_VERSITYGW_IMAGE)
+        ]],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Scheduling and deployments (docs/02 §2, docs/04 §6–8)
     |--------------------------------------------------------------------------
     */
@@ -1078,9 +1094,20 @@ return [
         'remote_size_margin' => 1.5,
         'remote_min_margin_bytes' => 1024 * 1024 * 1024,
         'remote_max_bytes' => (int) env('LAUNCHROOM_IMPORT_REMOTE_MAX_BYTES', 100 * 1024 * 1024 * 1024),
+        // Object storage copies (D144): a source bucket above this size (or
+        // object count) isn't copied unless the cap is raised here.
+        'object_copy_max_bytes' => (int) env('LAUNCHROOM_IMPORT_OBJECT_COPY_MAX_BYTES', 100 * 1024 * 1024 * 1024),
+        'object_copy_max_objects' => (int) env('LAUNCHROOM_IMPORT_OBJECT_COPY_MAX_OBJECTS', 1_000_000),
         // A gap this long between two moves of a running import counts as a
         // restart ("Picked up where it stopped at …").
         'resume_gap_seconds' => 300,
+        // The final copy (D145): a Postgres source larger than this (its size
+        // from the reach step) is copied with several jobs (pg_dump -Fd -j and
+        // pg_restore -j through a staging volume) on servers with finalCopy;
+        // the copy's throwaway then gets this many CPUs (launchroomd runs two
+        // jobs per CPU at most, within its own LR_IMPORT_JOBS).
+        'parallel_copy_min_bytes' => (int) env('LAUNCHROOM_IMPORT_PARALLEL_COPY_MIN_BYTES', 2 * 1024 * 1024 * 1024),
+        'parallel_copy_cpus' => 2.0,
         // A pasted link to a dump (reach_database, docs/25 §4.1) may be plain
         // http only where launchroomd also reaches private addresses: local
         // development, whose replay server serves dumps over http.
@@ -1102,6 +1129,23 @@ return [
         // Template URLs on a private network (and plain http) are refused
         // (docs/09 R5); local dev serves its test templates from a container.
         'private_network_urls' => (bool) env('LAUNCHROOM_TEMPLATE_PRIVATE_URLS', env('APP_ENV') === 'local'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Scheduler (routes/console.php)
+    |--------------------------------------------------------------------------
+    |
+    | Local development only: `relaxed` runs the fallback ticks less often
+    | (moves and imports every minute instead of every 15 s, housekeeping
+    | sweeps every 5 minutes), which keeps an idle dev stack quiet. Work that
+    | daemon tasks and deployments nudge is unaffected. Ignored unless the app
+    | runs with APP_ENV=local (dev/compose.yml sets it).
+    |
+    */
+
+    'schedule' => [
+        'relaxed' => env('APP_ENV') === 'local' && (bool) env('LAUNCHROOM_SCHEDULE_RELAXED', false),
     ],
 
 ];

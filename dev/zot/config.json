@@ -14,7 +14,7 @@
           "repositories": ["apps/**"],
           "deleteReferrers": true,
           "deleteUntagged": true,
-          "keepTags": [{ "mostRecentlyPushedCount": 10 }]
+          "keepTags": [{ "mostRecentlyPushedCount": 5 }]
         },
         {
           "repositories": ["cache/**"],
@@ -26,8 +26,8 @@
           "repositories": ["mirror/**"],
           "deleteReferrers": false,
           "deleteUntagged": true,
-          "keepTags": [{ "pulledWithin": "720h" }],
-          "keepUntagged": { "pulledWithin": "720h" }
+          "keepTags": [{ "pulledWithin": "168h" }],
+          "keepUntagged": { "pulledWithin": "168h" }
         }
       ]
     }

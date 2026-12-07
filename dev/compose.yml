@@ -13,6 +13,11 @@
 #   - Only the dind "fake servers" are privileged. Deployed test apps, their
 #     images and volumes live in the fake servers' nested Docker, whose state
 #     is kept in named volumes.
+#   - Every long-running service has a CPU and memory cap (LR_DEV_* in
+#     dev/.env to change them), so a busy test app, a build or a leak slows
+#     the dev stack down instead of the whole machine. `make dev-status` shows
+#     what runs and what it uses; optional parts (profiles, import sources)
+#     stop again with `make down-dev-extras`.
 #
 # All credentials below are DEV-ONLY defaults for a stack that is reachable
 # from 127.0.0.1 only. Never reuse them anywhere else.
@@ -89,6 +94,14 @@ x-dashboard-env: &dashboard-env
   # add a key in Settings → Dockerfile generation to try the real one.
   LAUNCHROOM_DOCKERFILE_MODEL: ${LR_DOCKERFILE_MODEL:-stub}
   LAUNCHROOM_DOCKERFILE_STUB_RESPONSE: /var/www/html/tests/Fixtures/Dockerfiles/unplannable-site.json
+  # Dev only (config/launchroom.php `schedule.relaxed`): the scheduler's
+  # fallback ticks run less often (routes/console.php); event-driven work
+  # (jobs nudged by daemon tasks) is unaffected. Set to false to match production.
+  LAUNCHROOM_SCHEDULE_RELAXED: ${LR_DEV_SCHEDULE_RELAXED:-true}
+  # Every scheduled command is a fresh `php artisan` process: the dev ini
+  # (dev/dashboard/php) turns on OPcache's file cache for the CLI, so they
+  # don't recompile the framework each time (timestamps are still checked).
+  PHP_INI_SCAN_DIR: ":/opt/launchroom-dev/php"
   MAIL_MAILER: smtp
   MAIL_HOST: mailpit
   MAIL_PORT: "1025"
@@ -136,6 +149,14 @@ services:
     image: ${LR_POSTGRES_IMAGE:?run through make or dev/bin/compose.sh (deploy/control-plane/images.env)}
     labels: *labels
     restart: unless-stopped
+    # Serves the dev DB and the parallel test workers' databases.
+    cpus: 4
+    mem_limit: 2g
+    # Four Pest workers each rebuild their database (migrate:fresh) in one
+    # transaction: dropping ~150 tables with their indexes, sequences and
+    # constraints needs more than the default 64 locks per transaction
+    # (Postgres then fails with "out of shared memory").
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     environment:
       POSTGRES_USER: launchroom
       POSTGRES_PASSWORD: launchroom # dev-only
@@ -157,6 +178,8 @@ services:
     image: ${LR_VALKEY_IMAGE:?run through make or dev/bin/compose.sh (deploy/control-plane/images.env)}
     labels: *labels
     restart: unless-stopped
+    cpus: 1
+    mem_limit: 512m
     volumes:
       - valkey:/data
     healthcheck:
@@ -167,6 +190,8 @@ services:
 
   dashboard:
     <<: *dashboard
+    cpus: 2
+    mem_limit: 1g
     # FrankenPHP classic mode serving public/ on :8000 (image CMD).
     ports:
       - 127.0.0.1:${LR_DEV_DASHBOARD_PORT:-8000}:8000
@@ -182,6 +207,9 @@ services:
     # Same image as the dashboard: the wayfinder Vite plugin shells out to
     # `php artisan wayfinder:generate`, so Vite needs PHP next to Node.
     command: ["/opt/launchroom-dev/with-node-modules.sh", "npm", "run", "dev"]
+    cpus: 2
+    # The Node heap (LR_DEV_VITE_HEAP_MB) plus room for npm and esbuild.
+    mem_limit: 2g
     # npm → vp → vite is a process tree. tini (init) forwards SIGTERM to the
     # whole process group so laravel-vite-plugin removes public/hot on stop
     # (a stale hot file would make the dashboard load assets from a dead server).
@@ -223,12 +251,17 @@ services:
   horizon:
     <<: *dashboard
     command: ["/opt/launchroom-dev/artisan-when-available.sh", "horizon"]
+    cpus: 2
+    # Room for every worker at its Horizon memory limit (config/horizon.php, local).
+    mem_limit: 1536m
     healthcheck:
       disable: true
 
   reverb:
     <<: *dashboard
     command: ["/opt/launchroom-dev/artisan-when-available.sh", "reverb:start", "--debug"]
+    cpus: 1
+    mem_limit: 256m
     ports:
       # Not 8080: that's the fake server's HTTP ingress.
       - 127.0.0.1:${LR_DEV_REVERB_PORT:-6001}:6001
@@ -238,6 +271,8 @@ services:
   scheduler:
     <<: *dashboard
     command: ["php", "artisan", "schedule:work"]
+    cpus: 1
+    mem_limit: 512m
     healthcheck:
       disable: true
 
@@ -245,6 +280,8 @@ services:
     image: ${LR_ZOT_IMAGE:?run through make or dev/bin/compose.sh}
     labels: *labels
     restart: unless-stopped
+    cpus: 1
+    mem_limit: 1g
     # Internal only: reachable as http://zot:5000 inside the network (server-1's
     # daemon forwards its 127.0.0.1:5000 here, LR_REGISTRY_UPSTREAM). Bearer auth
     # with dashboard-issued ES256 tokens, on-demand mirror of docker.io and
@@ -275,10 +312,14 @@ services:
       labels: *labels
     labels: *labels
     restart: unless-stopped
+    cpus: 1
+    mem_limit: 256m
     volumes:
       - ./fixtures:/fixtures:ro
+    # Listening means ready (it publishes every fixture before it listens).
+    # Not GET /: that rescans and hashes every fixture, every 10 s.
     healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -293,6 +334,8 @@ services:
     labels: *labels
     profiles: [forgejo]
     restart: unless-stopped
+    cpus: 1
+    mem_limit: 512m
     environment:
       FORGEJO__database__DB_TYPE: sqlite3
       FORGEJO__security__INSTALL_LOCK: "true"
@@ -329,6 +372,8 @@ services:
     labels: *labels
     profiles: [backups]
     restart: unless-stopped
+    cpus: 1
+    mem_limit: 256m
     environment:
       ROOT_ACCESS_KEY: launchroom-dev # dev-only
       ROOT_SECRET_KEY: launchroom-dev-secret # dev-only
@@ -340,6 +385,8 @@ services:
     image: axllent/mailpit:v1.31.6
     labels: *labels
     restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 128m
     ports:
       - 127.0.0.1:${LR_DEV_MAILPIT_PORT:-8025}:8025
     healthcheck:
@@ -383,6 +430,7 @@ services:
     image: launchroom-dev-dashboard:dev
     # Tool containers share a CPU budget so parallel workstreams can't saturate the host.
     cpus: ${LR_TOOL_CPUS:-4}
+    mem_limit: ${LR_TOOL_MEM:-4g}
     pull_policy: never
     build: *dashboard-build
     labels: *labels
@@ -418,6 +466,7 @@ services:
     image: launchroom-dev-go:dev
     # Tool containers share a CPU budget so parallel workstreams can't saturate the host.
     cpus: ${LR_TOOL_CPUS:-4}
+    mem_limit: ${LR_TOOL_MEM:-4g}
     pull_policy: never
     build:
       context: ./go
@@ -440,12 +489,14 @@ services:
       - daemon-bin:/out
       - itest-bin:/itest # daemon integration test binaries (make test-daemon-integration)
       - ./zot:/src/dev/zot:ro # registry config used by the build integration tests
+      - ./import-sources/data:/src/dev/import-sources/data:ro # Supabase-shaped databases for the Supabase import integration test
       - ../deploy:/src/deploy:ro # install scripts used by the self-update integration test
 
   golangci-lint:
     image: ${LR_GOLANGCI_IMAGE:-golangci/golangci-lint:${LR_GOLANGCI_LINT_VERSION:?run through make or dev/bin/compose.sh}}
     # Tool containers share a CPU budget so parallel workstreams can't saturate the host.
     cpus: ${LR_TOOL_CPUS:-4}
+    mem_limit: ${LR_TOOL_MEM:-4g}
     labels: *labels
     profiles: [tools]
     working_dir: /src/daemon
@@ -473,6 +524,8 @@ services:
   dind-test:
     image: launchroom-dev-dind:dev
     cpus: ${LR_TOOL_CPUS:-4}
+    # The integration tests' databases, builds and Zot all run in here.
+    mem_limit: ${LR_DEV_SERVER_MEM:-4g}
     pull_policy: never
     build:
       context: ./dind
@@ -507,6 +560,7 @@ services:
   dind-rootless-test:
     image: ${LR_DIND_ROOTLESS_IMAGE:?run through make or dev/bin/compose.sh}
     cpus: ${LR_TOOL_CPUS:-4}
+    mem_limit: ${LR_DEV_SERVER_MEM:-4g}
     labels: *labels
     profiles: [tools]
     hostname: dind-rootless-test

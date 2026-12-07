@@ -24,6 +24,7 @@ x-host: &host
   labels: *labels
   privileged: true
   cpus: ${LR_DEV_SRC_CPUS:-2}
+  mem_limit: ${LR_DEV_SRC_MEM:-3g}
   restart: unless-stopped
   networks: [dev]
   healthcheck:
@@ -65,11 +66,40 @@ services:
     ports:
       - 127.0.0.1:${LR_DEV_SRC_COOLIFY_PORT:-8010}:8000
 
+  caprover:
+    <<: *host
+    container_name: launchroom-dev-src-caprover
+    hostname: src-caprover
+    profiles: [caprover]
+    environment:
+      SRC_KIND: caprover
+    volumes:
+      - caprover-docker:/var/lib/docker
+      - caprover-data:/captain
+      - ./:/src
+      - ../../dashboard/tests/Fixtures/imports:/fixtures
+    ports:
+      - 127.0.0.1:${LR_DEV_SRC_CAPROVER_PORT:-3011}:3000
+
+  portainer:
+    <<: *host
+    container_name: launchroom-dev-src-portainer
+    hostname: src-portainer
+    profiles: [portainer]
+    environment:
+      SRC_KIND: portainer
+    volumes:
+      - portainer-docker:/var/lib/docker
+      - ./:/src
+      - ../../dashboard/tests/Fixtures/imports:/fixtures
+    ports:
+      - 127.0.0.1:${LR_DEV_SRC_PORTAINER_PORT:-9010}:9000
+
   # The hosted platforms (Heroku, Vercel, Netlify, Render) replayed from the
   # reader fixtures (profile "replay", `make up-import-replay`, replay/server.py),
   # with a Postgres that holds the databases their connection strings name.
   replay-certs:
-    profiles: [replay]
+    profiles: [replay, supabase]
     image: ${LR_FIXTURE_PYTHON_IMAGE:?run through make (deploy/pins.env)}
     labels: *labels
     network_mode: none
@@ -139,6 +169,44 @@ services:
       timeout: 3s
       retries: 20
 
+  # Supabase Cloud's database, replayed (profile "supabase", `make up-import-supabase`):
+  # the official supabase/postgres image with the auth and storage schemas the
+  # template's GoTrue and storage-api create, a user's project on top
+  # (data/supabase-platform.sql, data/supabase.sql) and the temporary login role
+  # the Supabase fixtures hand out. The replay server sends the session pooler's
+  # host here. TLS like the pooler (sslmode=require).
+  supabase-db:
+    profiles: [supabase]
+    container_name: launchroom-dev-src-supabase-db
+    image: ${LR_SRC_SUPABASE_POSTGRES_IMAGE:?run through make (deploy/pins.env)}
+    labels: *labels
+    restart: unless-stopped
+    networks: [dev]
+    depends_on:
+      replay-certs:
+        condition: service_completed_successfully
+    environment:
+      # Dev-only, fake: supabase_admin's and postgres's password.
+      POSTGRES_PASSWORD: Dev-supa-cloud-pg-3b9d
+    volumes:
+      - supabase-db:/var/lib/postgresql/data
+      - replay-certs:/certs:ro
+      - ./data:/src/data:ro
+      - ./supabase:/src/supabase:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        install -o postgres -m 600 /certs/server.key /etc/postgresql-custom/server.key &&
+        install -o postgres -m 644 /certs/server.crt /etc/postgresql-custom/server.crt &&
+        exec docker-entrypoint.sh postgres -c config_file=/etc/postgresql/postgresql.conf -c ssl=on
+        -c ssl_cert_file=/etc/postgresql-custom/server.crt -c ssl_key_file=/etc/postgresql-custom/server.key
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 30
+
 networks:
   # The dev stack's network (make up): the fake servers, git-fixtures and
   # versitygw live there.
@@ -151,6 +219,10 @@ volumes:
   dokploy-etc: { labels: *labels }
   coolify-docker: { labels: *labels }
   coolify-data: { labels: *labels }
+  caprover-docker: { labels: *labels }
+  caprover-data: { labels: *labels }
+  portainer-docker: { labels: *labels }
   replay-certs: { labels: *labels }
   replay-db: { labels: *labels }
   replay-files: { labels: *labels }
+  supabase-db: { labels: *labels }

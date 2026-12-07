@@ -43,10 +43,10 @@ IN_DASHBOARD = if [ -n "$$($(COMPOSE) ps -q --status running dashboard 2>/dev/nu
 
 .DEFAULT_GOAL := help
 .PHONY: go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
-	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh lint-workflows test-install test-update test-move dev-daemon \
+	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
 	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin \
 	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo test-git-e2e \
-	test-apps fixture-gen
+	test-apps fixture-gen dev-status dev-clean down-dev-extras
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target> [SVC=...] [ARGS=...]\n\n"} \
@@ -115,6 +115,23 @@ dev-enroll-3: dev/.env ## Enroll server-3 (home build box behind NAT, role build
 
 down: dev/.env ## Stop the dev stack (keeps volumes)
 	$(COMPOSE_MULTI) --profile tools down --remove-orphans
+
+# What `make up` doesn't start: the import sources, Forgejo, the backups S3,
+# the up-multi servers and the website containers. Their state stays (start
+# them again with their up-* target); they only stop using CPU and memory.
+down-dev-extras: dev/.env ## Stop every optional dev part (import sources, Forgejo, S3, up-multi servers, site); state is kept
+	-@$(SRC_COMPOSE) --profile dokploy --profile coolify --profile caprover --profile portainer --profile replay --profile supabase stop >/dev/null 2>&1
+	-@$(COMPOSE_MULTI) --profile forgejo --profile backups stop forgejo versitygw server-2 server-3 nat-router loadgen headscale >/dev/null 2>&1
+	-@ids=$$(docker ps -q --filter label=launchroom.dev=true --filter name=launchroom-dev-site); [ -z "$$ids" ] || docker stop $$ids >/dev/null
+	@echo "Optional dev parts stopped (import sources, Forgejo, S3, up-multi servers, site)."
+
+dev-status: ## CPU, memory and disk of the dev setup, optional parts running, test databases (read-only)
+	@sh dev/bin/dev-status.sh
+
+# Run it when you finish e2e work (AGENTS.md "Tooling"). PROJECTS="slug ..."
+# also deletes these projects of the dev dashboard.
+dev-clean: dev/.env down-dev-extras ## Remove e2e leftovers: e2e projects (through launchroom), imports, e2e tokens, extra test DBs, unused images and build cache (PROJECTS=...)
+	@PROJECTS="$(PROJECTS)" sh dev/bin/dev-clean.sh
 
 nuke: dev/.env ## Remove ALL launchroom-dev containers, volumes, networks and images (FORCE=1 skips the prompt)
 	@if [ "$(FORCE)" != "1" ]; then \
@@ -198,14 +215,18 @@ test-db: dev/.env
 	@$(COMPOSE) exec -T postgres psql -U launchroom -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$(TEST_DB)'" | grep -q 1 \
 		|| $(COMPOSE) exec -T postgres createdb -U launchroom -O launchroom "$(TEST_DB)"
 
+# After a parallel run with a workstream's own TEST_DB, its worker copies
+# ($(TEST_DB)_test_<n>) go: the default database keeps them for the next run.
+DROP_TEST_WORKERS = $(if $(filter launchroom_test,$(TEST_DB)),,; for db in $$($(COMPOSE) exec -T postgres psql -U launchroom -d postgres -tAc "SELECT datname FROM pg_database WHERE datname ~ '^$(TEST_DB)_test_[0-9]+$$'"); do $(COMPOSE) exec -T postgres dropdb -U launchroom --if-exists "$$db" >/dev/null 2>&1; done)
+
 test-dashboard: dev/.env test-db ## Dashboard: FULL gate (vp check, tsc, pint, rector, phpstan, all tests). Heavy: run once at integration, not per change
-	$(HEAVY) test-dashboard $(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) -e LR_TEST_PROCESSES=$(LR_TOOL_CPUS) test composer ci:check
+	@status=0; $(HEAVY) test-dashboard $(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) -e LR_TEST_PROCESSES=$(LR_TOOL_CPUS) test composer ci:check || status=$$?$(DROP_TEST_WORKERS); exit $$status
 
 check-dashboard: dev/.env test-db ## Dashboard: targeted checks on FILES="app/X.php tests/Feature/XTest.php ..." (paths relative to dashboard/; default: everything changed since the last checkpoint). Pint/rector/phpstan on them, tsc, Pest on the test files + ARGS="--filter=..."
 	$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) -e FILES="$(strip $(if $(FILES),$(FILES),$(CHANGED_DASHBOARD)))" -e ARGS="$(ARGS)" test sh /opt/launchroom-dev/check-changed.sh
 
 test-dashboard-pest: dev/.env test-db ## Dashboard: only Pest (ARGS="--filter=Deploy" etc.; TEST_DB as above). Without ARGS: the full suite, in parallel (heavy)
-	$(if $(strip $(ARGS)),,$(HEAVY) test-dashboard-pest )$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) test php vendor/bin/pest $(if $(strip $(ARGS)),$(ARGS),--parallel --processes=$(LR_TOOL_CPUS))
+	@status=0; $(if $(strip $(ARGS)),,$(HEAVY) test-dashboard-pest )$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) test php vendor/bin/pest $(if $(strip $(ARGS)),$(ARGS),--parallel --processes=$(LR_TOOL_CPUS)) || status=$$?$(if $(strip $(ARGS)),,$(DROP_TEST_WORKERS)); exit $$status
 
 lint: lint-dashboard lint-daemon lint-deploy lint-workflows ## Run all linters
 
@@ -258,14 +279,21 @@ test-cli-e2e: dev/.env go-image ## CLI: end-to-end against the running dev stack
 # parallel workstreams don't kill each other's runs.
 ITEST ?=
 ITEST_COMPOSE = $(COMPOSE)$(if $(ITEST), -p launchroom-dev-itest-$(ITEST))
+# After a run the test daemon keeps only its pulled images (the next run's
+# cache): the tests' containers, volumes (BuildKit's state included), build
+# cache and the images the tests built go, so dind-test-docker doesn't grow
+# run by run. ARGS=-test.short skips the tests that take minutes each (full
+# framework builds, every database engine) for a quick pass; the full gate runs them.
+ITEST_PRUNE = docker ps -aq | xargs -r docker rm -f; docker volume prune -af; docker builder prune -af; docker image prune -f
 
 test-daemon-integration: dev/.env go-image ## launchroomd: integration tests against an ephemeral dind Docker daemon (ITEST=<name> isolates parallel runs)
 	$(ITEST_COMPOSE) --profile tools up -d --wait --wait-timeout 120 dind-test
 	@# launchroom's Caddy build (make caddy-image) for the multi-edge test; skipped when absent.
 	@if docker image inspect $(CADDY_DEV_IMAGE) >/dev/null 2>&1; then docker save $(CADDY_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
-	$(ITEST_COMPOSE) run --rm --no-deps -e CGO_ENABLED=0 go sh -c 'go test -c -tags integration -o /itest/integration.test ./test/integration && sh build.sh /itest && cp /src/dev/zot/config.json /itest/zot-config.json && rm -rf /itest/deploy && mkdir -p /itest/deploy && cp -r /src/deploy/install /src/deploy/daemon /src/deploy/control-plane /itest/deploy/'
+	$(ITEST_COMPOSE) run --rm --no-deps -e CGO_ENABLED=0 go sh -c 'go test -c -tags integration -o /itest/integration.test ./test/integration && sh build.sh /itest && cp /src/dev/zot/config.json /itest/zot-config.json && rm -rf /itest/fixtures && mkdir -p /itest/fixtures && cp /src/dev/import-sources/data/supabase-platform.sql /src/dev/import-sources/data/supabase.sql /itest/fixtures/ && rm -rf /itest/deploy && mkdir -p /itest/deploy && cp -r /src/deploy/install /src/deploy/daemon /src/deploy/control-plane /itest/deploy/'
 	$(ITEST_COMPOSE) run --rm --no-deps -T go sh -s -- /itest/restic < dev/go/fetch-restic.sh
 	@status=0; $(if $(findstring -test.run,$(ARGS)),,$(HEAVY) test-daemon-integration )$(ITEST_COMPOSE) --profile tools exec -T dind-test /opt/launchroom/bin/integration.test -test.v -test.timeout 75m $(ARGS) || status=$$?; \
+		$(ITEST_COMPOSE) --profile tools exec -T dind-test sh -c '$(ITEST_PRUNE)' >/dev/null 2>&1; \
 		$(ITEST_COMPOSE) --profile tools rm --stop --force dind-test >/dev/null 2>&1; \
 		$(if $(ITEST),$(ITEST_COMPOSE) --profile tools down -v >/dev/null 2>&1;) exit $$status
 
@@ -333,10 +361,10 @@ BUSYBOX_IMAGE ?= $(LR_BUSYBOX_IMAGE)
 
 SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/install/cli.sh deploy/install/splice.sh deploy/actions/launchroom/run.sh \
 	deploy/install/lib/host.sh deploy/install/lib/release.sh deploy/control-plane/launchroom \
-	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh \
+	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
 	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
-	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/checks.sh dev/bin/heavy-lock.sh \
+	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
 	dev/cli-e2e.sh dev/git-e2e.sh dev/go/fetch-restic.sh \
 	dev/apps-e2e.sh dev/apps-e2e/fixture-gen.sh dev/apps-e2e/lib.sh $(wildcard dev/apps-e2e/gen/*.sh dev/apps-e2e/cases/*.sh)
 
@@ -378,6 +406,27 @@ lint-workflows: ## GitHub Actions workflows: actionlint (with its shellcheck int
 # uninstall there. Needs internet in the VPS for postgres/valkey/zot pulls.
 test-install: lint-deploy test-server-sh test-install-sh test-cli-sh ## Install bundle: e2e fresh install + uninstall inside an ephemeral dind VPS
 	$(HEAVY) test-install sh deploy/test/e2e-install.sh
+
+# Side-by-side e2e (deploy/test/e2e-side-by-side.sh, D141): a dind VPS in
+# swarm mode with a stand-in "dokploy-traefik" on 80/443; install.sh
+# --side-by-side, the standby edge on loopback, sign-in over
+# http://localhost:8000 in Chromium, Firefox and WebKit (proof V3), the
+# refused switch, the user's stop, Switch now with the signed check, Switch
+# back and uninstall (the old proxy and the swarm untouched). Same images and
+# rules as test-install (KEEP=1, SKIP_BUILD=1).
+test-install-side-by-side: lint-deploy test-install-sh ## Install bundle: e2e side-by-side install, switch and switch back (dind VPS)
+	$(HEAVY) test-install-side-by-side sh deploy/test/e2e-side-by-side.sh
+
+# Docker host e2e (deploy/test/e2e-docker-host.sh, D142, D143): a dind VPS
+# running a plain Compose project (app, Postgres, Redis, a volume) and a
+# stand-in proxy on 80/443; install.sh --side-by-side with dockerd-guard,
+# ./launchroom host-inspection on --volumes, the import as a Docker host
+# through the dashboard's Actions: Postgres and Redis through the import
+# relay, the volume as a stopped-source copy (checksums, the foreign volume
+# unchanged), then the side-by-side switch. Same images and rules as
+# test-install (KEEP=1, SKIP_BUILD=1).
+test-install-docker-host: lint-deploy ## Install bundle: e2e Docker host import on the same server (relay, volume copy) and the switch (dind VPS)
+	$(HEAVY) test-install-docker-host sh deploy/test/e2e-docker-host.sh
 
 test-update: lint-deploy dev/.env ## Control-plane update e2e: install 1.0.0, update to 1.1.0 from the dashboard, roll back a broken 1.2.0 (dind VPS)
 	$(HEAVY) test-update sh deploy/test/e2e-update.sh
@@ -521,24 +570,25 @@ test-apps: dev/.env ## Sample apps end to end: import each fixture with no setti
 	APPS="$(APPS)" sh dev/apps-e2e.sh
 
 
-## Import sources (dev only: Dokploy and Coolify in dind "old VPS" containers, dev/import-sources/README.md)
+## Import sources (dev only: Dokploy, Coolify, CapRover and Portainer in dind "old VPS" containers, dev/import-sources/README.md)
 
-.PHONY: up-import-sources seed-import-sources down-import-sources lint-import-sources up-import-replay down-import-replay
+.PHONY: up-import-sources seed-import-sources down-import-sources lint-import-sources up-import-replay down-import-replay up-import-supabase down-import-supabase
 
+# Default: the two phase-1 panels; CapRover and Portainer by name (SRC=caprover, SRC=portainer).
 SRC ?= dokploy coolify
 SRC_COMPOSE := docker compose --project-directory dev/import-sources --env-file deploy/pins.env --env-file dev/.env -f dev/import-sources/compose.yml
 SRC_PINS := $(foreach v,$(filter LR_SRC_%,$(.VARIABLES)),-e $(v)=$($(v)))
 
-up-import-sources: dev/.env ## Start and install the import sources one at a time (SRC=dokploy|coolify, default both; needs `make up`)
+up-import-sources: dev/.env ## Start and install the import sources one at a time (SRC=dokploy|coolify|caprover|portainer, default dokploy and coolify; needs `make up`)
 	@docker network inspect launchroom-dev_default >/dev/null 2>&1 || { echo "the dev stack's network is missing: run \`make up\` first" >&2; exit 1; }
 	@for s in $(SRC); do \
-		case "$$s" in dokploy|coolify) ;; *) echo "SRC must be dokploy or coolify, not $$s" >&2; exit 2;; esac; \
+		case "$$s" in dokploy|coolify|caprover|portainer) ;; *) echo "SRC must be dokploy, coolify, caprover or portainer, not $$s" >&2; exit 2;; esac; \
 		echo "== $$s"; \
 		$(SRC_COMPOSE) --profile $$s up -d --build --wait --wait-timeout 180 $$s || exit 1; \
 		docker exec $(SRC_PINS) launchroom-dev-src-$$s bash /src/$$s/install.sh || exit 1; \
 	done
 
-seed-import-sources: ## Seed the running import sources through their APIs and record the API fixtures (SRC=dokploy|coolify)
+seed-import-sources: ## Seed the running import sources through their APIs and record the API fixtures (SRC=dokploy|coolify|caprover|portainer)
 	@for s in $(SRC); do \
 		docker container inspect launchroom-dev-src-$$s >/dev/null 2>&1 || { echo "skipping $$s (not running: make up-import-sources SRC=$$s)"; continue; }; \
 		echo "== $$s"; \
@@ -546,7 +596,7 @@ seed-import-sources: ## Seed the running import sources through their APIs and r
 		docker exec -e LR_DEV_UID=$(LR_DEV_UID) -e LR_DEV_GID=$(LR_DEV_GID) launchroom-dev-src-$$s bash /src/$$s/record.sh || exit 1; \
 	done
 
-down-import-sources: ## Remove the import-source containers and their volumes (SRC=dokploy|coolify, default both)
+down-import-sources: ## Remove the import-source containers and their volumes (SRC=dokploy|coolify|caprover|portainer)
 	$(SRC_COMPOSE) $(foreach s,$(SRC),--profile $(s)) rm --stop --force -v $(SRC)
 	@for s in $(SRC); do docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_$$s-" | xargs -r docker volume rm; done
 
@@ -557,6 +607,15 @@ up-import-replay: dev/.env ## Start the replay server for Heroku, Vercel, Netlif
 	@echo "Replay server: http://launchroom-dev-src-replay:8080 (dashboard: LAUNCHROOM_IMPORT_DEV_REPLAY_URL)"
 	@echo "Heroku backup link: http://$$(docker inspect -f '{{(index .NetworkSettings.Networks "launchroom-dev_default").IPAddress}}' launchroom-dev-src-replay):8080/files/heroku-private.dump"
 
+up-import-supabase: dev/.env ## Start the dev Supabase "cloud" database for Supabase imports through the replay server (dev/import-sources/README.md; needs `make up-import-replay`)
+	$(SRC_COMPOSE) --profile supabase up -d --wait --wait-timeout 300 supabase-db
+	docker exec launchroom-dev-src-supabase-db sh /src/supabase/seed.sh
+	@echo "Supabase pooler (replayed): $$(docker inspect -f '{{(index .NetworkSettings.Networks "launchroom-dev_default").IPAddress}}' launchroom-dev-src-supabase-db):5432"
+
+down-import-supabase: ## Remove the dev Supabase database and its volume
+	$(SRC_COMPOSE) --profile supabase rm --stop --force -v supabase-db
+	@docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_supabase-db$$" | xargs -r docker volume rm
+
 down-import-replay: ## Remove the replay server, its database and their volumes
 	$(SRC_COMPOSE) --profile replay rm --stop --force -v replay replay-db replay-certs
 	@docker volume ls -q --filter label=launchroom.dev=true --filter label=com.docker.compose.project=launchroom-dev-src | grep "^launchroom-dev-src_replay-" | xargs -r docker volume rm
@@ -564,4 +623,4 @@ down-import-replay: ## Remove the replay server, its database and their volumes
 lint-import-sources: ## Shellcheck the import-source scripts (bash, run inside the containers)
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR):/repo:ro" -w /repo $(SHELLCHECK_IMAGE) -x \
 		dev/import-sources/host/entrypoint.sh dev/import-sources/lib.sh dev/import-sources/topology.sh \
-		$(wildcard dev/import-sources/dokploy/*.sh dev/import-sources/coolify/*.sh dev/import-sources/replay/*.sh)
+		$(wildcard dev/import-sources/dokploy/*.sh dev/import-sources/coolify/*.sh dev/import-sources/caprover/*.sh dev/import-sources/portainer/*.sh dev/import-sources/replay/*.sh dev/import-sources/supabase/*.sh)

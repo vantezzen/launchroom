@@ -179,10 +179,26 @@ Tests: `make test-install-sh` and `make test-server-sh` with `/proc/meminfo` and
 
 launchroom's edge Caddy serves the dashboard and every app on 80 and 443. `port_report` in `lib/host.sh` (both installers) reads the listening sockets from `/proc/net/tcp` and `/proc/net/tcp6` (either may be missing), finds the process holding each socket by its inode among `/proc/<pid>/fd`, and names it: `nginx (process 812)`; for `docker-proxy` the container publishing the port (`docker ps --filter publish=80`), `the Docker container web-1`. It suggests one command when there is a safe one: `systemctl disable --now <unit>` for nginx, apache2, httpd, caddy, lighttpd, traefik, haproxy and varnish, `docker update --restart=no <c> && docker stop <c>` for a container (with `sudo` when the installer runs through sudo); for anything else it says to stop it. Ports held by launchroom's own `lr-system-caddy` (a re-run) are fine.
 
-- `install.sh` stops before installing Docker or writing anything, with the holders, the fix and `--skip-port-check` (then the dashboard only answers on `127.0.0.1:8000`).
+- `install.sh` stops before installing Docker or writing anything, with the holders, the fix, `--side-by-side` and `--skip-port-check` (then the dashboard only answers on `127.0.0.1:8000`).
+- **Side by side** (D141, [05](05-networking-ingress.md) §4.2): when a known platform's proxy holds the ports (a container named `dokploy-traefik*`, `coolify-proxy*`, `captain-nginx*`, `kamal-proxy*`, or `traefik.*` next to an `easypanel` container), `install.sh` asks on a terminal "Dokploy's proxy holds ports 80 and 443. Install launchroom beside it and switch later? [Y/n]"; without a terminal it refuses and names `--side-by-side`. `--side-by-side` installs beside any holder (platform `other` when unknown) and needs `--domain` (certificates come by DNS-01 until the switch, which an sslip.io name can't do). With free ports it says the option isn't needed and installs normally. On a swarm host whose default address pool covers `10.231.0.0/16` it warns about `LAUNCHROOM_ENVIRONMENT_RANGE`. The local server is enrolled with `bootstrap-local --ingress=standby --platform=<p>`, and the last screen replaces the address with the tunnel:
+
+  ```
+  launchroom: launchroom runs beside Dokploy. Until you switch, its web server waits on this server's loopback
+  launchroom: and Dokploy keeps serving ports 80 and 443.
+
+    Open the dashboard through an SSH tunnel. On your computer, run:
+
+      ssh -L 8000:127.0.0.1:8000 root@203.0.113.7
+
+    and keep it open. Then create your account with this link. It works once, for 60 minutes:
+
+      http://localhost:8000/setup?token=lr_setup_…
+  ```
+
+  (`root` is `$SUDO_USER` when the installer ran through sudo; the address is the first of `LR_PUBLIC_IPS` or the detected public IP.) Re-runs and updates keep the standby: `check_ports` passes once `lr-system-caddy` exists, and the dashboard's switch row is never reset.
 - `server.sh` (Linux) warns and goes on: it doesn't know the server's roles, and a server that doesn't serve traffic doesn't need the ports.
 
-Tests: `make test-install-sh` and `make test-server-sh` with a fake `/proc/net/tcp`, `/proc/<pid>/comm` and socket links under `LR_TEST_ROOT`; `make test-install` takes port 80 with `nc` in the dind VPS and checks the refusal names it.
+Tests: `make test-install-sh` and `make test-server-sh` with a fake `/proc/net/tcp`, `/proc/<pid>/comm` and socket links under `LR_TEST_ROOT`; `make test-install` takes port 80 with `nc` in the dind VPS and checks the refusal names it. The side-by-side cases (question, refusal, unknown holder, missing `--domain`, swarm warning, free ports, the whole run's enrollment and last screen) are in `make test-install-sh`, the real thing in `make test-install-side-by-side` (§2.4b).
 
 ### 2.2 `--restore` ([14](14-backup-and-restore.md) §5.2)
 
@@ -232,6 +248,7 @@ Tests: `make test-install-sh` and `make test-server-sh` with a fake `/proc/net/t
 | `reset-owner-2fa EMAIL` | Typed confirmation, then `launchroom:owner:reset-2fa`: clears the owner's TOTP secret and recovery codes, invalidates remember-me, audited `instance.owner_two_factor_reset`. The owner enrolls again at the next sign-in. |
 | `move continue` | Alias `move-takeover`. Continues moving launchroom to this server from wherever it stopped: the recorded bundle's installer with `--move-continue` (§2.2a). Safe to run again. |
 | `tinker` | `php artisan tinker` in the dashboard container, for repairs by hand. Changes skip checks and the audit log. |
+| `host-inspection on [--days N] [--volumes]\|off\|status` | Writes `LR_HOST_INSPECTION` (`read` or `read,volumes`, `off`) and `LR_HOST_INSPECTION_UNTIL` (now + N days, 1 to 30, default 7) into `.env` and recreates only dockerd-guard (D143, [09](09-security.md) R53). `server.sh` records the same from `LR_HOST_INSPECTION=on\|on,volumes\|off` and `LR_HOST_INSPECTION_DAYS` on other servers. |
 | `uninstall` | See below. |
 
 **`./launchroom doctor`** (`daemon/internal/doctor`, `launchroomd doctor`):
@@ -290,6 +307,10 @@ The VPS is removed afterwards (`KEEP=1` keeps it; `SKIP_BUILD=1` reuses the buil
 - **Move 2** (regular server): hs.e2e-move → B, A deleted; C (runtime) and D join B with the dashboard's `server.sh` (`LR_BUNDLE_DIR`, a daemon `compose.override.yml` for the insecure login host); a project allow-listed to C with Postgres + the app, rows and a file on C; a row right before the move; `StartServerMove` C → D until `ready`; D has every row, B's edge serves the file (the allow-list naming C stands for D); `RetireMovedServer`: C revoked and running no workloads.
 - **Result (2026-10-21):** PASS. Move 1: apps and data moved in 49 s with the longest stop of a stateful service 31 s; the hand-over (freeze, final dump, restore, start, takeover) took 34 s. Move 2: 42 s. The runs found and fixed: the registry forwarder started after the first reconcile on a server that just got its first workloads (pulls raced it), and launchroomd's volume lookup refused owner-less prepared volumes.
 - `KEEP=1` keeps the VPSes, `SKIP_BUILD=1` reuses the dashboard and caddy images; launchroomd is always rebuilt.
+
+### 2.4b End-to-end side-by-side test (`make test-install-side-by-side`)
+
+`deploy/test/e2e-side-by-side.sh` (D141, under the heavy lock, same images and rules as `make test-install`; `KEEP=1`, `SKIP_BUILD=1`): a dind VPS (`launchroom-dev-e2e-sbs-vps`) made a swarm manager, with a stand-in for Dokploy's proxy (`dokploy-traefik`, busybox httpd, `restart=always`, ports 80 and 443). `install.sh` without the option is refused and names `--side-by-side`; `install.sh --side-by-side --domain test.localhost` installs beside it: the last screen names Dokploy and prints the tunnel and the `http://localhost:8000/setup` link, the swarm warning appears. Asserted in standby: the server online, its switch row `standby` with platform `dokploy`, the edge listening on `127.0.0.1:18080/18443` only, the old proxy still answering on 80, the dashboard through the standby edge and on `127.0.0.1:8000`, the report naming `docker-proxy` on both ports and `swarm: manager`. Proof V3: the owner signs in over `http://localhost:8000` in Chromium, Firefox and WebKit (`deploy/test/side-by-side-browsers.py` in `LR_PLAYWRIGHT_IMAGE`, sharing the VPS's network namespace like a tunnel would) and stays signed in on the next page. Switch now is refused while the old proxy holds the ports; after the user's Dokploy step (`docker update --restart=no`, `docker stop`) launchroomd reports both free, Switch now moves Caddy to 80/443 without a restart, the signed check passes (through `launchroom.dashboard.probe_address`), port 443 serves the dashboard, port 80 answers launchroom's redirect, the old proxy can't start, audited. Switch back returns Caddy to loopback; the user starts the old proxy again and it serves 80. `launchroom uninstall` leaves `dokploy-traefik` running with `restart=always` and the swarm active.
 
 ### 2.5 Releases and signing
 
@@ -515,10 +536,11 @@ dev/
 ├── compose.server.yml       the fake server every server-N extends (image, privileges, shared launchroomd settings)
 ├── .env.example             ports etc.; copied to the git-ignored dev/.env on first `make up`
 ├── bin/                     compose.sh (docker compose with the pins and dev/.env; every make target and script uses it),
-│                            enroll.sh (make dev-enroll*), checks.sh (pass/fail of the dev e2e scripts), heavy-lock.sh
+│                            enroll.sh (make dev-enroll*), checks.sh (pass/fail of the dev e2e scripts), heavy-lock.sh,
+│                            dev-status.sh (make dev-status), dev-clean.sh (make dev-clean)
 ├── dind/                    "fake server" image: docker:dind + daemon runner (restarts launchroomd when its binary changes)
 ├── go/                      Go toolchain image for make targets (no Go on the host)
-├── dashboard/               helper scripts mounted into the dashboard dev containers
+├── dashboard/               helper scripts mounted into the dashboard dev containers; php/ = dev-only ini (CLI OPcache file cache)
 ├── postgres/init/           creates the `launchroom_test` database
 ├── zot/config.json          dev registry config
 ├── nat-router/              CGNAT simulation for server-3
@@ -533,7 +555,7 @@ dev/
 | `dashboard` | PHP 8.4 FrankenPHP **dev image** (`deploy/images/dashboard/Dockerfile`, target `dev`; classic mode, no Octane/worker mode), `dashboard/` mounted, serves `public/` on :8000 | 8000 |
 | `vite` | `npm run dev` (Vite + HMR) in the same image (the wayfinder plugin needs PHP). Uses a Linux-only `node_modules` volume that shadows the host's | 5173 |
 | `horizon`, `reverb`, `scheduler` | Same image, different commands. No file watching: `make restart-workers` after PHP changes. horizon and reverb wait instead of crash-looping until their package is installed | Reverb 6001 |
-| `postgres`, `valkey` | Control-plane state. Postgres also holds `launchroom_test` for the dashboard tests | Postgres 54320 (for a DB GUI); Valkey internal |
+| `postgres`, `valkey` | Control-plane state. Postgres also holds `launchroom_test` for the dashboard tests (and its parallel workers' databases; `max_locks_per_transaction=256`, because four workers rebuilding their schema at once overflow the default lock table) | Postgres 54320 (for a DB GUI); Valkey internal |
 | `zot` | Registry at `http://zot:5000` with the production config shape (`dev/zot/config.json`): bearer auth with dashboard-issued tokens (realm `http://dashboard:8000/registry/token`, service `launchroom-registry`, public key from the `keys` volume), on-demand mirroring of Docker Hub and ghcr.io under `mirror/`, retention for `apps/**`, `cache/**` and `mirror/**` ([05](05-networking-ingress.md) §6). `make up` creates the registry token key | (internal) |
 | `mailpit` | Mail testing | 8025 |
 | `versitygw` | Dev S3 target for backups, profile `backups` (`make up-backups`), `http://versitygw:7070`; server-1 and server-2 allow it in `LR_BACKUP_INSECURE_HOSTS` ([14](14-backup-and-restore.md) §9.10) | (internal) |
@@ -542,9 +564,16 @@ dev/
 **Containment**:
 - Everything is in Docker, nothing is installed on the host. All containers, networks, volumes and built images are prefixed `launchroom-dev` and labelled `launchroom.dev=true`. Host ports bind to **127.0.0.1 only**. Only the dind fake servers are privileged.
 - Deployed test apps live **inside `server-1`'s nested Docker** (state in its named volume). The laptop's own `docker ps` shows only the dev stack, and `make nuke` deletes everything launchroom-dev (selected by label and project, never a global prune).
-- Dashboard tooling (composer, artisan, npm, tests) runs inside the dev containers. Tests use the stack's Postgres (`launchroom_test` or `launchroom_test_<name>`), never the dev database; full runs are parallel and give each worker its own `<database>_test_<n>` copy.
+- Dashboard tooling (composer, artisan, npm, tests) runs inside the dev containers. Tests use the stack's Postgres (`launchroom_test` or `launchroom_test_<name>`), never the dev database; full runs are parallel and give each worker its own `<database>_test_<n>` copy. The default database keeps its worker copies; a `launchroom_test_<name>` run drops its own after the run, and `make dev-clean` drops the `<name>` databases.
 - Ports are configurable via `dev/.env` to avoid clashes with the developer's own services.
 - Images come from the pins: Postgres, Valkey, Zot and Headscale from `deploy/control-plane/images.env` (what a release installs), dind, versitygw, Forgejo and the Go toolchain from `deploy/pins.env`. `dev/bin/compose.sh` passes both as env files, so run compose through it (or `make`).
+
+**Lean by default** (the dev stack shares the laptop with everything else):
+- `make up` starts only the core stack above. Everything else is optional and started on demand: the import sources (`make up-import-sources`, `up-import-replay`, `up-import-supabase`), Forgejo, the backups S3, the up-multi servers, the website containers. `make down-dev-extras` stops all of them (their state stays); whoever started one for e2e work stops it afterwards.
+- Every long-running container has a CPU and memory cap in the compose files: the fake servers `LR_DEV_SERVER_CPUS` (2) and `LR_DEV_SERVER_MEM` (4g), the import-source hosts `LR_DEV_SRC_CPUS` (2) and `LR_DEV_SRC_MEM` (3g), tool containers `LR_TOOL_CPUS` (4) and `LR_TOOL_MEM` (4g); the core services have fixed caps well above their idle use. The fake servers run one build at a time (`LR_BUILD_SLOTS`, `LR_DEV_BUILD_SLOTS`): launchroomd would derive its slots from all of the dev VM's cores.
+- The dev scheduler runs relaxed (`LAUNCHROOM_SCHEDULE_RELAXED`, honoured with `APP_ENV=local` only): the moves and imports ticks every minute instead of every 15 s, housekeeping sweeps (sessions, remote access, dashboard domain, certificate-storage user, audit forwarding, Dockerfile generations, check gates, NodeState refresh) every 5 minutes. Work that daemon tasks and deployments nudge is unaffected; `LR_DEV_SCHEDULE_RELAXED=false` in `dev/.env` matches production. The dashboard containers' `PHP_INI_SCAN_DIR` adds `dev/dashboard/php`, which turns on OPcache's file cache for the CLI, so each scheduled `php artisan` doesn't recompile the framework. Horizon's `local` default lane runs at most 2 workers.
+- The dev Zot keeps 5 tags per app repository (production 10) and mirrored images pulled within 7 days (production 30).
+- `make dev-status` prints CPU and memory per container, the optional parts that are running, the fake servers' nested Docker, the test databases, the heavy lock and launchroom-dev disk use. `make dev-clean` (after e2e work) stops the extras, then deletes e2e projects through launchroom (`launchroom:dev:clean`: names `e2e-…`, `…-e2e-…`, `apps-…`, `forgejo-<n>`, every project an import created, `PROJECTS="slug …"`; their volumes skip the retention period), every import run and source, API tokens named `…e2e…`, test databases other than the default one, unused images and BuildKit cache inside the fake servers, dangling launchroom-dev images, leftover `ITEST=<name>` caches and launchroom's records in the shared BuildKit cache.
 
 **First run**: `make up`, `make dev-setup-token`, open the printed `/setup?token=…` URL, create the owner (two-factor is recommended from Get started, not required: D33), then `make dev-enroll`. `dev-enroll`:
 - runs `launchroom:keys:generate` (KEK + signing key in the `keys` volume) and `launchroom:servers:bootstrap-local` (a control-plane join token for roles edge+runtime+build, JSON output);

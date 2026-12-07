@@ -1,6 +1,6 @@
 # Import sources (dev only)
 
-Real Dokploy and Coolify instances for the importer (docs/notes/2026-12-imports/05-proposal.md):
+Real Dokploy, Coolify, CapRover and Portainer instances for the importer (docs/notes/2026-12-imports/05-proposal.md):
 each runs in its own privileged dind container, an "old VPS" with its own Docker, on the dev
 stack's network. The seeds create realistic projects through each platform's API, put known test
 data into the databases, and record the API fixtures in `dashboard/tests/Fixtures/imports/`.
@@ -14,6 +14,23 @@ data into the databases, and record the API fixtures in `dashboard/tests/Fixture
 | From the dev network | `http://launchroom-dev-src-dokploy:3000` | `http://launchroom-dev-src-coolify:8000` |
 | Memory after seeding | about 1 GB | about 0.75 GB |
 
+| | CapRover | Portainer |
+|---|---|---|
+| Version | 1.16.2 | CE 2.45.4 |
+| Container | `launchroom-dev-src-caprover` | `launchroom-dev-src-portainer` |
+| Panel | http://127.0.0.1:3011 (`LR_DEV_SRC_CAPROVER_PORT`) | http://127.0.0.1:9010 (`LR_DEV_SRC_PORTAINER_PORT`) |
+| Login | password `Dev-captain-pass-1` | `admin` / `Dev-portainer-pass-1` |
+| From the dev network | `http://launchroom-dev-src-caprover:3000` | `http://launchroom-dev-src-portainer:9000` |
+| Memory after seeding | about 0.4 GB | about 0.15 GB |
+
+CapRover and Portainer aren't in the default `SRC` (start them by name: `make up-import-sources SRC=caprover`,
+then `make seed-import-sources SRC=caprover`; the same for `portainer`). Mind the machine's memory and start one at a time.
+
+None of this is part of `make up`: start a source only for the e2e work that needs it and **stop it
+afterwards** (`make down-dev-extras` stops every source, the replay server and the Supabase database
+but keeps their state; `make dev-clean` also deletes the import runs, sources and projects the e2e
+created in the dev dashboard). Each host is capped at `LR_DEV_SRC_CPUS` (2) and `LR_DEV_SRC_MEM` (3g).
+
 ## Commands
 
 ```sh
@@ -21,6 +38,7 @@ make up                                   # the dev stack first (network, git-fi
 make up-backups                           # optional: versitygw, the S3 target of both seeds' backups
 make up-import-sources                    # install both, one after the other (SRC=dokploy|coolify for one)
 make seed-import-sources                  # seed through the APIs, then record the fixtures
+make down-dev-extras                     # stop every source (state kept), e.g. when the e2e is done
 make down-import-sources                  # remove the containers and their volumes (SRC=… for one)
 make lint-import-sources                  # shellcheck the scripts
 ```
@@ -65,6 +83,20 @@ Dev-only details:
   else goes through the API.
 - Dokploy keys created through the API get better-auth's default rate limit (10 requests a day)
   unless `rateLimitEnabled: false` is passed, which is what Dokploy's UI sends.
+
+CapRover and Portainer (dev details):
+
+- **CapRover** (`caprover/install.sh`) runs its documented one-line installer (`docker run … caprover/caprover`)
+  against the nested Docker, with `MAIN_NODE_IP_ADDRESS` (no public IP lookup), `BY_PASS_PROXY_CHECK` and
+  `skipVerifyingDomains` in `/captain/data/config-override.json` (the custom domains don't resolve to this dev
+  VPS): all documented overrides. Its nginx, certbot and placeholder images are pinned like the rest. CapRover
+  has no API keys: the seed signs in with the default `captain42`, changes the password and uses the session;
+  `.state/caprover.env` holds `CAPROVER_URL` and `CAPROVER_PASSWORD`.
+- **Portainer** (`portainer/install.sh`) runs the documented standalone install (`portainer_data` volume,
+  the nested Docker socket). Its first-run setup needs the token Portainer prints at startup
+  (`X-Setup-Token`) and refuses the setup 5 minutes after the first start: `docker exec
+  launchroom-dev-src-portainer docker restart portainer` then. The seed creates the admin, the local
+  environment and an access token (`.state/portainer.env`: `PORTAINER_URL`, `PORTAINER_API_KEY`).
 
 ## Seeded topology
 
@@ -117,6 +149,29 @@ Hostnames of standalone databases are their uuids (in `.state/coolify.env`).
     not public.
   - `acme-web-staging`: image, not deployed, domain `https://staging.acme.example.com`.
 
+### CapRover (root domain `caprover.example.test`)
+
+- **notes** (a CapRover project)
+  - `notes-db`: the one-click Postgres, an ordinary app running `postgres:17-alpine` with `POSTGRES_USER=notes`,
+    `POSTGRES_PASSWORD=Notes-pg-dev-3a9c7e15`, `POSTGRES_DB=notes`, a volume, port 5432 mapped to the server's
+    **5435**.
+  - `notes-cache`: the one-click Redis, no port mapping.
+  - `notes-web`: image `traefik/whoami`, `DATABASE_URL` by the pre-1.15 name `srv-captain--notes-db`,
+    `REDIS_URL`, `SESSION_SECRET`; custom domains `notes.example.com` and `www.notes.example.com`; the volume
+    `notes-uploads` and the host path `/srv/notes-media`.
+  - `notes-worker`: deployed from git (`http://git-fixtures:8080/node-hello.git`, main; the push webhook's user
+    and password are the fake `launchroom-dev`/`launchroom-dev-secret`), not exposed as a web app, 2 instances,
+    never built.
+
+### Portainer (environment `local`)
+
+- Stack **inventory** (`portainer/inventory-compose.yml`): `api` (whoami, a Traefik `Host(inventory.example.com)`
+  label) and its own Postgres `db` (user `inventory`, `${DB_PASSWORD}` from the stack's environment, with
+  `API_KEY`). No published port.
+- Standalone containers on the user network **ledger**: `ledger-db` (Postgres 17, user `ledger` /
+  `Ledger-pg-dev-1c7e4a36`, published on **5436**) and `ledger-api` (whoami, `DATABASE_URL` by the container
+  name, Traefik labels for `ledger.example.com` and `www.ledger.example.com`, a bind mount `/srv/ledger/config`).
+
 ### Test data (`data/*.sql`)
 
 | Database | Tables (rows) |
@@ -127,6 +182,9 @@ Hostnames of standalone databases are their uuids (in `.state/coolify.env`).
 | Coolify `acme-db` / `acme` | `accounts` (15), `invoices` (60), `invoice_lines` (180) |
 | Coolify `acme-db-staging` / `acme_staging` | same as `acme` |
 | Coolify `analytics` `postgres` / `analytics` | `pageviews` (200) |
+| CapRover `notes-db` / `notes` | `notebooks` (6), `notes` (30), `tags` (8) |
+| Portainer stack `inventory` `db` / `inventory` | `warehouses` (4), `items` (50) |
+| Portainer `ledger-db` / `ledger` | `accounts` (10), `entries` (80) |
 
 All passwords and names are in `topology.sh`. They are fake, dev-only values: never reuse them.
 
@@ -149,7 +207,7 @@ docker inspect -f '{{(index .NetworkSettings.Networks "launchroom-dev_default").
 
 ## Hosted platforms: the replay server
 
-Heroku, Vercel, Netlify and Render have no dev install. `make up-import-replay` starts
+Heroku, Vercel, Netlify, Render and Fly.io have no dev install. `make up-import-replay` starts
 `launchroom-dev-src-replay` (Python stdlib, `replay/server.py`) and `launchroom-dev-src-replay-db`
 (Postgres 17 with a self-signed certificate, any password logs in), both labelled
 `launchroom.dev=true` on the dev network:
@@ -171,3 +229,19 @@ Heroku, Vercel, Netlify and Render have no dev install. `make up-import-replay` 
   for `pick_repository`.
 
 `make down-import-replay` removes both containers and their volumes.
+
+### Supabase
+
+Supabase answers from `dashboard/tests/Fixtures/imports/supabase/` like the others (the replay server also
+answers POSTs by method and path: the read-only SQL and the temporary login role). The project's database is
+a separate container, `make up-import-supabase` (after `make up-import-replay`; `make down-import-supabase`
+removes it): `launchroom-dev-src-supabase-db`, the Supabase template's own Postgres image
+(`LR_SRC_SUPABASE_POSTGRES_IMAGE`) with TLS, seeded by `supabase/seed.sh` with `data/supabase-platform.sql`
+(the `auth` and `storage` schemas GoTrue and storage-api create), `data/supabase.sql` (a project: RLS tables,
+a trigger on `auth.users`, two users `ada@example.com` and `alan@example.com` with the password
+`Dev-supa-pass-1`, a bucket and a Storage policy) and the fixtures' login role
+`cli_login_postgres.qwkzrtbnvxlmhpjdfgsa` (a member of `supabase_read_only_user`, like a read-only login).
+The replay server sends the session pooler's host there (`{supabase}` in `replay/rewrites.json`, looked up
+again until the container runs). Connect a Supabase source in the dev dashboard with any token; the
+project `acme-backend` keeps its fixture keys, so the anon key in `api-keys.json` works against the
+imported gateway.

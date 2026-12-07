@@ -150,6 +150,7 @@ func dbStopEngines() []dbStopEngine {
 // next start needs no crash recovery. The reconciler's own grace here is
 // 2 s; the container's stop timeout extends it.
 func TestDatabaseStopsCleanly(t *testing.T) {
+	slow(t)
 	for _, eng := range dbStopEngines() {
 		t.Run(eng.name, func(t *testing.T) { testDatabaseStop(t, eng) })
 	}

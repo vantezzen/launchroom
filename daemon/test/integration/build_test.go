@@ -229,6 +229,16 @@ func startZotAs(t *testing.T, api *client.Client, issuer *tokenIssuer, name, vol
 	}
 }
 
+// slow skips a test that takes minutes on its own (a full framework build,
+// every database engine) under -test.short: `make test-daemon-integration
+// ARGS=-test.short` is the quick pass, the full gate runs everything.
+func slow(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("slow: skipped with -test.short")
+	}
+}
+
 func setupBuild(t *testing.T) *buildEnv {
 	t.Helper()
 	e := setup(t)
