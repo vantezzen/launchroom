@@ -33,5 +33,8 @@ final class ConnectImportSourceData extends Data
         /** Hosted platforms: the team or workspace to read (an id, a slug or a name), when the token reaches several. Empty: every one it reaches. */
         #[Max(255), Regex('/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,254}$/D')]
         public ?string $scope = null,
+        /** Platforms with a dashboard login only (CapRover): the two-factor code for the one sign-in. Never stored. */
+        #[Hidden, SensitiveParameter, Max(16), Regex('/^[0-9]{4,16}$/D')]
+        public ?string $code = null,
     ) {}
 }

@@ -1,0 +1,7 @@
+{
+  "status": 100,
+  "description": "Login succeeded",
+  "data": {
+    "token": "scrubbed-2"
+  }
+}

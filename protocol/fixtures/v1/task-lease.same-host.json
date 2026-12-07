@@ -1,0 +1,38 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9T1",
+      "type": "db_import",
+      "leaseExpiresAt": "2026-12-07T10:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T16:00:00Z",
+      "spec": {
+        "mode": "import",
+        "engine": "postgres",
+        "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+        "source": {
+          "kind": "same_host",
+          "url": { "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs" },
+          "sameHost": { "name": "shop-db-1", "port": 5432 }
+        },
+        "replace": true,
+        "resources": { "cpus": 1, "memoryMb": 1024, "pids": 512 }
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9T2",
+      "type": "volume_import",
+      "leaseExpiresAt": "2026-12-07T10:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T16:00:00Z",
+      "spec": {
+        "mode": "import",
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+        "replace": true,
+        "foreignVolume": "shop_uploads"
+      }
+    }
+  ]
+}

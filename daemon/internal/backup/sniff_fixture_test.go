@@ -27,6 +27,7 @@ type sniffVectors struct {
 			Compressed    bool   `json:"compressed"`
 			Refused       bool   `json:"refused"`
 			Generic       bool   `json:"generic"`
+			RDBVersion    int    `json:"rdbVersion"`
 		} `json:"expect"`
 	} `json:"samples"`
 	Compatibility []struct {
@@ -37,7 +38,7 @@ type sniffVectors struct {
 	} `json:"compatibility"`
 }
 
-var familyIDs = map[string]string{familyPostgres: "postgres", familyMySQL: "mysql", familyMariaDB: "mariadb", familyMongoDB: "mongodb"}
+var familyIDs = map[string]string{familyPostgres: "postgres", familyMySQL: "mysql", familyMariaDB: "mariadb", familyMongoDB: "mongodb", familyRedis: "redis", familyValkey: "valkey"}
 
 func TestSharedSniffVectors(t *testing.T) {
 	data, err := os.ReadFile("../../../protocol/fixtures/sniff/databases.json")
@@ -83,7 +84,7 @@ func TestSharedSniffVectors(t *testing.T) {
 			continue
 		}
 		if string(got.Format) != e.Format || familyIDs[got.Family] != e.Family || got.Server.String() != e.ServerVersion ||
-			got.Tool.String() != e.ToolVersion || got.Compressed != e.Compressed {
+			got.Tool.String() != e.ToolVersion || got.Compressed != e.Compressed || got.RDB != e.RDBVersion {
 			t.Errorf("%s: sniffed %+v (%s %s %s), want %+v", s.Name, got, got.Family, got.Server, got.Tool, e)
 		}
 		sniffed[s.Name] = got

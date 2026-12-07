@@ -86,7 +86,7 @@ final class CanvasController extends Controller
         abort_if($section === ServiceSettingsSection::Backups && $service->kind !== ServiceKind::Database && ! $instance->volumes()->exists(), 404);
         $canConsole = Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Console]);
         $canData = $service->kind === ServiceKind::Database && Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Data]);
-        $canCommands = $service->kind !== ServiceKind::Database && Gate::allows('viewAny', [CommandRun::class, $instance]);
+        $canCommands = ! $service->kind->isManaged() && Gate::allows('viewAny', [CommandRun::class, $instance]);
         abort_if(($tab === ServicePanelTab::Console && ! $canConsole) || ($tab === ServicePanelTab::Data && ! $canData) || ($tab === ServicePanelTab::Commands && ! $canCommands), 404);
 
         // One snapshot of the environment's intent for the whole request: the

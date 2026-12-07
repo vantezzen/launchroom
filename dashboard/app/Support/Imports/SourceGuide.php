@@ -41,9 +41,11 @@ final class SourceGuide
             scopeLabel: $guide['scope'][0] ?? null,
             scopeHint: $guide['scope'][1] ?? null,
             scopePlaceholder: $guide['scope'][2] ?? null,
-            docs: in_array($kind, [ImportSourceKind::Dokploy, ImportSourceKind::Coolify, ImportSourceKind::Railway, ImportSourceKind::Heroku, ImportSourceKind::Vercel, ImportSourceKind::Netlify, ImportSourceKind::Render], true)
+            docs: in_array($kind, [ImportSourceKind::Dokploy, ImportSourceKind::Coolify, ImportSourceKind::Railway, ImportSourceKind::Heroku, ImportSourceKind::Vercel, ImportSourceKind::Netlify, ImportSourceKind::Render, ImportSourceKind::Supabase, ImportSourceKind::Fly, ImportSourceKind::CapRover, ImportSourceKind::Portainer, ImportSourceKind::DockerHost], true)
                 ? 'migrate/from-another-platform#'.$kind->value
                 : 'migrate/from-another-platform',
+            codeLabel: $kind === ImportSourceKind::CapRover ? 'Two-factor code' : null,
+            codeHint: $kind === ImportSourceKind::CapRover ? 'Only when two-factor authentication is on in CapRover. Used for the one sign-in, never stored.' : null,
         );
     }
 
@@ -58,7 +60,11 @@ final class SourceGuide
             ImportSourceKind::Vercel => 'Delete the token in Vercel: Account Settings → Tokens.',
             ImportSourceKind::Netlify => 'Delete the token in Netlify: User settings → Applications → Personal access tokens.',
             ImportSourceKind::Render => 'Delete the API key in Render: Account Settings → API Keys.',
-            default => "Revoke the token at {$kind->label()}.",
+            ImportSourceKind::Supabase => 'Delete the token at Supabase: Account → Access Tokens. The temporary database logins expire on their own.',
+            ImportSourceKind::Fly => 'Revoke the token at Fly.io: fly tokens list, then fly tokens revoke <id>.',
+            ImportSourceKind::CapRover => 'launchroom keeps only CapRover’s session, which ends on its own after 20 days. Change the dashboard password in CapRover to end it now.',
+            ImportSourceKind::Portainer => 'Delete the access token in Portainer: My account → Access tokens.',
+            ImportSourceKind::DockerHost => 'Turn reading off on the server: sudo ./launchroom host-inspection off (it also ends by itself).',
         };
     }
 
@@ -169,11 +175,48 @@ final class SourceGuide
                 'note' => 'A read-only key is enough: pick Read only when Render offers it.',
                 'scope' => ['Workspace', 'A workspace ID (tea-…) from Workspace Settings, to import only that workspace. Leave it empty for every workspace the key reaches.', 'tea-…'],
             ],
-            default => [
-                'summary' => 'Coming in a later release.',
-                'token' => 'Token',
-                'where' => '',
-                'scopes' => [],
+            ImportSourceKind::Supabase => [
+                'summary' => 'Each project as launchroom’s Supabase: its database with sign-in users and storage records, keys, Auth and API settings.',
+                'token' => 'Access token',
+                'where' => 'Account → Access Tokens → Generate new token (a fine-grained token limited to the organization or projects to import)',
+                'scopes' => [
+                    'Read: Organizations and Projects, to list what to import',
+                    'Read: API key secrets and Data API JWT secret, to keep the project’s keys so apps and signed-in users keep working',
+                    'Read: Auth config, Data API config, Storage, Edge Functions, Connection pooling and Network restrictions',
+                    'Read and write: Database. launchroom only opens a temporary read-only login for the copy, which Supabase files under write access; nothing in the database changes',
+                ],
+                'note' => 'Supabase shows each permission as Read only or Read and write. Database needs Read and write for the temporary login; everything else is Read only.',
+                'scope' => ['Organization or project', 'An organization slug or a project ref (the 20 letters in the project’s URL), to import only that. Leave it empty for every project the token reaches.', 'abcdefghijklmnopqrst'],
+            ],
+            ImportSourceKind::Fly => [
+                'summary' => 'Apps and their process groups, scheduled Machines, environment values, volumes, certificates, and Fly Postgres or Managed Postgres with their data.',
+                'token' => 'Read-only token',
+                'where' => 'Run fly tokens create readonly in a terminal, or Dashboard → Tokens (a read-only token for the organization)',
+                'scopes' => ['Read apps and their Machines in one organization', 'Read environment values (secrets stay hidden: only their names)', 'Read volumes and certificates', 'Read Managed Postgres clusters'],
+                'note' => 'Paste the whole token, including FlyV1 at the start. Fly never hands out secret values, so launchroom asks for them.',
+                'command' => 'fly tokens create readonly',
+                'scope' => ['Organization', 'The organization’s slug (fly orgs list shows it). Leave it empty for your personal organization.', 'acme'],
+            ],
+            ImportSourceKind::CapRover => [
+                'summary' => 'Apps, one-click databases with their data, variables, volumes, custom domains and instance counts.',
+                'token' => 'Dashboard password',
+                'where' => 'The password you sign in to the CapRover dashboard with',
+                'scopes' => ['Sign in once and keep only CapRover’s session, never the password', 'Read projects and app definitions: variables, volumes, port mappings, domains', 'Read the repository each app deploys from'],
+                'note' => 'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which ends on its own after 20 days.',
+            ],
+            ImportSourceKind::Portainer => [
+                'summary' => 'Stacks through the Compose import, standalone containers, databases with their data and domains from proxy labels.',
+                'token' => 'Access token',
+                'where' => 'My account → Access tokens → Add access token (an administrator account)',
+                'scopes' => ['Read environments and stacks with their Compose files and variables', 'List and inspect containers and images through Portainer (read only)', 'Read domains from Traefik, Caddy or nginx-proxy labels'],
+                'note' => 'Use an administrator’s token: a standard user’s token only sees what is shared with that user.',
+            ],
+            ImportSourceKind::DockerHost => [
+                'summary' => 'Containers on one of your servers that run without a platform (docker compose, docker run): services, databases, variables, volumes and domains from proxy labels.',
+                'token' => 'Server',
+                'where' => 'One of your servers, with reading allowed on the server itself',
+                'scopes' => ['Read container settings and variables', 'Read volume names and sizes, and networks', 'Nothing on the server is changed, and launchroom’s own containers are never read'],
+                'note' => 'Allow it on the server first: sudo ./launchroom host-inspection on. It turns itself off after 7 days.',
             ],
         };
     }

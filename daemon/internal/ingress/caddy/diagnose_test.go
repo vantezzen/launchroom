@@ -87,7 +87,7 @@ func TestClassifyCaddyOutput(t *testing.T) {
 func TestManagerNamesPortInUse(t *testing.T) {
 	ctx := t.Context()
 	image := state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	clock := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	d := dockerfake.New(srvID)
 	admin := &unreachableAdmin{down: 1000}
@@ -137,7 +137,7 @@ func TestManagerNamesPortInUse(t *testing.T) {
 func TestManagerConfigRefused(t *testing.T) {
 	ctx := t.Context()
 	image := state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	d := dockerfake.New(srvID)
 	admin := &fakeAdmin{}
 	m := NewManager(ManagerOptions{ServerID: srvID, Docker: d, Admin: admin, Policy: policy.DefaultConfig(), Render: renderOpts, CacheDir: t.TempDir(), Ask: &Ask{}})
@@ -214,7 +214,7 @@ func TestRetryCertificates(t *testing.T) {
 	if _, err := m.RetryCertificates(ctx, ctx, []state.Hostname{"shop.example.com"}); err == nil {
 		t.Fatal("retry before any config")
 	}
-	if st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, ResolveRoutes(routeSpecs()[0:2], resolver(nil))); st.State != state.IngressApplied {
+	if st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, ResolveRoutes(routeSpecs()[0:2], resolver(nil))); st.State != state.IngressApplied {
 		t.Fatalf("%+v", st)
 	}
 	later := clock.Add(time.Hour)

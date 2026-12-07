@@ -457,6 +457,9 @@ export const vocabulary = {
             filled: { label: 'Copied', isTerminal: true },
             dns: { label: 'Point DNS here', isTerminal: false },
             live: { label: 'Serves traffic', isTerminal: true },
+            list_files: { label: 'List files', isTerminal: false },
+            copy_files: { label: 'Copy files', isTerminal: false },
+            files_copied: { label: 'Copied', isTerminal: true },
         },
         ImportRunStatus: {
             discovering: { label: 'Reading', isTerminal: false, isOpen: true },
@@ -484,7 +487,7 @@ export const vocabulary = {
             fly: { label: 'Fly.io' },
             caprover: { label: 'CapRover' },
             portainer: { label: 'Portainer' },
-            docker_host: { label: 'A Docker host' },
+            docker_host: { label: 'Docker host' },
         },
         SourceDatabaseEngine: {
             postgres: { label: 'PostgreSQL' },
@@ -742,6 +745,18 @@ export const vocabulary = {
             linux: { label: 'Linux' },
             darwin: { label: 'macOS' },
         },
+        ServerIngressMode: {
+            standby: { label: 'Beside another proxy', tone: 'staged', isTerminal: false },
+            switching: { label: 'Switching', tone: 'progress', isTerminal: false },
+            public: { label: 'Serving ports 80 and 443', tone: 'active', isTerminal: false },
+        },
+        SideBySidePlatform: {
+            dokploy: { label: 'Dokploy' },
+            coolify: { label: 'Coolify' },
+            caprover: { label: 'CapRover' },
+            easypanel: { label: 'Easypanel' },
+            other: { label: 'Another program' },
+        },
     },
     ServiceKind: {
         app: { label: 'App' },
@@ -749,6 +764,7 @@ export const vocabulary = {
         database: { label: 'Database' },
         worker: { label: 'Worker' },
         cron: { label: 'Cron' },
+        bucket: { label: 'Bucket' },
     },
     ServiceRemedy: {
         start: { label: 'Start' },
@@ -765,6 +781,9 @@ export const vocabulary = {
     SigningKeyStatus: {
         active: { isTerminal: false },
         retired: { isTerminal: true },
+    },
+    StorageEngine: {
+        versitygw: { label: 'versitygw' },
     },
     TaskBackedAccessStatus: {
         pending: { isTerminal: false },

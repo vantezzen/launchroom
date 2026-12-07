@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Data\Blueprints;
 
+use App\Data\Services\BucketSettings;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScheduleSettings;
 use App\Data\Services\TmpfsMount;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\ServiceKind;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
@@ -36,6 +38,7 @@ final class BlueprintService extends Data
      * @param  list<BlueprintDomain>  $domains  custom domains to add, besides `domain`
      * @param  list<int>  $privatePorts  more ports other services reach besides `port`, never routed (D137)
      * @param  list<BlueprintFirewallException>  $firewallExceptions  templates only: web firewall exceptions (D137)
+     * @param  list<BucketSettings>  $buckets  Bucket services: the buckets (D144)
      */
     public function __construct(
         public string $key,
@@ -79,6 +82,8 @@ final class BlueprintService extends Data
         public ?BlueprintOrigin $origin = null,
         public array $privatePorts = [],
         public array $firewallExceptions = [],
+        #[DataCollectionOf(BucketSettings::class)]
+        public array $buckets = [],
     ) {}
 
     /**

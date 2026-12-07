@@ -1,0 +1,10 @@
+{
+  "db_schema": "public,graphql_public",
+  "max_rows": 1000,
+  "db_extra_search_path": "public,extensions",
+  "db_pool": null,
+  "db_pool_acquisition_timeout": null,
+  "db_pool_max_lifetime": null,
+  "db_pool_max_idletime": null,
+  "jwt_secret": "dev-supabase-jwt-secret-4f8a2c91e7b3d605aa17c4e9b28f3d6c"
+}

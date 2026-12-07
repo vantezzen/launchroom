@@ -156,6 +156,8 @@ var taskTypes = []string{
 	string(TaskCleanup), string(TaskCertRetry),
 	string(TaskHibernation),
 	string(TaskCronRequest),
+	string(TaskHostInspection),
+	string(TaskObjectCopy),
 }
 
 // TaskTypes returns all task types in protocol order.

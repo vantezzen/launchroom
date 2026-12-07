@@ -27,12 +27,16 @@ enum NeedsYouType: string
     case VolumeData = 'volume_data';
     /** A Redis-like database that keeps its data (append-only file, a queue). */
     case PersistentRedis = 'persistent_redis';
+    /** A Redis-like database used as a cache that launchroom can reach: it starts empty unless its keys are copied. */
+    case RedisData = 'redis_data';
     /** A Postgres extension launchroom has no image for (TimescaleDB, …). */
     case UnsupportedExtension = 'unsupported_extension';
     /** A scheduled job without a schedule launchroom can read. */
     case CronSchedule = 'cron_schedule';
     /** The app's repository isn't reachable through the team's git connections. */
     case PickRepository = 'pick_repository';
+    /** A bucket whose keys the source doesn't hand out (D144): paste them, or keep the files there. */
+    case BucketKeys = 'bucket_keys';
 
     /**
      * The answers it offers.
@@ -48,11 +52,13 @@ enum NeedsYouType: string
             self::DomainTaken => [NeedsYouChoice::Leave, NeedsYouChoice::MoveHere],
             self::ReachDatabase => [NeedsYouChoice::CheckAgain, NeedsYouChoice::BackupLink, NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
             self::RegistryCredentials => [NeedsYouChoice::CredentialsAdded],
-            self::VolumeData => [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
-            self::PersistentRedis => [NeedsYouChoice::StartEmpty, NeedsYouChoice::KeepAtSource],
+            self::VolumeData => [NeedsYouChoice::CopyFromServer, NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty],
+            self::PersistentRedis => [NeedsYouChoice::Copy, NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty, NeedsYouChoice::KeepAtSource],
+            self::RedisData => [NeedsYouChoice::StartEmpty, NeedsYouChoice::Copy],
             self::UnsupportedExtension => [NeedsYouChoice::WithoutExtension, NeedsYouChoice::KeepAtSource],
             self::CronSchedule => [NeedsYouChoice::SetSchedule, NeedsYouChoice::KeepAtSource],
             self::PickRepository => [NeedsYouChoice::PickRepository],
+            self::BucketKeys => [NeedsYouChoice::ProvideKeys, NeedsYouChoice::KeepAtSource],
         };
     }
 
@@ -62,6 +68,7 @@ enum NeedsYouType: string
         return match ($this) {
             self::NameTaken => NeedsYouChoice::UseSuggestedName,
             self::DomainTaken => NeedsYouChoice::Leave,
+            self::RedisData => NeedsYouChoice::StartEmpty,
             default => null,
         };
     }
@@ -71,8 +78,8 @@ enum NeedsYouType: string
     {
         return match ($this) {
             self::ValueUnknown, self::RegistryCredentials, self::VolumeData => NeedsYouWait::Deploy,
-            self::ReachDatabase => NeedsYouWait::Copy,
-            self::NameTaken, self::DomainTaken => NeedsYouWait::Nothing,
+            self::ReachDatabase, self::BucketKeys => NeedsYouWait::Copy,
+            self::NameTaken, self::DomainTaken, self::RedisData => NeedsYouWait::Nothing,
             self::ChooseServer, self::PersistentRedis, self::UnsupportedExtension, self::CronSchedule, self::PickRepository => NeedsYouWait::Start,
         };
     }

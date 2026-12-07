@@ -58,10 +58,18 @@ final class Origin
         return filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false;
     }
 
+    /**
+     * `localhost`, `::1` or an IPv4 literal in 127.0.0.0/8; never a name
+     * that only starts like one (`127.0.0.1.nip.io`, `localhost.example`).
+     */
     public static function isLoopback(string $host): bool
     {
         $host = trim(strtolower($host), '[]');
 
-        return $host === 'localhost' || $host === '::1' || str_starts_with($host, '127.');
+        if ($host === 'localhost' || $host === '::1') {
+            return true;
+        }
+
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && str_starts_with($host, '127.');
     }
 }

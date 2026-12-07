@@ -47,8 +47,9 @@ test('FileSniffer reads the shared dump samples like launchroomd', function (): 
             continue;
         }
 
-        expect([$result->format, $result->family, $result->serverVersion, $result->toolVersion, $result->compressed])
-            ->toBe([$expect['format'], $expect['family'], $expect['serverVersion'], $expect['toolVersion'] ?? null, $expect['compressed']], $sample['name']);
+        // An RDB file that names no server has family and version "" in the vectors.
+        expect([$result->format, $result->family ?? '', $result->serverVersion ?? '', $result->toolVersion, $result->compressed, $result->rdbVersion])
+            ->toBe([$expect['format'], $expect['family'], $expect['serverVersion'], $expect['toolVersion'] ?? null, $expect['compressed'], $expect['rdbVersion'] ?? null], $sample['name']);
     }
 });
 
@@ -73,4 +74,14 @@ test('SQL without a dump tool\'s header imports as the target\'s SQL, never into
         ->and(FileSniffer::refusal($generic, $import(DatabaseEngine::MongoDb), '8.0', 'db'))->toContain('SQL file')
         ->and($generic->forTarget($import(DatabaseEngine::Postgres))->format)->toBe('postgres_sql')
         ->and($generic->detail())->toBe('SQL file');
+});
+
+test('RDB files describe the server and format version that made them', function (): void {
+    $rdb = static fn (string $name): SniffResult => sniffSample(collect(sniffVectors()['samples'])->firstWhere('name', $name));
+
+    expect($rdb('rdb-redis-7.2')->detail())->toBe('RDB file from Redis 7.2.17 (RDB 11)')
+        ->and($rdb('rdb-valkey-8.1')->detail())->toBe('RDB file from Valkey 8.1.10 (RDB 11)')
+        ->and($rdb('rdb-redis-7.4-gzip')->detail())->toBe('Gzipped RDB file from Redis 7.4.11 (RDB 12)')
+        ->and($rdb('rdb-no-aux')->detail())->toBe('RDB file (RDB 9)')
+        ->and(new FileSniffer()->database('VALKEY080'.str_repeat("\0", 8))->rdbVersion)->toBe(80);
 });

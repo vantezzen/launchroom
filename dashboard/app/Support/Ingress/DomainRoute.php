@@ -68,6 +68,20 @@ final class DomainRoute
     }
 
     /**
+     * A held service's route while Copy latest data replaces its database
+     * (D145): the edge answers with its maintenance page, no upstreams.
+     *
+     * @param  list<string>  $hosts
+     */
+    public static function maintenance(string $id, string $canonical, array $hosts, bool $onDemand, bool $indexed, ?string $service = null): RouteSpec
+    {
+        $route = self::serving($id, $canonical, $hosts, $onDemand, $indexed, [], service: $service);
+        $route->maintenance = true;
+
+        return $route;
+    }
+
+    /**
      * A domain's typed routing on its route (D126-D128, docs/05 §5):
      *
      * - a redirect domain answers with its redirect and has no upstreams;
@@ -118,13 +132,14 @@ final class DomainRoute
             // Every host of the group (www too) goes straight to the target.
             $route->redirectWwwTo = null;
             $route->stopped = false;
+            $route->maintenance = false;
             $route->protection = null;
             $route->loadBalancing = null;
 
             return $route;
         }
 
-        if ($domain->targetPort !== null && ! $route->stopped) {
+        if ($domain->targetPort !== null && ! $route->stopped && ! $route->maintenance) {
             $route->upstreams = self::onPort($route->upstreams, $domain->targetPort);
             $route->loadBalancing = null;
 
@@ -133,7 +148,7 @@ final class DomainRoute
             }
         }
 
-        if ($rules && ! $route->stopped && $domain->paths !== []) {
+        if ($rules && ! $route->stopped && ! $route->maintenance && $domain->paths !== []) {
             $paths = [];
 
             foreach ($domain->paths as $path) {

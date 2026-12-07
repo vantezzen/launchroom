@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Variables;
 
 use App\Data\Protocol\V1\EnvAlias;
+use App\Data\Services\BucketSource;
 use App\Data\Specs\DomainSpec;
 use App\Data\Specs\EnvironmentMetaSpec;
 use App\Data\Specs\ServiceSpec;
@@ -54,6 +55,13 @@ final class SystemVariables
 
         if ($port !== null && $service->kind->isWeb()) {
             $variables['PRIVATE_URL'] = "http://{$service->slug}:{$port}";
+        }
+
+        // A Bucket service's default bucket (D144), for `${{storage.S3_BUCKET}}`.
+        $source = $service->source();
+
+        if ($source instanceof BucketSource && $source->defaultBucket() !== null) {
+            $variables['S3_BUCKET'] = $source->defaultBucket();
         }
 
         $domains = self::domains(self::domainOwner($service, $parent));

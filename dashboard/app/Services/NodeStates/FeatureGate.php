@@ -123,10 +123,14 @@ final class FeatureGate
                 NodeStateField::WorkloadUser => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
                     $workload->user = null;
                 }),
+                NodeStateField::WorkloadBuckets => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
+                    $workload->buckets = null;
+                }),
                 // RenderWithout: the renderer already asked accepts() while building.
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,
                 NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider,
-                NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort, NodeStateField::CronRequests, NodeStateField::CronRequestTimeout => null,
+                NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort, NodeStateField::CronRequests, NodeStateField::CronRequestTimeout,
+                NodeStateField::CaddyIngress, NodeStateField::RouteMaintenance => null,
             };
         }
 

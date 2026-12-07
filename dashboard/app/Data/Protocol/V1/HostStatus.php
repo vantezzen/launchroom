@@ -170,6 +170,10 @@ final class HostStatus extends Data
             'runtime.engine' => ['sometimes', 'string', 'regex:/^[a-z][a-z0-9-]{0,31}$/D'],
             'runtime.buildPlatforms' => ['sometimes', 'nullable', 'array', 'list', 'max:8'],
             'runtime.buildPlatforms.*' => ['string', 'distinct', 'regex:/^[a-z0-9]{1,16}\/[a-z0-9]{1,16}$/D'],
+            // Host inspection (D143): while the server's own .env allows reading other platforms' containers.
+            'runtime.hostInspectionUntil' => ['sometimes', 'nullable', ...$time],
+            // Swarm membership (D141): launchroom runs beside a swarm, never in it.
+            'runtime.swarm' => ['sometimes', 'string', 'in:inactive,worker,manager'],
             'runtime.capabilities' => ['sometimes', 'nullable', 'array', 'list', 'max:16'],
             'runtime.capabilities.*' => ['array'],
             'runtime.capabilities.*.name' => ['required', 'string', 'distinct', 'regex:/^[a-z][A-Za-z0-9]{0,31}$/D'],

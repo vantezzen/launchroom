@@ -17,7 +17,7 @@ final class ImportSourceItemData extends Data
     public function __construct(
         public string $ref,
         public string $name,
-        /** app | static | worker | cron | image | compose | database */
+        /** app | static | worker | cron | image | compose | template | database */
         public string $kind,
         public ?SourceDatabaseEngine $engine,
         public PlannedServiceStatus $status,
@@ -28,5 +28,7 @@ final class ImportSourceItemData extends Data
         /** Variables whose value the source doesn't hand out. */
         public int $unknownValues,
         public int $domains,
+        /** Kind `template`: the launchroom template it becomes (`supabase`). */
+        public ?string $template = null,
     ) {}
 }

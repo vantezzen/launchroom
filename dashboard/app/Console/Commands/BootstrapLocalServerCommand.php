@@ -9,6 +9,7 @@ use App\Actions\Servers\BootstrapControlPlaneServer;
 use App\Console\InstanceOwner;
 use App\Data\Audit\AuditActor;
 use App\Data\Servers\JoinTokenOutput;
+use App\Enums\Servers\SideBySidePlatform;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
@@ -24,7 +25,7 @@ use Illuminate\Console\Command;
  * instance team that the owner claims at /setup (EnsureUnclaimedInstanceTeam).
  * Prints {@see JoinTokenOutput}.
  */
-#[Signature('launchroom:servers:bootstrap-local {--team= : Public id of the team (default: the first instance owner\'s current team, or the unclaimed instance team before setup)} {--force : Revoke an enrolled control-plane server and issue a new token} {--recovery : After a control-plane restore: keep the previous control-plane server for the recovery checklist (it is replaced there, docs/14 §5.2) instead of revoking it}')]
+#[Signature('launchroom:servers:bootstrap-local {--team= : Public id of the team (default: the first instance owner\'s current team, or the unclaimed instance team before setup)} {--force : Revoke an enrolled control-plane server and issue a new token} {--recovery : After a control-plane restore: keep the previous control-plane server for the recovery checklist (it is replaced there, docs/14 §5.2) instead of revoking it} {--ingress= : "standby": the server runs beside another platform\'s proxy and serves only on loopback until it is switched (install.sh --side-by-side, D141)} {--platform= : The platform holding ports 80 and 443 with --ingress=standby: dokploy, coolify, caprover, easypanel or other}')]
 #[Description('Create the join token for the control-plane host\'s own launchroomd (roles edge, runtime, build) and print it as JSON')]
 final class BootstrapLocalServerCommand extends Command
 {
@@ -38,7 +39,28 @@ final class BootstrapLocalServerCommand extends Command
             return self::FAILURE;
         }
 
-        $output = $bootstrap->handle($team, $this->option('force') === true, $this->option('recovery') === true, AuditActor::system());
+        $ingress = $this->option('ingress');
+        $platform = $this->option('platform');
+
+        if ($ingress !== null && $ingress !== 'standby') {
+            $this->components->error('--ingress only takes "standby".');
+
+            return self::FAILURE;
+        }
+
+        $sideBySide = null;
+
+        if ($ingress === 'standby') {
+            $sideBySide = is_string($platform) && $platform !== '' ? SideBySidePlatform::tryFrom($platform) : SideBySidePlatform::Other;
+
+            if ($sideBySide === null) {
+                $this->components->error('--platform must be dokploy, coolify, caprover, easypanel or other.');
+
+                return self::FAILURE;
+            }
+        }
+
+        $output = $bootstrap->handle($team, $this->option('force') === true, $this->option('recovery') === true, AuditActor::system(), $sideBySide);
         $this->line($output->toJson());
 
         return self::SUCCESS;

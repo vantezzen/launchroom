@@ -100,7 +100,7 @@ func (rt *daemonRuntime) addHibernationHandlers(h map[state.TaskType]tasks.Handl
 		return state.TaskResults{}, err
 	}
 	for _, typ := range []state.TaskType{
-		state.TaskRunOnce, state.TaskBackup, state.TaskDbImport, state.TaskDbExport, state.TaskInspectContainer,
+		state.TaskRunOnce, state.TaskBackup, state.TaskDbImport, state.TaskDbExport, state.TaskInspectContainer, state.TaskObjectCopy,
 	} {
 		if inner, ok := h[typ]; ok {
 			h[typ] = rt.wakingTask(inner)
@@ -132,6 +132,8 @@ func (rt *daemonRuntime) wakeForTask(ctx context.Context, t state.Task) (func(),
 		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
 	case *state.DbImportSpec:
 		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
+	case *state.ObjectCopySpec:
+		return rt.wakeObjectCopy(ctx, s)
 	case *state.DbExportSpec:
 		if s.Workload != "" {
 			return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
@@ -148,4 +150,34 @@ func (rt *daemonRuntime) wakeForTask(ctx context.Context, t state.Task) (func(),
 		return rt.hib.EnsureServiceAwake(ctx, s.Environment, s.Service, state.TriggerTask)
 	}
 	return func() {}, nil
+}
+
+// wakeObjectCopy wakes the copy's target and the database a urls copy or
+// scan reads (D144).
+func (rt *daemonRuntime) wakeObjectCopy(ctx context.Context, s *state.ObjectCopySpec) (func(), error) {
+	var ids []state.WorkloadID
+	if s.Target != nil {
+		ids = append(ids, s.Target.Workload)
+	}
+	if s.Source != nil && s.Source.Database != nil {
+		ids = append(ids, s.Source.Database.Workload)
+	}
+	if s.Scan != nil {
+		ids = append(ids, s.Scan.Database.Workload)
+	}
+	var releases []func()
+	release := func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	for _, id := range ids {
+		r, err := rt.hib.EnsureAwake(ctx, id, state.TriggerTask, false)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		releases = append(releases, r)
+	}
+	return release, nil
 }

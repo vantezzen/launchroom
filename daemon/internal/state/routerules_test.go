@@ -123,6 +123,15 @@ func TestRouteRulesValidation(t *testing.T) {
 		"duplicate prefix":        {func(r *RouteSpec) { r.Paths = []RoutePath{{Prefix: "/api"}, {Prefix: "/api"}} }, false},
 		"too many paths":          {func(r *RouteSpec) { r.Paths = manyPaths }, false},
 		"paths on stopped":        {func(r *RouteSpec) { r.Upstreams = nil; r.Stopped = true; r.Paths = []RoutePath{{Prefix: "/api"}} }, false},
+		"maintenance":             {func(r *RouteSpec) { r.Upstreams = nil; r.Maintenance = true }, true},
+		"maintenance upstreams":   {func(r *RouteSpec) { r.Maintenance = true }, false},
+		"maintenance and stopped": {func(r *RouteSpec) { r.Upstreams = nil; r.Maintenance = true; r.Stopped = true }, false},
+		"maintenance paths":       {func(r *RouteSpec) { r.Upstreams = nil; r.Maintenance = true; r.Paths = []RoutePath{{Prefix: "/api"}} }, false},
+		"maintenance redirect": {func(r *RouteSpec) {
+			r.Upstreams = nil
+			r.Maintenance = true
+			r.Redirect = &RouteRedirect{URL: "https://n.example.com", Status: 301}
+		}, false},
 		"allowFrom":               {func(r *RouteSpec) { r.AllowFrom = []AccessPrefix{"203.0.113.7/32", "2001:db8::/48"} }, true},
 		"allowFrom wide":          {func(r *RouteSpec) { r.AllowFrom = []AccessPrefix{"0.0.0.0/0"} }, false},
 		"allowFrom link-local":    {func(r *RouteSpec) { r.AllowFrom = []AccessPrefix{"169.254.169.254/32"} }, false},

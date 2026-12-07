@@ -41,7 +41,7 @@ final readonly class ImportDiscoverPage
             failure: $run->error === null ? null : ($failure ?? SourceFailureReason::UnexpectedResponse),
             error: $run->error,
             missingScopes: array_map(static fn (array $scope): MissingScope => new MissingScope($scope['scope'], $scope['reason']), $discovery['missing'] ?? []),
-            reconnect: $run->error !== null && in_array($failure, [SourceFailureReason::Unauthorized, SourceFailureReason::MissingScope], true) && $run->source !== null,
+            reconnect: $run->error !== null && in_array($failure, [SourceFailureReason::Unauthorized, SourceFailureReason::MissingScope], true) && $run->source !== null && $kind->connectsWithToken(),
             option: SourceGuide::option($kind, $this->readers->supports($kind)),
         );
     }

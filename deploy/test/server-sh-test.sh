@@ -350,6 +350,17 @@ refused linux-detect-bad 'LR_PUBLIC_IP_DETECT must be on or off'
 STUB_UNAME=Linux LR_HIBERNATION=maybe run linux-hibernation-bad
 refused linux-hibernation-bad 'LR_HIBERNATION must be on or off'
 
+# Host inspection (D143): the switch and its expiry go into .env.
+STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' LR_HOST_INSPECTION=on LR_HOST_INSPECTION_DAYS=3 run linux-hostinspect
+ok linux-hostinspect
+has "$WORK/linux-hostinspect/home/launchroomd/.env" '^LR_HOST_INSPECTION=read$'
+has "$WORK/linux-hostinspect/home/launchroomd/.env" '^LR_HOST_INSPECTION_UNTIL=20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9:]*Z$'
+lacks "$WORK/linux/home/launchroomd/.env" 'LR_HOST_INSPECTION'
+STUB_UNAME=Linux LR_HOST_INSPECTION=on LR_HOST_INSPECTION_DAYS=31 run linux-hostinspect-bad
+refused linux-hostinspect-bad 'LR_HOST_INSPECTION_DAYS must be a number from 1 to 30'
+STUB_UNAME=Linux LR_HOST_INSPECTION=yes run linux-hostinspect-mode
+refused linux-hostinspect-mode 'LR_HOST_INSPECTION must be on, on,volumes or off'
+
 # --- Linux: Docker is missing -------------------------------------------
 DOCKER_Q="Docker is not installed. Install it now with Docker's official script (get.docker.com)? \[Y/n\]"
 for answer in y ''; do

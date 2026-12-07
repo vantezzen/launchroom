@@ -7,11 +7,13 @@ namespace App\Services\Deployments;
 use App\Data\ConfigAsCode\DeploymentConfigErrorsData;
 use App\Data\Deployments\DeploymentCommit;
 use App\Data\Security\SecurityPatchCandidate;
+use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ImageSource;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
@@ -55,6 +57,7 @@ final readonly class DeploymentFactory
     public function __construct(
         private ProjectKeyring $keyring,
         private DatabaseEngines $engines,
+        private StorageEngines $storage,
         private DeploymentSnapshots $snapshots,
         private BuildOrchestrator $builds,
         private CheckGate $checkGate,
@@ -250,6 +253,10 @@ final readonly class DeploymentFactory
 
         if ($source instanceof DatabaseSource) {
             return $this->engines->image($source)->mirrored($mirror);
+        }
+
+        if ($source instanceof BucketSource) {
+            return $this->storage->image($source)->mirrored($mirror);
         }
 
         if ($source instanceof ImageSource) {

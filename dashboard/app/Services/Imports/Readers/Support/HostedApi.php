@@ -55,6 +55,43 @@ final readonly class HostedApi
             throw new SourceReaderFailed(SourceFailureReason::UnexpectedResponse, "{$platform->label} sent an answer larger than launchroom reads.");
         }
 
+        return $this->answer($platform, $response);
+    }
+
+    /**
+     * A documented POST that reads (Supabase's read-only SQL) or hands out a
+     * short-lived credential (Supabase's temporary database login); never
+     * one that changes the source's setup.
+     *
+     * @param  array<string, mixed>  $json
+     * @return array<array-key, mixed>|null
+     *
+     * @throws SourceReaderFailed
+     */
+    public function post(HostedPlatform $platform, #[SensitiveParameter] string $token, string $path, array $json): ?array
+    {
+        try {
+            $response = ($platform->privateNetwork ? $this->http->withPrivateNetwork() : $this->http)->withTimeout(self::TIMEOUT_SECONDS)->postJson(
+                $platform->base.$path,
+                $json,
+                ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'],
+            );
+        } catch (ConnectionException|UnsafeUrl) {
+            throw new SourceReaderFailed(SourceFailureReason::Unreachable, "{$platform->label}’s API didn’t answer. Try again in a moment.");
+        } catch (ResponseTooLarge) {
+            throw new SourceReaderFailed(SourceFailureReason::UnexpectedResponse, "{$platform->label} sent an answer larger than launchroom reads.");
+        }
+
+        return $this->answer($platform, $response);
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     *
+     * @throws SourceReaderFailed
+     */
+    private function answer(HostedPlatform $platform, Response $response): ?array
+    {
         return match (true) {
             $response->status() === 429 => throw SourceReaderFailed::rateLimited("{$platform->label}’s API limit for this token is used up for now. Reading continues on its own.", $this->retryAt($response)),
             $response->status() === 401 => throw new SourceReaderFailed(SourceFailureReason::Unauthorized, $platform->rejected),

@@ -29,10 +29,12 @@ const (
 	familyMySQL    = "MySQL"
 	familyMariaDB  = "MariaDB"
 	familyMongoDB  = "MongoDB"
+	familyRedis    = "Redis"
+	familyValkey   = "Valkey"
 )
 
 // ErrUnrecognised is a file launchroom can't import.
-var ErrUnrecognised = errors.New("launchroom couldn't recognise this file. Supported: pg_dump -Fc, plain SQL (.sql, .sql.gz), mysqldump or mariadb-dump SQL, mongodump --archive")
+var ErrUnrecognised = errors.New("launchroom couldn't recognise this file. Supported: pg_dump -Fc, plain SQL (.sql, .sql.gz), mysqldump or mariadb-dump SQL, mongodump --archive, a Redis or Valkey RDB file")
 
 // Version is an engine version as a dump names it.
 type Version struct {
@@ -86,10 +88,18 @@ type Sniffed struct {
 	// MariaDBOnly: a MariaDB dump using collations only MariaDB has
 	// (utf8mb4_uca1400_ai_ci, its default since 11.5), seen in the sniffed head.
 	MariaDBOnly bool
+	// RDB is an RDB file's format version (Redis 7.2 and Valkey 8 write 11).
+	RDB int
 }
 
-// SourceVersion is the result's "PostgreSQL 16.4".
+// SourceVersion is the result's "PostgreSQL 16.4" ("Redis 7.2.4 (RDB 11)").
 func (s Sniffed) SourceVersion() string {
+	if s.Format == state.FormatRedisRDB {
+		if s.Family == "" || !s.Server.Known() {
+			return "RDB " + strconv.Itoa(s.RDB)
+		}
+		return s.Family + " " + s.Server.String() + " (RDB " + strconv.Itoa(s.RDB) + ")"
+	}
 	if s.Family == "" || !s.Server.Known() {
 		return ""
 	}
@@ -133,6 +143,8 @@ func sniffHead(head []byte) (Sniffed, error) {
 		return sniffPGCustom(head)
 	case len(head) >= 4 && binary.LittleEndian.Uint32(head) == mongoArchiveMagic:
 		return sniffMongoArchive(head)
+	case bytes.HasPrefix(head, []byte(rdbMagicRedis)) || bytes.HasPrefix(head, []byte(rdbMagicValkey)):
+		return sniffRDB(head)
 	}
 	text := head
 	if i := bytes.IndexByte(text, 0); i >= 0 {
@@ -496,6 +508,14 @@ func checkCompatible(s Sniffed, engine state.DatabaseEngine, targetVersion Versi
 		if dbs := userDatabases(s.Databases); len(dbs) > 1 {
 			return nil, fmt.Errorf("this archive holds several databases (%s); dump one with mongodump --db=<name> --archive", strings.Join(dbs, ", "))
 		}
+	case state.EngineRedis, state.EngineValkey:
+		// Versions are decided key by key against the target (rdbimport.go):
+		// an RDB of a newer version imports when every key's type is one the
+		// target knows.
+		if s.Format != state.FormatRedisRDB {
+			return nil, fmt.Errorf("this is a %s file, but %s is %s; use its RDB file (dump.rdb)", describeFormat(s), target, redisFamily(engine))
+		}
+		return nil, nil
 	default:
 		return nil, fmt.Errorf("imports into %s: %w", engine, ErrUnsupported)
 	}
@@ -551,6 +571,8 @@ func describeFormat(s Sniffed) string {
 		return strings.TrimSpace(s.Family + " SQL")
 	case state.FormatMongoArchive:
 		return "mongodump archive"
+	case state.FormatRedisRDB:
+		return "Redis RDB"
 	}
 	return "SQL"
 }

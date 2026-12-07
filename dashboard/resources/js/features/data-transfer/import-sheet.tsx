@@ -25,7 +25,7 @@ import type { Inspection, ServiceTransfers, Transfer } from './api';
 import { rate, timeLeft } from './format';
 import { uploadFile } from './upload';
 import type { UploadProgress } from './upload';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, plural } from '@/lib/format';
 
 export type ImportTarget = {
     /** Public id of the volume (volume imports); null for the database. */
@@ -148,6 +148,8 @@ export function ImportSheet({
     const open = target !== null;
     const volume = target?.volume ?? null;
     const isVolume = data.subject === 'volume';
+    // Redis and Valkey: an RDB file or a live copy, counted in keys.
+    const keyValue = data.importFormat?.objects === 'keys';
     const [sourceKind, setSourceKind] = useState<'file' | 'url'>('file');
     const [upload, setUpload] = useState<Upload>({ state: 'idle' });
     const [url, setUrl] = useState('');
@@ -441,7 +443,9 @@ export function ImportSheet({
 
         if (replacing) {
             list.push({
-                text: `Drop and recreate the ${data.serviceName} database`,
+                text: keyValue
+                    ? `Remove every key from ${data.serviceName}`
+                    : `Drop and recreate the ${data.serviceName} database`,
             });
         }
 
@@ -449,7 +453,9 @@ export function ImportSheet({
             text:
                 sourceKind === 'file'
                     ? `Import ${transfer?.fileName ?? 'the file'}${transfer?.detail ? ` (${transfer.detail})` : ''}`
-                    : 'Copy the data from the connection URL',
+                    : keyValue
+                      ? 'Copy every key from the connection URL'
+                      : 'Copy the data from the connection URL',
         });
 
         if (stopDependents && dependents.length > 0) {
@@ -536,7 +542,9 @@ export function ImportSheet({
             description={
                 isVolume
                     ? 'From a .tar, .tar.gz or .zip archive.'
-                    : `From a dump file or another ${data.engineLabel ?? 'database'}.`
+                    : keyValue
+                      ? `From an RDB file or another ${data.engineLabel ?? 'Redis'} server.`
+                      : `From a dump file or another ${data.engineLabel ?? 'database'}.`
             }
             footer={
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -570,9 +578,12 @@ export function ImportSheet({
                         options={[
                             {
                                 value: 'file' as const,
-                                title: 'From a dump file',
-                                description:
-                                    'For databases that aren’t reachable from the internet.',
+                                title: keyValue
+                                    ? 'From an RDB file'
+                                    : 'From a dump file',
+                                description: keyValue
+                                    ? 'A dump.rdb from a backup or an export.'
+                                    : 'For databases that aren’t reachable from the internet.',
                                 media: (
                                     <FileUp
                                         aria-hidden="true"
@@ -583,8 +594,9 @@ export function ImportSheet({
                             {
                                 value: 'url' as const,
                                 title: 'From a connection URL',
-                                description:
-                                    'Copy from a database this server can reach.',
+                                description: keyValue
+                                    ? 'Copied in one snapshot, or key by key when the source doesn’t allow that.'
+                                    : 'Copy from a database this server can reach.',
                                 media: (
                                     <Link2
                                         aria-hidden="true"
@@ -606,7 +618,9 @@ export function ImportSheet({
                             accept={
                                 isVolume
                                     ? '.tar,.tgz,.gz,.zip,application/zip,application/gzip,application/x-tar'
-                                    : undefined
+                                    : keyValue
+                                      ? '.rdb,.gz'
+                                      : undefined
                             }
                             onChange={(event) => {
                                 const file = event.target.files?.[0];
@@ -741,10 +755,22 @@ export function ImportSheet({
                             doesn’t store it. It can’t reach private or mesh
                             addresses, so use a dump file for those.
                         </p>
+                        {keyValue && (
+                            <p className="type-small text-muted-foreground">
+                                Every database of the source is copied. For a
+                                certificate the server can’t check (Heroku
+                                Key-Value), add ?ssl_cert_reqs=none to the URL.
+                            </p>
+                        )}
                         {urlCheck.state === 'done' && (
                             <Status
                                 state="active"
-                                label={`Connected${urlCheck.inspection?.sourceVersion ? `: ${urlCheck.inspection.sourceVersion}` : ''}`}
+                                label={`Connected${urlCheck.inspection?.sourceVersion ? `: ${urlCheck.inspection.sourceVersion}` : ''}${
+                                    keyValue &&
+                                    urlCheck.inspection?.sourceKeys != null
+                                        ? `, ${plural(urlCheck.inspection.sourceKeys, 'key')}`
+                                        : ''
+                                }`}
                             />
                         )}
                         {urlCheck.state === 'failed' && (
@@ -788,7 +814,14 @@ export function ImportSheet({
                                 ? `${name} is empty.`
                                 : isVolume
                                   ? `${name} already has files.`
-                                  : `${data.serviceName} has ${inspection.tables ?? 0} ${data.importFormat?.objects ?? 'tables'}${
+                                  : `${data.serviceName} has ${
+                                        keyValue
+                                            ? plural(
+                                                  inspection.keys ?? 0,
+                                                  'key',
+                                              )
+                                            : `${inspection.tables ?? 0} ${data.importFormat?.objects ?? 'tables'}`
+                                    }${
                                         inspection.sizeBytes
                                             ? ` (${formatBytes(inspection.sizeBytes)})`
                                             : ''
@@ -833,7 +866,9 @@ export function ImportSheet({
                                     {
                                         value: 'replace' as const,
                                         title: 'Replace everything',
-                                        description: `Drops and recreates ${data.serviceName} before importing. A safety snapshot is taken first.`,
+                                        description: keyValue
+                                            ? `Removes every key from ${data.serviceName} before importing. A safety snapshot is taken first.`
+                                            : `Drops and recreates ${data.serviceName} before importing. A safety snapshot is taken first.`,
                                     },
                                 ]}
                             />

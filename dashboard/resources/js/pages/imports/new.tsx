@@ -6,11 +6,13 @@ import { ReasonHint } from '@/components/patterns/reason-hint';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { ConnectForm } from '@/features/imports/connect-form';
+import { DockerHostForm } from '@/features/imports/docker-host-form';
 import type { ConnectValues } from '@/features/imports/connect-form';
 import { ImportWizard } from '@/features/imports/import-wizard';
 import { tokenNoun } from '@/features/imports/sources';
 import { SourceLogo, SourcePicker } from '@/features/imports/source-picker';
 import { create, index as importsIndex } from '@/routes/imports';
+import { store as readDockerHost } from '@/routes/imports/docker-hosts';
 import { store } from '@/routes/imports/sources';
 import { store as runFromSource } from '@/routes/imports/sources/runs';
 import { index as projectsIndex } from '@/routes/projects';
@@ -30,6 +32,7 @@ export default function ImportNew({
     sources,
     canAllowPrivateNetwork,
     hasServer,
+    dockerHosts,
 }: Props) {
     const option = options.find(
         (entry) => entry.kind === selected && entry.available,
@@ -41,6 +44,7 @@ export default function ImportNew({
         allowPrivateNetwork: false,
         keep: false,
         scope: '',
+        code: '',
     });
     const errors = form.errors as Record<string, string | undefined>;
     const pick = (kind: App.Enums.Imports.ImportSourceKind) =>
@@ -57,6 +61,7 @@ export default function ImportNew({
             allowPrivateNetwork: data.allowPrivateNetwork,
             keep: data.keep,
             scope: option?.scopeLabel ? data.scope.trim() || null : null,
+            code: option?.codeLabel ? data.code.trim() || null : null,
         }));
         form.post(store().url, { preserveScroll: true });
     };
@@ -65,6 +70,17 @@ export default function ImportNew({
         form.data.token.trim() !== '' &&
         (!option.needsBaseUrl || form.data.baseUrl.trim() !== '');
     const kept = sources.filter((source) => source.connected);
+    const dockerHost = option?.kind === 'docker_host';
+    const hostForm = useForm<{ server: string }>({
+        server:
+            dockerHosts.find((host) => host.allowedUntil !== null)?.id ??
+            dockerHosts[0]?.id ??
+            '',
+    });
+    const host = dockerHosts.find((entry) => entry.id === hostForm.data.server);
+    const hostReady = host !== undefined && host.allowedUntil !== null;
+    const readHost = () =>
+        hostForm.post(readDockerHost().url, { preserveScroll: true });
 
     return (
         <>
@@ -76,7 +92,37 @@ export default function ImportNew({
                     summaries={{ source: option?.label }}
                     onStepSelect={() => router.get(create().url)}
                     footer={
-                        option ? (
+                        dockerHost ? (
+                            <>
+                                <Button
+                                    variant="ghost"
+                                    asChild
+                                    className="mr-auto -ml-3"
+                                >
+                                    <Link href={create().url}>Back</Link>
+                                </Button>
+                                <ReasonHint
+                                    align="end"
+                                    reason={
+                                        !hostReady && !hostForm.processing
+                                            ? host
+                                                ? 'Allow reading on the server first.'
+                                                : 'Pick a server first.'
+                                            : null
+                                    }
+                                >
+                                    <Button
+                                        onClick={readHost}
+                                        disabled={
+                                            !hostReady || hostForm.processing
+                                        }
+                                    >
+                                        {hostForm.processing && <Spinner />}
+                                        Read this server
+                                    </Button>
+                                </ReasonHint>
+                            </>
+                        ) : option ? (
                             <>
                                 <Button
                                     variant="ghost"
@@ -107,7 +153,17 @@ export default function ImportNew({
                         ) : undefined
                     }
                 >
-                    {option ? (
+                    {dockerHost ? (
+                        <DockerHostForm
+                            hosts={dockerHosts}
+                            value={hostForm.data.server || null}
+                            onChange={(id) => {
+                                hostForm.setData('server', id);
+                                hostForm.clearErrors();
+                            }}
+                            error={hostForm.errors.server}
+                        />
+                    ) : option ? (
                         <form
                             onSubmit={(event) => {
                                 event.preventDefault();

@@ -243,6 +243,26 @@ func TestRenderStopped(t *testing.T) {
 	}
 }
 
+// A service held while Copy latest data runs answers with the maintenance
+// page (503, Retry-After, refreshing) and proxies nothing (D145).
+func TestRenderMaintenance(t *testing.T) {
+	r := Route{Spec: state.RouteSpec{
+		ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0N9NG", Hosts: []state.Hostname{"shop.example.com"}, TLS: state.TLSACME, Maintenance: true,
+	}}
+	cfg, err := Render([]Route{r}, renderOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"This site is being updated", `"status_code": 503`, `"Retry-After"`, `http-equiv=\"refresh\"`} {
+		if !bytes.Contains(cfg, []byte(want)) {
+			t.Errorf("maintenance page lacks %s:\n%s", want, cfg)
+		}
+	}
+	if bytes.Contains(cfg, []byte("reverse_proxy")) || bytes.Contains(cfg, []byte("This site is offline")) {
+		t.Error("a route in maintenance must not proxy or say it is offline")
+	}
+}
+
 func TestRenderRejects(t *testing.T) {
 	if _, err := Render(nil, Options{AdminListen: "0.0.0.0:2019", AskURL: "x"}); err == nil {
 		t.Error("public admin accepted")
@@ -319,7 +339,7 @@ func TestManagerLifecycle(t *testing.T) {
 	m := NewManager(ManagerOptions{ServerID: srvID, Docker: d, Admin: admin, Policy: policy.DefaultConfig(), Render: renderOpts, CacheDir: dir, Ask: ask})
 	routes := ResolveRoutes(routeSpecs()[1:2], resolver(nil))
 
-	st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, routes)
+	st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, routes)
 	if st == nil || st.State != state.IngressApplied || st.Routes != 1 {
 		t.Fatalf("status %+v", st)
 	}
@@ -341,25 +361,25 @@ func TestManagerLifecycle(t *testing.T) {
 	}
 
 	// Unchanged → no reload, no docker calls.
-	m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, routes)
+	m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, routes)
 	if len(admin.loads) != 1 || len(d.Calls()) != 0 {
 		t.Fatalf("reloaded unchanged config (%d loads)", len(admin.loads))
 	}
 	// Changed routes → reload.
-	m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, nil)
+	m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, nil)
 	if len(admin.loads) != 2 {
 		t.Fatal("changed config not loaded")
 	}
 	// Load failure is reported.
 	admin.err = &AdminStatusError{Method: "POST", Path: "/load", Status: 400, Body: "boom"}
-	st = m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, routes)
+	st = m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, routes)
 	if st.State != state.IngressFailed || !strings.Contains(st.Message, "boom") {
 		t.Fatalf("%+v", st)
 	}
 	admin.err = nil
 
 	// Disabled → container removed (volumes kept).
-	if st := m.sync(ctx, state.SystemContainer{}, nil); st != nil {
+	if st := m.sync(ctx, state.CaddySpec{}, nil); st != nil {
 		t.Fatalf("%+v", st)
 	}
 	cs, _ := d.ListContainers(ctx, nil)
@@ -381,7 +401,7 @@ func TestManagerRefusesUnpinnedImage(t *testing.T) {
 	m := NewManager(ManagerOptions{ServerID: srvID, Docker: d, Admin: &fakeAdmin{}, Policy: policy.DefaultConfig(), Render: renderOpts, CacheDir: t.TempDir(), Ask: &Ask{}})
 	bad := state.ImageRef("docker.io/library/caddy@sha256:" + strings.Repeat("b", 64))
 	d.AddImage(string(bad))
-	st := m.sync(t.Context(), state.SystemContainer{Enabled: true, Image: bad}, ResolveRoutes(routeSpecs()[1:2], resolver(nil)))
+	st := m.sync(t.Context(), state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: bad}}, ResolveRoutes(routeSpecs()[1:2], resolver(nil)))
 	if st == nil || st.State != state.IngressFailed || !strings.Contains(st.Message, "pinned") {
 		t.Fatalf("%+v", st)
 	}
@@ -407,13 +427,13 @@ func TestManagerKeepsPinnedImageForUnpinnedRequest(t *testing.T) {
 	m := NewManager(ManagerOptions{ServerID: srvID, Docker: d, Admin: admin, Policy: pol, Render: renderOpts, CacheDir: t.TempDir(), Ask: ask})
 	routes := ResolveRoutes(routeSpecs()[1:2], resolver(nil))
 
-	if st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: current}, routes); st.State != state.IngressApplied {
+	if st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: current}}, routes); st.State != state.IngressApplied {
 		t.Fatalf("%+v", st)
 	}
 	before, _ := d.ListContainers(ctx, nil)
 
 	more := ResolveRoutes(routeSpecs()[0:2], resolver(nil))
-	st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: next}, more)
+	st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: next}}, more)
 	if st.State != state.IngressApplied || st.Routes != len(more) {
 		t.Fatalf("routes not applied with the kept image: %+v", st)
 	}
@@ -427,7 +447,7 @@ func TestManagerKeepsPinnedImageForUnpinnedRequest(t *testing.T) {
 
 	// The self-updated binary pins the new image: it replaces the old one.
 	m.o.Policy.SystemImageDigests[names.SystemCaddy] = []string{strings.TrimPrefix(string(next), "ghcr.io/vantezzen/launchroom-caddy@")}
-	if st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: next}, more); st.State != state.IngressApplied {
+	if st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: next}}, more); st.State != state.IngressApplied {
 		t.Fatalf("%+v", st)
 	}
 	cs, _ = d.ListContainers(ctx, nil)
@@ -437,7 +457,7 @@ func TestManagerKeepsPinnedImageForUnpinnedRequest(t *testing.T) {
 
 	// Neither image pinned: refused, nothing changes.
 	m.o.Policy.SystemImageDigests[names.SystemCaddy] = nil
-	if st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: current}, more); st.State != state.IngressFailed {
+	if st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: current}}, more); st.State != state.IngressFailed {
 		t.Fatalf("%+v", st)
 	}
 	cs, _ = d.ListContainers(ctx, nil)
@@ -451,7 +471,7 @@ func TestManagerNeverAdoptsUnmanagedVolume(t *testing.T) {
 	d.AddUnmanagedVolume(names.CaddyDataVolume)
 	image := state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])
 	m := NewManager(ManagerOptions{ServerID: srvID, Docker: d, Admin: &fakeAdmin{}, Policy: policy.DefaultConfig(), Render: renderOpts})
-	st := m.sync(t.Context(), state.SystemContainer{Enabled: true, Image: image}, nil)
+	st := m.sync(t.Context(), state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, nil)
 	if st.State != state.IngressFailed || !strings.Contains(st.Message, docker.ErrNotManaged.Error()) {
 		t.Fatalf("%+v", st)
 	}

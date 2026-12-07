@@ -34,6 +34,9 @@ const (
 	classVolumeHelper
 	classAccessHelper
 	classUpdater
+	// classForeignRead is the never-started helper that mounts another
+	// platform's volume read-only for a same-host copy (D142).
+	classForeignRead
 )
 
 const (
@@ -62,6 +65,8 @@ func classify(name string, labels map[string]string) class {
 		return classVolumeHelper
 	case labels[names.LabelHelper] == "access":
 		return classAccessHelper
+	case labels[names.LabelHelper] == names.HelperForeignRead:
+		return classForeignRead
 	}
 	switch name {
 	case names.CaddyContainer:
@@ -219,6 +224,8 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		return s.checkUpdater(ctx, name, cfg, hc, endpoints)
 	case classVolumeHelper:
 		return s.checkVolumeHelper(ctx, name, cfg, hc, endpoints)
+	case classForeignRead:
+		return s.checkForeignRead(ctx, name, cfg, hc, endpoints)
 	case classAccessHelper:
 		return s.checkAccessHelper(ctx, name, cfg, hc, endpoints, pol)
 	case classWorkload:
@@ -227,6 +234,9 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		}
 		if err := policy.CheckContainer(cfg, hc, pol); err != nil {
 			return deny("container %s: %v", name, err)
+		}
+		if err := s.checkImportNetwork(ctx, string(hc.NetworkMode), cfg.Labels, endpoints); err != nil {
+			return err
 		}
 		if err := s.checkNetworks(ctx, string(hc.NetworkMode), endpoints, false); err != nil {
 			return err
@@ -315,6 +325,91 @@ func (s *Server) checkSystem(ctx context.Context, cls class, name string, cfg *c
 		if !hc.ReadonlyRootfs || hc.Init == nil || !*hc.Init || hc.NanoCPUs <= 0 {
 			return deny("container %s: read-only root, init and a CPU limit are required", name)
 		}
+	}
+	return nil
+}
+
+// checkImportNetwork lets a database import's throwaway join the import
+// relay's network (lr-system-import, D142) as a second network beside its
+// environment network; it then drops it from endpoints, so every other
+// network goes through checkNetworks. Nothing else may join it.
+func (s *Server) checkImportNetwork(ctx context.Context, mode string, labels map[string]string, endpoints map[string]bool) error {
+	if !endpoints[names.ImportNetwork] && mode != names.ImportNetwork {
+		return nil
+	}
+	if h := labels[names.LabelHelper]; h != names.HelperImport && h != names.HelperImportCheck {
+		return deny("only import throwaways join %s", names.ImportNetwork)
+	}
+	if mode == names.ImportNetwork {
+		return deny("an import throwaway runs on its environment network and joins %s beside it", names.ImportNetwork)
+	}
+	info, _, err := s.inspectNetwork(ctx, nil, names.ImportNetwork)
+	if err != nil {
+		return err
+	}
+	if !isManaged(info.Labels) || info.Name != names.ImportNetwork {
+		return notManaged("network", names.ImportNetwork)
+	}
+	delete(endpoints, names.ImportNetwork)
+	return nil
+}
+
+// checkForeignRead: the helper of a same-host volume copy (D142, docs/09
+// R54): the volume helper image, created and never started (the guard
+// refuses the start, every exec and every upload), no network, no
+// capabilities, exactly one volume mounted read-only at /data. The volume
+// is another platform's: it exists, carries no launchroom label, belongs to
+// no compose project of the install, uses the local driver without driver
+// options (o=bind would expose a host folder). Only while the host switch
+// allows volume reads.
+func (s *Server) checkForeignRead(ctx context.Context, name string, cfg *container.Config, hc *container.HostConfig, endpoints map[string]bool) error {
+	h := s.o.HostInspection
+	switch {
+	case !h.Read || !h.Volumes || !s.o.Now().Before(h.Until):
+		return deny("reading another platform's volumes is off on this server (LR_HOST_INSPECTION=read,volumes in the server's .env, or it expired)")
+	case !names.ReForeignRead.MatchString(name):
+		return deny("foreign-read helper name %q is not generated", state.Shorten(name, 64))
+	case cfg.Image != names.VolumeHelperImage:
+		return deny("foreign-read helpers run %s only", names.VolumeHelperImage)
+	case string(hc.NetworkMode) != "none" || !cfg.NetworkDisabled || len(endpoints) > 0:
+		return deny("foreign-read helpers have no network")
+	case !slices.Equal(upper(hc.CapDrop), []string{"ALL"}) || len(hc.CapAdd) > 0:
+		return deny("foreign-read helpers drop every capability")
+	case len(hc.PortBindings) > 0 || len(cfg.ExposedPorts) > 0 || len(cfg.Env) > 0 || cfg.User != "":
+		return deny("foreign-read helpers have no ports, environment or user")
+	case len(hc.Mounts) != 1:
+		return deny("foreign-read helpers mount exactly one volume")
+	}
+	m := hc.Mounts[0]
+	switch {
+	case m.Type != mount.TypeVolume || m.BindOptions != nil || m.TmpfsOptions != nil || m.ImageOptions != nil || m.VolumeOptions != nil:
+		return deny("foreign-read helpers mount a named volume without options")
+	case m.Target != names.HelperMount || !m.ReadOnly:
+		return deny("foreign-read helpers mount their volume read-only at %s", names.HelperMount)
+	case !reObject.MatchString(m.Source) || names.Managed(m.Source):
+		return deny("volume %s is not another platform's", state.Shorten(m.Source, 64))
+	}
+	status, raw, err := s.get(ctx, nil, "/volumes/"+m.Source, nil)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusNotFound {
+		return notFound("volume", m.Source)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("docker: inspect volume %s: HTTP %d", short(m.Source), status)
+	}
+	var v dockerVolume
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return fmt.Errorf("docker: inspect volume: %w", err)
+	}
+	switch {
+	case v.Name != m.Source:
+		return deny("volume %s: unexpected name", state.Shorten(m.Source, 64))
+	case !s.foreignLabels(v.Labels):
+		return notForeign("volume", m.Source)
+	case v.Driver != "local" || len(v.Options) > 0:
+		return deny("volume %s uses driver options or another driver; launchroom only copies plain local volumes", state.Shorten(m.Source, 64))
 	}
 	return nil
 }

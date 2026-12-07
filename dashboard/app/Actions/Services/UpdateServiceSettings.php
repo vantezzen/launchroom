@@ -121,8 +121,8 @@ final readonly class UpdateServiceSettings
      */
     private function checkFiles(ServiceInstance $instance, array $files): void
     {
-        if ($instance->service->kind === ServiceKind::Database) {
-            throw DomainRuleViolation::on('deploy.files', 'Managed databases have no config files: launchroom configures the engine.');
+        if ($instance->service->kind->isManaged()) {
+            throw DomainRuleViolation::on('deploy.files', 'Managed databases and Bucket services have no config files: launchroom configures the engine.');
         }
 
         /** @var list<string> $mounts */
@@ -151,7 +151,7 @@ final readonly class UpdateServiceSettings
             return;
         }
 
-        if ($instance->service->kind === ServiceKind::Database && ($deploy->tmpfs !== [] || $deploy->user !== null)) {
+        if ($instance->service->kind->isManaged() && ($deploy->tmpfs !== [] || $deploy->user !== null)) {
             throw DomainRuleViolation::on('deploy.'.($deploy->user !== null ? 'user' : 'tmpfs'), 'Managed databases run as the engine’s own user and keep their data on their volume.');
         }
 

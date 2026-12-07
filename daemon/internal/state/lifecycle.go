@@ -192,7 +192,7 @@ const (
 	IssueUnresponsive WorkloadIssueKind = "unresponsive"
 )
 
-var workloadIssueKinds = []string{string(IssueCrashLoop), string(IssueLoopbackOnly), string(IssueWrongPort), string(IssueUnresponsive)}
+var workloadIssueKinds = []string{string(IssueCrashLoop), string(IssueLoopbackOnly), string(IssueWrongPort), string(IssueUnresponsive), string(IssueBucketSetup)}
 
 // ProtocolSchema implements SchemaDescriber.
 func (WorkloadIssueKind) ProtocolSchema() ScalarSchema { return enumSchema(workloadIssueKinds) }

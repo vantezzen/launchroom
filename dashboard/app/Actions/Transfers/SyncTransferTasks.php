@@ -120,6 +120,7 @@ final readonly class SyncTransferTasks
                     'import' => $run->public_id,
                     'outcome' => $run->status->value,
                     'tables' => is_int($imported?->tables) ? $imported->tables : null,
+                    'keys' => is_int($imported?->keys) ? $imported->keys : null,
                     'files' => is_int($imported?->files) ? $imported->files : null,
                     'sizeBytes' => is_int($imported?->sizeBytes) ? $imported->sizeBytes : null,
                     'durationMs' => $imported?->durationMs,

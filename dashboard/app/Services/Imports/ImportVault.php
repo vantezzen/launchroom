@@ -49,7 +49,7 @@ final readonly class ImportVault
     {
         $token = $this->sealed->reveal($source, 'token') ?? throw new LogicException('The source has no token anymore.');
 
-        return new SourceConnection($source->kind, $token, $source->base_url, $source->scope, $source->allow_private_network);
+        return new SourceConnection($source->kind, $token, $source->base_url, $source->scope, $source->allow_private_network, teamId: $source->team_id);
     }
 
     /** Gives a new run its own data key before it is first saved (its sealed columns start empty). */

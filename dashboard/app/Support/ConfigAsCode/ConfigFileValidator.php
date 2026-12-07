@@ -174,6 +174,7 @@ final readonly class ConfigFileValidator
         $required = $existing !== null ? [] : match ($kind) {
             'image' => ['image'],
             'database' => ['engine', 'version'],
+            'bucket' => ['buckets'],
             'worker', 'cron' => ['of'],
             default => [],
         };
@@ -184,6 +185,7 @@ final readonly class ConfigFileValidator
                     'image' => 'Name the image to run, like "image": "ghcr.io/org/app:1.2".',
                     'engine' => 'Pick the engine: "engine": "postgres" (or mysql, mariadb, redis, valkey, mongodb, clickhouse).',
                     'version' => 'Pick a major version, like "version": "18".',
+                    'buckets' => 'List its buckets, like "buckets": [{"name": "uploads"}].',
                     default => 'Name the app whose image it runs, like "of": "api".',
                 }, key: true);
             }
@@ -200,6 +202,17 @@ final readonly class ConfigFileValidator
                 $errors[] = $problems->at($service->pointerFor('engine'), "{$slug} runs {$existing['engine']}, and the engine can't change.", 'Add a new database service for another engine.');
             } elseif ($service->get('version') !== $existing['version']) {
                 $errors[] = $problems->at($service->pointerFor('version'), "{$slug} runs version {$existing['version']}.", 'Upgrades happen in the dashboard (they need a backup and a restore). Write "version": "'.$existing['version'].'".');
+            }
+        }
+
+        $buckets = $service->get('buckets');
+
+        if (is_array($buckets)) {
+            $names = array_map(static fn (mixed $bucket): string => is_array($bucket) && is_string($bucket['name'] ?? null) ? $bucket['name'] : '', $buckets);
+            $twice = array_keys(array_filter(array_count_values(array_filter($names, static fn (string $name): bool => $name !== '')), static fn (int $count): bool => $count > 1));
+
+            if ($twice !== []) {
+                $errors[] = $problems->at($service->pointerFor('buckets'), "{$slug} lists the bucket {$twice[0]} twice.", 'Each bucket needs its own name.');
             }
         }
 

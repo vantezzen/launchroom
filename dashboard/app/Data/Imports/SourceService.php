@@ -48,5 +48,7 @@ final class SourceService extends Data
         public array $hostnames = [],
         public array $dependsOn = [],
         public array $unsupported = [],
+        /** Kind `template`: the built-in template it becomes, with the source's values. */
+        public ?SourceTemplate $template = null,
     ) {}
 }

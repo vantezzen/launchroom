@@ -228,3 +228,29 @@ func TestProgressTextFormat(t *testing.T) {
 		t.Fatal("IsProgress")
 	}
 }
+
+// A copy that moves its bytes twice (download then restore, or a parallel
+// dump then restore) numbers its stages, so the dashboard draws one bar
+// instead of starting at 0 again when the restore begins.
+func TestProgressStages(t *testing.T) {
+	t.Parallel()
+	var rec logRecorder
+	tr := &tracker{ctx: context.Background(), op: "import", every: time.Second, start: time.Now(), now: time.Now, raw: rec.logf}
+	tr.phase(PhaseWaiting, nil, 0)
+	tr.expectStages(2)
+	tr.phase(PhaseDumping, func() int64 { return 5 }, 10)
+	tr.phase(PhasePreparing, nil, 0) // not a byte-moving phase: no stage
+	tr.phase(PhaseRestoring, func() int64 { return 1 }, 4)
+	tr.phase(PhaseRestoring, func() int64 { return 2 }, 4) // never past the last stage
+	tr.expectStages(0)
+	tr.phase(PhaseRestoring, func() int64 { return 3 }, 4)
+
+	var got [][2]int
+	for _, l := range rec.progress(t) {
+		got = append(got, [2]int{l.Stage, l.Stages})
+	}
+	want := [][2]int{{0, 0}, {1, 2}, {0, 0}, {2, 2}, {2, 2}, {0, 0}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("stages = %v, want %v", got, want)
+	}
+}

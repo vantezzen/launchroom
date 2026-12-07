@@ -122,11 +122,12 @@ errors as you type. The schema refuses unknown keys, so a typo is an error and i
 
 | Field | Kinds | Meaning |
 |---|---|---|
-| `kind` | all, required | `app`, `image`, `database`, `worker` or `cron`. Can't change once the service exists |
+| `kind` | all, required | `app`, `image`, `database`, `worker`, `cron` or `bucket`. Can't change once the service exists |
 | `name` | all | Display name (1 to 63 characters) |
 | `rootDirectory` | app | Directory of the app in the repository, for example `apps/web`; empty for the root |
 | `image` | image, required | The image to run, such as `ghcr.io/org/app:1.2` or `…@sha256:…` |
 | `engine`, `version` | database, required | `postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongodb` or `clickhouse`, and the major version (`"18"`). Must match the existing database; upgrades happen in the dashboard |
+| `buckets` | bucket, required for a new one | Its buckets, 1 to 16: `[{"name": "uploads"}, {"name": "avatars", "public": true}]`. A public bucket lets anyone read a file by its URL. New buckets are added; a bucket you leave out stays, since launchroom never deletes a bucket |
 | `of` | worker, cron, required | The app whose image this process runs |
 | `branch` | app, worker, cron | Deploy this service from another branch than the environment's |
 | `enabled` | all | `false` keeps the service out of this environment |

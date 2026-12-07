@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Support\Connections;
 
+use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Exceptions\DomainRuleViolation;
@@ -24,6 +26,7 @@ final readonly class ConnectionVariables
 {
     public function __construct(
         private DatabaseEngines $engines,
+        private StorageEngines $storage,
     ) {}
 
     /**
@@ -51,12 +54,20 @@ final readonly class ConnectionVariables
             throw DomainRuleViolation::on('mode', 'Databases are private (docs: public database access is an admin-only toggle).');
         }
 
+        if ($source instanceof BucketSource && $mode === ConnectionMode::Public) {
+            throw DomainRuleViolation::on('mode', 'Apps reach a Bucket service on the private network. Add a domain to it for public files.');
+        }
+
         if (Connection::query()->where('from_service_id', $from->id)->where('to_service_id', $to->id)->exists()) {
             throw DomainRuleViolation::conflict("{$from->name} is already connected to {$to->name}.");
         }
 
         if ($source instanceof DatabaseSource) {
             return $this->engines->for($source->engine)->connectionVariables($style, $to->slug);
+        }
+
+        if ($source instanceof BucketSource) {
+            return $this->storage->for($source->engine)->connectionVariables($to->slug);
         }
 
         // Provided variables say themselves which address they use.
@@ -73,14 +84,14 @@ final readonly class ConnectionVariables
     }
 
     /**
-     * Databases are private, and provided variables say themselves which
-     * address they use.
+     * Databases and Bucket services are private, and provided variables say
+     * themselves which address they use.
      *
      * @return list<ConnectionMode>
      */
     public static function modes(Service $to): array
     {
-        return $to->source instanceof DatabaseSource || ProvidedVariables::of($to) !== null
+        return $to->source instanceof DatabaseSource || $to->source instanceof BucketSource || ProvidedVariables::of($to) !== null
             ? [ConnectionMode::Private]
             : [ConnectionMode::Private, ConnectionMode::Public];
     }

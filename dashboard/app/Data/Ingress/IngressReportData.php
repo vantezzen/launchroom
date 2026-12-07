@@ -6,10 +6,12 @@ namespace App\Data\Ingress;
 
 use App\Data\Instance\DashboardCertificateData;
 use App\Data\Protocol\V1\CertStorageStatus;
+use App\Data\Protocol\V1\IngressStandbyStatus;
 use App\Data\Protocol\V1\IngressStatus;
 use App\Data\Protocol\V1\LogLine;
 use App\Enums\IngressFailureReason;
 use Carbon\CarbonImmutable;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -26,6 +28,7 @@ final class IngressReportData extends Data
 
     /**
      * @param  list<string>  $output  Caddy's last lines (text only)
+     * @param  list<StandbyPortData>|null  $standbyPorts  the host's 80 and 443 while the edge is in standby (D141)
      */
     public function __construct(
         /** `pending`, `applied` or `failed`. */
@@ -41,6 +44,10 @@ final class IngressReportData extends Data
         /** The control plane: the certificate of the dashboard's own domain (RecordCertificates). */
         public ?DashboardCertificateData $dashboardCertificate = null,
         public ?string $dashboardHost = null,
+        /** Where the applied config listens: `standby` or `public` (D141); null from older launchroomd. */
+        public ?string $mode = null,
+        #[DataCollectionOf(StandbyPortData::class)]
+        public ?array $standbyPorts = null,
     ) {}
 
     public static function fromProtocol(IngressStatus $ingress, ?self $previous = null, ?CarbonImmutable $now = null): self
@@ -79,7 +86,38 @@ final class IngressReportData extends Data
             process: is_string($ingress->process) && $ingress->process !== '' ? mb_substr($ingress->process, 0, 64) : null,
             output: array_slice($output, -self::MAX_OUTPUT_LINES),
             failingSince: $failing ? ($previous->failingSince ?? $now->toIso8601ZuluString()) : null,
+            mode: is_string($ingress->mode) ? $ingress->mode : null,
+            standbyPorts: $ingress->standby instanceof IngressStandbyStatus ? self::standbyPorts($ingress->standby) : null,
         );
+    }
+
+    /**
+     * @return list<StandbyPortData>
+     */
+    private static function standbyPorts(IngressStandbyStatus $standby): array
+    {
+        $out = [];
+
+        foreach (array_slice($standby->ports, 0, 2) as $port) {
+            $process = is_string($port->process) && $port->process !== '' ? mb_substr($port->process, 0, 64) : null;
+            $out[] = new StandbyPortData($port->port, $port->free, $port->free ? null : $process);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The host's port as the standby edge last saw it (D141); null when not reported.
+     */
+    public function standbyPort(int $port): ?StandbyPortData
+    {
+        foreach ($this->standbyPorts ?? [] as $entry) {
+            if ($entry->port === $port) {
+                return $entry;
+            }
+        }
+
+        return null;
     }
 
     /**

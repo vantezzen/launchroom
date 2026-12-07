@@ -20,6 +20,7 @@ use App\Queries\Imports\ImportSlots;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Holds\Holds;
 use App\Services\Holds\LatestCopyHolds;
+use App\Services\Imports\ImportDatabaseLogins;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -35,10 +36,19 @@ final readonly class CopyLatestData
 {
     public function __construct(
         private ImportSlots $slots,
+        private ImportDatabaseLogins $logins,
     ) {}
 
     public function handle(ImportRunItem $item): ImportRunItem
     {
+        // A source whose logins expire (Supabase) opens a fresh one first, outside the lock.
+        $run = ImportRun::query()->with('source')->find($item->import_run_id);
+        $planned = $run?->plan?->dataItem($item->key);
+
+        if ($run instanceof ImportRun && $planned instanceof PlannedDataItem && $planned->profile !== null && $item->status === ImportItemStatus::Done && ! $item->state->copyAgain) {
+            $this->logins->open($run, $planned);
+        }
+
         return DB::transaction(function () use ($item): ImportRunItem {
             $locked = ImportRunItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
             $run = ImportRun::query()->whereKey($locked->import_run_id)->firstOrFail();
@@ -92,7 +102,7 @@ final readonly class CopyLatestData
     {
         $choice = $planned->question === null ? null : $run->plan?->question($planned->question)?->choice();
 
-        return in_array($planned->path, [DataPath::Url, DataPath::BackupFile], true)
+        return in_array($planned->path, [DataPath::SameHost, DataPath::Url, DataPath::BackupFile], true)
             && ! in_array($choice, [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty], true);
     }
 }

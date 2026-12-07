@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Canvas;
 
 use App\Data\Attributes\PublicIdOf;
+use App\Data\Services\BucketSettings;
 use App\Data\Services\DatabaseSource;
 use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
@@ -13,6 +14,7 @@ use App\Support\Git\GitRef;
 use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
 use Closure;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Regex;
@@ -26,7 +28,8 @@ final class AddServiceData extends Data
 {
     /**
      * @param  list<string>|null  $startCommand  argv, never a shell string
-     * @param  list<string>|null  $connectTo  databases: services to connect to it right away (`svc_…`)
+     * @param  list<string>|null  $connectTo  databases and Bucket services: services to connect to it right away (`svc_…`)
+     * @param  list<BucketSettings>|null  $buckets  Bucket services: the buckets to create (D144)
      */
     public function __construct(
         #[Min(1), Max(63)]
@@ -53,6 +56,8 @@ final class AddServiceData extends Data
         public ?array $startCommand = null,
         public ?CanvasPositionData $position = null,
         public ?array $connectTo = null,
+        #[DataCollectionOf(BucketSettings::class)]
+        public ?array $buckets = null,
     ) {}
 
     /**
@@ -69,7 +74,8 @@ final class AddServiceData extends Data
             'parentServiceId' => ['required_if:kind,worker,cron'],
             'startCommand' => ['nullable', 'array', 'min:1', 'max:256', 'required_if:kind,worker,cron'],
             'startCommand.*' => ['string', 'max:4096'],
-            'connectTo' => ['nullable', 'array', 'max:20', 'prohibited_unless:kind,database'],
+            'connectTo' => ['nullable', 'array', 'max:20', 'prohibited_unless:kind,database,bucket'],
+            'buckets' => ['nullable', 'array', 'min:1', 'max:16', 'required_if:kind,bucket', 'prohibited_unless:kind,bucket'],
             'connectTo.*' => ['string', 'distinct', 'regex:'.PublicId::regex('svc')],
             'branch' => ['nullable', 'string', static function (string $attribute, mixed $value, Closure $fail): void {
                 if (is_string($value) && ! GitRef::isValid('refs/heads/'.$value)) {

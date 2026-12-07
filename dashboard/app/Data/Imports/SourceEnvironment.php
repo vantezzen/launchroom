@@ -18,6 +18,7 @@ final class SourceEnvironment extends Data
      * @param  list<SourceService>  $services
      * @param  list<SourceDatabase>  $databases
      * @param  list<SourceVariable>  $sharedVariables
+     * @param  list<SourceBucket>  $buckets  object storage the reader found (Supabase Storage); env-configured buckets are found by the planner
      */
     public function __construct(
         public string $ref,
@@ -28,5 +29,6 @@ final class SourceEnvironment extends Data
         public array $sharedVariables = [],
         /** A short-lived environment (a pull request's): it becomes preview settings, never a launchroom environment. */
         public bool $ephemeral = false,
+        public array $buckets = [],
     ) {}
 }

@@ -44,4 +44,8 @@ enum DaemonTaskType: string
     case Hibernation = 'hibernation';
     /** Requests a request-path cron's path once now (Run now, D139; feature `cronRequest`). */
     case CronRequest = 'cron_request';
+    /** Lists, copies or scans objects (Bucket services and imports, D144; feature `objectCopy`). */
+    case ObjectCopy = 'object_copy';
+    /** Reads another platform's containers, volumes and networks on a server for an import, while the server's own switch allows it (D143; feature `hostInspection`). */
+    case HostInspection = 'host_inspection';
 }

@@ -53,7 +53,15 @@ const (
 	// per access, its allowed sources, then drop. Present only while an
 	// access runs.
 	ChainAccess = "access"
+	// ChainImport filters everything import throwaways send through the
+	// import relay's network (lr-system-import, D142): nothing but replies;
+	// the relay's port on the gateway is accepted before the jump.
+	ChainImport = "import"
 )
+
+// DockerGWBridge is the bridge Docker Swarm creates on every node to connect
+// overlay networks and ingress-published ports to the host.
+const DockerGWBridge = "docker_gwbridge"
 
 // Priority of the base chains: just before the default filter priority so
 // our drops apply before Docker's own accepts are even evaluated.
@@ -153,6 +161,12 @@ type Spec struct {
 	AmbassadorUpstreams []netip.AddrPort
 	// Access are the running temporary accesses' ports and allowed sources.
 	Access []AccessRule
+	// ImportBridge is the interface of the import relay's network
+	// (lr-system-import, "" = none); ImportGateway and ImportRelayPort the
+	// only destination it reaches: launchroomd's relay (D142).
+	ImportBridge    string
+	ImportGateway   netip.Addr
+	ImportRelayPort uint16
 }
 
 // AccessRule is one temporary access port and the sources that may reach it.
@@ -361,6 +375,18 @@ func Build(spec Spec) Ruleset {
 		// published port that passed the gate.
 		meshFwd = append(meshFwd, Rule{Established: true, Verdict: "accept"}, Rule{DNAT: true, Verdict: "accept"}, Rule{Verdict: "drop"})
 	}
+	var imp []Rule
+	if spec.ImportBridge != "" {
+		// An import throwaway's second network carries only its connections
+		// to the relay on the gateway: no DNS, no internet, no other host
+		// port, no other bridge.
+		if spec.ImportGateway.IsValid() && spec.ImportRelayPort != 0 {
+			in = append(in, Rule{IIF: spec.ImportBridge, Dst: single(spec.ImportGateway), Proto: "tcp", DPort: spec.ImportRelayPort, Verdict: "accept"})
+		}
+		fwd = append(fwd, Rule{IIF: spec.ImportBridge, Verdict: "jump " + ChainImport})
+		in = append(in, Rule{IIF: spec.ImportBridge, Verdict: "jump " + ChainImport})
+		imp = append(imp, Rule{Established: true, Verdict: "accept"}, Rule{Verdict: "drop"})
+	}
 	var amb []Rule
 	if spec.AmbassadorBridge != "" {
 		// The ambassador's own network carries only its connections to the
@@ -393,8 +419,11 @@ func Build(spec Spec) Ruleset {
 		egress = append(egress, Rule{OIF: br, Verdict: "drop"}) // other launchroom networks
 	}
 	// Any other Docker bridge (the control plane's lr-system network, user
-	// networks, the default bridge).
-	egress = append(egress, Rule{OIFPrefix: "br-", Verdict: "drop"}, Rule{OIF: "docker0", Verdict: "drop"})
+	// networks, the default bridge) and Swarm's docker_gwbridge (docs/05 §1):
+	// a Swarm task's address on it, or a port published in ingress mode, is
+	// another platform's container. Matched by name so a swarm whose
+	// default-addr-pool is outside the private ranges stays closed.
+	egress = append(egress, Rule{OIFPrefix: "br-", Verdict: "drop"}, Rule{OIF: "docker0", Verdict: "drop"}, Rule{OIF: DockerGWBridge, Verdict: "drop"})
 	allow := slices.Clone(spec.AllowPrivate)
 	slices.SortFunc(allow, comparePrefix)
 	for _, p := range slices.Compact(allow) {
@@ -451,6 +480,9 @@ func Build(spec Spec) Ruleset {
 	}
 	if spec.AmbassadorBridge != "" {
 		chains = append(chains, Chain{Name: ChainAmbassador, Rules: amb})
+	}
+	if spec.ImportBridge != "" {
+		chains = append(chains, Chain{Name: ChainImport, Rules: imp})
 	}
 	chains = append(chains,
 		Chain{Name: ChainForward, Hook: "forward", Rules: fwd},

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "vol_r1q2p3o4n5m6l7k8",
+    "name": "pg_data",
+    "state": "created",
+    "size_gb": 10,
+    "region": "fra",
+    "zone": "09cd",
+    "encrypted": true,
+    "attached_machine_id": "5683d2e0c13e48",
+    "attached_alloc_id": null,
+    "created_at": "2026-11-20T10:00:00.000Z",
+    "blocks": 2621440,
+    "block_size": 4096,
+    "blocks_free": 2000000,
+    "blocks_avail": 1900000,
+    "fstype": "ext4",
+    "snapshot_retention": 5,
+    "auto_backup_enabled": true,
+    "host_dedication_key": ""
+  },
+  {
+    "id": "vol_j9i8h7g6f5e4d3c2",
+    "name": "pg_data",
+    "state": "created",
+    "size_gb": 10,
+    "region": "fra",
+    "zone": "09cd",
+    "encrypted": true,
+    "attached_machine_id": "d8917e5b6a4c29",
+    "attached_alloc_id": null,
+    "created_at": "2026-11-20T10:00:00.000Z",
+    "blocks": 2621440,
+    "block_size": 4096,
+    "blocks_free": 2000000,
+    "blocks_avail": 1900000,
+    "fstype": "ext4",
+    "snapshot_retention": 5,
+    "auto_backup_enabled": true,
+    "host_dedication_key": ""
+  }
+]

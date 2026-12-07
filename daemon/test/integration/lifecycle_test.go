@@ -95,7 +95,7 @@ func (e *env) lifecycleState(t *testing.T, version int64, route string, workload
 	t.Helper()
 	ns := &state.NodeState{
 		TypeMeta: state.NewTypeMeta(state.KindNodeState), ServerID: e.serverID, Version: version, IssuedAt: time.Now().UTC(),
-		System:      state.SystemSpec{Caddy: state.SystemContainer{Enabled: route != "", Image: caddyImage}},
+		System:      state.SystemSpec{Caddy: state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: route != "", Image: caddyImage}}},
 		Networks:    []state.NetworkSpec{{ID: "net_01J9Z8X7W6V5T4S3R2Q1P0KC04", Name: "lr-e_lifecycle", Subnet: "10.231.249.0/24"}},
 		Volumes:     []state.VolumeSpec{},
 		Workloads:   workloads,
@@ -109,6 +109,8 @@ func (e *env) lifecycleState(t *testing.T, version int64, route string, workload
 			Upstreams: []state.RouteUpstream{{Workload: workloads[0].ID, Port: 8080}}}}
 	case "stopped":
 		ns.Routes = []state.RouteSpec{{ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0KC05", Hosts: []state.Hostname{lifecycleHost}, TLS: state.TLSInternal, Stopped: true}}
+	case "maintenance":
+		ns.Routes = []state.RouteSpec{{ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0KC05", Hosts: []state.Hostname{lifecycleHost}, TLS: state.TLSInternal, Maintenance: true}}
 	}
 	if err := ns.Validate(); err != nil {
 		t.Fatal(err)

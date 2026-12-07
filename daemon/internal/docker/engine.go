@@ -393,6 +393,30 @@ func (e *Engine) ListNetworks(ctx context.Context) ([]Network, error) {
 	return out, nil
 }
 
+// ForeignSubnets implements ForeignSubnetLister: every network launchroom
+// didn't create, with its IPAM subnets (GET /networks, which dockerd-guard
+// passes unfiltered). Nothing but the name, the scope and the subnets is kept.
+func (e *Engine) ForeignSubnets(ctx context.Context) ([]ForeignSubnet, error) {
+	ctx, cancel := e.call(ctx)
+	defer cancel()
+	res, err := e.api.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return nil, wrap("list networks", err)
+	}
+	var out []ForeignSubnet
+	for _, n := range res.Items {
+		if n.Labels[names.LabelManaged] == "true" {
+			continue
+		}
+		for _, c := range n.IPAM.Config {
+			if c.Subnet.IsValid() {
+				out = append(out, ForeignSubnet{Network: ForeignNetworkName(n.Name), Swarm: n.Scope == "swarm", Subnet: c.Subnet})
+			}
+		}
+	}
+	return out, nil
+}
+
 // BridgeName is the host interface of a bridge network: the
 // com.docker.network.bridge.name option, else Docker's default "br-" + the
 // first 12 characters of the network id ("" for other drivers).

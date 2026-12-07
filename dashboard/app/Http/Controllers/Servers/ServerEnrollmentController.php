@@ -14,6 +14,7 @@ use App\Http\Routing\CurrentTeam;
 use App\Http\Toast;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
+use App\Models\ServerIngressSwitch;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\ServerMesh;
@@ -46,6 +47,9 @@ final class ServerEnrollmentController extends Controller
             'serverCount' => $team->servers()->where('status', '!=', 'revoked')->count(),
             // Contextual notes under "What should it do?", per machine and roles (docs/08 §14).
             'roleHints' => $roleHints->forWizard($team),
+            // The dashboard's address isn't served yet while its server runs
+            // beside another proxy, so a new server can't reach it (D141).
+            'controlPlaneBesideProxy' => ServerIngressSwitch::controlPlaneBesideProxy(),
         ]);
     }
 

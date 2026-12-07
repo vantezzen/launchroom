@@ -130,6 +130,8 @@ function sample(
         },
         downServers: [],
         downServerCount: 0,
+        besideProxy: false,
+        dnsProvider: false,
         ...over,
     };
 }

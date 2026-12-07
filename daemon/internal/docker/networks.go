@@ -97,6 +97,18 @@ func (ns *Networks) ensureLocked(ctx context.Context, n state.NetworkSpec) error
 	if err != nil {
 		return fmt.Errorf("network %s: subnet: %w", n.Name, err)
 	}
+	if l, ok := ns.d.(ForeignSubnetLister); ok {
+		// Docker refuses a local bridge that overlaps another local
+		// network, but not one that overlaps a swarm overlay (D141).
+		foreign, err := l.ForeignSubnets(ctx)
+		if err != nil {
+			return fmt.Errorf("list networks: %w", err)
+		}
+		if f, ok := Overlapping(prefix, foreign); ok {
+			return fmt.Errorf("network %s: %s overlaps the %s %s (%s), which launchroom doesn't manage. Set LAUNCHROOM_ENVIRONMENT_RANGE in the dashboard's .env to a free range",
+				n.Name, prefix, f.kind(), f.Network, f.Subnet)
+		}
+	}
 	labels := ManagedLabels(ns.serverID)
 	labels[names.LabelNetwork] = string(n.ID)
 	if _, err := ns.d.CreateNetwork(ctx, NetworkCreate{Name: string(n.Name), Subnet: prefix, Labels: labels}); err != nil {
@@ -148,4 +160,53 @@ func (ns *Networks) retry(ctx context.Context, nets []state.NetworkSpec, op func
 // IsNetworkNotFound reports whether err is Docker's "network … not found".
 func IsNetworkNotFound(err error) bool {
 	return err != nil && errors.Is(err, ErrNotFound) && strings.Contains(strings.ToLower(err.Error()), "network")
+}
+
+// ForeignSubnetLister lists the subnets of the networks launchroom didn't
+// create (Docker's own, other platforms', swarm overlays; D141).
+type ForeignSubnetLister interface {
+	ForeignSubnets(ctx context.Context) ([]ForeignSubnet, error)
+}
+
+// ForeignSubnet is one subnet of a network launchroom didn't create.
+type ForeignSubnet struct {
+	// Network is the network's name, reduced to [A-Za-z0-9_.-] (at most 64).
+	Network string
+	// Swarm is true for a swarm-scoped network (an overlay).
+	Swarm  bool
+	Subnet netip.Prefix
+}
+
+func (f ForeignSubnet) kind() string {
+	if f.Swarm {
+		return "swarm network"
+	}
+	return "Docker network"
+}
+
+// Overlapping returns the first foreign subnet p overlaps.
+func Overlapping(p netip.Prefix, foreign []ForeignSubnet) (ForeignSubnet, bool) {
+	for _, f := range foreign {
+		if f.Subnet.IsValid() && f.Subnet.Overlaps(p) {
+			return f, true
+		}
+	}
+	return ForeignSubnet{}, false
+}
+
+// ForeignNetworkName reduces a foreign network's name for messages.
+func ForeignNetworkName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if b.Len() >= 64 {
+			break
+		}
+		if r == '_' || r == '.' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "(unnamed)"
+	}
+	return b.String()
 }

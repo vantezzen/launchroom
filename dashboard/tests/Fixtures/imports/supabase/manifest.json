@@ -1,0 +1,85 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1/organizations",
+    "file": "organizations.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects",
+    "file": "projects.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa",
+    "file": "project.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/postgrest",
+    "file": "postgrest.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/api-keys?reveal=true",
+    "file": "api-keys.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/api-keys/legacy",
+    "file": "api-keys-legacy.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/config/auth/signing-keys",
+    "file": "signing-keys.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/config/auth",
+    "file": "auth.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/storage/buckets",
+    "file": "storage-buckets.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/functions",
+    "file": "functions.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/secrets",
+    "file": "secrets.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/config/database/pooler",
+    "file": "pooler.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/network-restrictions",
+    "file": "network-restrictions.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/custom-hostname",
+    "file": "not-found.json",
+    "status": 404
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/cli/login-role",
+    "file": "login-role.json",
+    "status": 201
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/qwkzrtbnvxlmhpjdfgsa/database/query/read-only",
+    "file": "sizes.json",
+    "status": 201
+  }
+]

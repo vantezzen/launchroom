@@ -66,6 +66,7 @@ export function consequenceLine(
     // Only what launchroom copies itself: uploads and empty starts aren't copies.
     const copied = plan.data.filter(
         (item) =>
+            item.path === 'same_host' ||
             item.path === 'url' ||
             item.path === 'backup_file' ||
             item.path === 'backup_link',

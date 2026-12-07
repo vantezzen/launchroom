@@ -10,6 +10,7 @@ use App\Contracts\Git\TrackedRefs;
 use App\Contracts\ImageDigestResolver;
 use App\Contracts\PublicDnsResolver;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Http\Routing\TeamScopedBindings;
 use App\Models\Connection;
 use App\Models\DaemonTask;
@@ -94,6 +95,7 @@ final class AppServiceProvider extends ServiceProvider
         // The canonical dashboard origin, read once per request/job (docs/05 §4.1).
         $this->app->scoped(DashboardOrigin::class);
         $this->app->singleton(DatabaseEngines::class, static fn (): DatabaseEngines => DatabaseEngines::fromConfig());
+        $this->app->singleton(StorageEngines::class, static fn (): StorageEngines => StorageEngines::fromConfig());
 
         // Syslog over TLS for audit forwarding (docs/09 R34); tests swap the connector.
         $this->app->bind(SyslogConnector::class, TlsSyslogConnector::class);

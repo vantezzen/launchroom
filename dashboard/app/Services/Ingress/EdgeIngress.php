@@ -12,6 +12,7 @@ use App\Enums\ServerRole;
 use App\Models\InstanceSettings;
 use App\Models\Server;
 use App\Models\Traces\TraceKey;
+use App\Services\Instance\DashboardOrigin;
 use App\Services\NodeStates\FeatureGate;
 use App\Services\Traces\TraceKeys;
 use App\Support\Crypto\IngressSecretSealer;
@@ -36,6 +37,7 @@ final readonly class EdgeIngress
         private DnsCredentials $dnsCredentials,
         private CertStorage $certStorage,
         private TraceKeys $traceKeys,
+        private DashboardOrigin $origin,
     ) {}
 
     public function modulesAvailable(): bool
@@ -193,13 +195,37 @@ final readonly class EdgeIngress
             return null;
         }
 
+        $domains = [$domain];
+        $standbyHost = $this->standbyDashboardHost($server);
+
+        if ($standbyHost !== null && $standbyHost !== $domain && ! str_ends_with($standbyHost, '.'.$domain)) {
+            $domains[] = $standbyHost;
+        }
+
         return [
             'provider' => $provider->value,
-            'domains' => [$domain],
+            'domains' => $domains,
             // Exactly the provider's values (launchroomd refuses any other name).
             'sealed' => IngressSecretSealer::seal($server->sealing_public_key, $server->public_id, IngressSecretSealer::DNS, $values),
-            'fingerprint' => hash('sha256', $provider->value.'|'.$domain.'|'.$this->dnsCredentials->fingerprint()),
+            'fingerprint' => hash('sha256', $provider->value.'|'.implode(',', $domains).'|'.$this->dnsCredentials->fingerprint()),
         ];
+    }
+
+    /**
+     * The dashboard's own host while the control-plane server is in standby
+     * beside another proxy (D141): its certificate can only come by DNS-01
+     * then, so it joins the provider's names (same zone as the apps domain,
+     * docs/05 §4.2). Null otherwise.
+     */
+    private function standbyDashboardHost(Server $server): ?string
+    {
+        if (! $server->is_control_plane || $server->ingressSwitch()->first()?->standby() !== true) {
+            return null;
+        }
+
+        $host = $this->origin->canonicalHost();
+
+        return $host !== null && Hostname::isValid($host) && ! Hostname::isLocal($host) ? $host : null;
     }
 
     /**

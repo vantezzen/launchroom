@@ -35,6 +35,7 @@ import {
     formatBytes,
     formatEstimate,
     listNames,
+    plural,
     relativeTime,
 } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -757,7 +758,16 @@ export function CopySheet({
                                         ? `${what} is empty in ${environmentName}.`
                                         : isVolume
                                           ? `${what} already has files in ${environmentName}.`
-                                          : `${data.serviceName} has ${targetInspection.tables ?? 0} ${data.importFormat?.objects ?? 'tables'}${targetInspection.sizeBytes ? ` (${formatBytes(targetInspection.sizeBytes)})` : ''} in ${environmentName}.`}
+                                          : `${data.serviceName} has ${
+                                                data.importFormat?.objects ===
+                                                'keys'
+                                                    ? plural(
+                                                          targetInspection.keys ??
+                                                              0,
+                                                          'key',
+                                                      )
+                                                    : `${targetInspection.tables ?? 0} ${data.importFormat?.objects ?? 'tables'}`
+                                            }${targetInspection.sizeBytes ? ` (${formatBytes(targetInspection.sizeBytes)})` : ''} in ${environmentName}.`}
                                 </p>
                             )}
 

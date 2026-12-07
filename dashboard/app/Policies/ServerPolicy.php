@@ -51,6 +51,16 @@ final class ServerPolicy
     }
 
     /**
+     * "Switch now" and "Switch back" of a server installed beside another
+     * platform's proxy (D141).
+     */
+    public function switchIngress(User $user, Server $server): bool
+    {
+        return $server->status !== ServerStatus::Revoked
+            && $user->hasTeamPermission($server->team_id, Permission::ManageServers);
+    }
+
+    /**
      * Roles after enrollment (edge, runtime, build; docs/02 §2.2). A
      * sensitive mutation: the route asks for the password again.
      */

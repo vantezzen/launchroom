@@ -1,0 +1,276 @@
+{
+  "AppArmorProfile": "",
+  "Args": [
+    "postgres"
+  ],
+  "Config": {
+    "AttachStderr": false,
+    "AttachStdin": false,
+    "AttachStdout": false,
+    "Cmd": [
+      "postgres"
+    ],
+    "Domainname": "",
+    "Entrypoint": [
+      "docker-entrypoint.sh"
+    ],
+    "Env": [
+      "POSTGRES_USER=ledger",
+      "POSTGRES_PASSWORD=Ledger-pg-dev-1c7e4a36",
+      "POSTGRES_DB=ledger",
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+      "GOSU_VERSION=1.20",
+      "LANG=en_US.utf8",
+      "PG_MAJOR=17",
+      "PG_VERSION=17.12",
+      "PG_SHA256=9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55",
+      "DOCKER_PG_LLVM_DEPS=llvm21-dev \t\tclang21",
+      "PGDATA=/var/lib/postgresql/data"
+    ],
+    "ExposedPorts": {
+      "5432/tcp": {}
+    },
+    "Hostname": "7a6817a03efe",
+    "Image": "postgres:17-alpine",
+    "Labels": {},
+    "OpenStdin": false,
+    "StdinOnce": false,
+    "StopSignal": "SIGINT",
+    "Tty": false,
+    "User": "",
+    "Volumes": {
+      "/var/lib/postgresql/data": {}
+    },
+    "WorkingDir": "/"
+  },
+  "Created": "2026-12-07T08:49:00.007629962Z",
+  "Driver": "overlayfs",
+  "ExecIDs": null,
+  "HostConfig": {
+    "AutoRemove": false,
+    "Binds": null,
+    "BlkioDeviceReadBps": null,
+    "BlkioDeviceReadIOps": null,
+    "BlkioDeviceWriteBps": null,
+    "BlkioDeviceWriteIOps": null,
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": null,
+    "CapAdd": null,
+    "CapDrop": null,
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "private",
+    "ConsoleSize": [
+      0,
+      0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": null,
+    "Dns": null,
+    "DnsOptions": null,
+    "DnsSearch": null,
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "private",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+      "Config": {},
+      "Type": "json-file"
+    },
+    "MaskedPaths": [
+      "/proc/acpi",
+      "/proc/asound",
+      "/proc/interrupts",
+      "/proc/kcore",
+      "/proc/keys",
+      "/proc/latency_stats",
+      "/proc/sched_debug",
+      "/proc/scsi",
+      "/proc/timer_list",
+      "/proc/timer_stats",
+      "/sys/devices/virtual/powercap",
+      "/sys/firmware"
+    ],
+    "Memory": 0,
+    "MemoryReservation": 0,
+    "MemorySwap": 0,
+    "MemorySwappiness": null,
+    "Mounts": [
+      {
+        "Source": "ledger-data",
+        "Target": "/var/lib/postgresql/data",
+        "Type": "volume"
+      }
+    ],
+    "NanoCpus": 0,
+    "NetworkMode": "ledger",
+    "OomKillDisable": null,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": null,
+    "PortBindings": {
+      "5432/tcp": [
+        {
+          "HostIp": "",
+          "HostPort": "5436"
+        }
+      ]
+    },
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": [
+      "/proc/bus",
+      "/proc/fs",
+      "/proc/irq",
+      "/proc/sys",
+      "/proc/sysrq-trigger"
+    ],
+    "ReadonlyRootfs": false,
+    "RestartPolicy": {
+      "MaximumRetryCount": 0,
+      "Name": "unless-stopped"
+    },
+    "Runtime": "runc",
+    "SecurityOpt": null,
+    "ShmSize": 67108864,
+    "UTSMode": "",
+    "Ulimits": null,
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+  },
+  "HostnamePath": "/var/lib/docker/containers/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489/hostname",
+  "HostsPath": "/var/lib/docker/containers/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489/hosts",
+  "Id": "7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489",
+  "Image": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+  "ImageManifestDescriptor": {
+    "annotations": {
+      "com.docker.official-images.bashbrew.arch": "arm64v8",
+      "org.opencontainers.image.base.digest": "sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29",
+      "org.opencontainers.image.base.name": "alpine:3.24",
+      "org.opencontainers.image.created": "2026-11-18T21:30:07Z",
+      "org.opencontainers.image.revision": "ac9627dcf544a8454f212a12ddeebfcdc0803d3e",
+      "org.opencontainers.image.source": "https://github.com/docker-library/postgres.git#ac9627dcf544a8454f212a12ddeebfcdc0803d3e:17/alpine3.24",
+      "org.opencontainers.image.url": "https://hub.docker.com/_/postgres",
+      "org.opencontainers.image.version": "17.12-alpine3.24"
+    },
+    "digest": "sha256:e5f8ac607c7d44a0da3a42712a3e978b75fb1757e9f3e1488cd0cca4dbec76e9",
+    "mediaType": "application/vnd.oci.image.manifest.v1+json",
+    "platform": {
+      "architecture": "arm64",
+      "os": "linux",
+      "variant": "v8"
+    },
+    "size": 2680
+  },
+  "LogPath": "/var/lib/docker/containers/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489-json.log",
+  "MountLabel": "",
+  "Mounts": [
+    {
+      "Destination": "/var/lib/postgresql/data",
+      "Driver": "local",
+      "Mode": "z",
+      "Name": "ledger-data",
+      "Propagation": "",
+      "RW": true,
+      "Source": "/var/lib/docker/volumes/ledger-data/_data",
+      "Type": "volume"
+    }
+  ],
+  "Name": "/ledger-db",
+  "NetworkSettings": {
+    "Networks": {
+      "ledger": {
+        "Aliases": null,
+        "DNSNames": [
+          "ledger-db",
+          "7a6817a03efe"
+        ],
+        "DriverOpts": null,
+        "EndpointID": "5bf42bd797a12eca726b4767ab24e5611578363b8013d590101244751cd3f009",
+        "Gateway": "172.18.0.1",
+        "GlobalIPv6Address": "",
+        "GlobalIPv6PrefixLen": 0,
+        "GwPriority": 0,
+        "IPAMConfig": null,
+        "IPAddress": "172.18.0.2",
+        "IPPrefixLen": 16,
+        "IPv6Gateway": "",
+        "Links": null,
+        "MacAddress": "e2:8a:7f:7e:b5:2a",
+        "NetworkID": "6c875e5cd94c150416b7d2da6b09d5d22c1e8fd486693f06323fa4a76ac3ff1f"
+      }
+    },
+    "Ports": {
+      "5432/tcp": [
+        {
+          "HostIp": "0.0.0.0",
+          "HostPort": "5436"
+        },
+        {
+          "HostIp": "::",
+          "HostPort": "5436"
+        }
+      ]
+    },
+    "SandboxID": "93d7aaa0be642ae0c311272eea465daa3197253da6e8cf6560fd75ad81b7381d",
+    "SandboxKey": "/var/run/docker/netns/93d7aaa0be64"
+  },
+  "Path": "docker-entrypoint.sh",
+  "Platform": "linux",
+  "Portainer": {
+    "ResourceControl": {
+      "Id": 3,
+      "ResourceId": "7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489",
+      "SubResourceIds": [],
+      "Type": 1,
+      "UserAccesses": [
+        {
+          "UserId": 1,
+          "AccessLevel": 1
+        }
+      ],
+      "TeamAccesses": [],
+      "Public": false,
+      "AdministratorsOnly": false,
+      "System": false
+    }
+  },
+  "ProcessLabel": "",
+  "ResolvConfPath": "/var/lib/docker/containers/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489/resolv.conf",
+  "RestartCount": 0,
+  "State": {
+    "Dead": false,
+    "Error": "",
+    "ExitCode": 0,
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "OOMKilled": false,
+    "Paused": false,
+    "Pid": 1391,
+    "Restarting": false,
+    "Running": true,
+    "StartedAt": "2026-12-07T08:49:00.45553031Z",
+    "Status": "running"
+  },
+  "Storage": {
+    "RootFS": {
+      "Snapshot": {
+        "Name": "overlayfs"
+      }
+    }
+  }
+}

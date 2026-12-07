@@ -26,6 +26,7 @@ use App\Models\Transfers\DataTransfer;
 use App\Queries\Imports\ImportCopyProgress;
 use App\Queries\Imports\ImportDataTarget;
 use App\Queries\Imports\ImportSlots;
+use App\Services\Imports\ImportDatabaseLogins;
 use App\Services\Imports\ImportDataTasks;
 use App\Services\Imports\ImportVault;
 use App\Support\Imports\ItemFlow;
@@ -91,9 +92,11 @@ final readonly class AdvanceDatabaseItem
             return ItemFlow::to($item, ImportItemStatus::Waiting, $question->title) || $changed;
         }
 
-        // The database runs alone (prepare) once its environment got there.
-        if (! ItemFlow::reached($owner, ImportItemStep::WaitForData)) {
-            return false;
+        // The database runs alone (prepare) once its environment got there; a
+        // Supabase restore waits until the whole template is deployed (its
+        // services migrate the auth and storage schemas first).
+        if (! ItemFlow::reached($owner, $planned->afterDeploy() ? ImportItemStep::Ready : ImportItemStep::WaitForData)) {
+            return $planned->afterDeploy() && ItemFlow::to($item, ImportItemStatus::Pending, 'Waits for the project to deploy.');
         }
 
         $instance = ImportDataTarget::instance($owner, $planned);
@@ -127,11 +130,16 @@ final readonly class AdvanceDatabaseItem
             return ItemFlow::to($item, ImportItemStatus::Pending, "Waits for another copy on {$placement->server->name}.");
         }
 
+        // A login that expires (Supabase) is opened before each step, outside the lock.
+        if (ImportDatabaseLogins::needsLogin($run, $item, $planned)) {
+            return ItemFlow::to($item, ImportItemStatus::Pending, "Opening a database login at {$run->source_label}.");
+        }
+
         [$task, $purpose] = match ($item->step) {
             ImportItemStep::Reach => [$this->tasks->reach($run->team_id, $planned, $placement, $this->vault->values($run)), 'inspect'],
             ImportItemStep::Copy => [$item->state->transferId !== null
                 ? $this->tasks->copyUpload($run->team_id, $planned, $placement, $this->uploaded($item))
-                : $this->tasks->copy($run->team_id, $planned, $placement, $this->vault->values($run)), 'import'],
+                : $this->tasks->copy($run->team_id, $planned, $placement, $this->vault->values($run), $item->state->sourceBytes), 'import'],
             ImportItemStep::Verify => [$this->tasks->verify($run->team_id, $planned, $placement), 'verify'],
             default => [null, null],
         };
@@ -187,7 +195,7 @@ final readonly class AdvanceDatabaseItem
         match ($purpose) {
             'inspect' => $this->reached($item, $result),
             'import' => $this->imported($item, $result),
-            default => $this->verified($item, $result),
+            default => $this->verified($item, $planned, $result),
         };
         $item->save();
 
@@ -210,15 +218,33 @@ final readonly class AdvanceDatabaseItem
     private function imported(ImportRunItem $item, ?DataImportResult $result): void
     {
         $tables = is_int($result?->tables) ? $result->tables : null;
+        $keys = is_int($result?->keys) ? $result->keys : null;
         $bytes = is_int($result?->sizeBytes) ? $result->sizeBytes : (is_int($result?->sourceBytes) ? $result->sourceBytes : $item->copied_bytes);
         $item->copied_bytes = $bytes;
-        $item->state = $item->state->changed(['importedTables' => $tables, 'copiedAt' => CarbonImmutable::now()->toIso8601ZuluString()]);
+        $item->state = $item->state->changed(['importedTables' => $tables, 'importedKeys' => $keys, 'copiedAt' => CarbonImmutable::now()->toIso8601ZuluString()]);
+
+        // The first copy's measurements: the cutover page says how long the final copy takes (D145).
+        if ($item->state->firstCopyMs === null && is_int($result?->durationMs)) {
+            $item->state = $item->state->changed([
+                'firstCopyMs' => $result->durationMs,
+                'firstCopyBytes' => $bytes,
+                'firstCopyRows' => is_int($result->rows) ? $result->rows : null,
+                'firstCopyKeys' => $keys,
+                'firstCopyJobs' => is_int($result->jobs) ? $result->jobs : null,
+            ]);
+        }
         ItemFlow::through($item, ImportItemStep::Verify);
         ItemFlow::to($item, ImportItemStatus::Pending);
     }
 
-    private function verified(ImportRunItem $item, ?DataImportResult $result): void
+    private function verified(ImportRunItem $item, PlannedDataItem $planned, ?DataImportResult $result): void
     {
+        if ($this->keyValue($planned)) {
+            $this->verifiedKeys($item, $result);
+
+            return;
+        }
+
         $tables = is_int($result?->tables) ? $result->tables : null;
         $imported = $item->state->importedTables;
         $item->state = $item->state->changed(['targetTables' => $tables]);
@@ -237,6 +263,39 @@ final readonly class AdvanceDatabaseItem
 
         ItemFlow::through($item, ImportItemStep::Done);
         ItemFlow::to($item, ImportItemStatus::Done, $tables === null ? 'Copied.' : "{$tables} ".($tables === 1 ? 'table' : 'tables').' copied'.($item->copied_bytes !== null ? ', '.Number::fileSize($item->copied_bytes, 1).'.' : '.'));
+    }
+
+    /**
+     * Redis and Valkey count keys, not tables: the target must hold at
+     * least what the copy reported (launchroomd already compared each
+     * database with the source, allowing for keys that expired meanwhile).
+     */
+    private function verifiedKeys(ImportRunItem $item, ?DataImportResult $result): void
+    {
+        $keys = is_int($result?->keys) ? $result->keys : null;
+        $imported = $item->state->importedKeys;
+        $item->state = $item->state->changed(['targetKeys' => $keys]);
+
+        if (($result?->empty === true || $keys === 0) && ($imported ?? 0) > 0) {
+            ItemFlow::to($item, ImportItemStatus::Failed, 'The copy finished but the database is empty. Retry the copy.');
+
+            return;
+        }
+
+        if ($imported !== null && $keys !== null && $keys < $imported) {
+            ItemFlow::to($item, ImportItemStatus::Failed, 'The copy brought '.Number::format($imported).' '.($imported === 1 ? 'key' : 'keys').', but the database here has '.Number::format($keys).'. Retry the copy.');
+
+            return;
+        }
+
+        ItemFlow::through($item, ImportItemStep::Done);
+        ItemFlow::to($item, ImportItemStatus::Done, $keys === null ? 'Copied.' : Number::format($keys).' '.($keys === 1 ? 'key' : 'keys').' copied.');
+    }
+
+    /** A Redis or Valkey copy (keys instead of tables, an RDB file instead of a dump). */
+    private function keyValue(PlannedDataItem $planned): bool
+    {
+        return in_array($planned->dumpEngine, ['redis', 'valkey'], true);
     }
 
     private function upload(ImportRunItem $item, ServiceInstance $instance, PlannedDataItem $planned): bool
@@ -288,7 +347,7 @@ final readonly class AdvanceDatabaseItem
         $message = match (true) {
             $import instanceof DataImportRun && $import->status === DataImportRunStatus::Failed => 'The upload’s import failed: '.($import->error ?? 'see the service’s Data tab.').' Upload again.',
             $import instanceof DataImportRun => 'Importing your upload.',
-            default => 'Upload a dump of '.($planned->targetDatabase ?? $instance->service->name).'.',
+            default => ($this->keyValue($planned) ? 'Upload an RDB file of ' : 'Upload a dump of ').($planned->targetDatabase ?? $instance->service->name).'.',
         };
         $changed = ItemFlow::to($item, $import instanceof DataImportRun && ! $import->status->isTerminal() ? ImportItemStatus::Running : ImportItemStatus::Waiting, $message) || $changed;
         $item->save();

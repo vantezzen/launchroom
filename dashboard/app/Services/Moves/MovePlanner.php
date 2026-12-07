@@ -13,6 +13,7 @@ use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\DaemonFeature;
+use App\Enums\DatabaseEngine;
 use App\Enums\DomainKind;
 use App\Enums\Moves\MoveItemKind;
 use App\Enums\Moves\ServerMoveStatus;
@@ -117,6 +118,13 @@ final readonly class MovePlanner
         }
 
         $database = DatabaseWorkloads::source($instance);
+
+        // Redis and Valkey take imports (RESTORE into the running database),
+        // but a move copies their stopped volume: the AOF and RDB as they
+        // are, with no newer launchroomd needed on the target (docs/14 §13.2).
+        if ($database instanceof DatabaseSource && in_array($database->engine, [DatabaseEngine::Redis, DatabaseEngine::Valkey], true)) {
+            return MoveItemKind::Files;
+        }
 
         return $database instanceof DatabaseSource && ImportTarget::accepts($database->engine) ? MoveItemKind::Dump : MoveItemKind::Files;
     }

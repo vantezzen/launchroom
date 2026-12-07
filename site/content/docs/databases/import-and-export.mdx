@@ -1,6 +1,6 @@
 ---
 title: Import and export
-description: Import a dump or a live database into a managed database, import files into a volume, and download a backup or the current data in its own format.
+description: Import a dump, an RDB file or a live database into a managed database, import files into a volume, and download a backup or the current data in its own format.
 ---
 
 Data moves in and out of launchroom in the formats its engines already use. Import a `pg_dump` from your old server, copy a database straight from a connection URL, unpack a `.tar.gz` of uploads into a volume, or download a decrypted backup to keep somewhere else. Everything lives in **Settings → Backups** of a database or a service with volumes, under **Move data**.
@@ -15,8 +15,8 @@ Importing and exporting need the **Owner** or **Admin** role: an import writes a
 | MySQL | `mysqldump` SQL (`.sql`, `.sql.gz`) | `mysql://`, `mariadb://` | SQL, gzipped (`.sql.gz`) |
 | MariaDB | `mariadb-dump` SQL (`.sql`, `.sql.gz`) | `mariadb://`, `mysql://` | SQL, gzipped (`.sql.gz`) |
 | MongoDB | `mongodump --archive`, gzipped or not | `mongodb://`, `mongodb+srv://` with a database in the path | `mongodump --archive --gzip` (`.archive`) |
+| Redis, Valkey | RDB file (`dump.rdb`, gzipped or not) | `redis://`, `rediss://` | RDB file (`.rdb`) |
 | ClickHouse | Not supported | Not supported | Native backup (`.zip`) |
-| Redis, Valkey | Not supported | Not supported | RDB file (`.rdb`) |
 | Volumes | `.tar`, `.tar.gz`, `.zip` | | `.tar.gz` |
 
 ## Import into a database
@@ -72,9 +72,21 @@ Dumps from another server carry details that only made sense there. launchroom l
 - **MySQL and MariaDB**: `DEFINER=` clauses on views, triggers and routines (they then belong to the database's own user), GTID and binary log settings (they only matter to replication), and `CREATE DATABASE` and `USE` statements, so everything lands in this database. A dump of several databases is refused: dump one with `mysqldump <database>`.
 - **MongoDB**: every collection lands in this database. The `admin`, `config` and `local` databases are skipped, and an archive with several other databases is refused.
 
+### Redis and Valkey
+
+Redis and Valkey take an RDB file or a connection URL, and every numbered database comes along (`db0`, `db3`, …) with its keys' expiry times. The database keeps running while the keys go in, and launchroom counts them afterwards: the run ends with "Imported 1,234 keys".
+
+- **An RDB file**: the `dump.rdb` from the old server's data folder, or a download from launchroom or another platform. launchroom reads the whole file once before it changes anything, so a damaged or unsupported file stops early.
+- **A connection URL**: `redis://default:password@cache.example.com:6379` or `rediss://…` for TLS. launchroom first asks the old server for a replication snapshot. Many hosted services don't allow that; then launchroom copies the keys one by one and says so under the result. A copy key by key reads the keys while the old server keeps running, so stop the apps that write to it first if every key must be from the same moment.
+- **Heroku Key-Value** and other services with a self-signed certificate: add `?ssl_cert_reqs=none` to the `rediss://` URL, or launchroom refuses the certificate.
+- **Versions**: a file from a newer server imports when every key uses a type the database knows. Redis 7.4 data goes into Valkey 8, for example, unless it uses Redis 7.4's field expirations on hashes, which Valkey doesn't have. launchroom names the type when it stops.
+- **Replace everything** removes every key in every database before the import.
+
 ### How it runs
 
 The restore runs in a throwaway container made from the database's own image, so the client tools match the server. It sits on the database's environment network with the same firewall as your apps: it can reach the internet and its own environment, never your private network, the mesh or other environments. Credentials go to the tools through environment variables, never on a command line, and the container is removed afterwards.
+
+Redis and Valkey need no throwaway container: launchroom sends the keys into the database through the database's own client. A Redis URL is reached from the database's server with the same rules as for the other engines: public addresses, private ones only when you allow the range with `LR_FIREWALL_ALLOW_PRIVATE`.
 
 A connection URL is sealed for the one server and the one import that uses it. launchroom doesn't store it in a readable form and keeps it out of logs and errors. The run shows only the host, port and database.
 
@@ -116,6 +128,7 @@ To restore a download elsewhere:
 pg_restore --no-owner -d shop postgres-20261021-1000.dump
 gunzip -c mysql-20261021-1000.sql.gz | mysql shop
 mongorestore --archive=mongodb-20261021-1000.archive --gzip
+# Redis or Valkey: put the .rdb in the stopped server's data folder as dump.rdb, with appendonly off
 tar -xzpf uploads-20261021-1000.tar.gz -C ./uploads
 ```
 
@@ -125,6 +138,7 @@ With a token that has the `data:transfer` ability (see [API tokens](/docs/refere
 
 ```sh
 launchroom db import postgres umami.dump --replace
+launchroom db import cache dump.rdb
 launchroom db export postgres -o backup.dump
 launchroom db export postgres --backup 4a1f0c2e
 launchroom volume export web /app/uploads -o uploads.tar.gz
@@ -137,7 +151,8 @@ See the [CLI reference](/docs/reference/cli#import-and-export).
 - The file is held on the server that runs your dashboard while it is imported, and read once more on the database's server, so both need room for it.
 - An import from a URL needs the source to be reachable from your server. Private and mesh addresses are blocked like for apps: use a dump file, or allow the range on that server with `LR_FIREWALL_ALLOW_PRIVATE`.
 - Other MariaDB-only features (system-versioned tables, sequences) fail in MySQL with MySQL's own error. Import MariaDB data into a MariaDB database.
-- Point-in-time downloads and imports into Redis, Valkey and ClickHouse aren't supported.
+- Point-in-time downloads and imports into ClickHouse aren't supported.
+- Redis and Valkey: a Redis server is imported whole, not one numbered database of it. Keys larger than 512 MB, data of Redis modules, Lua function libraries and streams written by Redis 8.2 or later aren't imported. From a Redis cluster, only the node the URL reaches is copied.
 
 <Cards>
   <Card title="Move apps from another platform" href="/docs/migrate/from-another-platform" description="Umami as a worked example, start to finish." />

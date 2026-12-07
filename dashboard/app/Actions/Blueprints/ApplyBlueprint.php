@@ -25,6 +25,7 @@ use App\Data\Canvas\AddServiceData;
 use App\Data\Domains\DomainRoutingData;
 use App\Data\Security\AddWafExclusionData;
 use App\Data\Services\AddVolumeData;
+use App\Data\Services\BucketSettings;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\ConnectionVariableData;
 use App\Data\Services\DeploySettings;
@@ -109,7 +110,7 @@ final readonly class ApplyBlueprint
         return $this->variables->write($project, function () use ($project, $environment, $blueprint, $repository, $branch, $user, $actor): array {
             $positions = $this->positions($environment, $blueprint);
             $services = [];
-            $order = [ServiceKind::Database, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker, ServiceKind::Cron];
+            $order = [ServiceKind::Database, ServiceKind::Bucket, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker, ServiceKind::Cron];
 
             foreach ($order as $kind) {
                 foreach ($blueprint->services as $service) {
@@ -173,6 +174,7 @@ final readonly class ApplyBlueprint
                 'startCommand' => $service->startCommand,
                 'position' => $position,
                 'connectTo' => null,
+                'buckets' => $service->kind === ServiceKind::Bucket ? array_map(static fn (BucketSettings $bucket): array => $bucket->toArray(), $service->buckets) : null,
             ]), $user, $actor);
         } catch (DomainRuleViolation $e) {
             throw DomainRuleViolation::on('services.'.$service->key, "{$service->name}: {$e->getMessage()}");
@@ -202,6 +204,10 @@ final readonly class ApplyBlueprint
             ->where('service_id', $model->id)
             ->where('environment_id', $environment->id)
             ->firstOrFail();
+
+        if ($service->kind === ServiceKind::Bucket) {
+            return;
+        }
 
         if ($service->kind === ServiceKind::Database) {
             // A template's size for its database (D137); everything else is the engine's.

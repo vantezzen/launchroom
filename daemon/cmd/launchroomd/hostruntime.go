@@ -85,6 +85,9 @@ func (rt *daemonRuntime) runtimeStatus(h *state.HostStatus) *state.HostRuntime {
 	}
 	r := hostinfo.Runtime(*f, hostinfo.HostOS(rt.cfg.HostOS, f.Engine), ports, perr, fw, h.Mesh)
 	r.BuildPlatforms = platforms
+	if until, ok := rt.hostInspectionUntil(); ok {
+		r.HostInspectionUntil = &until
+	}
 	rt.hostRT.mu.Lock()
 	if b := rt.hostRT.builds; b != nil {
 		r.Capabilities = append(r.Capabilities, *b)
@@ -115,4 +118,40 @@ func (rt *daemonRuntime) setBuildPlatforms(platforms []state.Platform) {
 		rt.log.Info("build platforms", "platforms", platforms)
 		rt.kickReport()
 	}
+}
+
+// hostInspectionUntil is when the guard's host switch ends, while it is on
+// (D143): reading other platforms' containers, volumes and networks.
+func (rt *daemonRuntime) hostInspectionUntil() (time.Time, bool) {
+	rt.hostRT.mu.Lock()
+	f := rt.hostRT.facts
+	rt.hostRT.mu.Unlock()
+	if f == nil || !f.Guard || !f.HostInspection.Read || !rt.now().Before(f.HostInspection.Until) {
+		return time.Time{}, false
+	}
+	return f.HostInspection.Until.UTC(), true
+}
+
+// hostInspectionFeatures announces host_inspection while the switch is on,
+// and the same-host copies (D142) where imports run and the firewall
+// isolates the relay's network: the relay with the switch, the volume copy
+// with its volumes part.
+func (rt *daemonRuntime) hostInspectionFeatures() []state.DaemonFeature {
+	if _, ok := rt.hostInspectionUntil(); !ok {
+		return nil
+	}
+	out := []state.DaemonFeature{state.FeatureHostInspection}
+	if !rt.dataTransfers() {
+		return out
+	}
+	if rt.firewall != nil && rt.firewall.Enforced() {
+		out = append(out, state.FeatureImportRelay)
+	}
+	rt.hostRT.mu.Lock()
+	volumes := rt.hostRT.facts != nil && rt.hostRT.facts.HostInspection.Volumes
+	rt.hostRT.mu.Unlock()
+	if volumes {
+		out = append(out, state.FeatureForeignVolumeCopy)
+	}
+	return out
 }

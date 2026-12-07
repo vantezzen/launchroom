@@ -20,6 +20,8 @@ final class ImportInspectionData extends Data
         public string $status,
         public ?bool $empty = null,
         public ?int $tables = null,
+        /** Redis and Valkey: the keys the target holds. */
+        public ?int $keys = null,
         public ?int $sizeBytes = null,
         public ?string $serverVersion = null,
         public ?int $rootUid = null,
@@ -27,5 +29,7 @@ final class ImportInspectionData extends Data
         /** URL sources: what answered ("PostgreSQL 16.4"). */
         public ?string $sourceVersion = null,
         public ?string $error = null,
+        /** URL sources of Redis and Valkey: the keys the source holds. */
+        public ?int $sourceKeys = null,
     ) {}
 }

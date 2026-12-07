@@ -64,5 +64,9 @@ final class OnboardingData extends Data
         /** Down servers the hero names instead of "ready" (U07). */
         public array $downServers = [],
         public int $downServerCount = 0,
+        /** The dashboard's server runs beside another proxy (D141): the domain step needs a DNS provider. */
+        public bool $besideProxy = false,
+        /** A DNS provider is set up for the platform domain (docs/05 §5). */
+        public bool $dnsProvider = false,
     ) {}
 }

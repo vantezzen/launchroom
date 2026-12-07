@@ -45,6 +45,7 @@ use App\Models\Team;
 use App\Models\Variable;
 use App\Models\Volume;
 use App\Queries\CurrentEnvironmentSpec;
+use App\Queries\StartOrder;
 use App\Support\Changes\SpecDiff;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Event;
@@ -527,4 +528,60 @@ test('registry pull failures are transient', function (): void {
 
     expect(deploymentOf($web)->failure_class)->toBe(DeploymentFailureClass::Transient)
         ->and(deploymentOf($web)->failure_message)->toBe('pull failed: connection refused');
+});
+
+test('a first start waits for the image service it connects to (start order, Compose depends_on)', function (): void {
+    $team = Team::factory()->create();
+    [$server] = Projects::server($team);
+    $project = Projects::create($team, 'supa');
+    $db = Projects::image($project, 'db', port: 5432);
+    $auth = Projects::image($project, 'auth');
+    resolve(CreateConnection::class)->handle($auth, $db, ConnectionMode::Private, ConnectionStyle::Url, null, AuditActor::system());
+
+    deployEnvironment($project->production()->sole());
+
+    // Auth places nothing while db starts for the first time.
+    expect(deploymentOf($db)->placements()->count())->toBe(1)
+        ->and(deploymentOf($auth)->status)->toBe(DeploymentStatus::RollingOut)
+        ->and(deploymentOf($auth)->placements()->count())->toBe(0)
+        ->and(deploymentOf($auth)->steps()->where('name', 'rollout')->sole()->meta['waitingFor'])->toBe('db');
+
+    // db goes live, then auth rolls out on its own clock.
+    converge($server, 6);
+
+    expect(deploymentOf($db)->status)->toBe(DeploymentStatus::Active)
+        ->and(deploymentOf($auth)->status)->toBe(DeploymentStatus::Active)
+        ->and(deploymentOf($auth)->steps()->where('name', 'rollout')->sole()->meta)->not->toHaveKey('waitingFor');
+
+    // A later deploy of auth never waits: its dependencies ran before.
+    expect(resolve(StartOrder::class)->waitingFor(deploymentOf($auth)))->toBeNull();
+});
+
+test('start order gives up after its cap and never waits for a managed database or a cycle', function (): void {
+    $team = Team::factory()->create();
+    [$server] = Projects::server($team);
+    $project = Projects::create($team, 'loop');
+    $a = Projects::image($project, 'a');
+    $b = Projects::image($project, 'b');
+    $c = Projects::image($project, 'c');
+    $postgres = Projects::postgres($project);
+    $actor = AuditActor::system();
+    resolve(CreateConnection::class)->handle($a, $b, ConnectionMode::Private, ConnectionStyle::Url, null, $actor);
+    resolve(CreateConnection::class)->handle($b, $a, ConnectionMode::Private, ConnectionStyle::Url, null, $actor);
+    resolve(CreateConnection::class)->handle($c, $postgres, ConnectionMode::Private, ConnectionStyle::Url, null, $actor);
+    resolve(CreateConnection::class)->handle($c, $a, ConnectionMode::Private, ConnectionStyle::Url, null, $actor);
+
+    deployEnvironment($project->production()->sole());
+
+    // a ↔ b is a cycle and postgres is managed: those start at once; c waits for a.
+    expect(deploymentOf($a)->placements()->count())->toBe(1)
+        ->and(deploymentOf($b)->placements()->count())->toBe(1)
+        ->and(deploymentOf($postgres)->placements()->count())->toBe(1)
+        ->and(deploymentOf($c)->placements()->count())->toBe(0);
+
+    // a never gets healthy: c stops waiting after the cap.
+    $this->travel(StartOrder::MAX_WAIT_SECONDS + 5)->seconds();
+    resolve(SweepDeployments::class)->handle();
+
+    expect(deploymentOf($c)->placements()->count())->toBe(1);
 });

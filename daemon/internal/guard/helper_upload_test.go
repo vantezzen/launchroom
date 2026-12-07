@@ -152,7 +152,7 @@ func TestHelperEntryName(t *testing.T) {
 // creates, and execs into it pass (D55).
 func TestImportThrowawayShape(t *testing.T) {
 	h := newHarness(t)
-	cc, err := backup.ImportContainer(testServer, state.ImageRef("127.0.0.1:5000/mirror/postgres@"+testDigest), "lr-e_abc", state.Resources{CPUs: 1, MemoryMB: 1024, Pids: 512}, 3600, policy.DefaultConfig())
+	cc, err := backup.ImportContainer(testServer, state.ImageRef("127.0.0.1:5000/mirror/postgres@"+testDigest), "lr-e_abc", "", state.Resources{CPUs: 1, MemoryMB: 1024, Pids: 512}, 3600, policy.DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}

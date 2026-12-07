@@ -47,6 +47,11 @@ final class IngressStatus extends Data
         #[Max(64)]
         public string|Optional $process = new Optional,
         public array|null|Optional $output = new Optional,
+        /** Where the applied config listens (D141, feature ingressStandby). */
+        #[In(['standby', 'public'])]
+        public string|Optional $mode = new Optional,
+        /** The standby edge's loopback ports and the host's 80/443 (D141). */
+        public IngressStandbyStatus|null|Optional $standby = new Optional,
     ) {}
 
     /**

@@ -195,7 +195,7 @@ func (e *env) nodeState(t *testing.T, version int64, withApp, withCaddy bool) (*
 	wl := state.WorkloadID("wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7")
 	ns := &state.NodeState{
 		TypeMeta: state.NewTypeMeta(state.KindNodeState), ServerID: e.serverID, Version: version, IssuedAt: time.Now().UTC(),
-		System:      state.SystemSpec{Caddy: state.SystemContainer{Enabled: withCaddy, Image: caddyImage}},
+		System:      state.SystemSpec{Caddy: state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: withCaddy, Image: caddyImage}}},
 		Networks:    []state.NetworkSpec{},
 		Volumes:     []state.VolumeSpec{},
 		Workloads:   []state.WorkloadSpec{},

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Projects;
 
+use App\Data\Services\BucketSource;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
@@ -12,6 +13,8 @@ use App\Data\Services\ScalingSettings;
 use App\Data\Variables\VariableTargetRow;
 use App\Drivers\DatabaseEngines\DatabaseEngineDriver;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngineDriver;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DomainKind;
 use App\Enums\PreviewStrategy;
 use App\Enums\Security\WafExclusionOrigin;
@@ -39,6 +42,7 @@ final readonly class ServiceProvisioner
 {
     public function __construct(
         private DatabaseEngines $engines,
+        private StorageEngines $storage,
         private VariableStore $variables,
         private GeneratedDomains $domains,
     ) {}
@@ -50,12 +54,18 @@ final readonly class ServiceProvisioner
         $source = $service->source;
         $database = $source instanceof DatabaseSource ? $source : null;
         $driver = $database instanceof DatabaseSource ? $this->engines->for($database->engine) : null;
+        $storage = $source instanceof BucketSource ? $this->storage->for($source->engine) : null;
 
         $deploy = $template->deploy ?? $deploy ?? match (true) {
             $driver instanceof DatabaseEngineDriver => new DeploySettings(
                 port: $driver->port(),
                 startCommand: $driver->args($database->version),
                 healthcheck: $driver->health(),
+            ),
+            $storage instanceof StorageEngineDriver => new DeploySettings(
+                port: $storage->port(),
+                startCommand: $storage->args(),
+                healthcheck: $storage->health(),
             ),
             $service->kind->requiresParent() => new DeploySettings(healthcheck: HealthcheckSettings::none()),
             default => new DeploySettings,
@@ -72,17 +82,23 @@ final readonly class ServiceProvisioner
             'preview_strategy' => $template->preview_strategy ?? ($service->kind->isStateful() ? PreviewStrategy::NewEmpty : null),
         ]);
 
-        if ($driver instanceof DatabaseEngineDriver) {
+        $managed = match (true) {
+            $driver instanceof DatabaseEngineDriver => ['mount' => $driver->volumeMountPath($database->version), 'variables' => $driver->variables()],
+            $storage instanceof StorageEngineDriver => ['mount' => $storage->volumeMountPath(), 'variables' => $storage->variables()],
+            default => null,
+        };
+
+        if ($managed !== null) {
             Volume::query()->create([
                 'team_id' => $service->team_id,
                 'service_instance_id' => $instance->id,
-                'mount_path' => $driver->volumeMountPath($database->version),
+                'mount_path' => $managed['mount'],
             ]);
 
             $target = [VariableTargetRow::environment($environment->id)];
 
-            $this->variables->write($project, function () use ($driver, $project, $service, $target, $actor): void {
-                foreach ($driver->variables() as $variable) {
+            $this->variables->write($project, function () use ($managed, $project, $service, $target, $actor): void {
+                foreach ($managed['variables'] as $variable) {
                     $this->variables->create($project, $service, $variable->key, $variable->value, $variable->type, $target, actor: $actor);
                 }
             });
@@ -108,7 +124,8 @@ final readonly class ServiceProvisioner
 
         // Built apps usually learn their port from the build (docs/04 §13), so
         // they always get a domain; image services only with a port.
-        if ($service->kind->isWeb() && ($deploy->port !== null || $service->kind === ServiceKind::App)) {
+        // A Bucket service is private until someone adds a domain (D144).
+        if ($service->kind->isWeb() && $service->kind !== ServiceKind::Bucket && ($deploy->port !== null || $service->kind === ServiceKind::App)) {
             $hostname = $this->domains->hostnameFor($service, $environment, $project);
 
             if ($hostname !== null) {

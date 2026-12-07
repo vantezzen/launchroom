@@ -31,7 +31,7 @@ type fakeIngress struct {
 	onSync func([]caddy.Route)
 }
 
-func (f *fakeIngress) Sync(_ context.Context, sys state.SystemContainer, specs []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus {
+func (f *fakeIngress) Sync(_ context.Context, sys state.CaddySpec, specs []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus {
 	routes := caddy.ResolveRoutes(specs, resolve)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -113,7 +113,7 @@ func (h *harness) nodeState(t *testing.T, version int64, workloads ...state.Work
 	if len(workloads) > 0 {
 		ns.Routes = []state.RouteSpec{{ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9", Hosts: []state.Hostname{"app.localhost"}, TLS: state.TLSInternal,
 			Upstreams: []state.RouteUpstream{{Workload: workloads[0].ID, Port: 3000}}}}
-		ns.System.Caddy = state.SystemContainer{Enabled: true, Image: state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])}
+		ns.System.Caddy = state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])}}
 	}
 	if err := ns.Validate(); err != nil {
 		t.Fatal(err)
@@ -437,7 +437,7 @@ func TestReconcileRefusesForbiddenAddressUpstreams(t *testing.T) {
 	h := newHarness(t)
 	h.r.o.Policy.LocalUpstreams = []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:8000")}
 	ns := h.nodeState(t, 1)
-	ns.System.Caddy = state.SystemContainer{Enabled: true, Image: state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])}
+	ns.System.Caddy = state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])}}
 	ns.Routes = []state.RouteSpec{
 		{ID: "rt_0000000000000000000000DASH", Hosts: []state.Hostname{"dash.example.com"}, TLS: state.TLSInternal,
 			Upstreams: []state.RouteUpstream{{Address: "127.0.0.1:8000"}}},

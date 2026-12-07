@@ -1,0 +1,50 @@
+{
+  "certificates": [
+    {
+      "hostname": "acme.example.com",
+      "status": "active",
+      "dns_provider": "cloudflare",
+      "acme_dns_configured": true,
+      "acme_alpn_configured": true,
+      "acme_http_configured": true,
+      "ownership_txt_configured": true,
+      "configured": true,
+      "acme_requested": true,
+      "has_custom_certificate": false,
+      "has_fly_certificate": true,
+      "created_at": "2026-03-02T10:30:00Z",
+      "updated_at": "2026-03-02T12:00:00Z"
+    },
+    {
+      "hostname": "www.acme.example.com",
+      "status": "active",
+      "dns_provider": "cloudflare",
+      "acme_dns_configured": true,
+      "acme_alpn_configured": true,
+      "acme_http_configured": true,
+      "ownership_txt_configured": true,
+      "configured": true,
+      "acme_requested": true,
+      "has_custom_certificate": false,
+      "has_fly_certificate": true,
+      "created_at": "2026-03-02T10:30:00Z",
+      "updated_at": "2026-03-02T12:00:00Z"
+    },
+    {
+      "hostname": "*.acme.example.com",
+      "status": "active",
+      "dns_provider": "cloudflare",
+      "acme_dns_configured": true,
+      "acme_alpn_configured": true,
+      "acme_http_configured": true,
+      "ownership_txt_configured": true,
+      "configured": true,
+      "acme_requested": true,
+      "has_custom_certificate": false,
+      "has_fly_certificate": true,
+      "created_at": "2026-03-02T10:30:00Z",
+      "updated_at": "2026-03-02T12:00:00Z"
+    }
+  ],
+  "total_count": 3
+}

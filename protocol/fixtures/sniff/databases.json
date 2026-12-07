@@ -1,5 +1,5 @@
 {
-  "description": "Database dump samples and what a sniffer must read from them (docs/14 §12.3). A sample is `text` or `base64` bytes, gzipped first when `gzip` is true. expect: the format (protocol DataFormat), the family whose server made it (engine id; the server line decides, the tool's header only without one), versions, or refused (not importable at all) or generic (SQL without a dump tool's header). compatibility: whether a sample imports into engine at targetVersion (D135: MySQL dumps never into MariaDB; MariaDB dumps into MySQL unless they use MariaDB-only collations). launchroomd (daemon/internal/backup) decides; the dashboard's FileSniffer gives early feedback with the same rules. Both tests read this file.",
+  "description": "Database dump samples and what a sniffer must read from them (docs/14 §12.3). A sample is `text` or `base64` bytes, gzipped first when `gzip` is true. expect: the format (protocol DataFormat), the family whose server made it (engine id; for RDB files the server named by the redis-ver/valkey-ver aux field, \"\" when the file names none, plus rdbVersion; the server line decides, the tool's header only without one), versions, or refused (not importable at all) or generic (SQL without a dump tool's header). compatibility: whether a sample imports into engine at targetVersion (D135: MySQL dumps never into MariaDB; MariaDB dumps into MySQL unless they use MariaDB-only collations). launchroomd (daemon/internal/backup) decides; the dashboard's FileSniffer gives early feedback with the same rules. Both tests read this file.",
   "samples": [
     {
       "name": "pg-custom-15",
@@ -177,6 +177,69 @@
       "expect": {
         "generic": true
       }
+    },
+    {
+      "name": "rdb-redis-7.2",
+      "base64": "UkVESVMwMDEx+glyZWRpcy12ZXIGNy4yLjE3+gpyZWRpcy1iaXRzwED6BWN0aW1lwu5xFmv6CHVzZWQtbWVtwviSEgD6CGFvZi1iYXNlwAD+APsOAQUEYmlnekEsBG0zMDAAAAAAAMByQARtMjk5AAAAAACwckAEbTI5OAAAAAAAoHJABG0yOTcAAAAAAJByQARtMjk2AAAAAACAckAEbQ==",
+      "expect": {
+        "format": "redis_rdb",
+        "family": "redis",
+        "serverVersion": "7.2.17",
+        "rdbVersion": 11,
+        "compressed": false
+      }
+    },
+    {
+      "name": "rdb-redis-7.4-gzip",
+      "base64": "UkVESVMwMDEy+glyZWRpcy12ZXIGNy40LjEx+gpyZWRpcy1iaXRzwED6BWN0aW1lwvJxFmv6CHVzZWQtbWVtwrjVEwD6CGFvZi1iYXNlwAD+APsOARQDc3QxEBAAAAADAIF4AoF5AoF6Av/8yQbkT6IBAAAABHR0bDEBdgACczEFaGVsbG8SB2JpZ2xpc3QBAsNExUonDCcKAAAsAYVpdA==",
+      "gzip": true,
+      "expect": {
+        "format": "redis_rdb",
+        "family": "redis",
+        "serverVersion": "7.4.11",
+        "rdbVersion": 12,
+        "compressed": true
+      }
+    },
+    {
+      "name": "rdb-valkey-8.1",
+      "base64": "UkVESVMwMDEx+gp2YWxrZXktdmVyBjguMS4xMPoKcmVkaXMtYml0c8BA+gVjdGltZcL6cRZr+gh1c2VkLW1lbcLAShIA+ghhb2YtYmFzZcAA/gD7DgEAA2JpZ8MqS7gBYWHg/wDg/wDg/wDg/wDg/wDg/wDg/wDg/wDg/wDg/wDg/wDgUwABYWEUA3N0MRAQAAAAAwCBeAKBeQKBegL/FQ==",
+      "expect": {
+        "format": "redis_rdb",
+        "family": "valkey",
+        "serverVersion": "8.1.10",
+        "rdbVersion": 11,
+        "compressed": false
+      }
+    },
+    {
+      "name": "rdb-redis-8.6",
+      "base64": "UkVESVMwMDEz+glyZWRpcy12ZXIFOC42LjH6CnJlZGlzLWJpdHPAQPoFY3RpbWXCAnIWa/oIdXNlZC1tZW3CaI4ZAPoIYW9mLWJhc2XAAP4A+w4BAAJzMQVoZWxsbwADYmlnwypLuAFhYeD/AOD/AOD/AOD/AOD/AOD/AOD/AOD/AOD/AOD/AOD/AOBTAAFhYRACaDEXFwAAAAQAgmYxAw==",
+      "expect": {
+        "format": "redis_rdb",
+        "family": "redis",
+        "serverVersion": "8.6.1",
+        "rdbVersion": 13,
+        "compressed": false
+      }
+    },
+    {
+      "name": "rdb-no-aux",
+      "base64": "UkVESVMwMDA5/gAAAWEBYv8AAAAAAAAAAA==",
+      "expect": {
+        "format": "redis_rdb",
+        "family": "",
+        "serverVersion": "",
+        "rdbVersion": 9,
+        "compressed": false
+      }
+    },
+    {
+      "name": "rdb-bad-version",
+      "text": "REDIS00x1 nothing",
+      "expect": {
+        "refused": true
+      }
     }
   ],
   "compatibility": [
@@ -292,6 +355,42 @@
       "sample": "mongo-archive-8.0",
       "engine": "mongodb",
       "targetVersion": "7.0",
+      "importable": false
+    },
+    {
+      "sample": "rdb-redis-7.2",
+      "engine": "valkey",
+      "targetVersion": "8.1.10",
+      "importable": true
+    },
+    {
+      "sample": "rdb-redis-7.2",
+      "engine": "redis",
+      "targetVersion": "7.4.11",
+      "importable": true
+    },
+    {
+      "sample": "rdb-valkey-8.1",
+      "engine": "redis",
+      "targetVersion": "7.4.11",
+      "importable": true
+    },
+    {
+      "sample": "rdb-redis-7.2",
+      "engine": "postgres",
+      "targetVersion": "17.6",
+      "importable": false
+    },
+    {
+      "sample": "pg-custom-15",
+      "engine": "redis",
+      "targetVersion": "7.4.11",
+      "importable": false
+    },
+    {
+      "sample": "mongo-archive-7.0",
+      "engine": "valkey",
+      "targetVersion": "8.1.10",
       "importable": false
     }
   ]

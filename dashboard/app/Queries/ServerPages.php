@@ -40,6 +40,7 @@ final readonly class ServerPages
         private ServerRoleHints $roleHints,
         private ServerDisk $disk,
         private HibernationSummary $hibernation,
+        private ServerIngressSwitchView $ingressSwitch,
     ) {}
 
     /**
@@ -142,6 +143,8 @@ final readonly class ServerPages
 
         if ($overview) {
             $props['health'] = $this->health->evaluate($server);
+            // "Switch this server": installed beside another proxy (D141).
+            $props['ingressSwitch'] = $this->ingressSwitch->for($server, $user);
             // What takes the disk, and "Free space now" (G18).
             $props['disk'] = $server->status === ServerStatus::Revoked ? null : $this->disk->for($server, $gate->allows('update', $server));
             // Memory freed by hibernation, and a service that could hibernate (docs/24 §13.5).

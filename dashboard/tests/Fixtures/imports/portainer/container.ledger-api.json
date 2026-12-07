@@ -1,0 +1,240 @@
+{
+  "AppArmorProfile": "",
+  "Args": [],
+  "Config": {
+    "AttachStderr": false,
+    "AttachStdin": false,
+    "AttachStdout": false,
+    "Cmd": null,
+    "Domainname": "",
+    "Entrypoint": [
+      "/whoami"
+    ],
+    "Env": [
+      "DATABASE_URL=postgres://ledger:Ledger-pg-dev-1c7e4a36@ledger-db:5432/ledger",
+      "PORT=80",
+      "TZ=Europe/Berlin",
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "ExposedPorts": {
+      "80/tcp": {}
+    },
+    "Hostname": "f1f12b01aeda",
+    "Image": "traefik/whoami:v1.11.0",
+    "Labels": {
+      "org.opencontainers.image.created": "2025-03-13T14:25:39Z",
+      "org.opencontainers.image.description": "Tiny Go webserver that prints OS information and HTTP request to output",
+      "org.opencontainers.image.documentation": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.revision": "7e57190724ca7c0a74aa7f878b6cefe13b11994f",
+      "org.opencontainers.image.source": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.title": "whoami",
+      "org.opencontainers.image.url": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.version": "1.11.0",
+      "traefik.enable": "true",
+      "traefik.http.routers.ledger.rule": "Host(`ledger.example.com`) || Host(`www.ledger.example.com`)",
+      "traefik.http.services.ledger.loadbalancer.server.port": "80"
+    },
+    "OpenStdin": false,
+    "StdinOnce": false,
+    "Tty": false,
+    "User": "",
+    "Volumes": null,
+    "WorkingDir": "/"
+  },
+  "Created": "2026-12-07T08:49:01.018773548Z",
+  "Driver": "overlayfs",
+  "ExecIDs": null,
+  "HostConfig": {
+    "AutoRemove": false,
+    "Binds": [
+      "/srv/ledger/config:/config:ro"
+    ],
+    "BlkioDeviceReadBps": null,
+    "BlkioDeviceReadIOps": null,
+    "BlkioDeviceWriteBps": null,
+    "BlkioDeviceWriteIOps": null,
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": null,
+    "CapAdd": null,
+    "CapDrop": null,
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "private",
+    "ConsoleSize": [
+      0,
+      0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": null,
+    "Dns": null,
+    "DnsOptions": null,
+    "DnsSearch": null,
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "private",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+      "Config": {},
+      "Type": "json-file"
+    },
+    "MaskedPaths": [
+      "/proc/acpi",
+      "/proc/asound",
+      "/proc/interrupts",
+      "/proc/kcore",
+      "/proc/keys",
+      "/proc/latency_stats",
+      "/proc/sched_debug",
+      "/proc/scsi",
+      "/proc/timer_list",
+      "/proc/timer_stats",
+      "/sys/devices/virtual/powercap",
+      "/sys/firmware"
+    ],
+    "Memory": 0,
+    "MemoryReservation": 0,
+    "MemorySwap": 0,
+    "MemorySwappiness": null,
+    "NanoCpus": 0,
+    "NetworkMode": "ledger",
+    "OomKillDisable": null,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": null,
+    "PortBindings": {},
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": [
+      "/proc/bus",
+      "/proc/fs",
+      "/proc/irq",
+      "/proc/sys",
+      "/proc/sysrq-trigger"
+    ],
+    "ReadonlyRootfs": false,
+    "RestartPolicy": {
+      "MaximumRetryCount": 0,
+      "Name": "unless-stopped"
+    },
+    "Runtime": "runc",
+    "SecurityOpt": null,
+    "ShmSize": 67108864,
+    "UTSMode": "",
+    "Ulimits": null,
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+  },
+  "HostnamePath": "/var/lib/docker/containers/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949/hostname",
+  "HostsPath": "/var/lib/docker/containers/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949/hosts",
+  "Id": "f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949",
+  "Image": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+  "ImageManifestDescriptor": {
+    "digest": "sha256:c2c89736959e8830c3db090e2f54500499ceb0460267f91dce494728d7327770",
+    "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+    "platform": {
+      "architecture": "arm64",
+      "os": "linux"
+    },
+    "size": 948
+  },
+  "LogPath": "/var/lib/docker/containers/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949-json.log",
+  "MountLabel": "",
+  "Mounts": [
+    {
+      "Destination": "/config",
+      "Mode": "ro",
+      "Propagation": "rprivate",
+      "RW": false,
+      "Source": "/srv/ledger/config",
+      "Type": "bind"
+    }
+  ],
+  "Name": "/ledger-api",
+  "NetworkSettings": {
+    "Networks": {
+      "ledger": {
+        "Aliases": null,
+        "DNSNames": [
+          "ledger-api",
+          "f1f12b01aeda"
+        ],
+        "DriverOpts": null,
+        "EndpointID": "177402ff388ec0da149539f09e715bd6fcad3ed02c7aee7d4cbf36f4943f5a8c",
+        "Gateway": "172.18.0.1",
+        "GlobalIPv6Address": "",
+        "GlobalIPv6PrefixLen": 0,
+        "GwPriority": 0,
+        "IPAMConfig": null,
+        "IPAddress": "172.18.0.3",
+        "IPPrefixLen": 16,
+        "IPv6Gateway": "",
+        "Links": null,
+        "MacAddress": "26:50:2a:79:97:ed",
+        "NetworkID": "6c875e5cd94c150416b7d2da6b09d5d22c1e8fd486693f06323fa4a76ac3ff1f"
+      }
+    },
+    "Ports": {
+      "80/tcp": null
+    },
+    "SandboxID": "363bcd390482947564ab57ba0306721fcdba8662bb57318ab4ef4090102bfb16",
+    "SandboxKey": "/var/run/docker/netns/363bcd390482"
+  },
+  "Path": "/whoami",
+  "Platform": "linux",
+  "Portainer": {
+    "ResourceControl": {
+      "Id": 4,
+      "ResourceId": "f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949",
+      "SubResourceIds": [],
+      "Type": 1,
+      "UserAccesses": [
+        {
+          "UserId": 1,
+          "AccessLevel": 1
+        }
+      ],
+      "TeamAccesses": [],
+      "Public": false,
+      "AdministratorsOnly": false,
+      "System": false
+    }
+  },
+  "ProcessLabel": "",
+  "ResolvConfPath": "/var/lib/docker/containers/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949/resolv.conf",
+  "RestartCount": 0,
+  "State": {
+    "Dead": false,
+    "Error": "",
+    "ExitCode": 0,
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "OOMKilled": false,
+    "Paused": false,
+    "Pid": 1642,
+    "Restarting": false,
+    "Running": true,
+    "StartedAt": "2026-12-07T08:49:01.437938059Z",
+    "Status": "running"
+  },
+  "Storage": {
+    "RootFS": {
+      "Snapshot": {
+        "Name": "overlayfs"
+      }
+    }
+  }
+}

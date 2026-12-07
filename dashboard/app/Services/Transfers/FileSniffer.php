@@ -16,7 +16,9 @@ use App\Enums\DatabaseEngine;
  * Databases: gzip is looked through; `PGDMP` (pg_dump -Fc, versions from its
  * header), pg_dump plain SQL (`-- Dumped from database version`), mysqldump /
  * mariadb-dump SQL (`-- Server version`), mongodump archives (magic
- * 0x8199e26d, `server_version` in the header). Volumes: tar (optionally
+ * 0x8199e26d, `server_version` in the header), Redis/Valkey RDB files
+ * (`REDIS` + four digits, Valkey 9's `VALKEY` + digits; the `redis-ver` or
+ * `valkey-ver` aux field names the server). Volumes: tar (optionally
  * gzipped) and zip, with the first entry names.
  */
 final class FileSniffer
@@ -44,6 +46,10 @@ final class FileSniffer
 
         if (str_starts_with($bytes, 'PGDMP')) {
             return $this->postgresCustom($bytes, $compressed);
+        }
+
+        if (str_starts_with($bytes, 'REDIS') || str_starts_with($bytes, 'VALKEY')) {
+            return $this->rdb($bytes, $compressed);
         }
 
         if (str_starts_with($bytes, "\x6d\xe2\x99\x81")) {
@@ -131,11 +137,17 @@ final class FileSniffer
         }
 
         if ($result->format === null) {
-            return 'launchroom couldn’t recognise this file. Supported: pg_dump -Fc or plain SQL (.sql, .sql.gz), mysqldump SQL, mongodump --archive.';
+            return 'launchroom couldn’t recognise this file. Supported: pg_dump -Fc or plain SQL (.sql, .sql.gz), mysqldump SQL, mongodump --archive, Redis or Valkey RDB files.';
         }
 
         if (! in_array($result->format, $import->formats, true)) {
             return "This is a {$result->detail()}, but {$serviceName} is {$label}.";
+        }
+
+        // RDB files: launchroomd decides per key type whether the target
+        // can load them (it can take a newer file whose keys it knows).
+        if (! $import->versionChecked) {
+            return null;
         }
 
         // MySQL and MariaDB are different engines (D135): a MySQL dump never
@@ -277,6 +289,98 @@ final class FileSniffer
         $clean = static fn (?string $s): ?string => $s === null ? null : self::match('/^([0-9]+(?:\.[0-9]+)*)/', $s);
 
         return new SniffResult('postgres_custom', $compressed, 'postgres', $clean($remote), $clean($dump));
+    }
+
+    /**
+     * An RDB file's header (launchroomd's sniffRDB): `REDIS` + four digits
+     * (`VALKEY` + digits from Valkey 9), then aux fields; `redis-ver` or
+     * `valkey-ver` names the server. A header without digits is no RDB file.
+     */
+    private function rdb(string $bytes, bool $compressed): SniffResult
+    {
+        if (preg_match('/^(?:REDIS([0-9]{4})|VALKEY([0-9]{3,4}))/', $bytes, $m) !== 1) {
+            return SniffResult::unrecognised();
+        }
+
+        $version = (int) ($m[1] !== '' ? $m[1] : $m[2]);
+        $reader = new BinaryReader($bytes, strlen($m[0]));
+        $family = null;
+        $server = null;
+
+        // Aux fields (opcode 0xFA) come first; anything else ends them.
+        for ($i = 0; $i < 32 && $reader->byte() === 0xFA; $i++) {
+            $key = $this->rdbString($reader);
+            $value = $this->rdbString($reader);
+
+            if ($key === null || $value === null) {
+                break;
+            }
+
+            if ($key === 'valkey-ver' || ($key === 'redis-ver' && $family === null)) {
+                $family = $key === 'valkey-ver' ? 'valkey' : 'redis';
+                $server = self::match('/^([0-9]+(?:\.[0-9]+){0,2})/', $value);
+            }
+        }
+
+        return new SniffResult('redis_rdb', $compressed, $server === null ? null : $family, $server, rdbVersion: $version);
+    }
+
+    /**
+     * A length-prefixed RDB string; integer encodings become their decimal
+     * text, LZF-compressed strings are skipped (null).
+     */
+    private function rdbString(BinaryReader $reader): ?string
+    {
+        $first = $reader->byte();
+
+        if ($first === null) {
+            return null;
+        }
+
+        if ($first >> 6 === 3) {
+            // Integer encodings: little-endian, signed (8, 16 or 32 bits).
+            $size = [0 => 1, 1 => 2, 2 => 4][$first & 0x3F] ?? null;
+            $raw = $size === null ? null : $reader->bytes($size);
+
+            if ($size === null || $raw === null) {
+                return null;
+            }
+
+            $value = 0;
+
+            foreach (array_reverse(str_split($raw)) as $byte) {
+                $value = ($value << 8) | ord($byte);
+            }
+
+            if ($value >= 1 << (8 * $size - 1)) {
+                $value -= 1 << (8 * $size);
+            }
+
+            return (string) $value;
+        }
+
+        $length = match ($first >> 6) {
+            0 => $first & 0x3F,
+            1 => (($first & 0x3F) << 8) | (int) $reader->byte(),
+            default => $first === 0x80 ? $this->bigEndian($reader->bytes(4)) : null,
+        };
+
+        return $length === null ? null : $reader->bytes($length);
+    }
+
+    private function bigEndian(?string $raw): ?int
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $value = 0;
+
+        foreach (str_split($raw) as $byte) {
+            $value = ($value << 8) | ord($byte);
+        }
+
+        return $value;
     }
 
     /**

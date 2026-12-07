@@ -15,6 +15,7 @@ use App\Data\Protocol\V1\Tasks\TransferTarget;
 use App\Data\Protocol\V1\Tasks\VolumeExportSpec;
 use App\Data\Protocol\V1\Tasks\VolumeImportSpec;
 use App\Enums\DaemonFeature;
+use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupDestination;
 use App\Models\DaemonTask;
 use App\Models\Server;
@@ -74,7 +75,7 @@ final readonly class TransferTasks
      *
      * @param  string  $engine  an importable engine ({@see ImportTarget::importEngine()})
      */
-    public function inspectDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, ?DbImportSource $source, ?string $targetDatabase, ?string $taskId): DaemonTask
+    public function inspectDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, ?DbImportSource $source, ?string $targetDatabase, ?string $taskId, ?string $profile = null): DaemonTask
     {
         if ($source?->kind === 'file') {
             throw new InvalidArgumentException('Inspections check url and remote_file sources only.');
@@ -87,6 +88,7 @@ final readonly class TransferTasks
             resources: $this->resources(),
             source: $source,
             targetDatabase: $this->targetDatabase($engine, $targetDatabase),
+            profile: $profile,
         ), config()->integer('launchroom.transfers.inspect_timeout_seconds'), publicId: $taskId);
     }
 
@@ -118,16 +120,18 @@ final readonly class TransferTasks
      *
      * @param  string  $engine  an importable engine ({@see ImportTarget::importEngine()})
      */
-    public function importDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, DbImportSource $source, bool $replace, ?string $targetDatabase, ?string $taskId): DaemonTask
+    public function importDatabaseSource(Server $server, int $teamId, string $engine, string $workloadId, DbImportSource $source, bool $replace, ?string $targetDatabase, ?string $taskId, ?string $profile = null, bool $parallel = false): DaemonTask
     {
         return $this->create($server, $teamId, new DbImportSpec(
             mode: 'import',
             engine: $engine,
             workload: $workloadId,
-            resources: $this->resources(),
+            resources: $this->resources($parallel),
             source: $source,
             targetDatabase: $this->targetDatabase($engine, $targetDatabase),
             replace: $replace ?: null,
+            profile: $profile,
+            parallel: $parallel ?: null,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'), publicId: $taskId);
     }
 
@@ -143,6 +147,24 @@ final readonly class TransferTasks
             replace: $replace ?: null,
             stripComponents: $stripComponents > 0 ? $stripComponents : null,
             owner: $owner === null ? null : new FileOwner($owner['uid'], $owner['gid']),
+        ), config()->integer('launchroom.transfers.task_timeout_seconds'));
+    }
+
+    /**
+     * Copies another platform's volume $foreignVolume on the same server
+     * into the volume (D142): read-only, while its containers are stopped.
+     */
+    public function importForeignVolume(Server $server, int $teamId, string $volumeId, string $foreignVolume, bool $replace): DaemonTask
+    {
+        if (! $server->supportsDaemonFeature(DaemonFeature::ForeignVolumeCopy)) {
+            throw DomainRuleViolation::on('server', "Reading the old platform’s volumes isn’t allowed on {$server->name} right now. Run ./launchroom host-inspection on --volumes there, then try again.");
+        }
+
+        return $this->create($server, $teamId, new VolumeImportSpec(
+            mode: 'import',
+            volume: $volumeId,
+            replace: $replace ?: null,
+            foreignVolume: $foreignVolume,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'));
     }
 
@@ -194,10 +216,14 @@ final readonly class TransferTasks
         return $name;
     }
 
-    private function resources(): Resources
+    /**
+     * The throwaway's limits; a parallel copy (D145) gets more CPUs, within
+     * the server's own.
+     */
+    private function resources(bool $parallel = false): Resources
     {
         return new Resources(
-            config()->float('launchroom.transfers.resources.cpus'),
+            $parallel ? max(config()->float('launchroom.transfers.resources.cpus'), config()->float('launchroom.imports.parallel_copy_cpus')) : config()->float('launchroom.transfers.resources.cpus'),
             config()->integer('launchroom.transfers.resources.memory_mb'),
             config()->integer('launchroom.transfers.resources.pids'),
         );

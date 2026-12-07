@@ -40,3 +40,20 @@ ACME_STAGING_DB_PASSWORD=Acme-stg-pg-dev-7a3f0c55
 ACME_SECRET_KEY=dev-acme-secret-key-8b2f6e0d4c1a
 ACME_LOCKED_STRIPE_KEY=sk_test_dev_locked_51Hx9e2LmQ
 ANALYTICS_DB_PASSWORD=Analytics-pg-dev-0e5d9a3b
+
+# CapRover: dashboard password (http://127.0.0.1:3011; the installer's default
+# captain42 is changed by the seed) and the one-click Postgres's published port.
+CAPROVER_PASSWORD=Dev-captain-pass-1
+CAPROVER_ROOT_DOMAIN=caprover.example.test
+CAPROVER_DB_HOST_PORT=5435
+NOTES_DB_PASSWORD=Notes-pg-dev-3a9c7e15
+NOTES_REDIS_PASSWORD=Notes-redis-dev-6b1d4f82
+NOTES_SESSION_SECRET=dev-notes-session-5e2a9c7d1f0b
+
+# Portainer: admin login (http://127.0.0.1:9010) and the standalone database's published port.
+PORTAINER_ADMIN_USER="admin"
+PORTAINER_ADMIN_PASSWORD=Dev-portainer-pass-1
+PORTAINER_DB_HOST_PORT=5436
+INVENTORY_DB_PASSWORD=Inventory-pg-dev-8d2f5b90
+LEDGER_DB_PASSWORD=Ledger-pg-dev-1c7e4a36
+INVENTORY_API_KEY=dev-inventory-api-key-4f8b2d6e

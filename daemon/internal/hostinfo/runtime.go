@@ -30,7 +30,7 @@ func Runtime(f docker.RuntimeFacts, hostOS state.HostOS, ports []guardapi.EdgePo
 	if engine == "" {
 		engine = state.EngineDocker
 	}
-	r := &state.HostRuntime{Docker: state.DockerRootful, Guard: f.Guard, HostOS: hostOS, Engine: engine}
+	r := &state.HostRuntime{Docker: state.DockerRootful, Guard: f.Guard, HostOS: hostOS, Engine: engine, Swarm: f.Swarm}
 	if f.Rootless {
 		r.Docker = state.DockerRootless
 	}

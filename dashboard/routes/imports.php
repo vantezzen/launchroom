@@ -21,6 +21,9 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::post('imports/sources', [ImportSourceController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('imports.sources.store');
+    Route::post('imports/docker-hosts', [ImportSourceController::class, 'dockerHost'])
+        ->middleware('throttle:10,1')
+        ->name('imports.docker-hosts.store');
     Route::put('imports/sources/{importSource}', [ImportSourceController::class, 'update'])
         ->middleware('throttle:30,1')
         ->name('imports.sources.update');

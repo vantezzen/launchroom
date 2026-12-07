@@ -22,6 +22,7 @@ use App\Data\Imports\SourceDomain;
 use App\Data\Imports\SourceEnvironment;
 use App\Data\Imports\SourceInventory;
 use App\Data\Imports\SourceService;
+use App\Data\Imports\SourceTemplateVariable;
 use App\Data\Imports\SourceVariable;
 use App\Enums\Git\GitConnectionStatus;
 use App\Enums\Imports\ImportPlanStep;
@@ -168,7 +169,7 @@ final readonly class ImportPlanPage
 
     private function item(SourceService|SourceDatabase $item, ?PlannedService $planned): ImportSourceItemData
     {
-        $variables = $item instanceof SourceService ? $item->variables : [];
+        $variables = $item instanceof SourceService ? [...$item->variables, ...array_map(static fn (SourceTemplateVariable $variable): SourceVariable => $variable->variable, array_filter($item->template->variables ?? [], static fn (SourceTemplateVariable $variable): bool => $variable->expression === null))] : [];
 
         return new ImportSourceItemData(
             ref: $item->ref,
@@ -181,6 +182,7 @@ final readonly class ImportPlanPage
             variables: count($variables),
             unknownValues: count(array_filter($variables, static fn (SourceVariable $variable): bool => ! $variable->readable)),
             domains: $item instanceof SourceService ? count(array_filter($item->domains, static fn (SourceDomain $domain): bool => ! $domain->generated)) : 0,
+            template: $item instanceof SourceService ? $item->template?->id : null,
         );
     }
 

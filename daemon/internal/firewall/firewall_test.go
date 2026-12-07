@@ -54,6 +54,8 @@ func TestBuildRuleset(t *testing.T) {
 		"ip6 daddr fd7a:115c:a1e0::/48 drop",
 		`oifname "br-aaaaaaaaaaaa" drop`,
 		`oifname "br-*" drop`,
+		`oifname "docker0" drop`,
+		`oifname "docker_gwbridge" drop`,
 		"ip daddr 192.168.1.0/24 accept",
 		"ip daddr 10.0.0.0/8 drop",
 		"ip daddr 192.168.0.0/16 drop",
@@ -356,5 +358,39 @@ func TestManagerRendersAccessRules(t *testing.T) {
 	}
 	if strings.Contains(be.Live, "40100") {
 		t.Fatalf("rule left after the access ended:\n%s", be.Live)
+	}
+}
+
+// TestBuildRulesetImportRelay (D142): the import relay's network reaches
+// the relay port on its gateway and nothing else; it is no environment
+// network (no egress chain), and environment networks can't reach it.
+func TestBuildRulesetImportRelay(t *testing.T) {
+	gw := netip.MustParseAddr("10.232.2.1")
+	rs := Build(Spec{Bridges: []string{"br-aaaaaaaaaaaa"}, ImportBridge: "br-iiiiiiiiiiii", ImportGateway: gw, ImportRelayPort: 15433})
+	if got := chain(rs, ChainImport); !slices.Equal(got, []string{"ct state established,related accept", "drop"}) {
+		t.Fatalf("import = %q", got)
+	}
+	in := chain(rs, ChainInput)
+	accept := index(in, `iifname "br-iiiiiiiiiiii" ip daddr 10.232.2.1/32 tcp dport 15433 accept`)
+	jump := index(in, `iifname "br-iiiiiiiiiiii" jump import`)
+	if accept < 0 || jump < 0 || accept > jump {
+		t.Fatalf("input:\n%s", rs)
+	}
+	fwd := chain(rs, ChainForward)
+	if index(fwd, `iifname "br-iiiiiiiiiiii" jump import`) < 0 || index(fwd, `iifname "br-iiiiiiiiiiii" jump egress`) >= 0 || index(in, `iifname "br-iiiiiiiiiiii" jump host`) >= 0 {
+		t.Fatalf("import bridge treated like an environment network:\n%s", rs)
+	}
+	if index(chain(rs, ChainEgress), `oifname "br-*" drop`) < 0 {
+		t.Fatalf("environment networks reach other bridges:\n%s", rs)
+	}
+	// Without the network nothing about it is rendered.
+	if strings.Contains(Build(Spec{Bridges: []string{"br-aaaaaaaaaaaa"}}).String(), "import") {
+		t.Fatal("import chain without the network")
+	}
+
+	m := New(Options{Networks: func(context.Context) ([]docker.Network, error) { return nil, nil }, ImportNetwork: "lr-system-import", ImportGateway: gw, ImportRelayPort: 15433})
+	spec := m.Spec([]docker.Network{{Name: "lr-system-import", Bridge: "br-iiiiiiiiiiii"}, {Name: "lr-e_x", Bridge: "br-aaaaaaaaaaaa"}})
+	if spec.ImportBridge != "br-iiiiiiiiiiii" || spec.ImportGateway != gw || spec.ImportRelayPort != 15433 || slices.Contains(spec.Bridges, "br-iiiiiiiiiiii") {
+		t.Fatalf("spec %+v", spec)
 	}
 }

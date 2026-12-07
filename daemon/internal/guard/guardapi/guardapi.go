@@ -23,6 +23,9 @@ type Status struct {
 	// EdgePorts is true when the guard can expose the edge ports of a
 	// rootless host (RootlessKit API available).
 	EdgePorts bool `json:"edgePorts"`
+	// HostInspection is the host switch for foreign reads (D143), as the
+	// guard read it from its environment at start.
+	HostInspection HostInspectionStatus `json:"hostInspection,omitzero"`
 }
 
 // EdgePort is one exposed port (the answer of EdgePortsPath).

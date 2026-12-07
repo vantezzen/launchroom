@@ -1,0 +1,38 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "NodeState",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "version": 3,
+  "issuedAt": "2026-12-07T12:00:00Z",
+  "system": {
+    "caddy": {
+      "enabled": true,
+      "image": "ghcr.io/vantezzen/launchroom-caddy@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "ingress": "standby"
+    },
+    "buildkit": {
+      "enabled": false
+    },
+    "tailscale": {
+      "enabled": false
+    },
+    "registry": {}
+  },
+  "networks": [],
+  "volumes": [],
+  "workloads": [],
+  "ambassadors": [],
+  "routes": [],
+  "ingress": {
+    "dns": {
+      "provider": "cloudflare",
+      "domains": ["apps.example.com", "dash.example.com"],
+      "credentials": {
+        "sealed": "wvoQqYaNVNQFY3EFjdyt9ezKvhEje5JmmjhQ8jR+kRkL7DhDOP3Gtk1LGmveW0laJdVjGxHOI8dlhza021FiSIopc/QTpS1pwCNoMO6OeeUPMbntIaX5+f7ipJZ4paAS"
+      }
+    }
+  },
+  "firewall": {
+    "meshAllow": []
+  }
+}

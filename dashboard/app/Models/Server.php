@@ -77,6 +77,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $host_status_at
  * @property IngressReportData|null $ingress_status
  * @property Carbon|null $ingress_status_at
+ * @property-read ServerIngressSwitch|null $ingressSwitch side-by-side install (D141); null: the edge listens on 80/443
  * @property WafReportData|null $waf_status
  * @property RenderErrorData|null $render_error
  * @property StateRejectionData|null $state_rejection
@@ -371,6 +372,16 @@ final class Server extends Model
     public function nodeStateVersions(): HasMany
     {
         return $this->hasMany(NodeStateVersion::class);
+    }
+
+    /**
+     * The side-by-side switch of a server installed beside another proxy (D141).
+     *
+     * @return HasOne<ServerIngressSwitch, $this>
+     */
+    public function ingressSwitch(): HasOne
+    {
+        return $this->hasOne(ServerIngressSwitch::class);
     }
 
     /**

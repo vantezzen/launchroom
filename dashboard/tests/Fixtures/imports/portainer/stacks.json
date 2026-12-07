@@ -1,0 +1,54 @@
+[
+  {
+    "Id": 1,
+    "Name": "inventory",
+    "Type": 2,
+    "EndpointId": 1,
+    "SwarmId": "",
+    "EntryPoint": "docker-compose.yml",
+    "Env": [
+      {
+        "name": "DB_PASSWORD",
+        "value": "Inventory-pg-dev-8d2f5b90"
+      },
+      {
+        "name": "API_KEY",
+        "value": "dev-inventory-api-key-4f8b2d6e"
+      }
+    ],
+    "ResourceControl": {
+      "Id": 1,
+      "ResourceId": "1_inventory",
+      "SubResourceIds": [],
+      "Type": 6,
+      "UserAccesses": [],
+      "TeamAccesses": [],
+      "Public": false,
+      "AdministratorsOnly": true,
+      "System": false
+    },
+    "Status": 1,
+    "DeploymentStartStatus": 0,
+    "ProjectPath": "/data/compose/1",
+    "CreationDate": 1796633339,
+    "CreatedBy": "admin",
+    "UpdateDate": 0,
+    "UpdatedBy": "",
+    "AdditionalFiles": null,
+    "AutoUpdate": null,
+    "Option": null,
+    "GitConfig": null,
+    "FromAppTemplate": false,
+    "Namespace": "",
+    "DeploymentStatus": [
+      {
+        "Status": 3,
+        "Time": 1796633339
+      },
+      {
+        "Status": 1,
+        "Time": 1796633341
+      }
+    ]
+  }
+]

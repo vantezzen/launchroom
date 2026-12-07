@@ -13,6 +13,8 @@
 //	LR_SYSTEM_IMAGE_DIGESTS      extra system image digests (as for launchroomd)
 //	LR_INTERACTIVE_SESSIONS      on | console | data | off (consoles refused for data/off)
 //	LR_GUARD_ROOTLESSKIT_API     RootlessKit API socket on rootless hosts (edge ports)
+//	LR_HOST_INSPECTION           off | read | read,volumes: read containers launchroom didn't create (D143)
+//	LR_HOST_INSPECTION_UNTIL     when that ends (RFC 3339, at most 30 days ahead)
 //	LR_LOG_LEVEL                 debug | info | warn | error
 package main
 
@@ -29,6 +31,7 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/config"
 	"github.com/vantezzen/launchroom/daemon/internal/guard"
+	"github.com/vantezzen/launchroom/daemon/internal/guard/guardapi"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 )
 
@@ -58,7 +61,14 @@ func run() int {
 		log.Error("configuration", "err", err)
 		return 2
 	}
-	srv, err := guard.New(guard.Options{Upstream: cfg.Upstream, Policy: pol, Log: log, InteractiveSessions: cfg.InteractiveSessions})
+	if cfg.HostInspectionProblem != "" {
+		log.Warn("host inspection", "problem", cfg.HostInspectionProblem)
+	}
+	hi := guardapi.HostInspectionStatus{Read: cfg.HostInspection.Read, Volumes: cfg.HostInspection.Volumes, Until: cfg.HostInspection.Until}
+	if hi.Read {
+		log.Info("host inspection is on: foreign containers, volumes and networks may be read", "until", hi.Until, "volumes", hi.Volumes)
+	}
+	srv, err := guard.New(guard.Options{Upstream: cfg.Upstream, Policy: pol, Log: log, InteractiveSessions: cfg.InteractiveSessions, HostInspection: hi})
 	if err != nil {
 		log.Error("configuration", "err", err)
 		return 2

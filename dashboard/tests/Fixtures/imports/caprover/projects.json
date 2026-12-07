@@ -1,0 +1,14 @@
+{
+  "status": 100,
+  "description": "Projects are retrieved.",
+  "data": {
+    "projects": [
+      {
+        "id": "9c6a3ac0-e64d-4ebb-9879-7a51d2ebdc6d",
+        "name": "notes",
+        "parentProjectId": "",
+        "description": "Notes app with its database"
+      }
+    ]
+  }
+}

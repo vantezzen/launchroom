@@ -46,6 +46,9 @@ enum NodeStateField: string
     case MeshExtraPorts = 'workloads[].publishOnMesh.extra';
     case CronRequests = 'cronRequests';
     case CronRequestTimeout = 'cronRequests[].schedule.timeoutSeconds';
+    case WorkloadBuckets = 'workloads[].buckets';
+    case CaddyIngress = 'system.caddy.ingress';
+    case RouteMaintenance = 'routes[].maintenance';
 
     public function feature(): DaemonFeature
     {
@@ -77,6 +80,9 @@ enum NodeStateField: string
             self::MeshExtraPorts => DaemonFeature::MeshExtraPorts,
             self::CronRequests => DaemonFeature::CronRequest,
             self::CronRequestTimeout => DaemonFeature::CronTimeout,
+            self::WorkloadBuckets => DaemonFeature::BucketService,
+            self::CaddyIngress => DaemonFeature::IngressStandby,
+            self::RouteMaintenance => DaemonFeature::FinalCopy,
         };
     }
 
@@ -96,7 +102,11 @@ enum NodeStateField: string
      * keeps Docker's /dev/shm, no in-memory folders and the image's user
      * (D130); a check on another port becomes a TCP check of the service's
      * port, and only the main port is published on the mesh (D137); a
-     * request-path cron is never placed on the server (D139).
+     * request-path cron is never placed on the server (D139); a Bucket
+     * service runs without its buckets created (D144); a server in standby
+     * is never sent standby, so it listens on 80/443 (D141; the installer
+     * only puts servers with the feature in standby); a held app's domains
+     * get no maintenance route while Copy latest data runs (D145).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -106,11 +116,11 @@ enum NodeStateField: string
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
-            self::WorkloadUser, self::MeshExtraPorts => FeatureDowngrade::DropField,
+            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets => FeatureDowngrade::DropField,
             self::PreparedVolume => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
-            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout => FeatureDowngrade::RenderWithout,
+            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance => FeatureDowngrade::RenderWithout,
         };
     }
 }

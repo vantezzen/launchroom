@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Http\Toast;
+use App\Models\ServerIngressSwitch;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,11 @@ final class SecurityController extends Controller
                     ->all()
                 : [],
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            // A passkey is bound to the dashboard's address; over the SSH
+            // tunnel of a side-by-side install (localhost) the browser refuses
+            // to register one (D141).
+            'passkeyRegistrationBlocked' => in_array($request->getHost(), ['localhost', '127.0.0.1', '::1', '[::1]'], true)
+                && ServerIngressSwitch::controlPlaneBesideProxy(),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {

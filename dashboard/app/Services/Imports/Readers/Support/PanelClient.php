@@ -10,6 +10,7 @@ use App\Services\Http\Exceptions\ResponseTooLarge;
 use App\Services\Http\Exceptions\UnsafeUrl;
 use App\Services\Http\SafeHttpClient;
 use App\Support\Imports\SourceConnection;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use SensitiveParameter;
@@ -37,6 +38,30 @@ final readonly class PanelClient
      */
     public function get(SourceConnection $connection, string $path, array $query, #[SensitiveParameter] array $headers, string $label): Response
     {
+        return $this->send($connection, $label, static fn (SafeHttpClient $client, string $base): Response => $client->get($base.$path, $query, [...$headers, 'Accept' => 'application/json']));
+    }
+
+    /**
+     * A JSON POST that reads nothing on the panel's side but a sign-in
+     * (CapRover's `/api/v2/login`): never a change at the source.
+     *
+     * @param  array<string, mixed>  $json
+     * @param  array<string, string>  $headers
+     *
+     * @throws SourceReaderFailed unreachable address, a redirect or an oversized answer
+     */
+    public function signIn(SourceConnection $connection, string $path, #[SensitiveParameter] array $json, array $headers, string $label): Response
+    {
+        return $this->send($connection, $label, static fn (SafeHttpClient $client, string $base): Response => $client->postJson($base.$path, $json, [...$headers, 'Accept' => 'application/json']));
+    }
+
+    /**
+     * @param  Closure(SafeHttpClient, string): Response  $request
+     *
+     * @throws SourceReaderFailed
+     */
+    private function send(SourceConnection $connection, string $label, Closure $request): Response
+    {
         $base = rtrim((string) $connection->baseUrl, '/');
 
         if ($base === '') {
@@ -46,8 +71,8 @@ final readonly class PanelClient
         $client = ($connection->allowPrivateNetwork ? $this->http->withPrivateNetwork() : $this->http)->withTimeout(self::TIMEOUT_SECONDS);
 
         try {
-            $response = $client->get($base.$path, $query, [...$headers, 'Accept' => 'application/json']);
-        } catch (UnsafeUrl|ConnectionException $e) { // @phpstan-ignore catch.neverThrown (Laravel's client throws it without declaring it)
+            $response = $request($client, $base);
+        } catch (UnsafeUrl|ConnectionException $e) {
             throw new SourceReaderFailed(SourceFailureReason::Unreachable, match (true) {
                 $e instanceof ConnectionException => "{$label} didn’t answer at this address. Check the address and that the panel is running.",
                 $connection->allowPrivateNetwork => "launchroom can’t reach {$label} at this address.",

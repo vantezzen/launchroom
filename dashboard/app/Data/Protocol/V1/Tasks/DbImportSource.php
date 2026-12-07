@@ -10,9 +10,12 @@ use Spatie\LaravelData\Data;
 
 /**
  * Where a database import reads from (protocol DbImportSource): an uploaded
- * file, a connection URL, or a dump file at an https URL (`remote_file`,
- * D134) with a size cap. Both URLs are sealed to the server (a TaskEnv
- * holding exactly SOURCE_URL, App\Support\Crypto\TaskSealer).
+ * file, a connection URL, a dump file at an https URL (`remote_file`,
+ * D134) with a size cap, or a database container of another platform on
+ * the same server (`same_host`, D142: the URL carries only its login and
+ * database; launchroomd finds the container by name). Every URL is sealed
+ * to the server (a TaskEnv holding exactly SOURCE_URL,
+ * App\Support\Crypto\TaskSealer).
  */
 final class DbImportSource extends Data
 {
@@ -20,13 +23,14 @@ final class DbImportSource extends Data
     public const int MAX_REMOTE_BYTES = 1 << 40;
 
     /**
-     * @param  'file'|'url'|'remote_file'  $kind
+     * @param  'file'|'url'|'remote_file'|'same_host'  $kind
      */
     public function __construct(
         public string $kind,
         public ?TransferRef $file = null,
         public ?Sealed $url = null,
         public ?int $maxBytes = null,
+        public ?SameHostSource $sameHost = null,
     ) {}
 
     public static function file(TransferRef $file): self
@@ -37,6 +41,14 @@ final class DbImportSource extends Data
     public static function url(string $sealedUrl): self
     {
         return new self('url', url: new Sealed($sealedUrl));
+    }
+
+    /**
+     * @param  string  $sealedUrl  the connection URL (its login and database) sealed to the server and task
+     */
+    public static function sameHost(string $sealedUrl, SameHostSource $source): self
+    {
+        return new self('same_host', url: new Sealed($sealedUrl), sameHost: $source);
     }
 
     /**

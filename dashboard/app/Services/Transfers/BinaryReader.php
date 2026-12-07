@@ -74,6 +74,21 @@ final class BinaryReader
         return $value;
     }
 
+    /**
+     * The next $n bytes (an RDB string), at most 1 KiB.
+     */
+    public function bytes(int $n): ?string
+    {
+        if ($n < 0 || $n > 1024 || $this->offset + $n > strlen($this->bytes)) {
+            return null;
+        }
+
+        $value = substr($this->bytes, $this->offset, $n);
+        $this->offset += $n;
+
+        return $value;
+    }
+
     public function cstring(): ?string
     {
         $end = strpos($this->bytes, "\0", $this->offset);

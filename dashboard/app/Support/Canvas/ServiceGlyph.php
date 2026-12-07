@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Canvas;
 
 use App\Data\Canvas\DetectedPlanData;
+use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
@@ -125,6 +126,7 @@ final class ServiceGlyph
 
         return match ($service->kind) {
             ServiceKind::Database => $source instanceof DatabaseSource ? $source->engine->value : 'postgres',
+            ServiceKind::Bucket => 's3',
             ServiceKind::Worker => 'worker',
             ServiceKind::Cron => 'cron',
             ServiceKind::Image => $source instanceof ImageSource ? self::imageGlyph($source->reference) : 'docker',
@@ -140,6 +142,7 @@ final class ServiceGlyph
             $service->kind->requiresParent() => ($service->kind === ServiceKind::Cron ? 'Cron of ' : 'Worker of ').($service->parent->name ?? 'an app'),
             $source instanceof DatabaseSource => $source->engine->label().' '.$source->version,
             $source instanceof ImageSource => self::imageName($source->reference),
+            $source instanceof BucketSource => count($source->buckets) === 1 ? 'Bucket '.$source->buckets[0]->name : count($source->buckets).' buckets',
             $source instanceof GitSource => $framework ?? $source->fullName,
             default => $service->kind->label(),
         };

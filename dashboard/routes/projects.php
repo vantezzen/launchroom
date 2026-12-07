@@ -180,6 +180,7 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::delete('p/{project}/{environment}/s/{service}/volumes/{volume}/mount', [VolumeMountController::class, 'destroy'])
             ->name('projects.services.volume-mounts.destroy');
         Route::patch('p/{project}/{environment}/s/{service}/image', [ServiceSettingsController::class, 'changeImage'])->name('projects.services.image');
+        Route::patch('p/{project}/{environment}/s/{service}/buckets', [ServiceSettingsController::class, 'changeBuckets'])->name('projects.services.buckets');
         // App updates (D106, docs/04 §14): the team's list on Projects, then one service's.
         Route::get('-/app-updates', [AppUpdateListController::class, 'index'])
             ->middleware('throttle:120,1')

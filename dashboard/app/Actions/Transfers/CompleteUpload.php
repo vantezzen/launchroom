@@ -84,6 +84,7 @@ final readonly class CompleteUpload
                 entriesComplete: $result->entriesComplete,
                 topFolder: $result->topFolder(),
                 mariaDbOnly: $result->mariaDbOnly,
+                rdbVersion: $result->rdbVersion,
             ),
             'expires_at' => now()->addHours(config()->integer('launchroom.transfers.upload_ttl_hours')),
         ]);

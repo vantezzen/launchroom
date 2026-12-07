@@ -6,9 +6,11 @@ namespace App\Actions\Transfers;
 
 use App\Data\Services\DatabaseSource;
 use App\Enums\Backups\BackupRunStatus;
+use App\Enums\DaemonFeature;
 use App\Enums\HoldKind;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ImportRunStatus;
+use App\Enums\Transfers\ImportSourceKind;
 use App\Enums\Transfers\TransferStatus;
 use App\Models\Placement;
 use App\Models\Server;
@@ -21,6 +23,7 @@ use App\Services\Transfers\DatabasePreparations;
 use App\Services\Transfers\ImportTarget;
 use App\Services\Transfers\TransferTasks;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use Throwable;
 
 /**
@@ -124,8 +127,18 @@ final readonly class AdvanceImports
         if ($run->subject === DataSubject::Volume) {
             $volume = $run->volume;
 
-            if (! $volume instanceof Volume || ! $volume->server instanceof Server || ! $run->transfer instanceof DataTransfer) {
+            $sameHost = $run->source_kind === ImportSourceKind::SameHost;
+
+            if (! $volume instanceof Volume || ! $volume->server instanceof Server || (! $sameHost && ! $run->transfer instanceof DataTransfer)) {
                 return $this->fail($run, $held, 'The volume to import into no longer exists.');
+            }
+
+            if ($sameHost && $volume->server_id !== $run->server_id) {
+                return $this->fail($run, $held, 'The volume moved to another server. Only a volume on the same server as the old platform can copy from it.');
+            }
+
+            if ($sameHost && ! $volume->server->supportsDaemonFeature(DaemonFeature::ForeignVolumeCopy)) {
+                return $this->fail($run, $held, "Reading the old platform's volumes isn’t allowed on {$volume->server->name} right now. Run ./launchroom host-inspection on --volumes there, then copy again.");
             }
 
             // launchroomd waits until nothing uses the volume; give the held service a moment first.
@@ -133,15 +146,17 @@ final readonly class AdvanceImports
                 return false;
             }
 
-            $task = $this->tasks->importVolume(
-                $volume->server,
-                $run->team_id,
-                $volume->public_id,
-                $run->transfer,
-                $run->replace,
-                $run->strip_components,
-                $run->owner_uid !== null && $run->owner_gid !== null ? ['uid' => $run->owner_uid, 'gid' => $run->owner_gid] : null,
-            );
+            $task = $sameHost
+                ? $this->tasks->importForeignVolume($volume->server, $run->team_id, $volume->public_id, $run->source_label, $run->replace)
+                : $this->tasks->importVolume(
+                    $volume->server,
+                    $run->team_id,
+                    $volume->public_id,
+                    $run->transfer ?? throw new LogicException('An archive import has its upload.'),
+                    $run->replace,
+                    $run->strip_components,
+                    $run->owner_uid !== null && $run->owner_gid !== null ? ['uid' => $run->owner_uid, 'gid' => $run->owner_gid] : null,
+                );
         } else {
             $placement = DatabasePreparations::importPlacement($instance);
             $target = ImportTarget::for($instance);

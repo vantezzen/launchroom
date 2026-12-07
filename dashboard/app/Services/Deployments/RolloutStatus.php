@@ -324,7 +324,9 @@ final readonly class RolloutStatus
     {
         $issue = $placement->issue;
 
-        if ($issue === null) {
+        // A Bucket service whose buckets aren't set up yet runs fine:
+        // launchroomd keeps trying, and the service shows it (D144).
+        if ($issue === null || $issue->kind === WorkloadIssueKind::BucketSetup) {
             return null;
         }
 

@@ -50,16 +50,22 @@ final readonly class ConnectImportSource
             throw DomainRuleViolation::on('kind', "Imports from {$data->kind->label()} aren’t available in this release.");
         }
 
+        if (! $data->kind->connectsWithToken()) {
+            throw DomainRuleViolation::on('kind', 'A Docker host is one of the team’s servers: pick it under A Docker host.');
+        }
+
         if ($data->allowPrivateNetwork && ! $user->is_instance_owner) {
             throw DomainRuleViolation::on('allowPrivateNetwork', 'Only an instance owner can allow a panel on a private network (docs/09 R5).');
         }
 
         $baseUrl = $data->kind->selfHosted() ? $this->baseUrl($data->baseUrl, $data->kind, $data->allowPrivateNetwork) : null;
         $scope = $data->kind->selfHosted() || $data->scope === null || trim($data->scope) === '' ? null : trim($data->scope);
-        $account = $this->verifier->verify($data->kind, $data->token, $baseUrl, $data->allowPrivateNetwork, $scope);
+        // A platform with only a dashboard login (CapRover) signs in once; its session is what's stored, never the password.
+        $token = $this->verifier->credential($data->kind, $data->token, $baseUrl, $data->allowPrivateNetwork, $data->code);
+        $account = $this->verifier->verify($data->kind, $token, $baseUrl, $data->allowPrivateNetwork, $scope);
         $kept = $account->scope ?? $scope;
 
-        return DB::transaction(function () use ($team, $data, $user, $actor, $baseUrl, $account, $kept): ImportRun {
+        return DB::transaction(function () use ($team, $data, $user, $actor, $baseUrl, $account, $kept, $token): ImportRun {
             $source = new ImportSource([
                 'team_id' => $team->id,
                 'kind' => $data->kind,
@@ -73,7 +79,7 @@ final readonly class ConnectImportSource
                 'created_by' => $user->id,
             ]);
             $source->public_id = PublicId::generate(ImportSource::publicIdPrefix());
-            $this->vault->storeToken($source, $data->token);
+            $this->vault->storeToken($source, $token);
             $source->forceFill(['verified_at' => now()]);
             $source->save();
 

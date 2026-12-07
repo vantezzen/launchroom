@@ -79,6 +79,11 @@ type Options struct {
 	Log *slog.Logger
 	// CallTimeout bounds the guard's own inspections (default 30 s).
 	CallTimeout time.Duration
+	// HostInspection is the host switch for foreign reads (D143), from the
+	// guard's own environment only; zero: off.
+	HostInspection guardapi.HostInspectionStatus
+	// Now is the guard's clock for the switch's expiry (default time.Now).
+	Now func() time.Time
 }
 
 // UpdaterRule is the one shape of a container with host access the guard
@@ -103,6 +108,9 @@ type Server struct {
 
 	mu  sync.Mutex
 	pol policy.Config
+	// installProject is the compose project of the guard's own install
+	// (Discover); its objects are never foreign.
+	installProject string
 }
 
 // New validates the options and returns a server.
@@ -123,6 +131,9 @@ func New(o Options) (*Server, error) {
 	}
 	if o.CallTimeout <= 0 {
 		o.CallTimeout = 30 * time.Second
+	}
+	if o.Now == nil {
+		o.Now = time.Now
 	}
 	s := &Server{o: o, pol: o.Policy, execs: newExecTable()}
 	s.upstream = &http.Client{Transport: s.transport()}
@@ -219,6 +230,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveEdgePorts(w, r)
 		return
 	}
+	if _, scoped := r.Header[http.CanonicalHeaderKey(guardapi.ScopeHeader)]; scoped {
+		if err := s.serveForeign(w, r); err != nil {
+			var re *refusal
+			if errors.As(err, &re) {
+				s.refuse(w, r, re.status, re)
+				return
+			}
+			s.refuse(w, r, http.StatusBadGateway, err)
+		}
+		return
+	}
 	req, err := parseRequest(r)
 	if err != nil {
 		s.refuse(w, r, http.StatusForbidden, err)
@@ -238,6 +260,9 @@ func (s *Server) serveStatus(w http.ResponseWriter) {
 	st := Status{Guard: true, Version: Version, Rootless: s.o.Rootless != nil}
 	if s.o.Rootless != nil && s.o.Rootless.APISocket != "" {
 		st.EdgePorts = true
+	}
+	if s.hostInspectionOn() {
+		st.HostInspection = s.o.HostInspection
 	}
 	writeJSON(w, http.StatusOK, st)
 }

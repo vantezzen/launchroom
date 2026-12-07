@@ -16,6 +16,7 @@ final class ImportNewPageData extends Data
     /**
      * @param  list<ImportSourceOptionData>  $options  every platform, in tile order
      * @param  list<ImportSourceData>  $sources  sources kept connected: a new import starts from them without a token
+     * @param  list<ImportDockerHostData>  $dockerHosts
      */
     public function __construct(
         public string $teamId,
@@ -26,5 +27,7 @@ final class ImportNewPageData extends Data
         public bool $canAllowPrivateNetwork,
         /** The team has a server that runs apps; without one an import can be planned but not started. */
         public bool $hasServer,
+        /** The team's servers for "A Docker host" (D143). */
+        public array $dockerHosts = [],
     ) {}
 }

@@ -32,6 +32,10 @@ final class DataImportResult extends Data
         #[Min(0)]
         public int|Optional $tables = new Optional,
         #[Min(0)]
+        public int|Optional $keys = new Optional,
+        #[Min(0)]
+        public int|Optional $sourceKeys = new Optional,
+        #[Min(0)]
         public int|Optional $files = new Optional,
         #[Min(0)]
         public int|Optional $sizeBytes = new Optional,
@@ -48,6 +52,12 @@ final class DataImportResult extends Data
         #[Min(0)]
         public int|Optional $sourceBytes = new Optional,
         public array|null|Optional $warnings = new Optional,
+        /** Rows (Postgres, MySQL: from the statistics) or documents (MongoDB) the target holds (D145). */
+        #[Min(0)]
+        public int|Optional $rows = new Optional,
+        /** The jobs a parallel copy dumped and restored with; absent for one stream (D145). */
+        #[Min(0), Max(6)]
+        public int|Optional $jobs = new Optional,
     ) {}
 
     /**

@@ -9,7 +9,9 @@ use App\Exceptions\DomainRuleViolation;
 use SensitiveParameter;
 
 /**
- * A database connection URL to import from (docs/14 §12.3). Checked by
+ * A database connection URL to import from (docs/14 §12.3); a Redis URL's
+ * query (`ssl_cert_reqs=none` skips certificate checks) is kept for
+ * launchroomd. Checked by
  * grammar here and again by launchroomd; it is sealed to the target server
  * at once and never stored readable. Only {@see self::label()} (no user, no
  * password) is kept for display.
@@ -50,12 +52,20 @@ final readonly class SourceUrl
         }
 
         $database = trim($parts['path'] ?? '', '/');
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        // Redis and Valkey: an optional database index; every database is copied.
+        if (! $import->urlNeedsDatabase) {
+            if ($database !== '' && preg_match('/^[0-9]{1,5}$/', $database) !== 1) {
+                throw DomainRuleViolation::on('sourceUrl', "A Redis URL ends with the host and port, or a database number, like {$example}.");
+            }
+
+            return new self($url, "{$scheme}://{$host}{$port}", $host);
+        }
 
         if ($database === '' || preg_match('/^[A-Za-z0-9_.$-]{1,63}$/', $database) !== 1) {
             throw DomainRuleViolation::on('sourceUrl', "Add the database name at the end of the URL, like {$example}.");
         }
-
-        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
 
         return new self($url, "{$scheme}://{$host}{$port}/{$database}", $host);
     }

@@ -67,6 +67,11 @@
 #                          in .env; for DNS instructions without detection)
 #   LR_HIBERNATION         off = never hibernate services on this server
 #                          (recorded in .env, docs/24 §9)
+#   LR_HOST_INSPECTION     on (or on,volumes) = let an import read the
+#                          containers, volumes and networks other platforms run
+#                          here, for LR_HOST_INSPECTION_DAYS days (default 7,
+#                          at most 30); off = stop now. Recorded in .env with
+#                          its expiry; only dockerd-guard reads it (D143)
 #
 # Nothing is written outside the install folder (on macOS too: no launchd
 # jobs; containers restart with the engine, which starts at login), with these
@@ -909,6 +914,32 @@ record_public_ip_settings() {
 		*) die "LR_HIBERNATION must be on or off." ;;
 		esac
 	fi
+	record_host_inspection
+}
+
+# record_host_inspection: LR_HOST_INSPECTION=on|on,volumes|off from the
+# environment becomes the guard's switch in .env, with an expiry
+# LR_HOST_INSPECTION_DAYS (1 to 30, default 7) days from now (D143).
+record_host_inspection() {
+	[ -n "${LR_HOST_INSPECTION:-}" ] || return 0
+	case "$LR_HOST_INSPECTION" in
+	off)
+		set_env LR_HOST_INSPECTION off
+		set_env LR_HOST_INSPECTION_UNTIL ""
+		return 0
+		;;
+	on) mode="read" ;;
+	on,volumes) mode="read,volumes" ;;
+	*) die "LR_HOST_INSPECTION must be on, on,volumes or off." ;;
+	esac
+	days="${LR_HOST_INSPECTION_DAYS:-7}"
+	case "$days" in '' | *[!0-9]*) die "LR_HOST_INSPECTION_DAYS must be a number from 1 to 30." ;; esac
+	[ "$days" -ge 1 ] && [ "$days" -le 30 ] || die "LR_HOST_INSPECTION_DAYS must be a number from 1 to 30."
+	t=$(($(date +%s) + days * 86400))
+	until="$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ)"
+	set_env LR_HOST_INSPECTION "$mode"
+	set_env LR_HOST_INSPECTION_UNTIL "$until"
+	say "imports may read the other containers on this server until $until (LR_HOST_INSPECTION)."
 }
 
 parse_args() {

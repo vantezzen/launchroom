@@ -152,7 +152,7 @@ export function CopyLatestList({
                             </span>
                             <span className="type-small text-muted-foreground">
                                 {database.running ? (
-                                    'Copying the latest data now. Its apps here are stopped until it is in.'
+                                    'Copying the latest data now. Its apps here show a maintenance page until it is in.'
                                 ) : database.copiedAt ? (
                                     <>
                                         Copied{' '}
@@ -164,12 +164,19 @@ export function CopyLatestList({
                                     'Not copied yet'
                                 )}
                             </span>
+                            {database.canRun && (
+                                <span className="type-small text-muted-foreground">
+                                    {database.estimate
+                                        ? `${database.estimate} ${database.consequence}`
+                                        : database.consequence}
+                                </span>
+                            )}
                         </span>
                     </span>
                     {database.canRun ? (
                         <ConfirmPopover
                             title="Copy the latest data?"
-                            consequence={`Replaces the data in ${database.label} with what is on ${sourceLabel} now. The apps here that use it stop until the copy is in. Stop the apps on ${sourceLabel} first: writes made there during the copy are lost.`}
+                            consequence={`Replaces the data in ${database.label} with what is on ${sourceLabel} now.${database.estimate ? ` ${database.estimate}` : ''} ${database.consequence}`}
                             confirmLabel="Copy latest data"
                             onConfirm={() => onCopy(database)}
                         >

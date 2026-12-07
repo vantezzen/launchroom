@@ -1174,6 +1174,27 @@
           "minimum": 0,
           "description": "Tables are tables (Postgres, MySQL) or collections (MongoDB)."
         },
+        "rows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rows are the rows (Postgres, MySQL; from the engine's statistics, so\nan estimate) or documents (MongoDB) the target holds (D145)."
+        },
+        "jobs": {
+          "type": "integer",
+          "maximum": 6,
+          "minimum": 0,
+          "description": "Jobs is how many jobs a parallel copy dumped and restored with;\nomitted for one stream (D145)."
+        },
+        "keys": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Keys are the keys a Redis/Valkey target holds, in all its databases."
+        },
+        "sourceKeys": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "SourceKeys are the keys the source holds (a URL source's databases,\nor an RDB file's keys that hadn't expired), when known."
+        },
         "files": {
           "type": "integer",
           "minimum": 0,
@@ -1230,7 +1251,7 @@
         "sourceBytes": {
           "type": "integer",
           "minimum": 0,
-          "description": "SourceBytes is a remote file's size as its server announced it\n(Content-Length or Content-Range), when it did."
+          "description": "SourceBytes is a remote file's size as its server announced it\n(Content-Length or Content-Range), when it did; for a url or\nsame_host source, the source database's size (Postgres:\npg_database_size, MySQL: data and index length), when it says."
         },
         "warnings": {
           "oneOf": [
@@ -1328,6 +1349,477 @@
       ],
       "description": "FileOwner is a numeric owner for imported files."
     },
+    "ForeignCompose": {
+      "properties": {
+        "project": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "service": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "oneoff": {
+          "type": "boolean"
+        },
+        "dependsOn": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 32
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stack": {
+          "type": "boolean",
+          "description": "Stack is true for a swarm stack (com.docker.stack.namespace)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "project"
+      ],
+      "description": "ForeignCompose is a container's compose (or swarm stack) membership."
+    },
+    "ForeignContainer": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Name without the leading slash."
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "imageId": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "imageDigests": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "ImageDigests are the image's registry digests (\"repo@sha256:…\");\nnone: the image was built or loaded on this server."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "startedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finishedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "compose": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ForeignCompose",
+              "description": "Compose is set for containers of a compose project."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "envKeys": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 256,
+              "description": "EnvKeys name the variables in the sealed values (sorted)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "oneOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "Labels are the labels in clear; SealedLabels names those only in\nthe sealed values."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sealedLabels": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "customCommand": {
+          "type": "boolean",
+          "description": "CustomCommand is true when the sealed values carry a command or\nentrypoint that differs from the image's."
+        },
+        "workingDir": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "user": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "exposedPorts": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "ExposedPorts are the container's exposed TCP and UDP ports (\"5432/tcp\")."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ports": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ForeignPort"
+              },
+              "type": "array",
+              "maxItems": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mounts": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ForeignMount"
+              },
+              "type": "array",
+              "maxItems": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "networks": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ForeignNetLink"
+              },
+              "type": "array",
+              "maxItems": 16
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "networkMode": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "NetworkMode is Docker's network mode (\"bridge\", \"host\", a network name, …)."
+        },
+        "restartPolicy": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "memoryBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nanoCpus": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "healthcheck": {
+          "type": "boolean"
+        },
+        "flags": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "enum": [
+                  "socket_mount",
+                  "privileged",
+                  "host_network",
+                  "host_pid",
+                  "host_ipc",
+                  "devices",
+                  "cap_add"
+                ]
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "Flags are what launchroom doesn't run as is."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "image",
+        "imageId",
+        "state",
+        "created"
+      ],
+      "description": "ForeignContainer is one container launchroom didn't create."
+    },
+    "ForeignMount": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "volume": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type",
+        "destination"
+      ],
+      "description": "ForeignMount is a mount."
+    },
+    "ForeignNetLink": {
+      "properties": {
+        "network": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "ipv4": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "aliases": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 16
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "network"
+      ],
+      "description": "ForeignNetLink is a container's address on a network."
+    },
+    "ForeignNetwork": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "driver": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "scope": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "subnets": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 8
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "driver"
+      ],
+      "description": "ForeignNetwork is a network of a foreign container."
+    },
+    "ForeignPort": {
+      "properties": {
+        "containerPort": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "tcp",
+            "udp",
+            "sctp"
+          ]
+        },
+        "hostIp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "hostPort": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "containerPort",
+        "protocol"
+      ],
+      "description": "ForeignPort is a published port."
+    },
+    "ForeignVolume": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "driver": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "SizeBytes from Docker's disk usage (-1: unknown)."
+        },
+        "bindsHostPath": {
+          "type": "boolean",
+          "description": "BindsHostPath: the volume has driver options (it may expose a host folder)."
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Project is its compose project, if any."
+        },
+        "usedBy": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "UsedBy names the containers that mount it."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "driver",
+        "sizeBytes"
+      ],
+      "description": "ForeignVolume is a volume launchroom didn't create."
+    },
     "GeneratedSecret": {
       "properties": {
         "name": {
@@ -1374,6 +1866,87 @@
         "encoding"
       ],
       "description": "GeneratedSecret is a runtime secret the app can't start without (Laravel's APP_KEY)."
+    },
+    "HostDocker": {
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "swarm": {
+          "type": "string",
+          "enum": [
+            "inactive",
+            "worker",
+            "manager"
+          ]
+        },
+        "rootless": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "swarm",
+        "rootless"
+      ],
+      "description": "HostDocker describes the server's Docker."
+    },
+    "HostInspectionResult": {
+      "properties": {
+        "docker": {
+          "$ref": "#/$defs/HostDocker"
+        },
+        "containers": {
+          "items": {
+            "$ref": "#/$defs/ForeignContainer"
+          },
+          "type": "array",
+          "maxItems": 500
+        },
+        "volumes": {
+          "items": {
+            "$ref": "#/$defs/ForeignVolume"
+          },
+          "type": "array",
+          "maxItems": 1000
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/ForeignNetwork"
+          },
+          "type": "array",
+          "maxItems": 200
+        },
+        "sealed": {
+          "type": "string",
+          "maxLength": 1048576,
+          "minLength": 64,
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+          "description": "Sealed is crypto_box_seal(spec.sealTo, JSON HostInspectionValues)."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Truncated is true when a limit left containers, variables, labels or\nvalues out."
+        },
+        "inspectedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "docker",
+        "containers",
+        "volumes",
+        "networks",
+        "sealed",
+        "inspectedAt"
+      ],
+      "description": "HostInspectionResult is TaskCompletion.hostInspection."
     },
     "ImageDistro": {
       "properties": {
@@ -1822,6 +2395,137 @@
         "edge"
       ],
       "description": "NextRouteCounts counts the user-facing outputs of a Next.js build."
+    },
+    "ObjectCopyResult": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inspect",
+            "copy",
+            "scan"
+          ]
+        },
+        "objects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Objects are the source's objects (s3) or the distinct URLs found (urls)."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes is the source's total (s3) or what was downloaded (urls)."
+        },
+        "largest": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overLimit": {
+          "type": "boolean",
+          "description": "OverLimit: the source is above maxBytes or maxObjects (inspect)."
+        },
+        "sampleKeys": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "maxItems": 5,
+              "description": "SampleKeys are up to 5 keys of the source (inspect)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Present are the objects the target held already with the same size\nand ETag (skipped by a copy)."
+        },
+        "copied": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "copiedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Failed are URLs that answered 403, 404 or 410 (urls; not fatal)."
+        },
+        "failures": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ObjectFailure"
+              },
+              "type": "array",
+              "maxItems": 8
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "columns": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/URLColumn"
+              },
+              "type": "array",
+              "maxItems": 256,
+              "description": "Columns (scan) are the columns holding values with a prefix, most rows first."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "columnsScanned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "columnsSkipped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ColumnsSkipped are beyond the 2,000 column cap or timed out."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode",
+        "durationMs"
+      ],
+      "description": "ObjectCopyResult is the outcome of an object_copy task."
+    },
+    "ObjectFailure": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "reason"
+      ],
+      "description": "ObjectFailure is one object that couldn't be copied."
     },
     "PhpDependencyExtension": {
       "properties": {
@@ -2492,6 +3196,42 @@
       ],
       "description": "TaskFailure classifies a failed build or plan task."
     },
+    "URLColumn": {
+      "properties": {
+        "table": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Table is \"schema.table\" (Postgres) or \"table\" (MySQL)."
+        },
+        "column": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "prefix": {
+          "type": "integer",
+          "maximum": 15,
+          "minimum": 0,
+          "description": "Prefix is the index into the scan's prefixes."
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rows start with the prefix (counted up to 100,000 per column)."
+        },
+        "capped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "table",
+        "column",
+        "prefix",
+        "rows"
+      ],
+      "description": "URLColumn is a column whose values start with one of the prefixes."
+    },
     "VerifyCheck": {
       "properties": {
         "name": {
@@ -2884,6 +3624,28 @@
         {
           "$ref": "#/$defs/CronRequestResult",
           "description": "CronRequest is set for succeeded cron_request tasks (D139)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hostInspection": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HostInspectionResult",
+          "description": "HostInspection is set for succeeded host_inspection tasks (D143)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "objectCopy": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ObjectCopyResult",
+          "description": "ObjectCopy is set for succeeded object_copy tasks (D144)."
         },
         {
           "type": "null"

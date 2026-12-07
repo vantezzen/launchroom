@@ -1,0 +1,16 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9H1",
+      "type": "host_inspection",
+      "leaseExpiresAt": "2026-12-07T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T12:05:00Z",
+      "spec": {
+        "sealTo": "x25519:LXEWQrcmsEQBYnyp+6wy9chTD7GQPMTbAiWHF5IaSIE="
+      }
+    }
+  ]
+}

@@ -51,6 +51,7 @@ function abilitiesFor(User $user, Team $team): array
         'server.approve' => $pending->status === ServerStatus::PendingApproval && $gate->allows('approve', $pending),
         'server.revoke' => $gate->allows('revoke', $online),
         'server.updateRoles' => $gate->allows('updateRoles', $online),
+        'server.switchIngress' => $gate->allows('switchIngress', $online),
         'enrollment.view' => $gate->allows('view', $enrollment),
     ];
 }
@@ -76,6 +77,7 @@ test('own team: abilities follow the role matrix', function (TeamRole $role): vo
         'server.approve' => $manage,
         'server.revoke' => $manage,
         'server.updateRoles' => $manage,
+        'server.switchIngress' => $manage,
         'enrollment.view' => $manage,
     ];
 

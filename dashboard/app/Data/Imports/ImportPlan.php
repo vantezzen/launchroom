@@ -25,6 +25,7 @@ final class ImportPlan extends Data
      * @param  list<NeedsYouQuestion>  $questions
      * @param  list<string>  $warnings  the reader's, one sentence each
      * @param  list<PlannedEnvironment>  $environments  lasting non-production environments, created from production
+     * @param  list<PlannedBucketItem>  $buckets  object storage copied with the projects (D144)
      */
     public function __construct(
         public array $projects = [],
@@ -36,7 +37,19 @@ final class ImportPlan extends Data
         public array $questions = [],
         public array $warnings = [],
         public array $environments = [],
+        public array $buckets = [],
     ) {}
+
+    public function bucket(string $key): ?PlannedBucketItem
+    {
+        foreach ($this->buckets as $bucket) {
+            if ($bucket->key === $key) {
+                return $bucket;
+            }
+        }
+
+        return null;
+    }
 
     public function project(string $key): ?PlannedProject
     {

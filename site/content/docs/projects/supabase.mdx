@@ -103,6 +103,12 @@ export const supabase = createClient(
 For admin tasks in server code (route handlers, server actions), create a second client with
 `process.env.SUPABASE_SERVICE_ROLE_KEY`. Never import it into client components.
 
+## Move a project from Supabase Cloud
+
+**Import** reads a Supabase Cloud project and creates this template with its database, sign-in users, keys and Auth
+settings. The JWT secret and the `anon` and `service_role` keys stay the same when Supabase hands them out, so your apps
+only change `SUPABASE_URL`. See [Import from Supabase](/docs/migrate/from-another-platform#supabase).
+
 ## Backups
 
 Supabase's database is a service with volumes, not a managed database, so it is backed up as volumes: daily, with 7

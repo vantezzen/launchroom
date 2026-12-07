@@ -65,6 +65,11 @@ launchroom: launchroom is running at https://203-0-113-10.sslip.io
   Manage this install: sudo /home/ubuntu/launchroom/launchroom status | doctor | logs | update | backup | uninstall
 ```
 
+<Callout title="Another platform already uses ports 80 and 443?">
+If Dokploy, Coolify, CapRover or Easypanel runs on this server, install with `--side-by-side`: the old platform keeps
+serving your apps until you switch. See [Install beside your current platform](/docs/migrate/same-server).
+</Callout>
+
 Add `--verbose` to see what happens inside each step. All options are in the
 [installer reference](/docs/reference/installer#installer-options).
 
@@ -102,7 +107,7 @@ steps.
 | Docker | Docker Engine 24 or newer with the compose plugin. Docker installed from snap is not supported. The installer can install it for you. |
 | User | root. The command runs the installer with `sudo`, so the default user of a fresh server works too. |
 | Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. Below 2 GB the installer warns and continues. |
-| Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. |
+| Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. Another platform on the same server can keep 80 and 443 until you switch, see [Install beside your current platform](/docs/migrate/same-server). |
 | Kernel | inotify limits of at least 65,536 watches (`fs.inotify.max_user_watches`) and 256 instances (`fs.inotify.max_user_instances`). On Ubuntu 23.10 and later, builds need launchroom's AppArmor profile. The installer can set up both. |
 | Outbound | HTTPS to GitHub (the release bundle) and to the container registries the images come from. |
 

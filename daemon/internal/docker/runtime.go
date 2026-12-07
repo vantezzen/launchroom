@@ -25,8 +25,25 @@ type RuntimeFacts struct {
 	Guard bool
 	// EdgePorts: the guard can expose 80/443 on a rootless host.
 	EdgePorts bool
+	// HostInspection is the guard's host switch for foreign reads (D143;
+	// zero without the guard).
+	HostInspection guardapi.HostInspectionStatus
 	// Engine is the Docker distribution (EngineKindOf).
 	Engine state.EngineKind
+	// Swarm is the engine's swarm membership (D141).
+	Swarm state.SwarmRole
+}
+
+// SwarmModeOf is the swarm membership from /info (LocalNodeState,
+// ControlAvailable); a pending or locked node counts as a member.
+func SwarmModeOf(localNodeState string, controlAvailable bool) state.SwarmRole {
+	switch {
+	case controlAvailable:
+		return state.SwarmManager
+	case localNodeState == "" || localNodeState == "inactive":
+		return state.SwarmInactive
+	}
+	return state.SwarmWorker
 }
 
 // EngineKindOf names the Docker distribution from `docker info`
@@ -68,10 +85,11 @@ func (e *Engine) Runtime(ctx context.Context) (RuntimeFacts, error) {
 	f := RuntimeFacts{
 		Rootless: slices.Contains(res.Info.SecurityOptions, "name=rootless"),
 		Engine:   EngineKindOf(res.Info.OperatingSystem, res.Info.Name),
+		Swarm:    SwarmModeOf(string(res.Info.Swarm.LocalNodeState), res.Info.Swarm.ControlAvailable),
 	}
 	var st guardapi.Status
 	if code, err := e.guardCall(ctx, http.MethodGet, guardapi.StatusPath, &st); err == nil && code == http.StatusOK && st.Guard {
-		f.Guard, f.EdgePorts = true, st.EdgePorts
+		f.Guard, f.EdgePorts, f.HostInspection = true, st.EdgePorts, st.HostInspection
 	}
 	return f, nil
 }

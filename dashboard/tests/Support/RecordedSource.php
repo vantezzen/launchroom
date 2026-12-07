@@ -29,6 +29,10 @@ final class RecordedSource
 
     public const string COOLIFY_URL = 'https://coolify.example.test';
 
+    public const string CAPROVER_URL = 'https://captain.caprover.example.test';
+
+    public const string PORTAINER_URL = 'https://portainer.example.test';
+
     /** @var list<string> */
     public array $unmatched = [];
 
@@ -50,6 +54,18 @@ final class RecordedSource
     public static function coolify(): self
     {
         return new self(self::directory('coolify'))->panel(self::COOLIFY_URL.'/api/v1');
+    }
+
+    /** The dev CapRover's recorded answers (dev/import-sources/caprover). */
+    public static function caprover(): self
+    {
+        return new self(self::directory('caprover'))->panel(self::CAPROVER_URL.'/api/v2');
+    }
+
+    /** The dev Portainer's recorded answers (dev/import-sources/portainer). */
+    public static function portainer(): self
+    {
+        return new self(self::directory('portainer'))->panel(self::PORTAINER_URL.'/api');
     }
 
     /**
@@ -86,6 +102,24 @@ final class RecordedSource
     public static function netlify(): self
     {
         return new self(self::directory('netlify'))->panel('https://api.netlify.com/api/v1');
+    }
+
+    /**
+     * Fly.io's Machines API, answered from tests/Fixtures/imports/fly/
+     * (built from Fly's documented shapes, see its README).
+     */
+    public static function fly(): self
+    {
+        return new self(self::directory('fly'))->panel('https://api.machines.dev');
+    }
+
+    /**
+     * Supabase's Management API, answered from tests/Fixtures/imports/supabase/
+     * (built from Supabase's documented shapes, see its README).
+     */
+    public static function supabase(): self
+    {
+        return new self(self::directory('supabase'))->panel('https://api.supabase.com');
     }
 
     /**

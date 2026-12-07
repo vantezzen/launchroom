@@ -109,6 +109,20 @@ func (d *DNSChallengeSpec) WildcardFor(host Hostname) string {
 	return ""
 }
 
+// Covers reports whether host is one of the domains or below one of them:
+// a standby edge gets its certificate by DNS-01 (D141).
+func (d *DNSChallengeSpec) Covers(host Hostname) bool {
+	if d == nil {
+		return false
+	}
+	for _, dom := range d.Domains {
+		if host == dom || strings.HasSuffix(string(host), "."+string(dom)) {
+			return true
+		}
+	}
+	return false
+}
+
 var reStorageKeyPrefix = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // StorageKeyPrefix namespaces keys in shared certificate storage.

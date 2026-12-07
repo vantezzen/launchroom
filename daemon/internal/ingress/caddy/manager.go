@@ -78,6 +78,9 @@ type ManagerOptions struct {
 	// hibernation on this server. WakeURL is launchroomd's wake endpoint.
 	Wake    WakeRoutes
 	WakeURL string
+	// StandbyPorts are the loopback HTTP and HTTPS ports in standby
+	// (LR_INGRESS_STANDBY_PORTS, D141); zero: 18080 and 18443.
+	StandbyPorts [2]int
 }
 
 // Manager runs the system Caddy container and keeps its config in sync.
@@ -155,6 +158,10 @@ type Manager struct {
 	appliedCfg []byte
 	// certRetryAt is when a cert_retry last reloaded Caddy.
 	certRetryAt time.Time
+	// mode is where the applied config listens ("" until one is applied);
+	// httpsPort is its HTTPS port (D141).
+	mode      state.IngressMode
+	httpsPort int
 }
 
 // Loading a config is tried loadAttempts times within one pass while Caddy
@@ -231,8 +238,15 @@ func (m *Manager) logRefusedClientAuth(refused []state.RouteID) {
 }
 
 // renderOptions are the render options of this pass.
-func (m *Manager) renderOptions() Options {
+func (m *Manager) renderOptions(standby bool) Options {
 	o := m.o.Render
+	if standby {
+		ports := m.o.StandbyPorts
+		if ports[0] == 0 || ports[1] == 0 {
+			ports = [2]int{18080, 18443}
+		}
+		o.Standby, o.HTTPPort, o.HTTPSPort = true, ports[0], ports[1]
+	}
 	if m.o.ForwardAuthOrigins != nil {
 		o.ForwardAuthOrigins = m.o.ForwardAuthOrigins()
 	}
@@ -265,10 +279,18 @@ func NewManager(o ManagerOptions) *Manager {
 
 // status builds a report with the latest certificate information.
 func (m *Manager) status(st state.IngressState, routes int, appliedAt *time.Time, msg string) *state.IngressStatus {
+	s := m.statusLocked(st, routes, appliedAt, msg)
+	if s.Mode == state.IngressStandby {
+		s.Standby = m.standbyStatus()
+	}
+	return s
+}
+
+func (m *Manager) statusLocked(st state.IngressState, routes int, appliedAt *time.Time, msg string) *state.IngressStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := &state.IngressStatus{State: st, Routes: routes, AppliedAt: appliedAt, Message: state.Clip(msg, state.MaxStatusLen),
-		Certificates: slices.Clone(m.certs), Storage: cloneStorage(m.storage), Waf: m.wafStatusLocked()}
+		Certificates: slices.Clone(m.certs), Storage: cloneStorage(m.storage), Waf: m.wafStatusLocked(), Mode: m.mode}
 	if f := m.failure; f != nil && st != state.IngressApplied {
 		s.Reason, s.Process, s.Output = f.reason, f.process, slices.Clone(f.output)
 		if f.port > 0 {
@@ -376,11 +398,11 @@ func (m *Manager) logNotes(notes []string) {
 // Sync converges the system container to sys and loads the route table,
 // resolving same-server upstreams through resolve. It returns nil when Caddy
 // is disabled on this server.
-func (m *Manager) Sync(ctx context.Context, sys state.SystemContainer, specs []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus {
+func (m *Manager) Sync(ctx context.Context, sys state.CaddySpec, specs []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus {
 	return m.sync(ctx, sys, ResolveRoutes(specs, resolve))
 }
 
-func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []Route) *state.IngressStatus {
+func (m *Manager) sync(ctx context.Context, sys state.CaddySpec, routes []Route) *state.IngressStatus {
 	if !sys.Enabled {
 		m.o.Ask.SetHosts(nil)
 		if err := m.removeContainer(ctx); err != nil {
@@ -392,6 +414,7 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 		m.traceSupport, m.traceFailed = false, ""
 		m.wakeSupport, m.wakeFailed, m.wakeOn = false, "", false
 		m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, nil
+		m.mode, m.httpsPort = "", 0
 		m.mu.Unlock()
 		return nil
 	}
@@ -415,7 +438,11 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 	plan := m.plan(ctx, spec)
 	routes = m.planClientAuth(plan, routes)
 	m.logNotes(plan.notes)
-	render := m.renderOptions()
+	render := m.renderOptions(sys.Standby())
+	mode := state.IngressPublic
+	if render.Standby {
+		mode = state.IngressStandby
+	}
 	cfg, err := RenderTLS(routes, plan.tls, render)
 	if err != nil {
 		return fail("%v", err)
@@ -544,7 +571,17 @@ func (m *Manager) sync(ctx context.Context, sys state.SystemContainer, routes []
 	m.wafRoutes, m.wafErr = wafRoutes, wafErr
 	m.wakeOn = render.Wake != nil && !bytes.Equal(cfg, plain)
 	m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, cfg
+	switched := m.mode == state.IngressStandby && mode == state.IngressPublic
+	modeChanged := m.mode != mode
+	m.mode, m.httpsPort = mode, render.HTTPSPort
 	m.mu.Unlock()
+	if modeChanged {
+		m.o.Log.Info("edge listeners", "mode", mode, "httpPort", render.HTTPPort, "httpsPort", render.HTTPSPort)
+	}
+	if switched {
+		// Switch now (D141): the hosts standby couldn't certify start now.
+		m.obtainAfterSwitch(context.WithoutCancel(ctx))
+	}
 	m.o.Log.Info("ingress config applied", "routes", len(routes))
 	select { // certificate statuses for the new route table
 	case m.certKick <- struct{}{}:
@@ -896,3 +933,23 @@ func (m *Manager) system(image state.ImageRef) docker.SystemContainer {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// standbyStatus is Report.ingress.standby (D141): the loopback ports and
+// whether anything listens on the host's 80 and 443. launchroomd shares the
+// host's network and PID namespaces, so /proc names the program; it never
+// stops it.
+func (m *Manager) standbyStatus() *state.IngressStandbyStatus {
+	ports := m.o.StandbyPorts
+	if ports[0] == 0 || ports[1] == 0 {
+		ports = [2]int{18080, 18443}
+	}
+	s := &state.IngressStandbyStatus{HTTPPort: state.Port(ports[0]), HTTPSPort: state.Port(ports[1])}
+	for _, p := range []int{80, 443} {
+		st := state.PublicPortStatus{Port: state.Port(p), Free: !PortInUse(m.procRoot(), p)}
+		if !st.Free {
+			st.Process = PortHolder(m.procRoot(), p)
+		}
+		s.Ports = append(s.Ports, st)
+	}
+	return s
+}

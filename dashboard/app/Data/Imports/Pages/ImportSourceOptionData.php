@@ -47,5 +47,8 @@ final class ImportSourceOptionData extends Data
         public ?string $scopePlaceholder = null,
         /** The user guide's section for this platform, a path under the docs ("migrate/from-another-platform#heroku"). */
         public string $docs = 'migrate/from-another-platform',
+        /** Platforms with only a dashboard login (CapRover): the optional two-factor code field for the one sign-in. */
+        public ?string $codeLabel = null,
+        public ?string $codeHint = null,
     ) {}
 }

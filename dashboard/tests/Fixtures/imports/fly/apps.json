@@ -1,0 +1,49 @@
+{
+  "total_apps": 4,
+  "apps": [
+    {
+      "id": "682kqp6pdno9d543",
+      "internal_numeric_id": 1640211,
+      "name": "acme-web",
+      "machine_count": 4,
+      "volume_count": 0,
+      "network": "default",
+      "network_cidr": "fdaa:0:18a7::/48",
+      "organization": { "internal_numeric_id": 88123, "name": "Acme Inc", "slug": "acme" },
+      "status": "deployed"
+    },
+    {
+      "id": "7wq3lx0g2k5dyprm",
+      "internal_numeric_id": 1640212,
+      "name": "acme-uploads",
+      "machine_count": 1,
+      "volume_count": 1,
+      "network": "default",
+      "network_cidr": "fdaa:0:18a7::/48",
+      "organization": { "internal_numeric_id": 88123, "name": "Acme Inc", "slug": "acme" },
+      "status": "deployed"
+    },
+    {
+      "id": "y4ov2p9r3kmz81qe",
+      "internal_numeric_id": 1640213,
+      "name": "acme-pg",
+      "machine_count": 2,
+      "volume_count": 2,
+      "network": "default",
+      "network_cidr": "fdaa:0:18a7::/48",
+      "organization": { "internal_numeric_id": 88123, "name": "Acme Inc", "slug": "acme" },
+      "status": "deployed"
+    },
+    {
+      "id": "zq5n8m1x4vr7kd2w",
+      "internal_numeric_id": 1640214,
+      "name": "acme-status",
+      "machine_count": 1,
+      "volume_count": 1,
+      "network": "default",
+      "network_cidr": "fdaa:0:18a7::/48",
+      "organization": { "internal_numeric_id": 88123, "name": "Acme Inc", "slug": "acme" },
+      "status": "deployed"
+    }
+  ]
+}

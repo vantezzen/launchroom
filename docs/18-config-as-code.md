@@ -79,11 +79,12 @@ The dashboard parses the file with its own small position-tracking parser (`App\
 
 | Field | Kinds | Meaning (setting it makes it managed) |
 |---|---|---|
-| `kind` | all, required | `app` · `image` · `database` · `worker` · `cron`. Can't change for an existing service |
+| `kind` | all, required | `app` · `image` · `database` · `worker` · `cron` · `bucket` (D144). Can't change for an existing service |
 | `name` | all | Display name (1–63). Identity (§3.3) |
 | `rootDirectory` | app | Directory of the app in this repository. Identity |
 | `image` | image, required | Image reference (`ghcr.io/org/app:1.2`, `…@sha256:…`). Identity |
 | `engine`, `version` | database, required | `postgres` · `mysql` · `mariadb` · `redis` · `valkey` · `mongodb` · `clickhouse` (D47, D135) and a supported major version. Must match an existing database (engine changes and upgrades stay in the dashboard) |
+| `buckets` | bucket, required for a new one | 1 to 16 `{name, public?}` (S3 names, `public` lets anyone read a file by its URL). New buckets are created and `public` follows the file; a bucket the file leaves out stays with a note, because launchroom never deletes a bucket (`StageConfigFile::applyBuckets`). The exporter writes them |
 | `of` | worker, cron, required | The app whose image it runs |
 | `branch` | app, worker, cron | Branch override for this service (environment-specific) |
 | `enabled` | all | `false` keeps the service out of this environment |

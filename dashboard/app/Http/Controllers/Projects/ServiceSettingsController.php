@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Projects;
 
 use App\Actions\Services\AddServiceVolume;
+use App\Actions\Services\ChangeServiceBuckets;
 use App\Actions\Services\ChangeServiceImage;
 use App\Actions\Services\RemoveServiceVolume;
 use App\Actions\Services\RenameService;
@@ -12,6 +13,7 @@ use App\Actions\Services\ReplanService;
 use App\Actions\Services\UpdateServiceSettings;
 use App\Actions\Services\UpdateServiceVolume;
 use App\Data\Services\AddVolumeData;
+use App\Data\Services\ChangeBucketsData;
 use App\Data\Services\ChangeImageData;
 use App\Data\Services\PreviewScalingData;
 use App\Data\Services\RemoveVolumeData;
@@ -122,6 +124,21 @@ final class ServiceSettingsController extends Controller
         $changeImage->handle($service, $data, $this->auditActor($request, $user));
 
         Toast::success('Image changed. Deploy to run it.');
+
+        return back();
+    }
+
+    /**
+     * A Bucket service's buckets (project-wide like the image; staged, D144).
+     */
+    public function changeBuckets(Request $request, Project $project, Environment $environment, Service $service, ChangeBucketsData $data, #[CurrentUser] User $user, ChangeServiceBuckets $changeBuckets): RedirectResponse
+    {
+        RouteScope::instance($project, $environment, $service);
+        Gate::authorize('update', $service);
+
+        $changeBuckets->handle($service, $data, $this->auditActor($request, $user));
+
+        Toast::success('Buckets saved. Deploy to create them.');
 
         return back();
     }

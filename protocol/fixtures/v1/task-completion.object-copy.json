@@ -1,0 +1,16 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "objectCopy": {
+    "mode": "copy",
+    "objects": 2140,
+    "bytes": 734003200,
+    "largest": 209715200,
+    "present": 1200,
+    "copied": 940,
+    "copiedBytes": 412090368,
+    "durationMs": 184000
+  }
+}

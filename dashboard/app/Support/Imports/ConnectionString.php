@@ -91,6 +91,21 @@ final readonly class ConnectionString
     }
 
     /**
+     * The same URL with query parameters added (or replaced), path kept.
+     *
+     * @param  array<string, string>  $add
+     */
+    public function withQuery(#[SensitiveParameter] array $add): string
+    {
+        // A password without a user (`redis://:secret@host`) keeps its empty user.
+        $userinfo = $this->user === null && $this->password === null ? '' : rawurlencode($this->user ?? '').($this->password === null ? '' : ':'.rawurlencode($this->password)).'@';
+        $host = str_contains($this->host, ':') ? "[{$this->host}]" : $this->host;
+
+        return ($this->jdbc ? 'jdbc:' : '').$this->scheme.'://'.$userinfo.$host.($this->port === null ? '' : ':'.$this->port)
+            .$this->path.self::queryString([...$this->query, ...$add]);
+    }
+
+    /**
      * @param  array<string, string>  $query
      */
     public static function queryString(#[SensitiveParameter] array $query): string

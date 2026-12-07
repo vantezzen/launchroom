@@ -1,0 +1,291 @@
+{
+  "status": 100,
+  "description": "App definitions are retrieved.",
+  "data": {
+    "appDefinitions": [
+      {
+        "hasPersistentData": true,
+        "projectId": "9c6a3ac0-e64d-4ebb-9879-7a51d2ebdc6d",
+        "description": "Postgres (one-click app)",
+        "instanceCount": 1,
+        "captainDefinitionRelativeFilePath": "./captain-definition",
+        "networks": [
+          "captain-overlay-network"
+        ],
+        "envVars": [
+          {
+            "key": "POSTGRES_USER",
+            "value": "notes"
+          },
+          {
+            "key": "POSTGRES_PASSWORD",
+            "value": "Notes-pg-dev-3a9c7e15"
+          },
+          {
+            "key": "POSTGRES_DB",
+            "value": "notes"
+          }
+        ],
+        "volumes": [
+          {
+            "containerPath": "/var/lib/postgresql/data",
+            "volumeName": "notes-db-data"
+          }
+        ],
+        "ports": [
+          {
+            "hostPort": 5435,
+            "containerPort": 5432
+          }
+        ],
+        "tags": [],
+        "versions": [
+          {
+            "version": 0,
+            "timeStamp": "2026-12-07T08:45:44.428Z",
+            "deployedImageName": "caprover/caprover-placeholder-app:latest",
+            "gitHash": ""
+          },
+          {
+            "version": 1,
+            "timeStamp": "2026-12-07T08:45:49.584Z",
+            "deployedImageName": "postgres:17-alpine",
+            "gitHash": ""
+          },
+          {
+            "version": 2,
+            "timeStamp": "2026-12-07T08:46:42.856Z",
+            "deployedImageName": "postgres:17-alpine",
+            "gitHash": ""
+          }
+        ],
+        "deployedVersion": 2,
+        "notExposeAsWebApp": true,
+        "customDomain": [],
+        "hasDefaultSubDomainSsl": false,
+        "redirectDomain": "",
+        "forceSsl": false,
+        "websocketSupport": false,
+        "containerHttpPort": 80,
+        "nodeId": "vickxly5qig9s9f4g4mluadgc",
+        "customNginxConfig": "",
+        "preDeployFunction": "",
+        "serviceUpdateOverride": "",
+        "appDeployTokenConfig": {
+          "enabled": false
+        },
+        "appName": "notes-db",
+        "isAppBuilding": false,
+        "isLegacyAppName": false
+      },
+      {
+        "hasPersistentData": true,
+        "projectId": "9c6a3ac0-e64d-4ebb-9879-7a51d2ebdc6d",
+        "description": "",
+        "instanceCount": 1,
+        "captainDefinitionRelativeFilePath": "./captain-definition",
+        "networks": [
+          "captain-overlay-network"
+        ],
+        "envVars": [
+          {
+            "key": "REDIS_PASSWORD",
+            "value": "Notes-redis-dev-6b1d4f82"
+          }
+        ],
+        "volumes": [
+          {
+            "containerPath": "/data",
+            "volumeName": "notes-cache-data"
+          }
+        ],
+        "ports": [],
+        "tags": [],
+        "versions": [
+          {
+            "version": 0,
+            "timeStamp": "2026-12-07T08:45:52.396Z",
+            "deployedImageName": "caprover/caprover-placeholder-app:latest",
+            "gitHash": ""
+          },
+          {
+            "version": 1,
+            "timeStamp": "2026-12-07T08:45:57.038Z",
+            "deployedImageName": "redis:7-alpine",
+            "gitHash": ""
+          },
+          {
+            "version": 2,
+            "timeStamp": "2026-12-07T08:46:47.732Z",
+            "deployedImageName": "redis:7-alpine",
+            "gitHash": ""
+          }
+        ],
+        "deployedVersion": 2,
+        "notExposeAsWebApp": true,
+        "customDomain": [],
+        "hasDefaultSubDomainSsl": false,
+        "redirectDomain": "",
+        "forceSsl": false,
+        "websocketSupport": false,
+        "containerHttpPort": 80,
+        "nodeId": "vickxly5qig9s9f4g4mluadgc",
+        "customNginxConfig": "",
+        "preDeployFunction": "",
+        "serviceUpdateOverride": "",
+        "appDeployTokenConfig": {
+          "enabled": false
+        },
+        "appName": "notes-cache",
+        "isAppBuilding": false,
+        "isLegacyAppName": false
+      },
+      {
+        "hasPersistentData": true,
+        "projectId": "9c6a3ac0-e64d-4ebb-9879-7a51d2ebdc6d",
+        "description": "",
+        "instanceCount": 1,
+        "captainDefinitionRelativeFilePath": "./captain-definition",
+        "networks": [
+          "captain-overlay-network"
+        ],
+        "envVars": [
+          {
+            "key": "DATABASE_URL",
+            "value": "postgres://notes:Notes-pg-dev-3a9c7e15@srv-captain--notes-db:5432/notes"
+          },
+          {
+            "key": "REDIS_URL",
+            "value": "redis://:Notes-redis-dev-6b1d4f82@notes-cache:6379"
+          },
+          {
+            "key": "SESSION_SECRET",
+            "value": "dev-notes-session-5e2a9c7d1f0b"
+          },
+          {
+            "key": "APP_ENV",
+            "value": "production"
+          }
+        ],
+        "volumes": [
+          {
+            "containerPath": "/app/uploads",
+            "volumeName": "notes-uploads"
+          },
+          {
+            "containerPath": "/app/media",
+            "hostPath": "/srv/notes-media"
+          }
+        ],
+        "ports": [],
+        "tags": [],
+        "versions": [
+          {
+            "version": 0,
+            "timeStamp": "2026-12-07T08:46:02.989Z",
+            "deployedImageName": "caprover/caprover-placeholder-app:latest",
+            "gitHash": ""
+          },
+          {
+            "version": 1,
+            "timeStamp": "2026-12-07T08:46:09.160Z",
+            "deployedImageName": "traefik/whoami:v1.11.0",
+            "gitHash": ""
+          },
+          {
+            "version": 2,
+            "timeStamp": "2026-12-07T08:46:56.514Z",
+            "deployedImageName": "traefik/whoami:v1.11.0",
+            "gitHash": ""
+          }
+        ],
+        "deployedVersion": 2,
+        "notExposeAsWebApp": false,
+        "customDomain": [
+          {
+            "publicDomain": "notes.example.com",
+            "hasSsl": false
+          },
+          {
+            "publicDomain": "www.notes.example.com",
+            "hasSsl": false
+          }
+        ],
+        "hasDefaultSubDomainSsl": false,
+        "redirectDomain": "",
+        "forceSsl": false,
+        "websocketSupport": true,
+        "containerHttpPort": 80,
+        "nodeId": "vickxly5qig9s9f4g4mluadgc",
+        "customNginxConfig": "",
+        "preDeployFunction": "",
+        "serviceUpdateOverride": "",
+        "appDeployTokenConfig": {
+          "enabled": false
+        },
+        "appName": "notes-web",
+        "isAppBuilding": false,
+        "isLegacyAppName": false
+      },
+      {
+        "hasPersistentData": false,
+        "projectId": "9c6a3ac0-e64d-4ebb-9879-7a51d2ebdc6d",
+        "description": "",
+        "instanceCount": 2,
+        "captainDefinitionRelativeFilePath": "./captain-definition",
+        "networks": [
+          "captain-overlay-network"
+        ],
+        "envVars": [
+          {
+            "key": "QUEUE",
+            "value": "default"
+          }
+        ],
+        "volumes": [],
+        "ports": [],
+        "tags": [],
+        "versions": [
+          {
+            "version": 0,
+            "timeStamp": "2026-12-07T08:46:15.743Z",
+            "deployedImageName": "caprover/caprover-placeholder-app:latest",
+            "gitHash": ""
+          }
+        ],
+        "deployedVersion": 0,
+        "notExposeAsWebApp": true,
+        "customDomain": [],
+        "hasDefaultSubDomainSsl": false,
+        "redirectDomain": "",
+        "forceSsl": false,
+        "websocketSupport": false,
+        "appPushWebhook": {
+          "tokenVersion": "scrubbed-1",
+          "pushWebhookToken": "scrubbed-3",
+          "repoInfo": {
+            "repo": "http://git-fixtures:8080/node-hello.git",
+            "user": "launchroom-dev",
+            "password": "launchroom-dev-secret",
+            "sshKey": "",
+            "branch": "main"
+          }
+        },
+        "containerHttpPort": 80,
+        "nodeId": "",
+        "customNginxConfig": "",
+        "preDeployFunction": "",
+        "serviceUpdateOverride": "",
+        "appDeployTokenConfig": {
+          "enabled": false
+        },
+        "appName": "notes-worker",
+        "isAppBuilding": false,
+        "isLegacyAppName": false
+      }
+    ],
+    "rootDomain": "caprover.example.test",
+    "captainSubDomain": "captain",
+    "defaultNginxConfig": "<%\nif (s.forceSsl) {\n%>\n    server {\n\n        listen       80;\n\n        server_name  <%-s.publicDomain%>;\n\n        # Used by Lets Encrypt\n        location /.well-known/acme-challenge/ {\n            root <%-s.staticWebRoot%>;\n        }\n\n        # Used by CapRover for health check\n        location /.well-known/captain-identifier {\n            root <%-s.staticWebRoot%>;\n        }\n\n        location / {\n            return 302 https://$http_host$request_uri;\n        }\n    }\n<%\n}\n%>\n\n\nserver {\n\n    <%\n    if (!s.forceSsl) {\n    %>\n        listen       80;\n    <%\n    }\n    if (s.hasSsl) {\n    %>\n        listen              443 ssl;\n        http2               on;\n        ssl_certificate     <%-s.crtPath%>;\n        ssl_certificate_key <%-s.keyPath%>;\n    <%\n    }\n    if (s.logAccessPath) {\n    %>\n        access_log <%-s.logAccessPath%>;\n    <%\n    }\n    %>\n\n        client_max_body_size 500m;\n\n        server_name  <%-s.publicDomain%>;\n\n        <%\n        if (s.gzipOn) {\n        %>\n        gzip on;\n        gzip_vary on;\n        gzip_proxied any;\n        gzip_comp_level 4;\n        gzip_types <%-s.gzipTypes%>;\n        <%\n        }\n        %>\n\n        # 127.0.0.11 is DNS set up by Docker, see:\n        # https://docs.docker.com/engine/userguide/networking/configure-dns/\n        # https://github.com/moby/moby/issues/20026\n        resolver 127.0.0.11 valid=10s;\n        # IMPORTANT!! If you are here from an old thread to set a custom port, you do not need to modify this port manually here!!\n        # Simply change the Container HTTP Port from the dashboard HTTP panel\n        set $upstream http://<%-s.localDomain%>:<%-s.containerHttpPort%>;\n\n        location / {\n\n\n    <%\n    if (s.redirectToPath) {\n    %>\n        return 302 <%-s.redirectToPath%>$request_uri;\n    <%\n    } else {\n    %>\n\n            <%\n            if (s.httpBasicAuthPath) {\n            %>\n                auth_basic           \"Restricted Access\";\n                auth_basic_user_file <%-s.httpBasicAuthPath%>;\n            <%\n            }\n            %>\n\n                proxy_pass $upstream;\n                proxy_set_header Host $host;\n                proxy_set_header X-Real-IP $remote_addr;\n                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n                proxy_set_header X-Forwarded-Proto $scheme;\n\n            <%\n            if (s.websocketSupport) {\n            %>\n                proxy_set_header Upgrade $http_upgrade;\n                proxy_set_header Connection \"upgrade\";\n                proxy_http_version 1.1;\n            <%\n            }\n            %>\n\n\n    <%\n    }\n    %>\n\n        }\n\n        # Used by Lets Encrypt\n        location /.well-known/acme-challenge/ {\n            root <%-s.staticWebRoot%>;\n        }\n\n        # Used by CapRover for health check\n        location /.well-known/captain-identifier {\n            root <%-s.staticWebRoot%>;\n        }\n\n        error_page 502 /captain_502_custom_error_page.html;\n        location = /captain_502_custom_error_page.html {\n                root <%-s.customErrorPagesDirectory%>;\n                internal;\n        }\n}\n"
+  }
+}

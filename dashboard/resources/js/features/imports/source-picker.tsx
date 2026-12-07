@@ -24,7 +24,8 @@ export function SourceLogo({
 }) {
     return (
         <Logo
-            kind={kind}
+            // A Docker host has no platform of its own: Docker's mark.
+            kind={kind === 'docker_host' ? 'docker' : kind}
             name={sourceLabel(kind)}
             size={size}
             decorative

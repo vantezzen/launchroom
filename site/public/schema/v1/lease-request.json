@@ -40,7 +40,9 @@
           "cleanup",
           "cert_retry",
           "hibernation",
-          "cron_request"
+          "cron_request",
+          "host_inspection",
+          "object_copy"
         ]
       },
       "type": "array",

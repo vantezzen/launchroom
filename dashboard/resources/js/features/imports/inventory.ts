@@ -26,6 +26,7 @@ const KIND_LOGO: Record<string, string> = {
     static: 'static',
     image: 'docker',
     compose: 'docker',
+    template: 'app',
 };
 
 const KIND_WORD: Record<string, string> = {
@@ -35,6 +36,7 @@ const KIND_WORD: Record<string, string> = {
     cron: 'Cron job',
     image: 'Image',
     compose: 'Compose stack',
+    template: 'Backend',
 };
 
 /** `Logo` key for a source item. */
@@ -43,7 +45,7 @@ export function itemLogo(item: SourceItem): string {
         return ENGINE_LOGO[item.engine] ?? item.engine;
     }
 
-    return KIND_LOGO[item.kind] ?? 'app';
+    return item.template ?? KIND_LOGO[item.kind] ?? 'app';
 }
 
 /** "PostgreSQL", "Worker, 12 variables", "App, 8 variables, 2 domains". */

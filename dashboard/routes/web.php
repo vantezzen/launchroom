@@ -23,6 +23,7 @@ use App\Http\Controllers\Servers\ServerAppearanceController;
 use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\Servers\ServerDiskController;
 use App\Http\Controllers\Servers\ServerEnrollmentController;
+use App\Http\Controllers\Servers\ServerIngressSwitchController;
 use App\Http\Controllers\Servers\ServerMetricsController;
 use App\Http\Controllers\Servers\ServerMoveController;
 use App\Http\Controllers\Servers\ServerReplacementController;
@@ -213,6 +214,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('servers/{server}/revoke', [ServerController::class, 'revoke'])
         ->middleware('throttle:20,1')
         ->name('servers.revoke');
+    // Side-by-side installs (D141): Switch now and Switch back.
+    Route::post('servers/{server}/ingress-switch', [ServerIngressSwitchController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('servers.ingress-switch.store');
+    Route::delete('servers/{server}/ingress-switch', [ServerIngressSwitchController::class, 'destroy'])
+        ->middleware('throttle:10,1')
+        ->name('servers.ingress-switch.destroy');
     // "Free space now" (a typed cleanup task, G18).
     Route::post('servers/{server}/free-space', [ServerDiskController::class, 'freeSpace'])
         ->middleware('throttle:6,1')

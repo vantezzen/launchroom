@@ -1,0 +1,15 @@
+{
+ "CreatedAt": "2026-12-07T10:57:35+01:00",
+ "Driver": "local",
+ "Labels": {
+  "com.docker.compose.project": "shop"
+ },
+ "Mountpoint": "/var/lib/docker/volumes/launchroom-dev-p3b1-bindvol/_data",
+ "Name": "launchroom-dev-p3b1-bindvol",
+ "Options": {
+  "device": "/tmp",
+  "o": "bind",
+  "type": "none"
+ },
+ "Scope": "local"
+}

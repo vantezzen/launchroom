@@ -39,7 +39,7 @@ var ValueFeatures = map[string]map[string]DaemonFeature{
 	"GitProvider":      {string(GitLab): FeatureGitProviders, string(Gitea): FeatureGitProviders},
 	"DatabaseEngine":   {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse},
 	"BackupKind":       {string(BackupBaseBackup): FeaturePointInTime},
-	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports},
+	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports, string(SourceSameHost): FeatureImportRelay},
 	"DNSProvider": {
 		string(DNSRoute53): FeatureDNSProviders, string(DNSDigitalOcean): FeatureDNSProviders, string(DNSPorkbun): FeatureDNSProviders,
 		string(DNSDesec): FeatureDNSProviders, string(DNSGandi): FeatureDNSProviders, string(DNSOVH): FeatureDNSProviders,
@@ -67,6 +67,8 @@ var TaskFeatures = map[string]DaemonFeature{
 	string(TaskSession) + ":" + string(SessionRecovery): FeatureRecoverySessions,
 	string(TaskHibernation):                             FeatureHibernation,
 	string(TaskCronRequest):                             FeatureCronRequest,
+	string(TaskHostInspection):                          FeatureHostInspection,
+	string(TaskObjectCopy):                              FeatureObjectCopy,
 }
 
 // AllFeatures are the features of this protocol version, including those a
@@ -83,7 +85,9 @@ var AllFeatures = []DaemonFeature{
 	FeatureWatchdog, FeatureCleanupTask, FeatureCertificateRetry, FeatureRequestTrace, FeatureCommandRuns,
 	FeatureHibernation, FeatureRouteRules, FeatureCronTimeout,
 	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest,
-	FeatureSecurityPatches,
+	FeatureSecurityPatches, FeatureRedisImports, FeatureSupabaseImports, FeatureHostInspection,
+	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
+	FeatureFinalCopy,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -118,6 +122,9 @@ func ProtocolVocabulary() Vocabulary {
 			"bucket":               reBucket.String(),
 			"region":               reRegion.String(),
 			"objectPrefix":         reObjectPrefix.String(),
+			"objectBucket":         reObjectBucket.String(),
+			"s3Path":               reS3Path.String(),
+			"urlPrefix":            reURLPrefix.String(),
 			"semver":               reSemver.String(),
 			"gitSha":               reGitSHA.String(),
 			"cron":                 reCronExpr.String(),
@@ -151,6 +158,7 @@ func ProtocolVocabulary() Vocabulary {
 			"patchName":            rePatchName.String(),
 			"npmPackage":           reNpmName.String(),
 			"patchVersion":         rePatchVersion.String(),
+			"foreignObjectName":    reForeignObjectName.String(),
 		},
 		ForbiddenMountTargets: slices.Clone(forbiddenContainerPaths),
 		Limits: map[string]int{

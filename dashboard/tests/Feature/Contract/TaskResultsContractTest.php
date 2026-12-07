@@ -45,7 +45,7 @@ test('stored completion results re-encode schema-valid', function (string $fixtu
     $document = array_filter($completion->toArray(), static fn (mixed $value): bool => $value !== null);
 
     expect(ProtocolSchemas::errors('task-completion', (string) json_encode(stripNulls($document))))->toBe([]);
-})->with(['task-completion.build', 'task-completion.build-next', 'task-completion.plan', 'task-completion.build-failed', 'task-completion.run-once', 'task-completion.self-update']);
+})->with(['task-completion.build', 'task-completion.build-next', 'task-completion.plan', 'task-completion.build-failed', 'task-completion.run-once', 'task-completion.self-update', 'task-completion.host-inspection']);
 
 test('the self_update completion decodes into the SelfUpdateResult mirror', function (): void {
     $completion = TaskCompletion::validateAndCreate(json_decode(taskFixture('task-completion.self-update'), true));

@@ -175,6 +175,17 @@ func PortHolder(procRoot string, port int) string {
 	return ""
 }
 
+// PortInUse reports whether a TCP socket listens on port, on any address,
+// in the host's network namespace.
+func PortInUse(procRoot string, port int) bool {
+	for _, f := range []string{"net/tcp", "net/tcp6"} {
+		if len(listenInodes(filepath.Join(procRoot, f), port)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // listenInodes are the inodes of sockets listening on port in a
 // /proc/net/tcp{,6} table.
 func listenInodes(file string, port int) []string {

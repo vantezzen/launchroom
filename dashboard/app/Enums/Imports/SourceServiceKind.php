@@ -17,4 +17,6 @@ enum SourceServiceKind: string
     case Cron = 'cron';
     case Image = 'image';
     case Compose = 'compose';
+    /** A backend that becomes one of launchroom's templates (a Supabase project). */
+    case Template = 'template';
 }

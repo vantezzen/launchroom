@@ -7,6 +7,7 @@ namespace App\Actions\Services;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
+use App\Data\Services\BucketSource;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
@@ -14,6 +15,7 @@ use App\Data\Services\GitSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ServiceSource;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\AuditAction;
 use App\Enums\DatabaseFlavour;
 use App\Enums\EnvironmentKind;
@@ -43,6 +45,7 @@ final readonly class CreateService
     public function __construct(
         private ServiceProvisioner $provisioner,
         private DatabaseEngines $engines,
+        private StorageEngines $storage,
         private RecordAuditEvent $audit,
     ) {}
 
@@ -69,7 +72,7 @@ final readonly class CreateService
                 'icon' => $data->icon,
             ]);
 
-            $deploy = $data->kind === ServiceKind::Database
+            $deploy = $data->kind->isManaged()
                 ? null
                 : new DeploySettings(port: $data->port, startCommand: $data->startCommand);
 
@@ -144,6 +147,10 @@ final readonly class CreateService
             $source->assertUsable();
         }
 
+        if ($source instanceof BucketSource) {
+            $this->assertBuckets($source);
+        }
+
         if ($source instanceof DatabaseSource) {
             if ($source->flavour instanceof DatabaseFlavour && $source->flavour->engine() !== $source->engine) {
                 throw DomainRuleViolation::on('source', "{$source->flavour->label()} is a {$source->flavour->engine()->label()} flavour, not one of {$source->engine->label()}.");
@@ -163,6 +170,17 @@ final readonly class CreateService
         }
 
         return $source;
+    }
+
+    private function assertBuckets(BucketSource $source): void
+    {
+        $versions = $this->storage->for($source->engine)->versions();
+
+        if (! in_array($source->version, $versions, true)) {
+            throw DomainRuleViolation::on('source', "{$source->label()} is not available. Choose one of: ".implode(', ', $versions).'.');
+        }
+
+        $source->assertUsable();
     }
 
     private function slug(Project $project, CreateServiceData $data): string

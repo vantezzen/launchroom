@@ -15,4 +15,10 @@ enum ImportSourceKind: string
     case Url = 'url';
     /** A dump file at an https URL launchroomd downloads (D134). */
     case RemoteFile = 'remote_file';
+    /**
+     * Another platform's database or volume on the same server (D142): a
+     * database through launchroomd's import relay, a volume copied
+     * read-only while its containers are stopped (`source_label` names it).
+     */
+    case SameHost = 'same_host';
 }

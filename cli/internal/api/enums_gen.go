@@ -209,6 +209,7 @@ var CutoverStateValues = []string{CutoverStateAtSource, CutoverStateSwitching, C
 
 // DataPath values (components.schemas.DataPath).
 const (
+	DataPathSameHost   = "same_host"
 	DataPathUrl        = "url"
 	DataPathBackupFile = "backup_file"
 	DataPathBackupLink = "backup_link"
@@ -217,7 +218,7 @@ const (
 )
 
 // DataPathValues lists every DataPath value in the API's order.
-var DataPathValues = []string{DataPathUrl, DataPathBackupFile, DataPathBackupLink, DataPathUpload, DataPathEmpty}
+var DataPathValues = []string{DataPathSameHost, DataPathUrl, DataPathBackupFile, DataPathBackupLink, DataPathUpload, DataPathEmpty}
 
 // DataSubject values (components.schemas.DataSubject).
 const (
@@ -230,17 +231,22 @@ var DataSubjectValues = []string{DataSubjectDatabase, DataSubjectVolume}
 
 // DataUnlock values (components.schemas.DataUnlock).
 const (
-	DataUnlockDokployExternalPort     = "dokploy_external_port"
-	DataUnlockCoolifyMakePublic       = "coolify_make_public"
-	DataUnlockRailwayPublicNetworking = "railway_public_networking"
-	DataUnlockSecretConnectionString  = "secret_connection_string"
-	DataUnlockNetlifyDatabaseOwner    = "netlify_database_owner"
-	DataUnlockHerokuPgBackups         = "heroku_pg_backups"
-	DataUnlockRenderIpAllowList       = "render_ip_allow_list"
+	DataUnlockDokployExternalPort         = "dokploy_external_port"
+	DataUnlockCoolifyMakePublic           = "coolify_make_public"
+	DataUnlockRailwayPublicNetworking     = "railway_public_networking"
+	DataUnlockSecretConnectionString      = "secret_connection_string"
+	DataUnlockNetlifyDatabaseOwner        = "netlify_database_owner"
+	DataUnlockHerokuPgBackups             = "heroku_pg_backups"
+	DataUnlockRenderIpAllowList           = "render_ip_allow_list"
+	DataUnlockCaproverPortMapping         = "caprover_port_mapping"
+	DataUnlockPortainerPublishPort        = "portainer_publish_port"
+	DataUnlockFlyProxy                    = "fly_proxy"
+	DataUnlockSupabaseNetworkRestrictions = "supabase_network_restrictions"
+	DataUnlockDockerHostDump              = "docker_host_dump"
 )
 
 // DataUnlockValues lists every DataUnlock value in the API's order.
-var DataUnlockValues = []string{DataUnlockDokployExternalPort, DataUnlockCoolifyMakePublic, DataUnlockRailwayPublicNetworking, DataUnlockSecretConnectionString, DataUnlockNetlifyDatabaseOwner, DataUnlockHerokuPgBackups, DataUnlockRenderIpAllowList}
+var DataUnlockValues = []string{DataUnlockDokployExternalPort, DataUnlockCoolifyMakePublic, DataUnlockRailwayPublicNetworking, DataUnlockSecretConnectionString, DataUnlockNetlifyDatabaseOwner, DataUnlockHerokuPgBackups, DataUnlockRenderIpAllowList, DataUnlockCaproverPortMapping, DataUnlockPortainerPublishPort, DataUnlockFlyProxy, DataUnlockSupabaseNetworkRestrictions, DataUnlockDockerHostDump}
 
 // DeploymentFailureClass values (components.schemas.DeploymentFailureClass).
 const (
@@ -488,10 +494,11 @@ const (
 	ImportItemKindDatabase = "database"
 	ImportItemKindVolume   = "volume"
 	ImportItemKindDomain   = "domain"
+	ImportItemKindBucket   = "bucket"
 )
 
 // ImportItemKindValues lists every ImportItemKind value in the API's order.
-var ImportItemKindValues = []string{ImportItemKindProject, ImportItemKindDatabase, ImportItemKindVolume, ImportItemKindDomain}
+var ImportItemKindValues = []string{ImportItemKindProject, ImportItemKindDatabase, ImportItemKindVolume, ImportItemKindDomain, ImportItemKindBucket}
 
 // ImportItemStatus values (components.schemas.ImportItemStatus).
 const (
@@ -524,10 +531,13 @@ const (
 	ImportItemStepFilled      = "filled"
 	ImportItemStepDns         = "dns"
 	ImportItemStepLive        = "live"
+	ImportItemStepListFiles   = "list_files"
+	ImportItemStepCopyFiles   = "copy_files"
+	ImportItemStepFilesCopied = "files_copied"
 )
 
 // ImportItemStepValues lists every ImportItemStep value in the API's order.
-var ImportItemStepValues = []string{ImportItemStepCreate, ImportItemStepPrepare, ImportItemStepWaitForData, ImportItemStepDeploy, ImportItemStepHealth, ImportItemStepReady, ImportItemStepReach, ImportItemStepCopy, ImportItemStepVerify, ImportItemStepDone, ImportItemStepUpload, ImportItemStepFill, ImportItemStepFilled, ImportItemStepDns, ImportItemStepLive}
+var ImportItemStepValues = []string{ImportItemStepCreate, ImportItemStepPrepare, ImportItemStepWaitForData, ImportItemStepDeploy, ImportItemStepHealth, ImportItemStepReady, ImportItemStepReach, ImportItemStepCopy, ImportItemStepVerify, ImportItemStepDone, ImportItemStepUpload, ImportItemStepFill, ImportItemStepFilled, ImportItemStepDns, ImportItemStepLive, ImportItemStepListFiles, ImportItemStepCopyFiles, ImportItemStepFilesCopied}
 
 // ImportRunStatus values (components.schemas.ImportRunStatus).
 const (
@@ -557,10 +567,11 @@ const (
 	ImportSourceKindFile       = "file"
 	ImportSourceKindUrl        = "url"
 	ImportSourceKindRemoteFile = "remote_file"
+	ImportSourceKindSameHost   = "same_host"
 )
 
 // ImportSourceKindValues lists every ImportSourceKind value in the API's order.
-var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl, ImportSourceKindRemoteFile}
+var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl, ImportSourceKindRemoteFile, ImportSourceKindSameHost}
 
 // InvestigationStatus values (components.schemas.InvestigationStatus).
 const (
@@ -643,10 +654,13 @@ const (
 	NeedsYouChoiceWithoutExtension = "without_extension"
 	NeedsYouChoiceSetSchedule      = "set_schedule"
 	NeedsYouChoicePickRepository   = "pick_repository"
+	NeedsYouChoiceCopy             = "copy"
+	NeedsYouChoiceProvideKeys      = "provide_keys"
+	NeedsYouChoiceCopyFromServer   = "copy_from_server"
 )
 
 // NeedsYouChoiceValues lists every NeedsYouChoice value in the API's order.
-var NeedsYouChoiceValues = []string{NeedsYouChoiceProvideValue, NeedsYouChoiceLeaveEmpty, NeedsYouChoiceUseServer, NeedsYouChoiceUseSuggestedName, NeedsYouChoiceRename, NeedsYouChoiceLeave, NeedsYouChoiceMoveHere, NeedsYouChoiceCheckAgain, NeedsYouChoiceBackupLink, NeedsYouChoiceUpload, NeedsYouChoiceStartEmpty, NeedsYouChoiceCredentialsAdded, NeedsYouChoiceKeepAtSource, NeedsYouChoiceWithoutExtension, NeedsYouChoiceSetSchedule, NeedsYouChoicePickRepository}
+var NeedsYouChoiceValues = []string{NeedsYouChoiceProvideValue, NeedsYouChoiceLeaveEmpty, NeedsYouChoiceUseServer, NeedsYouChoiceUseSuggestedName, NeedsYouChoiceRename, NeedsYouChoiceLeave, NeedsYouChoiceMoveHere, NeedsYouChoiceCheckAgain, NeedsYouChoiceBackupLink, NeedsYouChoiceUpload, NeedsYouChoiceStartEmpty, NeedsYouChoiceCredentialsAdded, NeedsYouChoiceKeepAtSource, NeedsYouChoiceWithoutExtension, NeedsYouChoiceSetSchedule, NeedsYouChoicePickRepository, NeedsYouChoiceCopy, NeedsYouChoiceProvideKeys, NeedsYouChoiceCopyFromServer}
 
 // NeedsYouType values (components.schemas.NeedsYouType).
 const (
@@ -658,13 +672,15 @@ const (
 	NeedsYouTypeRegistryCredentials  = "registry_credentials"
 	NeedsYouTypeVolumeData           = "volume_data"
 	NeedsYouTypePersistentRedis      = "persistent_redis"
+	NeedsYouTypeRedisData            = "redis_data"
 	NeedsYouTypeUnsupportedExtension = "unsupported_extension"
 	NeedsYouTypeCronSchedule         = "cron_schedule"
 	NeedsYouTypePickRepository       = "pick_repository"
+	NeedsYouTypeBucketKeys           = "bucket_keys"
 )
 
 // NeedsYouTypeValues lists every NeedsYouType value in the API's order.
-var NeedsYouTypeValues = []string{NeedsYouTypeValueUnknown, NeedsYouTypeChooseServer, NeedsYouTypeNameTaken, NeedsYouTypeDomainTaken, NeedsYouTypeReachDatabase, NeedsYouTypeRegistryCredentials, NeedsYouTypeVolumeData, NeedsYouTypePersistentRedis, NeedsYouTypeUnsupportedExtension, NeedsYouTypeCronSchedule, NeedsYouTypePickRepository}
+var NeedsYouTypeValues = []string{NeedsYouTypeValueUnknown, NeedsYouTypeChooseServer, NeedsYouTypeNameTaken, NeedsYouTypeDomainTaken, NeedsYouTypeReachDatabase, NeedsYouTypeRegistryCredentials, NeedsYouTypeVolumeData, NeedsYouTypePersistentRedis, NeedsYouTypeRedisData, NeedsYouTypeUnsupportedExtension, NeedsYouTypeCronSchedule, NeedsYouTypePickRepository, NeedsYouTypeBucketKeys}
 
 // NeedsYouWait values (components.schemas.NeedsYouWait).
 const (
@@ -820,10 +836,11 @@ const (
 	ServiceKindDatabase = "database"
 	ServiceKindWorker   = "worker"
 	ServiceKindCron     = "cron"
+	ServiceKindBucket   = "bucket"
 )
 
 // ServiceKindValues lists every ServiceKind value in the API's order.
-var ServiceKindValues = []string{ServiceKindApp, ServiceKindImage, ServiceKindDatabase, ServiceKindWorker, ServiceKindCron}
+var ServiceKindValues = []string{ServiceKindApp, ServiceKindImage, ServiceKindDatabase, ServiceKindWorker, ServiceKindCron, ServiceKindBucket}
 
 // Severity values (components.schemas.Severity).
 const (
@@ -870,16 +887,17 @@ var SourceFailureReasonValues = []string{SourceFailureReasonUnreachable, SourceF
 
 // SourceServiceKind values (components.schemas.SourceServiceKind).
 const (
-	SourceServiceKindApp     = "app"
-	SourceServiceKindStatic  = "static"
-	SourceServiceKindWorker  = "worker"
-	SourceServiceKindCron    = "cron"
-	SourceServiceKindImage   = "image"
-	SourceServiceKindCompose = "compose"
+	SourceServiceKindApp      = "app"
+	SourceServiceKindStatic   = "static"
+	SourceServiceKindWorker   = "worker"
+	SourceServiceKindCron     = "cron"
+	SourceServiceKindImage    = "image"
+	SourceServiceKindCompose  = "compose"
+	SourceServiceKindTemplate = "template"
 )
 
 // SourceServiceKindValues lists every SourceServiceKind value in the API's order.
-var SourceServiceKindValues = []string{SourceServiceKindApp, SourceServiceKindStatic, SourceServiceKindWorker, SourceServiceKindCron, SourceServiceKindImage, SourceServiceKindCompose}
+var SourceServiceKindValues = []string{SourceServiceKindApp, SourceServiceKindStatic, SourceServiceKindWorker, SourceServiceKindCron, SourceServiceKindImage, SourceServiceKindCompose, SourceServiceKindTemplate}
 
 // StatusTone values (components.schemas.StatusTone).
 const (

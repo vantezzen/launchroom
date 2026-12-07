@@ -53,6 +53,7 @@ type VolumeRef struct {
 // ImportResult is what an import left in the target.
 type ImportResult struct {
 	Tables        int64    `json:"tables"`
+	Keys          int64    `json:"keys"`
 	Files         int64    `json:"files"`
 	SizeBytes     int64    `json:"sizeBytes"`
 	ServerVersion *string  `json:"serverVersion"`

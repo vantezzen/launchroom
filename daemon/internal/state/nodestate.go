@@ -71,7 +71,7 @@ type VolumeDeletion struct {
 // SystemSpec configures launchroom's system containers. Their container specs
 // are built into the daemon; the dashboard only chooses image and enablement.
 type SystemSpec struct {
-	Caddy     SystemContainer `json:"caddy"`
+	Caddy     CaddySpec       `json:"caddy"`
 	Buildkit  SystemContainer `json:"buildkit"`
 	Tailscale TailscaleSpec   `json:"tailscale"`
 	Registry  RegistrySpec    `json:"registry"`
@@ -261,6 +261,10 @@ type WorkloadSpec struct {
 	// or uid[:gid] (daemon feature runtimeOptions, D130). Capabilities stay
 	// dropped either way.
 	User ContainerUser `json:"user,omitzero" lr:"feature=runtimeOptions"`
+	// Buckets makes launchroomd create the workload's S3 buckets through
+	// the S3 API on the container's own address once it runs (Bucket
+	// services, D144; daemon feature bucketService).
+	Buckets *BucketsSpec `json:"buckets,omitzero" jsonschema:"nullable" lr:"feature=bucketService"`
 }
 
 // Limits of the runtime options (D130).
@@ -535,6 +539,11 @@ type RouteSpec struct {
 	// instead of proxying: the service was stopped in launchroom (D68,
 	// daemon feature serviceStop). A stopped route has no upstreams.
 	Stopped bool `json:"stopped,omitzero" lr:"feature=serviceStop"`
+	// Maintenance answers every request with the edge's maintenance page
+	// (503 with Retry-After, refreshing) instead of proxying: the service is
+	// held while Copy latest data replaces its database (D145, daemon
+	// feature finalCopy). A maintenance route has no upstreams.
+	Maintenance bool `json:"maintenance,omitzero" lr:"feature=finalCopy"`
 	// Headers are response headers to set (e.g. X-Robots-Tag on non-production).
 	// An empty value removes the header. Values must not contain { or }.
 	Headers map[HeaderName]string `json:"headers,omitzero" jsonschema:"nullable"`
@@ -817,10 +826,16 @@ func (s *NodeState) Validate() error {
 }
 
 func (s SystemSpec) validate(e *errs) {
-	for name, c := range map[string]SystemContainer{"caddy": s.Caddy, "buildkit": s.Buildkit} {
+	for name, c := range map[string]SystemContainer{"caddy": s.Caddy.SystemContainer, "buildkit": s.Buildkit} {
 		p := "system." + name
 		if c.Enabled || c.Image != "" {
 			e.check(p+".image", c.Image)
+		}
+	}
+	if s.Caddy.Ingress != "" {
+		e.check("system.caddy.ingress", s.Caddy.Ingress)
+		if !s.Caddy.Enabled {
+			e.addf("system.caddy.ingress", "is only allowed when enabled")
 		}
 	}
 	t := s.Tailscale
@@ -959,6 +974,9 @@ func (w *WorkloadSpec) validate(e *errs, p string, nets map[NetworkID]bool, vols
 	}
 	checkConfigFiles(e, p+".files", w.Files, w.Mounts)
 	w.validateRuntimeOptions(e, p)
+	if w.Buckets != nil {
+		w.Buckets.validate(e, p+".buckets")
+	}
 	if w.Schedule != nil {
 		w.Schedule.validate(e, p+".schedule")
 		switch {
@@ -1034,7 +1052,7 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 			e.addf(p+".redirectWwwTo", "must be one of the route's hosts")
 		}
 	}
-	if r.Stopped || r.Redirect != nil {
+	if r.Stopped || r.Maintenance || r.Redirect != nil {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 0, 0)
 	} else {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 1, 64)

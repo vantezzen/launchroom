@@ -133,8 +133,8 @@ test('each engine states what it can do (docs/14 §7, §10, §12; docs/08 §15)'
         // launchroomd gzips MySQL exports (backup.exportFormat).
         'mysql' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mysql', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
         'mariadb' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mariadb', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
-        'redis' => ['import' => null, 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'redis-cli', 'export' => 'rdb', 'php' => 'redis'],
-        'valkey' => ['import' => null, 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
+        'redis' => ['import' => ['redis_rdb'], 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'redis-cli', 'export' => 'rdb', 'php' => 'redis'],
+        'valkey' => ['import' => ['redis_rdb'], 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
         'mongodb' => ['import' => ['mongodb_archive'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'archive', 'php' => 'mongodb'],
         'clickhouse' => ['import' => null, 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'zip', 'php' => null],
     ]);

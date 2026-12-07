@@ -22,5 +22,9 @@ final class ImportServerData extends Data
         public ?string $platform = null,
         /** The address it reaches the internet from (IPv4 first), for a source's IP allow list. */
         public ?string $publicIp = null,
+        /** It copies databases of another platform on it through its import relay (D142). */
+        public bool $importRelay = false,
+        /** It copies volumes of another platform on it (D142). */
+        public bool $foreignVolumeCopy = false,
     ) {}
 }

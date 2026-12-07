@@ -16,11 +16,13 @@ use App\Models\Service;
 use App\Models\Team;
 use App\Queries\Imports\ImportServers;
 use App\Services\Git\ConnectedRepositoryLookup;
+use App\Services\Templates\TemplateCatalog;
 use App\Support\Git\PublicRepositoryUrl;
 use App\Support\Imports\ImportPlanner;
 use App\Support\Imports\PlannerContext;
 use App\Support\Imports\PlanResult;
 use App\Support\Imports\SealedValues;
+use App\Support\Templates\TemplateDefinition;
 use LogicException;
 
 /**
@@ -39,6 +41,8 @@ final readonly class ImportPlans
         private ImportVault $vault,
         private ImportServers $servers,
         private ConnectedRepositoryLookup $repositories,
+        private TemplateCatalog $templates,
+        private SameHostServers $sameHost,
     ) {}
 
     /**
@@ -55,10 +59,11 @@ final readonly class ImportPlans
     {
         $team = Team::query()->findOrFail($run->team_id);
         $scope = self::scope($run);
+        $servers = $this->servers->for($team);
 
         return new PlannerContext(
             engines: DatabaseEngines::fromConfig(),
-            servers: $this->servers->for($team),
+            servers: $servers,
             replicaMemoryMb: config()->integer('launchroom.scheduling.replica_memory_mb'),
             repositories: $this->repositories($team, $inventory),
             registries: $this->strings(RegistryCredential::query()->where('team_id', $team->id)->pluck('host')->map(static fn (mixed $host): mixed => is_string($host) ? strtolower($host) : null)->all()),
@@ -75,7 +80,34 @@ final readonly class ImportPlans
                 ->map(static fn (mixed $ref): mixed => is_string($ref) ? explode('#', $ref, 2)[0] : null)
                 ->all()),
             scope: $scope,
+            templates: $this->templates($inventory),
+            sameHostServer: $this->sameHost->for($run, $servers),
         );
+    }
+
+    /**
+     * The built-in templates the inventory's template services become.
+     *
+     * @return array<string, TemplateDefinition>
+     */
+    private function templates(SourceInventory $inventory): array
+    {
+        $templates = [];
+
+        foreach ($inventory->projects as $project) {
+            foreach ($project->environments as $environment) {
+                foreach ($environment->services as $service) {
+                    $id = $service->template?->id;
+                    $definition = $id === null || isset($templates[$id]) ? null : $this->templates->template($id);
+
+                    if ($definition instanceof TemplateDefinition) {
+                        $templates[(string) $id] = $definition;
+                    }
+                }
+            }
+        }
+
+        return $templates;
     }
 
     /** What `services.imported_from.scope` holds for this source: its account scope, else the panel's address. */

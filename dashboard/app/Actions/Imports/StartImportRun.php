@@ -134,6 +134,12 @@ final readonly class StartImportRun
                 }
             }
 
+            foreach ($plan->buckets as $bucket) {
+                if ($bucket->project === $project->key) {
+                    $create(ImportItemKind::Bucket, $bucket->key, $project->key, array_values(array_filter([$project->key, $bucket->dataItem])), $bucket->expectedBytes);
+                }
+            }
+
             foreach ($plan->domains as $domain) {
                 if ($domain->project === $project->key) {
                     $create(ImportItemKind::Domain, $domain->key, $project->key, [$project->key]);

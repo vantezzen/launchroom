@@ -8,7 +8,7 @@ use App\Enums\ServiceSourceType;
 
 /**
  * `services.source` (docs/07): a union of GitSource | ImageSource |
- * DatabaseSource, stored as JSON with a `type` discriminator.
+ * DatabaseSource | BucketSource, stored as JSON with a `type` discriminator.
  */
 interface ServiceSource
 {

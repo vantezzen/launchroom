@@ -17,7 +17,8 @@ use App\Enums\Contracts\HasTransitionTable;
  * - database: reach (db_import inspect) → copy (db_import replace) →
  *   verify (row or document counts) → done;
  * - volume: upload (waits for the user's archive) → fill (volume_import) → filled;
- * - domain: dns (added, waits for the records to point here) → live.
+ * - domain: dns (added, waits for the records to point here) → live;
+ * - bucket: list_files (object_copy inspect) → copy_files (object_copy copy) → files_copied.
  */
 enum ImportItemStep: string implements HasTransitionTable
 {
@@ -38,6 +39,9 @@ enum ImportItemStep: string implements HasTransitionTable
     case Filled = 'filled';
     case Dns = 'dns';
     case Live = 'live';
+    case ListFiles = 'list_files';
+    case CopyFiles = 'copy_files';
+    case FilesCopied = 'files_copied';
 
     public function allowedTransitions(): array
     {
@@ -55,6 +59,7 @@ enum ImportItemStep: string implements HasTransitionTable
             self::Reach, self::Copy, self::Verify, self::Done => ImportItemKind::Database,
             self::Upload, self::Fill, self::Filled => ImportItemKind::Volume,
             self::Dns, self::Live => ImportItemKind::Domain,
+            self::ListFiles, self::CopyFiles, self::FilesCopied => ImportItemKind::Bucket,
         };
     }
 
@@ -76,6 +81,9 @@ enum ImportItemStep: string implements HasTransitionTable
             self::Filled => 'Copied',
             self::Dns => 'Point DNS here',
             self::Live => 'Serves traffic',
+            self::ListFiles => 'List files',
+            self::CopyFiles => 'Copy files',
+            self::FilesCopied => 'Copied',
         };
     }
 }

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Imports;
 
+use App\Actions\Imports\ConnectDockerHost;
 use App\Actions\Imports\ConnectImportSource;
 use App\Actions\Imports\ReconnectImportSource;
 use App\Actions\Imports\RemoveImportSource;
 use App\Actions\Imports\StartDiscovery;
 use App\Actions\Imports\UpdateImportSource;
+use App\Data\Imports\Inputs\ConnectDockerHostData;
 use App\Data\Imports\Inputs\ConnectImportSourceData;
 use App\Data\Imports\Inputs\ReconnectImportSourceData;
 use App\Data\Imports\Inputs\UpdateImportSourceData;
@@ -39,6 +41,15 @@ final class ImportSourceController extends Controller
         $run = $connect->handle($team, $data, $user, $this->auditActor($request, $user));
 
         return to_route('imports.show', $run);
+    }
+
+    /** Reads one of the team's servers as a plain Docker host (D143). */
+    public function dockerHost(Request $request, ConnectDockerHostData $data, #[CurrentTeam] Team $team, #[CurrentUser] User $user, ConnectDockerHost $connect): RedirectResponse
+    {
+        Gate::authorize('create', [ImportSource::class, $team]);
+        Gate::authorize('create', [ImportRun::class, $team]);
+
+        return to_route('imports.show', $connect->handle($team, $data, $user, $this->auditActor($request, $user)));
     }
 
     public function update(ImportSource $importSource, UpdateImportSourceData $data, UpdateImportSource $update): RedirectResponse

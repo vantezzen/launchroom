@@ -149,6 +149,16 @@ func (r RouteSpec) validateRules(e *errs, p string, workloads map[WorkloadID]boo
 	if r.Stopped && len(r.Paths) > 0 {
 		e.addf(p+".paths", "a stopped route has no paths")
 	}
+	if r.Maintenance {
+		switch {
+		case r.Stopped:
+			e.addf(p+".maintenance", "a stopped route isn't in maintenance")
+		case r.Redirect != nil:
+			e.addf(p+".maintenance", "a redirect route isn't in maintenance")
+		case len(r.Paths) > 0:
+			e.addf(p+".paths", "a route in maintenance has no paths")
+		}
+	}
 	if r.ClientAuth != nil && len(r.Paths) > 0 {
 		e.addf(p+".paths", "a route with client certificates has no paths")
 	}

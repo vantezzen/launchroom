@@ -1,0 +1,58 @@
+---
+title: Buckets
+description: S3-compatible storage for uploads and files on your own servers, with generated keys, private and public buckets, connections and volume backups.
+---
+
+A Bucket service is S3-compatible storage on your canvas. Apps upload and read files with any S3 library, and the files live on the service's volume on your server. launchroom handles the rest:
+
+- generated keys for each environment
+- the buckets you list, created for you
+- variables your apps can reference
+- [volume backups](/docs/databases/backups#volume-backups)
+
+It runs [versitygw](https://github.com/versity/versitygw) (Apache 2.0), pinned by digest and pulled through launchroom's registry mirror. Each file is a plain file on the volume, so backups, exports and volume access see your files as they are.
+
+## Adding a bucket
+
+On the canvas, choose **Add service → Bucket**, give the service a name (`storage` by default) and list its buckets. A bucket name has 3 to 63 lowercase letters, digits, dots and hyphens. A service holds up to 16 buckets, and every environment gets the same buckets with its own files.
+
+The service is created on the next deploy. launchroom creates the buckets once it runs.
+
+## Private and public files
+
+Buckets are private: every request needs the keys. Turn on **Public files** for a bucket to let anyone with a file's address read it, for avatars or images on a website. Nobody can list, upload or delete files in a public bucket without the keys.
+
+A Bucket service has no public address of its own. To serve public files by URL, add a domain to it under **Settings → Domains**. A file is then at `https://<domain>/<bucket>/<path>`.
+
+Change the buckets under **Settings → Source**. The change goes out with the next deploy, like any staged change. Taking a bucket off the list doesn't delete it or its files.
+
+## Connecting an app
+
+Drag an edge from an app to the Bucket service. The app gets these variables, as [references](/docs/projects/variables#references) to the service in the same environment:
+
+| Variable | Value |
+|---|---|
+| `S3_ENDPOINT` | `http://<service>:7070`, on the private network |
+| `S3_REGION` | `us-east-1` |
+| `S3_BUCKET` | the first bucket |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | the service's keys |
+| `S3_FORCE_PATH_STYLE` | `true` |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the same, under the names the AWS SDKs read by themselves |
+
+Set your S3 client to path-style addressing (`forcePathStyle: true` in the AWS SDK for JavaScript, `use_path_style_endpoint` in Laravel's `s3` disk). Apps reach the service over the private network only.
+
+## Backups
+
+A Bucket service is backed up like any service with a volume: [volume backups](/docs/databases/backups#volume-backups) on the schedule you set, with the files as they are on disk.
+
+## Moving files in
+
+Imports from other platforms copy S3 buckets, Supabase Storage and public Vercel Blob files into a Bucket service for you, see [Files in buckets](/docs/migrate/import-projects#files-in-buckets).
+
+## Limits
+
+- One pair of keys per environment, shared by every app connected to it. Keys per app come later.
+- Path-style addressing only: bucket subdomains such as `uploads.storage` don't resolve.
+- One replica on the server that holds its volume.
+- Versioning, object locks and lifecycle rules aren't offered.
+- To run S3 storage you configure yourself, add the S3 storage (versitygw) template from the catalog instead.

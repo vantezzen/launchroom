@@ -117,11 +117,22 @@ type transferEnv struct {
 // remote_file sources (none: the defaults).
 func setupTransfers(t *testing.T, remote ...backup.RemoteOptions) *transferEnv {
 	t.Helper()
+	return setupTransfersWith(t, func(o *backup.Options) {
+		if len(remote) > 0 {
+			o.Remote = remote[0]
+		}
+	})
+}
+
+// setupTransfersWith is setupTransfers with the engine's options changed
+// by with.
+func setupTransfersWith(t *testing.T, with func(*backup.Options)) *transferEnv {
+	t.Helper()
 	p := setupPITR(t)
 	te := &transferEnv{pitrEnv: p, fake: &fakeTransfers{uploads: map[state.TransferID][]byte{}, exports: map[state.TransferID]map[int][]byte{}}, images: map[state.WorkloadID]string{}}
 	bin := backup.LookupBinary("")
 	pol := policy.DefaultConfig()
-	pol.AllowedRegistries = []string{"docker.io/library/", "docker.io/clickhouse/"}
+	pol.AllowedRegistries = []string{"docker.io/library/", "docker.io/clickhouse/", "docker.io/supabase/"}
 	s3ip := strings.TrimSuffix(strings.TrimPrefix(string(p.dest.Endpoint), "http://"), ":7070")
 	o := backup.Options{
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: p.engine,
@@ -142,9 +153,7 @@ func setupTransfers(t *testing.T, remote ...backup.RemoteOptions) *transferEnv {
 		PollEvery: time.Second, VolumeIdleTimeout: time.Minute, Transfers: te.fake,
 		Free: func(string) (int64, bool) { return 1 << 40, true },
 	}
-	if len(remote) > 0 {
-		o.Remote = remote[0]
-	}
+	with(&o)
 	te.eng = backup.New(o)
 	return te
 }

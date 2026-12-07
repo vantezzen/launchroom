@@ -58,10 +58,10 @@ final class ImportRuns
     /**
      * @param  list<SourceProject>|null  $projects
      */
-    public static function planning(Team $team, User $user, ?array $projects = null, bool $keep = false, ?SealedValues $values = null): ImportRun
+    public static function planning(Team $team, User $user, ?array $projects = null, bool $keep = false, ?SealedValues $values = null, string $baseUrl = 'https://panel.example.com'): ImportRun
     {
         $values ??= new SealedValues;
-        $source = ImportSource::factory()->kind(ImportSourceKind::Dokploy)->create(['team_id' => $team->id, 'keep' => $keep, 'base_url' => 'https://panel.example.com', 'created_by' => $user->id]);
+        $source = ImportSource::factory()->kind(ImportSourceKind::Dokploy)->create(['team_id' => $team->id, 'keep' => $keep, 'base_url' => $baseUrl, 'created_by' => $user->id]);
         $run = ImportRun::factory()->forSource($source)->status(ImportRunStatus::Planning)->create(['started_by' => $user->id]);
         $vault = resolve(ImportVault::class);
         $inventory = new SourceInventory(ImportSourceKind::Dokploy, 'acme', '2026-12-05T10:00:00+00:00', $projects ?? [self::shop($values)], ['panel.example.com']);

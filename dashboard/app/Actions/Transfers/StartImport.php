@@ -192,6 +192,7 @@ final readonly class StartImport
                 $sniff?->serverVersion,
                 $sniff?->toolVersion,
                 mariaDbOnly: $sniff->mariaDbOnly ?? false,
+                rdbVersion: $sniff?->rdbVersion,
             );
             $refusal = FileSniffer::refusal($result, $target->import(), $target->database->version, $instance->service->name);
 

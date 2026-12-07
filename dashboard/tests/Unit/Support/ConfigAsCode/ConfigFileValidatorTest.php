@@ -80,7 +80,7 @@ test('schema problems are explained in plain words', function (array $file, stri
     'missing version' => [['services' => []], 'The file needs "version". | Add "version": 1.'],
     'future version' => [['version' => 2, 'services' => []], 'version: This dashboard reads version 1'],
     'missing kind' => [['version' => 1, 'services' => ['web' => new stdClass]], 'services.web needs "kind".'],
-    'bad kind' => [['version' => 1, 'services' => ['web' => ['kind' => 'ap']]], '"kind" must be one of: app, image, database, worker, cron. | Did you mean "app"?'],
+    'bad kind' => [['version' => 1, 'services' => ['web' => ['kind' => 'ap']]], '"kind" must be one of: app, image, database, worker, cron, bucket. | Did you mean "app"?'],
     'string command' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['startCommand' => 'npm run start']]]], 'Commands are lists of arguments (never run through a shell): ["npm", "run", "start"]'],
     'quoted port' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['port' => '3000']]]], '"port" should be a whole number. | Remove the quotes: 3000.'],
     'port out of range' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['port' => 70000]]]], '"port" should be at most 65535.'],

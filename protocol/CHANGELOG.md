@@ -4,6 +4,62 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### The final copy of an import (2026-12-07, D145, imports phase 3)
+
+Additive. New daemon feature `finalCopy` (always announced).
+
+- `DbImportSpec.parallel?` (`finalCopy`): imports only, engine `postgres`, a `url` or `same_host` source, no profile. launchroomd dumps the source with `pg_dump --format=directory --jobs=N` into a staging volume (`lr-stage-<12 hex>`, `launchroom.helper=import-stage`, mounted at `/stage` in the import throwaway) and restores it with `pg_restore --jobs=N`; N is `LR_IMPORT_JOBS` (default `max(1, min(4, cores - build slots))`), at most two per CPU of the throwaway and at most 6. Fewer than 2 jobs, too little disk where Docker keeps volumes, or a source that refuses a parallel dump: one stream as before, with a warning.
+- `DataImportResult.rows?` (rows from the engine's statistics, or MongoDB documents, the target holds) and `.jobs?` (0 to 6; absent for one stream). `sourceBytes` now also carries a `url` or `same_host` source's database size (Postgres, MySQL) in inspections and imports.
+- Progress lines: phase `dumping` (op `import`, bytes staged so far, `totalBytes` the source's size).
+- NodeState `routes[].maintenance?` (`finalCopy`): the edge answers with its maintenance page (503, `Retry-After: 30`, refreshing) instead of proxying; no upstreams, not with `stopped`, `redirect` or `paths`.
+- vocabulary.json: feature `finalCopy`; field features `DbImportSpec.parallel`, `RouteSpec.maintenance`.
+
+### Same-host data: the import relay and foreign volume copies (2026-12-07, D142, imports phase 3)
+
+Additive. Two new daemon features, both announced only while dockerd-guard reports the host switch on, imports run (`LR_DATA_TRANSFERS`) and, for the relay, the firewall is enforced: `importRelay`, and `foreignVolumeCopy` (only with the switch's volumes part, `LR_HOST_INSPECTION=read,volumes`).
+
+- `DbImportSource.kind` `same_host` (`importRelay`): `url` (sealed TaskEnv with `SOURCE_URL`; only its login, database and parameters count) and `sameHost {name, port}` (`ForeignObjectName`, grammar `foreignObjectName`, 1 to 65535). Never an address: launchroomd resolves `name` to a running foreign container or swarm task exposing `port` and relays the import throwaway's connection to it from `lr-system-import`'s gateway (`LR_IMPORT_SUBNET`, default `10.232.2.0/24`, port 15433). Redis and Valkey are read by launchroomd itself.
+- `VolumeImportSpec.foreignVolume?` (`foreignVolumeCopy`): another platform's volume, copied read-only while every container using it is stopped; exactly one of `file` and `foreignVolume`; no `stripComponents`; not in inspections.
+- launchroomd ↔ dockerd-guard (not dashboard-facing): import throwaways (`launchroom.helper=import|import-check`) may join `lr-system-import` beside their environment network; the new helper class `foreign-read` (`lr-xvol-<12 hex>`, the volume helper image, no network, no capabilities, one foreign local volume without driver options mounted read-only at `/data`, never started, no upload or exec) exists only while the switch allows volume reads.
+- vocabulary.json: features `importRelay`, `foreignVolumeCopy`; grammar `foreignObjectName`; value feature `ImportSourceKind.same_host`; field features `DbImportSource.sameHost`, `VolumeImportSpec.foreignVolume`. Fixture: `task-lease.same-host.json`.
+
+### Side-by-side installs (2026-12-07, D141, imports phase 3)
+
+- Feature `ingressStandby`.
+- NodeState `system.caddy` is now `CaddySpec`: `SystemContainer` plus `ingress` (`standby`|`public`, omitted: public). In standby the edge Caddy listens on the local `LR_INGRESS_STANDBY_PORTS` (default `127.0.0.1:18080`, `127.0.0.1:18443`) and gets certificates only for the internal CA and for hosts at or below `ingress.dns.domains` (DNS-01 only). Only while enabled.
+- Report `ingress.mode` (`standby`|`public`: where the applied config listens) and `ingress.standby {httpPort, httpsPort, ports: [{port, free, process?}]}` (80 and 443; only in standby; `process` only for a port in use).
+- Report `host.runtime.swarm` (`inactive`|`worker`|`manager`).
+- Fixtures `node-state.standby.json`, `report.standby.json`.
+
+### Host inspection (2026-12-07, D143, imports phase 3)
+
+Additive. New daemon feature `hostInspection`, announced only while dockerd-guard reports the host switch on (`LR_HOST_INSPECTION` in the install's `.env`, before `LR_HOST_INSPECTION_UNTIL`).
+
+- `Report.host.runtime.hostInspectionUntil?` (`hostInspection`): when the switch ends; absent while it is off.
+- New task `host_inspection` (`hostInspection`), spec `HostInspectionSpec {sealTo}` (an `x25519:` key the dashboard made for the task). Pinned to one server, one attempt.
+- `TaskResults.hostInspection`: `HostInspectionResult {docker {version, swarm: inactive|worker|manager, rootless}, containers[] (≤ 500 ForeignContainer), volumes[] (≤ 1,000 ForeignVolume), networks[] (≤ 200 ForeignNetwork), sealed, truncated?, inspectedAt}`. `sealed` is `crypto_box_seal(sealTo, JSON {containerId: {env?, labels?, cmd?, entrypoint?}})`; variable names (`envKeys`) and the names of sealed labels (`sealedLabels`) are in clear, their values never. ForeignContainer flags: `socket_mount`, `privileged`, `host_network`, `host_pid`, `host_ipc`, `devices`, `cap_add`.
+- launchroomd ↔ dockerd-guard (not dashboard-facing): requests with `X-Launchroom-Scope: foreign` meet the foreign allow-list (docs/09 R53, §6.2); the guard's status endpoint reports `hostInspection {read, volumes?, until}`.
+- vocabulary.json: feature `hostInspection`; task feature `host_inspection`; field feature `Report.host.runtime.hostInspectionUntil`. Fixtures: `task-lease.host-inspection.json`, `task-completion.host-inspection.json`.
+
+### Bucket services and object copies (2026-12-07, D144, imports phase 3)
+
+Additive. Two new daemon features: `bucketService` (announced unconditionally) and `objectCopy` (announced together with `dataTransfer`, under the local `LR_DATA_TRANSFERS`).
+
+- `WorkloadSpec.buckets?` (`bucketService`): `{port, accessKeyEnv, secretKeyEnv, region, buckets: [{name, public?}]}` (1 to 16 buckets, S3 DNS-style names, unique). Once the container runs and its probe passed, launchroomd creates missing buckets through the S3 API on the container's own address with the keys named from the workload's sealed env; `public` puts the fixed policy that allows anonymous `s3:GetObject` on `<name>/*` only, otherwise the bucket policy is removed. Never deletes a bucket or an object. Once per container and spec, retried with backoff; a failure that held a minute is the new `WorkloadIssue.kind` `bucket_setup`.
+- New task `object_copy` (`objectCopy`), spec `ObjectCopySpec {mode: inspect|copy|scan, source?, target?, scan?, maxBytes?, maxObjects?}`. `ObjectSource {kind: s3|urls}`: s3 is `endpoint` (S3Endpoint), `path?` (new grammar `s3Path`, the API's path on the endpoint), `region?`, `bucket` (new grammar `objectBucket`), `prefix?`, `pathStyle?` and `credentials?` (a TaskEnv sealed to the server and task with `SOURCE_ACCESS_KEY_ID`, `SOURCE_SECRET_ACCESS_KEY`, optional `SOURCE_SESSION_TOKEN`; none: anonymous); urls is `database: URLDatabase {engine: postgres|mysql|mariadb, workload, database?}` and `prefixes` (1 to 16, new grammar `urlPrefix`). `ObjectTarget {workload, port, path?, region, accessKeyEnv, secretKeyEnv, bucket, prefix?, createBucket?}`. `URLScanSpec {database, prefixes}`.
+- `TaskResults.objectCopy`: `ObjectCopyResult {mode, objects?, bytes?, largest?, overLimit?, sampleKeys? (≤ 5), present?, copied?, copiedBytes?, failed?, failures? (≤ 8 {key, reason}), columns? (≤ 256 {table, column, prefix, rows, capped?}), columnsScanned?, columnsSkipped?, durationMs}`.
+- Progress lines (`::progress::`, op `object_copy`, phases `listing`, `copying`, `scanning`, `done`) gained optional `objects` and `totalObjects`.
+- vocabulary.json: features `objectCopy`, `bucketService`; task feature `object_copy`; field feature `NodeState.workloads[].buckets`; grammars `objectBucket`, `s3Path`, `urlPrefix`. Fixtures: `node-state.bucket-service.json`, `task-lease.object-copy.json`, `task-completion.object-{copy,inspect,scan}.json`.
+
+### Redis and Valkey imports (2026-12-07, imports phase 3)
+
+Additive. New daemon feature `redisImports`, announced together with `dataTransfer`; the dashboard sends `db_import` with engine `redis` or `valkey` only to servers that announce it (`DbImportSpec::requiredFeatures()`).
+
+- `DbImportSpec.engine` accepts `redis` and `valkey` (never with `targetDatabase`). Sources: `file` and `remote_file` (an RDB, gzipped or not) and `url` (`redis://`, `rediss://`; `ssl_cert_reqs=none` skips the certificate check). launchroomd restores every key into the running database with `RESTORE … REPLACE ABSTTL` through its client's `--pipe` mode; a URL source is pulled by launchroomd itself under the remote-file address rules, as a `SYNC` snapshot or key by key (`SCAN`/`DUMP`/`PTTL`) when SYNC is refused. `replace` is `FLUSHALL`.
+- `DataImportResult.keys?` (the target's keys, all databases) and `.sourceKeys?` (the source's, when known).
+- `DataFormat.redis_rdb` is now also an import format.
+- vocabulary.json: feature `redisImports`. Fixtures: `sniff/databases.json` gained RDB samples (Redis 7.2, 7.4 gzipped, 8.6, Valkey 8.1, no aux fields, a damaged header) with `rdbVersion`, and RDB compatibility rows. Design: docs/14 §12.3.
+
 ### Security patches at build time (2026-12-06, D140)
 
 Additive. New daemon feature `securityPatches`, announced unconditionally; the dashboard sends the new fields only to servers that announce it.

@@ -49,6 +49,18 @@ final class InstallCommands
         return "curl -fsSL {$controlPlaneUrl}/install/server.sh | ".($mac ? 'sh' : 'sudo sh');
     }
 
+    /**
+     * Allows an import to read the other containers on a server for 7 days
+     * (D143): the control-plane server's helper, or the server installer
+     * once more with the switch on another server.
+     */
+    public static function hostInspection(bool $controlPlane, string $controlPlaneUrl): string
+    {
+        return $controlPlane
+            ? 'sudo ./launchroom host-inspection on'
+            : "curl -fsSL {$controlPlaneUrl}/install/server.sh | sudo env LR_HOST_INSPECTION=on sh";
+    }
+
     /** The CLI installer (docs/16 §2): into ~/.local/bin, no sudo. */
     public static function cli(): string
     {

@@ -94,6 +94,9 @@ func (e *Engine) ImportVolume(ctx context.Context, task state.TaskID, spec *stat
 		res.DurationMs = e.o.Now().Sub(start).Milliseconds()
 		return res, nil
 	}
+	if spec.ForeignVolume != "" {
+		return e.importForeignVolume(ctx, task, spec, vol, root, res, start, logf, progress)
+	}
 	if e.o.Transfers == nil {
 		return nil, fmt.Errorf("backup: volume imports: %w", ErrUnsupported)
 	}

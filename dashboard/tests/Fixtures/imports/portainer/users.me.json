@@ -1,0 +1,13 @@
+{
+  "Id": 1,
+  "Username": "admin",
+  "Role": 1,
+  "TokenIssueAt": 0,
+  "ThemeSettings": {
+    "color": ""
+  },
+  "UseCache": false,
+  "PortainerAuthorizations": null,
+  "EndpointAuthorizations": null,
+  "forceChangePassword": false
+}

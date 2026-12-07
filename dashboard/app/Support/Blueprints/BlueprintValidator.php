@@ -12,6 +12,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Services\BucketSource;
 use App\Data\Services\CronRequest;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
@@ -139,6 +140,7 @@ final class BlueprintValidator
             ServiceKind::Image => $service->image !== null && count($sources) === 1 && ImageReference::tryParse($service->image) instanceof ImageReference,
             ServiceKind::App => $service->build instanceof BlueprintBuild && count($sources) === 1,
             ServiceKind::Database => $service->database instanceof BlueprintDatabase && count($sources) === 1,
+            ServiceKind::Bucket => $sources === [] && $service->buckets !== [] && count($service->buckets) <= BucketSource::MAX_BUCKETS,
             // A request-path cron (D139) requests a path instead of running a command.
             ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App
                 && ($service->startCommand !== null || $service->schedule?->request instanceof CronRequest)
@@ -150,6 +152,7 @@ final class BlueprintValidator
                 ServiceKind::Image => 'a valid image and nothing else',
                 ServiceKind::App => 'a build and nothing else',
                 ServiceKind::Database => 'a database engine and nothing else',
+                ServiceKind::Bucket => 'one to '.BucketSource::MAX_BUCKETS.' buckets and nothing else',
                 ServiceKind::Worker => 'an app as its parent and a start command, and no schedule',
                 ServiceKind::Cron => 'an app as its parent, a schedule and a start command or a path to request',
             }.'.';

@@ -177,20 +177,40 @@ final class DashboardOrigin
             ]);
         }
 
+        // A long-running worker may have served a tunnel request before
+        // (UseDashboardOrigin), so the cookie settings are set every time.
+        if (! config()->has('launchroom.dashboard.boot_session_secure')) {
+            config(['launchroom.dashboard.boot_session_secure' => config('session.secure')]);
+        }
+
+        $cookie = self::baseCookieName(config()->string('session.cookie'));
+
         if (Origin::isHttps($canonical)) {
             // Only over https, host-only and never readable by an app on a
             // sibling domain (cookie tossing): `__Host-` (docs/09 R26).
-            config(['session.secure' => true]);
-            $cookie = config()->string('session.cookie');
-
-            if (config('session.domain') === null && ! str_starts_with($cookie, '__Host-')) {
-                config(['session.cookie' => '__Host-'.$cookie]);
-            }
+            config([
+                'session.secure' => true,
+                'session.cookie' => config('session.domain') === null ? '__Host-'.$cookie : $cookie,
+            ]);
+        } else {
+            config([
+                'session.secure' => config('launchroom.dashboard.boot_session_secure'),
+                'session.cookie' => $cookie,
+            ]);
         }
 
         if ($console) {
             URL::useOrigin($canonical);
         }
+    }
+
+    /**
+     * The session cookie's name without the prefixes this class and
+     * UseDashboardOrigin add (`__Host-`, `loopback-`).
+     */
+    public static function baseCookieName(string $cookie): string
+    {
+        return (string) preg_replace('/^(?:__Host-|loopback-)+/', '', $cookie);
     }
 
     /**

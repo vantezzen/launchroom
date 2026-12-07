@@ -1,5 +1,7 @@
 package state
 
+import "time"
+
 // HostRuntime describes how launchroomd runs on the server: rootful or
 // rootless Docker, whether it reaches Docker through dockerd-guard, and
 // what the server can do as a result (docs/09 §6, docs/11 §3.2, D49).
@@ -20,6 +22,13 @@ type HostRuntime struct {
 	BuildPlatforms []Platform `json:"buildPlatforms,omitzero" jsonschema:"maxItems=8"`
 	// Capabilities are the server's capabilities, each with its state.
 	Capabilities []HostCapability `json:"capabilities" jsonschema:"maxItems=16"`
+	// HostInspectionUntil is set while the server's own .env allows reading
+	// the Docker objects of other platforms (LR_HOST_INSPECTION, D143):
+	// when that ends.
+	HostInspectionUntil *time.Time `json:"hostInspectionUntil,omitzero" jsonschema:"nullable" lr:"feature=hostInspection"`
+	// Swarm is the engine's swarm membership (D141): launchroom never joins
+	// or leaves a swarm, and checks its network ranges against the swarm's.
+	Swarm SwarmRole `json:"swarm,omitzero"`
 }
 
 // DockerMode is how the Docker daemon runs.
@@ -213,6 +222,9 @@ func (r *HostRuntime) validate(e *errs, p string) {
 	}
 	if r.Engine != "" {
 		e.check(p+".engine", r.Engine)
+	}
+	if r.Swarm != "" {
+		e.check(p+".swarm", r.Swarm)
 	}
 	checkCount(e, p+".buildPlatforms", len(r.BuildPlatforms), 0, 8)
 	for i, pl := range r.BuildPlatforms {

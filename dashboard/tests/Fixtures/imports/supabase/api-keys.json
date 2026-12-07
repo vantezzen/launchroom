@@ -1,0 +1,38 @@
+[
+  {
+    "name": "anon",
+    "api_key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3a3pydGJudnhsbWhwamRmZ3NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzU2ODk2MDAsImV4cCI6MjA1MTIyMjQwMH0.zIk7jcWdJZ9J7OuNMAjm4sND0AYpR0-56zSSrhThvR8",
+    "id": "anon",
+    "type": "legacy",
+    "prefix": null,
+    "description": "Legacy anon API key",
+    "hash": null,
+    "secret_jwt_template": null,
+    "inserted_at": null,
+    "updated_at": null
+  },
+  {
+    "name": "service_role",
+    "api_key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3a3pydGJudnhsbWhwamRmZ3NhIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTczNTY4OTYwMCwiZXhwIjoyMDUxMjIyNDAwfQ.sK9crMfMrzs8t6ZeDkEkqbWQFzIAdKRNzsMtcaz4MoY",
+    "id": "service_role",
+    "type": "legacy",
+    "prefix": null,
+    "description": "Legacy service_role API key",
+    "hash": null,
+    "secret_jwt_template": null,
+    "inserted_at": null,
+    "updated_at": null
+  },
+  {
+    "name": "default",
+    "api_key": "sb_publishable_Q3vX9kLm2NpR7tYw4ZbC1dE_6fGhJk8",
+    "id": "8f1c2a3b-4d5e-4f60-8a71-b82c93d0e1f2",
+    "type": "publishable",
+    "prefix": "sb_publishable_Q3vX9",
+    "description": null,
+    "hash": null,
+    "secret_jwt_template": null,
+    "inserted_at": "2025-01-01T09:00:00.000Z",
+    "updated_at": "2025-01-01T09:00:00.000Z"
+  }
+]

@@ -9,6 +9,8 @@ use App\Data\Audit\AuditActor;
 use App\Data\Servers\CreateEnrollmentData;
 use App\Data\Servers\JoinTokenOutput;
 use App\Enums\ServerRole;
+use App\Enums\Servers\ServerIngressMode;
+use App\Enums\Servers\SideBySidePlatform;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
 use App\Models\Team;
@@ -27,6 +29,11 @@ use Illuminate\Support\Facades\DB;
  * With $recovery (after a control-plane restore, docs/14 §5.2) the previous
  * control-plane server is not revoked but kept for the recovery checklist,
  * which replaces it with this server.
+ *
+ * With $sideBySide (`install.sh --side-by-side`, D141) the server it enrolls
+ * starts in standby beside that platform's proxy. A re-run never changes an
+ * enrolled server's switch; a re-enrollment keeps the earlier server's
+ * (a switched server stays public).
  */
 final readonly class BootstrapControlPlaneServer
 {
@@ -37,7 +44,7 @@ final readonly class BootstrapControlPlaneServer
         private RevokeServer $revokeServer,
     ) {}
 
-    public function handle(Team $team, bool $force, bool $recovery, AuditActor $actor): JoinTokenOutput
+    public function handle(Team $team, bool $force, bool $recovery, AuditActor $actor, ?SideBySidePlatform $sideBySide = null): JoinTokenOutput
     {
         $this->registerSigningKey->handle($this->signer, $actor);
 
@@ -49,6 +56,14 @@ final readonly class BootstrapControlPlaneServer
 
         if ($existing !== null && ! $force && ! $recovery) {
             return new JoinTokenOutput($existing->public_id, null, $this->signer->publicKey(), $this->signer->kid);
+        }
+
+        if ($existing !== null) {
+            $previous = $existing->ingressSwitch()->first();
+
+            if ($previous !== null) {
+                $sideBySide = $previous->status === ServerIngressMode::Public ? null : ($previous->platform ?? SideBySidePlatform::Other);
+            }
         }
 
         if ($recovery) {
@@ -74,6 +89,7 @@ final readonly class BootstrapControlPlaneServer
             null,
             $actor,
             controlPlane: true,
+            sideBySide: $sideBySide,
         );
 
         return new JoinTokenOutput(null, $issued->token, $this->signer->publicKey(), $this->signer->kid);

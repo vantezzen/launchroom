@@ -61,6 +61,10 @@ type throwaway struct {
 	network string
 	// noCaps adds no capability (imports run only client tools).
 	noCaps bool
+	// relayNetwork is a second network the container joins (an import
+	// with a same-host source: the import relay's lr-system-import,
+	// D142); the environment network stays its default gateway.
+	relayNetwork string
 }
 
 // throwawayStopTimeout is how long a throwaway engine may take to shut down.
@@ -109,10 +113,11 @@ func (e *Engine) createThrowaway(ctx context.Context, t throwaway) (string, erro
 
 // ImportContainer is the create request of an import's throwaway (exported
 // for dockerd-guard's shape tests): the database image, entrypoint sleep,
-// the environment network, no capabilities.
-func ImportContainer(serverID string, image state.ImageRef, network string, res state.Resources, seconds int, pol policy.Config) (*docker.ContainerCreate, error) {
+// the environment network, no capabilities; with relay, the import relay's
+// network beside it (D142).
+func ImportContainer(serverID string, image state.ImageRef, network, relay string, res state.Resources, seconds int, pol policy.Config) (*docker.ContainerCreate, error) {
 	return throwawayContainer(serverID, throwaway{
-		purpose: helperImport, image: image, resources: res, network: network, noCaps: true,
+		purpose: helperImport, image: image, resources: res, network: network, noCaps: true, relayNetwork: relay,
 		entrypoint: []string{"sleep"}, cmd: []string{strconv.Itoa(seconds)},
 	}, pol)
 }
@@ -137,6 +142,12 @@ func throwawayContainer(serverID string, t throwaway, pol policy.Config) (*docke
 	if t.network != "" {
 		networkMode = container.NetworkMode(t.network)
 		networking = &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{t.network: {}}}
+		if t.relayNetwork != "" {
+			// The relay's network has no route anywhere: the environment
+			// network keeps the default gateway.
+			networking.EndpointsConfig[t.network] = &network.EndpointSettings{GwPriority: 1}
+			networking.EndpointsConfig[t.relayNetwork] = &network.EndpointSettings{}
+		}
 	}
 	caps := slices.Clone(engineCapabilities)
 	if t.noCaps {

@@ -125,6 +125,11 @@ func (s *Server) discoverUpdater(ctx context.Context) (*UpdaterRule, error) {
 	}
 	l := self.Config.Labels
 	project, dir := l[composeProject], l[composeWorkingDir]
+	if project != "" && l[composeService] == GuardService {
+		s.mu.Lock()
+		s.installProject = project
+		s.mu.Unlock()
+	}
 	if project == "" || dir == "" || l[composeService] != GuardService {
 		return nil, errors.New("dockerd-guard does not run as the compose service " + GuardService)
 	}

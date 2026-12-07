@@ -7,9 +7,11 @@ import {
     FolderOpen,
     Globe,
     KeyRound,
+    Link2,
     TriangleAlert,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { CopyButton } from '@/components/copy-button';
 import { ProjectIcon } from '@/components/project-icon';
 import { StatusIcon } from '@/components/status';
 import type { StatusState } from '@/components/status';
@@ -105,6 +107,8 @@ export function DoneSummary({
                 )}
             </section>
 
+            {done.urlMap.length > 0 && <UrlMap entries={done.urlMap} />}
+
             <section
                 aria-labelledby="next-steps"
                 className="flex flex-col gap-3.5"
@@ -159,6 +163,120 @@ export function DoneSummary({
                 </ul>
             </section>
         </div>
+    );
+}
+
+/**
+ * Copied buckets (D144): where their files were and are, and the columns
+ * of the imported database that still link to the old place. launchroom
+ * reads, never rewrites.
+ */
+function UrlMap({
+    entries,
+}: {
+    entries: App.Data.Imports.Pages.ImportUrlMapData[];
+}) {
+    return (
+        <section aria-labelledby="url-map" className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-1">
+                <h2 id="url-map" className="type-heading">
+                    Links to your files
+                </h2>
+                <p className="max-w-[70ch] type-small text-muted-foreground">
+                    Files have new addresses here. launchroom doesn’t change the
+                    links stored in your data: update them in your app or with a
+                    query when you are ready.
+                </p>
+            </div>
+            <ul className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                {entries.map((entry) => (
+                    <li
+                        key={entry.bucket}
+                        className="flex flex-col gap-3 border-b px-4 py-4 last:border-b-0 sm:px-5"
+                    >
+                        <span className="flex items-center gap-2 type-label">
+                            <Link2
+                                aria-hidden="true"
+                                className="size-4 text-muted-foreground"
+                            />
+                            {entry.bucket}
+                        </span>
+                        <dl className="grid gap-x-4 gap-y-1.5 type-small sm:grid-cols-[max-content_1fr]">
+                            <dt className="text-muted-foreground">Was</dt>
+                            <dd className="flex min-w-0 flex-col gap-1">
+                                {entry.from.map((prefix) => (
+                                    <span
+                                        key={prefix}
+                                        className="flex min-w-0 items-center gap-1"
+                                    >
+                                        <code className="truncate type-mono-small">
+                                            {prefix}
+                                        </code>
+                                        <CopyButton
+                                            value={prefix}
+                                            label="old address"
+                                            size="xs"
+                                        />
+                                    </span>
+                                ))}
+                            </dd>
+                            <dt className="text-muted-foreground">Now</dt>
+                            <dd className="flex min-w-0 items-center gap-1">
+                                {entry.to ? (
+                                    <>
+                                        <code className="truncate type-mono-small">
+                                            {entry.to}
+                                        </code>
+                                        <CopyButton
+                                            value={entry.to}
+                                            label="new address"
+                                            size="xs"
+                                        />
+                                    </>
+                                ) : (
+                                    <span className="text-muted-foreground">
+                                        {entry.hint}
+                                    </span>
+                                )}
+                            </dd>
+                        </dl>
+                        {entry.columns.length > 0 ? (
+                            <div className="flex flex-col gap-1">
+                                <span className="type-small text-muted-foreground">
+                                    Still linking to the old address
+                                </span>
+                                <ul className="flex flex-col gap-0.5">
+                                    {entry.columns.map((column) => (
+                                        <li
+                                            key={`${column.table}.${column.column}`}
+                                            className="flex items-baseline justify-between gap-3 type-small"
+                                        >
+                                            <code className="truncate type-mono-small">
+                                                {column.table}.{column.column}
+                                            </code>
+                                            <span className="shrink-0 text-muted-foreground tabular-nums">
+                                                {column.rows.toLocaleString()}
+                                                {column.capped ? '+' : ''}{' '}
+                                                {column.rows === 1
+                                                    ? 'row'
+                                                    : 'rows'}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : (
+                            entry.scanned && (
+                                <span className="type-small text-muted-foreground">
+                                    No column of the imported database links to
+                                    the old address.
+                                </span>
+                            )
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 

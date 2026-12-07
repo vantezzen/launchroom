@@ -1,0 +1,70 @@
+[
+  {
+    "id": "e7845d1c2a3b49",
+    "name": "quiet-pond-5120",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry.fly.io",
+      "repository": "acme-uploads",
+      "tag": "deployment-01JE1A2B3C4D5E6F7G8H9J0K1M",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q2E7845D1C",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:e784:5d1c:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry.fly.io/acme-uploads:deployment-01JE1A2B3C4D5E6F7G8H9J0K1M",
+      "env": {
+        "UPLOAD_DIR": "/data",
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app"
+      },
+      "init": {},
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 3000,
+          "ports": [
+            {
+              "port": 80,
+              "handlers": [
+                "http"
+              ],
+              "force_https": true
+            },
+            {
+              "port": 443,
+              "handlers": [
+                "tls",
+                "http"
+              ]
+            }
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "volume": "vol_4y5n6m7k8j9h0g1f",
+          "path": "/data",
+          "name": "uploads_data"
+        }
+      ]
+    }
+  }
+]

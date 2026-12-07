@@ -1,0 +1,93 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1/apps?org_slug=acme",
+    "file": "apps.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/postgres?org_slug=acme",
+    "file": "postgres.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/postgres/gjpkdon3nkerylw0",
+    "file": "postgres.acme-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-web/machines",
+    "file": "machines.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-web/volumes",
+    "file": "volumes.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-web/secrets",
+    "file": "secrets.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-web/certificates",
+    "file": "certificates.acme-web.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-uploads/machines",
+    "file": "machines.acme-uploads.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-uploads/volumes",
+    "file": "volumes.acme-uploads.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-uploads/secrets",
+    "file": "secrets.acme-uploads.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-uploads/certificates",
+    "file": "certificates.acme-uploads.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-pg/machines",
+    "file": "machines.acme-pg.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-pg/volumes",
+    "file": "volumes.acme-pg.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-status/machines",
+    "file": "machines.acme-status.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-status/volumes",
+    "file": "volumes.acme-status.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-status/secrets",
+    "file": "secrets.acme-status.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps/acme-status/certificates",
+    "file": "certificates.acme-status.json"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/apps?org_slug=personal",
+    "file": "not-found.json",
+    "status": 404
+  }
+]

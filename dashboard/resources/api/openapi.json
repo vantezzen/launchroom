@@ -7969,7 +7969,7 @@
                         "maxLength": 65536
                     },
                     "text": {
-                        "description": "A project name (rename) or a cron expression (set_schedule).",
+                        "description": "A project name (rename), a cron expression (set_schedule), an access key id (provide_keys, sealed with `value`, its secret) or the volume name typed to confirm a copy from the server (copy_from_server).",
                         "type": [
                             "string",
                             "null"
@@ -9874,6 +9874,15 @@
                         ],
                         "maxLength": 255,
                         "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,254}$"
+                    },
+                    "code": {
+                        "description": "Platforms with a dashboard login only (CapRover): the two-factor code for the one sign-in. Never stored.",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 16,
+                        "pattern": "^[0-9]{4,16}$"
                     }
                 },
                 "required": [
@@ -10150,13 +10159,14 @@
             "DataPath": {
                 "type": "string",
                 "enum": [
+                    "same_host",
                     "url",
                     "backup_file",
                     "backup_link",
                     "upload",
                     "empty"
                 ],
-                "description": "How one logical database's data comes in, best first: pulled by the target server from a connection URL (D55), streamed from a dump file the source already wrote to S3 (`db_import` source `remote_file`), streamed from a dump at a link the user pasted (Heroku's `pg:backups:url`, also `remote_file`), uploaded by the user, or not at all."
+                "description": "How one logical database's data comes in, best first: read on the same server through launchroomd's import relay when the old platform runs there (D142, `db_import` source `same_host`), pulled by the target server from a connection URL (D55), streamed from a dump file the source already wrote to S3 (`db_import` source `remote_file`), streamed from a dump at a link the user pasted (Heroku's `pg:backups:url`, also `remote_file`), uploaded by the user, or not at all."
             },
             "DataSubject": {
                 "type": "string",
@@ -10175,7 +10185,12 @@
                     "secret_connection_string",
                     "netlify_database_owner",
                     "heroku_pg_backups",
-                    "render_ip_allow_list"
+                    "render_ip_allow_list",
+                    "caprover_port_mapping",
+                    "portainer_publish_port",
+                    "fly_proxy",
+                    "supabase_network_restrictions",
+                    "docker_host_dump"
                 ],
                 "description": "What the user does at the source so a launchroom server can reach a database for the copy, shown as steps on the reach_database question."
             },
@@ -11485,7 +11500,7 @@
             },
             "ImportCopyLatestData": {
                 "type": "object",
-                "description": "Copy latest data for one database on the cutover page: the copy runs again with replace once the user confirmed the old app is stopped.",
+                "description": "Copy latest data for one database on the cutover page: the copy runs again with replace once the user confirmed the old app is stopped. `estimate` says how long it takes from the first copy's measurement, `consequence` what happens meanwhile (D145).",
                 "properties": {
                     "itemId": {
                         "type": "string"
@@ -11511,6 +11526,16 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "estimate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "consequence": {
+                        "type": "string",
+                        "default": ""
                     }
                 },
                 "required": [
@@ -11753,6 +11778,12 @@
                     "revokeHint": {
                         "description": "Where to revoke the token at the source.",
                         "type": "string"
+                    },
+                    "urlMap": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportUrlMapData"
+                        }
                     }
                 },
                 "required": [
@@ -12090,9 +12121,10 @@
                     "project",
                     "database",
                     "volume",
-                    "domain"
+                    "domain",
+                    "bucket"
                 ],
-                "description": "One row of an import run: a launchroom project, the data of one logical database, the files of one volume, or one domain to switch."
+                "description": "One row of an import run: a launchroom project, the data of one logical database, the files of one volume, one domain to switch, or the files of one bucket."
             },
             "ImportItemStatus": {
                 "type": "string",
@@ -12124,9 +12156,12 @@
                     "fill",
                     "filled",
                     "dns",
-                    "live"
+                    "live",
+                    "list_files",
+                    "copy_files",
+                    "files_copied"
                 ],
-                "description": "Where an import item is in its kind's sequence. Each step leads only to the next one of the same kind; the last one is final. - project: create (ApplyBlueprint without deploying) → prepare (its databases start alone, prepare_import) → wait_for_data → deploy → health → ready; - database: reach (db_import inspect) → copy (db_import replace) → verify (row or document counts) → done; - volume: upload (waits for the user's archive) → fill (volume_import) → filled; - domain: dns (added, waits for the records to point here) → live."
+                "description": "Where an import item is in its kind's sequence. Each step leads only to the next one of the same kind; the last one is final. - project: create (ApplyBlueprint without deploying) → prepare (its databases start alone, prepare_import) → wait_for_data → deploy → health → ready; - database: reach (db_import inspect) → copy (db_import replace) → verify (row or document counts) → done; - volume: upload (waits for the user's archive) → fill (volume_import) → filled; - domain: dns (added, waits for the records to point here) → live; - bucket: list_files (object_copy inspect) → copy_files (object_copy copy) → files_copied."
             },
             "ImportPlanDataItemData": {
                 "type": "object",
@@ -12529,6 +12564,14 @@
                     "tables": {
                         "type": "integer"
                     },
+                    "keys": {
+                        "description": "Keys a Redis or Valkey target holds afterwards.",
+                        "type": "integer"
+                    },
+                    "sourceKeys": {
+                        "description": "Keys the source held (its databases, or the RDB file's keys that hadn't expired), 0 when unknown.",
+                        "type": "integer"
+                    },
                     "files": {
                         "type": "integer"
                     },
@@ -12565,6 +12608,8 @@
                 },
                 "required": [
                     "tables",
+                    "keys",
+                    "sourceKeys",
                     "files",
                     "sizeBytes",
                     "serverVersion",
@@ -12938,6 +12983,12 @@
                         "items": {
                             "$ref": "#/components/schemas/ImportRunItemData"
                         }
+                    },
+                    "buckets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRunItemData"
+                        }
                     }
                 },
                 "required": [
@@ -13192,6 +13243,16 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "importRelay": {
+                        "description": "It copies databases of another platform on it through its import relay (D142).",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "foreignVolumeCopy": {
+                        "description": "It copies volumes of another platform on it (D142).",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "required": [
@@ -13277,7 +13338,8 @@
                 "enum": [
                     "file",
                     "url",
-                    "remote_file"
+                    "remote_file",
+                    "same_host"
                 ],
                 "description": "Where an import reads from (protocol ImportSourceKind)."
             },
@@ -13374,6 +13436,19 @@
                         "description": "The user guide's section for this platform, a path under the docs (\"migrate/from-another-platform#heroku\").",
                         "type": "string",
                         "default": "migrate/from-another-platform"
+                    },
+                    "codeLabel": {
+                        "description": "Platforms with only a dashboard login (CapRover): the optional two-factor code field for the one sign-in.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "codeHint": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -13388,6 +13463,81 @@
                     "tokenWhere",
                     "scopes",
                     "readOnly"
+                ],
+                "additionalProperties": false
+            },
+            "ImportUrlColumnData": {
+                "type": "object",
+                "description": "A column of the imported database holding links to old files (D144).",
+                "properties": {
+                    "table": {
+                        "description": "`schema.table` (Postgres) or `table`.",
+                        "type": "string"
+                    },
+                    "column": {
+                        "type": "string"
+                    },
+                    "rows": {
+                        "type": "integer"
+                    },
+                    "capped": {
+                        "description": "Counted up to 100,000.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "table",
+                    "column",
+                    "rows",
+                    "capped"
+                ],
+                "additionalProperties": false
+            },
+            "ImportUrlMapData": {
+                "type": "object",
+                "description": "One copied bucket on the done screen: the URL prefixes its files had at the source and have here, and the columns of the imported database whose values still start with an old one (the read-only scan). launchroom never rewrites them.",
+                "properties": {
+                    "bucket": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "to": {
+                        "description": "The new prefix, or null while the files have no public address.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "hint": {
+                        "description": "What makes them reachable when `to` is null.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportUrlColumnData"
+                        }
+                    },
+                    "scanned": {
+                        "description": "The scan ran (false: no database to read, or it failed).",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "bucket",
+                    "from",
+                    "to",
+                    "hint",
+                    "columns",
+                    "scanned"
                 ],
                 "additionalProperties": false
             },
@@ -14044,7 +14194,10 @@
                     "keep_at_source",
                     "without_extension",
                     "set_schedule",
-                    "pick_repository"
+                    "pick_repository",
+                    "copy",
+                    "provide_keys",
+                    "copy_from_server"
                 ],
                 "description": "One answer to a Needs-you question (NeedsYouType::choices())."
             },
@@ -14146,6 +14299,13 @@
                             "null"
                         ]
                     },
+                    "volume": {
+                        "description": "volume_data: the old platform's volume on the same server, which the user types to copy it (D142).",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "extension": {
                         "description": "unsupported_extension: the extension.",
                         "type": [
@@ -14164,6 +14324,17 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "default": {
+                        "description": "The choice the plan follows until one is given, when it depends on this question's subject (persistent_redis: Copy when the source is reachable); null: the type's default, if any.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/NeedsYouChoice"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     }
                 },
@@ -14188,9 +14359,11 @@
                     "registry_credentials",
                     "volume_data",
                     "persistent_redis",
+                    "redis_data",
                     "unsupported_extension",
                     "cron_schedule",
-                    "pick_repository"
+                    "pick_repository",
+                    "bucket_keys"
                 ],
                 "description": "The decisions an import can't make itself, each with one inline answer. `split_central_database` of the proposal is gone: a central database is always one project (D134)."
             },
@@ -14569,6 +14742,15 @@
                         "type": "string",
                         "minLength": 8,
                         "maxLength": 4096
+                    },
+                    "code": {
+                        "description": "Platforms with a dashboard login only (CapRover): the two-factor code for the one sign-in. Never stored.",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 16,
+                        "pattern": "^[0-9]{4,16}$"
                     }
                 },
                 "required": [
@@ -14938,7 +15120,8 @@
                     "image",
                     "database",
                     "worker",
-                    "cron"
+                    "cron",
+                    "bucket"
                 ],
                 "description": "Service kinds."
             },
@@ -15081,7 +15264,8 @@
                     "worker",
                     "cron",
                     "image",
-                    "compose"
+                    "compose",
+                    "template"
                 ],
                 "description": "What a service at the source is: an app built from git, a static site, a background worker, a scheduled job, a prebuilt image or a Compose stack."
             },

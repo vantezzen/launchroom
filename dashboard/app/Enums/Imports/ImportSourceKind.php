@@ -39,8 +39,14 @@ enum ImportSourceKind: string
             self::Fly => 'Fly.io',
             self::CapRover => 'CapRover',
             self::Portainer => 'Portainer',
-            self::DockerHost => 'A Docker host',
+            self::DockerHost => 'Docker host',
         };
+    }
+
+    /** Connected with a token (every platform but a Docker host, which is one of the team's own servers, D143). */
+    public function connectsWithToken(): bool
+    {
+        return $this !== self::DockerHost;
     }
 
     /** A panel the user runs themselves: connecting needs its address. */

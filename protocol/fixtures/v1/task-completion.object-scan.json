@@ -1,0 +1,27 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "objectCopy": {
+    "mode": "scan",
+    "columns": [
+      {
+        "table": "public.users",
+        "column": "avatar_url",
+        "prefix": 0,
+        "rows": 1203
+      },
+      {
+        "table": "public.posts",
+        "column": "cover",
+        "prefix": 1,
+        "rows": 100000,
+        "capped": true
+      }
+    ],
+    "columnsScanned": 412,
+    "columnsSkipped": 3,
+    "durationMs": 9100
+  }
+}

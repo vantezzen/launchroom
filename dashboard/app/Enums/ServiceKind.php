@@ -25,6 +25,13 @@ enum ServiceKind: string
     case Cron = 'cron';
 
     /**
+     * S3-compatible storage on its own volume, served by a storage engine
+     * with the buckets launchroomd creates (D144). Private by default: no
+     * generated domain, reached by slug on the environment network.
+     */
+    case Bucket = 'bucket';
+
+    /**
      * Whether deployments of this kind need an image build (or the parent's build).
      */
     public function isBuilt(): bool
@@ -50,11 +57,23 @@ enum ServiceKind: string
     }
 
     /**
-     * Whether the kind serves HTTP and gets generated domains when it has a port.
+     * Whether the kind serves HTTP (domains, routes, a private URL). Apps and
+     * images get a generated domain when they have a port; a Bucket service
+     * gets a domain only when someone adds one (ServiceProvisioner).
      */
     public function isWeb(): bool
     {
-        return in_array($this, [self::App, self::Image], true);
+        return in_array($this, [self::App, self::Image, self::Bucket], true);
+    }
+
+    /**
+     * An engine owns the service's image, command, volume and generated
+     * credentials: databases and Bucket services. People change their
+     * version, size and (for buckets) the bucket list, never the command.
+     */
+    public function isManaged(): bool
+    {
+        return in_array($this, [self::Database, self::Bucket], true);
     }
 
     /**
@@ -71,7 +90,7 @@ enum ServiceKind: string
      */
     public function canMountSharedVolume(): bool
     {
-        return $this !== self::Database;
+        return ! $this->isManaged();
     }
 
     /**
@@ -90,6 +109,7 @@ enum ServiceKind: string
             self::App => ServiceSourceType::Git,
             self::Image => ServiceSourceType::Image,
             self::Database => ServiceSourceType::Database,
+            self::Bucket => ServiceSourceType::Bucket,
             self::Worker, self::Cron => null,
         };
     }
@@ -100,6 +120,7 @@ enum ServiceKind: string
             self::App => 'git repository',
             self::Image => 'image reference',
             self::Database => 'database engine',
+            self::Bucket => 'storage engine',
             self::Worker, self::Cron => 'parent app',
         };
     }
@@ -116,6 +137,7 @@ enum ServiceKind: string
             self::App => ['rootDirectory', 'branch', 'build', 'deploy', 'domains', 'volumes', 'connections'],
             self::Image => ['image', 'deploy', 'domains', 'volumes', 'connections'],
             self::Database => ['engine', 'version'],
+            self::Bucket => ['buckets', 'domains'],
             self::Worker, self::Cron => ['of', 'branch', 'deploy', 'connections'],
         };
     }

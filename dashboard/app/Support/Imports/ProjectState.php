@@ -34,6 +34,15 @@ final class ProjectState
     /** @var array<string, array<string, string>> environment ref => source key => shared key the services reference */
     public array $needShared = [];
 
+    /** @var array<string, array<string, string>> template service ref => template service => blueprint key */
+    public array $templateServices = [];
+
+    /** @var array<string, array<string, string>> service ref => variable key => the value pointing at the Bucket service (D144) */
+    public array $bucketVariables = [];
+
+    /** @var array<string, list<BlueprintVariable>> service ref => variables added for its Bucket service (an endpoint plain AWS didn't need) */
+    public array $bucketExtras = [];
+
     /** @var array<string, true> */
     private array $taken = [];
 

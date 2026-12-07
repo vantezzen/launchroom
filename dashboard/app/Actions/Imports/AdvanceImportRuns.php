@@ -12,6 +12,7 @@ use App\Jobs\Imports\DiscoverImportSourceJob;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\User;
+use App\Services\Imports\ImportDatabaseLogins;
 use App\Support\Imports\ItemFlow;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -34,10 +35,12 @@ final readonly class AdvanceImportRuns
         private AdvanceProjectItem $projects,
         private AdvanceDatabaseItem $databases,
         private AdvanceVolumeItem $volumes,
+        private AdvanceBucketItem $buckets,
         private AdvanceDomainItem $domains,
         private FinishImportRun $finish,
         private NotifyImportRun $notify,
         private FollowLatestCopies $latest,
+        private ImportDatabaseLogins $logins,
     ) {}
 
     public function handle(?int $runId = null): int
@@ -58,8 +61,15 @@ final readonly class AdvanceImportRuns
 
         foreach ($ids as $id) {
             try {
-                // Several steps can follow each other in one call.
-                for ($i = 0; $i < 8 && $this->advance($id); $i++) {
+                // Several steps can follow each other in one call; logins that
+                // expire are opened at the source between them, outside the lock.
+                for ($i = 0; $i < 8; $i++) {
+                    $this->logins->beforeTick($id);
+
+                    if (! $this->advance($id)) {
+                        break;
+                    }
+
                     $advanced++;
                 }
             } catch (Throwable $e) {
@@ -107,6 +117,7 @@ final readonly class AdvanceImportRuns
                     ImportItemKind::Database => $this->databases->handle($run, $item),
                     ImportItemKind::Volume => $this->volumes->handle($run, $item),
                     ImportItemKind::Domain => $this->domains->handle($run, $item, $user),
+                    ImportItemKind::Bucket => $this->buckets->handle($run, $item),
                 } || $changed;
 
                 // Steps change the item in memory; one save per item and tick.

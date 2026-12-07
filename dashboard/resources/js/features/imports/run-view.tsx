@@ -6,6 +6,7 @@ import {
     Globe,
     HardDrive,
     Layers,
+    Package,
     RotateCcw,
     Upload,
 } from 'lucide-react';
@@ -243,6 +244,20 @@ export function ProjectRunCard({
                             key={entry.id}
                             item={entry}
                             icon={<HardDrive className="size-4" />}
+                            mono
+                            actions={actions}
+                        />
+                    ))}
+                </Group>
+            )}
+
+            {project.buckets.length > 0 && (
+                <Group>
+                    {project.buckets.map((entry) => (
+                        <SimpleRow
+                            key={entry.id}
+                            item={entry}
+                            icon={<Package className="size-4" />}
                             mono
                             actions={actions}
                         />
@@ -501,6 +516,27 @@ function UploadDump({
     );
 }
 
+/**
+ * The line under a row's label: the reason while it waits, the step while
+ * it runs and its own detail once done. A volume or bucket copy also says
+ * how far it got ("1,204 of 3,890 files") and what it copied in the end.
+ */
+function rowLine(item: Item): string | null {
+    const counted = item.kind === 'volume' || item.kind === 'bucket';
+
+    if (item.status === 'waiting' && item.message) {
+        return item.message;
+    }
+
+    if (item.status === 'running' || item.status === 'waiting') {
+        return counted && item.message ? item.message : stepLabel(item.step);
+    }
+
+    return counted && item.status === 'done' && item.message
+        ? item.message
+        : item.detail;
+}
+
 function SimpleRow({
     item,
     icon,
@@ -549,12 +585,7 @@ function SimpleRow({
                         </span>
                     )}
                     <span className="truncate type-small text-muted-foreground">
-                        {item.status === 'waiting' && item.message
-                            ? item.message
-                            : item.status === 'running' ||
-                                item.status === 'waiting'
-                              ? stepLabel(item.step)
-                              : item.detail}
+                        {rowLine(item)}
                     </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:pl-11">

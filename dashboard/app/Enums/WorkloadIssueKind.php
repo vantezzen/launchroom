@@ -15,6 +15,8 @@ enum WorkloadIssueKind: string
     case WrongPort = 'wrong_port';
     /** launchroomd restarted a serving replica 3 times in an hour for failing its health check and leaves it alone now (HealthSpec.restartAfter). */
     case Unresponsive = 'unresponsive';
+    /** launchroomd couldn't create a Bucket service's buckets or set their access yet (WorkloadSpec.buckets, D144); it keeps trying. */
+    case BucketSetup = 'bucket_setup';
 
     public function portHint(): ?PortHint
     {

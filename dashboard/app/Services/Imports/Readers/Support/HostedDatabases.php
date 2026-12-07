@@ -149,7 +149,7 @@ final class HostedDatabases
 
         $names[$name] = true;
         $notes = $provider === 'supabase'
-            ? [new SourceUnsupported(UnsupportedFeature::Other, 'The data comes along, Supabase’s own services (Auth, Storage, Realtime) don’t: apps that call them keep using Supabase.')]
+            ? [new SourceUnsupported(UnsupportedFeature::Other, 'The data comes along, Supabase’s own services (Auth, Storage, Realtime) don’t: apps that call them keep using Supabase. To move Supabase as a whole, import the Supabase project instead.')]
             : [];
 
         $best = self::dumpUrl($engine, $urls);

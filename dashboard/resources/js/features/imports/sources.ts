@@ -24,6 +24,12 @@ const PHASES: Partial<Record<SourceKind, Phase[]>> = {
     netlify: ALL_PHASES.filter((phase) => phase !== 'backups'),
     render: ALL_PHASES.filter((phase) => phase !== 'backups'),
     vercel: ['projects', 'services', 'variables', 'domains'],
+    fly: ['projects', 'services', 'variables', 'databases', 'domains'],
+    // Two reads for the whole instance (CapRover), or a list and inspects (Portainer).
+    caprover: ['projects', 'services', 'databases'],
+    portainer: ['projects', 'services', 'databases'],
+    // The server reads everything in one task (D143), then the containers are mapped.
+    docker_host: ['projects', 'services'],
 };
 
 /** The user guide's section for a platform (the server's option says it). */

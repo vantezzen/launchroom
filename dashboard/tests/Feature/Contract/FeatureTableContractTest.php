@@ -81,7 +81,7 @@ test('a task spec requires the features of the fields and values it carries', fu
             $expected[] = $vocabulary['valueFeatures']['GitProvider'][data_get($task['spec'], $provider)] ?? null;
         }
 
-        if (in_array($type, [DaemonTaskType::Inventory, DaemonTaskType::InspectContainer, DaemonTaskType::Hibernation], true)) {
+        if (in_array($type, [DaemonTaskType::Inventory, DaemonTaskType::InspectContainer, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy, DaemonTaskType::HostInspection], true)) {
             $expected[] = $vocabulary['taskFeatures'][$type->value];
         }
 

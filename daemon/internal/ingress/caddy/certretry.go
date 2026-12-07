@@ -8,6 +8,8 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -74,7 +76,12 @@ func (m *Manager) RetryCertificates(ctx, bg context.Context, hosts []state.Hostn
 		m.certRetryAt = now
 		m.mu.Unlock()
 	}
-	port := m.o.Render.HTTPSPort
+	m.mu.Lock()
+	port := m.httpsPort // the standby port while in standby (D141)
+	m.mu.Unlock()
+	if port == 0 {
+		port = m.o.Render.HTTPSPort
+	}
 	if port == 0 {
 		port = 443
 	}
@@ -87,6 +94,64 @@ func (m *Manager) RetryCertificates(ctx, bg context.Context, hosts []state.Hostn
 	default:
 	}
 	return start, nil
+}
+
+// certSwitchKnocks bounds the TLS connections obtainAfterSwitch keeps open
+// at once.
+const certSwitchKnocks = 4
+
+// obtainAfterSwitch starts certificates right after a side-by-side server
+// switched from standby to public (D141, docs/05 §4.2): in standby only the
+// hosts its DNS provider covers got certificates (DNS-01). Caddy starts the
+// managed hosts' issuance itself when the public config loads, but an
+// on-demand host (a custom domain) would wait for its first visitor, so
+// every routed host without an issued certificate, and not waiting for its
+// CA's rate limit, gets a connection now, as "Retry now" would. Returns the
+// hosts it started (in the background, bounded by certRetryHandshake).
+func (m *Manager) obtainAfterSwitch(bg context.Context) []string {
+	m.mu.Lock()
+	routed := Hosts(m.lastRoutes)
+	certs, port := slices.Clone(m.certs), m.httpsPort
+	m.mu.Unlock()
+	if port == 0 {
+		port = m.o.Render.HTTPSPort
+	}
+	if port == 0 {
+		port = 443
+	}
+	now := m.o.Now()
+	var hosts []string
+	for _, h := range routed {
+		if strings.HasPrefix(h, "*.") || slices.Contains(hosts, h) {
+			continue
+		}
+		i := slices.IndexFunc(certs, func(c state.CertificateStatus) bool { return string(c.Host) == h })
+		if i >= 0 && (certs[i].State == state.CertIssued || certs[i].RetryAfter != nil && certs[i].RetryAfter.After(now)) {
+			continue
+		}
+		hosts = append(hosts, h)
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	m.o.Log.Info("obtaining certificates after the switch", "hosts", len(hosts))
+	go func() {
+		sem := make(chan struct{}, certSwitchKnocks)
+		var wg sync.WaitGroup
+		for _, h := range hosts {
+			sem <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-sem }()
+				m.knock(bg, h, port)
+			})
+		}
+		wg.Wait()
+		select { // fresh statuses soon
+		case m.certKick <- struct{}{}:
+		default:
+		}
+	}()
+	return hosts
 }
 
 // knock opens a TLS connection to the edge for host, so Caddy obtains an

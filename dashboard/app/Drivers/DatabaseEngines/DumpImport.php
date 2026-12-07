@@ -17,10 +17,12 @@ final readonly class DumpImport
     /**
      * @param  list<string>  $formats  protocol DataFormat values
      * @param  list<string>  $urlSchemes  the first is the one named in errors
-     * @param  'tables'|'collections'  $objects  what the inspection counts
+     * @param  'tables'|'collections'|'keys'  $objects  what the inspection counts
      * @param  string|null  $dumpTool  a dump tool whose own version must not be newer than the target
      * @param  int|null  $singleNumberMajorsFrom  first major version numbered without a minor (Postgres 10)
      * @param  string|null  $sqlFormat  the format SQL without a dump tool's header is imported as (null: refused)
+     * @param  bool  $urlNeedsDatabase  a URL names the database in its path (Redis: an optional database index, every database is copied)
+     * @param  bool  $versionChecked  files are refused when they come from a newer version (RDB files: launchroomd decides per key type)
      */
     public function __construct(
         public DatabaseEngine $engine,
@@ -32,6 +34,8 @@ final readonly class DumpImport
         public ?string $dumpTool = null,
         public ?int $singleNumberMajorsFrom = null,
         public ?string $sqlFormat = null,
+        public bool $urlNeedsDatabase = true,
+        public bool $versionChecked = true,
     ) {}
 
     /**

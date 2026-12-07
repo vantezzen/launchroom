@@ -20,6 +20,7 @@ final class ImportRunProjectData extends Data
      * @param  list<ImportRunItemData>  $databases
      * @param  list<ImportRunItemData>  $volumes
      * @param  list<ImportRunItemData>  $domains
+     * @param  list<ImportRunItemData>  $buckets  object storage (D144)
      */
     public function __construct(
         public string $key,
@@ -32,5 +33,6 @@ final class ImportRunProjectData extends Data
         public array $databases,
         public array $volumes,
         public array $domains,
+        public array $buckets = [],
     ) {}
 }

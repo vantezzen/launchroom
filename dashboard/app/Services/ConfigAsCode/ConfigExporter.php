@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\ConfigAsCode;
 
+use App\Data\Services\BucketSettings;
+use App\Data\Services\BucketSource;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
@@ -112,6 +114,10 @@ final readonly class ConfigExporter
         if ($source instanceof DatabaseSource) {
             $out['engine'] = $source->engine->value;
             $out['version'] = $source->version;
+        }
+
+        if ($source instanceof BucketSource) {
+            $out['buckets'] = array_map(static fn (BucketSettings $bucket): array => $bucket->public ? ['name' => $bucket->name, 'public' => true] : ['name' => $bucket->name], $source->buckets);
         }
 
         if ($service->kind->requiresParent() && $service->parentId !== null && isset($slugs[$service->parentId])) {

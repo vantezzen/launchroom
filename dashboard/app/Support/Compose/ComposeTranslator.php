@@ -1068,8 +1068,34 @@ final class ComposeTranslator
         }
 
         if (preg_match_all('/Host\(`([^`]+)`\)/', $text, $hosts) > 0) {
-            $draft->note(Note::Warning, 'Add '.implode(', ', array_unique($hosts[1])).' as a domain after the import (labels aren’t applied).', "{$base}.labels", $this->lines->line("{$base}.labels"));
+            $draft->note(Note::Warning, self::labelDomainsNote(array_values(array_unique($hosts[1]))), "{$base}.labels", $this->lines->line("{$base}.labels"));
         }
+    }
+
+    /**
+     * The note for proxy-label hosts nobody adds as a domain: an importer
+     * that brings those domains itself drops the hosts it covers
+     * (labelDomainHosts).
+     *
+     * @param  list<string>  $hosts
+     */
+    public static function labelDomainsNote(array $hosts): string
+    {
+        return 'Add '.implode(', ', $hosts).' as a domain after the import (labels aren’t applied).';
+    }
+
+    /**
+     * The hosts a labelDomainsNote names; null for every other note.
+     *
+     * @return list<string>|null
+     */
+    public static function labelDomainHosts(BlueprintNote $note): ?array
+    {
+        if (preg_match('/^Add (.+) as a domain after the import \(labels aren’t applied\)\.$/u', $note->message, $m) !== 1) {
+            return null;
+        }
+
+        return explode(', ', $m[1]);
     }
 
     private function networkMode(ServiceDraft $draft, mixed $value, string $path, ?int $line): void
@@ -2215,8 +2241,8 @@ final class ComposeTranslator
             if ($target->kind === ServiceKind::Database || ($target->port !== null && $target->kind->isWeb())) {
                 $draft->connections[$target->key] ??= ConnectionStyle::Url;
                 $draft->note(Note::Translated, $target->kind === ServiceKind::Database
-                    ? "Connected to {$target->name} on the canvas (launchroom starts databases first)."
-                    : "Connected to {$target->name} on the canvas.", $path, $line);
+                    ? "Connected to {$target->name} on the canvas."
+                    : "Connected to {$target->name} on the canvas. On the first deploy it starts once {$target->name} runs.", $path, $line);
 
                 continue;
             }

@@ -19,6 +19,7 @@ use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
+use App\Enums\DatabaseEngine;
 use App\Enums\DeploymentStatus;
 use App\Enums\Moves\MoveItemKind;
 use App\Enums\Moves\MoveItemStatus;
@@ -44,6 +45,7 @@ use App\Models\Transfers\DataImportRun;
 use App\Models\Volume;
 use App\Queries\ServicesOnServer;
 use App\Services\Moves\MovePlanner;
+use App\Services\Transfers\ImportTarget;
 use App\Support\Refusal;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
@@ -393,6 +395,24 @@ test('a service with files is held while its volume is created on the target and
     expect($files->refresh()->status)->toBe(MoveItemStatus::Preparing)
         ->and(collect(Projects::nodeState($this->target)['volumes'] ?? [])->pluck('id')->all())->toContain($volume->public_id)
         ->and(workloadOn($app, $this->target))->toBeNull();
+});
+
+test('Redis and Valkey move as a copy of their stopped volume, though they take imports', function (): void {
+    $project = Projects::create($this->team, 'cache');
+    $valkey = Projects::database($project, 'valkey', '8');
+    resolve(DeployEnvironment::class)->handle($project->production()->sole(), null, AuditActor::system());
+
+    for ($i = 0; $i < 4; $i++) {
+        Projects::report($this->source);
+    }
+
+    $instance = ServiceInstance::query()->where('service_id', $valkey->id)->sole();
+    // Its data lives on the source, wherever the scheduler put the new service.
+    Volume::query()->where('service_instance_id', $instance->id)->update(['server_id' => $this->source->id]);
+
+    expect(ImportTarget::accepts(DatabaseEngine::Valkey))->toBeTrue()
+        ->and(MovePlanner::kindOf($instance->load('volumes'), $this->source))->toBe(MoveItemKind::Files)
+        ->and(MovePlanner::kindOf($this->postgres->load('volumes'), $this->source))->toBe(MoveItemKind::Dump);
 });
 
 test('the source drains: new deployments go to the target while the move is open', function (): void {

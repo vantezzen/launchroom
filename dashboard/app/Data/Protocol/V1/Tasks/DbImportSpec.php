@@ -26,6 +26,10 @@ final class DbImportSpec extends TaskSpec
         public ?DbImportSource $source = null,
         public ?string $targetDatabase = null,
         public ?bool $replace = null,
+        /** `supabase`: a Supabase project's roles, schema and data into a Supabase template's database (D134). */
+        public ?string $profile = null,
+        /** Copies a large Postgres source with several jobs (pg_dump/pg_restore -j through a staging volume, D145); servers with `finalCopy`. */
+        public ?bool $parallel = null,
     ) {}
 
     public function type(): DaemonTaskType
@@ -35,10 +39,29 @@ final class DbImportSpec extends TaskSpec
 
     /**
      * Older servers refuse a remote file source and a target database
-     * (strict decoding). Creators check the feature first, with a message.
+     * (strict decoding), and imports into Redis or Valkey (their engine
+     * check). Creators check the features first, with a message.
      */
     public function requiredFeatures(): array
     {
-        return $this->targetDatabase !== null || $this->source?->kind === 'remote_file' ? [DaemonFeature::ProjectImports] : [];
+        $features = $this->targetDatabase !== null || $this->source?->kind === 'remote_file' ? [DaemonFeature::ProjectImports] : [];
+
+        if (in_array($this->engine, ['redis', 'valkey'], true)) {
+            $features[] = DaemonFeature::RedisImports;
+        }
+
+        if ($this->profile !== null) {
+            $features[] = DaemonFeature::SupabaseImports;
+        }
+
+        if ($this->parallel === true) {
+            $features[] = DaemonFeature::FinalCopy;
+        }
+
+        if ($this->source?->kind === 'same_host') {
+            $features[] = DaemonFeature::ImportRelay;
+        }
+
+        return $features;
     }
 }

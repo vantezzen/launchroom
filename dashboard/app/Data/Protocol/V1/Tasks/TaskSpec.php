@@ -120,6 +120,8 @@ abstract class TaskSpec extends Data
             DaemonTaskType::CertRetry => CertRetrySpec::class,
             DaemonTaskType::Hibernation => HibernationTaskSpec::class,
             DaemonTaskType::CronRequest => CronRequestTaskSpec::class,
+            DaemonTaskType::ObjectCopy => ObjectCopySpec::class,
+            DaemonTaskType::HostInspection => HostInspectionSpec::class,
         };
     }
 

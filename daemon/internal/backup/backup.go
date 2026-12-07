@@ -70,6 +70,14 @@ type Options struct {
 	Free func(path string) (int64, bool)
 	// Remote configures downloads of remote_file import sources (D134).
 	Remote RemoteOptions
+	// SameHost enables same-host imports (D142; nil: unsupported).
+	SameHost *SameHostOptions
+	// ImportJobs is how many jobs a parallel Postgres copy may use
+	// (DbImportSpec.parallel, D145); below 2 every copy is one stream.
+	ImportJobs int
+	// StageFree returns the free bytes where Docker keeps volumes (a
+	// parallel copy's staging volume); nil or unknown: the transfer folder's.
+	StageFree func() (int64, bool)
 }
 
 // WorkloadRuntime is what an import needs to know about its target workload.

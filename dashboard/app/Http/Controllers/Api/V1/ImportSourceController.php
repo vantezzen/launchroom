@@ -47,7 +47,7 @@ final class ImportSourceController extends Controller
         $kinds = ImportSourceKind::cases();
         usort($kinds, static fn (ImportSourceKind $a, ImportSourceKind $b): int => (int) $readers->supports($b) <=> (int) $readers->supports($a));
 
-        return ApiResponse::list(array_map(static fn (ImportSourceKind $kind): ImportSourceOptionData => SourceGuide::option($kind, $readers->supports($kind)), $kinds));
+        return ApiResponse::list(array_map(static fn (ImportSourceKind $kind): ImportSourceOptionData => SourceGuide::option($kind, $readers->supports($kind) && $kind->connectsWithToken()), $kinds));
     }
 
     #[ApiOperation(id: 'listImportSources', summary: 'Platforms kept connected for more imports', tag: 'Project imports', response: ImportSourceData::class, list: true)]

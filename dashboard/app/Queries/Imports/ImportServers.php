@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries\Imports;
 
 use App\Data\Imports\ImportServerData;
+use App\Enums\DaemonFeature;
 use App\Enums\ServerRole;
 use App\Models\Server;
 use App\Models\Team;
@@ -52,6 +53,8 @@ final readonly class ImportServers
                 freeDiskMb: $model->host_status?->volumeDiskFreeMb(),
                 platform: $server->platform,
                 publicIp: $model->public_ipv4 ?? $model->public_ipv6,
+                importRelay: $model->supportsDaemonFeature(DaemonFeature::ImportRelay),
+                foreignVolumeCopy: $model->supportsDaemonFeature(DaemonFeature::ForeignVolumeCopy),
             );
         }
 

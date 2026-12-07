@@ -6,6 +6,7 @@ namespace App\Support\Imports;
 
 use App\Data\Imports\ImportServerData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Support\Templates\TemplateDefinition;
 
 /**
  * What the planner knows about the team, read from the database by the
@@ -20,6 +21,7 @@ final readonly class PlannerContext
      * @param  list<string>  $projectNames  names of the team's projects
      * @param  list<string>  $hostnames  custom domains in use on the install
      * @param  list<string>  $imported  source refs an earlier import from this source created (`services.imported_from`)
+     * @param  array<string, TemplateDefinition>  $templates  built-in templates the inventory's template services name, by id
      */
     public function __construct(
         public DatabaseEngines $engines,
@@ -32,5 +34,12 @@ final readonly class PlannerContext
         public array $imported = [],
         /** The account or panel address the source was read from (`imported_from.scope`). */
         public ?string $scope = null,
+        public array $templates = [],
+        /**
+         * The public id of the team's server that is the same machine as the
+         * source (a Docker host, or a platform panel on one of the team's
+         * servers, D142): its data can be copied there without leaving it.
+         */
+        public ?string $sameHostServer = null,
     ) {}
 }

@@ -166,9 +166,23 @@ abstract readonly class RedisCompatible implements DatabaseEngineDriver
         return 'rdb';
     }
 
-    public function importFormat(): ?DumpImport
+    /**
+     * An RDB file, or a redis:// / rediss:// source that launchroomd copies
+     * with a replication snapshot or key by key (docs/14 §12.3). Every
+     * database of the source is copied, so the URL needs no path.
+     */
+    public function importFormat(): DumpImport
     {
-        return null;
+        return new DumpImport(
+            engine: $this->engine(),
+            formats: ['redis_rdb'],
+            formatsHint: 'An RDB file (dump.rdb), optionally gzipped',
+            urlSchemes: ['redis', 'rediss'],
+            urlExample: 'rediss://default:password@cache.example.com:6379',
+            objects: 'keys',
+            urlNeedsDatabase: false,
+            versionChecked: false,
+        );
     }
 
     public function restorable(): bool

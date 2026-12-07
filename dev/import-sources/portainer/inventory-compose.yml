@@ -1,0 +1,29 @@
+# The Portainer stack "inventory" (dev/import-sources/README.md): an API and
+# its own Postgres, routed by a Traefik label like users do behind their own
+# proxy. ${DB_PASSWORD} and ${API_KEY} come from the stack's environment.
+services:
+  api:
+    image: traefik/whoami:v1.11.0
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://inventory:${DB_PASSWORD}@db:5432/inventory
+      API_KEY: ${API_KEY}
+      LOG_LEVEL: info
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.inventory.rule=Host(`inventory.example.com`)
+      - traefik.http.routers.inventory.tls.certresolver=letsencrypt
+      - traefik.http.services.inventory.loadbalancer.server.port=80
+    depends_on:
+      - db
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: inventory
+    volumes:
+      - db-data:/var/lib/postgresql/data
+volumes:
+  db-data:

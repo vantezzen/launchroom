@@ -62,10 +62,10 @@ func (a *App) dbImportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "import <service> <file>",
 		Short: "Import a dump file into a database",
-		Long: "Uploads a dump (pg_dump -Fc or plain SQL, mysqldump or mariadb-dump SQL, mongodump --archive; .gz works too) and imports it into the database.\n\n" +
+		Long: "Uploads a dump (pg_dump -Fc or plain SQL, mysqldump or mariadb-dump SQL, mongodump --archive, a Redis or Valkey RDB file; .gz works too) and imports it into the database.\n\n" +
 			"An upload that was interrupted continues where it stopped when you run the same command again.\n" +
 			"A database that isn't empty is only replaced with --replace: launchroom takes a safety snapshot first,\n" +
-			"then drops and recreates the database. The apps that use it are stopped while it runs\n" +
+			"then drops and recreates the database (Redis and Valkey: removes every key). The apps that use it are stopped while it runs\n" +
 			"(--keep-apps-running leaves them running).\n\n" +
 			"The token needs the data:transfer ability.",
 		Args: cobra.ExactArgs(2),
@@ -404,6 +404,10 @@ func printImportOutcome(a *App, w io.Writer, run api.ImportRun) {
 			case api.DataSubjectVolume:
 				line += fmt.Sprintf(" %d %s", r.Files, plural(int(r.Files), "file", "files"))
 			default:
+				if r.Keys > 0 || r.Format != nil && *r.Format == "redis_rdb" {
+					line += fmt.Sprintf(" %d %s", r.Keys, plural(int(r.Keys), "key", "keys"))
+					break
+				}
 				noun := "tables"
 				if r.Tables == 1 {
 					noun = "table"
@@ -438,7 +442,7 @@ func (a *App) dbExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export <service>",
 		Short: "Download a database's data in its own format",
-		Long: "Downloads a fresh dump of the database (pg_dump -Fc, gzipped SQL, mongodump archive), or with --backup a decrypted backup.\n\n" +
+		Long: "Downloads a fresh dump of the database (pg_dump -Fc, gzipped SQL, mongodump archive, RDB), or with --backup a decrypted backup.\n\n" +
 			"The file is written to <name>.part and renamed once it is complete. The token needs the data:transfer ability.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

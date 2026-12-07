@@ -70,6 +70,27 @@ const UNLOCK: Record<App.Enums.Imports.DataUnlock, string[]> = {
         'Open the database in Render and go to Networking, Access Control.',
         'Add the public IP address of each launchroom server that may get the database, then check again.',
     ],
+    caprover_port_mapping: [
+        'Open the database app in CapRover and go to App Configs, Port Mapping.',
+        'Map its port (5432 for Postgres) to a free port of the server, save and update, then check again.',
+    ],
+    portainer_publish_port: [
+        'The database container publishes no port on its Docker host.',
+        'Recreate it in Portainer with its port published (Network ports configuration), then check again, or upload a dump of it.',
+    ],
+    fly_proxy: [
+        'The database lives on the Fly.io organization’s private network, which launchroom can’t reach.',
+        'Open it on your computer with fly mpg proxy (Managed Postgres) or fly proxy 5432 -a <app> (a Fly Postgres app).',
+        'Dump it with pg_dump -Fc through that port and upload the file, or paste a link to the dump below.',
+    ],
+    supabase_network_restrictions: [
+        'Open the project at Supabase and go to Database Settings, Network Restrictions.',
+        'Add the public IPv4 address of each launchroom server that may get the database, then check again.',
+    ],
+    docker_host_dump: [
+        'The database is a container on your server that launchroom’s apps can’t reach.',
+        'Dump it on the server, for example docker exec <container> pg_dump -Fc -U <user> <database> > db.dump, then upload the file here.',
+    ],
 };
 
 /**
@@ -253,28 +274,32 @@ function AnswerControl(props: AnswerProps) {
                 />
             );
         case 'volume_data':
-            return (
-                <Choices
-                    {...props}
-                    options={[
-                        {
-                            choice: 'upload',
-                            label: 'Upload files after the import',
-                        },
-                        { choice: 'start_empty', label: 'Start empty' },
-                    ]}
-                />
-            );
+            return <VolumeData {...props} />;
         case 'persistent_redis':
             return (
                 <Choices
                     {...props}
                     options={[
+                        { choice: 'copy', label: 'Copy its data' },
+                        {
+                            choice: 'upload',
+                            label: 'Upload an RDB file after the import',
+                        },
                         { choice: 'start_empty', label: 'Start empty' },
                         {
                             choice: 'keep_at_source',
                             label: `Keep it on ${sourceLabel(props.source)}`,
                         },
+                    ]}
+                />
+            );
+        case 'redis_data':
+            return (
+                <Choices
+                    {...props}
+                    options={[
+                        { choice: 'start_empty', label: 'Start empty' },
+                        { choice: 'copy', label: 'Copy its data' },
                     ]}
                 />
             );
@@ -298,7 +323,88 @@ function AnswerControl(props: AnswerProps) {
             return <CronSchedule {...props} />;
         case 'pick_repository':
             return <PickRepository {...props} />;
+        case 'bucket_keys':
+            return <BucketKeys {...props} />;
     }
+}
+
+/**
+ * bucket_keys (D144): an access key that can read the bucket, sealed with
+ * its secret the moment it arrives, or keep the files at the source.
+ */
+function BucketKeys({ question, source, onAnswer, busy }: AnswerProps) {
+    const [keyId, setKeyId] = useState('');
+    const [secret, setSecret] = useState('');
+    const id = useId();
+
+    return (
+        <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+
+                if (keyId !== '' && secret !== '') {
+                    onAnswer({
+                        questionId: question.id,
+                        choice: 'provide_keys',
+                        text: keyId,
+                        value: secret,
+                    });
+                    setSecret('');
+                }
+            }}
+        >
+            <p className="type-small text-muted-foreground">
+                Read access is enough. launchroom seals the keys right away,
+                uses them only for this copy and never shows them again.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                    id={`${id}-key`}
+                    aria-label="Access key ID"
+                    placeholder="Access key ID"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={keyId}
+                    onChange={(event) => setKeyId(event.target.value.trim())}
+                    className="font-mono"
+                />
+                <PasswordInput
+                    id={`${id}-secret`}
+                    aria-label="Secret access key"
+                    placeholder="Secret access key"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={secret}
+                    onChange={(event) => setSecret(event.target.value)}
+                    className="font-mono"
+                />
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Button
+                    type="submit"
+                    size="sm"
+                    disabled={busy || keyId === '' || secret === ''}
+                >
+                    Copy with these keys
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() =>
+                        onAnswer({
+                            questionId: question.id,
+                            choice: 'keep_at_source',
+                        })
+                    }
+                >
+                    Keep the files on {sourceLabel(source)}
+                </Button>
+            </div>
+        </form>
+    );
 }
 
 function Choices({
@@ -311,7 +417,7 @@ function Choices({
     options: { choice: Choice; label: string }[];
     lead?: ReactNode;
 }) {
-    const current = question.answer?.choice;
+    const current = question.answer?.choice ?? question.default ?? undefined;
 
     return (
         <div className="flex flex-col gap-2.5">
@@ -339,13 +445,104 @@ function Choices({
                                 })
                             }
                         >
-                            {current === option.choice && (
+                            {question.answer?.choice === option.choice && (
                                 <Check aria-hidden="true" />
                             )}
                             {option.label}
                         </Button>
                     ))}
             </div>
+        </div>
+    );
+}
+
+/**
+ * volume_data: upload, start empty, or, when the old platform runs on the
+ * same server, copy its volume there (D142). The copy reads the volume
+ * while the containers using it are stopped, so the user types its name
+ * to confirm.
+ */
+function VolumeData(props: AnswerProps) {
+    const { question, onAnswer, busy } = props;
+    const [typed, setTyped] = useState('');
+    const id = useId();
+    const volume = question.volume;
+    const copying = question.answer?.choice === 'copy_from_server';
+    const choices = (
+        <Choices
+            {...props}
+            options={[
+                { choice: 'upload', label: 'Upload files after the import' },
+                { choice: 'start_empty', label: 'Start empty' },
+            ]}
+        />
+    );
+
+    if (!volume || !question.choices.includes('copy_from_server')) {
+        return choices;
+    }
+
+    return (
+        <div className="flex flex-col gap-3">
+            {copying ? (
+                <p className="flex items-center gap-1.5 type-small">
+                    <Check aria-hidden="true" className="size-4" />
+                    Copies <code className="type-mono-small">
+                        {volume}
+                    </code>{' '}
+                    from the server.
+                </p>
+            ) : (
+                <form
+                    className="flex flex-col gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+
+                        if (typed === volume) {
+                            onAnswer({
+                                questionId: question.id,
+                                choice: 'copy_from_server',
+                                text: typed,
+                            });
+                        }
+                    }}
+                >
+                    <label
+                        htmlFor={id}
+                        className="type-small text-muted-foreground"
+                    >
+                        Stop the containers that use it on{' '}
+                        {props.source === 'docker_host'
+                            ? 'the server'
+                            : sourceLabel(props.source)}{' '}
+                        first: launchroom reads it without changing it and
+                        refuses while one runs. Type{' '}
+                        <code className="type-mono-small text-foreground">
+                            {volume}
+                        </code>{' '}
+                        to copy it.
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <Input
+                            id={id}
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={typed}
+                            onChange={(event) => setTyped(event.target.value)}
+                            className="min-w-0 flex-1 font-mono"
+                        />
+                        <Button
+                            type="submit"
+                            size="sm"
+                            className="h-9"
+                            disabled={busy || typed !== volume}
+                        >
+                            Copy from the server
+                        </Button>
+                    </div>
+                </form>
+            )}
+            {choices}
         </div>
     );
 }
@@ -559,8 +756,10 @@ function ReachDatabase(props: AnswerProps) {
                             </span>
                             <span className="flex min-w-0 flex-col gap-1.5">
                                 {step}
-                                {props.question.unlock ===
-                                    'render_ip_allow_list' &&
+                                {(props.question.unlock ===
+                                    'render_ip_allow_list' ||
+                                    props.question.unlock ===
+                                        'supabase_network_restrictions') &&
                                     index === steps.length - 1 &&
                                     (props.serverIps ?? []).length > 0 && (
                                         <ServerIps
@@ -804,6 +1003,10 @@ function answerSummary(question: Question): string {
     const answer = question.answer;
 
     if (!answer) {
+        if (question.type === 'redis_data') {
+            return 'Starts empty';
+        }
+
         return question.type === 'name_taken'
             ? `Uses ${question.suggestion ?? 'the next free name'}`
             : 'Stays where it is';
@@ -842,5 +1045,11 @@ function answerSummary(question: Question): string {
             return `Runs on ${answer.text ?? 'the schedule you set'}`;
         case 'pick_repository':
             return 'Repository picked';
+        case 'copy':
+            return 'Its data is copied';
+        case 'provide_keys':
+            return 'Keys pasted and sealed';
+        case 'copy_from_server':
+            return `Copies ${answer.text ?? 'the volume'} from the server`;
     }
 }

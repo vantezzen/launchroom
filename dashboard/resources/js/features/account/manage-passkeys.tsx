@@ -13,6 +13,8 @@ import {
 export type Props = {
     canManagePasskeys?: boolean;
     passkeys?: Passkey[];
+    /** Opened on localhost while the dashboard's server runs beside another proxy (D141). */
+    passkeyRegistrationBlocked?: boolean;
 };
 
 export default function ManagePasskeys(props: Props) {
@@ -59,7 +61,14 @@ export default function ManagePasskeys(props: Props) {
                 />
             )}
             <SettingsBody className="py-4">
-                <PasskeyRegistration onSuccess={handleRegisterSuccess} />
+                {props.passkeyRegistrationBlocked ? (
+                    <p className="type-small text-muted-foreground">
+                        Passkeys can be added once launchroom serves its own
+                        address.
+                    </p>
+                ) : (
+                    <PasskeyRegistration onSuccess={handleRegisterSuccess} />
+                )}
             </SettingsBody>
         </SettingsCard>
     );

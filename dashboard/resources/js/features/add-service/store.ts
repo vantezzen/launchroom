@@ -5,6 +5,7 @@ export type AddChoice =
     | 'catalog'
     | 'image'
     | 'database'
+    | 'bucket'
     | 'worker'
     | 'cron';
 

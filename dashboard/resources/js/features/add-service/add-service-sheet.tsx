@@ -10,6 +10,7 @@ import { closeAddService, useAddService } from './store';
 import services from '@/routes/projects/services';
 import { CatalogPicker } from '@/features/templates/catalog-picker';
 import { GitHubForm } from './github-form';
+import { BucketForm } from './bucket-form';
 import { DatabaseForm, ImageForm, ProcessForm } from './simple-forms';
 import type { AddChoice as Choice } from './store';
 import type { AddServicePayload } from './types';
@@ -45,6 +46,13 @@ export const choices: {
             'Postgres, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse.',
     },
     {
+        id: 'bucket',
+        heading: 'Add a bucket',
+        logo: 's3',
+        title: 'Bucket',
+        description: 'S3-compatible storage for uploads and files.',
+    },
+    {
         id: 'image',
         heading: 'Add a Docker image',
         logo: 'docker',
@@ -69,7 +77,7 @@ export const choices: {
 
 /**
  * "Add a service" (docs/08 §1, U30): a Git repository, the catalog, a
- * database, an image, a worker or a cron as two columns of equal rows
+ * database, a bucket, an image, a worker or a cron as two columns of equal rows
  * (icon, title, one line). The new service is staged and placed in the
  * middle of the visible canvas.
  */
@@ -221,6 +229,7 @@ export function AddServiceSheet({
                         {...formProps}
                     />
                 )}
+                {choice === 'bucket' && <BucketForm {...formProps} />}
                 {(choice === 'worker' || choice === 'cron') && (
                     <ProcessForm
                         key={choice}

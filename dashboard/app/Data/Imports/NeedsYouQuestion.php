@@ -46,22 +46,36 @@ final class NeedsYouQuestion extends Data
         public ?string $registry = null,
         /** volume_data: where it is mounted. */
         public ?string $mountPath = null,
+        /** volume_data: the old platform's volume on the same server, which the user types to copy it (D142). */
+        public ?string $volume = null,
         /** unsupported_extension: the extension. */
         public ?string $extension = null,
         /** cron_schedule: the command it runs. pick_repository: the repository at the source. */
         public ?string $command = null,
         public ?string $repository = null,
+        /**
+         * The choice the plan follows until one is given, when it depends on
+         * this question's subject (persistent_redis: Copy when the source is
+         * reachable); null: the type's default, if any.
+         */
+        public ?NeedsYouChoice $default = null,
     ) {}
 
     /** Answered, or the plan's default applies. */
     public function isSettled(): bool
     {
-        return $this->answer instanceof NeedsYouAnswer || $this->type->defaultChoice() instanceof NeedsYouChoice;
+        return $this->answer instanceof NeedsYouAnswer || $this->defaultChoice() instanceof NeedsYouChoice;
     }
 
     /** The answer the plan follows: the given one, else the default. */
     public function choice(): ?NeedsYouChoice
     {
-        return $this->answer->choice ?? $this->type->defaultChoice();
+        return $this->answer->choice ?? $this->defaultChoice();
+    }
+
+    /** The choice the plan assumes without an answer. */
+    public function defaultChoice(): ?NeedsYouChoice
+    {
+        return $this->default ?? $this->type->defaultChoice();
     }
 }

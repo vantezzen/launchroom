@@ -111,6 +111,9 @@ import W10ActivityLogsStates, {
 import ImportsStates, {
     title as importsTitle,
 } from '@/features/design-gallery/imports-states';
+import ImportsP3States, {
+    title as importsP3Title,
+} from '@/features/design-gallery/imports-p3-states';
 import CustomTemplateStates, {
     title as customTemplatesTitle,
 } from '@/features/design-gallery/custom-template-states';
@@ -780,6 +783,10 @@ export default function DesignSheet() {
 
                 <Section title={importsTitle} id="imports">
                     <ImportsStates />
+                </Section>
+
+                <Section title={importsP3Title} id="imports-p3">
+                    <ImportsP3States />
                 </Section>
 
                 <Section title={w12CronTitle} id="w12-cron">

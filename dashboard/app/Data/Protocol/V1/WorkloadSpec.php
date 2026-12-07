@@ -97,6 +97,13 @@ final class WorkloadSpec extends Data
          * @var list<array{target: int, port: int}>|null
          */
         public ?array $publishOnMeshExtra = null,
+        /**
+         * A Bucket service's buckets, created by launchroomd through the S3
+         * API once the container runs (daemon feature `bucketService`, D144).
+         *
+         * @var array{port: int, accessKeyEnv: string, secretKeyEnv: string, region: string, buckets: list<array{name: string, public?: bool}>}|null
+         */
+        public ?array $buckets = null,
     ) {}
 
     /**
@@ -166,6 +173,16 @@ final class WorkloadSpec extends Data
                 : null,
             user: Wire::nullableString($wire, 'user'),
             publishOnMeshExtra: $mesh === null || ! is_array($mesh->extra ?? null) ? null : array_map(static fn (object $extra): array => ['target' => Wire::int($extra, 'target'), 'port' => Wire::int($extra, 'port')], Wire::objects($mesh, 'extra')),
+            buckets: ($buckets = Wire::object($wire, 'buckets')) === null ? null : [
+                'port' => Wire::int($buckets, 'port'),
+                'accessKeyEnv' => Wire::string($buckets, 'accessKeyEnv'),
+                'secretKeyEnv' => Wire::string($buckets, 'secretKeyEnv'),
+                'region' => Wire::string($buckets, 'region'),
+                'buckets' => array_map(static fn (object $bucket): array => [
+                    'name' => Wire::string($bucket, 'name'),
+                    ...(($bucket->public ?? false) === true ? ['public' => true] : []),
+                ], Wire::objects($buckets, 'buckets')),
+            ],
         );
     }
 
@@ -291,6 +308,10 @@ final class WorkloadSpec extends Data
 
         if ($this->user !== null) {
             $wire['user'] = $this->user;
+        }
+
+        if ($this->buckets !== null) {
+            $wire['buckets'] = $this->buckets;
         }
 
         return $wire;

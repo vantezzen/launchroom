@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -394,5 +395,56 @@ func TestWatchdogSetting(t *testing.T) {
 	}
 	if _, err := Load(nil, envOf(map[string]string{EnvControlPlaneURL: "https://dash.example.com", EnvWatchdog: "maybe"}), noFile); err == nil {
 		t.Error("LR_WATCHDOG=maybe accepted")
+	}
+}
+
+func TestParseHostInspection(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	in7 := now.AddDate(0, 0, 7).Format(time.RFC3339)
+	cases := []struct {
+		mode, until   string
+		read, volumes bool
+		problem       bool
+	}{
+		{"", "", false, false, false},
+		{"off", in7, false, false, false},
+		{"read", in7, true, false, false},
+		{"READ,volumes", in7, true, true, false},
+		{"on", in7, false, false, true},
+		{"read", "", false, false, true},
+		{"read", "tomorrow", false, false, true},
+		{"read", now.Add(-time.Minute).Format(time.RFC3339), false, false, true},
+		{"read", now.AddDate(0, 0, 40).Format(time.RFC3339), false, false, true},
+		{"read", now.AddDate(0, 0, 30).Format(time.RFC3339), true, false, false},
+	}
+	for _, c := range cases {
+		h, problem := ParseHostInspection(c.mode, c.until, now)
+		if h.Read != c.read || h.Volumes != c.volumes || (problem != "") != c.problem {
+			t.Errorf("%q %q: got %+v %q", c.mode, c.until, h, problem)
+		}
+		if h.Read && !h.On(now) {
+			t.Errorf("%q %q: not on at now", c.mode, c.until)
+		}
+		if h.On(h.Until) || h.On(h.Until.Add(time.Second)) {
+			t.Errorf("%q %q: still on at or after its expiry", c.mode, c.until)
+		}
+	}
+}
+
+func TestParseStandbyPorts(t *testing.T) {
+	for in, want := range map[string][2]int{"": {18080, 18443}, "18081, 18444": {18081, 18444}, "1024,65535": {1024, 65535}} {
+		got, err := ParseStandbyPorts(in)
+		if err != nil || got != want {
+			t.Errorf("%q: %v %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"80,443", "18080", "18080,18080", "2019,18443", "18080,2024", "5000,18443", "8000,18443", "x,y", "18080,70000", "1,2,3"} {
+		if _, err := ParseStandbyPorts(in); err == nil {
+			t.Errorf("%q accepted", in)
+		}
+	}
+	cfg, err := Load(nil, envOf(map[string]string{EnvControlPlaneURL: "https://dash.example.com", EnvIngressStandbyPorts: "19080,19443"}), noFile)
+	if err != nil || cfg.StandbyHTTPPort != 19080 || cfg.StandbyHTTPSPort != 19443 {
+		t.Fatalf("%+v %v", cfg.StandbyHTTPPort, err)
 	}
 }

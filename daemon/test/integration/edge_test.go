@@ -169,7 +169,7 @@ func TestMultiEdgeSharedStorage(t *testing.T) {
 		Upstreams: []state.RouteUpstream{{Workload: state.WorkloadID(randomID("wl")), Port: 3000}},
 	}}
 	noWorkloads := func(state.WorkloadID) (ingress.Endpoint, bool) { return ingress.Endpoint{}, false }
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 
 	// The first load creates the container; Pebble's root goes into its data
 	// volume (the issuer reads it at provision), then the config loads.

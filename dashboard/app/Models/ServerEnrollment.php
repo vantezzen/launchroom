@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\ServerRole;
+use App\Enums\Servers\SideBySidePlatform;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -30,11 +31,12 @@ use Illuminate\Support\Collection;
  * @property Carbon $expires_at
  * @property Carbon|null $used_at
  * @property int|null $server_id
+ * @property SideBySidePlatform|null $side_by_side the server starts beside this platform's proxy, in standby (D141)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Server|null $server
  */
-#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'machine', 'is_control_plane', 'created_by', 'expires_at'])]
+#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'machine', 'is_control_plane', 'created_by', 'expires_at', 'side_by_side'])]
 #[Hidden(['token_hash'])]
 final class ServerEnrollment extends Model
 {
@@ -68,6 +70,7 @@ final class ServerEnrollment extends Model
             'is_control_plane' => 'boolean',
             'expires_at' => 'datetime',
             'used_at' => 'datetime',
+            'side_by_side' => SideBySidePlatform::class,
         ];
     }
 }

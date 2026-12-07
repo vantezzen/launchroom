@@ -3,6 +3,8 @@ package docker_test
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
@@ -94,4 +96,46 @@ func configWith(labels map[string]string) *container.Config {
 
 func hostConfig(network string) *container.HostConfig {
 	return &container.HostConfig{NetworkMode: container.NetworkMode(network)}
+}
+
+// swarmHost is the fake engine with foreign networks, as on a host where
+// another platform runs a swarm (D141).
+type swarmHost struct {
+	*dockerfake.Fake
+	foreign []docker.ForeignSubnet
+}
+
+func (s swarmHost) ForeignSubnets(context.Context) ([]docker.ForeignSubnet, error) {
+	return s.foreign, nil
+}
+
+// A new environment network that overlaps a swarm overlay is refused with
+// both names and the setting that fixes it; Docker itself would accept it.
+func TestEnsureRefusesSwarmOverlap(t *testing.T) {
+	host := swarmHost{Fake: dockerfake.New(string(netServer)), foreign: []docker.ForeignSubnet{
+		{Network: "ingress", Swarm: true, Subnet: netip.MustParsePrefix("10.0.0.0/24")},
+		{Network: "dokploy-network", Swarm: true, Subnet: netip.MustParsePrefix("10.231.0.0/16")},
+	}}
+	ns := docker.NewNetworks(host, netServer)
+	err := ns.Ensure(t.Context(), envNet)
+	if err == nil {
+		t.Fatal("overlapping network created")
+	}
+	for _, want := range []string{"10.231.5.0/24 overlaps the swarm network dokploy-network", "LAUNCHROOM_ENVIRONMENT_RANGE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q lacks %q", err, want)
+		}
+	}
+	host.foreign = host.foreign[:1]
+	if err := docker.NewNetworks(host, netServer).Ensure(t.Context(), envNet); err != nil {
+		t.Fatalf("no overlap: %v", err)
+	}
+}
+
+func TestForeignNetworkName(t *testing.T) {
+	for in, want := range map[string]string{"dokploy-network": "dokploy-network", "a b\x1b[31m": "ab31m", "": "(unnamed)", strings.Repeat("x", 80): strings.Repeat("x", 64)} {
+		if got := docker.ForeignNetworkName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
 }

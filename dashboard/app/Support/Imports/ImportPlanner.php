@@ -23,6 +23,7 @@ use App\Data\Imports\InferredLink;
 use App\Data\Imports\NeedsYouAnswer;
 use App\Data\Imports\NeedsYouQuestion;
 use App\Data\Imports\PlanFit;
+use App\Data\Imports\PlannedBucketItem;
 use App\Data\Imports\PlannedDataItem;
 use App\Data\Imports\PlannedDomainItem;
 use App\Data\Imports\PlannedEnvironment;
@@ -30,7 +31,9 @@ use App\Data\Imports\PlannedLiteral;
 use App\Data\Imports\PlannedProject;
 use App\Data\Imports\PlannedService;
 use App\Data\Imports\PlannedVolumeItem;
+use App\Data\Imports\SameHostTarget;
 use App\Data\Imports\SourceBackupFile;
+use App\Data\Imports\SourceBucket;
 use App\Data\Imports\SourceCompose;
 use App\Data\Imports\SourceDatabase;
 use App\Data\Imports\SourceDatabaseUser;
@@ -42,9 +45,11 @@ use App\Data\Imports\SourceInventory;
 use App\Data\Imports\SourceProject;
 use App\Data\Imports\SourceSchedule;
 use App\Data\Imports\SourceService;
+use App\Data\Imports\SourceTemplate;
 use App\Data\Imports\SourceVariable;
 use App\Data\Imports\SourceVariableReference;
 use App\Data\Imports\SourceVolume;
+use App\Data\Services\BucketSettings;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\CronRequest;
 use App\Data\Services\HealthcheckSettings;
@@ -57,11 +62,13 @@ use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
 use App\Enums\Imports\DataPath;
 use App\Enums\Imports\DataUnlock;
+use App\Enums\Imports\ImportSourceKind;
 use App\Enums\Imports\LinkKind;
 use App\Enums\Imports\NeedsYouChoice;
 use App\Enums\Imports\NeedsYouType;
 use App\Enums\Imports\PlannedServiceStatus;
 use App\Enums\Imports\ReferencePart;
+use App\Enums\Imports\SourceBucketKind;
 use App\Enums\Imports\SourceBuilder;
 use App\Enums\Imports\SourceServiceKind;
 use App\Enums\Imports\SourceVolumeKind;
@@ -71,6 +78,7 @@ use App\Enums\VariableType;
 use App\Support\Blueprints\BlueprintValidator;
 use App\Support\Compose\CommandLine;
 use App\Support\Compose\ComposeRejected;
+use App\Support\Compose\ComposeTranslation;
 use App\Support\Compose\ComposeTranslator;
 use App\Support\Compose\TranslationOptions;
 use App\Support\Cron\CronGrammar;
@@ -83,10 +91,13 @@ use App\Support\PublicId;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
+use App\Support\Templates\TemplateCompiler;
+use App\Support\Templates\TemplateInvalid;
 use App\Support\Variables\VariableKey;
 use App\Support\Variables\VariableReference;
 use App\Support\Variables\VariableReferences;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Number;
 use InvalidArgumentException;
 use LogicException;
 
@@ -157,6 +168,9 @@ final class ImportPlanner
 
     /** @var list<PlannedDomainItem> */
     private array $domains = [];
+
+    /** @var list<PlannedBucketItem> */
+    private array $buckets = [];
 
     /** @var list<PlannedEnvironment> */
     private array $environments = [];
@@ -232,6 +246,7 @@ final class ImportPlanner
             questions: array_values($this->questions),
             warnings: $this->inventory->warnings,
             environments: $this->environments,
+            buckets: $this->buckets,
         ), $this->values);
     }
 
@@ -482,7 +497,8 @@ final class ImportPlanner
 
         return match (true) {
             $item->kind === SourceServiceKind::Compose && ! $item->compose instanceof SourceCompose => [PlannedServiceStatus::CantImport, 'The Compose file couldn’t be read.'],
-            $item->kind !== SourceServiceKind::Compose && ! $item->git instanceof SourceGit && ! $item->image instanceof SourceImage => [PlannedServiceStatus::CantImport, 'It has no repository or image to build from again.'],
+            $item->kind === SourceServiceKind::Template && ! isset($this->context->templates[$item->template->id ?? '']) => [PlannedServiceStatus::CantImport, 'launchroom has no template for it.'],
+            ! in_array($item->kind, [SourceServiceKind::Compose, SourceServiceKind::Template], true) && ! $item->git instanceof SourceGit && ! $item->image instanceof SourceImage => [PlannedServiceStatus::CantImport, 'It has no repository or image to build from again.'],
             $item->kind === SourceServiceKind::Cron && $keep(NeedsYouType::CronSchedule) => [PlannedServiceStatus::LeftOut, "Stays on {$source} for now."],
             default => [PlannedServiceStatus::Ready, null],
         };
@@ -596,12 +612,18 @@ final class ImportPlanner
             if ($item instanceof SourceService) {
                 $built = $this->service($item, $forms[$ref], $state);
 
-                if ($built !== [] && $forms[$ref]['form'] !== 'compose') {
+                if ($built !== [] && ! in_array($forms[$ref]['form'], ['compose', 'template'], true)) {
                     $translated[] = [$item, $built[0]];
                 }
 
                 array_push($services, ...$built);
             }
+        }
+
+        $storage = $this->objectStorage($members, $state);
+
+        if ($storage instanceof BlueprintService) {
+            $services[] = $storage;
         }
 
         // Variables and connections once every service exists, so a reference can point at any of them.
@@ -1064,14 +1086,8 @@ final class ImportPlanner
             }
         }
 
-        if ($database->engine->isCache() && $database->persistent) {
-            $question = $this->ask(NeedsYouType::PersistentRedis, $database->ref, "{$database->name} keeps its data", project: $state->project, detail: "Its data can’t be copied yet. Start it empty, or keep it on {$source} for now.");
-
-            if ($question->answer?->choice === NeedsYouChoice::StartEmpty) {
-                $notes[] = new BlueprintNote(Note::Warning, 'It starts empty.');
-            }
-        } elseif ($database->engine->isCache()) {
-            $notes[] = new BlueprintNote(Note::Translated, 'Used as a cache, so it starts empty.');
+        if ($database->engine->isCache()) {
+            $this->cacheData($database, $engine, $state, $notes);
         }
 
         if ($this->sameEngine($database) !== $engine) {
@@ -1100,6 +1116,97 @@ final class ImportPlanner
             database: new BlueprintDatabase($engine, $version, $flavour),
             notes: $notes,
             origin: $this->origin($database->ref, $database->ref),
+        );
+    }
+
+    /**
+     * The data of a Redis-like database (docs/25 §4): its keys are copied
+     * with db_import into the managed Redis or Valkey (every database of
+     * it, from its redis:// URL) when launchroom can reach it. A cache
+     * starts empty unless the user asks for its keys (`redis_data`, default
+     * start empty); one that keeps its data asks (`persistent_redis`): copy
+     * it when reachable, else upload an RDB file, start it empty, or keep it
+     * at the source.
+     *
+     * @param  list<BlueprintNote>  $notes
+     */
+    private function cacheData(SourceDatabase $database, DatabaseEngine $engine, ProjectState $state, array &$notes): void
+    {
+        $source = $this->inventory->source->label();
+        $access = $database->access;
+        $url = $access->url === null ? null : ConnectionString::parse((string) $this->values->reveal($access->url));
+        $redis = $url instanceof ConnectionString && in_array($url->scheme, ['redis', 'rediss'], true);
+        // On the same server launchroomd reads its keys itself (D142).
+        $same = $redis ? $this->sameHostTarget($database, $url, $state->project) : null;
+        $reachable = $same instanceof SameHostTarget || ($redis && $this->opensTo($access, $state->project));
+
+        if ($database->persistent) {
+            $question = $this->ask(NeedsYouType::PersistentRedis, $database->ref, "{$database->name} keeps its data", project: $state->project, detail: $reachable
+                ? "Copy its keys from {$source}, start it empty, or keep it on {$source} for now."
+                : "launchroom can’t reach it from outside {$source}. Upload an RDB file of it after the import, start it empty, or keep it on {$source} for now.", unlock: $reachable ? null : $access->unlock);
+            $question->choices = array_values(array_filter($question->choices, static fn (NeedsYouChoice $choice): bool => $choice !== ($reachable ? NeedsYouChoice::Upload : NeedsYouChoice::Copy)));
+            // Reachable data is copied, as for every other database the
+            // source opens; the question stays to start empty or keep it.
+            // Unreachable: the user decides between an upload and empty.
+            $question->default = $reachable ? NeedsYouChoice::Copy : null;
+            $choice = $question->answer?->choice;
+
+            if ($choice === NeedsYouChoice::StartEmpty) {
+                $notes[] = new BlueprintNote(Note::Warning, 'It starts empty.');
+
+                return;
+            }
+
+            $path = $reachable && $choice !== NeedsYouChoice::Upload ? DataPath::Url : DataPath::Upload;
+            $this->cacheItem($database, $engine, $state, $path, $url, $choice instanceof NeedsYouChoice ? null : $question->id, $same);
+
+            return;
+        }
+
+        if (! $reachable) {
+            $notes[] = new BlueprintNote(Note::Translated, 'Used as a cache, so it starts empty.');
+
+            return;
+        }
+
+        $question = $this->ask(NeedsYouType::RedisData, $database->ref, "Copy the keys of {$database->name}?", project: $state->project, detail: "It looks like a cache, so it starts empty. Copy its keys from {$source} if your apps keep data there, such as sessions or queues.");
+
+        if ($question->choice() !== NeedsYouChoice::Copy) {
+            $notes[] = new BlueprintNote(Note::Translated, 'Used as a cache, so it starts empty.');
+
+            return;
+        }
+
+        $this->cacheItem($database, $engine, $state, DataPath::Url, $url, null, $same);
+    }
+
+    private function cacheItem(SourceDatabase $database, DatabaseEngine $engine, ProjectState $state, DataPath $path, ?ConnectionString $url, ?string $question, ?SameHostTarget $same = null): void
+    {
+        $urlRef = null;
+
+        if ($path === DataPath::Url && $same instanceof SameHostTarget) {
+            $path = DataPath::SameHost;
+        }
+
+        if (($path === DataPath::Url || $path === DataPath::SameHost) && $url instanceof ConnectionString) {
+            // Heroku Key-Value Store serves TLS with a self-signed certificate.
+            $urlRef = $this->inventory->source === ImportSourceKind::Heroku && $url->scheme === 'rediss' && ! isset($url->query['ssl_cert_reqs'])
+                ? $this->values->seal($url->withQuery(['ssl_cert_reqs' => 'none']))
+                : $database->access->url;
+        }
+
+        $this->data[] = new PlannedDataItem(
+            key: 'data:'.$database->ref.':_',
+            project: $state->project,
+            service: $state->keys[$database->ref],
+            source: $database->ref,
+            dumpEngine: $engine->value,
+            path: $path,
+            urlRef: $urlRef,
+            unlock: $database->access->unlock,
+            expectedBytes: $database->sizeBytes,
+            question: $question,
+            sameHost: $path === DataPath::SameHost ? $same : null,
         );
     }
 
@@ -1166,21 +1273,27 @@ final class ImportPlanner
         $reach = $this->answer(NeedsYouType::ReachDatabase->value.':'.$database->ref, NeedsYouType::ReachDatabase);
         $access = $database->access;
         $url = $access->url === null ? null : ConnectionString::parse((string) $this->values->reveal($access->url));
+        // On the same server as the old platform the copy goes through the
+        // server's import relay (D142): nothing is opened to the internet.
+        $same = $reach instanceof NeedsYouAnswer || ! $url instanceof ConnectionString ? null : $this->sameHostTarget($database, $url, $state->project);
         // A database the source doesn't open to the internet is copied from
         // its newest backup at the source; only one without either asks.
         $backupOf = static fn (?string $name): ?SourceBackupFile => array_find($access->backups, static fn (SourceBackupFile $file): bool => $file->database === $name || ($file->database === null && ! $several));
         $reachable = $url instanceof ConnectionString && $this->opensTo($access, $state->project);
-        $needsReach = ! $reach instanceof NeedsYouAnswer && ! $reachable && array_any($logical === [] ? [null] : $logical, static fn (?string $name): bool => ! $backupOf($name) instanceof SourceBackupFile);
+        $needsReach = ! $same instanceof SameHostTarget && ! $reach instanceof NeedsYouAnswer && ! $reachable && array_any($logical === [] ? [null] : $logical, static fn (?string $name): bool => ! $backupOf($name) instanceof SourceBackupFile);
         $question = null;
 
         if ($needsReach || $reach instanceof NeedsYouAnswer) {
             $source = $this->inventory->source->label();
             $asked = $this->ask(NeedsYouType::ReachDatabase, $database->ref, "Let launchroom reach {$database->name}", project: $state->project, detail: "{$database->name} isn’t reachable from outside {$source} yet. Open it to the internet for the copy, paste a link to a dump, upload a dump instead, or start it empty.", unlock: $access->unlock);
 
-            // A link holds the dump of one database.
-            if ($several) {
-                $asked->choices = array_values(array_filter($asked->choices, static fn (NeedsYouChoice $choice): bool => $choice !== NeedsYouChoice::BackupLink));
-            }
+            // A link holds the dump of one database; Check again only where
+            // reading the source again can find the database opened.
+            $asked->choices = array_values(array_filter($asked->choices, static fn (NeedsYouChoice $choice): bool => match ($choice) {
+                NeedsYouChoice::BackupLink => ! $several,
+                NeedsYouChoice::CheckAgain => $access->unlock?->canRecheck() ?? true,
+                default => true,
+            }));
 
             $question = $asked->id;
         }
@@ -1188,6 +1301,7 @@ final class ImportPlanner
         foreach ($logical === [] ? [null] : $logical as $name) {
             $backup = $backupOf($name);
             $path = match (true) {
+                $same instanceof SameHostTarget => DataPath::SameHost,
                 $reach?->choice === NeedsYouChoice::Upload => DataPath::Upload,
                 $reach?->choice === NeedsYouChoice::StartEmpty => DataPath::Empty,
                 $reach?->choice === NeedsYouChoice::BackupLink => DataPath::BackupLink,
@@ -1203,7 +1317,7 @@ final class ImportPlanner
 
             $urlRef = null;
 
-            if ($path === DataPath::Url) {
+            if ($path === DataPath::Url || $path === DataPath::SameHost) {
                 $urlRef = $name !== null && $url->database() !== $name ? $this->values->seal($url->withDatabase($name)) : $access->url;
             }
 
@@ -1223,10 +1337,44 @@ final class ImportPlanner
                 urlRef: $urlRef,
                 backup: $path === DataPath::BackupFile ? $backup : null,
                 unlock: $access->unlock,
-                expectedBytes: $path === DataPath::BackupFile ? $backup?->sizeBytes : ($several ? null : $database->sizeBytes),
+                expectedBytes: $path === DataPath::BackupFile ? $backup->sizeBytes : ($several ? null : $database->sizeBytes),
                 question: $path === DataPath::Empty || $path === DataPath::BackupLink || $path === DataPath::Upload && $reach instanceof NeedsYouAnswer ? null : $question,
+                sameHost: $path === DataPath::SameHost ? $same : null,
             );
         }
+
+        if ($same instanceof SameHostTarget) {
+            $state->notes[] = new BlueprintNote(Note::Translated, "{$database->name} is copied on the server itself, from the container {$same->name}, through launchroom’s import relay.");
+        }
+    }
+
+    /**
+     * Where a same-server copy of $database reads (D142): the source runs on
+     * one of the team's servers whose host switch allows it, and the project
+     * goes to that server (no other server was picked for it).
+     */
+    private function sameHostTarget(SourceDatabase $database, ConnectionString $url, string $project): ?SameHostTarget
+    {
+        $server = $this->sameHostServer($project);
+
+        if (! $server instanceof ImportServerData || ! $server->importRelay) {
+            return null;
+        }
+
+        return SameHostRules::target($database, $url, $this->inventory->source, $server->id);
+    }
+
+    /** The team's server that is the old platform's machine, when the project goes there. */
+    private function sameHostServer(string $project): ?ImportServerData
+    {
+        $id = $this->context->sameHostServer;
+        $chosen = $this->answer(NeedsYouType::ChooseServer->value.':'.$project, NeedsYouType::ChooseServer)?->serverId;
+
+        if ($id === null || ($chosen !== null && $chosen !== $id)) {
+            return null;
+        }
+
+        return array_find($this->context->servers, static fn (ImportServerData $server): bool => $server->id === $id);
     }
 
     /**
@@ -1279,6 +1427,7 @@ final class ImportPlanner
                 && $this->customDomains($item) === [];
             $forms[$ref] = ['form' => match (true) {
                 $item->kind === SourceServiceKind::Compose => 'compose',
+                $item->kind === SourceServiceKind::Template => 'template',
                 $item->git instanceof SourceGit => $child ? 'child' : 'app',
                 default => 'image',
             }, 'parent' => null];
@@ -1338,6 +1487,10 @@ final class ImportPlanner
     {
         if ($form['form'] === 'compose') {
             return $this->compose($service, $state);
+        }
+
+        if ($form['form'] === 'template') {
+            return $this->fromTemplate($service, $state);
         }
 
         if ($form['form'] === 'orphan_cron') {
@@ -1572,10 +1725,22 @@ final class ImportPlanner
                 $notes[] = new BlueprintNote(Note::Translated, "The host folder at {$volume->mountPath} becomes a volume.");
             }
 
-            $question = $this->ask(NeedsYouType::VolumeData, $service->ref.':'.$volume->mountPath, "Files for {$service->name} at {$volume->mountPath}", project: $state->project, detail: 'No platform hands out volume contents. Upload an archive of it, or start it empty.', mountPath: $volume->mountPath);
+            // On the same server the old platform's volume can be copied
+            // while its containers are stopped (D142).
+            $server = $this->sameHostServer($state->project);
+            $foreign = $server instanceof ImportServerData && $server->foreignVolumeCopy ? SameHostRules::volume($volume, $this->inventory->source) : null;
+            $question = $this->ask(NeedsYouType::VolumeData, $service->ref.':'.$volume->mountPath, "Files for {$service->name} at {$volume->mountPath}", project: $state->project, detail: $foreign === null
+                ? 'No platform hands out volume contents. Upload an archive of it, or start it empty.'
+                : "Copy the volume {$foreign} on {$server->name} once the old platform’s containers that use it are stopped, upload an archive of it, or start it empty.", mountPath: $volume->mountPath, volume: $foreign);
+
+            if ($foreign === null) {
+                $question->choices = array_values(array_filter($question->choices, static fn (NeedsYouChoice $choice): bool => $choice !== NeedsYouChoice::CopyFromServer));
+            }
+
+            $copy = $foreign !== null && $question->answer?->choice === NeedsYouChoice::CopyFromServer;
 
             if ($question->answer?->choice !== NeedsYouChoice::StartEmpty) {
-                $this->volumes[] = new PlannedVolumeItem('volume:'.$service->ref.':'.$volume->mountPath, $state->project, $key, $service->ref, $volume->mountPath, $question->id, $volume->sizeBytes);
+                $this->volumes[] = new PlannedVolumeItem('volume:'.$service->ref.':'.$volume->mountPath, $state->project, $key, $service->ref, $volume->mountPath, $question->id, $volume->sizeBytes, $copy ? $foreign : null, $copy ? $server->id : null);
             }
         }
 
@@ -1829,6 +1994,19 @@ final class ImportPlanner
             return [];
         }
 
+        return $this->stack($service, $translation, $state, $placeholders)[0];
+    }
+
+    /**
+     * A translated stack (a Compose file or a template) renamed into the
+     * project: the first service takes the source service's key, references
+     * and shared variables follow the new names, values are kept by ref.
+     *
+     * @param  array<string, string>  $placeholders  stand-ins for rewritten .env values => their references
+     * @return array{list<BlueprintService>, array<string, string>} the services, and stack key => project key
+     */
+    private function stack(SourceService $service, ComposeTranslation $translation, ProjectState $state, array $placeholders): array
+    {
         $repository = $service->git instanceof SourceGit && array_any($translation->blueprint->services, static fn (BlueprintService $translated): bool => $translated->kind === ServiceKind::App)
             ? $this->repository($service, $state)
             : null;
@@ -1895,7 +2073,7 @@ final class ImportPlanner
                 $copy->port ??= array_find(array_map(static fn (SourceDomain $domain): ?int => $domain->port, $composeDomains), static fn (?int $port): bool => $port !== null);
                 $notes = $copy->notes;
                 $copy->domains = $this->blueprintDomains(new SourceService($service->ref, $service->name, SourceServiceKind::App, domains: $composeDomains), $key, $state, $notes);
-                $copy->notes = $notes;
+                $copy->notes = $this->withoutImportedLabelHosts($notes, $composeDomains);
                 $copy->public = true;
             }
 
@@ -1914,7 +2092,40 @@ final class ImportPlanner
             $this->stackData($service, $translated, $state);
         }
 
-        return $services;
+        return [$services, $renamed];
+    }
+
+    /**
+     * The translator asks to add a proxy label's hosts as domains after the
+     * import; the hosts the source's own domains bring are left out of that
+     * note, and the note goes when nothing is left.
+     *
+     * @param  list<BlueprintNote>  $notes
+     * @param  list<SourceDomain>  $domains
+     * @return list<BlueprintNote>
+     */
+    private function withoutImportedLabelHosts(array $notes, array $domains): array
+    {
+        $imported = array_map(static fn (SourceDomain $domain): string => strtolower($domain->hostname), $domains);
+        $kept = [];
+
+        foreach ($notes as $note) {
+            $hosts = ComposeTranslator::labelDomainHosts($note);
+
+            if ($hosts === null) {
+                $kept[] = $note;
+
+                continue;
+            }
+
+            $left = array_values(array_filter($hosts, static fn (string $host): bool => ! in_array(strtolower($host), $imported, true)));
+
+            if ($left !== []) {
+                $kept[] = new BlueprintNote($note->kind, ComposeTranslator::labelDomainsNote($left), $note->field, $note->line);
+            }
+        }
+
+        return $kept;
     }
 
     /**
@@ -1953,6 +2164,315 @@ final class ImportPlanner
     }
 
     /**
+     * A backend that becomes one of launchroom's templates (a Supabase
+     * project, docs/25 §2.4): the template as it ships, renamed into the
+     * project like a stack, with the source's values set on its services
+     * and one data item for its database.
+     *
+     * @return list<BlueprintService>
+     */
+    private function fromTemplate(SourceService $service, ProjectState $state): array
+    {
+        $source = $service->template ?? throw new LogicException('A template service without its template.');
+        $definition = $this->context->templates[$source->id] ?? throw new LogicException("The planner has no template {$source->id}.");
+
+        try {
+            $translation = TemplateCompiler::compile($definition, [], $this->context->engines, name: $service->name);
+        } catch (TemplateInvalid $e) {
+            $this->status[$service->ref] = PlannedServiceStatus::CantImport;
+            $this->reasons[$service->ref] = 'The template can’t be used: '.implode(' ', $e->problems);
+
+            return [];
+        }
+
+        [$services, $renamed] = $this->stack($service, $translation, $state, []);
+        $state->templateServices[$service->ref] = $renamed;
+        $byKey = [];
+
+        foreach ($services as $index => $translated) {
+            $byKey[$translated->key] = $index;
+            // A built-in template is curated: how its lines translate isn't news.
+            $translated->notes = array_values(array_filter($translated->notes, static fn (BlueprintNote $note): bool => $note->kind !== Note::Translated));
+        }
+
+        foreach ($source->variables as $override) {
+            $index = $byKey[$renamed[$override->service] ?? ''] ?? null;
+
+            if ($index === null) {
+                $state->notes[] = new BlueprintNote(Note::Ignored, "{$override->variable->key}: the template has no service {$override->service}.");
+
+                continue;
+            }
+
+            $target = $services[$index];
+            $key = $target->key;
+            $original = array_find($target->variables, static fn (BlueprintVariable $variable): bool => $variable->key === $override->variable->key);
+            $target->variables = array_values(array_filter($target->variables, static fn (BlueprintVariable $variable): bool => $variable->key !== $override->variable->key));
+            $state->literals = array_values(array_filter($state->literals, static fn (PlannedLiteral $literal): bool => ! ($literal->service === $key && $literal->kind === PlannedLiteral::VARIABLE && $literal->name === $override->variable->key)));
+
+            if ($override->expression !== null) {
+                $value = VariableReferences::replace($override->expression, static fn (VariableReference $reference): ?string => $reference->scope !== null && isset($renamed[$reference->scope]) ? '${{'.$renamed[$reference->scope].'.'.$reference->key.'}}' : null);
+                $target->variables[] = new BlueprintVariable($override->variable->key, $value, $override->variable->secret);
+
+                continue;
+            }
+
+            $translated = $this->variable($service->ref, $key, $override->variable, $state, $service->name);
+
+            if ($translated instanceof BlueprintVariable) {
+                // A value the template keeps as config (Supabase's anon key) stays config.
+                $secret = $original instanceof BlueprintVariable ? $original->secret || $override->variable->secret : $translated->secret;
+                $target->variables[] = new BlueprintVariable($translated->key, $translated->value, $secret, $translated->previews);
+            }
+        }
+
+        $first = $services[0] ?? null;
+
+        if ($first instanceof BlueprintService) {
+            $notes = array_map(static fn (string $note): BlueprintNote => new BlueprintNote(Note::Translated, $note), $source->notes);
+
+            // What stays at the source doesn't stop the template: warnings, not refusals.
+            foreach ($service->unsupported as $unsupported) {
+                $notes[] = new BlueprintNote(Note::Warning, $unsupported->detail);
+            }
+
+            $first->notes = [...$first->notes, ...$notes];
+        }
+
+        $this->templateData($service, $source, $renamed, $state);
+
+        return $services;
+    }
+
+    /**
+     * Object storage (D144, docs/25 §4.5): the buckets the project's
+     * services use. S3 buckets (found in their variables) are copied into
+     * one Bucket service of the project, and the variables that pointed at
+     * the source point at it; Supabase Storage goes into the template's own
+     * storage, after its database (the file records) arrived; a blob store's
+     * public files are fetched from the URLs the imported database holds.
+     * Keys the source doesn't hand out are a bucket_keys question; "Keep it
+     * there" leaves the files and the variables as they were.
+     *
+     * @param  list<string>  $members
+     */
+    private function objectStorage(array $members, ProjectState $state): ?BlueprintService
+    {
+        /** @var array<string, array{bucket: SourceBucket, roles: array<string, array<string, string>>}> $found */
+        $found = [];
+
+        foreach ($members as $ref) {
+            $item = $this->items[$ref]['item'];
+
+            if (! $item instanceof SourceService || ! $this->status[$ref]->isImported()) {
+                continue;
+            }
+
+            foreach ($this->items[$ref]['environment']->buckets as $bucket) {
+                $found[$bucket->ref] ??= ['bucket' => $bucket, 'roles' => []];
+            }
+
+            foreach (EnvBuckets::detect($ref, $item->variables, $this->values) as $detected) {
+                $known = $found[$detected['bucket']->ref] ?? ['bucket' => $detected['bucket'], 'roles' => []];
+                $known['roles'][$ref] = $detected['roles'];
+
+                if (! in_array($ref, $known['bucket']->usedBy, true)) {
+                    $known['bucket']->usedBy[] = $ref;
+                }
+
+                $found[$detected['bucket']->ref] = $known;
+            }
+        }
+
+        if ($found === []) {
+            return null;
+        }
+
+        $label = $this->inventory->source->label();
+        $storageKey = null;
+        /** @var list<BucketSettings> $targets */
+        $targets = [];
+        $relational = array_find($this->data, static fn (PlannedDataItem $data): bool => $data->project === $state->project
+            && $data->path !== DataPath::Empty && in_array($data->dumpEngine, ['postgres', 'mysql', 'mariadb'], true));
+
+        foreach ($found as ['bucket' => $bucket, 'roles' => $roles]) {
+            $size = $bucket->objects === null ? '' : ' ('.number_format($bucket->objects).' '.($bucket->objects === 1 ? 'file' : 'files').($bucket->sizeBytes !== null ? ', '.Number::fileSize($bucket->sizeBytes, 1) : '').')';
+
+            if ($bucket->kind === SourceBucketKind::Urls && ! $relational instanceof PlannedDataItem) {
+                $state->notes[] = new BlueprintNote(Note::Warning, "The {$bucket->name} files stay at {$label}: launchroom copies them from the links in the project’s database, and none is imported with it.");
+
+                continue;
+            }
+
+            $question = null;
+
+            if ($bucket->kind !== SourceBucketKind::Urls && ($bucket->accessKey === null || $bucket->secretKey === null)) {
+                $asked = $this->ask(NeedsYouType::BucketKeys, $bucket->ref, "Add keys to copy the files of {$bucket->name}", project: $state->project, detail: $bucket->kind === SourceBucketKind::Supabase
+                    ? 'Supabase hands out S3 keys only in its dashboard: create an access key under Project Settings, Storage, S3 access keys, and paste it here. Or keep the files at Supabase for now.'
+                    : "{$label} doesn’t hand out this bucket’s keys. Paste an access key that can read it, or keep the files there for now.");
+
+                if ($asked->answer?->choice === NeedsYouChoice::KeepAtSource) {
+                    $state->notes[] = new BlueprintNote(Note::Warning, "The files of {$bucket->name}{$size} stay at {$label}, as you chose.");
+
+                    continue;
+                }
+
+                $question = $asked->id;
+            }
+
+            if ($bucket->kind === SourceBucketKind::Supabase) {
+                $owner = $bucket->usedBy[0] ?? '';
+                $target = $state->templateServices[$owner]['storage'] ?? null;
+
+                if ($target === null) {
+                    continue;
+                }
+
+                $this->buckets[] = new PlannedBucketItem(
+                    key: 'bucket:'.$bucket->ref,
+                    project: $state->project,
+                    source: $bucket->ref,
+                    name: $bucket->name,
+                    from: $bucket,
+                    kind: $bucket->kind,
+                    service: $target,
+                    targetBucket: (string) $bucket->bucket,
+                    question: $question,
+                    dataItem: 'data:'.$owner.':_',
+                    objects: $bucket->objects,
+                    expectedBytes: $bucket->sizeBytes,
+                    publicUrl: $bucket->publicUrl,
+                    public: $bucket->public,
+                    publicVia: $state->templateServices[$owner]['kong'] ?? null,
+                );
+                $state->notes[] = new BlueprintNote(Note::Translated, "The files of {$bucket->name}{$size} are copied into Storage after the database: its file records come with the data.");
+
+                continue;
+            }
+
+            $storageKey ??= $state->freeKey('storage');
+            $name = EnvBuckets::targetName($bucket->bucket ?? $bucket->name);
+
+            for ($i = 2; array_any($targets, static fn (BucketSettings $taken): bool => $taken->name === $name); $i++) {
+                $name = EnvBuckets::targetName(substr($name, 0, 58).'-'.$i);
+            }
+
+            $targets[] = new BucketSettings($name, $bucket->public);
+            $this->buckets[] = new PlannedBucketItem(
+                key: 'bucket:'.$bucket->ref,
+                project: $state->project,
+                source: $bucket->ref,
+                name: $bucket->name,
+                from: $bucket,
+                kind: $bucket->kind,
+                service: $storageKey,
+                targetBucket: $name,
+                question: $question,
+                database: $bucket->kind === SourceBucketKind::Urls ? $relational->service : null,
+                dataItem: $bucket->kind === SourceBucketKind::Urls ? $relational->key : null,
+                objects: $bucket->objects,
+                expectedBytes: $bucket->sizeBytes,
+                publicUrl: $bucket->publicUrl,
+                public: $bucket->public,
+                publicVia: $storageKey,
+            );
+            $state->notes[] = new BlueprintNote(Note::Translated, $bucket->kind === SourceBucketKind::Urls
+                ? "The public {$bucket->name} files the database links to are copied into the bucket {$name} after the data. Private ones stay at {$label}."
+                : "The files of {$bucket->name}{$size} are copied into the bucket {$name} once the project runs. Nothing at {$label} is deleted.");
+
+            foreach ($roles as $consumer => $byKey) {
+                $prefix = $bucket->prefix === null ? '' : '/'.rtrim($bucket->prefix, '/');
+
+                foreach ($byKey as $variable => $role) {
+                    $state->bucketVariables[$consumer][$variable] = match ($role) {
+                        'endpoint' => '${{'.$storageKey.'.S3_ENDPOINT}}',
+                        'access' => '${{'.$storageKey.'.S3_ACCESS_KEY_ID}}',
+                        'secret' => '${{'.$storageKey.'.S3_SECRET_ACCESS_KEY}}',
+                        'region' => '${{'.$storageKey.'.S3_REGION}}',
+                        default => $name.$prefix,
+                    };
+                }
+
+                // Plain AWS needed no endpoint: the SDKs read this one.
+                if (! in_array('endpoint', $byKey, true)) {
+                    $state->bucketExtras[$consumer][] = new BlueprintVariable('AWS_ENDPOINT_URL_S3', '${{'.$storageKey.'.S3_ENDPOINT}}');
+                }
+            }
+        }
+
+        if ($storageKey === null || $targets === []) {
+            return null;
+        }
+
+        $state->emit($storageKey);
+        $state->notes[] = new BlueprintNote(Note::Translated, 'The Bucket service '.$storageKey.' serves the files on the private network. Apps that used the buckets point at it now; set your S3 client to path-style addressing if it isn’t already.');
+
+        return new BlueprintService(
+            key: $storageKey,
+            name: $storageKey,
+            kind: ServiceKind::Bucket,
+            logo: 's3',
+            buckets: $targets,
+        );
+    }
+
+    /**
+     * The data of a template's database: a restore with the template's
+     * profile (db_import `profile`) from the source's connection URL, after
+     * the project's first deploy. Without a URL that reaches it: a
+     * reach_database question (open it, or start empty).
+     *
+     * @param  array<string, string>  $renamed
+     */
+    private function templateData(SourceService $service, SourceTemplate $source, array $renamed, ProjectState $state): void
+    {
+        $key = $source->database === null ? null : $renamed[$source->database] ?? null;
+
+        if ($key === null || $source->profile === null) {
+            return;
+        }
+
+        $access = $source->data ?? new DataAccess;
+        $url = $access->url === null ? null : ConnectionString::parse((string) $this->values->reveal($access->url));
+        $reachable = $url instanceof ConnectionString && $this->opensTo($access, $state->project);
+        $reach = $this->answer(NeedsYouType::ReachDatabase->value.':'.$service->ref, NeedsYouType::ReachDatabase);
+        $question = null;
+
+        if (! $reachable || $reach instanceof NeedsYouAnswer) {
+            $label = $this->inventory->source->label();
+            $asked = $this->ask(NeedsYouType::ReachDatabase, $service->ref, "Let launchroom reach the database of {$service->name}", project: $state->project, detail: $url instanceof ConnectionString
+                ? "{$label} only lets listed addresses reach this database. Add your launchroom servers to the list for the copy, or start it empty."
+                : "launchroom couldn’t open a database login at {$label}. Give the token database access, or start it empty.", unlock: $access->unlock);
+            $asked->choices = [NeedsYouChoice::CheckAgain, NeedsYouChoice::StartEmpty];
+            $question = $asked->id;
+        }
+
+        $path = match (true) {
+            $reach?->choice === NeedsYouChoice::StartEmpty => DataPath::Empty,
+            $url instanceof ConnectionString => DataPath::Url,
+            default => DataPath::Empty,
+        };
+
+        if ($path === DataPath::Url && $source->dataVersion !== null) {
+            $state->notes[] = new BlueprintNote(Note::Translated, "The data of {$service->name} (Postgres {$source->dataVersion}) is copied once the project runs: roles, schemas, data, sign-in users and storage records.");
+        }
+
+        $this->data[] = new PlannedDataItem(
+            key: 'data:'.$service->ref.':_',
+            project: $state->project,
+            service: $key,
+            source: $service->ref,
+            dumpEngine: 'postgres',
+            path: $path,
+            urlRef: $path === DataPath::Url ? $access->url : null,
+            unlock: $access->unlock,
+            expectedBytes: $source->dataBytes,
+            question: $path === DataPath::Empty ? null : $question,
+            profile: $source->profile,
+        );
+    }
+
+    /**
      * A translated variable whose value isn't only launchroom expressions is
      * kept by ref, so the plan carries none of the stack's values.
      */
@@ -1982,6 +2502,14 @@ final class ImportPlanner
         $variables = [];
 
         foreach ($service->variables as $variable) {
+            $pointed = $variable->preview ? null : ($state->bucketVariables[$service->ref][$variable->key] ?? null);
+
+            if ($pointed !== null) {
+                $variables[] = new BlueprintVariable($variable->key, $pointed, false);
+
+                continue;
+            }
+
             $translated = $this->variable($service->ref, $key, $variable, $state, $service->name);
 
             if ($translated instanceof BlueprintVariable) {
@@ -1989,7 +2517,35 @@ final class ImportPlanner
             }
         }
 
-        return $variables;
+        $this->usesSupabase($service, $state);
+
+        return [...$variables, ...($state->bucketExtras[$service->ref] ?? [])];
+    }
+
+    /**
+     * An app of another platform that calls a Supabase project's API keeps
+     * calling it there: Supabase moves with its own import (docs/25 §2.4),
+     * after which the app connects to it on the canvas.
+     */
+    private function usesSupabase(SourceService $service, ProjectState $state): void
+    {
+        if ($this->inventory->source === ImportSourceKind::Supabase) {
+            return;
+        }
+
+        $keys = [];
+
+        foreach ($service->variables as $variable) {
+            $value = $variable->readable ? (string) $this->values->reveal($variable->value) : '';
+
+            if (preg_match('#^https://[a-z]{20}\.supabase\.co/?$#', trim($value)) === 1) {
+                $keys[] = $variable->key;
+            }
+        }
+
+        if ($keys !== []) {
+            $state->notes[] = new BlueprintNote(Note::Warning, "{$service->name} calls a Supabase project (".implode(', ', array_unique($keys)).'). It keeps using Supabase. To move it too, import the Supabase project, then connect '.$service->name.' to it: launchroom’s Supabase provides NEXT_PUBLIC_SUPABASE_URL and the keys.');
+        }
     }
 
     /**
@@ -2436,6 +2992,19 @@ final class ImportPlanner
             }
         }
 
+        // The old platform's own server first: its data is copied there
+        // (D142). Without room there, the user picks another one, and the
+        // data then takes the usual way.
+        $same = $chosen === null ? $this->sameHostServer($key) : null;
+
+        if ($same instanceof ImportServerData) {
+            $chosen = $same;
+
+            if (! $fits($same)) {
+                $this->ask(NeedsYouType::ChooseServer, $key, 'Pick a server with room', project: $key, detail: implode(' ', $this->fitProblems($same, $memory, $disk)), servers: $this->context->servers);
+            }
+        }
+
         $chosen ??= array_values(array_filter($servers, $fits))[0] ?? null;
 
         if ($chosen !== null) {
@@ -2484,7 +3053,7 @@ final class ImportPlanner
      *
      * @param  list<ImportServerData>  $servers
      */
-    private function ask(NeedsYouType $type, string $subject, string $title, ?string $project = null, ?string $detail = null, ?string $variable = null, ?string $service = null, ?string $suggestion = null, array $servers = [], ?DataUnlock $unlock = null, ?string $registry = null, ?string $mountPath = null, ?string $extension = null, ?string $command = null, ?string $repository = null): NeedsYouQuestion
+    private function ask(NeedsYouType $type, string $subject, string $title, ?string $project = null, ?string $detail = null, ?string $variable = null, ?string $service = null, ?string $suggestion = null, array $servers = [], ?DataUnlock $unlock = null, ?string $registry = null, ?string $mountPath = null, ?string $extension = null, ?string $command = null, ?string $repository = null, ?string $volume = null): NeedsYouQuestion
     {
         $id = $type->value.':'.$subject;
 
@@ -2505,6 +3074,7 @@ final class ImportPlanner
             unlock: $unlock,
             registry: $registry,
             mountPath: $mountPath,
+            volume: $volume,
             extension: $extension,
             command: $command,
             repository: $repository,
@@ -2521,8 +3091,8 @@ final class ImportPlanner
         }
 
         $complete = match ($answer->choice) {
-            NeedsYouChoice::ProvideValue, NeedsYouChoice::BackupLink => $this->values->has($answer->valueRef),
-            NeedsYouChoice::Rename, NeedsYouChoice::SetSchedule => $answer->text !== null && trim($answer->text) !== '',
+            NeedsYouChoice::ProvideValue, NeedsYouChoice::BackupLink, NeedsYouChoice::ProvideKeys => $this->values->has($answer->valueRef),
+            NeedsYouChoice::Rename, NeedsYouChoice::SetSchedule, NeedsYouChoice::CopyFromServer => $answer->text !== null && trim($answer->text) !== '',
             NeedsYouChoice::UseServer => $answer->serverId !== null,
             NeedsYouChoice::PickRepository => $answer->repositoryId !== null,
             default => true,

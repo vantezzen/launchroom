@@ -26,7 +26,7 @@ final class PlannedDataItem extends Data
         public DataPath $path,
         public ?string $sourceDatabase = null,
         public ?string $targetDatabase = null,
-        /** DataPath::Url: vault ref of the connection URL, with the logical database in its path. DataPath::BackupLink: vault ref of the pasted link. */
+        /** DataPath::Url and SameHost: vault ref of the connection URL, with the logical database in its path. DataPath::BackupLink: vault ref of the pasted link. */
         public ?string $urlRef = null,
         /** DataPath::BackupFile: the dump at the source's S3. */
         public ?SourceBackupFile $backup = null,
@@ -36,5 +36,19 @@ final class PlannedDataItem extends Data
         public ?string $question = null,
         /** The PlannedEnvironment key it fills; null: production. */
         public ?string $environment = null,
+        /**
+         * The `db_import` restore profile (`supabase`: roles, schema and data
+         * into a Supabase template's database). Such a copy runs after the
+         * project's first deploy, once the template migrated its schemas.
+         */
+        public ?string $profile = null,
+        /** DataPath::SameHost: the container the server's import relay reads (D142). */
+        public ?SameHostTarget $sameHost = null,
     ) {}
+
+    /** The copy waits for the deployed project instead of preparing the database alone. */
+    public function afterDeploy(): bool
+    {
+        return $this->profile !== null;
+    }
 }

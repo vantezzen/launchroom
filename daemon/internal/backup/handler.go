@@ -214,7 +214,7 @@ func (o TransferOptions) run(ctx context.Context, t state.Task, logf Logf, progr
 	switch spec := t.Spec.(type) {
 	case *state.DbImportSpec:
 		var url secret.Secret
-		if spec.Source != nil && (spec.Source.Kind == state.SourceURL || spec.Source.Kind == state.SourceRemoteFile) && spec.Source.URL != nil {
+		if spec.Source != nil && (spec.Source.Kind == state.SourceURL || spec.Source.Kind == state.SourceRemoteFile || spec.Source.Kind == state.SourceSameHost) && spec.Source.URL != nil {
 			env, err := sealed.OpenTaskEnv(*spec.Source.URL, o.SealingKey, o.ServerID, t.ID)
 			if err != nil {
 				return state.TaskResults{}, fmt.Errorf("source url: %w", err)

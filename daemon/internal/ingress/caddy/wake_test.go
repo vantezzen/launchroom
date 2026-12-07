@@ -194,7 +194,7 @@ func TestManagerWake(t *testing.T) {
 			Wake: wake, WakeURL: "http://127.0.0.1:2024",
 		}), admin
 	}
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	has := func(cfg []byte) bool { return bytes.Contains(cfg, []byte(`"handler": "lr_wake"`)) }
 
 	// Stock Caddy: no handler, nothing applied with it.

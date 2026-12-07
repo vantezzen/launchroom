@@ -24,6 +24,7 @@ import { ServerGlance } from '@/features/servers/server-glance';
 import { ServerHealth } from '@/features/servers/server-health';
 import { ServerHero } from '@/features/servers/server-hero';
 import { ServerLinks } from '@/features/servers/server-links';
+import { IngressSwitchCard } from '@/features/servers/ingress-switch-card';
 import { ServerNotices } from '@/features/servers/server-notices';
 import { ServerRoles } from '@/features/servers/server-roles';
 import { ServerRuntime } from '@/features/servers/server-runtime';
@@ -71,6 +72,8 @@ type Props = {
     disk?: App.Data.Servers.ServerDiskData | null;
     /** Overview: memory freed by hibernation (docs/24 §13.5). */
     hibernation?: App.Data.Hibernation.ServerHibernationData | null;
+    /** Overview: "Switch this server", installed beside another proxy (D141). */
+    ingressSwitch?: App.Data.Servers.IngressSwitchViewData | null;
     /** Overview, Settings. */
     retiredVolumes?: App.Data.Servers.RetiredVolumeData[];
     placement?: App.Data.Servers.ServerPlacementData;
@@ -379,6 +382,7 @@ export default function ShowServer({
     health,
     disk = null,
     hibernation = null,
+    ingressSwitch = null,
     retiredVolumes,
     canConfirmVolumeDeletion,
     mesh,
@@ -468,6 +472,12 @@ export default function ShowServer({
                                 <RevokedNote
                                     server={server}
                                     replacedBy={replace.replacedBy}
+                                />
+                            )}
+                            {ingressSwitch && !revoked && (
+                                <IngressSwitchCard
+                                    serverId={server.id}
+                                    view={ingressSwitch}
                                 />
                             )}
                             <ServerNotices

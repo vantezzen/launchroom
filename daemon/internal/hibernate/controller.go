@@ -322,7 +322,7 @@ func (c *Controller) SetNodeState(ns *state.NodeState) {
 	c.routes = map[state.RouteID]*route{}
 	if ns != nil {
 		for _, r := range ns.Routes {
-			if r.Stopped {
+			if r.Stopped || r.Maintenance {
 				continue
 			}
 			var key state.HibernationKey

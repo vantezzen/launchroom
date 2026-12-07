@@ -36,6 +36,8 @@ const option = (
     scopeHint: null,
     scopePlaceholder: null,
     docs: `migrate/from-another-platform#${patch.kind}`,
+    codeLabel: null,
+    codeHint: null,
     ...patch,
 });
 
@@ -164,7 +166,62 @@ export const OPTIONS: Option[] = [
         scopeLabel: 'Workspace',
         scopePlaceholder: 'tea-…',
     }),
-    option({ kind: 'fly', label: 'Fly.io' }),
+    option({
+        kind: 'fly',
+        label: 'Fly.io',
+        available: true,
+        summary:
+            'Apps and their process groups, scheduled Machines, environment values, volumes, certificates, and Fly Postgres or Managed Postgres with their data.',
+        tokenLabel: 'Read-only token',
+        tokenWhere:
+            'Run fly tokens create readonly in a terminal, or Dashboard → Tokens',
+        scopes: [
+            'Read apps and their Machines in one organization',
+            'Read environment values (secrets stay hidden: only their names)',
+            'Read volumes and certificates',
+        ],
+        tokenCommand: 'fly tokens create readonly',
+        scopeLabel: 'Organization',
+        scopePlaceholder: 'acme',
+    }),
+    option({
+        kind: 'caprover',
+        label: 'CapRover',
+        group: 'panel',
+        available: true,
+        needsBaseUrl: true,
+        baseUrlPlaceholder: 'https://caprover.example.com',
+        summary:
+            'Apps, one-click databases with their data, variables, volumes, custom domains and instance counts.',
+        tokenLabel: 'Dashboard password',
+        tokenWhere: 'The password you sign in to the CapRover dashboard with',
+        scopes: [
+            'Sign in once and keep only CapRover’s session, never the password',
+            'Read projects and app definitions: variables, volumes, port mappings, domains',
+        ],
+        tokenNote:
+            'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which ends on its own after 20 days.',
+        codeLabel: 'Two-factor code',
+        codeHint:
+            'Only when two-factor authentication is on in CapRover. Used for the one sign-in, never stored.',
+    }),
+    option({
+        kind: 'portainer',
+        label: 'Portainer',
+        group: 'panel',
+        available: true,
+        needsBaseUrl: true,
+        baseUrlPlaceholder: 'https://portainer.example.com',
+        summary:
+            'Stacks through the Compose import, standalone containers, databases with their data and domains from proxy labels.',
+        tokenLabel: 'Access token',
+        tokenWhere: 'My account → Access tokens → Add access token',
+        scopes: [
+            'Read environments and stacks with their Compose files and variables',
+            'List and inspect containers and images through Portainer (read only)',
+            'Read domains from Traefik, Caddy or nginx-proxy labels',
+        ],
+    }),
     option({ kind: 'docker_host', label: 'A Docker host', group: 'docker' }),
 ];
 
@@ -173,6 +230,8 @@ export const COOLIFY = OPTIONS[1];
 export const RAILWAY = OPTIONS[2];
 export const HEROKU = OPTIONS[3];
 export const VERCEL = OPTIONS[4];
+export const CAPROVER =
+    OPTIONS.find((entry) => entry.kind === 'caprover') ?? OPTIONS[0];
 
 const source: App.Data.Imports.Pages.ImportSourceData = {
     id: 'isr_01JDEMO',
@@ -216,6 +275,7 @@ const sourceItem = (
     variables: 0,
     unknownValues: 0,
     domains: 0,
+    template: null,
     ...patch,
 });
 
@@ -358,6 +418,8 @@ const server = (
     freeDiskMb,
     platform: 'linux/amd64',
     publicIp,
+    importRelay: false,
+    foreignVolumeCopy: false,
 });
 
 export const SERVERS = [
@@ -381,9 +443,11 @@ const question = (
     unlock: null,
     registry: null,
     mountPath: null,
+    volume: null,
     extension: null,
     command: null,
     repository: null,
+    default: null,
     ...patch,
 });
 
@@ -470,6 +534,7 @@ const fit = (
 });
 
 export const PLAN: App.Data.Imports.ImportPlan = {
+    buckets: [],
     projects: [
         {
             key: 'p:shop',
@@ -627,6 +692,8 @@ export const PLAN: App.Data.Imports.ImportPlan = {
             expectedBytes: 12.1 * 1024 ** 3,
             question: 'reach_database:pg',
             environment: null,
+            profile: null,
+            sameHost: null,
         },
         {
             key: 'data:pg:ghost',
@@ -643,6 +710,8 @@ export const PLAN: App.Data.Imports.ImportPlan = {
             expectedBytes: 2.1 * 1024 ** 3,
             question: 'reach_database:pg',
             environment: null,
+            profile: null,
+            sameHost: null,
         },
     ],
     volumes: [],
@@ -795,6 +864,7 @@ export function runProjects(
 
     return [
         {
+            buckets: [],
             key: 'p:shop',
             name: 'shop',
             projectId: 'prj_shop',
@@ -895,6 +965,7 @@ export function runProjects(
             ],
         },
         {
+            buckets: [],
             key: 'p:tools',
             name: 'internal-tools-2',
             projectId: done || state === 'partial' ? 'prj_tools' : null,
@@ -925,6 +996,7 @@ export const PROGRESS: App.Data.Imports.Pages.ImportRunProgressData = {
 };
 
 export const DONE_ISSUES: App.Data.Imports.Pages.ImportDoneData = {
+    urlMap: [],
     tone: 'warning',
     title: '1 of 2 projects runs fully on launchroom. 1 needs a look.',
     rows: [
@@ -956,6 +1028,7 @@ export const DONE_ISSUES: App.Data.Imports.Pages.ImportDoneData = {
 };
 
 export const DONE_OK: App.Data.Imports.Pages.ImportDoneData = {
+    urlMap: [],
     tone: 'active',
     title: 'Both projects run on launchroom',
     rows: [],
@@ -1025,6 +1098,10 @@ export const COPY_LATEST: App.Data.Imports.Pages.ImportCopyLatestData[] = [
         copiedAt: minutesAgo(48),
         canRun: true,
         blocked: null,
+        estimate:
+            'The first copy took 6 min for 4.2 GB (1.3 million rows), so the final copy takes about as long.',
+        consequence:
+            'Its apps here show a maintenance page until the copy is in. Writes made on Dokploy after the copy starts are lost, so stop the app there first.',
     },
     {
         itemId: 'iri_pg_blog',
@@ -1033,5 +1110,8 @@ export const COPY_LATEST: App.Data.Imports.Pages.ImportCopyLatestData[] = [
         copiedAt: null,
         canRun: false,
         blocked: 'Runs once the first copy finished.',
+        estimate: null,
+        consequence:
+            'Its apps here show a maintenance page until the copy is in. Writes made on Dokploy after the copy starts are lost, so stop the app there first.',
     },
 ];

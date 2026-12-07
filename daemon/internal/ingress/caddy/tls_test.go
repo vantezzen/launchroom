@@ -250,7 +250,7 @@ func TestManagerDegradedStorageServesMirror(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := ResolveRoutes(multiEdgeRoutes()[:2], resolver(nil)) // *.shop is mirrored, *.blog is not
-	st := m.sync(context.Background(), state.SystemContainer{Enabled: true, Image: caddyImage(t)}, routes)
+	st := m.sync(context.Background(), state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: caddyImage(t)}}, routes)
 	if st == nil || st.State != state.IngressApplied || st.Storage == nil || st.Storage.State != state.StorageDegraded || st.Storage.Mirrored != 1 {
 		t.Fatalf("status = %+v / %+v", st, st.Storage)
 	}
@@ -277,7 +277,7 @@ func TestManagerDegradedStorageServesMirror(t *testing.T) {
 func TestManagerRefusesStorageOutsidePolicy(t *testing.T) {
 	spec := &state.IngressSpec{Storage: &state.CertStorageSpec{Address: "10.0.0.5:6379", KeyPrefix: "lr-caddy"}}
 	m, admin, _ := managerWithSpec(t, spec, policy.DefaultConfig())
-	st := m.sync(context.Background(), state.SystemContainer{Enabled: true, Image: caddyImage(t)}, nil)
+	st := m.sync(context.Background(), state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: caddyImage(t)}}, nil)
 	if st.Storage == nil || st.Storage.State != state.StorageLocal || !strings.Contains(st.Storage.Message, "cert-storage") {
 		t.Fatalf("storage = %+v", st.Storage)
 	}

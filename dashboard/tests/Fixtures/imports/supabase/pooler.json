@@ -1,0 +1,16 @@
+[
+  {
+    "identifier": "qwkzrtbnvxlmhpjdfgsa",
+    "database_type": "PRIMARY",
+    "is_using_scram_auth": true,
+    "db_user": "postgres",
+    "db_host": "aws-0-eu-central-1.pooler.supabase.com",
+    "db_port": 6543,
+    "db_name": "postgres",
+    "connection_string": "postgresql://postgres.qwkzrtbnvxlmhpjdfgsa:[YOUR-PASSWORD]@aws-0-eu-central-1.pooler.supabase.com:6543/postgres",
+    "connectionString": "postgresql://postgres.qwkzrtbnvxlmhpjdfgsa:[YOUR-PASSWORD]@aws-0-eu-central-1.pooler.supabase.com:6543/postgres",
+    "default_pool_size": 15,
+    "max_client_conn": 200,
+    "pool_mode": "transaction"
+  }
+]

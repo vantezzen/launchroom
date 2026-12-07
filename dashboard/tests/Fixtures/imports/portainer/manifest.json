@@ -1,0 +1,52 @@
+[
+  {
+    "method": "GET",
+    "path": "/system/status",
+    "file": "system.status.json"
+  },
+  {
+    "method": "GET",
+    "path": "/users/me",
+    "file": "users.me.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints",
+    "file": "endpoints.json"
+  },
+  {
+    "method": "GET",
+    "path": "/stacks",
+    "file": "stacks.json"
+  },
+  {
+    "method": "GET",
+    "path": "/stacks/1/file",
+    "file": "stack-file.inventory.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints/1/docker/containers/json?all=1",
+    "file": "containers.1.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints/1/docker/containers/f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949/json",
+    "file": "container.ledger-api.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints/1/docker/images/sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab/json",
+    "file": "image.200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints/1/docker/containers/7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489/json",
+    "file": "container.ledger-db.json"
+  },
+  {
+    "method": "GET",
+    "path": "/endpoints/1/docker/images/sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73/json",
+    "file": "image.f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73.json"
+  }
+]

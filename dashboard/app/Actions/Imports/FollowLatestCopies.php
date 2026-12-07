@@ -136,7 +136,7 @@ final readonly class FollowLatestCopies
         }
 
         try {
-            $task = $this->tasks->copy($item->run->team_id, $planned, $placement, $this->vault->values($item->run));
+            $task = $this->tasks->copy($item->run->team_id, $planned, $placement, $this->vault->values($item->run), $item->state->sourceBytes ?? $item->state->firstCopyBytes);
         } catch (DomainRuleViolation $e) {
             return $this->end($item, $e->getMessage(), false);
         }

@@ -34,7 +34,9 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/health"
 	"github.com/vantezzen/launchroom/daemon/internal/hibernate"
 	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
+	"github.com/vantezzen/launchroom/daemon/internal/hostinspect"
 	"github.com/vantezzen/launchroom/daemon/internal/identity"
+	"github.com/vantezzen/launchroom/daemon/internal/importrelay"
 	"github.com/vantezzen/launchroom/daemon/internal/ingress/caddy"
 	"github.com/vantezzen/launchroom/daemon/internal/inspect"
 	"github.com/vantezzen/launchroom/daemon/internal/inventory"
@@ -291,6 +293,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		ProcRoot:      "/proc",
 		Wake:          rt.hib,
 		WakeURL:       "http://" + cfg.WakeAddr.String(),
+		StandbyPorts:  [2]int{cfg.StandbyHTTPPort, cfg.StandbyHTTPSPort},
 		Render: caddy.Options{
 			AdminListen: caddy.DefaultAdminListen, AskURL: "http://" + cfg.AskAddr.String() + caddy.AskPath,
 			HTTPPort: 80, HTTPSPort: 443, RedirectHTTPSPort: cfg.HTTPSRedirectPort,
@@ -306,6 +309,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		BuildNetwork: names.BuildkitNetwork, BuildGateway: cfg.BuildSubnet.Addr().Next(), RegistryPort: buildkitd.RegistryPort,
 		AllowPrivate: cfg.FirewallAllowPrivate, MeshInterface: mesh.Interface, Log: log.With("component", "firewall"), Now: rt.now,
 		AmbassadorNetwork: names.AmbassadorNetwork, Mesh: rt.meshRules, Access: rt.access.Rules,
+		ImportNetwork: names.ImportNetwork, ImportGateway: cfg.ImportSubnet.Addr().Next(), ImportRelayPort: importrelay.Port,
 	})
 	// Docker itself refuses to put a container on a launchroom network while
 	// the firewall can't cover it (fail closed, docs/05 §1).
@@ -318,6 +322,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.ingress = ingress
 	rt.addFeatures(ingress.Features)
 	rt.addFeatures(rt.hibernationFeatures)
+	rt.addFeatures(rt.hostInspectionFeatures)
 	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{OnChange: rt.kickReconcile, OnProbe: rt.kickReport})
 	rt.sealingKey = priv
 	rt.rec = reconcile.New(reconcile.Options{
@@ -1096,7 +1101,7 @@ func (rt *daemonRuntime) desiredImages() []string {
 	for _, w := range cur.State.Workloads {
 		out = append(out, string(w.Image))
 	}
-	for _, sys := range []state.SystemContainer{cur.State.System.Caddy, cur.State.System.Buildkit} {
+	for _, sys := range []state.SystemContainer{cur.State.System.Caddy.SystemContainer, cur.State.System.Buildkit} {
 		if sys.Image != "" {
 			out = append(out, string(sys.Image))
 		}
@@ -1293,6 +1298,9 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 				return sealed.OpenWorkloadEnv(s.Env, rt.sealingKey, rt.serverID, s.ID)
 			},
 		})
+	}
+	if d, ok := rt.docker.(docker.ForeignOps); ok {
+		h[state.TaskHostInspection] = hostinspect.Handler(hostinspect.Options{Docker: d, Log: rt.log.With("component", "hostinspect"), Now: rt.now})
 	}
 	rt.addHibernationHandlers(h)
 	return h

@@ -40,6 +40,14 @@
 #                          LR_CREATE_SWAP=1), see below
 #   --skip-port-check      install even though 80/443 are taken (the dashboard is
 #                          then only reachable on 127.0.0.1:8000)
+#   --side-by-side         install beside another platform whose proxy holds 80
+#                          and 443 (Dokploy, Coolify, CapRover, Easypanel; D141):
+#                          launchroom's web server waits on 127.0.0.1:18080 and
+#                          :18443, you open the dashboard through an SSH tunnel,
+#                          and you switch on the server page once you stopped the
+#                          old proxy. Needs --domain: certificates come through
+#                          your DNS provider until the switch. Asked when the
+#                          installer finds a known platform's proxy on 80/443.
 #   --allow-unsigned       accept a downloaded bundle without a cosign signature
 #                          (development builds only; a signature that is present
 #                          but does not verify is always refused)
@@ -106,6 +114,10 @@ BUNDLE=""
 DETECT_IP=1
 NO_HIBERNATION=0
 PORT_CHECK=1
+# Side-by-side install (D141): 1 = another platform's proxy keeps 80/443 and
+# launchroom's edge waits on loopback; PLATFORM names it for the switch steps.
+SIDE_BY_SIDE=0
+PLATFORM=""
 ALLOW_UNSIGNED=0
 RESTORE=0
 RESTORE_HTTP=0
@@ -288,6 +300,7 @@ parse_args() {
 		--no-public-ip-detect) DETECT_IP=0 ;;
 		--no-hibernation) NO_HIBERNATION=1 ;;
 		--skip-port-check) PORT_CHECK=0 ;;
+		--side-by-side) SIDE_BY_SIDE=1 ;;
 		--allow-unsigned) ALLOW_UNSIGNED=1 ;;
 		--restore) RESTORE=1 ;;
 		--recovery-kit) KIT="${2:?--recovery-kit needs a file}"; RESTORE=1; shift ;;
@@ -332,22 +345,82 @@ check_root() {
 # check_ports: 80 and 443 must be free for launchroom's edge (docs/11
 # §2.1d). Runs before Docker or anything else is installed. Names who
 # holds a port and how to free it. Skipped when our own Caddy holds them
-# (a re-run) and with --skip-port-check.
+# (a re-run) and with --skip-port-check. When a known platform's proxy holds
+# them, it offers the side-by-side install (D141): launchroom's edge then
+# waits on loopback until the user switches on the server page.
 check_ports() {
 	[ "$PORT_CHECK" = 1 ] || return 0
 	if command -v docker >/dev/null 2>&1 &&
 		[ -n "$(docker ps -q --filter label=launchroom.managed=true --filter name=lr-system-caddy 2>/dev/null)" ]; then
+		SIDE_BY_SIDE=0
 		return 0
 	fi
-	port_report "80 443" || return 0
+	if ! port_report "80 443"; then
+		[ "$SIDE_BY_SIDE" = 0 ] || say "ports 80 and 443 are free, so launchroom installs normally (no side-by-side install needed)"
+		SIDE_BY_SIDE=0
+		return 0
+	fi
+	detect_platform
+	if [ "$SIDE_BY_SIDE" = 1 ]; then
+		[ -n "$PLATFORM" ] || PLATFORM=other
+		return 0
+	fi
+	if [ -n "$PLATFORM_NAME" ] && has_tty &&
+		ask "$PLATFORM_NAME's proxy holds ports 80 and 443. Install launchroom beside it and switch later?"; then
+		SIDE_BY_SIDE=1
+		return 0
+	fi
 	fix="Stop it, then run the installer again."
 	[ -z "$PORT_FIXES" ] || fix="If nothing on this server needs it, stop it and run the installer again:
 $PORT_FIXES"
 	die "launchroom serves your apps and the dashboard on ports 80 and 443, and they are in use:
 $PORT_LINES
   $fix
+  To install beside it and switch later, add --side-by-side --domain <dashboard name>.
   To install anyway (the dashboard then only answers on 127.0.0.1:8000), add --skip-port-check.
   Nothing was changed."
+}
+
+# detect_platform: which platform's proxy holds 80 or 443, from the names of
+# the containers that publish them (PLATFORM: dokploy, coolify, caprover,
+# easypanel or other; PLATFORM_NAME: its name, "" when unknown).
+detect_platform() {
+	PLATFORM_NAME=""
+	command -v docker >/dev/null 2>&1 || return 0
+	for port in 80 443; do
+		for name in $(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | tr -cd 'A-Za-z0-9._\n-'); do
+			case "$name" in
+			dokploy-traefik*) PLATFORM=dokploy PLATFORM_NAME=Dokploy ;;
+			coolify-proxy*) PLATFORM=coolify PLATFORM_NAME=Coolify ;;
+			captain-nginx*) PLATFORM=caprover PLATFORM_NAME=CapRover ;;
+			kamal-proxy*) PLATFORM=other PLATFORM_NAME=Kamal ;;
+			traefik.*)
+				if [ -n "$(docker ps -q --filter name=easypanel 2>/dev/null)" ]; then
+					PLATFORM=easypanel PLATFORM_NAME=Easypanel
+				fi
+				;;
+			esac
+			[ -z "$PLATFORM_NAME" ] || return 0
+		done
+	done
+}
+
+# check_side_by_side: a side-by-side install needs a dashboard name of the
+# user's own (certificates come by DNS-01 until the switch; an sslip.io name
+# can't be validated that way) and warns about a swarm address pool that
+# covers launchroom's environment range (launchroomd refuses an overlapping
+# network; D141).
+check_side_by_side() {
+	[ "$SIDE_BY_SIDE" = 1 ] || return 0
+	[ -n "$DOMAIN" ] || die "--side-by-side needs --domain with the dashboard's name, for example --domain launchroom.example.com. While the other proxy keeps ports 80 and 443, launchroom gets its certificates through your DNS provider, which only works for a domain you manage. Nothing was changed."
+	case "$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null)" in
+	active | pending | locked) ;;
+	*) return 0 ;;
+	esac
+	pools="$(docker info --format '{{range .Swarm.Cluster.DefaultAddrPool}}{{.}} {{end}}' 2>/dev/null || true)"
+	case " $pools " in
+	*" 10.0.0.0/8 "* | "  ") warn "this server is part of a Docker swarm. launchroom runs beside it and never joins or leaves it. The swarm hands out network ranges from ${pools:-10.0.0.0/8}, which covers launchroom's 10.231.0.0/16: launchroom refuses a network that overlaps one of the swarm's. If that happens, set LAUNCHROOM_ENVIRONMENT_RANGE in $DIR/.env to a free range." ;;
+	esac
 }
 
 # >>> lib/host.sh (generated from deploy/install/lib/host.sh by `make gen-installers`: edit that file)
@@ -816,6 +889,7 @@ check_prerequisites() {
 	[ "${server_version%%.*}" -ge 24 ] 2>/dev/null || die "Docker Engine >= 24 is required (found $server_version)."
 	docker compose version >/dev/null 2>&1 ||
 		die "the Docker compose plugin is missing (https://docs.docker.com/compose/install/linux/)."
+	check_side_by_side
 
 	mem_kb="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || echo 0)"
 	if [ "${mem_kb:-0}" -lt 1900000 ]; then
@@ -1415,6 +1489,9 @@ enroll_local_daemon() {
 	# open the dashboard in recovery mode, which replaces it (docs/14 §5.2).
 	if [ "$RESTORE" = 1 ]; then
 		out="$(artisan launchroom:servers:bootstrap-local --force --recovery)" || die "could not create the local launchroomd's enrollment: $out"
+	elif [ "$SIDE_BY_SIDE" = 1 ]; then
+		# The edge waits on loopback until the switch (D141).
+		out="$(artisan launchroom:servers:bootstrap-local --ingress=standby "--platform=$PLATFORM")" || die "could not create the local launchroomd's enrollment: $out"
 	else
 		out="$(artisan launchroom:servers:bootstrap-local)" || die "could not create the local launchroomd's enrollment: $out"
 	fi
@@ -1452,6 +1529,10 @@ enroll_local_daemon() {
 finish() {
 	url="$(dashboard_address)"
 	helper="$SUDO$DIR/launchroom"
+	if [ "$SIDE_BY_SIDE" = 1 ]; then
+		finish_side_by_side
+		return
+	fi
 	echo
 	say "launchroom is running at $url"
 	echo
@@ -1488,6 +1569,44 @@ finish() {
 	echo
 	echo "  The keys that decrypt your secrets are in $DIR/.env and $DIR/data/keys/."
 	echo "  Get started in the dashboard sets up an off-server backup that covers them."
+	echo
+	echo "  Manage this install: $helper status | doctor | logs | update | backup | uninstall"
+}
+
+# finish_side_by_side: the last screen of a side-by-side install (D141): the
+# dashboard is reached through an SSH tunnel to its loopback port until the
+# switch, then at its own address.
+finish_side_by_side() {
+	ip="$(env_get LR_PUBLIC_IPS | cut -d, -f1)"
+	[ -n "$ip" ] || [ "$DETECT_IP" != 1 ] || ip="$(detect_public_ip 2>/dev/null || true)"
+	[ -n "$ip" ] || ip="<this server's address>"
+	user="${SUDO_USER:-root}"
+	other="${PLATFORM_NAME:-the other platform}"
+	port="$(env_get LR_DASHBOARD_PORT)"
+	port="${port:-8000}"
+	echo
+	say "launchroom runs beside $other. Until you switch, its web server waits on this server's loopback"
+	say "and $other keeps serving ports 80 and 443."
+	echo
+	echo "  Open the dashboard through an SSH tunnel. On your computer, run:"
+	echo
+	echo "    ssh -L 8000:127.0.0.1:$port $user@$ip"
+	echo
+	if token="$(artisan launchroom:setup-token --plain 2>/dev/null)"; then
+		echo "  and keep it open. Then create your account with this link. It works once, for 60 minutes:"
+		echo
+		echo "    http://localhost:8000/setup?token=$token"
+		echo
+		echo "  Link expired? Run: $helper setup-token"
+	else
+		echo "  and keep it open. Then sign in at http://localhost:8000"
+	fi
+	echo
+	echo "  Get started asks for your DNS provider: launchroom gets certificates through it while"
+	echo "  $other holds ports 80 and 443. Once your apps run in launchroom, the server page shows"
+	echo "  how to stop $other's proxy and switch. After the switch the dashboard is at $url."
+	echo
+	echo "  The keys that decrypt your secrets are in $DIR/.env and $DIR/data/keys/."
 	echo
 	echo "  Manage this install: $helper status | doctor | logs | update | backup | uninstall"
 }

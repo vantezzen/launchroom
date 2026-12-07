@@ -11,6 +11,7 @@ use App\Data\Servers\CreateEnrollmentData;
 use App\Data\Servers\IssuedEnrollment;
 use App\Enums\AuditAction;
 use App\Enums\ServerRole;
+use App\Enums\Servers\SideBySidePlatform;
 use App\Models\ServerEnrollment;
 use App\Models\Team;
 use App\Models\User;
@@ -28,9 +29,9 @@ final readonly class CreateEnrollment
         private RecordAuditEvent $audit,
     ) {}
 
-    public function handle(Team $team, CreateEnrollmentData $data, ?User $createdBy, AuditActor $actor, bool $controlPlane = false): IssuedEnrollment
+    public function handle(Team $team, CreateEnrollmentData $data, ?User $createdBy, AuditActor $actor, bool $controlPlane = false, ?SideBySidePlatform $sideBySide = null): IssuedEnrollment
     {
-        return DB::transaction(function () use ($team, $data, $createdBy, $actor, $controlPlane): IssuedEnrollment {
+        return DB::transaction(function () use ($team, $data, $createdBy, $actor, $controlPlane, $sideBySide): IssuedEnrollment {
             $token = OpaqueToken::generate('lr_jt_');
             $roles = $data->serverRoles();
 
@@ -43,6 +44,7 @@ final readonly class CreateEnrollment
                 'is_control_plane' => $controlPlane,
                 'created_by' => $createdBy?->id,
                 'expires_at' => now()->addMinutes(config()->integer('launchroom.daemon.enrollment_ttl_minutes')),
+                'side_by_side' => $sideBySide,
             ]);
 
             $this->audit->handle(new AuditEntryData(
@@ -54,6 +56,7 @@ final readonly class CreateEnrollment
                 meta: [
                     'roles' => array_map(static fn (ServerRole $role): string => $role->value, $roles),
                     'control_plane' => $controlPlane,
+                    ...($sideBySide instanceof SideBySidePlatform ? ['side_by_side' => $sideBySide->value] : []),
                 ],
             ));
 

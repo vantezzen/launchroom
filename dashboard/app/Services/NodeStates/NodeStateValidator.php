@@ -633,14 +633,20 @@ final class NodeStateValidator
         $count = count($this->list($route['upstreams'] ?? []));
         $redirectTo = is_array($route['redirect'] ?? null) ? $route['redirect'] : null;
         $stopped = ($route['stopped'] ?? false) === true;
+        $maintenance = ($route['maintenance'] ?? false) === true;
 
-        // A stopped route (D68) and a redirect route (D126) answer by themselves and have no upstreams.
-        if ($stopped || $redirectTo !== null ? $count !== 0 : $count === 0) {
+        // A stopped route (D68), a route in maintenance (D145) and a redirect route (D126) answer by themselves and have no upstreams.
+        if ($stopped || $maintenance || $redirectTo !== null ? $count !== 0 : $count === 0) {
             $this->add("{$p}.upstreams", match (true) {
                 $stopped => 'a stopped route has no upstreams',
+                $maintenance => 'a route in maintenance has no upstreams',
                 $redirectTo !== null => 'a redirect route has no upstreams',
                 default => 'must have at least 1 item',
             });
+        }
+
+        if ($maintenance && ($stopped || $redirectTo !== null || $this->list($route['paths'] ?? []) !== [])) {
+            $this->add("{$p}.maintenance", 'is never sent with stopped, redirect or paths');
         }
 
         $this->routeRules($p, $route, $redirectTo, $stopped);

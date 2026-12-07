@@ -106,10 +106,23 @@ final class BlueprintPreview
         return match ($service->kind) {
             ServiceKind::Database => $service->database->engine->value ?? 'postgres',
             ServiceKind::Image => ServiceGlyph::forImage((string) $service->image),
+            ServiceKind::Bucket => 's3',
             ServiceKind::Worker => 'worker',
             ServiceKind::Cron => 'cron',
-            ServiceKind::App => 'github',
+            ServiceKind::App => self::repositoryLogo($service->build?->repository),
         };
+    }
+
+    /**
+     * The mark of the repository an app builds from: a picker id of the
+     * team's GitHub App (`ghr_`) is GitHub, one of its other git connections
+     * (`gir_`: plain git, Forgejo, Gitea, GitLab) the generic git mark,
+     * never GitHub's. Without one (a template's "your repository") GitHub,
+     * where most repositories live.
+     */
+    private static function repositoryLogo(?string $repository): string
+    {
+        return $repository !== null && str_starts_with($repository, 'gir_') ? 'git' : 'github';
     }
 
     private static function subtitle(BlueprintService $service, ProjectBlueprint $blueprint): string
@@ -119,6 +132,7 @@ final class BlueprintPreview
             ServiceKind::Image => ServiceGlyph::shortImage((string) $service->image),
             ServiceKind::Worker => 'Worker of '.($blueprint->service((string) $service->parent)->name ?? 'an app'),
             ServiceKind::Cron => 'Cron',
+            ServiceKind::Bucket => count($service->buckets) === 1 ? 'Bucket '.$service->buckets[0]->name : count($service->buckets).' buckets',
             ServiceKind::App => ! $service->build instanceof BlueprintBuild || $service->build->context === '' ? 'Built from your repository' : 'Built from ./'.$service->build->context,
         };
     }

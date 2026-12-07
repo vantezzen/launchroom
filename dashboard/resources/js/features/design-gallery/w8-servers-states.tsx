@@ -165,6 +165,8 @@ const runtime: App.Data.Servers.ServerRuntimeData = {
     hostOs: 'linux',
     engine: 'docker-engine',
     buildPlatforms: ['linux/amd64'],
+    hostInspectionUntil: null,
+    swarm: null,
 };
 
 const capabilities = (

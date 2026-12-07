@@ -1,0 +1,179 @@
+[
+  {
+    "Id": 1,
+    "Name": "local",
+    "Type": 1,
+    "ContainerEngine": "",
+    "URL": "unix:///var/run/docker.sock",
+    "GroupId": 1,
+    "PublicURL": "",
+    "TLSConfig": {
+      "TLS": false,
+      "TLSSkipVerify": false
+    },
+    "AzureCredentials": {
+      "ApplicationID": "",
+      "TenantID": "",
+      "AuthenticationKey": ""
+    },
+    "Status": 1,
+    "Snapshots": [
+      {
+        "Time": 1796633901,
+        "DockerVersion": "29.9.1",
+        "Swarm": false,
+        "TotalCPU": 12,
+        "TotalMemory": 12588408832,
+        "ContainerCount": 5,
+        "RunningContainerCount": 5,
+        "StoppedContainerCount": 0,
+        "HealthyContainerCount": 0,
+        "UnhealthyContainerCount": 0,
+        "VolumeCount": 3,
+        "ImageCount": 3,
+        "ServiceCount": 0,
+        "StackCount": 1,
+        "DockerSnapshotRaw": {
+          "Volumes": {
+            "Volumes": null,
+            "Warnings": null
+          },
+          "Info": {
+            "ID": "",
+            "Containers": 0,
+            "ContainersRunning": 0,
+            "ContainersPaused": 0,
+            "ContainersStopped": 0,
+            "Images": 0,
+            "Driver": "",
+            "DriverStatus": null,
+            "Plugins": {
+              "Volume": null,
+              "Network": null,
+              "Authorization": null,
+              "Log": null
+            },
+            "MemoryLimit": false,
+            "SwapLimit": false,
+            "CpuCfsPeriod": false,
+            "CpuCfsQuota": false,
+            "CPUShares": false,
+            "CPUSet": false,
+            "PidsLimit": false,
+            "IPv4Forwarding": false,
+            "Debug": false,
+            "NFd": 0,
+            "OomKillDisable": false,
+            "NGoroutines": 0,
+            "SystemTime": "",
+            "LoggingDriver": "",
+            "CgroupDriver": "",
+            "NEventsListener": 0,
+            "KernelVersion": "",
+            "OperatingSystem": "",
+            "OSVersion": "",
+            "OSType": "",
+            "Architecture": "",
+            "IndexServerAddress": "",
+            "RegistryConfig": null,
+            "NCPU": 0,
+            "MemTotal": 0,
+            "GenericResources": null,
+            "DockerRootDir": "",
+            "HttpProxy": "",
+            "HttpsProxy": "",
+            "NoProxy": "",
+            "Name": "",
+            "Labels": null,
+            "ExperimentalBuild": false,
+            "ServerVersion": "",
+            "Runtimes": null,
+            "DefaultRuntime": "",
+            "Swarm": {
+              "NodeID": "",
+              "NodeAddr": "",
+              "LocalNodeState": "",
+              "ControlAvailable": false,
+              "Error": "",
+              "RemoteManagers": null
+            },
+            "LiveRestoreEnabled": false,
+            "Isolation": "",
+            "InitBinary": "",
+            "ContainerdCommit": {
+              "ID": ""
+            },
+            "RuncCommit": {
+              "ID": ""
+            },
+            "InitCommit": {
+              "ID": ""
+            },
+            "SecurityOptions": null,
+            "CDISpecDirs": null,
+            "Warnings": null
+          },
+          "Version": {
+            "Platform": {
+              "Name": ""
+            },
+            "Version": "",
+            "ApiVersion": "",
+            "GitCommit": "",
+            "GoVersion": "",
+            "Os": "",
+            "Arch": ""
+          }
+        },
+        "NodeCount": 1,
+        "GpuUseAll": false,
+        "IsPodman": false
+      }
+    ],
+    "EdgeKey": "",
+    "EdgeCheckinInterval": 5,
+    "Kubernetes": {
+      "Configuration": {
+        "UseLoadBalancer": false,
+        "UseServerMetrics": false,
+        "EnableResourceOverCommit": true,
+        "ResourceOverCommitPercentage": 0,
+        "RestrictDefaultNamespace": false,
+        "IngressAvailabilityPerNamespace": false,
+        "AllowNoneIngressClass": false
+      },
+      "Flags": {
+        "IsServerMetricsDetected": false,
+        "IsServerIngressClassDetected": false,
+        "IsServerStorageDetected": false
+      }
+    },
+    "ComposeSyntaxMaxVersion": "3.9",
+    "SecuritySettings": {
+      "allowBindMountsForRegularUsers": false,
+      "allowPrivilegedModeForRegularUsers": false,
+      "allowVolumeBrowserForRegularUsers": false,
+      "allowHostNamespaceForRegularUsers": false,
+      "allowDeviceMappingForRegularUsers": false,
+      "allowStackManagementForRegularUsers": true,
+      "allowContainerCapabilitiesForRegularUsers": false,
+      "allowSysctlSettingForRegularUsers": false,
+      "allowSecurityOptForRegularUsers": false,
+      "enableHostManagementFeatures": false
+    },
+    "LastCheckInDate": 0,
+    "Heartbeat": false,
+    "PostInitMigrations": {
+      "MigrateIngresses": false,
+      "MigrateGPUs": false,
+      "MigrateRegistrySASecrets": false
+    },
+    "Edge": {
+      "AsyncMode": false,
+      "PingInterval": 0,
+      "SnapshotInterval": 0,
+      "CommandInterval": 0
+    },
+    "Agent": {}
+  }
+]

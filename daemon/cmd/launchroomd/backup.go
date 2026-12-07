@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
+	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
+	"github.com/vantezzen/launchroom/daemon/internal/importrelay"
+	"github.com/vantezzen/launchroom/daemon/internal/objectcopy"
 	"github.com/vantezzen/launchroom/daemon/internal/sealed"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -35,9 +40,21 @@ func (rt *daemonRuntime) setupBackups() {
 		Policy:      rt.policy,
 		Workload:    rt.workloadRuntime,
 		Remote:      backup.RemoteOptions{AllowPrivate: rt.cfg.FirewallAllowPrivate},
+		ImportJobs:  rt.cfg.ImportJobs,
+		StageFree:   rt.dockerRootFree,
 	}
 	if rt.client != nil {
 		o.Transfers = rt.client
+	}
+	if f, ok := rt.docker.(docker.SameHostOps); ok {
+		// Same-host copies (D142): the relay on lr-system-import's gateway.
+		subnet := rt.cfg.ImportSubnet
+		o.SameHost = &backup.SameHostOptions{
+			Foreign: f, Relay: importrelay.New(importrelay.Gateway(subnet), rt.log.With("component", "importrelay")),
+			EnsureNetwork: func(ctx context.Context) error {
+				return importrelay.EnsureNetwork(ctx, rt.docker, string(rt.serverID), subnet)
+			},
+		}
 	}
 	transfer.Sweep(filepath.Join(rt.cfg.DataDir, "transfers"), rt.now())
 	vo, volumes := rt.docker.(docker.VolumeOps)
@@ -48,7 +65,7 @@ func (rt *daemonRuntime) setupBackups() {
 	rt.backupEngine = backup.New(o)
 	rt.addFeatures(func() []state.DaemonFeature {
 		if rt.dataTransfers() {
-			return []state.DaemonFeature{state.FeatureDataTransfer, state.FeatureProjectImports}
+			return []state.DaemonFeature{state.FeatureDataTransfer, state.FeatureProjectImports, state.FeatureRedisImports, state.FeatureSupabaseImports, state.FeatureObjectCopy}
 		}
 		return nil
 	})
@@ -79,7 +96,33 @@ func (rt *daemonRuntime) addBackupHandlers(h map[state.TaskType]tasks.Handler) {
 		for _, t := range []state.TaskType{state.TaskDbImport, state.TaskVolumeImport, state.TaskDbExport, state.TaskVolumeExport} {
 			h[t] = th
 		}
+		h[state.TaskObjectCopy] = objectcopy.Handler(objectcopy.Options{
+			ServerID: rt.serverID, SealingKey: rt.sealingKey, Client: rt.client, Slots: slots,
+			Remote:      backup.RemoteOptions{AllowPrivate: rt.cfg.FirewallAllowPrivate},
+			WorkloadEnv: rt.workloadEnv, Runtime: rt.backupEngine, Now: rt.now,
+			Free: func() (int64, bool) {
+				fs, ok := hostinfo.Filesystem(rt.cfg.DataDir)
+				return fs.FreeMB << 20, ok
+			},
+		})
 	}
+}
+
+// dockerRootFree is the free space of Docker's data root, where a parallel
+// copy's staging volume lives (D145); unknown when launchroomd can't see it.
+func (rt *daemonRuntime) dockerRootFree() (int64, bool) {
+	h, ok := rt.docker.(docker.HostOps)
+	if !ok {
+		return 0, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	root, err := h.RootDir(ctx)
+	if err != nil || root == "" {
+		return 0, false
+	}
+	fs, ok := hostinfo.Filesystem(root)
+	return fs.FreeMB << 20, ok
 }
 
 // dataTransfers reports whether imports and exports run here (D55): the

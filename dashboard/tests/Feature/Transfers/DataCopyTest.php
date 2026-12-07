@@ -295,7 +295,9 @@ test('targets and sources that can’t be copied say why', function (): void {
         ->toBe('production runs PostgreSQL 18 and staging runs PostgreSQL 17. A dump can’t go into an older major version. Pick 18 for staging’s postgres first.')
         ->and(CopyRules::versionRefusal($older, $newer, 'staging', 'production', 'postgres'))->toBeNull()
         ->and(CopyRules::versionRefusal(new DatabaseSource(DatabaseEngine::MongoDb, '7.0'), $newer, 'a', 'b', 'db'))->toContain('can’t be copied')
-        ->and(CopyRules::versionRefusal($newer, new DatabaseSource(DatabaseEngine::Redis, '7'), 'a', 'b', 'cache'))->toBe('Copying Redis data isn’t supported yet.')
+        ->and(CopyRules::versionRefusal($newer, new DatabaseSource(DatabaseEngine::ClickHouse, '26.8'), 'a', 'b', 'events'))->toBe('Copying ClickHouse data isn’t supported yet.')
+        // Redis and Valkey copy as an RDB export imported key by key (docs/14 §12.3).
+        ->and(CopyRules::versionRefusal(new DatabaseSource(DatabaseEngine::Redis, '7'), new DatabaseSource(DatabaseEngine::Redis, '7'), 'a', 'b', 'cache'))->toBeNull()
         ->and(CopyRules::estimatedStopSeconds(0))->toBe(30)
         ->and(CopyRules::estimatedStopSeconds(2 * 1024 * 1024 * 1024))->toBe(150);
 });

@@ -109,4 +109,22 @@ enum DaemonFeature: string
     case CronRequest = 'cronRequest';
     /** BuildInputs.securityPatches, BuildSummary.securityPatches, InventorySource.patches (D140). */
     case SecurityPatches = 'securityPatches';
+    /** db_import into the redis and valkey engines (an RDB file, a remote RDB, a redis:// or rediss:// source) and `DataImportResult.keys`/`sourceKeys` (docs/14 §12.3). */
+    case RedisImports = 'redisImports';
+    /** `DbImportSpec.profile` `supabase`: roles, schema and data of a Supabase project into a Supabase template's database (docs/14 §12.3, D134). */
+    case SupabaseImports = 'supabaseImports';
+    /** `WorkloadSpec.buckets`: launchroomd creates a Bucket service's buckets and their public-read policy once it runs (D144). */
+    case BucketService = 'bucketService';
+    /** The `object_copy` task and `TaskCompletion.result.objectCopy`: objects copied into a Bucket service or a Supabase template's storage, and the URL scan (D144). */
+    case ObjectCopy = 'objectCopy';
+    /** The `host_inspection` task and `TaskCompletion.hostInspection`, announced only while the server's own `.env` allows reading other platforms' containers (`Report.host.runtime.hostInspectionUntil`, D143). */
+    case HostInspection = 'hostInspection';
+    /** `system.caddy.ingress`, `Report.ingress.mode`/`standby` and `Report.host.runtime.swarm`: the standby edge of a side-by-side install (D141). */
+    case IngressStandby = 'ingressStandby';
+    /** `db_import` source `same_host`: a database another platform runs on the same server, copied through launchroomd's import relay; announced only while the host switch is on (D142). */
+    case ImportRelay = 'importRelay';
+    /** `volume_import.foreignVolume`: another platform's volume on the same server, copied read-only while its containers are stopped; announced only while the host switch allows volume reads (D142). */
+    case ForeignVolumeCopy = 'foreignVolumeCopy';
+    /** `DbImportSpec.parallel`, `DataImportResult.rows`/`jobs` and `RouteSpec.maintenance`: the faster final copy of an import, its measurements and the maintenance page meanwhile (D145). */
+    case FinalCopy = 'finalCopy';
 }

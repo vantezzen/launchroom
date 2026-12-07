@@ -11,6 +11,8 @@ final class SystemContainer extends Data
     public function __construct(
         public bool $enabled,
         public ?string $image = null,
+        /** Caddy only: `standby` while another proxy holds 80/443 (D141, feature ingressStandby); null: omitted. */
+        public ?string $ingress = null,
     ) {}
 
     /**
@@ -18,6 +20,12 @@ final class SystemContainer extends Data
      */
     public function toProtocol(): array
     {
-        return $this->image === null ? ['enabled' => $this->enabled] : ['enabled' => $this->enabled, 'image' => $this->image];
+        $out = $this->image === null ? ['enabled' => $this->enabled] : ['enabled' => $this->enabled, 'image' => $this->image];
+
+        if ($this->ingress !== null) {
+            $out['ingress'] = $this->ingress;
+        }
+
+        return $out;
     }
 }

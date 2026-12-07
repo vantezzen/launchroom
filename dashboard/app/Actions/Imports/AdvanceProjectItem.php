@@ -353,7 +353,8 @@ final readonly class AdvanceProjectItem
     }
 
     /**
-     * The planned data items of this item's environment.
+     * The planned data items of this item's environment the deploy waits
+     * for (a Supabase restore runs after it, {@see PlannedDataItem::afterDeploy()}).
      *
      * @return list<PlannedDataItem>
      */
@@ -363,7 +364,7 @@ final readonly class AdvanceProjectItem
 
         return array_values(array_filter(
             $run->plan->data ?? [],
-            static fn (PlannedDataItem $data): bool => $data->project === $item->project_key && $data->environment === $environment && $data->path !== DataPath::Empty,
+            static fn (PlannedDataItem $data): bool => $data->project === $item->project_key && $data->environment === $environment && $data->path !== DataPath::Empty && ! $data->afterDeploy(),
         ));
     }
 

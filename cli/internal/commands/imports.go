@@ -718,8 +718,11 @@ func choiceLabel(q api.NeedsYouQuestion, choice, source string) string {
 	case api.NeedsYouChoiceCheckAgain, api.NeedsYouChoiceCredentialsAdded:
 		return "Check again"
 	case api.NeedsYouChoiceUpload:
-		if q.Type == api.NeedsYouTypeVolumeData {
+		switch q.Type {
+		case api.NeedsYouTypeVolumeData:
 			return "Upload files after the import"
+		case api.NeedsYouTypePersistentRedis:
+			return "Upload an RDB file after the import"
 		}
 		return "Upload a dump after the import"
 	case api.NeedsYouChoiceStartEmpty:
@@ -732,6 +735,8 @@ func choiceLabel(q api.NeedsYouQuestion, choice, source string) string {
 		return "Set a schedule"
 	case api.NeedsYouChoicePickRepository:
 		return "Pick a repository"
+	case api.NeedsYouChoiceCopy:
+		return "Copy its data"
 	default:
 		return words(choice)
 	}

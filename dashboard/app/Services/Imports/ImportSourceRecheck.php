@@ -8,7 +8,10 @@ use App\Contracts\Imports\DiscoveryProgress;
 use App\Data\Imports\DataAccess;
 use App\Data\Imports\SourceDatabase;
 use App\Data\Imports\SourceInventory;
+use App\Data\Imports\SourceService;
+use App\Data\Imports\SourceTemplate;
 use App\Enums\Imports\DiscoveryPhase;
+use App\Enums\Imports\ImportSourceKind;
 use App\Exceptions\Imports\SourceReaderFailed;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportSource;
@@ -44,7 +47,8 @@ final readonly class ImportSourceRecheck
     {
         $source = $run->source;
 
-        if (! $source instanceof ImportSource || ! $source->hasToken() || ! $this->readers->supports($source->kind)) {
+        // A Docker host is read by a task on the server (D143), not again here: its databases come from a dump.
+        if (! $source instanceof ImportSource || ! $source->hasToken() || ! $this->readers->supports($source->kind) || $source->kind === ImportSourceKind::DockerHost) {
             return false;
         }
 
@@ -60,23 +64,32 @@ final readonly class ImportSourceRecheck
         }
 
         $found = $result->inventory instanceof SourceInventory ? $this->find($result->inventory, $ref) : null;
-        $url = $found?->access->url === null ? null : $fresh->reveal($found->access->url);
+        $foundAccess = $found instanceof SourceDatabase ? $found->access : $found?->template?->data;
+        $url = $foundAccess?->url === null ? null : $fresh->reveal($foundAccess->url);
 
         $parsed = $url === null ? null : ConnectionString::parse($url);
 
-        if (! $found instanceof SourceDatabase || ! $found->access->letsIn($serverIps) || $url === null || ! $parsed instanceof ConnectionString) {
+        if (! $foundAccess instanceof DataAccess || ! $foundAccess->letsIn($serverIps) || $url === null || ! $parsed instanceof ConnectionString) {
             return false;
         }
 
         $inventory = $this->vault->inventory($run);
         $values = $this->vault->values($run);
         $known = $inventory instanceof SourceInventory ? $this->find($inventory, $ref) : null;
+        $knownAccess = $known instanceof SourceDatabase ? $known->access : $known?->template?->data;
 
-        if (! $known instanceof SourceDatabase) {
+        if ($known === null) {
             return false;
         }
 
-        $known->access = new DataAccess(url: $values->seal($url), public: $found->access->public, unlock: $known->access->unlock, backups: $known->access->backups, allowList: $found->access->allowList);
+        $access = new DataAccess(url: $values->seal($url), public: $foundAccess->public, unlock: $knownAccess?->unlock, backups: $knownAccess->backups ?? [], allowList: $foundAccess->allowList);
+
+        // A template's database (Supabase) keeps its access on the template.
+        if ($known instanceof SourceDatabase) {
+            $known->access = $access;
+        } elseif ($known->template instanceof SourceTemplate) {
+            $known->template->data = $access;
+        }
 
         // A running run's copies read the refs its frozen plan holds.
         foreach ($run->plan->data ?? [] as $item) {
@@ -92,13 +105,20 @@ final readonly class ImportSourceRecheck
         return true;
     }
 
-    private function find(SourceInventory $inventory, string $ref): ?SourceDatabase
+    /** The database with this ref, or the template service whose database it is. */
+    private function find(SourceInventory $inventory, string $ref): SourceDatabase|SourceService|null
     {
         foreach ($inventory->projects as $project) {
             foreach ($project->environments as $environment) {
                 foreach ($environment->databases as $database) {
                     if ($database->ref === $ref) {
                         return $database;
+                    }
+                }
+
+                foreach ($environment->services as $service) {
+                    if ($service->ref === $ref && $service->template?->data instanceof DataAccess) {
+                        return $service;
                     }
                 }
             }

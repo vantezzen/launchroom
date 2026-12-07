@@ -16,7 +16,7 @@ var allPages = map[string]errorPage{
 	"not-found": pageNotFound, "unavailable": pageUnavailable, "refused-auth": pageRefusedAuth,
 	"refused-client-auth": pageRefusedClientAuth, "client-cert-required": pageClientCertRequired,
 	"app-error": pageAppError, "dashboard-error": pageDashboardError, "upstream-error": pageUpstreamError,
-	"stopped": pageStopped, "not-allowed": pageNotAllowed,
+	"stopped": pageStopped, "not-allowed": pageNotAllowed, "maintenance": pageMaintenance,
 }
 
 var rePlaceholder = regexp.MustCompile(`\{[a-z_]+\.[a-z_.]+\}`)
@@ -41,7 +41,9 @@ func TestErrorPagesAreSmallAndSelfContained(t *testing.T) {
 		if p.host {
 			want = append(want, "{http.request.host}")
 		}
-		want = append(want, errorStatusPlaceholder)
+		if p.code == "" {
+			want = append(want, errorStatusPlaceholder)
+		}
 		if got := rePlaceholder.FindAllString(page, -1); !slices.Equal(got, want) {
 			t.Errorf("%s placeholders = %v, want %v", name, got, want)
 		}
@@ -219,7 +221,7 @@ func TestErrorPagesVisitorFirst(t *testing.T) {
 			t.Errorf("%s: the owner hint comes before the visitor line", name)
 		}
 	}
-	for _, p := range []errorPage{pageNotFound, pageUnavailable, pageStopped, pageAppError, pageRefusedAuth, pageNotAllowed, pageBlocked} {
+	for _, p := range []errorPage{pageNotFound, pageUnavailable, pageStopped, pageMaintenance, pageAppError, pageRefusedAuth, pageNotAllowed, pageBlocked} {
 		if !strings.HasPrefix(p.owner, "If this is your ") {
 			t.Errorf("%q: owner hint %q", p.title, p.owner)
 		}

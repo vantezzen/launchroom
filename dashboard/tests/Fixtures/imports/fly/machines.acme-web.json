@@ -1,0 +1,268 @@
+[
+  {
+    "id": "148ed193b95389",
+    "name": "silent-sun-1027",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry.fly.io",
+      "repository": "acme-web",
+      "tag": "deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q2148ED193",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:148e:d193:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry.fly.io/acme-web:deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "env": {
+        "APP_ENV": "production",
+        "LOG_LEVEL": "info",
+        "RAILS_LOG_TO_STDOUT": "1",
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app"
+      },
+      "init": {
+        "cmd": [
+          "bin/rails",
+          "server",
+          "-b",
+          "0.0.0.0",
+          "-p",
+          "8080"
+        ]
+      },
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 8080,
+          "autostop": "stop",
+          "autostart": true,
+          "min_machines_running": 1,
+          "force_instance_key": null,
+          "ports": [
+            {
+              "port": 80,
+              "handlers": [
+                "http"
+              ],
+              "force_https": true
+            },
+            {
+              "port": 443,
+              "handlers": [
+                "tls",
+                "http"
+              ]
+            }
+          ]
+        }
+      ],
+      "checks": {
+        "servicecheck-00-http-8080": {
+          "type": "http",
+          "port": 8080,
+          "protocol": "http",
+          "method": "GET",
+          "path": "/healthz",
+          "interval": "15s",
+          "timeout": "5s"
+        }
+      }
+    }
+  },
+  {
+    "id": "6e82d4e7c03487",
+    "name": "wandering-river-3311",
+    "state": "started",
+    "region": "ams",
+    "image_ref": {
+      "registry": "registry.fly.io",
+      "repository": "acme-web",
+      "tag": "deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q26E82D4E7",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:6e82:d4e7:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry.fly.io/acme-web:deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "env": {
+        "APP_ENV": "production",
+        "LOG_LEVEL": "info",
+        "RAILS_LOG_TO_STDOUT": "1",
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app"
+      },
+      "init": {
+        "cmd": [
+          "bin/rails",
+          "server",
+          "-b",
+          "0.0.0.0",
+          "-p",
+          "8080"
+        ]
+      },
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 8080,
+          "autostop": "stop",
+          "autostart": true,
+          "min_machines_running": 1,
+          "force_instance_key": null,
+          "ports": [
+            {
+              "port": 80,
+              "handlers": [
+                "http"
+              ],
+              "force_https": true
+            },
+            {
+              "port": 443,
+              "handlers": [
+                "tls",
+                "http"
+              ]
+            }
+          ]
+        }
+      ],
+      "checks": {
+        "servicecheck-00-http-8080": {
+          "type": "http",
+          "port": 8080,
+          "protocol": "http",
+          "method": "GET",
+          "path": "/healthz",
+          "interval": "15s",
+          "timeout": "5s"
+        }
+      }
+    }
+  },
+  {
+    "id": "3d8d9d2e1f4b78",
+    "name": "bold-field-8820",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry.fly.io",
+      "repository": "acme-web",
+      "tag": "deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q23D8D9D2E",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:3d8d:9d2e:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry.fly.io/acme-web:deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "env": {
+        "APP_ENV": "production",
+        "LOG_LEVEL": "info",
+        "RAILS_LOG_TO_STDOUT": "1",
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "worker"
+      },
+      "init": {
+        "cmd": [
+          "bin/jobs",
+          "--queue",
+          "default"
+        ]
+      },
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "worker"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      }
+    }
+  },
+  {
+    "id": "90801e7c5a6d28",
+    "name": "nightly-report",
+    "state": "stopped",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry.fly.io",
+      "repository": "acme-web",
+      "tag": "deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q290801E7C",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:9080:1e7c:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry.fly.io/acme-web:deployment-01JDX7Q2B9K4M6N8P0R2T4V6X8",
+      "env": {
+        "APP_ENV": "production",
+        "LOG_LEVEL": "info",
+        "RAILS_LOG_TO_STDOUT": "1",
+        "PRIMARY_REGION": "fra"
+      },
+      "init": {
+        "cmd": [
+          "bin/rails",
+          "reports:nightly"
+        ]
+      },
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "schedule": "daily"
+    }
+  }
+]

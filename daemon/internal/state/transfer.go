@@ -30,9 +30,9 @@ const (
 var (
 	reTransferID       = idRegexp("dtr")
 	dataImportModes    = []string{string(ImportInspect), string(ImportRun)}
-	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile)}
+	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile), string(SourceSameHost)}
 	dataFormats        = []string{string(FormatPostgresCustom), string(FormatPostgresSQL), string(FormatMySQLSQL), string(FormatMongoArchive), string(FormatClickHouseBackup), string(FormatRedisRDB), string(FormatTar), string(FormatZip)}
-	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB}
+	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB, EngineRedis, EngineValkey}
 	reTransferWarnings = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
 )
 
@@ -102,7 +102,8 @@ const (
 	FormatMongoArchive DataFormat = "mongodb_archive"
 	// FormatClickHouseBackup is ClickHouse's native BACKUP as a zip (export only).
 	FormatClickHouseBackup DataFormat = "clickhouse_backup"
-	// FormatRedisRDB is a Redis/Valkey RDB file (export only).
+	// FormatRedisRDB is a Redis/Valkey RDB file (exports; imports into redis
+	// and valkey with the redisImports feature).
 	FormatRedisRDB DataFormat = "redis_rdb"
 	// FormatTar is a tar archive (volumes).
 	FormatTar DataFormat = "tar"
@@ -169,43 +170,56 @@ func (o *FileOwner) validate(e *errs, p string) {
 }
 
 // DbImportSource is where a database import reads from: File (kind file),
-// URL (kind url), or URL and MaxBytes (kind remote_file).
+// URL (kind url), URL and MaxBytes (kind remote_file), or URL and SameHost
+// (kind same_host: the URL's user, password and database, never its
+// address).
 type DbImportSource struct {
 	Kind ImportSourceKind `json:"kind"`
 	File *TransferRef     `json:"file,omitzero" jsonschema:"nullable"`
 	// URL is a sealed TaskEnv bound to this server and task holding exactly
 	// SOURCE_URL: a connection URL (postgres://, postgresql://, mysql://,
-	// mariadb://, mongodb://, mongodb+srv://) for kind url, the dump file's
+	// mariadb://, mongodb://, mongodb+srv://, redis://, rediss://) for kind url, the dump file's
 	// https:// URL for kind remote_file. It is used once and never logged.
 	URL *Sealed `json:"url,omitzero" jsonschema:"nullable"`
 	// MaxBytes caps a remote file's size (kind remote_file only): a larger
 	// Content-Length is refused before the download, a longer body stops it.
 	MaxBytes int64 `json:"maxBytes,omitzero" jsonschema:"minimum=1,maximum=1099511627776" lr:"feature=projectImports"`
+	// SameHost is the foreign database container of a same_host source
+	// (D142); SOURCE_URL then holds its login, and its host and port are
+	// replaced by the import relay's.
+	SameHost *SameHostSource `json:"sameHost,omitzero" jsonschema:"nullable" lr:"feature=importRelay"`
 }
 
 func (s *DbImportSource) validate(e *errs, p string) {
 	e.check(p+".kind", s.Kind)
 	switch s.Kind {
 	case SourceFile:
-		if s.File == nil || s.URL != nil || s.MaxBytes != 0 {
+		if s.File == nil || s.URL != nil || s.MaxBytes != 0 || s.SameHost != nil {
 			e.addf(p, "a file source has exactly file")
 		} else {
 			s.File.validate(e, p+".file")
 		}
 	case SourceURL:
-		if s.URL == nil || s.File != nil || s.MaxBytes != 0 {
+		if s.URL == nil || s.File != nil || s.MaxBytes != 0 || s.SameHost != nil {
 			e.addf(p, "a url source has exactly url")
 		} else {
 			e.check(p+".url", *s.URL)
 		}
 	case SourceRemoteFile:
-		if s.URL == nil || s.File != nil {
+		if s.URL == nil || s.File != nil || s.SameHost != nil {
 			e.addf(p, "a remote_file source has exactly url and maxBytes")
 		} else {
 			e.check(p+".url", *s.URL)
 		}
 		if s.MaxBytes < 1 || s.MaxBytes > MaxTransferBytes {
 			e.addf(p+".maxBytes", "must be between 1 byte and 1 TiB")
+		}
+	case SourceSameHost:
+		if s.URL == nil || s.SameHost == nil || s.File != nil || s.MaxBytes != 0 {
+			e.addf(p, "a same_host source has exactly url and sameHost")
+		} else {
+			e.check(p+".url", *s.URL)
+			s.SameHost.validate(e, p+".sameHost")
 		}
 	}
 }
@@ -217,7 +231,9 @@ func (s *DbImportSource) validate(e *errs, p string) {
 // The credentials of the target come from the workload's sealed env.
 type DbImportSpec struct {
 	Mode DataImportMode `json:"mode"`
-	// Engine is the target's engine: postgres, mysql, mariadb or mongodb.
+	// Engine is the target's engine: postgres, mysql, mariadb or mongodb;
+	// redis and valkey for servers that announced redisImports (an RDB is
+	// restored key by key into the running database, docs/14 §12.3).
 	Engine   DatabaseEngine `json:"engine"`
 	Workload WorkloadID     `json:"workload"`
 	// Source is required to import; an inspection may carry a url source
@@ -232,8 +248,41 @@ type DbImportSpec struct {
 	// Replace drops and recreates the target database before importing.
 	// Without it, a database that is not empty refuses the import.
 	Replace bool `json:"replace,omitzero"`
+	// Profile restores a platform's whole database the way that platform
+	// documents it instead of one dump (D134): supabase reads roles, schema
+	// and data of a Supabase project from a url source into the Supabase
+	// template's Postgres (docs/14 §12.3). Postgres only, no targetDatabase.
+	Profile DbImportProfile `json:"profile,omitzero" lr:"feature=supabaseImports"`
+	// Parallel copies a large Postgres source with several jobs (D145): a
+	// url or same_host source is dumped in the directory format into a
+	// staging volume (pg_dump -Fd -j) and restored from there
+	// (pg_restore -j). launchroomd picks the job count from its CPUs and
+	// falls back to one stream when fewer than two jobs fit or the dump
+	// can't run in parallel. Imports only; no profile.
+	Parallel bool `json:"parallel,omitzero" lr:"feature=finalCopy"`
 	// Resources cap the throwaway container.
 	Resources Resources `json:"resources"`
+}
+
+// DbImportProfile names a platform-specific restore of db_import.
+type DbImportProfile string
+
+// Import profiles.
+const (
+	// ProfileSupabase restores a Supabase project (roles, schema without the
+	// schemas the Supabase image creates itself, auth and storage data) into
+	// a supabase/postgres workload, keeping owners, grants and RLS policies.
+	ProfileSupabase DbImportProfile = "supabase"
+)
+
+var dbImportProfiles = []string{string(ProfileSupabase)}
+
+// ProtocolSchema implements SchemaDescriber.
+func (DbImportProfile) ProtocolSchema() ScalarSchema { return enumSchema(dbImportProfiles) }
+
+// Validate checks the value.
+func (v DbImportProfile) Validate() error {
+	return checkEnum("import profile", string(v), dbImportProfiles)
 }
 
 // TaskType implements TaskSpec.
@@ -245,13 +294,16 @@ func (s *DbImportSpec) Validate() error {
 	e.check("mode", s.Mode)
 	e.check("engine", s.Engine)
 	if s.Engine.Validate() == nil && !importableEngine(s.Engine) {
-		e.addf("engine", "imports support postgres, mysql, mariadb and mongodb")
+		e.addf("engine", "imports support postgres, mysql, mariadb, mongodb, redis and valkey")
 	}
+	keyValue := s.Engine == EngineRedis || s.Engine == EngineValkey
 	e.check("workload", s.Workload)
 	if s.Source != nil {
 		s.Source.validate(&e, "source")
 	}
-	if s.TargetDatabase != "" {
+	if s.TargetDatabase != "" && keyValue {
+		e.addf("targetDatabase", "%s has no named databases", s.Engine)
+	} else if s.TargetDatabase != "" {
 		e.check("targetDatabase", s.TargetDatabase)
 		if reservedDatabase(s.Engine, string(s.TargetDatabase)) {
 			e.addf("targetDatabase", "is a system database of %s", s.Engine)
@@ -270,8 +322,44 @@ func (s *DbImportSpec) Validate() error {
 			e.addf("source", "is required to import")
 		}
 	}
+	if s.Profile != "" {
+		s.validateProfile(&e)
+	}
+	if s.Parallel {
+		s.validateParallel(&e)
+	}
 	s.Resources.validate(&e, "resources")
 	return e.err()
+}
+
+// validateProfile: a profile restores a whole Postgres database from a
+// connection URL (or inspects it), never a file or another logical database.
+func (s *DbImportSpec) validateProfile(e *errs) {
+	e.check("profile", s.Profile)
+	if s.Engine != EnginePostgres {
+		e.addf("profile", "%s restores need the postgres engine", s.Profile)
+	}
+	if s.TargetDatabase != "" {
+		e.addf("targetDatabase", "isn't valid with a profile")
+	}
+	if s.Source != nil && s.Source.Kind != SourceURL {
+		e.addf("source", "a %s restore reads a url source only", s.Profile)
+	}
+}
+
+// validateParallel: a parallel copy reads a Postgres database by URL or
+// through the import relay into a plain target, never a file or a profile.
+func (s *DbImportSpec) validateParallel(e *errs) {
+	switch {
+	case s.Mode != ImportRun:
+		e.addf("parallel", "is only valid for imports")
+	case s.Engine != EnginePostgres:
+		e.addf("parallel", "parallel copies need the postgres engine")
+	case s.Profile != "":
+		e.addf("parallel", "isn't valid with a profile")
+	case s.Source != nil && s.Source.Kind != SourceURL && s.Source.Kind != SourceSameHost:
+		e.addf("parallel", "a parallel copy reads a url or same_host source only")
+	}
 }
 
 // systemDatabases are the databases an import may never write into.
@@ -307,8 +395,14 @@ func importableEngine(engine DatabaseEngine) bool {
 type VolumeImportSpec struct {
 	Mode   DataImportMode `json:"mode"`
 	Volume VolumeID       `json:"volume"`
-	// File is required to import.
+	// File is the uploaded archive; an import has File or ForeignVolume.
 	File *TransferRef `json:"file,omitzero" jsonschema:"nullable"`
+	// ForeignVolume is a volume another platform created on this server
+	// (D142): launchroomd copies it read-only through a never-started,
+	// networkless helper while every container using it is stopped, and
+	// refuses a volume with driver options, a non-local driver, or one of
+	// launchroom's or the install's own.
+	ForeignVolume ForeignObjectName `json:"foreignVolume,omitzero" lr:"feature=foreignVolumeCopy"`
 	// Replace empties the volume first; without it the files are merged in
 	// (existing files with the same name are overwritten).
 	Replace bool `json:"replace,omitzero"`
@@ -336,14 +430,20 @@ func (s *VolumeImportSpec) Validate() error {
 	}
 	switch s.Mode {
 	case ImportInspect:
-		if s.File != nil || s.Replace || s.StripComponents != 0 || s.Owner != nil {
+		if s.File != nil || s.ForeignVolume != "" || s.Replace || s.StripComponents != 0 || s.Owner != nil {
 			e.addf("mode", "inspections take only the volume")
 		}
 	case ImportRun:
-		if s.File == nil {
-			e.addf("file", "is required to import")
-		} else {
+		switch {
+		case (s.File == nil) == (s.ForeignVolume == ""):
+			e.addf("file", "an import has exactly one of file and foreignVolume")
+		case s.File != nil:
 			s.File.validate(&e, "file")
+		default:
+			e.check("foreignVolume", s.ForeignVolume)
+			if s.StripComponents != 0 {
+				e.addf("stripComponents", "a foreign volume is copied as it is")
+			}
 		}
 	}
 	return e.err()
@@ -439,6 +539,17 @@ type DataImportResult struct {
 	Empty bool `json:"empty"`
 	// Tables are tables (Postgres, MySQL) or collections (MongoDB).
 	Tables int64 `json:"tables,omitzero" jsonschema:"minimum=0"`
+	// Rows are the rows (Postgres, MySQL; from the engine's statistics, so
+	// an estimate) or documents (MongoDB) the target holds (D145).
+	Rows int64 `json:"rows,omitzero" jsonschema:"minimum=0"`
+	// Jobs is how many jobs a parallel copy dumped and restored with;
+	// omitted for one stream (D145).
+	Jobs int `json:"jobs,omitzero" jsonschema:"minimum=0,maximum=6"`
+	// Keys are the keys a Redis/Valkey target holds, in all its databases.
+	Keys int64 `json:"keys,omitzero" jsonschema:"minimum=0"`
+	// SourceKeys are the keys the source holds (a URL source's databases,
+	// or an RDB file's keys that hadn't expired), when known.
+	SourceKeys int64 `json:"sourceKeys,omitzero" jsonschema:"minimum=0"`
 	// Files are the entries extracted (volume imports).
 	Files int64 `json:"files,omitzero" jsonschema:"minimum=0"`
 	// SizeBytes is the database's size, or the bytes extracted into a volume.
@@ -456,7 +567,9 @@ type DataImportResult struct {
 	// ReadBytes is how much was read from the source (file or stream).
 	ReadBytes int64 `json:"readBytes,omitzero" jsonschema:"minimum=0"`
 	// SourceBytes is a remote file's size as its server announced it
-	// (Content-Length or Content-Range), when it did.
+	// (Content-Length or Content-Range), when it did; for a url or
+	// same_host source, the source database's size (Postgres:
+	// pg_database_size, MySQL: data and index length), when it says.
 	SourceBytes int64 `json:"sourceBytes,omitzero" jsonschema:"minimum=0"`
 	// Warnings are short notes about what launchroomd adjusted ("Removed
 	// DEFINER clauses from 3 views and routines").
@@ -467,7 +580,7 @@ type DataImportResult struct {
 func (r *DataImportResult) validate(e *errs) {
 	p := "dataImport"
 	e.check(p+".mode", r.Mode)
-	if r.Tables < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
+	if r.Rows < 0 || r.Jobs < 0 || r.Jobs > MaxImportJobs || r.Tables < 0 || r.Keys < 0 || r.SourceKeys < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
 		e.addf(p, "counts, sizes and durations must be >= 0")
 	}
 	checkText(e, p+".serverVersion", r.ServerVersion, maxVersionLen)

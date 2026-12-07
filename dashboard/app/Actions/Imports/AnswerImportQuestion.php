@@ -119,10 +119,12 @@ final readonly class AnswerImportQuestion
         return match ($data->choice) {
             NeedsYouChoice::ProvideValue => new NeedsYouAnswer($question->id, $data->choice, valueRef: $this->seal($run, $data->value)),
             NeedsYouChoice::BackupLink => new NeedsYouAnswer($question->id, $data->choice, valueRef: $this->seal($run, $this->dumpLink($data->value))),
+            NeedsYouChoice::ProvideKeys => new NeedsYouAnswer($question->id, $data->choice, valueRef: $this->seal($run, $this->keys($data->text, $data->value))),
             NeedsYouChoice::Rename => new NeedsYouAnswer($question->id, $data->choice, text: $this->name($data->text)),
             NeedsYouChoice::SetSchedule => new NeedsYouAnswer($question->id, $data->choice, text: $this->cron($data->text)),
             NeedsYouChoice::UseServer => new NeedsYouAnswer($question->id, $data->choice, serverId: $this->server($run, $data->serverId)),
             NeedsYouChoice::PickRepository => new NeedsYouAnswer($question->id, $data->choice, repositoryId: $this->repository($run, $data->repositoryId)),
+            NeedsYouChoice::CopyFromServer => new NeedsYouAnswer($question->id, $data->choice, text: $this->volumeName($question, $data->text)),
             default => new NeedsYouAnswer($question->id, $data->choice),
         };
     }
@@ -138,6 +140,40 @@ final readonly class AnswerImportQuestion
         $this->vault->storeValues($run, $values);
 
         return $ref;
+    }
+
+    /**
+     * An S3 access key and its secret (bucket_keys, D144), sealed together.
+     */
+    private function keys(?string $id, #[SensitiveParameter] ?string $secret): string
+    {
+        $id = trim((string) $id);
+        $secret = trim((string) $secret);
+
+        if (preg_match('/^[A-Za-z0-9+\/=_.-]{8,256}$/D', $id) !== 1) {
+            throw DomainRuleViolation::on('text', 'Paste the access key ID: 8 to 256 letters, digits and + / = _ . -');
+        }
+
+        if ($secret === '' || strlen($secret) > 1024 || preg_match('/[\x00-\x20\x7f]/', $secret) === 1) {
+            throw DomainRuleViolation::on('value', 'Paste the secret access key that belongs to it.');
+        }
+
+        return json_encode(['id' => $id, 'secret' => $secret], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * A same-server volume copy (D142) is confirmed by typing the volume's
+     * name: launchroom reads another platform's volume.
+     */
+    private function volumeName(NeedsYouQuestion $question, ?string $text): string
+    {
+        $volume = $question->volume;
+
+        if ($volume === null || $text === null || ! hash_equals($volume, trim($text))) {
+            throw DomainRuleViolation::on('text', 'Type '.($volume ?? 'the volume’s name').' to copy it from the server.');
+        }
+
+        return $volume;
     }
 
     private function name(?string $text): string

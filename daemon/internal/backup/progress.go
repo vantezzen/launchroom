@@ -29,6 +29,7 @@ const (
 	PhaseStored      = "stored"      // backup: snapshot stored (snapshot, addedBytes set)
 	PhaseRestoring   = "restoring"   // restore: snapshot read into the target; import: the file restored; bytes grows, totalBytes when known
 	PhaseDownloading = "downloading" // import: a remote file downloaded; bytes grows, totalBytes from Content-Length
+	PhaseDumping     = "dumping"     // import: a parallel copy's dump into the staging volume (D145); bytes grows, totalBytes the source's size
 	PhaseForgetting  = "forgetting"
 	PhasePruning     = "pruning"
 	PhaseChecking    = "checking"
@@ -49,8 +50,18 @@ type ProgressLine struct {
 	// the snapshot's recorded size; backup: only if restic reports one).
 	TotalBytes int64 `json:"totalBytes,omitempty"`
 	// Percent is restic's own estimate (0–100) when it reports a total.
-	Percent   float64 `json:"percent,omitempty"`
-	ElapsedMs int64   `json:"elapsedMs"`
+	Percent float64 `json:"percent,omitempty"`
+	// Stage and Stages place this phase in a copy that moves its bytes more
+	// than once (an import's download then restore, or a parallel copy's
+	// dump then restore, D145): stage Stage of Stages, 1-based, so one bar
+	// runs over all of them instead of starting at 0 again. Absent for a
+	// single stage.
+	Stage  int `json:"stage,omitempty"`
+	Stages int `json:"stages,omitempty"`
+	// Objects and TotalObjects count objects (object_copy, D144).
+	Objects      int64 `json:"objects,omitempty"`
+	TotalObjects int64 `json:"totalObjects,omitempty"`
+	ElapsedMs    int64 `json:"elapsedMs"`
 	// Snapshot and AddedBytes are set on "stored".
 	Snapshot   string `json:"snapshot,omitempty"`
 	AddedBytes int64  `json:"addedBytes,omitempty"`
@@ -92,6 +103,8 @@ type tracker struct {
 	raw   Logf
 
 	mu       sync.Mutex
+	stages   int // >1: the byte-moving phases are stages of one bar (expectStages)
+	stage    int
 	cur      ProgressLine
 	bytes    func() int64
 	restic   *resticOutput
@@ -121,8 +134,21 @@ func (t *tracker) phase(p string, bytes func() int64, total int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.cur = ProgressLine{Op: t.op, Phase: p, TotalBytes: total}
+	if t.stages > 1 && (p == PhaseDownloading || p == PhaseDumping || p == PhaseRestoring) {
+		t.stage = min(t.stage+1, t.stages)
+		t.cur.Stage, t.cur.Stages = t.stage, t.stages
+	}
 	t.bytes = bytes
 	t.emitLocked(true)
+}
+
+// expectStages announces that the next n byte-moving phases (downloading,
+// dumping, restoring) are stages of one copy (ProgressLine.Stage). n < 2,
+// or a fallback to a single stream, clears it.
+func (t *tracker) expectStages(n int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stages, t.stage = n, 0
 }
 
 // stored logs the final line of a backup.
@@ -230,6 +256,8 @@ func progressSummary(p ProgressLine) string {
 			return "Downloading " + humanBytes(p.Bytes) + " of " + humanBytes(p.TotalBytes)
 		}
 		return "Downloading " + humanBytes(p.Bytes)
+	case PhaseDumping:
+		return "Dumping " + humanBytes(p.Bytes)
 	case PhaseRestoring:
 		if p.TotalBytes > 0 && p.Op == "import" {
 			return "Importing " + humanBytes(p.Bytes) + " of " + humanBytes(p.TotalBytes)

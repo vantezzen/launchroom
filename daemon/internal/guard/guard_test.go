@@ -42,12 +42,14 @@ type fakeDocker struct {
 	containers map[string]map[string]any
 	networks   map[string]map[string]any
 	volumes    map[string]map[string]any
-	got        []*http.Request
-	bodies     [][]byte
+	// lists answers GET list calls by path ("/containers/json", "/volumes").
+	lists  map[string]any
+	got    []*http.Request
+	bodies [][]byte
 }
 
 func newFake() *fakeDocker {
-	return &fakeDocker{containers: map[string]map[string]any{}, networks: map[string]map[string]any{}, volumes: map[string]map[string]any{}}
+	return &fakeDocker{containers: map[string]map[string]any{}, networks: map[string]map[string]any{}, volumes: map[string]map[string]any{}, lists: map[string]any{}}
 }
 
 func managed() map[string]string {
@@ -90,6 +92,10 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Error(w, `{"message":"no such object"}`, http.StatusNotFound)
+	}
+	if l, ok := f.lists["/"+strings.Join(parts, "/")]; ok && r.Method == http.MethodGet {
+		_ = json.NewEncoder(w).Encode(l)
+		return
 	}
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "containers" && parts[2] == "json":

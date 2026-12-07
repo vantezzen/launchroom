@@ -38,6 +38,10 @@ final class ServerRuntimeData extends Data
         /** The Docker distribution (D53); null from older launchroomd. */
         public ?DockerEngine $engine = null,
         public ?array $buildPlatforms = null,
+        /** Until when the server's own .env lets an import read other platforms' containers (D143); null: not allowed. */
+        public ?string $hostInspectionUntil = null,
+        /** The engine's swarm membership (D141): inactive, worker or manager; null from older launchroomd. */
+        public ?string $swarm = null,
     ) {}
 
     public function capability(RuntimeCapability $name): ?CapabilityState
@@ -123,6 +127,8 @@ final class ServerRuntimeData extends Data
             is_string($hostOs) ? HostOs::tryFrom($hostOs) : null,
             is_string($engine) ? DockerEngine::tryFrom($engine) : null,
             is_array($platforms) ? array_values(array_unique(array_filter($platforms, static fn (mixed $p): bool => in_array($p, ServerPlatform::ALL, true)))) : null,
+            is_string($reported['hostInspectionUntil'] ?? null) ? $reported['hostInspectionUntil'] : null,
+            in_array($reported['swarm'] ?? null, ['inactive', 'worker', 'manager'], true) ? $reported['swarm'] : null,
         );
     }
 }

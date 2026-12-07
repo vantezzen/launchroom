@@ -28,6 +28,7 @@ use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Protocol\V1\NextBuildInfo;
 use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Servers\DeviceData;
+use App\Data\Services\BucketSource;
 use App\Data\Services\CronAppData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeployLimitsData;
@@ -206,8 +207,8 @@ final readonly class ServiceSettings
                 image: $instance->activeDeployment?->image,
                 activeDeploymentId: $instance->activeDeployment?->public_id,
                 workloads: array_values($placements),
-                capabilityOptions: $service->kind === ServiceKind::Database ? [] : CapabilityOptionData::options(),
-                rootImage: $service->kind !== ServiceKind::Database && ($instance->activeDeployment?->imageFacts()?->startsAsRoot() ?? false),
+                capabilityOptions: $service->kind->isManaged() ? [] : CapabilityOptionData::options(),
+                rootImage: ! $service->kind->isManaged() && ($instance->activeDeployment?->imageFacts()?->startsAsRoot() ?? false),
             ),
             appsDomain: $appsDomain,
             placement: $this->placement($instance),
@@ -519,6 +520,12 @@ final readonly class ServiceSettings
                 engine: $source->engine,
                 version: $source->version,
                 versions: $this->engines->for($source->engine)->versions(),
+            ),
+            $source instanceof BucketSource => new ServiceSourceData(
+                type: ServiceSourceType::Bucket,
+                version: $source->version,
+                storageEngine: $source->engine,
+                buckets: $source->buckets,
             ),
             default => new ServiceSourceData(type: $source->type()),
         };

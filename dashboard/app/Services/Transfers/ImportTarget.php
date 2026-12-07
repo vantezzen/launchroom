@@ -85,7 +85,21 @@ final readonly class ImportTarget
                 : "{$this->instance->service->name} isn’t running. Deploy it first, then {$doing}.");
         }
 
-        return $this->serverRefusal($placement->server, $doing) ?? $placement;
+        return $this->serverRefusal($placement->server, $doing) ?? $this->engineRefusal($placement->server) ?? $placement;
+    }
+
+    /**
+     * Imports into Redis and Valkey need a launchroomd that announced them.
+     */
+    private function engineRefusal(Server $server): ?Refusal
+    {
+        $engine = $this->database?->engine;
+
+        if (($engine === DatabaseEngine::Redis || $engine === DatabaseEngine::Valkey) && ! $server->supportsDaemonFeature(DaemonFeature::RedisImports)) {
+            return Refusal::on('server', "Update {$server->name} in Settings → Updates to import into {$engine->label()}.");
+        }
+
+        return null;
     }
 
     /**

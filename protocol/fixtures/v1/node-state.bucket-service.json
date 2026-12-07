@@ -1,0 +1,98 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "NodeState",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "version": 1842,
+  "issuedAt": "2026-10-17T12:00:00Z",
+  "system": {
+    "caddy": {
+      "enabled": true,
+      "image": "127.0.0.1:5000/mirror/caddy@sha256:685ae3d7c34d9b5f8caeddc5d14051db7bbd88ff1f5a2fa0c16bd8ca328fb7af"
+    },
+    "buildkit": {
+      "enabled": false
+    },
+    "tailscale": {
+      "enabled": false
+    },
+    "registry": {}
+  },
+  "networks": [
+    {
+      "id": "net_01J9Z8X7W6V5T4S3R2Q1P0N9N0",
+      "name": "lr-e_7f3c2a91b0d4e5f6",
+      "subnet": "10.231.4.0/24"
+    }
+  ],
+  "volumes": [
+    {
+      "id": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+      "name": "lr-v_91ab5c7d3e2f1a0b"
+    }
+  ],
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N3",
+      "environment": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+      "deployment": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9N6",
+      "image": "127.0.0.1:5000/mirror/versitygw@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7",
+      "env": {
+        "sealed": "0w4lnfx6p5JNoIhi5nHexlpfUg9Xo9B8IMs0TQu6f5sk6bHDQvwuy+6ATf19oCD20CVkjLFjkWjC2BzSRRLOtdPyU+XjnCayC8njE/f201A6/GTivMR0DN3WcYaZScc/"
+      },
+      "port": 7070,
+      "health": {
+        "type": "tcp",
+        "startPeriod": "60s",
+        "interval": "10s",
+        "timeout": "3s",
+        "failureThreshold": 5
+      },
+      "resources": {
+        "cpus": 0.5,
+        "memoryMb": 256,
+        "pids": 256
+      },
+      "networks": [
+        {
+          "network": "net_01J9Z8X7W6V5T4S3R2Q1P0N9N0",
+          "aliases": [
+            "files"
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+          "target": "/data"
+        }
+      ],
+      "restart": "unless-stopped",
+      "role": "serving",
+      "args": [
+        "posix",
+        "/data"
+      ],
+      "buckets": {
+        "port": 7070,
+        "accessKeyEnv": "ROOT_ACCESS_KEY",
+        "secretKeyEnv": "ROOT_SECRET_KEY",
+        "region": "us-east-1",
+        "buckets": [
+          {
+            "name": "uploads"
+          },
+          {
+            "name": "public-assets",
+            "public": true
+          }
+        ]
+      }
+    }
+  ],
+  "ambassadors": [],
+  "routes": [],
+  "firewall": {
+    "meshAllow": []
+  }
+}

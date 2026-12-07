@@ -26,6 +26,11 @@ final class PublicKeyFormat
         return self::parse($value, Grammar::ED25519_KEY, 'ed25519:');
     }
 
+    public static function formatX25519(string $raw): string
+    {
+        return 'x25519:'.base64_encode(self::assertLength($raw));
+    }
+
     public static function parseX25519(string $value): ?string
     {
         return self::parse($value, Grammar::X25519_KEY, 'x25519:');

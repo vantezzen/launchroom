@@ -25,6 +25,7 @@ use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\User;
 use App\Services\Dns\EdgeAddresses;
+use App\Support\Imports\CopyEstimate;
 use App\Support\Imports\SourceGuide;
 use App\Support\Links;
 use Illuminate\Support\Collection;
@@ -122,7 +123,7 @@ final readonly class ImportCutoverPage
             $planned = $plan->dataItem($item->key);
             $choice = $planned?->question === null ? null : $plan->question($planned->question)?->choice();
 
-            if (! $planned instanceof PlannedDataItem || ! in_array($planned->path, [DataPath::Url, DataPath::BackupFile], true) || in_array($choice, [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty], true)) {
+            if (! $planned instanceof PlannedDataItem || ! in_array($planned->path, [DataPath::SameHost, DataPath::Url, DataPath::BackupFile], true) || in_array($choice, [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty], true)) {
                 continue;
             }
 
@@ -141,6 +142,8 @@ final readonly class ImportCutoverPage
                 copiedAt: $item->state->copiedAt,
                 canRun: $blocked === null && ! $item->state->copyAgain,
                 blocked: $blocked,
+                estimate: CopyEstimate::sentence($item->state),
+                consequence: CopyEstimate::consequence($run->source_label),
             );
         }
 

@@ -1,0 +1,88 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "hostInspection": {
+    "docker": { "version": "28.3.1", "swarm": "inactive", "rootless": false },
+    "containers": [
+      {
+        "id": "5f0c2a9b8e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
+        "name": "shop-db-1",
+        "image": "postgres:16",
+        "imageId": "sha256:4b5e57f6eb2f42b9039b3d1e13929295f231749c510cbe341cd68036d9af97e2",
+        "imageDigests": ["postgres@sha256:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"],
+        "state": "running",
+        "created": "2026-11-02T08:00:00Z",
+        "startedAt": "2026-11-02T08:00:02Z",
+        "compose": { "project": "shop", "service": "db" },
+        "envKeys": ["POSTGRES_DB", "POSTGRES_PASSWORD", "POSTGRES_USER"],
+        "labels": {
+          "com.docker.compose.project": "shop",
+          "com.docker.compose.service": "db",
+          "com.docker.compose.oneoff": "False"
+        },
+        "exposedPorts": ["5432/tcp"],
+        "mounts": [ { "type": "volume", "volume": "shop_db-data", "destination": "/var/lib/postgresql/data" } ],
+        "networks": [ { "network": "shop_default", "ipv4": "172.20.0.2", "aliases": ["shop-db-1", "db"] } ],
+        "networkMode": "shop_default",
+        "restartPolicy": "unless-stopped",
+        "healthcheck": true
+      },
+      {
+        "id": "6a1d3b0c9f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c",
+        "name": "shop-web-1",
+        "image": "ghcr.io/acme/shop:1.4.2",
+        "imageId": "sha256:9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
+        "imageDigests": ["ghcr.io/acme/shop@sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"],
+        "state": "running",
+        "created": "2026-11-02T08:00:05Z",
+        "startedAt": "2026-11-02T08:00:06Z",
+        "compose": { "project": "shop", "service": "web", "dependsOn": ["db"] },
+        "envKeys": ["DATABASE_URL", "SESSION_SECRET"],
+        "labels": {
+          "com.docker.compose.project": "shop",
+          "com.docker.compose.service": "web",
+          "traefik.enable": "true",
+          "traefik.http.routers.shop.rule": "Host(`shop.example.com`)",
+          "traefik.http.services.shop.loadbalancer.server.port": "3000"
+        },
+        "sealedLabels": ["traefik.http.middlewares.auth.basicauth.users"],
+        "customCommand": true,
+        "workingDir": "/app",
+        "user": "node",
+        "exposedPorts": ["3000/tcp"],
+        "ports": [ { "containerPort": 3000, "protocol": "tcp", "hostIp": "127.0.0.1", "hostPort": 3000 } ],
+        "mounts": [ { "type": "bind", "source": "/srv/shop/uploads", "destination": "/app/uploads" } ],
+        "networks": [ { "network": "shop_default", "ipv4": "172.20.0.3", "aliases": ["shop-web-1", "web"] } ],
+        "networkMode": "shop_default",
+        "restartPolicy": "unless-stopped",
+        "memoryBytes": 536870912
+      },
+      {
+        "id": "7b2e4c1d0a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
+        "name": "watchtower",
+        "image": "containrrr/watchtower",
+        "imageId": "sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "state": "exited",
+        "created": "2026-10-01T08:00:00Z",
+        "finishedAt": "2026-10-03T08:00:00Z",
+        "exitCode": 1,
+        "mounts": [ { "type": "bind", "source": "/var/run/docker.sock", "destination": "/var/run/docker.sock" } ],
+        "networks": [ { "network": "bridge", "ipv4": "172.17.0.2" } ],
+        "networkMode": "default",
+        "flags": ["socket_mount"]
+      }
+    ],
+    "volumes": [
+      { "name": "shop_db-data", "driver": "local", "sizeBytes": 734003200, "project": "shop", "usedBy": ["shop-db-1"] },
+      { "name": "old-cache", "driver": "local", "sizeBytes": -1, "bindsHostPath": true }
+    ],
+    "networks": [
+      { "name": "bridge", "driver": "bridge", "scope": "local", "subnets": ["172.17.0.0/16"] },
+      { "name": "shop_default", "driver": "bridge", "scope": "local", "subnets": ["172.20.0.0/16"], "project": "shop" }
+    ],
+    "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs",
+    "inspectedAt": "2026-12-07T12:00:30Z"
+  }
+}

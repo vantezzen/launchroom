@@ -79,6 +79,93 @@
       ],
       "description": "BackupDestination is a restic repository location."
     },
+    "BucketSpec": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+        },
+        "public": {
+          "type": "boolean",
+          "description": "Public allows anonymous GetObject (never listing, writing or\ndeleting) through a fixed bucket policy; false removes the policy."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "BucketSpec is one bucket of a Bucket service."
+    },
+    "BucketsSpec": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1,
+          "description": "Port is the S3 port inside the container (versitygw: 7070)."
+        },
+        "accessKeyEnv": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$",
+          "description": "AccessKeyEnv and SecretKeyEnv name the workload env variables holding\nthe S3 root keys (ROOT_ACCESS_KEY, ROOT_SECRET_KEY)."
+        },
+        "secretKeyEnv": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,32}$"
+        },
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/BucketSpec"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "minItems": 1,
+          "description": "Buckets are created when missing (1..16, unique names)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "accessKeyEnv",
+        "secretKeyEnv",
+        "region",
+        "buckets"
+      ],
+      "description": "BucketsSpec makes launchroomd create the workload's S3 buckets through the S3 API on the container's own address once it runs (Bucket services, D144)."
+    },
+    "CaddySpec": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(?:localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*:[0-9]{1,5})(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)+@sha256:[a-f0-9]{64}$",
+          "description": "Image is required when enabled."
+        },
+        "ingress": {
+          "type": "string",
+          "enum": [
+            "standby",
+            "public"
+          ],
+          "description": "Ingress is \"standby\" while another program serves 80/443 on this\nserver (D141). Omitted: public."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "description": "CaddySpec is the edge Caddy system container and where it listens."
+    },
     "CertStorageMeshSpec": {
       "properties": {
         "serveOnMesh": {
@@ -1028,6 +1115,10 @@
           "type": "boolean",
           "description": "Stopped answers every request with the edge's \"stopped\" page (503)\ninstead of proxying: the service was stopped in launchroom (D68,\ndaemon feature serviceStop). A stopped route has no upstreams."
         },
+        "maintenance": {
+          "type": "boolean",
+          "description": "Maintenance answers every request with the edge's maintenance page\n(503 with Retry-After, refreshing) instead of proxying: the service is\nheld while Copy latest data replaces its database (D145, daemon\nfeature finalCopy). A maintenance route has no upstreams."
+        },
         "headers": {
           "oneOf": [
             {
@@ -1345,7 +1436,7 @@
     "SystemSpec": {
       "properties": {
         "caddy": {
-          "$ref": "#/$defs/SystemContainer"
+          "$ref": "#/$defs/CaddySpec"
         },
         "buildkit": {
           "$ref": "#/$defs/SystemContainer"
@@ -1898,6 +1989,17 @@
           "maxLength": 32,
           "pattern": "^(?:[a-z_][a-z0-9_-]{0,31}|[0-9]{1,10}(?::[0-9]{1,10})?)$",
           "description": "User runs the container as this user instead of the image's: a name\nor uid[:gid] (daemon feature runtimeOptions, D130). Capabilities stay\ndropped either way."
+        },
+        "buckets": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/BucketsSpec",
+              "description": "Buckets makes launchroomd create the workload's S3 buckets through\nthe S3 API on the container's own address once it runs (Bucket\nservices, D144; daemon feature bucketService)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

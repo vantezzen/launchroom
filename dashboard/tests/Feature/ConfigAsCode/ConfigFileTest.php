@@ -15,10 +15,12 @@ use App\Actions\Services\UpdateServiceSettings;
 use App\Actions\Variables\CreateVariable;
 use App\Data\Audit\AuditActor;
 use App\Data\ConfigAsCode\ConfigApplyOutcome;
+use App\Data\ConfigAsCode\ConfigFileProblemData;
 use App\Data\Environments\CreateEnvironmentData;
 use App\Data\Environments\EnvironmentTriggers;
 use App\Data\Git\CommitData;
 use App\Data\Services\AddVolumeData;
+use App\Data\Services\BucketSource;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DeploySettings;
@@ -454,4 +456,46 @@ test('stop, rollout, overlap and restart settings round trip through the file', 
         ->and($deploy->healthcheck->restartAfterSeconds)->toBe(600);
 
     expect(cfApply($this->production, (string) json_encode(['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['stopSignal' => 'SIGKILL']]]]))->invalid())->toBeTrue();
+});
+
+test('a Bucket service: created from the file, exported and applied back unchanged, buckets added but never removed', function (): void {
+    $outcome = cfApply($this->production, (string) json_encode(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app'],
+        'storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'uploads'], ['name' => 'avatars', 'public' => true]]],
+    ]]));
+    $storage = Service::query()->where('slug', 'storage')->sole();
+
+    expect($outcome->errors)->toBe([])
+        ->and($storage->kind)->toBe(ServiceKind::Bucket)
+        ->and($storage->source)->toBeInstanceOf(BucketSource::class)
+        ->and($storage->source->names())->toBe(['uploads', 'avatars'])
+        ->and($storage->source->bucket('avatars')?->public)->toBeTrue();
+
+    // The exporter writes what the schema and the stage take back.
+    $export = resolve(ExportEnvironmentConfig::class)->handle($this->production, null, AuditActor::system());
+    $file = json_decode($export->content, true);
+    expect($file['services']['storage'])->toMatchArray(['kind' => 'bucket', 'buckets' => [['name' => 'uploads'], ['name' => 'avatars', 'public' => true]]]);
+
+    $before = resolve(CurrentEnvironmentSpec::class)->get($this->production);
+    expect(cfApply($this->production, $export->content)->changed)->toBeFalse()
+        ->and(SpecDiff::between($before, resolve(CurrentEnvironmentSpec::class)->get($this->production))->items)->toBe([]);
+
+    // A new bucket is added; one the file leaves out stays.
+    cfApply($this->production, (string) json_encode(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app'],
+        'storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'avatars'], ['name' => 'exports']]],
+    ]]));
+    $storage->refresh();
+
+    expect($storage->source->names())->toBe(['uploads', 'avatars', 'exports'])
+        ->and($storage->source->bucket('avatars')?->public)->toBeFalse();
+});
+
+test('a new Bucket service needs its buckets, each named once', function (): void {
+    $missing = cfApply($this->production, (string) json_encode(['version' => 1, 'services' => ['storage' => ['kind' => 'bucket']]]));
+    $twice = cfApply($this->production, (string) json_encode(['version' => 1, 'services' => ['storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'same'], ['name' => 'same']]]]]));
+
+    expect(implode(' ', array_map(fn (ConfigFileProblemData $e): string => $e->message, $missing->errors)))->toContain('storage needs "buckets"')
+        ->and(implode(' ', array_map(fn (ConfigFileProblemData $e): string => $e->message, $twice->errors)))->toContain('lists the bucket same twice')
+        ->and(Service::query()->where('slug', 'storage')->exists())->toBeFalse();
 });

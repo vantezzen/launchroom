@@ -6,7 +6,8 @@ namespace App\Enums\Imports;
 
 /**
  * One row of an import run (docs/25 §5): a launchroom project, the data of
- * one logical database, the files of one volume, or one domain to switch.
+ * one logical database, the files of one volume, one domain to switch, or
+ * the files of one bucket.
  */
 enum ImportItemKind: string
 {
@@ -14,6 +15,8 @@ enum ImportItemKind: string
     case Database = 'database';
     case Volume = 'volume';
     case Domain = 'domain';
+    /** The files of one bucket (D144). */
+    case Bucket = 'bucket';
 
     /**
      * The item's steps in order (docs/25 §5.2).
@@ -27,6 +30,7 @@ enum ImportItemKind: string
             self::Database => [ImportItemStep::Reach, ImportItemStep::Copy, ImportItemStep::Verify, ImportItemStep::Done],
             self::Volume => [ImportItemStep::Upload, ImportItemStep::Fill, ImportItemStep::Filled],
             self::Domain => [ImportItemStep::Dns, ImportItemStep::Live],
+            self::Bucket => [ImportItemStep::ListFiles, ImportItemStep::CopyFiles, ImportItemStep::FilesCopied],
         };
     }
 

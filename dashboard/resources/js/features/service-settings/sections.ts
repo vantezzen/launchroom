@@ -46,9 +46,11 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
     const sourceIcon =
         settings.source.type === 'database'
             ? Database
-            : settings.source.type === 'image'
-              ? Container
-              : GitBranch;
+            : settings.source.type === 'bucket'
+              ? HardDrive
+              : settings.source.type === 'image'
+                ? Container
+                : GitBranch;
     const page = (
         id: SectionId,
         label: string,
@@ -68,7 +70,12 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
             pages: [
                 ...page('source', 'Source', sourceIcon),
                 ...page('build', 'Build', Boxes, kind === 'app'),
-                ...page('deploy', 'Deploy', Rocket, kind !== 'database'),
+                ...page(
+                    'deploy',
+                    'Deploy',
+                    Rocket,
+                    kind !== 'database' && kind !== 'bucket',
+                ),
                 ...page('schedule', 'Schedule', CalendarClock, kind === 'cron'),
             ],
         },

@@ -1,9 +1,9 @@
 ---
 title: Move apps from another platform
-description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify, Railway, Heroku, Vercel, Netlify and Render need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
+description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover, Portainer and a plain Docker host need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
 ---
 
-launchroom imports whole setups from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify and Render: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the sections below for the token and database access each platform needs: [Dokploy](#dokploy), [Coolify](#coolify), [Railway](#railway), [Heroku](#heroku), [Vercel](#vercel), [Netlify](#netlify) and [Render](#render).
+launchroom imports whole setups from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover, Portainer and plain Docker servers: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the sections below for the token and database access each platform needs: [Dokploy](#dokploy), [Coolify](#coolify), [Railway](#railway), [Heroku](#heroku), [Vercel](#vercel), [Netlify](#netlify), [Render](#render), [Supabase](#supabase), [Fly.io](#fly), [CapRover](#caprover), [Portainer](#portainer) and [a Docker host](#docker_host).
 
 For any other platform, or to move a single app by hand, follow the steps on this page. You move one app at a time. Your old platform keeps serving each app until you switch its DNS, so the app stays online the whole time. For every app:
 
@@ -18,7 +18,7 @@ The examples move **Umami** (website analytics on PostgreSQL). The same steps wo
 
 ## Before you start
 
-- [Install launchroom](/docs/getting-started/install) on a server.
+- [Install launchroom](/docs/getting-started/install) on a server. To use the server the old platform runs on, install with `--side-by-side` ([Install beside your current platform](/docs/migrate/same-server)): you switch ports 80 and 443 over at the end instead of changing DNS.
 - **Lower the DNS TTL** of every domain you'll move to 300 seconds or less, at least as long before the switch as the current TTL (often 1 hour or 1 day). Resolvers then pick up the switch within minutes, and you can switch back as fast.
 - Keep shell access to your old server. The commands below run there with `docker exec`.
 
@@ -174,6 +174,8 @@ MySQL and MariaDB databases are copied as the root user, so every logical databa
 
 Once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done, remove the external ports you added.
 
+When Dokploy runs on one of your launchroom servers and reading that server is allowed, its databases are copied on the server itself instead, without an external port or a backup, and its volumes can be copied there too. See [Docker host](#docker-host-database-data) for what that needs.
+
 ### Afterwards
 
 Delete the API key in Dokploy: **Settings → Profile → API/CLI**.
@@ -255,6 +257,10 @@ PostgreSQL (including PostGIS and pgvector), MySQL, MariaDB and MongoDB are copi
 - **A database without public networking** shows up under **Needs you**: turn it on as above and choose **Check again** (launchroom reads Railway once more and finds the proxy address), upload a dump instead, or start it empty.
 
 Turn public networking off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+
+### Storage Buckets
+
+A Railway Storage Bucket an app uses through its variables (`BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, or the `S3_*` and `AWS_*` names) becomes a [Bucket service](/docs/databases/buckets) in the project. The app's variables point at it, and launchroom copies the files with the bucket's keys once the project runs. Make sure your S3 client uses path-style addressing.
 
 ### Afterwards
 
@@ -368,7 +374,8 @@ Vercel's databases live at Marketplace providers. launchroom finds Postgres data
 
 - **Functions without a server.** A project that only serves Vercel Functions, with no framework that runs a server, can't be imported. The review names its function paths. A static site with functions in `api/` or `functions` in `vercel.json` is refused for the same reason: launchroom runs servers, not functions.
 - **Edge Middleware** on a static site doesn't run on launchroom, and the review notes it.
-- **Vercel Blob and Edge Config.** Their variables are copied, and the app keeps using them on Vercel. Their contents aren't moved.
+- **Vercel Blob.** Public files are copied into a [Bucket service](/docs/databases/buckets) when the project's database is imported with it: launchroom finds their links in that database and fetches each file. Private files stay on Vercel, and the token is copied so the app keeps reaching them. The done page lists the old and new address of the files.
+- **Edge Config.** Its variables are copied, and the app keeps using it on Vercel. Its contents aren't moved.
 - **Branch values.** Values for one Git branch, branch domains and values set only for Development aren't copied. The review lists them.
 - **Path rules.** Redirects, rewrites and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. Bulk redirects, project routing rules and team variables that aren't linked to a project aren't read.
 
@@ -416,7 +423,7 @@ To import only one team, enter its slug under **Team**. Leave it empty to read e
 - **Functions on a static site.** A static site with Netlify Functions or Edge Functions can't be imported: launchroom runs servers, not functions. The review names the reason. Next to a server framework, functions are noted in the review and the site imports.
 - **Scheduled functions** are listed as cron jobs that can't be imported, for the same reason.
 - **Forms.** The site imports, but its forms stop collecting submissions. Netlify doesn't export past submissions.
-- **Identity, Blobs and build plugins** are noted in the review. Identity users and Blobs contents aren't moved.
+- **Identity, Blobs and build plugins** are noted in the review. Identity users and Blobs contents aren't moved: Netlify Blobs have no API to read them in bulk.
 - **Branch values.** Branch deploy values, values for one branch and values set only for local development aren't copied. The review lists them.
 - **Path rules.** Redirects, rewrites, proxies and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. A `Basic-Auth` header in `_headers` is dropped and listed.
 
@@ -476,10 +483,209 @@ Once the import and any [Copy latest data](/docs/migrate/import-projects#copy-la
 
 Delete the API key in Render: **Account Settings → API Keys**.
 
+## Supabase
+
+launchroom moves each Supabase Cloud project into its own [Supabase template](/docs/projects/supabase): the database with your tables, sign-in users and storage records, the project's keys, and Auth and API settings. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the token
+
+1. In Supabase, open **Account → Access Tokens** and generate a new token. A fine-grained token can be limited to the organization or the projects you import.
+2. Give it **Read only** access to Organizations, Projects, API key secrets, Data API JWT secret, Auth config, Data API config, Storage, Edge Functions, Connection pooling and Network restrictions.
+3. Give it **Read and write** access to Database. launchroom opens a temporary read-only database login for the copy, the same one `supabase db dump` uses, and Supabase files that under write access. Nothing in your database changes, and the login expires on its own.
+4. In launchroom, paste the token under **Access token**.
+
+To import one organization or project, enter its slug or project ref (the 20 letters in the project's URL) under **Organization or project**. Leave it empty to read every project the token reaches. Paused projects are listed but not imported: restore them at Supabase first.
+
+### What comes across
+
+- **The stack.** Each project becomes a launchroom project from the Supabase template: the gateway, Studio, Auth, the REST API, Realtime, Storage and Postgres.
+- **Keys.** When the token can read the Data API JWT secret and the project still has its legacy API keys, launchroom keeps the JWT secret and the `anon` and `service_role` keys. Apps keep their keys and signed-in users stay signed in. Otherwise the project gets a new secret and new keys, and you update them in every app.
+- **The database**, after the stack's first deploy: your roles (without passwords), schemas, tables, functions, row level security policies, triggers on `auth.users`, policies on Storage, and the data, including `auth.users` with their password hashes, so everyone signs in with the password they have. Supabase's own schemas come from the template, as with `supabase db dump`.
+- **Auth settings.** Site URL, redirect URLs, sign-ups, email confirmation, token lifetime, password length, an SMTP server and the sign-in providers you turned on, with their client IDs.
+- **API settings.** The exposed schemas, the extra search path and the row limit.
+- **A custom domain** in front of the API moves to the gateway.
+- **Files in Storage**, after the database brought their records. Supabase hands out S3 keys only in its dashboard, so each bucket asks under **Needs you**: open **Project Settings → Storage → S3 access keys** in Supabase, create a key and paste it, or keep the files at Supabase. Delete the key when the import is done. The done page shows the files' new address and which columns still link to `https://<ref>.supabase.co/storage/v1/object/public/`.
+
+### Database data [#supabase-database-data]
+
+launchroom copies the database through Supabase's session pooler (IPv4, port 5432) with a fresh temporary login for every copy, so it works from IPv4-only servers. It needs the template running first, because Auth and Storage create their schemas when they start; the copy begins once the project is deployed.
+
+When the project has **network restrictions**, the database shows up under **Needs you**. Open **Database Settings → Network Restrictions** in Supabase, add the public IPv4 address of each launchroom server that may get the database (the question shows them), then choose **Check again**. Remove them when the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done. Copy latest data opens a new login at Supabase, so keep the source connected or reconnect it for that.
+
+### What needs you
+
+- **Secrets Supabase never hands out**: the SMTP password and each sign-in provider's client secret. Paste them, or leave them empty and add them on the **Auth** service later.
+- **A database behind network restrictions.** See [Database data](#supabase-database-data).
+
+### After the import
+
+- Point your apps at the new address: `NEXT_PUBLIC_SUPABASE_URL` (or `SUPABASE_URL`) changes from `https://<ref>.supabase.co` to the gateway's launchroom address. An app you deploy on launchroom gets it, and the keys, by [connecting it to the Supabase service](/docs/projects/supabase#connect-a-nextjs-app).
+- In each sign-in provider's console, add the gateway's address followed by `/auth/v1/callback` as a redirect URL.
+- An app imported from Vercel or Netlify in another import keeps calling Supabase Cloud until you connect it to the imported Supabase. The review of that import says so.
+
+### What can't be imported yet
+
+- **Edge Functions** and their secrets. launchroom's Supabase doesn't run Edge Functions; they keep running at Supabase.
+- **Auth hooks, phone sign-in, SAML and CAPTCHA.** The review lists them; set them up on the **Auth** service.
+- **The publishable and secret keys** (`sb_publishable_…`, `sb_secret_…`). Apps that use them switch to the `anon` and `service_role` keys.
+- Passwords of your own database roles. Set them again with `ALTER ROLE … PASSWORD`.
+
+### Afterwards
+
+Delete the token in Supabase: **Account → Access Tokens**. The temporary database logins expire on their own.
+
+## Fly.io [#fly]
+
+launchroom reads one Fly.io organization through the Machines API with a read-only token. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the token
+
+1. In a terminal, run `fly tokens create readonly --org <your-org>`. You can also create a read-only token in the Fly.io dashboard under **Tokens**.
+2. In launchroom, paste the whole token under **Read-only token**, including `FlyV1` at the start.
+3. Under **Organization**, enter the organization's slug (`fly orgs list` shows it). Leave it empty for your personal organization.
+
+### What comes across
+
+- **Apps and process groups.** The process group that serves HTTP becomes the app, the others become workers. Start commands, the internal port, the health check and the number of Machines carry over.
+- **Scheduled Machines** become cron jobs. Fly starts a `daily` Machine at no fixed time; launchroom runs it at the start of the period (`daily` at midnight UTC).
+- **Environment values** from `[env]`.
+- **Volumes**, created empty. You can upload their files after the import.
+- **Custom domains** from the app's certificates. Wildcard and uploaded certificates are listed in the review; launchroom issues its own certificates.
+- **Fly Postgres apps and Managed Postgres clusters** become managed PostgreSQL databases.
+
+### What needs you
+
+- **Pick the repository.** Fly doesn't record where an app's code lives, so launchroom asks you to pick the repository. It then reads `fly.toml` for the Dockerfile, process commands, the release command and the health check.
+- **Secrets.** Fly never hands out secret values, not even to a read-only token. launchroom lists each secret by name and asks you to paste its value. `DATABASE_URL` of an app attached to Managed Postgres points at the imported database on its own.
+- **Database data.** See below.
+
+### Database data [#fly-database-data]
+
+Fly databases live on your organization's private network, which launchroom can't reach. Open one on your computer, dump it and give launchroom the file:
+
+1. For Managed Postgres, run `fly mpg proxy`. For a Fly Postgres app, run `fly proxy 5432 -a <postgres-app>`.
+2. In a second terminal, run `pg_dump -Fc` against the local port the proxy prints.
+3. Upload the file on the import's run page, or put it somewhere launchroom can download it over https and paste the link.
+
+### Afterwards
+
+Revoke the token: `fly tokens list`, then `fly tokens revoke <id>`.
+
+## CapRover
+
+CapRover has no API keys, so launchroom signs in with your dashboard password once and keeps only the session CapRover hands back. It never stores the password. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Connect
+
+1. In launchroom, enter the **CapRover address**: the address you open the CapRover dashboard at, such as `https://captain.example.com`.
+2. Enter the **Dashboard password**.
+3. If two-factor authentication is on in CapRover, enter the current **Two-factor code** from your authenticator app.
+
+The session lasts 20 days. When it ends before an import is done, launchroom asks you to reconnect with the password.
+
+### What comes across
+
+- **Projects and apps.** CapRover's projects become launchroom projects; apps outside a project become a project of their own, joined with the databases they use.
+- **Image apps** keep their image. **Apps deployed from a repository** keep their repository and branch, and launchroom reads their `captain-definition` for the Dockerfile. An app deployed from an upload or the CapRover CLI asks you to pick its repository.
+- **Variables**, the **instance count**, the **container HTTP port**, and apps with **Do not expose as web app** as workers.
+- **Custom domains**, with the redirect to one domain when you set it. The `*.<root domain>` addresses CapRover gives each app are dropped; launchroom gives its own.
+- **Volumes**, created empty, and host paths, which become volumes. You can upload their files after the import.
+- **One-click databases.** An app that runs a PostgreSQL, MySQL, MariaDB, MongoDB or Redis image becomes a managed database, with its login from the app's variables. Apps that reach it as `srv-captain--<name>` or by its name are connected to it.
+
+HTTP basic auth, custom nginx configuration, pre-deploy scripts, service update overrides and port mappings of apps are listed in the review as not carried over.
+
+### Database data [#caprover-database-data]
+
+- **A database with a port mapping** (App Configs → Port Mapping, such as `5432` to `5435`) is copied directly through that port of the server. Make sure your firewall lets your launchroom server reach it.
+- **A database without one** shows up under **Needs you**: add a port mapping, save and update the app, then choose **Check again**, upload a dump instead, or start it empty.
+
+Redis databases start empty. Remove the port mapping once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+
+### Afterwards
+
+The session ends on its own after 20 days. To end it now, change the dashboard password in CapRover.
+
+## Portainer
+
+launchroom reads Portainer through its API with an access token, and reads Docker state through Portainer's Docker proxy: it lists and inspects containers and images, and never changes anything. See [Import from another platform](/docs/migrate/import-projects) for the whole import.
+
+### Create the access token
+
+1. Sign in to Portainer as an **administrator**. A standard user's token only sees what is shared with that user, so launchroom refuses it.
+2. Open **My account → Access tokens** and add a token.
+3. In launchroom, paste it under **Access token** and enter the **Portainer address**, such as `https://portainer.example.com:9443`.
+
+### What comes across
+
+- **Stacks.** Each stack becomes a launchroom project through the [Compose import](/docs/projects/templates-and-compose#import-a-compose-file), with its environment variables. Databases in the stack become managed databases.
+- **Standalone containers**, read from `docker inspect`: the image, the variables you set (the image's own defaults are left out), the command, volumes and host folders. Containers on a network you created become one project named after the network; the others become a project each, joined with the databases they use.
+- **Databases.** A container that runs a PostgreSQL, MySQL, MariaDB, MongoDB or Redis image becomes a managed database.
+- **Domains** from the labels of your proxy: Traefik routers (`Host(...)`), caddy-docker-proxy's `caddy` label and nginx-proxy's `VIRTUAL_HOST`.
+
+Portainer itself is skipped. Proxies and updaters that run off the Docker socket (Traefik, nginx-proxy, Watchtower) are listed as part of the old setup: launchroom routes domains and deploys new versions itself. Host networking, privileged mode, devices, proxy middlewares and password protection are listed in the review as not carried over. Kubernetes and Edge environments aren't read.
+
+### Database data [#portainer-database-data]
+
+- **A standalone database container with a published port** is copied directly through that port. Make sure your firewall lets your launchroom server reach it.
+- **One without a published port** shows up under **Needs you**: publish its port and choose **Check again**, upload a dump instead, or start it empty.
+- **A database inside a stack** shows up under **Needs you**: upload a dump of it from the run page, or start it empty. Make the dump with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump`.
+
+### Afterwards
+
+Delete the access token in Portainer: **My account → Access tokens**.
+
+## Docker host [#docker_host]
+
+For apps you run with `docker compose up -d` or `docker run` on a server, with no platform around them. Add that server to launchroom first (or install launchroom on it), then pick it under **Docker host**. launchroom reads the containers through its own program on that server and changes nothing.
+
+### Allow reading the server
+
+Reading another platform's containers needs your permission on the server itself, for a limited time. On the server where the dashboard runs, in the launchroom folder:
+
+```bash
+sudo ./launchroom host-inspection on
+```
+
+On any other server, run its install command again with the switch on. The dashboard shows the exact command:
+
+```bash
+curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_HOST_INSPECTION=on sh
+```
+
+Reading stays allowed for 7 days (`--days 1` to `--days 30` on the helper, `LR_HOST_INSPECTION_DAYS` on the installer) and then turns itself off. `sudo ./launchroom host-inspection off` ends it earlier. Choose **Check again** in the dashboard once it's on.
+
+### What comes across
+
+- **Compose projects.** Each Compose project (or swarm stack) becomes a launchroom project. Other containers on a network you created become one project named after the network; the rest become a project each, joined with the databases they use.
+- **Containers**: the image, the variables you set (the image's own defaults are left out), the command, volumes with their sizes, host folders and the published ports.
+- **Databases.** A container that runs a PostgreSQL, MySQL, MariaDB, MongoDB or Redis image becomes a managed database.
+- **Domains** from the labels of your proxy: Traefik routers (`Host(...)`), caddy-docker-proxy's `caddy` label and nginx-proxy's `VIRTUAL_HOST`.
+
+Variable values and passwords in labels travel encrypted for this one import. launchroom's own containers are never read. Containers started with `docker compose run`, containers that stopped more than 30 days ago and the panels of other platforms (Portainer, Dokploy, Coolify, CapRover) are left out. Proxies and updaters that run off the Docker socket (Traefik, nginx-proxy, Watchtower) are listed as part of the old setup. Host networking, privileged mode, devices and the Docker socket are listed in the review as not carried over. Swarm secrets aren't readable, so their variables ask for a value. An image that was built on the server asks which repository holds its code.
+
+### Database data [#docker-host-database-data]
+
+launchroom copies each database on the server itself: its own program there connects to the database's container and copies the data into the new database, without opening a port or sending the data anywhere else. PostgreSQL, MySQL, MariaDB and MongoDB data is copied, and Redis keys when you choose to copy them. The container has to run during the copy. The project goes to that server when it has room; on another server, upload a dump instead.
+
+Without the copy on the server (an older launchroom on it, or reading turned off), databases show up under **Needs you**: upload a dump of each one from the run page, or start it empty. Make the dump on the server with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump` (`mysqldump`, `mariadb-dump` or `mongodump` for the other engines).
+
+### Volumes [#docker-host-volumes]
+
+Turn reading on with `--volumes` (`sudo ./launchroom host-inspection on --volumes`, or `LR_HOST_INSPECTION=on,volumes` with the install command) and a volume's question under **Needs you** offers **Copy from the server**:
+
+1. Stop the containers that use the volume, for example with `docker compose stop` in the project's folder.
+2. Type the volume's name and choose **Copy from the server**.
+
+After the first deploy, launchroom reads the volume without changing it, through a helper that mounts it read-only and never starts, and copies its files with their owners and modes into the new volume. While one of the containers that use it runs, the copy stops and names it; stop it and choose **Retry**. Folders of the server mounted into a container (bind mounts) aren't read: archive the folder (`sudo tar -C /srv/shop/uploads -czf uploads.tar.gz .`) and upload it on the service's Data tab.
+
+### Afterwards
+
+Reading turns itself off after the days you allowed. To end it now: `sudo ./launchroom host-inspection off` on the dashboard's server, or the install command with `LR_HOST_INSPECTION=off` on others.
+
 ## Next steps
 
 <Cards>
-  <Card title="Import from another platform" href="/docs/migrate/import-projects" description="Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render in one run." />
+  <Card title="Import from another platform" href="/docs/migrate/import-projects" description="Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover or Portainer in one run." />
   <Card title="Moving to launchroom" href="/docs/migrate" description="The whole path, including moving launchroom later and adding a home build server." />
   <Card title="Import and export" href="/docs/databases/import-and-export" description="Formats, versions, replace or merge, owners and downloads." />
   <Card title="Backups" href="/docs/databases/backups" description="Add a destination so imported data is backed up." />

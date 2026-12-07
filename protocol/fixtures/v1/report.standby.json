@@ -1,0 +1,41 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-07T12:00:05Z",
+  "seq": 4,
+  "full": true,
+  "appliedVersion": 3,
+  "workloads": [],
+  "host": {
+    "cpus": 2,
+    "memoryMb": 3934,
+    "diskTotalMb": 81920,
+    "diskFreeMb": 40960,
+    "daemonVersion": "0.4.0",
+    "features": ["ingressStandby"],
+    "runtime": {
+      "docker": "rootful",
+      "guard": true,
+      "capabilities": [],
+      "swarm": "manager"
+    }
+  },
+  "ingress": {
+    "state": "applied",
+    "routes": 1,
+    "appliedAt": "2026-12-07T12:00:01Z",
+    "mode": "standby",
+    "standby": {
+      "httpPort": 18080,
+      "httpsPort": 18443,
+      "ports": [
+        {"port": 80, "free": false, "process": "docker-proxy"},
+        {"port": 443, "free": true}
+      ]
+    },
+    "certificates": [
+      {"host": "dash.example.com", "state": "issued", "issuer": "Let's Encrypt R12", "notBefore": "2026-12-07T11:00:00Z", "notAfter": "2027-03-07T11:00:00Z"}
+    ]
+  }
+}

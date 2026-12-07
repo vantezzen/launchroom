@@ -22,6 +22,8 @@ export type ConnectValues = {
     keep: boolean;
     /** The team or workspace to read, for hosted platforms with teams (empty: all). */
     scope: string;
+    /** A two-factor code for platforms that only have a dashboard login (CapRover); never stored. */
+    code: string;
 };
 
 /** Validation errors from `imports.sources.store`: token, baseUrl, kind and one `scopes.<n>` per missing scope. */
@@ -214,6 +216,28 @@ export function ConnectForm({
                 </Field>
             )}
 
+            {option.codeLabel && (
+                <Field
+                    id="import-code"
+                    label={`${option.codeLabel} (optional)`}
+                    hint={option.codeHint}
+                    error={errors.code}
+                >
+                    <Input
+                        id="import-code"
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        spellCheck={false}
+                        placeholder="123456"
+                        value={values.code}
+                        onChange={(event) => set('code', event.target.value)}
+                        aria-invalid={errors.code ? true : undefined}
+                        aria-describedby="import-code-hint"
+                        className="max-w-40 font-mono"
+                    />
+                </Field>
+            )}
+
             <ScopeRows rows={scopes} footnote={option.readOnly} />
 
             <CheckRow
@@ -221,7 +245,11 @@ export function ConnectForm({
                 checked={values.keep}
                 onChange={(checked) => set('keep', checked)}
                 label="Keep this connection after the import"
-                hint={`Otherwise launchroom deletes the ${tokenNoun(option)} when the import ends.`}
+                hint={
+                    option.codeLabel
+                        ? `Otherwise launchroom deletes its ${option.label} session when the import ends.`
+                        : `Otherwise launchroom deletes the ${tokenNoun(option)} when the import ends.`
+                }
             />
         </div>
     );

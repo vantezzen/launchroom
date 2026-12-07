@@ -79,6 +79,10 @@ func newSpec(t TaskType) (TaskSpec, error) {
 		return &HibernationTaskSpec{}, nil
 	case TaskCronRequest:
 		return &CronRequestTaskSpec{}, nil
+	case TaskHostInspection:
+		return &HostInspectionSpec{}, nil
+	case TaskObjectCopy:
+		return &ObjectCopySpec{}, nil
 	default:
 		return nil, fmt.Errorf("unknown task type %q", truncate(string(t)))
 	}

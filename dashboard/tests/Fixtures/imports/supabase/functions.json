@@ -1,0 +1,16 @@
+[
+  {
+    "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+    "slug": "send-welcome",
+    "name": "send-welcome",
+    "status": "ACTIVE",
+    "version": 3,
+    "created_at": 1735722000000,
+    "updated_at": 1736326800000,
+    "verify_jwt": true,
+    "import_map": false,
+    "entrypoint_path": "file:///src/index.ts",
+    "import_map_path": null,
+    "ezbr_sha256": "0d1e2f"
+  }
+]

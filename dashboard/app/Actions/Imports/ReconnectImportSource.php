@@ -33,11 +33,12 @@ final readonly class ReconnectImportSource
 
     public function handle(ImportSource $source, ReconnectImportSourceData $data, AuditActor $actor): void
     {
-        $account = $this->verifier->verify($source->kind, $data->token, $source->base_url, $source->allow_private_network);
+        $token = $this->verifier->credential($source->kind, $data->token, $source->base_url, $source->allow_private_network, $data->code);
+        $account = $this->verifier->verify($source->kind, $token, $source->base_url, $source->allow_private_network);
 
-        DB::transaction(function () use ($source, $data, $actor, $account): void {
+        DB::transaction(function () use ($source, $actor, $account, $token): void {
             $locked = ImportSource::query()->whereKey($source->id)->lockForUpdate()->firstOrFail();
-            $this->vault->storeToken($locked, $data->token);
+            $this->vault->storeToken($locked, $token);
             $locked->forceFill(['verified_at' => now(), 'last_error' => null, 'account' => mb_strcut($account->name, 0, 255)])->save();
 
             $this->audit->handle(new AuditEntryData(

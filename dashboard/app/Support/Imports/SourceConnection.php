@@ -28,12 +28,14 @@ final readonly class SourceConnection
         public bool $allowPrivateNetwork = false,
         /** Reads repository files through the importing team's git connections (null: not available). */
         public ?RepositoryFiles $files = null,
+        /** The importing team (a Docker host reads one of its servers). */
+        public ?int $teamId = null,
     ) {}
 
     /** The same connection with repository files to read config from. */
     public function withFiles(RepositoryFiles $files): self
     {
-        return new self($this->kind, $this->token, $this->baseUrl, $this->scope, $this->allowPrivateNetwork, $files);
+        return new self($this->kind, $this->token, $this->baseUrl, $this->scope, $this->allowPrivateNetwork, $files, $this->teamId);
     }
 
     /**

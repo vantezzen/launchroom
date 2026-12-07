@@ -1,0 +1,22 @@
+[
+  {
+    "method": "POST",
+    "path": "/login",
+    "file": "login.json"
+  },
+  {
+    "method": "GET",
+    "path": "/user/system/info",
+    "file": "system.info.json"
+  },
+  {
+    "method": "GET",
+    "path": "/user/projects",
+    "file": "projects.json"
+  },
+  {
+    "method": "GET",
+    "path": "/user/apps/appDefinitions",
+    "file": "appDefinitions.json"
+  }
+]

@@ -1,0 +1,70 @@
+[
+  {
+    "id": "2865e3f2b1c098",
+    "name": "calm-wave-4471",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry-1.docker.io",
+      "repository": "louislam/uptime-kuma",
+      "tag": "1.23.16",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q22865E3F2",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:2865:e3f2:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry-1.docker.io/louislam/uptime-kuma:1.23.16",
+      "env": {
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app",
+        "UPTIME_KUMA_PORT": "3001"
+      },
+      "init": {},
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 3001,
+          "ports": [
+            {
+              "port": 80,
+              "handlers": [
+                "http"
+              ],
+              "force_https": true
+            },
+            {
+              "port": 443,
+              "handlers": [
+                "tls",
+                "http"
+              ]
+            }
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "volume": "vol_kx1z2y3w4v5u6t7s",
+          "path": "/app/data",
+          "name": "kuma_data"
+        }
+      ]
+    }
+  }
+]

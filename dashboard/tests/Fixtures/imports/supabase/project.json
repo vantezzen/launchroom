@@ -1,0 +1,16 @@
+{
+  "id": "qwkzrtbnvxlmhpjdfgsa",
+  "ref": "qwkzrtbnvxlmhpjdfgsa",
+  "organization_id": "acme-org",
+  "organization_slug": "acme-org",
+  "name": "acme-backend",
+  "region": "eu-central-1",
+  "created_at": "2025-01-01T09:00:00.000Z",
+  "status": "ACTIVE_HEALTHY",
+  "database": {
+    "host": "db.qwkzrtbnvxlmhpjdfgsa.supabase.co",
+    "version": "17.4.1.054",
+    "postgres_engine": "17",
+    "release_channel": "ga"
+  }
+}

@@ -12,7 +12,8 @@ use Spatie\LaravelData\Data;
  * What a task reported (`daemon_tasks.result`): the result fields of its
  * TaskCompletion ({@see TaskCompletion::$results}), without the envelope.
  * Inventories and container inspections live in their own tables
- * (docs/22 §8), never here.
+ * (docs/22 §8), never here. A host inspection (D143) is kept here: its
+ * values are sealed to the import run's own key.
  */
 final class TaskResult extends Data
 {
@@ -34,6 +35,8 @@ final class TaskResult extends Data
         public ?AccessResult $access = null,
         public ?CleanupResult $cleanup = null,
         public ?CronRequestResult $cronRequest = null,
+        public ?ObjectCopyResult $objectCopy = null,
+        public ?HostInspectionResult $hostInspection = null,
     ) {}
 
     /**

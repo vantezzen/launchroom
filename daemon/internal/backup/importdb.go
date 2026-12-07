@@ -33,8 +33,8 @@ import (
 // Helper purposes of import throwaways: imports hold the heavy slot and sweep
 // their leftovers; inspections (which don't) use their own label.
 const (
-	helperImport      = "import"
-	helperImportCheck = "import-check"
+	helperImport      = names.HelperImport
+	helperImportCheck = names.HelperImportCheck
 )
 
 // EnvSourceURL is the one name in a URL source's sealed TaskEnv.
@@ -65,6 +65,7 @@ type importTarget struct {
 type inspection struct {
 	objects int64 // anything that makes it "not empty"
 	tables  int64 // tables / collections
+	rows    int64 // rows (statistics) / documents
 	size    int64
 	version Version
 }
@@ -123,12 +124,14 @@ func (e *Engine) importTarget(ctx context.Context, spec *state.DbImportSpec, wit
 const pgInspectQuery = `SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace ` +
 	`WHERE c.relkind IN ('r','p','v','m','S','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%'), ` +
 	`(SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')), ` +
-	`pg_database_size(current_database()), current_setting('server_version')`
+	`pg_database_size(current_database()), current_setting('server_version'), ` +
+	`(SELECT COALESCE(sum(n_live_tup), 0)::bigint FROM pg_catalog.pg_stat_user_tables)`
 
 const mysqlInspectQuery = `SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()) + ` +
 	`(SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = DATABASE()), ` +
 	`(SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'), ` +
-	`(SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = DATABASE()), VERSION()`
+	`(SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = DATABASE()), VERSION(), ` +
+	`(SELECT COALESCE(SUM(table_rows), 0) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE')`
 
 // mongoImportScript is the only JavaScript imports run (fixed); everything
 // variable arrives through the exec env.
@@ -139,7 +142,7 @@ const d = new Mongo(uri).getDB(env.LR_MONGO_DB);
 if (env.LR_MONGO_OP === "drop") { d.dropDatabase(); }
 const names = d.getCollectionNames().filter((n) => !n.startsWith("system."));
 const st = d.stats();
-print("` + mongoMarker + `" + JSON.stringify({collections: names.length, size: Number(st.dataSize || 0) + Number(st.indexSize || 0), version: d.version()}));`
+print("` + mongoMarker + `" + JSON.stringify({collections: names.length, size: Number(st.dataSize || 0) + Number(st.indexSize || 0), objects: Number(st.objects || 0), version: d.version()}));`
 
 // mongoSourceScript checks a URL source (fixed; the URL comes from the env).
 const mongoSourceScript = `const m = new Mongo(process.env.LR_SOURCE_URL);
@@ -178,6 +181,9 @@ func (e *Engine) inspectTarget(ctx context.Context, t *importTarget) (inspection
 	in.tables, _ = strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
 	in.size, _ = strconv.ParseInt(strings.TrimSpace(f[2]), 10, 64)
 	in.version = ParseVersion(f[3])
+	if len(f) > 4 {
+		in.rows, _ = strconv.ParseInt(strings.TrimSpace(f[4]), 10, 64)
+	}
 	return in, nil
 }
 
@@ -191,12 +197,13 @@ func (e *Engine) mongoTarget(ctx context.Context, t *importTarget, op string) (i
 	var r struct {
 		Collections int64   `json:"collections"`
 		Size        float64 `json:"size"`
+		Objects     float64 `json:"objects"`
 		Version     string  `json:"version"`
 	}
 	if err := markedJSON(out, &r); err != nil {
 		return inspection{}, err
 	}
-	return inspection{objects: r.Collections, tables: r.Collections, size: int64(r.Size), version: ParseVersion(r.Version)}, nil
+	return inspection{objects: r.Collections, tables: r.Collections, rows: int64(r.Objects), size: int64(r.Size), version: ParseVersion(r.Version)}, nil
 }
 
 func markedJSON(out string, v any) error {
@@ -324,10 +331,17 @@ type sourceConn struct {
 	pw                   string
 	params               url.Values
 	scheme               string
+	// sameHost is set for a same_host source (D142): the container the
+	// relay reaches; host and port point at the relay once it runs.
+	sameHost *sameHostSource
 }
 
-// display is the URL without user and password ("postgres://db.example.com:5432/app").
+// display is the URL without user and password ("postgres://db.example.com:5432/app"),
+// or the container of a same-host source ("shop-db-1 on this server").
 func (s *sourceConn) display() string {
+	if s.sameHost != nil {
+		return s.sameHost.Container + " on this server"
+	}
 	return s.scheme + "://" + net.JoinHostPort(s.host, s.port) + "/" + s.db
 }
 
@@ -367,17 +381,20 @@ func parseSourceURL(engine state.DatabaseEngine, raw string) (*sourceConn, error
 	return c, nil
 }
 
-// probeSource checks the source can be reached from the throwaway and returns its version.
-func (e *Engine) probeSource(ctx context.Context, id string, engine state.DatabaseEngine, src *sourceConn) (Version, int64, error) {
+// probeSource checks the source can be reached from the throwaway and
+// returns its version, its tables and its size (Postgres and MySQL; 0 when
+// unknown).
+func (e *Engine) probeSource(ctx context.Context, id string, engine state.DatabaseEngine, src *sourceConn) (Version, int64, int64, error) {
 	var argv, env []string
 	switch engine {
 	case state.EnginePostgres:
 		argv = []string{"psql", "-X", "-A", "-t", "-F", "|", "-c",
-			"SELECT current_setting('server_version'), (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema'))"}
+			"SELECT current_setting('server_version'), (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')), pg_database_size(current_database())"}
 		env = src.pgEnv()
 	case state.EngineMySQL, state.EngineMariaDB:
 		argv = append(src.mysqlArgs(dbengine.Client(engine)), "--connect-timeout=15", "-N", "-B", "-e",
-			"SELECT VERSION(), (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE())", "--database="+src.db)
+			"SELECT VERSION(), (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()), "+
+				"(SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = DATABASE())", "--database="+src.db)
 		env = []string{"MYSQL_PWD=" + src.pw}
 	case state.EngineMongoDB:
 		argv = []string{"mongosh", "--quiet", "--nodb", "--norc", "--eval", mongoSourceScript}
@@ -391,7 +408,10 @@ func (e *Engine) probeSource(ctx context.Context, id string, engine state.Databa
 		err = errors.New(maskTail(res.Stderr, env, src.raw, src.pw))
 	}
 	if err != nil {
-		return Version{}, 0, fmt.Errorf("couldn't reach the source database at %s from this server: %s. Private and mesh addresses are blocked for imports like for apps; use a dump file instead",
+		if src.sameHost != nil {
+			return Version{}, 0, 0, sameHostReachError(src, secret.NewMasker(src.raw, src.pw).Mask(err.Error()))
+		}
+		return Version{}, 0, 0, fmt.Errorf("couldn't reach the source database at %s from this server: %s. Private and mesh addresses are blocked for imports like for apps; use a dump file instead",
 			net.JoinHostPort(src.host, src.port), secret.NewMasker(src.raw, src.pw).Mask(err.Error()))
 	}
 	if engine == state.EngineMongoDB {
@@ -400,20 +420,23 @@ func (e *Engine) probeSource(ctx context.Context, id string, engine state.Databa
 			Version     string `json:"version"`
 		}
 		if err := markedJSON(out.String(), &r); err != nil {
-			return Version{}, 0, err
+			return Version{}, 0, 0, err
 		}
-		return ParseVersion(r.Version), r.Collections, nil
+		return ParseVersion(r.Version), r.Collections, 0, nil
 	}
 	sep := "|"
 	if engine != state.EnginePostgres {
 		sep = "\t"
 	}
 	f := strings.Split(lastLine(out.String()), sep)
-	tables := int64(0)
+	var tables, size int64
 	if len(f) > 1 {
 		tables, _ = strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
 	}
-	return ParseVersion(f[0]), tables, nil
+	if len(f) > 2 {
+		size, _ = strconv.ParseInt(strings.TrimSpace(f[2]), 10, 64)
+	}
+	return ParseVersion(f[0]), tables, max(size, 0), nil
 }
 
 func (s *sourceConn) pgEnv() []string {
@@ -539,6 +562,9 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if progress == nil {
 		progress = nopProgress
 	}
+	if spec.Profile == state.ProfileSupabase {
+		return e.importSupabase(ctx, spec, sourceURL, logf, progress)
+	}
 	var remote *remoteURL
 	if spec.Source != nil && spec.Source.Kind == state.SourceRemoteFile {
 		var err error
@@ -546,7 +572,13 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 			return nil, err
 		}
 	}
-	res, err := e.importDatabase(ctx, task, spec, sourceURL, remote, logf, progress)
+	var res *state.DataImportResult
+	var err error
+	if spec.Engine == state.EngineRedis || spec.Engine == state.EngineValkey {
+		res, err = e.importRedis(ctx, task, spec, sourceURL, remote, logf, progress)
+	} else {
+		res, err = e.importDatabase(ctx, task, spec, sourceURL, remote, logf, progress)
+	}
 	if err != nil && remote != nil {
 		if masked := secret.NewMasker(remote.secrets()...).Mask(err.Error()); masked != err.Error() {
 			err = errors.New(masked)
@@ -561,6 +593,12 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	if spec.Source != nil && spec.Source.Kind == state.SourceURL {
 		var err error
 		if src, err = parseSourceURL(spec.Engine, sourceURL.Reveal()); err != nil {
+			return nil, err
+		}
+	}
+	if spec.Source != nil && spec.Source.Kind == state.SourceSameHost {
+		var err error
+		if src, err = e.sameHostConn(ctx, spec, sourceURL.Reveal()); err != nil {
 			return nil, err
 		}
 	}
@@ -588,16 +626,17 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	if spec.Mode == state.ImportInspect {
 		switch {
 		case src != nil:
-			id, remove, err := e.importThrowaway(ctx, t, spec, helperImportCheck)
+			id, remove, err := e.importThrowaway(ctx, t, spec, helperImportCheck, src)
 			if err != nil {
 				return nil, err
 			}
 			defer remove()
-			v, _, err := e.probeSource(ctx, id, spec.Engine, src)
+			v, _, size, err := e.probeSource(ctx, id, spec.Engine, src)
 			if err != nil {
 				return nil, err
 			}
 			res.SourceVersion = strings.TrimSpace(sourceFamily(spec.Engine, v) + " " + v.String())
+			res.SourceBytes = size
 			if _, err := checkCompatible(Sniffed{Format: dumpsOf(spec.Engine).format, Family: sourceFamily(spec.Engine, v), Server: v}, spec.Engine, before.version, t.name); err != nil {
 				return nil, err
 			}
@@ -629,6 +668,7 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	switch {
 	case remote != nil:
 		logf("Downloading the file from %s", remote.display())
+		tr.expectStages(2) // the download and the restore are one transfer bar
 		path, size, err = e.downloadRemote(ctx, task, remote, spec.Source.MaxBytes, tr)
 		defer transfer.Remove(e.o.TransferDir, task)
 		if err != nil {
@@ -662,19 +702,33 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	}
 
 	e.sweepImports(ctx)
-	id, remove, err := e.importThrowaway(ctx, t, spec, helperImport)
+	var warnings []string
+	jobs := e.parallelJobs(spec, src)
+	stage := ""
+	if jobs > 0 {
+		var removeStage func()
+		if stage, removeStage, err = e.stageVolume(ctx); err != nil {
+			logf("Copying in one stream: %s", err)
+			warnings = append(warnings, "Copied in one stream: the staging volume couldn't be created")
+			jobs = 0
+		} else {
+			defer removeStage() // after the throwaway that mounts it is gone
+		}
+	}
+	id, remove, err := e.importThrowawayStaged(ctx, t, spec, helperImport, src, stage)
 	if err != nil {
 		return nil, err
 	}
 	defer remove()
 
-	var warnings []string
+	var staged *stagedDump
 	if src != nil {
 		logf("Connecting to %s", src.display())
-		v, _, err := e.probeSource(ctx, id, spec.Engine, src)
+		v, _, size, err := e.probeSource(ctx, id, spec.Engine, src)
 		if err != nil {
 			return nil, err
 		}
+		res.SourceBytes = size
 		sniffed = Sniffed{Format: dumpsOf(spec.Engine).format, Family: sourceFamily(spec.Engine, v), Server: v, InnerGzip: false}
 		res.SourceVersion = sniffed.SourceVersion()
 		w, err := checkCompatible(sniffed, spec.Engine, before.version, t.name)
@@ -683,6 +737,15 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 		}
 		warnings = append(warnings, w...)
 		res.Format = sniffed.Format
+		if jobs > 0 {
+			var why string
+			if staged, why, err = e.copyParallel(ctx, id, src, jobs, size, tr, logf, progress); err != nil {
+				return nil, err
+			}
+			if why != "" {
+				warnings = append(warnings, why)
+			}
+		}
 	} else {
 		w, err := e.checkFile(&sniffed, spec.Engine, before.version, t.name)
 		if err != nil {
@@ -712,9 +775,14 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	logf("Importing into %s", t.name)
 	var read int64
 	var fw []string
-	if src != nil {
+	switch {
+	case staged != nil:
+		logf("Restoring with %d jobs", jobs)
+		read, fw, err = e.restoreParallel(ctx, id, t, staged, jobs, tr, progress)
+		res.Jobs = jobs
+	case src != nil:
 		read, fw, err = e.importFromURL(ctx, id, t, src, progress)
-	} else {
+	default:
 		read, fw, err = e.importFromFile(ctx, id, t, path, size, sniffed, tr)
 	}
 	if err != nil {
@@ -725,7 +793,7 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	if err != nil {
 		return nil, err
 	}
-	res.Empty, res.Tables, res.SizeBytes, res.ReadBytes = after.objects == 0, after.tables, after.size, read
+	res.Empty, res.Tables, res.Rows, res.SizeBytes, res.ReadBytes = after.objects == 0, after.tables, after.rows, after.size, read
 	res.ServerVersion = after.version.String()
 	res.Warnings = limitWarnings(warnings)
 	res.DurationMs = e.o.Now().Sub(start).Milliseconds()
@@ -805,8 +873,16 @@ func limitWarnings(w []string) []string {
 }
 
 // importThrowaway creates and starts the throwaway the client tools run in:
-// the target's own image on its environment network (docs/14 §12.3).
-func (e *Engine) importThrowaway(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string) (string, func(), error) {
+// the target's own image on its environment network (docs/14 §12.3). For a
+// same-host source (src.sameHost) it also joins the import relay's network
+// and src then points at the relay (D142); remove ends the relay session.
+func (e *Engine) importThrowaway(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string, src *sourceConn) (string, func(), error) {
+	return e.importThrowawayStaged(ctx, t, spec, purpose, src, "")
+}
+
+// importThrowawayStaged is importThrowaway with a parallel copy's staging
+// volume mounted at /stage ("" = none, D145).
+func (e *Engine) importThrowawayStaged(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string, src *sourceConn, stage string) (string, func(), error) {
 	if err := e.checkRuntime(ctx, t.rt.Image, spec.Resources); err != nil {
 		return "", nil, err
 	}
@@ -814,9 +890,19 @@ func (e *Engine) importThrowaway(ctx context.Context, t *importTarget, spec *sta
 	if dl, ok := ctx.Deadline(); ok {
 		secs = max(60, min(int(time.Until(dl)/time.Second)+60, 86400))
 	}
+	relay := ""
+	if src != nil && src.sameHost != nil {
+		if e.o.SameHost == nil || e.o.SameHost.EnsureNetwork == nil {
+			return "", nil, errSameHostOff
+		}
+		if err := e.o.SameHost.EnsureNetwork(ctx); err != nil {
+			return "", nil, fmt.Errorf("backup: the import relay's network: %w", err)
+		}
+		relay = names.ImportNetwork
+	}
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: purpose, image: t.rt.Image, resources: spec.Resources, network: t.rt.Network, noCaps: true,
-		entrypoint: []string{"sleep"}, cmd: []string{strconv.Itoa(secs)},
+		purpose: purpose, image: t.rt.Image, resources: spec.Resources, network: t.rt.Network, noCaps: true, relayNetwork: relay,
+		entrypoint: []string{"sleep"}, cmd: []string{strconv.Itoa(secs)}, volume: stage, mountPath: stageMount,
 	})
 	if err != nil {
 		return "", nil, err
@@ -825,6 +911,17 @@ func (e *Engine) importThrowaway(ctx context.Context, t *importTarget, spec *sta
 	if err := e.o.Runtime.StartContainer(ctx, id); err != nil {
 		remove()
 		return "", nil, fmt.Errorf("backup: starting the import container: %w", err)
+	}
+	if relay != "" {
+		end, err := e.relayThrowaway(ctx, id, src)
+		if err != nil {
+			remove()
+			return "", nil, err
+		}
+		return id, func() {
+			end()
+			remove()
+		}, nil
 	}
 	return id, remove, nil
 }
@@ -836,6 +933,7 @@ func (e *Engine) sweepImports(ctx context.Context) {
 		return
 	}
 	e.sweepThrowaways(ctx, helperImport)
+	e.sweepStages(ctx)
 	cs, err := e.o.Runtime.ListContainers(ctx, map[string]string{names.LabelHelper: helperImportCheck})
 	if err != nil {
 		return

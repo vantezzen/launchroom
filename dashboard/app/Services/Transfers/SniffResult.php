@@ -13,17 +13,18 @@ use App\Enums\DatabaseEngine;
 final readonly class SniffResult
 {
     /** Who can make a dump: the importable engines. */
-    public const array FAMILIES = ['postgres', 'mysql', 'mariadb', 'mongodb'];
+    public const array FAMILIES = ['postgres', 'mysql', 'mariadb', 'mongodb', 'redis', 'valkey'];
 
     /**
      * @param  string|null  $format  protocol DataFormat (null: not recognised)
-     * @param  'postgres'|'mysql'|'mariadb'|'mongodb'|null  $family  who made a dump
+     * @param  'postgres'|'mysql'|'mariadb'|'mongodb'|'redis'|'valkey'|null  $family  who made a dump (RDB: the server its aux fields name)
      * @param  string|null  $serverVersion  the source server's version ("15.8")
      * @param  string|null  $toolVersion  the dump tool's version (pg_dump)
      * @param  list<string>  $entries  first archive entries (volumes)
      * @param  bool  $entriesComplete  every entry was listed
      * @param  bool  $generic  SQL without a dump tool's header: imported as SQL of the target engine
      * @param  bool  $mariaDbOnly  a MariaDB dump using collations only MariaDB has (utf8mb4_uca1400_ai_ci)
+     * @param  int|null  $rdbVersion  an RDB file's format version (11 for Redis 7.2 and Valkey 8)
      */
     public function __construct(
         public ?string $format,
@@ -36,6 +37,7 @@ final readonly class SniffResult
         public bool $entriesComplete = false,
         public bool $generic = false,
         public bool $mariaDbOnly = false,
+        public ?int $rdbVersion = null,
     ) {}
 
     /**
@@ -78,6 +80,7 @@ final readonly class SniffResult
             'postgres_sql' => 'PostgreSQL SQL dump',
             'mysql_sql' => ($this->family === 'mariadb' ? 'MariaDB' : 'MySQL').' SQL dump',
             'mongodb_archive' => 'MongoDB archive',
+            'redis_rdb' => 'RDB file',
             'tar' => $this->compressed ? 'tar.gz archive' : 'tar archive',
             'zip' => 'zip archive',
             default => null,
@@ -92,6 +95,10 @@ final readonly class SniffResult
         }
 
         $from = $this->sourceVersionLabel();
+
+        if ($this->format === 'redis_rdb' && $this->rdbVersion !== null) {
+            return $from === null ? "{$kind} (RDB {$this->rdbVersion})" : "{$kind} from {$from} (RDB {$this->rdbVersion})";
+        }
 
         return $from === null ? $kind : "{$kind} from {$from}";
     }

@@ -19,6 +19,9 @@
 #   ./launchroom move continue           continue moving launchroom to this server from wherever it
 #                                        stopped (join, hand-over, takeover, cleanup); safe to repeat
 #   ./launchroom tinker                  the dashboard's PHP console (changes skip checks and the audit log)
+#   ./launchroom host-inspection on [--days N] [--volumes] | off | status
+#                                        let an import read the containers other platforms run
+#                                        on this server, for N days (default 7, at most 30)
 #   ./launchroom uninstall               remove launchroom from this server
 #
 # Upgrading to a new release (new compose.yml and image pins) means running
@@ -197,6 +200,68 @@ cmd_registry() {
 	esac
 }
 
+# Host inspection (D143, docs/09 R53): the switch that lets launchroomd read
+# containers, volumes and networks launchroom didn't create, for an import.
+# Only dockerd-guard reads it (LR_HOST_INSPECTION and its expiry in .env);
+# changing it restarts the guard alone.
+env_put() {
+	tmp="$DIR/.env.tmp"
+	{ grep -v "^$1=" "$DIR/.env" 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } >"$tmp"
+	mv "$tmp" "$DIR/.env"
+}
+
+# utc_in_days N: the UTC time N days from now (RFC 3339), GNU, busybox or BSD date.
+utc_in_days() {
+	t=$(($(date +%s) + $1 * 86400))
+	date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
+}
+
+cmd_host_inspection() {
+	action="${1:-status}"
+	[ $# -gt 0 ] && shift
+	case "$action" in
+	on)
+		days=7
+		mode="read"
+		while [ $# -gt 0 ]; do
+			case "$1" in
+			--days)
+				[ $# -ge 2 ] || die "--days needs a number of days (1 to 30)"
+				days="$2"
+				shift
+				;;
+			--volumes) mode="read,volumes" ;;
+			*) die "usage: ./launchroom host-inspection on [--days N] [--volumes]" ;;
+			esac
+			shift
+		done
+		case "$days" in '' | *[!0-9]*) die "--days must be a number from 1 to 30" ;; esac
+		[ "$days" -ge 1 ] && [ "$days" -le 30 ] || die "--days must be a number from 1 to 30"
+		until="$(utc_in_days "$days")"
+		env_put LR_HOST_INSPECTION "$mode"
+		env_put LR_HOST_INSPECTION_UNTIL "$until"
+		dc up -d dockerd-guard >/dev/null
+		say "imports may read the containers, volumes and networks of other platforms on this server until $until."
+		say "launchroom reads container settings and variables, volume names and sizes. Nothing is changed."
+		say "turn it off earlier with: ./launchroom host-inspection off"
+		;;
+	off)
+		env_put LR_HOST_INSPECTION off
+		env_put LR_HOST_INSPECTION_UNTIL ""
+		dc up -d dockerd-guard >/dev/null
+		say "host inspection is off."
+		;;
+	status)
+		mode="$(env_get LR_HOST_INSPECTION)"
+		case "${mode:-off}" in
+		off) say "host inspection is off." ;;
+		*) say "host inspection: $mode until $(env_get LR_HOST_INSPECTION_UNTIL) (the guard turns it off by itself then)." ;;
+		esac
+		;;
+	*) die "usage: ./launchroom host-inspection on [--days N] [--volumes] | off | status" ;;
+	esac
+}
+
 cmd_reset_owner_2fa() {
 	[ $# -eq 1 ] || die "usage: ./launchroom reset-owner-2fa EMAIL"
 	confirm "This removes two-factor authentication from the instance owner $1. They must set it up again at the next sign-in. The action is recorded in the audit log." "reset" ||
@@ -298,7 +363,7 @@ swap_note() {
 }
 
 main() {
-	[ $# -gt 0 ] || { sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+	[ $# -gt 0 ] || { sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 	command="$1"
 	shift
 	case "$command" in
@@ -317,8 +382,9 @@ main() {
 	# Earlier name: it now continues the whole move, not only the takeover.
 	move-takeover) cmd_move_continue "$@" ;;
 	tinker) cmd_tinker "$@" ;;
+	host-inspection) cmd_host_inspection "$@" ;;
 	uninstall) cmd_uninstall ;;
-	-h | --help | help) sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//' ;;
+	-h | --help | help) sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//' ;;
 	*) die "unknown command $command (see ./launchroom help)" ;;
 	esac
 }

@@ -24,6 +24,7 @@ use App\Models\Git\GitHubInstallation;
 use App\Models\InstanceSettings;
 use App\Models\Project;
 use App\Models\Server;
+use App\Models\ServerIngressSwitch;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\TeamInvitation;
@@ -102,7 +103,7 @@ final readonly class OnboardingChecklist
         $settings = InstanceSettings::current();
         $team = $this->teamOf($user);
         $scope ??= $this->scopeFor($user, $team) ?? OnboardingScope::Instance;
-        ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored] = $this->state($settings, $scope, $team);
+        ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy] = $this->state($settings, $scope, $team);
         $down = $team instanceof Team ? $this->downServers($team) : ['servers' => [], 'count' => 0];
         $githubConnected = $installation instanceof GitHubInstallation;
         $ipv4 = ServerAddress::ipv4($server?->public_ipv4);
@@ -136,6 +137,8 @@ final readonly class OnboardingChecklist
             serverReadiness: $team instanceof Team ? $this->readiness->for($team, $user) : null,
             downServers: $down['servers'],
             downServerCount: $down['count'],
+            besideProxy: $besideProxy,
+            dnsProvider: $settings->dns_provider !== null,
         );
     }
 
@@ -216,7 +219,7 @@ final readonly class OnboardingChecklist
      * What the steps are derived from, shared by the checklist page and the
      * sidebar's progress so both always agree.
      *
-     * @return array{server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, steps: list<OnboardingStepData>, stored: OnboardingStateData|TeamOnboardingStateData}
+     * @return array{server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, steps: list<OnboardingStepData>, stored: OnboardingStateData|TeamOnboardingStateData, besideProxy: bool}
      */
     private function state(InstanceSettings $settings, OnboardingScope $scope, ?Team $team): array
     {
@@ -237,19 +240,32 @@ final readonly class OnboardingChecklist
         $projectCount = $team instanceof Team ? Project::query()->where('team_id', $team->id)->count() : 0;
         $firstApp = $team instanceof Team && $projectCount > 0 ? $this->firstApp->for($team, $this->seen($stored)) : null;
 
-        $steps = $this->steps($scope, $stored->skipped, [
+        // Beside another proxy (D141): certificates can only come through the
+        // DNS provider until the switch, so the domain step needs one and
+        // can't be skipped.
+        $besideProxy = $instance && ServerIngressSwitch::controlPlaneBesideProxy();
+        $skipped = $besideProxy ? array_values(array_diff($stored->skipped, [OnboardingStep::Domain->value])) : $stored->skipped;
+
+        $steps = $this->steps($scope, $skipped, [
             OnboardingStep::Server->value => $server instanceof Server && $server->status === ServerStatus::Online,
             // Live, not just created: a running or failed first deploy isn't done.
             OnboardingStep::Project->value => $firstApp?->state === 'live',
             // Done once the owner continued after the DNS check (saving alone isn't).
-            OnboardingStep::Domain->value => $settings->onboarding?->confirmed($settings->apps_domain) === true,
+            OnboardingStep::Domain->value => $settings->onboarding?->confirmed($settings->apps_domain) === true
+                && (! $besideProxy || $settings->dns_provider !== null),
             OnboardingStep::Github->value => $installation instanceof GitHubInstallation,
             // One setup (Backups page) connects storage for the team's data and,
             // for the instance owner, for launchroom itself, then the recovery kit.
             OnboardingStep::Backups->value => $teamStorage && (! $instance || ! $recoveryKit->needsAttention),
         ]);
 
-        return ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored];
+        if ($besideProxy) {
+            $steps = array_map(static fn (OnboardingStepData $step): OnboardingStepData => $step->id === OnboardingStep::Domain
+                ? new OnboardingStepData(id: $step->id, status: $step->status, skippable: false)
+                : $step, $steps);
+        }
+
+        return ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy];
     }
 
     private function seen(OnboardingStateData|TeamOnboardingStateData $stored): bool

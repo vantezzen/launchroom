@@ -32,6 +32,7 @@ export default function Security(props: Props) {
             <ManagePasskeys
                 canManagePasskeys={props.canManagePasskeys}
                 passkeys={props.passkeys}
+                passkeyRegistrationBlocked={props.passkeyRegistrationBlocked}
             />
 
             <SettingsCard setting="password">

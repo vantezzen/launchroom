@@ -282,7 +282,7 @@ func TestManagerTrace(t *testing.T) {
 			},
 		}), admin
 	}
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	hasTrace := func(cfg []byte) bool { return bytes.Contains(cfg, []byte(`"handler": "lr_trace"`)) }
 	good := map[string]secret.Secret{"key": secret.Secret(key), "keyId": "42"}
 	label := map[string]string{LabelTrace: "1"}
@@ -347,7 +347,7 @@ func TestManagerTraceAndWafRefused(t *testing.T) {
 			return map[string]secret.Secret{"key": secret.Secret(key), "keyId": "1"}, nil
 		},
 	})
-	st := m.sync(ctx, state.SystemContainer{Enabled: true, Image: image}, routes)
+	st := m.sync(ctx, state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}, routes)
 	if st.State != state.IngressApplied || st.Waf == nil || st.Waf.State != state.WafStateError {
 		t.Fatalf("%+v / %+v", st, st.Waf)
 	}

@@ -1347,6 +1347,27 @@
           "type": "array",
           "maxItems": 16,
           "description": "Capabilities are the server's capabilities, each with its state."
+        },
+        "hostInspectionUntil": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "HostInspectionUntil is set while the server's own .env allows reading\nthe Docker objects of other platforms (LR_HOST_INSPECTION, D143):\nwhen that ends."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "swarm": {
+          "type": "string",
+          "enum": [
+            "inactive",
+            "worker",
+            "manager"
+          ],
+          "description": "Swarm is the engine's swarm membership (D141): launchroom never joins\nor leaves a swarm, and checks its network ranges against the swarm's."
         }
       },
       "additionalProperties": false,
@@ -1583,6 +1604,37 @@
       "type": "object",
       "description": "ImageFacts is what an image's config says about how it runs: launchroomd reads it when it pulls (WorkloadStatus.image) or builds (BuildSummary.image) an image, so the dashboard can grant the capabilities a root image needs (docs/09) and adopt the port it exposes."
     },
+    "IngressStandbyStatus": {
+      "properties": {
+        "httpPort": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1,
+          "description": "HTTPPort and HTTPSPort are the loopback ports Caddy listens on."
+        },
+        "httpsPort": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PublicPortStatus"
+          },
+          "type": "array",
+          "maxItems": 2,
+          "description": "Ports are the host's ports 80 and 443: free, or the program that holds them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "httpPort",
+        "httpsPort",
+        "ports"
+      ],
+      "description": "IngressStandbyStatus is Report.ingress.standby: sent while the applied config is the standby one (D141)."
+    },
     "IngressStatus": {
       "properties": {
         "state": {
@@ -1690,6 +1742,25 @@
               "type": "array",
               "maxItems": 30,
               "description": "Output are Caddy's last log lines (at most 30, 2 KiB each, masked)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "standby",
+            "public"
+          ],
+          "description": "Mode is where the applied config listens (D141; daemon feature\ningressStandby). A refused switch keeps the standby config serving."
+        },
+        "standby": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/IngressStandbyStatus",
+              "description": "Standby is set while the applied config is the standby one: its\nloopback ports and whether the host's 80 and 443 are free (D141)."
             },
             {
               "type": "null"
@@ -2117,6 +2188,31 @@
         "detectedAt"
       ],
       "description": "PublicAddresses are the server's public addresses as IP echo services see them, or as LR_PUBLIC_IPS sets them."
+    },
+    "PublicPortStatus": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "free": {
+          "type": "boolean",
+          "description": "Free is true when nothing listens on the port, on any address."
+        },
+        "process": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Process is the program that listens on it (/proc/\u003cpid\u003e/comm), if found:\ndocker-proxy for a container's published port."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "free"
+      ],
+      "description": "PublicPortStatus is one of the host's public web ports."
     },
     "PullProgress": {
       "properties": {
@@ -3195,7 +3291,8 @@
             "crash_loop",
             "loopback_only",
             "wrong_port",
-            "unresponsive"
+            "unresponsive",
+            "bucket_setup"
           ]
         },
         "since": {

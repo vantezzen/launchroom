@@ -264,7 +264,10 @@ test('the platform list says which sources have a reader and where each token is
         ->and($options['vercel']['scopeLabel'])->toBe('Team')
         ->and($options['render']['tokenNote'])->toContain('Read only')
         ->and($options['netlify']['docs'])->toBe('migrate/from-another-platform#netlify')
-        ->and($options['fly']['available'])->toBeFalse();
+        ->and($options['caprover']['codeLabel'])->toBe('Two-factor code')
+        ->and($options['portainer']['available'])->toBeTrue()
+        ->and($options['fly']['tokenCommand'])->toBe('fly tokens create readonly')
+        ->and($options['docker_host']['available'])->toBeFalse();
 });
 
 test('Full access tokens of owners include projects:import; a developer\'s do not', function (): void {

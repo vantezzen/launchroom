@@ -68,6 +68,10 @@ final class Grammar
 
     public const string FACT_TEXT_BODY = '[^\\x00-\\x1f\\x7f]{1,128}';
 
+    public const string FOREIGN_OBJECT_NAME = '/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/D';
+
+    public const string FOREIGN_OBJECT_NAME_BODY = '[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}';
+
     public const string FORWARD_AUTH_URL = '/^https?:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[1-9][0-9]{0,4})?\\/auth\\/preview$/D';
 
     public const string FORWARD_AUTH_URL_BODY = 'https?://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[1-9][0-9]{0,4})?/auth/preview';
@@ -116,6 +120,10 @@ final class Grammar
 
     public const string NPM_PACKAGE_BODY = '(?:@[a-z0-9][a-z0-9._-]{0,100}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,150}';
 
+    public const string OBJECT_BUCKET = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/D';
+
+    public const string OBJECT_BUCKET_BODY = '[A-Za-z0-9][A-Za-z0-9._-]{0,99}';
+
     public const string OBJECT_PREFIX = '/^(?:[A-Za-z0-9._-]+\\/)*[A-Za-z0-9._-]*$/D';
 
     public const string OBJECT_PREFIX_BODY = '(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]*';
@@ -156,6 +164,10 @@ final class Grammar
 
     public const string S3_ENDPOINT_BODY = 'https?://[a-z0-9.-]+(?::[0-9]{1,5})?';
 
+    public const string S3_PATH = '/^(?:\\/[A-Za-z0-9._~-]+){1,8}$/D';
+
+    public const string S3_PATH_BODY = '(?:/[A-Za-z0-9._~-]+){1,8}';
+
     public const string SCHEDULER_LIBRARY = '/^@?[A-Za-z0-9][A-Za-z0-9._+\\/-]{0,127}$/D';
 
     public const string SCHEDULER_LIBRARY_BODY = '@?[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}';
@@ -195,6 +207,10 @@ final class Grammar
     public const string ULID = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/D';
 
     public const string ULID_BODY = '[0-7][0-9A-HJKMNP-TV-Z]{25}';
+
+    public const string URL_PREFIX = '/^https?:\\/\\/[a-z0-9.-]+(?::[0-9]{1,5})?\\/[^\\x00-\\x20"\'\\\\\\x7f]*$/Du';
+
+    public const string URL_PREFIX_BODY = 'https?://[a-z0-9.-]+(?::[0-9]{1,5})?/[^\\x00-\\x20"\'\\\\\\x7f]*';
 
     public const string WAF_LABEL = '/^[A-Za-z0-9][A-Za-z0-9 ._\\/+-]{0,63}$/D';
 

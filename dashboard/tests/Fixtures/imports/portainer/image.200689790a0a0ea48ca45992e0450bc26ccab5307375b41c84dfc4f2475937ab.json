@@ -1,0 +1,60 @@
+{
+  "Id": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+  "RepoTags": [
+    "traefik/whoami:v1.11.0",
+    "traefik/whoami@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab"
+  ],
+  "RepoDigests": [
+    "traefik/whoami@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab"
+  ],
+  "Comment": "buildkit.dockerfile.v0",
+  "Created": "2025-03-13T14:27:02.145388436Z",
+  "Config": {
+    "ExposedPorts": {
+      "80/tcp": {}
+    },
+    "Env": [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Entrypoint": [
+      "/whoami"
+    ],
+    "WorkingDir": "/",
+    "Labels": {
+      "org.opencontainers.image.created": "2025-03-13T14:25:39Z",
+      "org.opencontainers.image.description": "Tiny Go webserver that prints OS information and HTTP request to output",
+      "org.opencontainers.image.documentation": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.revision": "7e57190724ca7c0a74aa7f878b6cefe13b11994f",
+      "org.opencontainers.image.source": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.title": "whoami",
+      "org.opencontainers.image.url": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.version": "1.11.0"
+    }
+  },
+  "Architecture": "arm64",
+  "Os": "linux",
+  "Size": 10585322,
+  "RootFS": {
+    "Type": "layers",
+    "Layers": [
+      "sha256:844eea3cbc1988804eb56f1667f5a207108d1b9f178d25d03359b03b3521eed8",
+      "sha256:5e587e476b62b852cf6c04bc2ce2c963989839563ca84c6111e6d586d52caa5c",
+      "sha256:e0a5e7c8da45a300756484e734a7d75945ab86ca46d6ce5d2b7aae8490e82ead"
+    ]
+  },
+  "Metadata": {
+    "LastTagTime": "2026-12-07T08:48:15.6938569Z"
+  },
+  "Descriptor": {
+    "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
+    "digest": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+    "size": 1076
+  },
+  "Identity": {
+    "Pull": [
+      {
+        "Repository": "docker.io/traefik/whoami"
+      }
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+[
+  {
+    "id": "5683d2e0c13e48",
+    "name": "acme-pg-1",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry-1.docker.io",
+      "repository": "flyio/postgres-flex",
+      "tag": "16.4",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q25683D2E0",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:5683:d2e0:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry-1.docker.io/flyio/postgres-flex:16.4",
+      "env": {
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app"
+      },
+      "init": {},
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app",
+        "fly-managed-postgres": "true",
+        "managed-by-fly-deploy": "true"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 5432,
+          "ports": [
+            {
+              "port": 5432,
+              "handlers": [
+                "pg_tls"
+              ]
+            }
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "volume": "vol_r1q2p3o4n5m6l7k8",
+          "path": "/data",
+          "name": "pg_data"
+        }
+      ]
+    }
+  },
+  {
+    "id": "d8917e5b6a4c29",
+    "name": "acme-pg-2",
+    "state": "started",
+    "region": "fra",
+    "image_ref": {
+      "registry": "registry-1.docker.io",
+      "repository": "flyio/postgres-flex",
+      "tag": "16.4",
+      "digest": "sha256:4b1e5c0a9d8f7e6d5c4b3a2918273645f0e1d2c3b4a5968778695a4b3c2d1e0f"
+    },
+    "instance_id": "01JDX7Q2D8917E5B",
+    "private_ip": "fdaa:0:18a7:a7b:1f2:d891:7e5b:2",
+    "created_at": "2026-11-20T10:00:00Z",
+    "updated_at": "2026-12-01T08:30:00Z",
+    "config": {
+      "image": "registry-1.docker.io/flyio/postgres-flex:16.4",
+      "env": {
+        "PRIMARY_REGION": "fra",
+        "FLY_PROCESS_GROUP": "app"
+      },
+      "init": {},
+      "metadata": {
+        "fly_platform_version": "v2",
+        "fly_release_id": "Rkx9",
+        "fly_release_version": "42",
+        "fly_process_group": "app",
+        "fly-managed-postgres": "true",
+        "managed-by-fly-deploy": "true"
+      },
+      "guest": {
+        "cpu_kind": "shared",
+        "cpus": 1,
+        "memory_mb": 512
+      },
+      "restart": {
+        "policy": "on-failure"
+      },
+      "services": [
+        {
+          "protocol": "tcp",
+          "internal_port": 5432,
+          "ports": [
+            {
+              "port": 5432,
+              "handlers": [
+                "pg_tls"
+              ]
+            }
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "volume": "vol_j9i8h7g6f5e4d3c2",
+          "path": "/data",
+          "name": "pg_data"
+        }
+      ]
+    }
+  }
+]

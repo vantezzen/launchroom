@@ -81,12 +81,14 @@ final readonly class DaemonTasks
     {
         return match ($type) {
             DaemonTaskType::Build, DaemonTaskType::Plan => config()->integer('launchroom.builds.max_attempts'),
-            DaemonTaskType::Inventory, DaemonTaskType::SelfUpdate => 3,
+            // Object copies skip what is already at the target (D144).
+            DaemonTaskType::Inventory, DaemonTaskType::SelfUpdate, DaemonTaskType::ObjectCopy => 3,
             DaemonTaskType::DbExport, DaemonTaskType::VolumeExport => 2,
             DaemonTaskType::RunOnce, DaemonTaskType::Backup, DaemonTaskType::Restore, DaemonTaskType::BackupMaintenance,
             DaemonTaskType::BackupSnapshots, DaemonTaskType::VerifyRestore, DaemonTaskType::Logs, DaemonTaskType::Session,
             DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::Access, DaemonTaskType::InspectContainer,
-            DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::CronRequest => 1,
+            DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::CronRequest,
+            DaemonTaskType::HostInspection => 1,
         };
     }
 }

@@ -364,7 +364,7 @@ func TestManagerWaf(t *testing.T) {
 			WafLogAddress: "127.0.0.1:2023", WafDropped: func() int64 { return dropped },
 		}), admin
 	}
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 
 	// Stock Caddy (no labels): routes are served without the firewall, the state says why.
 	m, admin := newManager(nil)
@@ -484,7 +484,7 @@ func TestManagerWafCaddyUnreachable(t *testing.T) {
 	image := state.ImageRef("docker.io/library/caddy@" + policy.DefaultSystemImageDigests[names.SystemCaddy][0])
 	routes := wafFixtureRoutes(t)
 	labels := map[string]string{LabelWafEngine: "coraza 3.8.1", LabelWafRuleSet: "OWASP CRS 4.25.0"}
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
 	var d *archiveFake
 	newManager := func(down int) (*Manager, *unreachableAdmin) {
@@ -564,7 +564,7 @@ func TestManagerWafRefusalNotRetried(t *testing.T) {
 		ServerID: srvID, Docker: d, Admin: admin, Policy: policy.DefaultConfig(), Render: renderOpts, CacheDir: t.TempDir(), Ask: &Ask{},
 		WafLogAddress: "127.0.0.1:2023", LoadRetry: time.Hour, // a retry would hang the test
 	})
-	sys := state.SystemContainer{Enabled: true, Image: image}
+	sys := state.CaddySpec{SystemContainer: state.SystemContainer{Enabled: true, Image: image}}
 	routes := wafFixtureRoutes(t)
 	for range 3 {
 		st := m.sync(ctx, sys, routes)

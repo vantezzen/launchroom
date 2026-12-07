@@ -69,12 +69,14 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_INGRESS_WAF_LOG_ADDR` | `--ingress-waf-log-addr` | `127.0.0.1:2023` | loopback listener for the web firewall's audit records (firewall events, docs/22 §6.5) |
 | `LR_INGRESS_WAKE_ADDR` | `--ingress-wake-addr` | `127.0.0.1:2024` | loopback listener for the edge's wake requests for hibernating services (docs/24 §6.2) |
 | `LR_INGRESS_HTTPS_PORT` | `--ingress-https-port` | `443` | public HTTPS port used in HTTP→HTTPS redirects (dev: `8443`) |
+| `LR_INGRESS_STANDBY_PORTS` | | `18080,18443` | loopback HTTP and HTTPS ports of the edge Caddy while the server is in standby beside another platform's proxy (D141); 1024 to 65535, not 2019 to 2024, 5000 or 8000 |
 | `LR_ALLOWED_LOCAL_UPSTREAMS` | | | `ip:port` route upstreams allowed besides the mesh range, e.g. the dashboard's `127.0.0.1:8000` on the control-plane host |
 | `LR_CERT_STORAGE_ALLOW` | | | `ip:port` shared certificate storage allowed besides the mesh range |
 | `LR_CERT_STORAGE_UPSTREAM` | | `127.0.0.1:6380` | local Valkey the control-plane host serves on its mesh IP for the edges' certificate storage |
 | `LR_SYSTEM_IMAGE_DIGESTS` | | | extra accepted system image digests, `component=sha256:…` comma-separated (host config only) |
 | `LR_REGISTRY_UPSTREAM` | | | `host:port` the `127.0.0.1:5000` forwarder connects to when the NodeState sets no `system.registry.forwardTo` (dev: `zot:5000`) |
 | `LR_BUILD_SLOTS` | | max(1, cores/4) | concurrent builds and plans |
+| `LR_IMPORT_JOBS` | | max(1, min(4, cores - build slots)) | jobs of a parallel Postgres copy (pg_dump/pg_restore `-j`, D145); 1 copies every database in one stream |
 | `LR_BUILD_SUBNET` | | `10.232.0.0/24` | build network `lr-system-build` (gateway hosts the build registry forwarder) |
 | `LR_BUILD_INSECURE_GIT_HOSTS` | | | hosts that may be cloned over plain http (dev: `git-fixtures`) |
 | `LR_BUILDKIT_MEMORY_MB` / `LR_BUILDKIT_CPUS` | | 75% of host memory / unlimited | buildkitd container limits |
@@ -85,6 +87,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_MESH_INSECURE_LOGIN_HOSTS` | | | mesh login servers reachable over plain http (dev Headscale only) |
 | `LR_AMBASSADOR_BIN` | | next to launchroomd | `launchroom-ambassador` executable |
 | `LR_AMBASSADOR_SUBNET` | | `10.232.1.0/24` | the ambassador's own network |
+| `LR_IMPORT_SUBNET` | | `10.232.2.0/24` | the import relay's network `lr-system-import` (same-server database copies, D142) |
 | `LR_LINK_PROBE` | | `on` | `off`: no link probe listener and no measurements, whatever the NodeState says |
 | `LR_INTERACTIVE_SESSIONS` | | `on` | `on`, `console`, `data` or `off` (local policy for D35 sessions) |
 | `LR_DATA_TRANSFERS` | | `on` | `off`: no data imports or exports here (D55) |
@@ -110,6 +113,8 @@ dockerd-guard reads its own environment through `internal/config` (`config.LoadG
 | `LR_GUARD_LISTEN` | `/run/launchroom/docker.sock` | the socket launchroomd talks to |
 | `LR_GUARD_ALLOWED_REGISTRIES` | | extra workload registries, `host:port/` comma-separated (default: the local registry only) |
 | `LR_GUARD_ROOTLESSKIT_API` | | RootlessKit's API socket on rootless hosts (edge ports) |
+| `LR_HOST_INSPECTION` | `off` | `off`, `read` or `read,volumes`: let launchroomd read containers, volumes and networks launchroom didn't create, for an import (D143, docs/09 R53). Set by `./launchroom host-inspection on` or `server.sh --host-inspection`; an unusable value keeps it off (logged), the guard still starts |
+| `LR_HOST_INSPECTION_UNTIL` | | when the switch ends (RFC 3339, at most 30 days ahead); required with `read`. The guard reads its own clock and refuses every foreign read after it |
 
 ## Building and testing
 

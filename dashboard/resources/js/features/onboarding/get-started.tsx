@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Elapsed } from '@/components/elapsed';
 import InputError from '@/components/input-error';
 import { Logo } from '@/components/logo';
+import { Callout } from '@/components/patterns/callout';
 import { LiveWait } from '@/components/patterns/live-wait';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Status } from '@/components/status';
@@ -27,6 +28,7 @@ import {
     noServerReason,
 } from '@/features/new-project/no-server-notice';
 import { ImportEntryRow } from '@/features/imports/import-entry';
+import { show as ingressSettings } from '@/routes/servers/ingress';
 import { SmallServerHint } from '@/features/servers/small-server-hint';
 import { cn } from '@/lib/utils';
 import { index as backupSettings } from '@/routes/backups';
@@ -323,6 +325,30 @@ function githubView(
 }
 
 function DomainBody({ data, step }: { data: Onboarding; step: Step }) {
+    const besideProxy = data.besideProxy && !data.dnsProvider && (
+        <Callout tone="warning" title="Add your DNS provider">
+            launchroom runs beside your old proxy, which holds ports 80 and 443.
+            Until you switch, certificates can only come through your DNS
+            provider, so your apps and this dashboard have them ready on the day
+            you switch.
+            <Link
+                href={ingressSettings().url}
+                className="w-fit text-foreground underline underline-offset-4"
+            >
+                Set up a DNS provider
+            </Link>
+        </Callout>
+    );
+
+    return (
+        <>
+            {besideProxy}
+            <DomainPicker data={data} step={step} />
+        </>
+    );
+}
+
+function DomainPicker({ data, step }: { data: Onboarding; step: Step }) {
     return (
         <AppsDomainPicker
             domain={data.appsDomain}
@@ -337,9 +363,11 @@ function DomainBody({ data, step }: { data: Onboarding; step: Step }) {
             dashboardHost={data.dashboardHost}
             usingFree={step.status === 'skipped'}
             freeAction={
-                <Button onClick={() => update({ skip: 'domain' })}>
-                    Use free addresses
-                </Button>
+                data.besideProxy ? null : (
+                    <Button onClick={() => update({ skip: 'domain' })}>
+                        Use free addresses
+                    </Button>
+                )
             }
             mode="onboarding"
             done={step.status === 'done'}

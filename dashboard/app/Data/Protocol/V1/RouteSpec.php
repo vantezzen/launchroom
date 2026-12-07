@@ -57,6 +57,8 @@ final class RouteSpec extends Data
         public ?array $redirect = null,
         public ?array $paths = null,
         public ?array $allowFrom = null,
+        /** Edges with the `finalCopy` feature (D145): the service is held while Copy latest data runs; the edge answers with its maintenance page and the route has no upstreams. */
+        public bool $maintenance = false,
     ) {}
 
     public static function fromProtocol(object $wire): self
@@ -147,6 +149,7 @@ final class RouteSpec extends Data
             $redirect,
             $paths === [] ? null : $paths,
             $allowFrom === null || $allowFrom === [] ? null : $allowFrom,
+            Wire::nullableBool($wire, 'maintenance') ?? false,
         );
     }
 
@@ -265,6 +268,10 @@ final class RouteSpec extends Data
 
         if ($this->stopped) {
             $wire['stopped'] = true;
+        }
+
+        if ($this->maintenance) {
+            $wire['maintenance'] = true;
         }
 
         if ($this->service !== null) {

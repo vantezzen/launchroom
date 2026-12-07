@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Imports\Readers\Support;
 
+use App\Data\Imports\SourceGit;
+
 /**
  * Small pure helpers every reader shares: database versions and flavours
  * from an image reference, connection URLs, generated hostnames and JSON
@@ -153,5 +155,31 @@ final class SourceValues
         $host = parse_url(str_contains($value, '://') ? $value : 'x://'.$value, PHP_URL_HOST);
 
         return is_string($host) && $host !== '' ? strtolower(trim($host, '[]')) : null;
+    }
+
+    /**
+     * A repository URL as launchroom's git connections name it: GitHub,
+     * GitLab and Bitbucket as `owner/name`, any other git server by its
+     * URL without credentials.
+     */
+    public static function git(string $url, ?string $branch, string $rootDirectory): SourceGit
+    {
+        $url = trim($url);
+        $branch = $branch === null || trim($branch) === '' ? null : trim($branch);
+
+        if (preg_match('#^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/]+@)(github\.com|gitlab\.com|bitbucket\.org)[:/](.+?)(?:\.git)?/?$#i', $url, $m) === 1) {
+            $provider = match (strtolower($m[1])) {
+                'github.com' => 'github',
+                'gitlab.com' => 'gitlab',
+                default => 'bitbucket',
+            };
+
+            return new SourceGit($provider, $m[2], $branch, $rootDirectory);
+        }
+
+        // Another git server: its URL, without a user or password the platform keeps for pulling.
+        $clean = preg_replace('#^([a-z][a-z0-9+.-]*://)[^@/]+@#i', '$1', $url) ?? $url;
+
+        return new SourceGit('git', $clean, $branch, $rootDirectory);
     }
 }

@@ -32,6 +32,20 @@ final class ImportItemState extends Data
         public ?int $sourceBytes = null,
         public ?int $importedTables = null,
         public ?int $targetTables = null,
+        /** Redis and Valkey copies: the keys the copy reported and the keys the target holds at verify. */
+        public ?int $importedKeys = null,
+        public ?int $targetKeys = null,
+        /**
+         * Database items: the first copy as launchroomd measured it (D145):
+         * its duration, the database's size after it, its rows (Postgres,
+         * MySQL: from statistics) or keys, and the jobs it ran with. The
+         * cutover page estimates the final copy from them.
+         */
+        public ?int $firstCopyMs = null,
+        public ?int $firstCopyBytes = null,
+        public ?int $firstCopyRows = null,
+        public ?int $firstCopyKeys = null,
+        public ?int $firstCopyJobs = null,
         /** ISO 8601: the last copy that finished (Copy latest data). */
         public ?string $copiedAt = null,
         /** A copy again with replace was asked for (Copy latest data): its apps are held until it ended. */
@@ -45,6 +59,20 @@ final class ImportItemState extends Data
         public ?string $waitingSince = null,
         /** Database upload paths: the uploaded file (data_transfers.id) the copy reads. */
         public ?int $transferId = null,
+        /** Supabase copies: the step and attempt a fresh database login was opened at the source for (`copy:1`). */
+        public ?string $login = null,
+        /** Bucket items (D144): the source's objects, what the target held already, what was copied and what couldn't be fetched. */
+        public ?int $objects = null,
+        public ?int $presentObjects = null,
+        public ?int $copiedObjects = null,
+        public ?int $failedObjects = null,
+        /**
+         * Bucket items: the imported database's columns holding old URLs
+         * (the read-only scan), most rows first. Schema names and counts only.
+         *
+         * @var list<array{table: string, column: string, rows: int, capped: bool}>|null
+         */
+        public ?array $urlColumns = null,
     ) {}
 
     /**

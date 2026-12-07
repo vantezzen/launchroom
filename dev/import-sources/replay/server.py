@@ -1,4 +1,4 @@
-"""Dev-only replay server for the hosted import sources (Heroku, Vercel,
+"""Dev-only replay server for the hosted import sources (Heroku, Vercel, Fly,
 Netlify, Render): answers each platform's API from the fixtures the reader
 contract tests use (dashboard/tests/Fixtures/imports/<kind>/manifest.json),
 so imports run end to end in dev without live accounts.
@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FIXTURES = os.environ.get("REPLAY_FIXTURES", "/fixtures")
 FILES = os.environ.get("REPLAY_FILES", "/files")
-KINDS = ("heroku", "vercel", "netlify", "render")
+KINDS = ("heroku", "vercel", "netlify", "render", "fly", "supabase")
 
 
 def database_address():
@@ -42,15 +42,32 @@ def database_address():
     raise SystemExit("can't resolve " + host)
 
 
+def supabase_address():
+    """The dev "cloud" Supabase database (supabase-db), when it runs."""
+    host = os.environ.get("REPLAY_SUPABASE_HOST", "launchroom-dev-src-supabase-db")
+    try:
+        return socket.gethostbyname(host)
+    except OSError:
+        return None
+
+
 def load_rewrites():
+    """{db} now; {supabase} once the optional dev Supabase database runs
+    (`make up-import-supabase`), looked up again until it does."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rewrites.json")
     with open(path, encoding="utf-8") as handle:
         table = json.load(handle)
     address = database_address()
-    return {old: new.replace("{db}", address) for old, new in table.items() if not old.startswith("//")}
+    supabase = supabase_address()
+    rewrites = {}
+    for old, new in table.items():
+        if old.startswith("//") or ("{supabase}" in new and supabase is None):
+            continue
+        rewrites[old] = new.replace("{db}", address).replace("{supabase}", supabase or "")
+    return rewrites, supabase is not None
 
 
-REWRITES = load_rewrites()
+REWRITES, SUPABASE_RESOLVED = load_rewrites()
 
 
 def split(target):
@@ -76,6 +93,9 @@ MANIFESTS = {kind: load(kind) for kind in KINDS}
 
 
 def rewrite(body):
+    global REWRITES, SUPABASE_RESOLVED
+    if not SUPABASE_RESOLVED:
+        REWRITES, SUPABASE_RESOLVED = load_rewrites()
     for old, new in REWRITES.items():
         body = body.replace(old, new)
     return body
@@ -97,7 +117,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_POST(self):
+        # Supabase's documented POSTs that read (read-only SQL, the temporary
+        # login role): answered by method and path, the body is read and ignored.
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(min(length, 1 << 20))
+        return self.answer("POST")
+
     def do_GET(self):
+        return self.answer("GET")
+
+    def answer(self, method):
         parts = self.path.split("/", 2)
         if self.path == "/health":
             return self.send(200, '{"ok":true}')
@@ -112,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
 
         kind = parts[1]
         path, query = split("/" + parts[2])
-        entry = MANIFESTS[kind].get(("GET", path, tuple(query)))
+        entry = MANIFESTS[kind].get((method, path, tuple(query)))
         if entry is None:
             sys.stderr.write("unmatched %s %s %s\n" % (kind, path, query))
             return self.send(404, '{"id":"not_found","message":"Not found."}')

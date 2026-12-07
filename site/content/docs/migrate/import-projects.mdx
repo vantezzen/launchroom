@@ -1,9 +1,9 @@
 ---
 title: Import from another platform
-description: Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render into launchroom with an API token. Apps, static sites, databases with their data, variables, domains and cron jobs come across, and your old setup keeps serving until you switch each domain.
+description: Bring whole projects from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover or Portainer into launchroom with an API token, or from a plain Docker server. Apps, static sites, databases with their data, variables, domains and cron jobs come across, and your old setup keeps serving until you switch each domain.
 ---
 
-launchroom reads your setup from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render through the platform's API, plans the matching launchroom projects and builds them on your servers, data included. It only reads from the old platform and never changes, stops or deletes anything there. Every app first runs on its launchroom address, and the old platform keeps serving your domains until you switch their DNS.
+launchroom reads your setup from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover or Portainer through the platform's API, plans the matching launchroom projects and builds them on your servers, data included. It only reads from the old platform and never changes, stops or deletes anything there. Every app first runs on its launchroom address, and the old platform keeps serving your domains until you switch their DNS.
 
 Importing needs the **Owner** or **Admin** role and at least one app server.
 
@@ -22,12 +22,14 @@ While an import runs, it has its own entry in the sidebar with its progress, and
 <Step>
 ### Choose the platform
 
-Pick Dokploy, Coolify, Railway, Heroku, Vercel, Netlify or Render. Each tile says what comes across. Other platforms show as not available yet.
+Pick the platform you move from. Each tile says what comes across. Other platforms show as not available yet.
 </Step>
 <Step>
 ### Connect with a token
 
-Paste a token from the old platform. The form says where to create it, which permissions it needs and what launchroom reads with it. For Dokploy and Coolify, also enter the address you open the panel at. Each platform's steps are described in detail: [Dokploy](/docs/migrate/from-another-platform#dokploy), [Coolify](/docs/migrate/from-another-platform#coolify), [Railway](/docs/migrate/from-another-platform#railway), [Heroku](/docs/migrate/from-another-platform#heroku), [Vercel](/docs/migrate/from-another-platform#vercel), [Netlify](/docs/migrate/from-another-platform#netlify), [Render](/docs/migrate/from-another-platform#render).
+Paste a token from the old platform. The form says where to create it, which permissions it needs and what launchroom reads with it. For Dokploy, Coolify, CapRover and Portainer, also enter the address you open the panel at. CapRover has no tokens: enter its dashboard password (and a two-factor code when it is on); launchroom signs in once and keeps only the session. Each platform's steps are described in detail: [Dokploy](/docs/migrate/from-another-platform#dokploy), [Coolify](/docs/migrate/from-another-platform#coolify), [Railway](/docs/migrate/from-another-platform#railway), [Heroku](/docs/migrate/from-another-platform#heroku), [Vercel](/docs/migrate/from-another-platform#vercel), [Netlify](/docs/migrate/from-another-platform#netlify), [Render](/docs/migrate/from-another-platform#render), [Supabase](/docs/migrate/from-another-platform#supabase), [Fly.io](/docs/migrate/from-another-platform#fly), [CapRover](/docs/migrate/from-another-platform#caprover), [Portainer](/docs/migrate/from-another-platform#portainer).
+
+Containers that run on one of your servers without a platform (`docker compose`, `docker run`) need no token: pick **Docker host** and the server. Reading them needs your permission on that server first, for a few days; the dashboard shows the command. See [Docker host](/docs/migrate/from-another-platform#docker_host).
 
 For Heroku, Vercel, Netlify and Render, an optional **Team** (**Workspace** for Render) limits the import to one team when the token reaches several. Leave it empty to read every team the token reaches.
 
@@ -78,24 +80,33 @@ Choose **Start import**. launchroom creates the projects, copies the data, deplo
 - **Staging environments** become [persistent environments](/docs/projects/environments) of the project, with their own databases and only the variables that differ from production.
 - **Pull request environments** and review apps are not copied. launchroom creates [previews](/docs/projects/previews) of pull requests itself; turn them on in the project's preview settings.
 
-Redis and Valkey databases start empty, as most hold a cache. ClickHouse databases start empty. Object storage buckets are not read.
+Redis and Valkey databases start empty, as most hold a cache. When launchroom can reach one, the plan asks whether to copy its keys instead; a Redis that keeps data asks to copy it, or to upload an RDB file of it. ClickHouse databases start empty.
+
+## Files in buckets
+
+An app's S3 bucket (AWS S3, Cloudflare R2, Railway Storage Buckets, Tigris and other S3-compatible storage, found through the app's variables) moves into a [Bucket service](/docs/databases/buckets) of the project. The variables that pointed at the old bucket point at the Bucket service afterwards, and launchroom copies the files once the project runs. Supabase Storage files go into the imported Supabase's own Storage, after its database. Public Vercel Blob files are copied from the links in the imported database.
+
+The copy only adds files: nothing at the old platform is deleted, and running it again copies only what is new. When launchroom can't read a bucket's keys, the bucket shows up under **Needs you**. Paste an access key that can read it, or keep the files where they are. A bucket above 100 GB isn't copied (your server's operator can raise the limit).
+
+Links to your files that are stored in your database keep their old address: launchroom never changes your data. When the import is done, **Links to your files** shows the old and the new address of each bucket, and which columns of the imported database still link to the old one, with a row count. Update them in your app, or with a query, when you are ready.
 
 ## Database data
 
-launchroom copies a database's data from your launchroom server, in one of three ways:
+launchroom copies a database's data from your launchroom server, in one of these ways:
 
+- **On the same server**, when the old platform runs on one of your launchroom servers (a [Docker host](/docs/migrate/from-another-platform#docker_host), or a Dokploy, Coolify, CapRover or Portainer panel at that server's address). launchroom reads the database's container directly on that server, so nothing has to be opened to the internet. Allow reading the server first with `sudo ./launchroom host-inspection on`. The project goes to that server when it has room.
 - **By its connection URL**, when the database accepts connections from the internet: Heroku Postgres, Render Postgres with an open allow list, Marketplace databases on Vercel, Netlify Database, and databases on Dokploy, Coolify or Railway that you opened to the internet.
 - **From its newest backup**, for Dokploy and Coolify databases with S3 backups. The review notes the time of the backup.
 - **From a dump you upload** on the run page, when launchroom can't reach the database. The question for the database says how to make the dump on that platform.
 
-PostgreSQL, MySQL, MariaDB and MongoDB data is copied. Redis, Valkey, Key Value, Key-Value Store and ClickHouse databases start empty.
+PostgreSQL, MySQL, MariaDB and MongoDB data is copied. Redis, Valkey, Key Value and Key-Value Store databases start empty unless you choose to copy their keys. ClickHouse databases start empty.
 
 ## What can't be imported
 
 The review lists each item that can't come across, with the reason. The common ones:
 
 - **Functions without a server.** launchroom runs servers and static sites. A Vercel project that only serves functions, a Netlify static site with Functions or Edge Functions, and Netlify scheduled functions can't be imported. Next to a server framework, functions are noted and the app imports.
-- **Platform services**, such as Vercel Blob and Edge Config, Netlify Forms, Identity and Blobs, and Heroku add-ons other than Postgres and Key-Value Store. Their variables are copied where they have any, and the app keeps using them at the platform. Their contents, such as form submissions or stored files, aren't moved.
+- **Platform services**, such as private Vercel Blob files and Edge Config, Netlify Forms, Identity and Blobs, and Heroku add-ons other than Postgres and Key-Value Store. Their variables are copied where they have any, and the app keeps using them at the platform. Their contents, such as form submissions or stored files, aren't moved.
 - **Rules for single paths.** Redirects, rewrites and headers for some paths aren't carried over, as launchroom has no rules per path. A redirect of a whole domain becomes that domain's redirect.
 - **Branch values.** Values for one branch and values set only for local development aren't copied.
 
@@ -107,14 +118,16 @@ The review lists each item that can't come across, with the reason. The common o
 | A database launchroom can't reach from outside the old platform and that has no backup it can read | Open it to the internet and choose **Check again** (launchroom reads the platform once more), paste a link to a dump (such as `heroku pg:backups:url`), upload a dump, or start it empty. |
 | A database whose connection string is a secret value (Vercel, Netlify) | Make a dump at the database's provider and upload it, or start it empty. |
 | A scheduled job without a schedule (Heroku Scheduler) | Enter the schedule as five cron fields in UTC, or keep the job at the source. |
-| Files in a volume | Upload them after the import, or start empty. |
+| Files in a volume | Upload them after the import, or start empty. When the old platform runs on the same server and reading its volumes is allowed (`host-inspection on --volumes`), you can also copy the volume there: stop the containers that use it on the old platform, then type the volume's name to confirm. |
 | A project name already taken | Use the suggested name, or rename it. |
 | A domain already on another service | Leave it there, or move it to the imported project. |
 | No server with enough room | Choose a server. The question names the memory or disk needed and what is free. |
 | A repository launchroom can't match to your git connections, or one the platform doesn't name (Heroku) | Pick the repository. |
 | A private image without sign-in details | Add the registry's sign-in details. |
-| A Redis or Key Value database that keeps data | Start it empty, or keep it at the source. |
+| A Redis or Key Value database that keeps data | Copy its keys (or upload an RDB file when launchroom can't reach it), start it empty, or keep it at the source. |
+| A Redis cache launchroom can reach | Copy its keys, or start it empty (the default). |
 | A database extension launchroom doesn't offer | Import without it, or keep the database at the source. |
+| A bucket whose keys the platform doesn't hand out (Supabase Storage, an app's bucket with a secret key) | Paste an access key ID and its secret that can read it, or keep the files at the source. Only the file copy waits for the answer. |
 
 When a database can't be reached, the question shows the step on the old platform, such as setting an external port in Dokploy, turning on public networking in Railway, adding your server's IP address to a Render allow list or downloading a Heroku backup.
 
@@ -144,8 +157,10 @@ Lower the records' TTL to 5 minutes a day before you switch, so the change shows
 Requests that reach the old platform after the import still write data there. Right before you switch, **Copy latest data** under **Latest data** copies the database again:
 
 - It replaces the data in the launchroom database with what is at the source now.
-- The launchroom apps that use the database stop until the copy is in, then start again.
+- The launchroom apps that use the database stop until the copy is in, then start again. Meanwhile their domains that already point at launchroom show a maintenance page that refreshes by itself. Domains still at the old platform aren't touched.
 - Stop the apps at the source first. Writes made there during the copy are lost. On Heroku, turn on maintenance mode and scale the workers to 0: `heroku maintenance:on --app <app>` and `heroku ps:scale worker=0 --app <app>`.
+
+Before you start it, the page says how long it takes: the first copy's time and size, for example "The first copy took 6 min for 4.2 GB". The final copy reads the same database again, so plan a window about that long. PostgreSQL databases larger than 2 GB are copied with several parallel connections, which shortens it on servers with a few cores. Each of those connections counts against the old database's connection limit, and a connection pooler in transaction mode can't serve them; launchroom then copies over one connection instead.
 
 Copy latest data is available for 7 days after the import ends. After that, launchroom has deleted what it read from the old platform; [import a dump](/docs/databases/import-and-export) instead.
 
@@ -164,7 +179,7 @@ Importing from the same source again marks what an earlier import created as **A
 ## Limits
 
 - Volume files come across only as an upload.
-- Redis, Valkey and ClickHouse data isn't copied.
+- ClickHouse data isn't copied. Redis and Valkey data is copied only when launchroom can reach the database or you upload an RDB file, and a staging environment's Redis starts empty.
 - A staging database launchroom can't reach starts empty.
 - When you upload a dump for one of several logical databases on one database server, it lands in the service's own database.
 - Links between apps become variable references, not connections on the canvas.

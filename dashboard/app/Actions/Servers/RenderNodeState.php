@@ -13,7 +13,9 @@ use App\Data\Servers\NodeStateFacts;
 use App\Data\Servers\RenderErrorData;
 use App\Enums\DaemonNudge;
 use App\Enums\DeploymentStatus;
+use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
+use App\Enums\Servers\ServerIngressMode;
 use App\Events\NodeStateInvalidated;
 use App\Jobs\AdvanceDeploymentJob;
 use App\Models\Deployment;
@@ -296,7 +298,7 @@ final readonly class RenderNodeState
         $tailscale = $this->mesh->tailscale($server);
 
         return new SystemSpec(
-            caddy: $this->container($server->hasRole(ServerRole::Edge), 'caddy'),
+            caddy: $this->caddy($server),
             buildkit: $this->container($server->hasRole(ServerRole::Build), 'buildkit'),
             tailscale: $tailscale,
             registryForwardTo: $forwardTo,
@@ -327,6 +329,28 @@ final readonly class RenderNodeState
         $host = Origin::host($canonical);
 
         return Origin::isHttps($canonical) && $host !== null && Hostname::isValid($host) ? $canonical : null;
+    }
+
+    /**
+     * The edge Caddy. A server installed beside another proxy (D141) gets
+     * `ingress: standby` (loopback ports, DNS-01 only) until the switch. A
+     * launchroomd that hasn't announced ingressStandby yet (no report since
+     * enrollment, or an older release) gets no Caddy at all instead of one
+     * that would take 80/443 from the other proxy.
+     */
+    private function caddy(Server $server): SystemContainer
+    {
+        $edge = $server->hasRole(ServerRole::Edge);
+
+        if (! $edge || $server->ingressSwitch()->first()?->standby() !== true) {
+            return $this->container($edge, 'caddy');
+        }
+
+        if (! FeatureGate::accepts($server, NodeStateField::CaddyIngress)) {
+            return new SystemContainer(false);
+        }
+
+        return new SystemContainer(true, config()->string('launchroom.daemon.system_images.caddy'), ServerIngressMode::Standby->value);
     }
 
     private function container(bool $enabled, string $name): SystemContainer

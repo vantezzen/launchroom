@@ -13,6 +13,9 @@ use App\Data\Imports\Pages\ImportRunItemData;
 use App\Data\Imports\Pages\ImportRunPageData;
 use App\Data\Imports\Pages\ImportRunProgressData;
 use App\Data\Imports\Pages\ImportRunProjectData;
+use App\Data\Imports\Pages\ImportUrlColumnData;
+use App\Data\Imports\Pages\ImportUrlMapData;
+use App\Data\Imports\PlannedBucketItem;
 use App\Data\Imports\PlannedDataItem;
 use App\Data\Imports\PlannedEnvironment;
 use App\Data\Imports\PlannedService;
@@ -25,14 +28,18 @@ use App\Enums\Imports\ImportSourceKind;
 use App\Enums\Imports\NeedsYouChoice;
 use App\Enums\Imports\NeedsYouWait;
 use App\Enums\Imports\PlannedServiceStatus;
+use App\Enums\Imports\SourceBucketKind;
 use App\Enums\StatusTone;
+use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\Project;
 use App\Models\Service;
+use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
+use App\Support\Imports\BucketUrls;
 use App\Support\Imports\SourceGuide;
 use App\Support\Links;
 use Illuminate\Support\Collection;
@@ -80,6 +87,7 @@ final readonly class ImportRunPage
                 databases: array_values($group->filter(static fn (ImportRunItem $item): bool => $item->kind === ImportItemKind::Database)->map($row)->all()),
                 volumes: array_values($group->filter(static fn (ImportRunItem $item): bool => $item->kind === ImportItemKind::Volume)->map($row)->all()),
                 domains: array_values($group->filter(static fn (ImportRunItem $item): bool => $item->kind === ImportItemKind::Domain)->map($row)->all()),
+                buckets: array_values($group->filter(static fn (ImportRunItem $item): bool => $item->kind === ImportItemKind::Bucket)->map($row)->all()),
             );
         }
 
@@ -125,7 +133,7 @@ final readonly class ImportRunPage
         $open = $run->status->isAdvancing() || $run->status === ImportRunStatus::FinishedWithIssues;
         $data = $item->kind === ImportItemKind::Database ? $plan->dataItem($item->key) : null;
         $choice = $data?->question === null ? null : $plan->question($data->question)?->choice();
-        $copiedFromSource = $data instanceof PlannedDataItem && in_array($data->path, [DataPath::Url, DataPath::BackupFile], true) && ! in_array($choice, [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty], true);
+        $copiedFromSource = $data instanceof PlannedDataItem && in_array($data->path, [DataPath::SameHost, DataPath::Url, DataPath::BackupFile], true) && ! in_array($choice, [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty], true);
 
         return new ImportRunItemData(
             id: $item->public_id,
@@ -182,6 +190,9 @@ final readonly class ImportRunPage
                 : [$item->key, null, null],
             ImportItemKind::Volume => $this->volume($plan, $item, $serviceName),
             ImportItemKind::Domain => [substr($item->key, strlen('domain:')), $item->service_id === null ? null : ($links['services'][$item->service_id] ?? null), null],
+            ImportItemKind::Bucket => ($bucket = $plan->bucket($item->key)) instanceof PlannedBucketItem
+                ? [$bucket->name, 'Into '.$serviceName($bucket->service).($bucket->targetBucket !== $bucket->name ? " → {$bucket->targetBucket}" : ''), null]
+                : [$item->key, null, null],
         };
     }
 
@@ -258,7 +269,66 @@ final readonly class ImportRunPage
             domainsToSwitch: $toSwitch,
             tokenDeleted: $source === null || ! $source->hasToken(),
             revokeHint: SourceGuide::revokeHint($kind),
+            urlMap: $this->urlMap($plan, $items),
         );
+    }
+
+    /**
+     * Copied buckets: their old and new URL prefixes, and the columns of
+     * the imported database that still link to the old place (D144).
+     *
+     * @param  Collection<int, ImportRunItem>  $items
+     * @return list<ImportUrlMapData>
+     */
+    private function urlMap(ImportPlan $plan, Collection $items): array
+    {
+        $map = [];
+
+        foreach ($items->where('kind', ImportItemKind::Bucket) as $item) {
+            $bucket = $plan->bucket($item->key);
+            $project = $items->firstWhere('key', $item->project_key);
+
+            if (! $bucket instanceof PlannedBucketItem || $item->status !== ImportItemStatus::Done || ! $project instanceof ImportRunItem) {
+                continue;
+            }
+
+            $host = $bucket->publicVia === null ? null : $this->hostname($project, $bucket->publicVia);
+            $to = match (true) {
+                $host === null => null,
+                $bucket->kind === SourceBucketKind::Supabase => "https://{$host}/storage/v1/object/public/{$bucket->targetBucket}/",
+                default => "https://{$host}/{$bucket->targetBucket}/",
+            };
+            $public = $bucket->kind === SourceBucketKind::Supabase || $bucket->public;
+
+            $map[] = new ImportUrlMapData(
+                bucket: $bucket->name,
+                from: BucketUrls::oldPrefixes($bucket),
+                to: $public ? $to : null,
+                hint: match (true) {
+                    $to === null => 'Add a domain to '.($bucket->publicVia ?? 'the service').' to serve these files by URL.',
+                    ! $public => "Turn on public files for {$bucket->targetBucket} in its settings to serve them by URL.",
+                    default => null,
+                },
+                columns: array_map(static fn (array $column): ImportUrlColumnData => new ImportUrlColumnData($column['table'], $column['column'], $column['rows'], $column['capped']), $item->state->urlColumns ?? []),
+                scanned: $item->state->urlColumns !== null,
+            );
+        }
+
+        return $map;
+    }
+
+    /** The first domain of the service with blueprint key $key in the project's environment. */
+    private function hostname(ImportRunItem $project, string $key): ?string
+    {
+        $serviceId = $project->state->services[$key] ?? null;
+        $instance = $serviceId === null || $project->state->environmentId === null ? null : ServiceInstance::query()
+            ->where('environment_id', $project->state->environmentId)
+            ->where('service_id', $serviceId)
+            ->first();
+
+        $hostname = $instance === null ? null : Domain::query()->where('service_instance_id', $instance->id)->orderBy('id')->value('hostname');
+
+        return is_string($hostname) ? $hostname : null;
     }
 
     /**

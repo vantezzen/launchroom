@@ -114,6 +114,8 @@ enum AuditAction: string
     case ServiceVolumeAttached = 'service.volume_attached';
     case ServiceVolumeDetached = 'service.volume_detached';
     case ServiceImageChanged = 'service.image_changed';
+    /** A Bucket service's bucket list changed (D144); meta from/to as `name (public)`. */
+    case ServiceBucketsChanged = 'service.buckets_changed';
     case ServiceStopped = 'service.stopped';
     case ServiceStarted = 'service.started';
     case ServiceRestarted = 'service.restarted';
@@ -269,10 +271,15 @@ enum AuditAction: string
     case ImportFinished = 'import.finished';
     case ImportCancelled = 'import.cancelled';
     case ImportItemSkipped = 'import.item_skipped';
+    /** A copy of another platform's volume on the same server started (D142): server, volume name, target volume. */
+    case ImportForeignVolumeCopied = 'import.foreign_volume_copied';
 
     // A team's own templates (D136): which file, where from and its hash, never the content.
     case TeamTemplateAdded = 'template.added';
     case TeamTemplateReplaced = 'template.replaced';
     case TeamTemplateUpdated = 'template.updated';
     case TeamTemplateRemoved = 'template.removed';
+    case ServerIngressSwitched = 'server.ingress_switched';
+    case ServerIngressSwitchedBack = 'server.ingress_switched_back';
+    case ServerIngressSwitchBlocked = 'server.ingress_switch_blocked';
 }

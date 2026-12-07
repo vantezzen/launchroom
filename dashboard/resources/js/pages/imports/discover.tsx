@@ -6,6 +6,7 @@ import { Callout } from '@/components/patterns/callout';
 import { Page } from '@/components/patterns/page';
 import { ScopeRows } from '@/components/patterns/scope-rows';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -91,7 +92,12 @@ export default function ImportDiscover(props: Props) {
                             phase={props.phase}
                             done={props.done}
                             total={props.total}
-                            resumeAt={props.resumeAt}
+                            resumeAt={
+                                // A Docker host waits for its server, not for a rate limit.
+                                run.sourceKind === 'docker_host'
+                                    ? null
+                                    : props.resumeAt
+                            }
                         />
                     )}
                     {!stopped && (
@@ -163,7 +169,7 @@ function Reconnect({
     option,
     sourceId,
 }: Pick<Props, 'run' | 'option'> & { sourceId: string }) {
-    const form = useForm({ token: '' });
+    const form = useForm({ token: '', code: '' });
 
     return (
         <form
@@ -177,7 +183,11 @@ function Reconnect({
             }}
         >
             <div className="flex flex-col gap-1">
-                <Label htmlFor="reconnect-token">New {tokenNoun(option)}</Label>
+                <Label htmlFor="reconnect-token">
+                    {option.codeLabel
+                        ? option.tokenLabel
+                        : `New ${tokenNoun(option)}`}
+                </Label>
                 <p className="type-small text-muted-foreground">
                     {option.label}, {option.tokenWhere}. Reading picks up where
                     it stopped.
@@ -196,6 +206,21 @@ function Reconnect({
                         className="font-mono"
                     />
                 </div>
+                {option.codeLabel && (
+                    <Input
+                        id="reconnect-code"
+                        aria-label={option.codeLabel}
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        placeholder={option.codeLabel}
+                        value={form.data.code}
+                        onChange={(event) =>
+                            form.setData('code', event.target.value)
+                        }
+                        aria-invalid={form.errors.code ? true : undefined}
+                        className="font-mono sm:max-w-40"
+                    />
+                )}
                 <Button
                     type="submit"
                     disabled={form.processing || form.data.token === ''}
@@ -204,9 +229,9 @@ function Reconnect({
                     Reconnect {option.label}
                 </Button>
             </div>
-            {form.errors.token && (
+            {(form.errors.token || form.errors.code) && (
                 <p role="alert" className="type-small text-status-error">
-                    {form.errors.token}
+                    {form.errors.token ?? form.errors.code}
                 </p>
             )}
         </form>

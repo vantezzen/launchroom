@@ -14,6 +14,7 @@ use App\Enums\ServerStatus;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
+use App\Models\ServerIngressSwitch;
 use App\Models\Team;
 use App\Support\Crypto\OpaqueToken;
 use App\Support\Network\ServerAddress;
@@ -92,6 +93,12 @@ final readonly class EnrollServer
             $server->forceFill(['last_seen_at' => now()])->save();
 
             $enrollment->forceFill(['used_at' => now(), 'server_id' => $server->id])->save();
+
+            // install.sh --side-by-side (D141): the edge starts in standby on
+            // loopback; the owner switches from the server page.
+            if ($enrollment->side_by_side !== null) {
+                ServerIngressSwitch::query()->create(['team_id' => $server->team_id, 'server_id' => $server->id, 'platform' => $enrollment->side_by_side]);
+            }
 
             $actor = AuditActor::server($server, $ip);
 

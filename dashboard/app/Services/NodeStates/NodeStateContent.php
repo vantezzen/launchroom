@@ -14,6 +14,8 @@ use App\Data\Protocol\V1\NetworkSpec;
 use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
+use App\Data\Services\BucketSettings;
+use App\Data\Services\BucketSource;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\CronRequest;
 use App\Data\Services\CronRequestHeader;
@@ -25,6 +27,7 @@ use App\Data\Services\TmpfsMount;
 use App\Data\Specs\DomainSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentStatus;
@@ -49,6 +52,7 @@ use App\Models\Volume;
 use App\Services\Backups\PointInTimeRecovery;
 use App\Services\Crypto\ProjectKeyring;
 use App\Services\Holds\Holds;
+use App\Services\Holds\LatestCopyHolds;
 use App\Services\Holds\MoveHolds;
 use App\Services\Ingress\EdgeServers;
 use App\Services\Previews\PreviewRoutes;
@@ -95,6 +99,7 @@ final readonly class NodeStateContent
     public function __construct(
         private ProjectKeyring $keyring,
         private DatabaseEngines $engines,
+        private StorageEngines $storage,
         private PreviewUrls $previewUrls,
         private EdgeRouting $edgeRouting,
         private MeshLinks $meshLinks,
@@ -319,7 +324,7 @@ final readonly class NodeStateContent
         $source = $spec->source();
 
         $mounts = [];
-        $owner = $source instanceof DatabaseSource ? null : $this->initOwner($deployment->imageFacts());
+        $owner = $source instanceof DatabaseSource || $source instanceof BucketSource ? null : $this->initOwner($deployment->imageFacts());
 
         // Mount paths come from the deployment's revision, so a changed path
         // or a removal applies with the next deploy (staged, docs/14 §9.12).
@@ -415,9 +420,11 @@ final readonly class NodeStateContent
             args: $wal['args'] ?? $argv['args'],
             port: $port,
             health: $port === null ? null : $this->health($server, $effective->healthcheck, $spec, $source, $port),
-            capabilities: $source instanceof DatabaseSource
-                ? $this->engines->for($source->engine)->capabilities()
-                : $this->appCapabilities($spec->deploy->capabilities, $deployment),
+            capabilities: match (true) {
+                $source instanceof DatabaseSource => $this->engines->for($source->engine)->capabilities(),
+                $source instanceof BucketSource => $this->storage->for($source->engine)->capabilities(),
+                default => $this->appCapabilities($spec->deploy->capabilities, $deployment),
+            },
             mounts: $mounts === [] ? null : $mounts,
             restart: $schedule !== null ? 'no' : 'unless-stopped',
             drainUntil: $placement->role === WorkloadRole::Draining && $placement->drain_until !== null
@@ -435,7 +442,32 @@ final readonly class NodeStateContent
             tmpfs: $source instanceof DatabaseSource || $spec->deploy->tmpfs === [] ? null : array_map(static fn (TmpfsMount $tmpfs): array => ['target' => $tmpfs->target, 'sizeMb' => $tmpfs->sizeMb], $spec->deploy->tmpfs),
             user: $source instanceof DatabaseSource ? null : $spec->deploy->user,
             publishOnMeshExtra: $port === null || $meshPort === null || $meshExtra === [] ? null : $meshExtra,
+            buckets: $source instanceof BucketSource ? $this->buckets($source) : null,
         );
+    }
+
+    /**
+     * A Bucket service's buckets (D144): launchroomd creates them through
+     * the S3 API on the container's own address with the root keys from its
+     * sealed env. Without buckets nothing is rendered.
+     *
+     * @return array{port: int, accessKeyEnv: string, secretKeyEnv: string, region: string, buckets: list<array{name: string, public?: bool}>}|null
+     */
+    private function buckets(BucketSource $source): ?array
+    {
+        if ($source->buckets === []) {
+            return null;
+        }
+
+        $driver = $this->storage->for($source->engine);
+
+        return [
+            'port' => $driver->port(),
+            'accessKeyEnv' => $driver->accessKeyEnv(),
+            'secretKeyEnv' => $driver->secretKeyEnv(),
+            'region' => $driver->region(),
+            'buckets' => array_map(static fn (BucketSettings $bucket): array => ['name' => $bucket->name, ...($bucket->public ? ['public' => true] : [])], $source->buckets),
+        ];
     }
 
     /**
@@ -793,6 +825,38 @@ final readonly class NodeStateContent
             }
         }
 
+        // Apps held while Copy latest data replaces their database (D145):
+        // their domains that already point here answer with the edge's
+        // maintenance page until the copy ended, instead of "no app at this
+        // address". A domain still at the old platform gets nothing here.
+        if (FeatureGate::accepts($server, NodeStateField::RouteMaintenance)) {
+            foreach ($this->maintenanceInstances($server, array_keys($byInstance)) as $instance) {
+                $spec = $instance->environment->lastAppliedRevision?->spec->service($instance->service->public_id);
+                $protection = $previews->protectionFor($instance->environment);
+
+                if ($spec === null || $protection === false) {
+                    continue;
+                }
+
+                $live = LatestCopyHolds::liveDomains($instance);
+
+                foreach ($this->routeGroups($spec) as [$canonical, $hosts]) {
+                    $route = isset($routes[$canonical->hostname]) || ! isset($live[$canonical->id]) ? null : DomainRoute::withRules(DomainRoute::maintenance(
+                        RouteId::forDomain($canonical->id),
+                        $canonical->hostname,
+                        $hosts,
+                        onDemand: $canonical->kind === DomainKind::Custom,
+                        indexed: $instance->environment->kind === EnvironmentKind::Production,
+                        service: $instance->public_id,
+                    ), $canonical, [], $rules);
+
+                    if ($route instanceof RouteSpec) {
+                        $routes[$canonical->hostname] = $route;
+                    }
+                }
+            }
+        }
+
         // Immutable per-deployment URLs (docs/05 §5); a domain wins a clash.
         $taken = [];
 
@@ -867,6 +931,32 @@ final readonly class NodeStateContent
                 ->orWhereIn('id', Deployment::query()->select('service_instance_id')
                     ->where('trigger', DeploymentTrigger::Start->value)
                     ->unfinished()))
+            ->with(['service', 'environment.lastAppliedRevision'])
+            ->orderBy('id')
+            ->get()
+            ->all());
+    }
+
+    /**
+     * The team's instances held by Copy latest data (D145) without a routed
+     * replica ($routed: instances with one).
+     *
+     * @param  list<int>  $routed
+     * @return list<ServiceInstance>
+     */
+    private function maintenanceInstances(Server $server, array $routed): array
+    {
+        $held = LatestCopyHolds::instanceIds();
+
+        if ($held === []) {
+            return [];
+        }
+
+        return array_values(ServiceInstance::query()
+            ->current()
+            ->whereKey($held)
+            ->where('team_id', $server->team_id)
+            ->whereNotIn('id', $routed)
             ->with(['service', 'environment.lastAppliedRevision'])
             ->orderBy('id')
             ->get()

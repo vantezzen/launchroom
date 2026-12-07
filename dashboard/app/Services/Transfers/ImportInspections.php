@@ -71,11 +71,13 @@ final class ImportInspections
             'done',
             $result?->empty === true,
             is_int($result?->tables) ? $result->tables : 0,
+            is_int($result?->keys) ? $result->keys : 0,
             is_int($result?->sizeBytes) ? $result->sizeBytes : 0,
             is_string($result?->serverVersion) ? $result->serverVersion : null,
             is_int($owner['uid'] ?? null) ? $owner['uid'] : null,
             is_int($owner['gid'] ?? null) ? $owner['gid'] : null,
             is_string($result?->sourceVersion) ? $result->sourceVersion : null,
+            sourceKeys: is_int($result?->sourceKeys) ? $result->sourceKeys : null,
         );
     }
 

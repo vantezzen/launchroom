@@ -40,6 +40,11 @@ services:
       # Local relaxations, only from this file's .env (never from launchroomd).
       LR_SYSTEM_IMAGE_DIGESTS: ${LR_SYSTEM_IMAGE_DIGESTS:-}
       LR_GUARD_ALLOWED_REGISTRIES: ${LR_GUARD_ALLOWED_REGISTRIES:-}
+      # Host inspection (D143): reading other platforms' containers for an
+      # import, until the expiry. Set by `./launchroom host-inspection on`
+      # or server.sh's LR_HOST_INSPECTION; off by default.
+      LR_HOST_INSPECTION: ${LR_HOST_INSPECTION:-off}
+      LR_HOST_INSPECTION_UNTIL: ${LR_HOST_INSPECTION_UNTIL:-}
     volumes:
       - ${LR_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - guard-socket:/run/launchroom

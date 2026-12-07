@@ -60,12 +60,20 @@ const (
 	EnvRegistryUpstream = "LR_REGISTRY_UPSTREAM"
 	// EnvBuildSlots bounds concurrent builds/plans (default max(1, cores/4)).
 	EnvBuildSlots = "LR_BUILD_SLOTS"
+	// EnvImportJobs is how many jobs a parallel Postgres copy may use
+	// (D145): 1 to 6, default max(1, min(4, cores - build slots)); 1 turns
+	// parallel copies off.
+	EnvImportJobs = "LR_IMPORT_JOBS"
 	// EnvInteractiveSessions is the local policy for interactive sessions
 	// (docs/03 §11.3): on (default), console, data or off.
 	EnvInteractiveSessions = "LR_INTERACTIVE_SESSIONS"
 	// EnvWatchdog is the local setting for the control-plane watchdog
 	// (docs/README D90): on (default), notify (never restarts) or off.
 	EnvWatchdog = "LR_WATCHDOG"
+	// EnvIngressStandbyPorts are the loopback ports the edge Caddy listens on
+	// in standby (D141, side-by-side installs): "http,https", default
+	// 18080,18443.
+	EnvIngressStandbyPorts = "LR_INGRESS_STANDBY_PORTS"
 	// EnvBuildSubnet is the build network (default 10.232.0.0/24, docs/05 §7).
 	EnvBuildSubnet = "LR_BUILD_SUBNET"
 	// EnvInsecureGitHosts lists hosts that may be cloned over plain http (dev fixtures only).
@@ -116,6 +124,9 @@ const (
 	EnvAmbassadorBinary = "LR_AMBASSADOR_BIN"
 	// EnvAmbassadorSubnet is the ambassador's own network (default 10.232.1.0/24).
 	EnvAmbassadorSubnet = "LR_AMBASSADOR_SUBNET"
+	// EnvImportSubnet is the import relay's network lr-system-import
+	// (default 10.232.2.0/24, D142).
+	EnvImportSubnet = "LR_IMPORT_SUBNET"
 	// EnvCertStorageUpstream is the local Valkey the control-plane host serves
 	// on its mesh IP for the edges' certificate storage (system.certStorage;
 	// default 127.0.0.1:6380, where the control-plane compose publishes it).
@@ -192,12 +203,17 @@ type Config struct {
 	// RegistryUpstream is the registry forwarder target when the NodeState sets none ("" = none).
 	RegistryUpstream string
 	BuildSlots       int
+	// ImportJobs is LR_IMPORT_JOBS: the jobs of a parallel Postgres copy (D145).
+	ImportJobs int
 	// InteractiveSessions is LR_INTERACTIVE_SESSIONS: "on", "console", "data" or "off".
 	InteractiveSessions string
 	// Watchdog is LR_WATCHDOG: "on", "notify" or "off".
-	Watchdog         string
-	BuildSubnet      netip.Prefix
-	InsecureGitHosts []string
+	Watchdog    string
+	BuildSubnet netip.Prefix
+	// StandbyHTTPPort and StandbyHTTPSPort are LR_INGRESS_STANDBY_PORTS:
+	// where Caddy listens on 127.0.0.1 in standby (D141).
+	StandbyHTTPPort, StandbyHTTPSPort int
+	InsecureGitHosts                  []string
 	// BuildkitMemoryMB and BuildkitCPUs limit buildkitd (0 = derived from the host).
 	BuildkitMemoryMB int
 	BuildkitCPUs     float64
@@ -224,6 +240,9 @@ type Config struct {
 	// AmbassadorBinary is the forwarder binary the ambassador image is built from.
 	AmbassadorBinary string
 	AmbassadorSubnet netip.Prefix
+	// ImportSubnet is lr-system-import's subnet; its first host is the
+	// gateway the import relay listens on (D142).
+	ImportSubnet netip.Prefix
 	// CertStorageUpstream is the local Valkey (host:port) served on the mesh
 	// IP when the NodeState asks for it (control-plane host).
 	CertStorageUpstream string
@@ -623,6 +642,21 @@ func loadBuildConfig(cfg *Config, get func(string) string) []error {
 		}
 		cfg.BuildSlots = n
 	}
+	// A parallel copy runs in the heavy slot next to the build slots: it
+	// gets the cores the builds don't, four at most unless set.
+	cfg.ImportJobs = max(1, min(4, runtime.NumCPU()-cfg.BuildSlots))
+	if v := get(EnvImportJobs); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 6 {
+			errs = append(errs, fmt.Errorf("config: %s must be between 1 and 6, got %q", EnvImportJobs, v))
+		}
+		cfg.ImportJobs = n
+	}
+	standby, err := ParseStandbyPorts(get(EnvIngressStandbyPorts))
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.StandbyHTTPPort, cfg.StandbyHTTPSPort = standby[0], standby[1]
 	cfg.BuildSubnet = netip.MustParsePrefix("10.232.0.0/24")
 	if v := get(EnvBuildSubnet); v != "" {
 		p, err := netip.ParsePrefix(v)
@@ -641,6 +675,17 @@ func loadBuildConfig(cfg *Config, get func(string) string) []error {
 	}
 	if cfg.AmbassadorSubnet.Overlaps(cfg.BuildSubnet) {
 		errs = append(errs, fmt.Errorf("config: %s overlaps %s", EnvAmbassadorSubnet, EnvBuildSubnet))
+	}
+	cfg.ImportSubnet = netip.MustParsePrefix("10.232.2.0/24")
+	if v := get(EnvImportSubnet); v != "" {
+		p, err := netip.ParsePrefix(v)
+		if err != nil || !p.Addr().Is4() || p.Bits() > 29 || p.Masked() != p {
+			errs = append(errs, fmt.Errorf("config: %s must be a canonical IPv4 CIDR of at least /29, got %q", EnvImportSubnet, v))
+		}
+		cfg.ImportSubnet = p
+	}
+	if cfg.ImportSubnet.Overlaps(cfg.BuildSubnet) || cfg.ImportSubnet.Overlaps(cfg.AmbassadorSubnet) {
+		errs = append(errs, fmt.Errorf("config: %s overlaps %s or %s", EnvImportSubnet, EnvBuildSubnet, EnvAmbassadorSubnet))
 	}
 	if v := get(EnvAmbassadorBinary); v != "" {
 		if !filepath.IsAbs(v) {
@@ -762,4 +807,35 @@ func (c Config) SessionAllowed(kind string) bool {
 	default:
 		return c.InteractiveSessions == kind
 	}
+}
+
+// DefaultStandbyPorts are the edge Caddy's loopback ports in standby (D141).
+var DefaultStandbyPorts = [2]int{18080, 18443}
+
+// ParseStandbyPorts parses LR_INGRESS_STANDBY_PORTS ("http,https"; empty:
+// the defaults). Refused: privileged ports, the same port twice, and the
+// loopback ports launchroom itself uses (Caddy's admin API and launchroomd's
+// listeners 2019 to 2024, the registry 5000, the dashboard 8000).
+func ParseStandbyPorts(v string) ([2]int, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return DefaultStandbyPorts, nil
+	}
+	bad := fmt.Errorf("config: %s must be two ports \"http,https\" from 1024 to 65535 that launchroom doesn't use itself (not 2019 to 2024, 5000 or 8000), got %q", EnvIngressStandbyPorts, v)
+	parts := strings.Split(v, ",")
+	if len(parts) != 2 {
+		return DefaultStandbyPorts, bad
+	}
+	var out [2]int
+	for i, s := range parts {
+		n, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil || n < 1024 || n > 65535 || (n >= 2019 && n <= 2024) || n == 5000 || n == 8000 {
+			return DefaultStandbyPorts, bad
+		}
+		out[i] = n
+	}
+	if out[0] == out[1] {
+		return DefaultStandbyPorts, bad
+	}
+	return out, nil
 }

@@ -1,0 +1,520 @@
+[
+  {
+    "Command": "/whoami",
+    "Created": 1796633341,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "ledger"
+    },
+    "Id": "f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949",
+    "Image": "traefik/whoami:v1.11.0",
+    "ImageID": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+    "ImageManifestDescriptor": {
+      "digest": "sha256:c2c89736959e8830c3db090e2f54500499ceb0460267f91dce494728d7327770",
+      "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux"
+      },
+      "size": 948
+    },
+    "Labels": {
+      "org.opencontainers.image.created": "2025-03-13T14:25:39Z",
+      "org.opencontainers.image.description": "Tiny Go webserver that prints OS information and HTTP request to output",
+      "org.opencontainers.image.documentation": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.revision": "7e57190724ca7c0a74aa7f878b6cefe13b11994f",
+      "org.opencontainers.image.source": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.title": "whoami",
+      "org.opencontainers.image.url": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.version": "1.11.0",
+      "traefik.enable": "true",
+      "traefik.http.routers.ledger.rule": "Host(`ledger.example.com`) || Host(`www.ledger.example.com`)",
+      "traefik.http.services.ledger.loadbalancer.server.port": "80"
+    },
+    "Mounts": [
+      {
+        "Destination": "/config",
+        "Mode": "ro",
+        "Propagation": "rprivate",
+        "RW": false,
+        "Source": "/srv/ledger/config",
+        "Type": "bind"
+      }
+    ],
+    "Names": [
+      "/ledger-api"
+    ],
+    "NetworkSettings": {
+      "Networks": {
+        "ledger": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "177402ff388ec0da149539f09e715bd6fcad3ed02c7aee7d4cbf36f4943f5a8c",
+          "Gateway": "172.18.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.18.0.3",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "26:50:2a:79:97:ed",
+          "NetworkID": "6c875e5cd94c150416b7d2da6b09d5d22c1e8fd486693f06323fa4a76ac3ff1f"
+        }
+      }
+    },
+    "Portainer": {
+      "ResourceControl": {
+        "Id": 4,
+        "ResourceId": "f1f12b01aeda15b5966c04fe4830cfcb93a9320285ebbda0e4eb1179cb95f949",
+        "SubResourceIds": [],
+        "Type": 1,
+        "UserAccesses": [
+          {
+            "UserId": 1,
+            "AccessLevel": 1
+          }
+        ],
+        "TeamAccesses": [],
+        "Public": false,
+        "AdministratorsOnly": false,
+        "System": false
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 80,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 11 minutes"
+  },
+  {
+    "Command": "/whoami",
+    "Created": 1796633340,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "inventory_default"
+    },
+    "Id": "5459d08b2d6e3974962652bd18140bbbb5b9d702248c2cce003a827fd471d9aa",
+    "Image": "traefik/whoami:v1.11.0",
+    "ImageID": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+    "ImageManifestDescriptor": {
+      "digest": "sha256:c2c89736959e8830c3db090e2f54500499ceb0460267f91dce494728d7327770",
+      "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux"
+      },
+      "size": 948
+    },
+    "Labels": {
+      "com.docker.compose.config-hash": "051ffa2aa62022609201e5dce58b0d1b3d9f7f35e51c867b0b520661f4c04ab1",
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.depends_on": "db:service_started:false",
+      "com.docker.compose.image": "sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "inventory",
+      "com.docker.compose.project.config_files": "/data/compose/1/docker-compose.yml",
+      "com.docker.compose.project.working_dir": "/data/compose/1",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.version": "",
+      "org.opencontainers.image.created": "2025-03-13T14:25:39Z",
+      "org.opencontainers.image.description": "Tiny Go webserver that prints OS information and HTTP request to output",
+      "org.opencontainers.image.documentation": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.revision": "7e57190724ca7c0a74aa7f878b6cefe13b11994f",
+      "org.opencontainers.image.source": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.title": "whoami",
+      "org.opencontainers.image.url": "https://github.com/traefik/whoami",
+      "org.opencontainers.image.version": "1.11.0",
+      "traefik.enable": "true",
+      "traefik.http.routers.inventory.rule": "Host(`inventory.example.com`)",
+      "traefik.http.routers.inventory.tls.certresolver": "letsencrypt",
+      "traefik.http.services.inventory.loadbalancer.server.port": "80"
+    },
+    "Mounts": [],
+    "Names": [
+      "/inventory-api-1"
+    ],
+    "NetworkSettings": {
+      "Networks": {
+        "inventory_default": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "07057afed523fd7b16cd59ba33fb9ba2752ea1a5084952923b17b45bcbdcc935",
+          "Gateway": "172.19.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.19.0.3",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "92:30:d6:3a:43:04",
+          "NetworkID": "657c001b371ab99a4193c43d8b757e1339369a1a233d7ac4f13c18682d334688"
+        }
+      }
+    },
+    "Portainer": {
+      "ResourceControl": {
+        "Id": 1,
+        "ResourceId": "1_inventory",
+        "SubResourceIds": [],
+        "Type": 6,
+        "UserAccesses": [],
+        "TeamAccesses": [],
+        "Public": false,
+        "AdministratorsOnly": true,
+        "System": false
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 80,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 11 minutes"
+  },
+  {
+    "Command": "docker-entrypoint.sh postgres",
+    "Created": 1796633340,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "inventory_default"
+    },
+    "Id": "4641063e99af3c2675cded33843cae8f50d705b7facff08a0a7190058054d435",
+    "Image": "postgres:17-alpine",
+    "ImageID": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+    "ImageManifestDescriptor": {
+      "annotations": {
+        "com.docker.official-images.bashbrew.arch": "arm64v8",
+        "org.opencontainers.image.base.digest": "sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29",
+        "org.opencontainers.image.base.name": "alpine:3.24",
+        "org.opencontainers.image.created": "2026-11-18T21:30:07Z",
+        "org.opencontainers.image.revision": "ac9627dcf544a8454f212a12ddeebfcdc0803d3e",
+        "org.opencontainers.image.source": "https://github.com/docker-library/postgres.git#ac9627dcf544a8454f212a12ddeebfcdc0803d3e:17/alpine3.24",
+        "org.opencontainers.image.url": "https://hub.docker.com/_/postgres",
+        "org.opencontainers.image.version": "17.12-alpine3.24"
+      },
+      "digest": "sha256:e5f8ac607c7d44a0da3a42712a3e978b75fb1757e9f3e1488cd0cca4dbec76e9",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux",
+        "variant": "v8"
+      },
+      "size": 2680
+    },
+    "Labels": {
+      "com.docker.compose.config-hash": "7b262771a127941db19d4d57f15725586e975e59080d068c0091122a8a920e42",
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.depends_on": "",
+      "com.docker.compose.image": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "inventory",
+      "com.docker.compose.project.config_files": "/data/compose/1/docker-compose.yml",
+      "com.docker.compose.project.working_dir": "/data/compose/1",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.version": ""
+    },
+    "Mounts": [
+      {
+        "Destination": "/var/lib/postgresql/data",
+        "Driver": "local",
+        "Mode": "rw",
+        "Name": "inventory_db-data",
+        "Propagation": "",
+        "RW": true,
+        "Source": "/var/lib/docker/volumes/inventory_db-data/_data",
+        "Type": "volume"
+      }
+    ],
+    "Names": [
+      "/inventory-db-1"
+    ],
+    "NetworkSettings": {
+      "Networks": {
+        "inventory_default": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "cf0bc02545730327e8f12f179d2ae8a675773c7063ca5ae7fdb39c87f89ec458",
+          "Gateway": "172.19.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.19.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "66:13:28:33:9d:33",
+          "NetworkID": "657c001b371ab99a4193c43d8b757e1339369a1a233d7ac4f13c18682d334688"
+        }
+      }
+    },
+    "Portainer": {
+      "ResourceControl": {
+        "Id": 1,
+        "ResourceId": "1_inventory",
+        "SubResourceIds": [],
+        "Type": 6,
+        "UserAccesses": [],
+        "TeamAccesses": [],
+        "Public": false,
+        "AdministratorsOnly": true,
+        "System": false
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 5432,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 11 minutes"
+  },
+  {
+    "Command": "docker-entrypoint.sh postgres",
+    "Created": 1796633340,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "ledger"
+    },
+    "Id": "7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489",
+    "Image": "postgres:17-alpine",
+    "ImageID": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+    "ImageManifestDescriptor": {
+      "annotations": {
+        "com.docker.official-images.bashbrew.arch": "arm64v8",
+        "org.opencontainers.image.base.digest": "sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29",
+        "org.opencontainers.image.base.name": "alpine:3.24",
+        "org.opencontainers.image.created": "2026-11-18T21:30:07Z",
+        "org.opencontainers.image.revision": "ac9627dcf544a8454f212a12ddeebfcdc0803d3e",
+        "org.opencontainers.image.source": "https://github.com/docker-library/postgres.git#ac9627dcf544a8454f212a12ddeebfcdc0803d3e:17/alpine3.24",
+        "org.opencontainers.image.url": "https://hub.docker.com/_/postgres",
+        "org.opencontainers.image.version": "17.12-alpine3.24"
+      },
+      "digest": "sha256:e5f8ac607c7d44a0da3a42712a3e978b75fb1757e9f3e1488cd0cca4dbec76e9",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux",
+        "variant": "v8"
+      },
+      "size": 2680
+    },
+    "Labels": {},
+    "Mounts": [
+      {
+        "Destination": "/var/lib/postgresql/data",
+        "Driver": "local",
+        "Mode": "z",
+        "Name": "ledger-data",
+        "Propagation": "",
+        "RW": true,
+        "Source": "/var/lib/docker/volumes/ledger-data/_data",
+        "Type": "volume"
+      }
+    ],
+    "Names": [
+      "/ledger-db"
+    ],
+    "NetworkSettings": {
+      "Networks": {
+        "ledger": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "5bf42bd797a12eca726b4767ab24e5611578363b8013d590101244751cd3f009",
+          "Gateway": "172.18.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.18.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "e2:8a:7f:7e:b5:2a",
+          "NetworkID": "6c875e5cd94c150416b7d2da6b09d5d22c1e8fd486693f06323fa4a76ac3ff1f"
+        }
+      }
+    },
+    "Portainer": {
+      "ResourceControl": {
+        "Id": 3,
+        "ResourceId": "7a6817a03efed1935e7bbc1564887d2055cded276bde22a24020d970f66dd489",
+        "SubResourceIds": [],
+        "Type": 1,
+        "UserAccesses": [
+          {
+            "UserId": 1,
+            "AccessLevel": 1
+          }
+        ],
+        "TeamAccesses": [],
+        "Public": false,
+        "AdministratorsOnly": false,
+        "System": false
+      }
+    },
+    "Ports": [
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 5432,
+        "PublicPort": 5436,
+        "Type": "tcp"
+      },
+      {
+        "IP": "::",
+        "PrivatePort": 5432,
+        "PublicPort": 5436,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 11 minutes"
+  },
+  {
+    "Command": "/portainer",
+    "Created": 1796633295,
+    "Health": {
+      "FailingStreak": 0,
+      "Status": "none"
+    },
+    "HostConfig": {
+      "NetworkMode": "bridge"
+    },
+    "Id": "d38f3abf1be6bae2da9b366eb16cf4f3131e8226d6c347f8c9ae14a1a1b568d5",
+    "Image": "portainer/portainer-ce:2.45.4",
+    "ImageID": "sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639",
+    "ImageManifestDescriptor": {
+      "digest": "sha256:ef2dcb39b638ef9f951211681d7e5ad9ef2bc63338483230bbac88f35bc4f931",
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux"
+      },
+      "size": 1618
+    },
+    "IsPortainer": true,
+    "Labels": {
+      "com.docker.desktop.extension.api.version": ">= 0.2.2",
+      "com.docker.desktop.extension.icon": "https://portainer-io-assets.sfo2.cdn.digitaloceanspaces.com/logos/portainer.png",
+      "com.docker.extension.additional-urls": "[{\"title\":\"Website\",\"url\":\"https://www.portainer.io?utm_campaign=DockerCon&utm_source=DockerDesktop\"},{\"title\":\"Documentation\",\"url\":\"https://docs.portainer.io\"},{\"title\":\"Support\",\"url\":\"https://join.slack.com/t/portainer/shared_invite/zt-txh3ljab-52QHTyjCqbe5RibC2lcjKA\"}]",
+      "com.docker.extension.detailed-description": "<p data-renderer-start-pos=\"226\">Portainer&rsquo;s Docker Desktop extension gives you access to all of Portainer&rsquo;s rich management functionality within your docker desktop experience.</p><h2 data-renderer-start-pos=\"374\">With Portainer you can:</h2><ul><li>See all your running containers</li><li>Easily view all of your container logs</li><li>Console into containers</li><li>Easily deploy your code into containers using a simple form</li><li>Turn your YAML into custom templates for easy reuse</li></ul><h2 data-renderer-start-pos=\"660\">About Portainer&nbsp;</h2><p data-renderer-start-pos=\"680\">Portainer is the worlds&rsquo; most popular universal container management platform with more than 650,000 active monthly users. Portainer can be used to manage Docker Standalone, Kubernetes and Docker Swarm environments through a single common interface. It includes a simple GitOps automation engine and a Kube API.&nbsp;</p><p data-renderer-start-pos=\"1006\">Portainer Business Edition is our fully supported commercial grade product for business-wide use. It includes all the functionality that businesses need to manage containers at scale. Visit <a class=\"sc-jKJlTe dPfAtb\" href=\"http://portainer.io/\" title=\"http://Portainer.io\" data-renderer-mark=\"true\">Portainer.io</a> to learn more about Portainer Business and <a class=\"sc-jKJlTe dPfAtb\" href=\"http://portainer.io/take-3?utm_campaign=DockerCon&amp;utm_source=Docker%20Desktop\" title=\"http://portainer.io/take-3?utm_campaign=DockerCon&amp;utm_source=Docker%20Desktop\" data-renderer-mark=\"true\">get 3 free nodes.</a></p>",
+      "com.docker.extension.publisher-url": "https://www.portainer.io",
+      "com.docker.extension.screenshots": "[{\"alt\": \"screenshot one\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-1.png\"},{\"alt\": \"screenshot two\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-2.png\"},{\"alt\": \"screenshot three\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-3.png\"},{\"alt\": \"screenshot four\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-4.png\"},{\"alt\": \"screenshot five\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-5.png\"},{\"alt\": \"screenshot six\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-6.png\"},{\"alt\": \"screenshot seven\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-7.png\"},{\"alt\": \"screenshot eight\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-8.png\"},{\"alt\": \"screenshot nine\", \"url\": \"https://portainer-io-assets.sfo2.digitaloceanspaces.com/screenshots/docker-extension-9.png\"}]",
+      "git_commit": "d859bc0",
+      "io.portainer.server": "true",
+      "org.opencontainers.image.created": "2026-11-18T20:18:53Z",
+      "org.opencontainers.image.description": "Portainer Community Edition server.",
+      "org.opencontainers.image.documentation": "https://docs.portainer.io",
+      "org.opencontainers.image.revision": "d859bc0",
+      "org.opencontainers.image.title": "Portainer CE",
+      "org.opencontainers.image.url": "https://www.portainer.io",
+      "org.opencontainers.image.vendor": "Portainer.io"
+    },
+    "Mounts": [
+      {
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "z",
+        "Name": "portainer_data",
+        "Propagation": "",
+        "RW": true,
+        "Source": "/var/lib/docker/volumes/portainer_data/_data",
+        "Type": "volume"
+      },
+      {
+        "Destination": "/var/run/docker.sock",
+        "Mode": "",
+        "Propagation": "rprivate",
+        "RW": true,
+        "Source": "/var/run/docker.sock",
+        "Type": "bind"
+      }
+    ],
+    "Names": [
+      "/portainer"
+    ],
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "Aliases": null,
+          "DNSNames": null,
+          "DriverOpts": null,
+          "EndpointID": "1943b37401a83b603e600430446d9181485ab16f2b471eca443e0adb2b0c7e98",
+          "Gateway": "172.17.0.1",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "GwPriority": 0,
+          "IPAMConfig": null,
+          "IPAddress": "172.17.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "Links": null,
+          "MacAddress": "8a:64:db:4e:f6:b3",
+          "NetworkID": "b1b227f8cd5a1877574ae439635bd325bc0d8c3b6870c883054e5a6c6eba6812"
+        }
+      }
+    },
+    "Ports": [
+      {
+        "IP": "",
+        "PrivatePort": 8000,
+        "Type": "tcp"
+      },
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 9000,
+        "PublicPort": 9000,
+        "Type": "tcp"
+      },
+      {
+        "IP": "::",
+        "PrivatePort": 9000,
+        "PublicPort": 9000,
+        "Type": "tcp"
+      },
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 9443,
+        "PublicPort": 9443,
+        "Type": "tcp"
+      },
+      {
+        "IP": "::",
+        "PrivatePort": 9443,
+        "PublicPort": 9443,
+        "Type": "tcp"
+      }
+    ],
+    "State": "running",
+    "Status": "Up 11 minutes"
+  }
+]

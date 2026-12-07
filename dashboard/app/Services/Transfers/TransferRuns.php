@@ -96,6 +96,7 @@ final readonly class TransferRuns
         ?BackupRun $safety = null,
         ?string $sealedSource = null,
         ?string $reservedTaskId = null,
+        ?ImportSourceKind $sourceKind = null,
     ): DataImportRun {
         $run = new DataImportRun([
             'team_id' => $instance->team_id,
@@ -103,7 +104,7 @@ final readonly class TransferRuns
             'subject' => $subject,
             'volume_id' => $volume?->id,
             'transfer_id' => $transfer?->id,
-            'source_kind' => $transfer instanceof DataTransfer ? ImportSourceKind::File : ImportSourceKind::Url,
+            'source_kind' => $sourceKind ?? ($transfer instanceof DataTransfer ? ImportSourceKind::File : ImportSourceKind::Url),
             'source_label' => mb_strcut($label, 0, 255),
             'server_id' => $serverId,
             'replace' => $replace,

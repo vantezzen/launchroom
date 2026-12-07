@@ -49,7 +49,15 @@ const (
 const (
 	HelperVolume = "volume"
 	HelperAccess = "access"
-	RoleUpdater  = "updater"
+	// HelperForeignRead marks the never-started helper that reads another
+	// platform's volume read-only for a same-host copy (D142).
+	HelperForeignRead = "foreign-read"
+	// HelperImport and HelperImportCheck mark a database import's
+	// throwaway (backup.helperImport, helperImportCheck): the only
+	// containers that may join ImportNetwork.
+	HelperImport      = "import"
+	HelperImportCheck = "import-check"
+	RoleUpdater       = "updater"
 )
 
 // System components: NodeState.system keys and LabelSystem values.
@@ -75,6 +83,7 @@ const (
 	RunOncePrefix      = "lr-run-"
 	VolumeHelperPrefix = "lr-vol-"
 	AccessHelperPrefix = "lr-acc-"
+	ForeignReadPrefix  = "lr-xvol-"
 	UpdaterPrefix      = SystemPrefix + "update-"
 	// LocalImagePrefix is the repository prefix of images launchroomd
 	// imports itself (the volume helper).
@@ -95,6 +104,10 @@ const (
 	AmbassadorNetwork      = SystemPrefix + "ambassador"
 	AmbassadorConfigVolume = SystemPrefix + "ambassador-config"
 	AmbassadorImageRepo    = SystemPrefix + "ambassador"
+	// ImportNetwork is the import relay's bridge (D142): only import
+	// throwaways with a same-host source join it, and they reach nothing on
+	// it but launchroomd's relay on its gateway.
+	ImportNetwork = SystemPrefix + "import"
 	// BuildkitAppArmorProfile is the host profile the installers load on
 	// hosts with kernel.apparmor_restrict_unprivileged_userns=1 (D58).
 	BuildkitAppArmorProfile = "launchroom-buildkit"
@@ -121,6 +134,7 @@ var (
 	ReObjectName   = regexp.MustCompile(`^lr-[a-z0-9][a-z0-9_.-]{0,120}$`)
 	ReVolumeHelper = regexp.MustCompile(`^` + VolumeHelperPrefix + `[a-f0-9]{12}$`)
 	ReAccessHelper = regexp.MustCompile(`^` + AccessHelperPrefix + `[a-f0-9]{12}$`)
+	ReForeignRead  = regexp.MustCompile(`^` + ForeignReadPrefix + `[a-f0-9]{12}$`)
 	ReUpdater      = regexp.MustCompile(`^` + UpdaterPrefix + `[a-z0-9]{26}$`)
 )
 
@@ -146,6 +160,9 @@ func UpdaterStep(id state.TaskID, step string) string { return Updater(id) + "-"
 
 // VolumeHelper returns a fresh volume helper container name.
 func VolumeHelper() string { return VolumeHelperPrefix + randomHex(6) }
+
+// ForeignReadHelper returns a fresh foreign-read helper container name.
+func ForeignReadHelper() string { return ForeignReadPrefix + randomHex(6) }
 
 // AccessHelper returns a fresh access helper container name.
 func AccessHelper() string { return AccessHelperPrefix + randomHex(6) }

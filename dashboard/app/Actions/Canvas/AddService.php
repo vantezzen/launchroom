@@ -17,6 +17,7 @@ use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 use App\Data\Services\ServiceSource;
 use App\Data\Services\UpdateServiceSettingsData;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DatabaseEngine;
 use App\Enums\ServiceKind;
 use App\Events\CanvasChanged;
@@ -50,6 +51,7 @@ final readonly class AddService
         private CreateConnection $createConnection,
         private ConnectionPreview $connectionPreview,
         private GitProviders $providers,
+        private StorageEngines $storage,
     ) {}
 
     public function handle(Project $project, Environment $environment, AddServiceData $data, User $user, AuditActor $actor): Service
@@ -79,7 +81,7 @@ final readonly class AddService
                 $layout->save();
             }
 
-            foreach ($data->kind === ServiceKind::Database ? $data->connectTo ?? [] : [] as $consumerId) {
+            foreach ($data->kind->isManaged() ? $data->connectTo ?? [] : [] as $consumerId) {
                 $consumer = $project->services()->where('public_id', $consumerId)->with('parent')->first();
 
                 if (! $consumer instanceof Service) {
@@ -107,6 +109,7 @@ final readonly class AddService
             ServiceKind::App => $this->gitSource($project, $data),
             ServiceKind::Image => ImageSource::validateAndCreate(['reference' => (string) $data->image]),
             ServiceKind::Database => ! $data->engine instanceof DatabaseEngine || $data->version === null ? null : new DatabaseSource($data->engine, $data->version, $data->flavour),
+            ServiceKind::Bucket => $this->storage->source($data->buckets ?? []),
             ServiceKind::Worker, ServiceKind::Cron => null,
         };
     }

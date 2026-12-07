@@ -34,6 +34,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final readonly class UseDashboardOrigin
 {
+    /** The session cookie's prefix on plain-http loopback origins (D141). */
+    public const string LOOPBACK_COOKIE_PREFIX = 'loopback-';
+
     public function __construct(
         private DashboardOrigin $origin,
     ) {}
@@ -46,6 +49,18 @@ final readonly class UseDashboardOrigin
         $this->origin->apply();
 
         $host = strtolower($request->getHost());
+
+        if (self::isTunnel($request)) {
+            // The dashboard through an SSH tunnel to its loopback port
+            // (side-by-side installs, D141): WebKit (Safari) drops Secure
+            // cookies on http://localhost, so the session and XSRF cookies
+            // lose Secure and the `__Host-` prefix (which requires it) here
+            // only (docs/09 R52).
+            config([
+                'session.secure' => false,
+                'session.cookie' => self::LOOPBACK_COOKIE_PREFIX.DashboardOrigin::baseCookieName(config()->string('session.cookie')),
+            ]);
+        }
 
         if ($host === $this->origin->canonicalHost() || Origin::isLoopback($host)) {
             return $next($request);
@@ -71,6 +86,35 @@ final readonly class UseDashboardOrigin
         }
 
         return $next($request);
+    }
+
+    /**
+     * A plain-http request a browser sent straight to the dashboard's
+     * loopback port, as an SSH tunnel delivers it. Decided from what a proxy
+     * can't make up: the raw Host header (never X-Forwarded-Host, which
+     * getHost() reads from a trusted proxy) names a loopback host, the
+     * connection itself isn't TLS (never X-Forwarded-Proto), and no
+     * forwarding header is present at all. launchroomd's Caddy sets
+     * X-Forwarded-For, -Proto and -Host on every request it proxies and
+     * routes only the hosts of its routes, so nothing it forwards qualifies,
+     * whatever Host or X-Forwarded-* a client sent; the port itself is
+     * published on 127.0.0.1 only.
+     */
+    public static function isTunnel(Request $request): bool
+    {
+        $host = (string) $request->headers->get('host', '');
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+
+        $https = $request->server->get('HTTPS');
+
+        if (! Origin::isLoopback($host) || ($https && (! is_string($https) || strtolower($https) !== 'off'))) {
+            return false;
+        }
+
+        return array_all(
+            ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'x-forwarded-port', 'x-forwarded-prefix', 'forwarded', 'x-real-ip'],
+            fn (string $header): bool => ! $request->headers->has($header),
+        );
     }
 
     private function redirect(Request $request): Response

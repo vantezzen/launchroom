@@ -1,0 +1,237 @@
+{
+ "Id": "ae91968a2cdf1f3c5caf1e08d6f49c26887a394be1d8acafa05fda6ad3981af7",
+ "Created": "2026-12-07T09:57:35.345864925Z",
+ "Path": "httpd",
+ "Args": [
+  "-f",
+  "-p",
+  "80"
+ ],
+ "State": {
+  "Status": "created",
+  "Running": false,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 0,
+  "ExitCode": 0,
+  "Error": "",
+  "StartedAt": "0001-01-01T00:00:00Z",
+  "FinishedAt": "0001-01-01T00:00:00Z"
+ },
+ "Image": "sha256:ad4f11f7c85f87c0a6d6c0fe492ad53f9cdcff6e8c88b881360c70eff701c67b",
+ "ResolvConfPath": "",
+ "HostnamePath": "",
+ "HostsPath": "",
+ "LogPath": "",
+ "Name": "/launchroom-dev-p3b1-golden",
+ "RestartCount": 0,
+ "Driver": "overlay2",
+ "Platform": "linux",
+ "MountLabel": "",
+ "ProcessLabel": "",
+ "AppArmorProfile": "",
+ "ExecIDs": null,
+ "HostConfig": {
+  "Binds": [
+   "launchroom-dev-p3b1-bindvol:/data",
+   "/tmp:/hostdir:ro"
+  ],
+  "ContainerIDFile": "",
+  "LogConfig": {
+   "Type": "json-file",
+   "Config": {
+    "max-file": "5",
+    "max-size": "5m"
+   }
+  },
+  "NetworkMode": "bridge",
+  "PortBindings": {
+   "80/tcp": [
+    {
+     "HostIp": "127.0.0.1",
+     "HostPort": "18081"
+    }
+   ]
+  },
+  "RestartPolicy": {
+   "Name": "unless-stopped",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "VolumeDriver": "",
+  "VolumesFrom": null,
+  "ConsoleSize": [
+   0,
+   0
+  ],
+  "CapAdd": [
+   "CAP_NET_ADMIN"
+  ],
+  "CapDrop": null,
+  "CgroupnsMode": "private",
+  "Dns": [
+   "1.1.1.1"
+  ],
+  "DnsOptions": [],
+  "DnsSearch": [],
+  "ExtraHosts": [
+   "db.local:10.0.0.5"
+  ],
+  "GroupAdd": null,
+  "IpcMode": "private",
+  "Cgroup": "",
+  "Links": null,
+  "OomScoreAdj": 0,
+  "PidMode": "",
+  "Privileged": true,
+  "PublishAllPorts": false,
+  "ReadonlyRootfs": false,
+  "SecurityOpt": [
+   "label=disable"
+  ],
+  "Tmpfs": {
+   "/run": "size=64m"
+  },
+  "UTSMode": "",
+  "UsernsMode": "",
+  "ShmSize": 67108864,
+  "Runtime": "runc",
+  "Isolation": "",
+  "CpuShares": 0,
+  "Memory": 268435456,
+  "NanoCpus": 500000000,
+  "CgroupParent": "",
+  "BlkioWeight": 0,
+  "BlkioWeightDevice": [],
+  "BlkioDeviceReadBps": [],
+  "BlkioDeviceWriteBps": [],
+  "BlkioDeviceReadIOps": [],
+  "BlkioDeviceWriteIOps": [],
+  "CpuPeriod": 0,
+  "CpuQuota": 0,
+  "CpuRealtimePeriod": 0,
+  "CpuRealtimeRuntime": 0,
+  "CpusetCpus": "",
+  "CpusetMems": "",
+  "Devices": [
+   {
+    "PathOnHost": "/dev/null",
+    "PathInContainer": "/dev/xnull",
+    "CgroupPermissions": "rwm"
+   }
+  ],
+  "DeviceCgroupRules": null,
+  "DeviceRequests": null,
+  "MemoryReservation": 0,
+  "MemorySwap": 536870912,
+  "MemorySwappiness": null,
+  "OomKillDisable": false,
+  "PidsLimit": null,
+  "Ulimits": [],
+  "CpuCount": 0,
+  "CpuPercent": 0,
+  "IOMaximumIOps": 0,
+  "IOMaximumBandwidth": 0,
+  "MaskedPaths": null,
+  "ReadonlyPaths": null
+ },
+ "GraphDriver": {
+  "Data": {
+   "ID": "ae91968a2cdf1f3c5caf1e08d6f49c26887a394be1d8acafa05fda6ad3981af7",
+   "LowerDir": "/var/lib/docker/overlay2/e986d0dcecd29e1576104672ac0784233f107524b451b12e2c4a49992b4cf222-init/diff:/var/lib/docker/overlay2/5f42c2cea0ff1ecdfa65d2465822f6e1fcc60eac129b82714de963ddc37707a6/diff",
+   "MergedDir": "/var/lib/docker/overlay2/e986d0dcecd29e1576104672ac0784233f107524b451b12e2c4a49992b4cf222/merged",
+   "UpperDir": "/var/lib/docker/overlay2/e986d0dcecd29e1576104672ac0784233f107524b451b12e2c4a49992b4cf222/diff",
+   "WorkDir": "/var/lib/docker/overlay2/e986d0dcecd29e1576104672ac0784233f107524b451b12e2c4a49992b4cf222/work"
+  },
+  "Name": "overlay2"
+ },
+ "Mounts": [
+  {
+   "Type": "bind",
+   "Source": "/tmp",
+   "Destination": "/hostdir",
+   "Mode": "ro",
+   "RW": false,
+   "Propagation": "rprivate"
+  },
+  {
+   "Type": "volume",
+   "Name": "launchroom-dev-p3b1-bindvol",
+   "Source": "/var/lib/docker/volumes/launchroom-dev-p3b1-bindvol/_data",
+   "Destination": "/data",
+   "Driver": "local",
+   "Mode": "z",
+   "RW": true,
+   "Propagation": ""
+  }
+ ],
+ "Config": {
+  "Hostname": "ae91968a2cdf",
+  "Domainname": "",
+  "User": "1000",
+  "AttachStdin": false,
+  "AttachStdout": true,
+  "AttachStderr": true,
+  "ExposedPorts": {
+   "80/tcp": {}
+  },
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "DATABASE_URL=postgres://shop:hunter2@db:5432/shop",
+   "SECRET_KEY=abc123",
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  ],
+  "Cmd": [
+   "httpd",
+   "-f",
+   "-p",
+   "80"
+  ],
+  "Healthcheck": {
+   "Test": [
+    "CMD-SHELL",
+    "curl -H \"Authorization: Bearer tok\" localhost"
+   ]
+  },
+  "Image": "busybox:1.37",
+  "Volumes": null,
+  "WorkingDir": "/app",
+  "Entrypoint": null,
+  "Labels": {
+   "com.docker.compose.project": "shop",
+   "com.docker.compose.service": "web",
+   "traefik.http.middlewares.auth.basicauth.users": "admin:$apr1$secret",
+   "traefik.http.routers.web.rule": "Host(`shop.example.com`)"
+  },
+  "StopSignal": "SIGINT",
+  "StopTimeout": 20
+ },
+ "NetworkSettings": {
+  "SandboxID": "",
+  "SandboxKey": "",
+  "Ports": {},
+  "Networks": {
+   "bridge": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": null,
+    "DriverOpts": null,
+    "GwPriority": 0,
+    "NetworkID": "",
+    "EndpointID": "",
+    "Gateway": "",
+    "IPAddress": "",
+    "MacAddress": "",
+    "IPPrefixLen": 0,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": null
+   }
+  }
+ }
+}

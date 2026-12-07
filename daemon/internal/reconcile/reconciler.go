@@ -31,7 +31,7 @@ const (
 // Ingress converges the system Caddy and its config (caddy.Manager); it
 // resolves same-server upstreams through the reconciler's observation.
 type Ingress interface {
-	Sync(ctx context.Context, sys state.SystemContainer, routes []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus
+	Sync(ctx context.Context, sys state.CaddySpec, routes []state.RouteSpec, resolve ingress.Resolver) *state.IngressStatus
 }
 
 // EnvOpener decrypts a workload's sealed env (sealed.OpenWorkloadEnv bound to the daemon key).
@@ -79,8 +79,10 @@ type Options struct {
 	OpenHeaders HeaderOpener
 	// Request sends cron requests (default cronrequest.Do).
 	Request Requester
-	Log     *slog.Logger
-	Now     func() time.Time
+	// BucketSetup creates Bucket services' buckets (default SetupBuckets, D144).
+	BucketSetup BucketSetup
+	Log         *slog.Logger
+	Now         func() time.Time
 }
 
 // Reconciler converges Docker to a NodeState. Reconcile must not be called
@@ -123,6 +125,8 @@ type Reconciler struct {
 	passHealth passHealth
 	// cron: the "Request a path" crons (cronrequest.go, D139).
 	cron cronBook
+	// bucketBook: the Bucket service step (buckets.go, D144).
+	bucketBook bucketBook
 }
 
 type observed struct {
@@ -251,6 +255,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	}
 	r.syncHealth(ns) //nolint:contextcheck // probes run on the monitor's own long-lived context
 	r.liveness(ctx, ns)
+	r.buckets(ctx, ns)
 	if r.o.Ingress != nil {
 		st := r.o.Ingress.Sync(ctx, ns.System.Caddy, r.routes(ns), r.resolve)
 		r.mu.Lock()
@@ -889,6 +894,9 @@ func (r *Reconciler) Snapshot() (version int64, workloads []state.WorkloadStatus
 		ws.Image = r.imageFactsLocked(s.Image)
 		if ws.Failure == nil {
 			ws.Failure = r.startFailureLocked(s.ID, op, now)
+		}
+		if ws.Issue == nil && s.Buckets != nil {
+			ws.Issue = r.bucketIssue(s.ID, now)
 		}
 		if asleep[s.ID] && op != nil && s.Role == state.RoleServing {
 			hibernatingPhase(&ws, op.c)

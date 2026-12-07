@@ -10,6 +10,7 @@ use App\Actions\Domains\RemoveDomain;
 use App\Actions\Services\AddServiceVolume;
 use App\Actions\Services\CancelServiceRemoval;
 use App\Actions\Services\ChangeRootDirectory;
+use App\Actions\Services\ChangeServiceBuckets;
 use App\Actions\Services\ChangeServiceImage;
 use App\Actions\Services\CreateService;
 use App\Actions\Services\RenameService;
@@ -20,7 +21,10 @@ use App\Data\ConfigAsCode\ConfigFileProblemData;
 use App\Data\ConfigAsCode\ManagedConfigData;
 use App\Data\ConfigAsCode\ManagedServiceData;
 use App\Data\Services\AddVolumeData;
+use App\Data\Services\BucketSettings;
+use App\Data\Services\BucketSource;
 use App\Data\Services\BuildSettings;
+use App\Data\Services\ChangeBucketsData;
 use App\Data\Services\ChangeImageData;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DeploySettings;
@@ -31,6 +35,7 @@ use App\Data\Services\ScalingSettings;
 use App\Data\Services\ServiceSources;
 use App\Data\Services\UpdateServiceSettingsData;
 use App\Data\Variables\VariableTargetRow;
+use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\ConfigAsCode\ConfigTrust;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
@@ -103,6 +108,8 @@ final class StageConfigFile
         private readonly RemoveDomain $removeDomain,
         private readonly AddServiceVolume $addVolume,
         private readonly CreateConnection $connect,
+        private readonly StorageEngines $storageEngines,
+        private readonly ChangeServiceBuckets $changeBuckets,
     ) {}
 
     /**
@@ -245,6 +252,11 @@ final class StageConfigFile
         $domains = $this->applyDomains($instance, $effective, $config, $previous, $actor);
         $this->applyVolumes($instance, $effective, $config, $actor);
 
+        if ($kind === ServiceKind::Bucket && array_key_exists('buckets', $config)) {
+            $this->applyBuckets($service, $effective, $config, $actor);
+            $fields[] = 'buckets';
+        }
+
         foreach (['volumes', 'connections'] as $key) {
             if (array_key_exists($key, $config)) {
                 $fields[] = $key;
@@ -288,6 +300,7 @@ final class StageConfigFile
             ServiceKind::App => $this->gitSource($repository, is_string($config['rootDirectory'] ?? null) ? $config['rootDirectory'] : ''),
             ServiceKind::Image => ServiceSources::validated(['type' => ServiceSourceType::Image->value, 'reference' => Arrays::str($config['image'] ?? null)]),
             ServiceKind::Database => ServiceSources::validated(['type' => ServiceSourceType::Database->value, 'engine' => Arrays::str($config['engine'] ?? null), 'version' => Arrays::str($config['version'] ?? null)]),
+            ServiceKind::Bucket => $this->storageEngines->source($this->buckets($config)),
             default => null,
         };
         $parentId = null;
@@ -612,6 +625,63 @@ final class StageConfigFile
         sort($hostnames);
 
         return $hostnames;
+    }
+
+    /**
+     * A Bucket service's buckets as the file lists them (D144): new ones are
+     * created, `public` follows the file, and a bucket the file leaves out
+     * stays (launchroom never deletes a bucket, its files would go with it).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function applyBuckets(Service $service, EffectiveService $effective, array $config, AuditActor $actor): void
+    {
+        $source = $service->source;
+
+        if (! $source instanceof BucketSource) {
+            return;
+        }
+
+        $wanted = [];
+
+        foreach ($this->buckets($config) as $bucket) {
+            $wanted[$bucket->name] = $bucket;
+        }
+
+        $next = [];
+
+        foreach ($source->buckets as $bucket) {
+            $next[] = $wanted[$bucket->name] ?? $bucket;
+
+            if (! isset($wanted[$bucket->name])) {
+                $this->ignored[] = $this->problems->at($effective->pointerFor('buckets'), "{$bucket->name} stays: launchroom never deletes a bucket. Remove it in the dashboard.");
+            }
+
+            unset($wanted[$bucket->name]);
+        }
+
+        try {
+            $this->changeBuckets->handle($service, new ChangeBucketsData([...$next, ...array_values($wanted)]), $actor);
+        } catch (DomainRuleViolation $e) {
+            $this->errors[] = $this->problems->at($effective->pointerFor('buckets'), "{$effective->slug}: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return list<BucketSettings>
+     */
+    private function buckets(array $config): array
+    {
+        $out = [];
+
+        foreach (is_array($config['buckets'] ?? null) ? $config['buckets'] : [] as $bucket) {
+            if (is_array($bucket) && is_string($bucket['name'] ?? null)) {
+                $out[] = new BucketSettings($bucket['name'], ($bucket['public'] ?? false) === true);
+            }
+        }
+
+        return $out;
     }
 
     /**

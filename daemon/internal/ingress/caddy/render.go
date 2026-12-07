@@ -33,8 +33,16 @@ type Options struct {
 	AdminListen string
 	// AskURL is the daemon's on-demand TLS permission endpoint, e.g. http://127.0.0.1:2021/caddy/ask.
 	AskURL string
-	// HTTPPort and HTTPSPort are where Caddy listens (80/443).
+	// HTTPPort and HTTPSPort are where Caddy listens (80/443; the loopback
+	// ports of LR_INGRESS_STANDBY_PORTS in standby).
 	HTTPPort, HTTPSPort int
+	// Standby renders the standby edge of a side-by-side install (D141):
+	// both servers listen on 127.0.0.1 only, certificates are automated only
+	// for hosts the DNS provider covers (DNS-01, with HTTP-01 and TLS-ALPN-01
+	// switched off) and for the internal CA, nothing is issued on demand.
+	// Another proxy holds 80/443 meanwhile, so any other challenge would
+	// fail and count toward the CA's failed-validation limit.
+	Standby bool
 	// RedirectHTTPSPort is the public HTTPS port used in redirects (443, or the host-mapped port in dev).
 	RedirectHTTPSPort int
 	// ForwardAuthOrigins are the "scheme://host:port" origins (port always
@@ -535,6 +543,10 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		} else if r.Spec.Stopped {
 			// The service was stopped in launchroom (D68): nothing to proxy.
 			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageStopped, 503)}, traceOriginVar, traceOriginStopped)})
+		} else if r.Spec.Maintenance {
+			// The service is held while Copy latest data replaces its
+			// database (D145): a maintenance page until the copy ended.
+			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageMaintenance, 503)}, traceOriginVar, traceOriginEdge)})
 		} else if r.Spec.Protection != nil && !o.forwardAuthAllowed(r.Spec.Protection) {
 			// Fail closed: a protected route is never served without its check.
 			sub = append(sub, obj{"handle": o.withTraceVars([]any{o.page(pageRefusedAuth, 403)}, traceOriginVar, traceOriginRefused)})
@@ -569,6 +581,10 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			"terminal": true,
 		})
 	}
+	var automate []string
+	if o.Standby {
+		automate, acmeHosts, onDemandHosts = standbyHosts(internalHosts, acmeHosts, onDemandHosts, t.DNS)
+	}
 	notFound := obj{"handle": o.withTraceVars([]any{o.page(pageNotFound, 404)}, traceOriginVar, traceOriginNoRoute), "terminal": true}
 	httpsRoutes = append(httpsRoutes, notFound)
 	httpRoutes = append(httpRoutes, notFound)
@@ -582,14 +598,19 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			delete(wildcards, n)
 		}
 	}
-	var automate []string
+	var wild []string
 	if len(wildcards) > 0 {
 		for w := range wildcards {
-			automate = append(automate, w)
+			wild = append(wild, w)
 		}
-		slices.Sort(automate)
-		policies = append(policies, obj{"subjects": automate, "issuers": []any{o.acmeIssuer(dnsChallenge(t.DNS))}})
+		slices.Sort(wild)
+		policies = append(policies, obj{"subjects": wild, "issuers": []any{o.acmeIssuer(o.dnsChallenges(t.DNS))}})
 	}
+	if o.Standby && len(automate) > len(internalHosts) {
+		// The hosts the DNS provider covers, one certificate each.
+		policies = append(policies, obj{"subjects": automate[len(internalHosts):], "issuers": []any{o.acmeIssuer(o.dnsChallenges(t.DNS))}})
+	}
+	automate = append(automate, wild...)
 	if len(onDemandHosts) > 0 {
 		p := obj{"subjects": onDemandHosts, "on_demand": true}
 		if o.ACMEDirectory != "" {
@@ -627,11 +648,16 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		tlsApp["certificates"] = certs
 	}
 
+	autoHTTPS := obj{"disable_redirects": true}
+	if o.Standby {
+		// Only the names in tls.certificates.automate get certificates.
+		autoHTTPS["disable_certificates"] = true
+	}
 	https := obj{
-		"listen":          []string{":" + strconv.Itoa(o.HTTPSPort)},
+		"listen":          []string{o.listen(o.HTTPSPort)},
 		"routes":          httpsRoutes,
 		"errors":          obj{"routes": o.errorRoutes(routes)},
-		"automatic_https": obj{"disable_redirects": true},
+		"automatic_https": autoHTTPS,
 	}
 	if pol := clientAuthPolicies(routes, o); pol != nil {
 		https["tls_connection_policies"] = pol
@@ -645,7 +671,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 				"servers": obj{
 					serverHTTPS: https,
 					serverHTTP: obj{
-						"listen": []string{":" + strconv.Itoa(o.HTTPPort)},
+						"listen": []string{o.listen(o.HTTPPort)},
 						"routes": httpRoutes,
 					},
 				},
@@ -849,7 +875,41 @@ func forwardAuthHandler(fa state.ForwardAuth) obj {
 
 // acmeIssuer is an ACME issuer (Let's Encrypt unless overridden for tests),
 // optionally with a DNS-01 challenge.
-func (o Options) acmeIssuer(dns obj) obj {
+// listen is a server's listen address: every address, or loopback only in standby.
+func (o Options) listen(port int) string {
+	if o.Standby {
+		return "127.0.0.1:" + strconv.Itoa(port)
+	}
+	return ":" + strconv.Itoa(port)
+}
+
+// standbyHosts splits the routed hosts for the standby edge (D141): the
+// names to automate (the internal CA's first, then the hosts the DNS
+// provider covers, sorted) and nothing left for HTTP-01 or on-demand
+// issuance. The other hosts get their certificates after the switch.
+func standbyHosts(internal, acme, onDemand []string, dns *state.DNSChallengeSpec) (automate, acmeLeft, onDemandLeft []string) {
+	automate = append(automate, internal...)
+	var covered []string
+	for _, h := range slices.Concat(acme, onDemand) {
+		if dns.Covers(state.Hostname(h)) {
+			covered = append(covered, h)
+		}
+	}
+	slices.Sort(covered)
+	return append(automate, covered...), nil, nil
+}
+
+// dnsChallenges are the provider's DNS-01 challenge; in standby the other
+// challenges are switched off explicitly.
+func (o Options) dnsChallenges(d *state.DNSChallengeSpec) obj {
+	c := dnsChallenge(d)
+	if o.Standby {
+		return obj{"dns": c, "http": obj{"disabled": true}, "tls-alpn": obj{"disabled": true}}
+	}
+	return obj{"dns": c}
+}
+
+func (o Options) acmeIssuer(challenges obj) obj {
 	iss := obj{"module": "acme"}
 	if o.ACMEDirectory != "" {
 		iss["ca"] = o.ACMEDirectory
@@ -857,8 +917,8 @@ func (o Options) acmeIssuer(dns obj) obj {
 			iss["trusted_roots_pem_files"] = o.ACMERootFiles
 		}
 	}
-	if dns != nil {
-		iss["challenges"] = obj{"dns": dns}
+	if challenges != nil {
+		iss["challenges"] = challenges
 	}
 	return iss
 }

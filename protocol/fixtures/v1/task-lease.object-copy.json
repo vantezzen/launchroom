@@ -1,0 +1,111 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q1",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-07T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T09:00:00Z",
+      "spec": {
+        "mode": "inspect",
+        "source": {
+          "kind": "s3",
+          "endpoint": "https://storage.railway.app",
+          "region": "auto",
+          "bucket": "shop-uploads",
+          "prefix": "avatars/",
+          "credentials": {
+            "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs"
+          }
+        },
+        "maxBytes": 107374182400
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q2",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-07T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T09:00:00Z",
+      "spec": {
+        "mode": "copy",
+        "source": {
+          "kind": "s3",
+          "endpoint": "https://abcdefghij.supabase.co",
+          "path": "/storage/v1/s3",
+          "region": "eu-central-1",
+          "bucket": "Avatars_2024",
+          "pathStyle": true,
+          "credentials": {
+            "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs"
+          }
+        },
+        "target": {
+          "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+          "port": 5000,
+          "path": "/s3",
+          "region": "local",
+          "accessKeyEnv": "S3_PROTOCOL_ACCESS_KEY_ID",
+          "secretKeyEnv": "S3_PROTOCOL_ACCESS_KEY_SECRET",
+          "bucket": "Avatars_2024"
+        },
+        "maxBytes": 107374182400,
+        "maxObjects": 2000000
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q3",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-07T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T09:00:00Z",
+      "spec": {
+        "mode": "copy",
+        "source": {
+          "kind": "urls",
+          "database": {
+            "engine": "postgres",
+            "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7"
+          },
+          "prefixes": [
+            "https://abc123.public.blob.vercel-storage.com/"
+          ]
+        },
+        "target": {
+          "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+          "port": 7070,
+          "region": "us-east-1",
+          "accessKeyEnv": "ROOT_ACCESS_KEY",
+          "secretKeyEnv": "ROOT_SECRET_KEY",
+          "bucket": "uploads",
+          "createBucket": true,
+          "prefix": "blob/"
+        },
+        "maxBytes": 10737418240
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q4",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-07T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-07T09:00:00Z",
+      "spec": {
+        "mode": "scan",
+        "scan": {
+          "database": {
+            "engine": "mysql",
+            "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+            "database": "shop"
+          },
+          "prefixes": [
+            "https://abcdefghij.supabase.co/storage/v1/object/public/",
+            "https://cdn.shop.example.com/"
+          ]
+        }
+      }
+    }
+  ]
+}

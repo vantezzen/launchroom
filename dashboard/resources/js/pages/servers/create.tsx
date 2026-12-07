@@ -2,6 +2,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
+import { Callout } from '@/components/patterns/callout';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Wizard } from '@/components/patterns/wizard';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,8 @@ type Props = {
     serverCount: number;
     /** Keyed by roleHintKey(machine, roles). */
     roleHints: Record<string, App.Data.Servers.RoleHintData[]>;
+    /** The dashboard's own server still runs beside another proxy (D141). */
+    controlPlaneBesideProxy: boolean;
 };
 
 function query(url: string): URLSearchParams {
@@ -36,7 +39,11 @@ function query(url: string): URLSearchParams {
  * what it should do, then one command and a live wait (the enrolment
  * page). The step is in the URL.
  */
-export default function CreateServer({ serverCount, roleHints }: Props) {
+export default function CreateServer({
+    serverCount,
+    roleHints,
+    controlPlaneBesideProxy,
+}: Props) {
     const { url } = usePage();
     const params = query(url);
     const picked = findMachine(params.get('machine'));
@@ -88,6 +95,17 @@ export default function CreateServer({ serverCount, roleHints }: Props) {
                     title="Add a server"
                     description={ADD_SERVER_DESCRIPTION}
                 />
+
+                {controlPlaneBesideProxy && (
+                    <Callout
+                        tone="warning"
+                        title="Switch this server first, or add the server after the switch"
+                    >
+                        A new server connects to the dashboard at its own
+                        address, which launchroom serves once its server has
+                        switched to ports 80 and 443.
+                    </Callout>
+                )}
 
                 <Wizard
                     steps={ADD_SERVER_STEPS.map((s, i) => ({

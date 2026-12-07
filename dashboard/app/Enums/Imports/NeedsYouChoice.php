@@ -36,4 +36,10 @@ enum NeedsYouChoice: string
     case SetSchedule = 'set_schedule';
     /** pick_repository: NeedsYouAnswer::$repositoryId. */
     case PickRepository = 'pick_repository';
+    /** persistent_redis, redis_data: copy its keys from the source (db_import from its redis:// URL). */
+    case Copy = 'copy';
+    /** bucket_keys: an access key id and its secret, sealed together (NeedsYouAnswer::$valueRef, JSON `{id, secret}`). */
+    case ProvideKeys = 'provide_keys';
+    /** volume_data: copy the old platform's volume on the same server (D142); NeedsYouAnswer::$text is its name, typed to confirm. */
+    case CopyFromServer = 'copy_from_server';
 }

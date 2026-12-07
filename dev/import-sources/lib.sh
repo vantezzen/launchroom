@@ -50,8 +50,11 @@ chmod 700 "$STATE_DIR"
 # Raw responses go to a temp dir; rec_finish scrubs them into
 # /fixtures/KIND (dashboard/tests/Fixtures/imports/KIND) with manifest.json,
 # the request -> file index the reader contract tests replay.
+# REC_EXTRA (an array, optional) adds curl arguments to every request
+# (CapRover's x-namespace header).
 rec_init() {
 	REC_KIND=$1 REC_AUTH=$2 REC_BASE=$3
+	[ -n "${REC_EXTRA+x}" ] || REC_EXTRA=()
 	REC_RAW="$(mktemp -d)"
 	: > "$REC_RAW/.manifest"
 }
@@ -60,7 +63,7 @@ rec_init() {
 # NAME.txt when it is not JSON (Coolify's /version answers plain text).
 rec() {
 	local name=$1 path=$2 code file
-	code="$(curl -sS -o "$REC_RAW/$name.json" -w '%{http_code}' -H "$REC_AUTH" -H 'accept: application/json' "$REC_BASE$path")"
+	code="$(curl -sS -o "$REC_RAW/$name.json" -w '%{http_code}' -H "$REC_AUTH" -H 'accept: application/json' "${REC_EXTRA[@]}" "$REC_BASE$path")"
 	[ "$code" = 200 ] || die "GET $path answered $code: $(head -c 300 "$REC_RAW/$name.json")"
 	file="$name.json"
 	if ! jq -e . "$REC_RAW/$file" >/dev/null 2>&1; then
@@ -68,6 +71,15 @@ rec() {
 		mv "$REC_RAW/$name.json" "$REC_RAW/$file"
 	fi
 	jq -cn --arg p "$path" --arg f "$file" '{method:"GET",path:$p,file:$f}' >> "$REC_RAW/.manifest"
+}
+
+# rec_post NAME PATH JSON: POST JSON to PATH without the auth header (a
+# sign-in) and keep the answer as NAME.json, recorded as a POST.
+rec_post() {
+	local name=$1 path=$2 body=$3 code
+	code="$(curl -sS -o "$REC_RAW/$name.json" -w '%{http_code}' -H 'content-type: application/json' -H 'accept: application/json' "${REC_EXTRA[@]}" -d "$body" "$REC_BASE$path")"
+	[ "$code" = 200 ] || die "POST $path answered $code"
+	jq -cn --arg p "$path" --arg f "$name.json" '{method:"POST",path:$p,file:$f}' >> "$REC_RAW/.manifest"
 }
 
 # The fake values the seeds set (topology.sh, the dev S3 keys) stay as they

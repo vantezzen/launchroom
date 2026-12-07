@@ -417,15 +417,18 @@ func (e *Engine) downloadRemote(ctx context.Context, task state.TaskID, r *remot
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var stalled atomic.Bool
-	timer := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
-	defer timer.Stop()
 
+	// open bounds connecting and the response headers itself; the idle
+	// timer covers the body only, so a slow answer never ends as a bare
+	// "context canceled".
 	res, err := e.o.Remote.open(ctx, r, false)
 	if err != nil {
 		return "", 0, err
 	}
 	defer func() { _ = res.Body.Close() }()
+	var stalled atomic.Bool
+	timer := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
+	defer timer.Stop()
 	total := remoteSize(res)
 	if total > maxBytes {
 		return "", 0, fmt.Errorf("the file is %s, more than the %s this import allows", transfer.HumanBytes(total), transfer.HumanBytes(maxBytes))
@@ -473,18 +476,23 @@ func (e *Engine) downloadRemote(ctx context.Context, task state.TaskID, r *remot
 				}
 			}
 		}
+		if rerr == nil {
+			continue
+		}
+		// A body that ends after the idle timer cancelled the request is not
+		// the whole file: cancelling closes the request, and a server that
+		// notices it ends its chunked response cleanly, so the read can see
+		// io.EOF. Without Content-Length nothing else would catch the cut.
+		if stalled.Load() {
+			return "", 0, errRemoteIdle
+		}
+		if ctx.Err() != nil {
+			return "", 0, ctx.Err()
+		}
 		if errors.Is(rerr, io.EOF) {
 			break
 		}
-		if rerr != nil {
-			if stalled.Load() {
-				return "", 0, errRemoteIdle
-			}
-			if ctx.Err() != nil {
-				return "", 0, ctx.Err()
-			}
-			return "", 0, errRemoteShort
-		}
+		return "", 0, errRemoteShort
 	}
 	if written == 0 {
 		return "", 0, remoteError("the file is empty")

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Data\Canvas;
 
+use App\Data\Services\BucketSettings;
 use App\Enums\DatabaseEngine;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\ServiceSourceType;
+use App\Enums\StorageEngine;
 use Spatie\LaravelData\Data;
 
 /**
@@ -16,6 +18,7 @@ final class ServiceSourceData extends Data
 {
     /**
      * @param  list<string>  $versions  available engine versions
+     * @param  list<BucketSettings>  $buckets  Bucket services (D144)
      */
     public function __construct(
         public ServiceSourceType $type,
@@ -33,5 +36,7 @@ final class ServiceSourceData extends Data
         /** Name of the parent app of a worker or cron. */
         public ?string $parentName = null,
         public ?GitProviderKind $provider = null,
+        public ?StorageEngine $storageEngine = null,
+        public array $buckets = [],
     ) {}
 }

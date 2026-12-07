@@ -279,6 +279,7 @@ test('a Coolify compose stack joins the standalone database it reaches', functio
     // Not reachable from outside yet: the copy waits for the user to open it at the source.
     $question = $result->plan->question('reach_database:q8w7e6r5');
     expect($question?->unlock)->toBe(DataUnlock::CoolifyMakePublic)
+        ->and($question?->choices)->toContain(NeedsYouChoice::CheckAgain)
         ->and($question?->wait)->toBe(NeedsYouWait::Copy)
         ->and($result->plan->data[0]->path)->toBe(DataPath::Upload)
         ->and($result->plan->data[0]->question)->toBe($question?->id);
@@ -564,4 +565,107 @@ test('a stack service without a published port takes the port its domain routes 
 
     expect(ipService($project, 'tools-stack')->port)->toBe(80)
         ->and(ipService($project, 'tools-stack')->public)->toBeTrue();
+});
+
+/** A Redis-like database with a connection URL (P3D). */
+function ipRedis(ImportInventories $source, string $ref, string $name, ?string $url, bool $public = true, bool $persistent = false, SourceDatabaseEngine $engine = SourceDatabaseEngine::Redis, ?DataUnlock $unlock = null): SourceDatabase
+{
+    return new SourceDatabase(
+        ref: $ref,
+        name: $name,
+        engine: $engine,
+        hostnames: [$ref],
+        access: new DataAccess(url: $source->seal($url), public: $public, unlock: $unlock),
+        sizeBytes: 4096,
+        persistent: $persistent,
+    );
+}
+
+test('a cache launchroom can reach starts empty unless its keys are asked for', function (): void {
+    $source = new ImportInventories;
+    $projects = [ImportInventories::project('p', 'Shop', databases: [
+        ipRedis($source, 'db-cache', 'shop-cache', 'redis://default:cache-pw@203.0.113.9:6380'),
+        ipRedis($source, 'db-kv', 'kv', 'redis://default:kv-pw@203.0.113.10:6379', engine: SourceDatabaseEngine::KeyDb),
+        ipRedis($source, 'db-closed', 'closed', 'redis://default:pw@closed-abc:6379', public: false, unlock: DataUnlock::DokployExternalPort),
+    ])];
+    $result = ipPlan($source, $projects);
+    $question = $result->plan->question('redis_data:db-cache');
+
+    expect($question?->choices)->toBe([NeedsYouChoice::StartEmpty, NeedsYouChoice::Copy])
+        ->and($question?->wait)->toBe(NeedsYouWait::Nothing)
+        ->and($question?->isSettled())->toBeTrue()
+        ->and($result->plan->question('redis_data:db-closed'))->toBeNull()
+        ->and($result->plan->data)->toBe([])
+        ->and($result->plan->canStart())->toBeTrue()
+        ->and(collect(ipService($result->plan->projects[0], 'closed')->notes)->pluck('message')->all())->toBe(['Used as a cache, so it starts empty.']);
+
+    $copied = ipPlan($source, $projects, new ImportChoices(answers: [
+        new NeedsYouAnswer('redis_data:db-cache', NeedsYouChoice::Copy),
+        new NeedsYouAnswer('redis_data:db-kv', NeedsYouChoice::Copy),
+    ]));
+
+    expect(array_map(fn (PlannedDataItem $item): array => [$item->key, $item->dumpEngine, $item->path, $item->targetDatabase, $item->question], $copied->plan->data))->toBe([
+        ['data:db-cache:_', 'redis', DataPath::Url, null, null],
+        ['data:db-kv:_', 'valkey', DataPath::Url, null, null],
+    ])
+        ->and($copied->values->reveal($copied->plan->data[0]->urlRef))->toBe('redis://default:cache-pw@203.0.113.9:6380')
+        ->and(collect(ipService($copied->plan->projects[0], 'shop-cache')->notes)->pluck('message')->all())->not->toContain('Used as a cache, so it starts empty.');
+});
+
+test('a Redis that keeps its data asks: copy it when reachable, else upload an RDB file', function (): void {
+    $source = new ImportInventories;
+    $projects = [ImportInventories::project('p', 'Queue', databases: [
+        ipRedis($source, 'db-queue', 'queue', 'rediss://default:q-pw@203.0.113.11:6379', persistent: true),
+        ipRedis($source, 'db-jobs', 'jobs', 'redis://default:j-pw@jobs-abc:6379', public: false, persistent: true, unlock: DataUnlock::DokployExternalPort),
+    ])];
+    $result = ipPlan($source, $projects);
+    $queue = $result->plan->question('persistent_redis:db-queue');
+    $jobs = $result->plan->question('persistent_redis:db-jobs');
+
+    expect($queue?->choices)->toBe([NeedsYouChoice::Copy, NeedsYouChoice::StartEmpty, NeedsYouChoice::KeepAtSource])
+        ->and($jobs?->choices)->toBe([NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty, NeedsYouChoice::KeepAtSource])
+        ->and($jobs?->unlock)->toBe(DataUnlock::DokployExternalPort)
+        ->and($result->plan->canStart())->toBeFalse()
+        ->and(array_map(fn (PlannedDataItem $item): array => [$item->source, $item->path, $item->question], $result->plan->data))->toBe([
+            ['db-queue', DataPath::Url, 'persistent_redis:db-queue'],
+            ['db-jobs', DataPath::Upload, 'persistent_redis:db-jobs'],
+        ]);
+
+    // Reachable data is copied without an answer, like any database the
+    // source opens; only the unreachable one needs the user.
+    expect($queue?->default)->toBe(NeedsYouChoice::Copy)
+        ->and($queue?->isSettled())->toBeTrue()
+        ->and($jobs?->default)->toBeNull()
+        ->and($jobs?->isSettled())->toBeFalse();
+
+    $onlyJobs = ipPlan($source, $projects, new ImportChoices(answers: [new NeedsYouAnswer('persistent_redis:db-jobs', NeedsYouChoice::StartEmpty)]));
+    expect($onlyJobs->plan->canStart())->toBeTrue()
+        ->and($onlyJobs->plan->question('persistent_redis:db-queue')?->choice())->toBe(NeedsYouChoice::Copy);
+
+    $answered = ipPlan($source, $projects, new ImportChoices(answers: [
+        new NeedsYouAnswer('persistent_redis:db-queue', NeedsYouChoice::Copy),
+        new NeedsYouAnswer('persistent_redis:db-jobs', NeedsYouChoice::StartEmpty),
+    ]));
+
+    expect($answered->plan->canStart())->toBeTrue()
+        ->and(array_map(fn (PlannedDataItem $item): array => [$item->source, $item->dumpEngine, $item->path, $item->question], $answered->plan->data))->toBe([['db-queue', 'redis', DataPath::Url, null]])
+        ->and(collect(ipService($answered->plan->projects[0], 'jobs')->notes)->pluck('message')->all())->toContain('It starts empty.');
+
+    $uploaded = ipPlan($source, $projects, new ImportChoices(answers: [
+        new NeedsYouAnswer('persistent_redis:db-queue', NeedsYouChoice::KeepAtSource),
+        new NeedsYouAnswer('persistent_redis:db-jobs', NeedsYouChoice::Upload),
+    ]));
+
+    expect(collect($uploaded->plan->services)->firstWhere('ref', 'db-queue')?->status)->toBe(PlannedServiceStatus::LeftOut)
+        ->and(array_map(fn (PlannedDataItem $item): array => [$item->source, $item->path], $uploaded->plan->data))->toBe([['db-jobs', DataPath::Upload]]);
+});
+
+test('a Heroku Key-Value Store is copied without checking its self-signed certificate', function (): void {
+    $source = new ImportInventories;
+    $projects = [ImportInventories::project('p', 'App', databases: [
+        ipRedis($source, 'addon-kv', 'redis-curved-12345', 'rediss://:kv-secret@ec2-203-0-113-12.compute-1.amazonaws.com:7480'),
+    ])];
+    $result = ipPlan($source, $projects, new ImportChoices(answers: [new NeedsYouAnswer('redis_data:addon-kv', NeedsYouChoice::Copy)]), kind: ImportSourceKind::Heroku);
+
+    expect($result->values->reveal($result->plan->data[0]->urlRef))->toBe('rediss://:kv-secret@ec2-203-0-113-12.compute-1.amazonaws.com:7480?ssl_cert_reqs=none');
 });

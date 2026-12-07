@@ -24,7 +24,7 @@ final class AnswerImportQuestionData extends Data
         public NeedsYouChoice $choice,
         #[Hidden, SensitiveParameter, Max(65536)]
         public ?string $value = null,
-        /** A project name (rename) or a cron expression (set_schedule). */
+        /** A project name (rename), a cron expression (set_schedule), an access key id (provide_keys, sealed with `value`, its secret) or the volume name typed to confirm a copy from the server (copy_from_server). */
         #[Max(255)]
         public ?string $text = null,
         /** `srv_…` (use_server). */

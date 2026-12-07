@@ -41,6 +41,7 @@ import type { ItemActions } from '@/features/imports/run-view';
 import { SourceLogo, SourcePicker } from '@/features/imports/source-picker';
 import {
     at,
+    CAPROVER,
     COPY_LATEST,
     COUNTS,
     cutoverDomain,
@@ -131,6 +132,7 @@ const emptyValues: ConnectValues = {
     allowPrivateNetwork: false,
     keep: false,
     scope: '',
+    code: '',
 };
 
 function ConnectStates() {
@@ -214,6 +216,22 @@ function ConnectStates() {
                     option={VERCEL}
                     values={{ ...emptyValues, scope: 'acme' }}
                     onChange={noop}
+                />
+            </Frame>
+            <Frame
+                id="imports-connect-caprover"
+                label="Connect: CapRover (a password and an optional two-factor code, only the session is kept)"
+            >
+                <ConnectForm
+                    option={CAPROVER}
+                    values={{
+                        ...emptyValues,
+                        baseUrl: 'https://captain.acme.dev',
+                    }}
+                    onChange={noop}
+                    errors={{
+                        token: 'Two-factor authentication is on for this CapRover. Enter the current code from your authenticator app too.',
+                    }}
                 />
             </Frame>
             <Frame

@@ -2,14 +2,19 @@ type Question = App.Data.Imports.NeedsYouQuestion;
 
 /**
  * Whether a question still needs the reader: unanswered and without a safe
- * default (name_taken and domain_taken settle by their default).
+ * default (name_taken and domain_taken settle by their default, a reachable
+ * persistent Redis by Copy).
  */
 export function isOpen(question: Question): boolean {
-    if (question.answer !== null) {
+    if (question.answer !== null || question.default !== null) {
         return false;
     }
 
-    return question.type !== 'name_taken' && question.type !== 'domain_taken';
+    return (
+        question.type !== 'name_taken' &&
+        question.type !== 'domain_taken' &&
+        question.type !== 'redis_data'
+    );
 }
 
 /** The source project names behind a launchroom project, by ref. */

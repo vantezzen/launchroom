@@ -10,6 +10,7 @@ use App\Actions\Hibernation\RecordStartSamples;
 use App\Actions\Mesh\RecordMeshStatus;
 use App\Actions\Metrics\RecordMetrics;
 use App\Actions\Security\RecordWafReport;
+use App\Actions\Servers\Ingress\ObserveIngressSwitch;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\Deployments\ProbeProgressData;
 use App\Data\Deployments\PullProgressData;
@@ -86,6 +87,7 @@ final readonly class RecordReport
         private DeploymentLogMasker $masker,
         private RecordHibernation $hibernation,
         private RecordStartSamples $startSamples,
+        private ObserveIngressSwitch $ingressSwitch,
     ) {}
 
     public function handle(Server $server, Report $report): bool
@@ -187,6 +189,8 @@ final readonly class RecordReport
 
             if ($report->ingress instanceof IngressStatus) {
                 $this->certificates->handle($server, $report->ingress);
+                // A side-by-side server switching to 80/443 (D141).
+                $this->ingressSwitch->handle($server, $report->ingress);
             }
 
             if ($server->observed_version > $previousObserved) {

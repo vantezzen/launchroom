@@ -30,6 +30,8 @@ case "$*" in
 "ps --filter publish="*) printf '%s\n' "${STUB_PUBLISHER:-}" ;;
 *"bootstrap-key --check"*) exit 1 ;;
 info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
+"info --format {{.Swarm.LocalNodeState}}") printf '%s\n' "${STUB_SWARM:-inactive}" ;;
+"info --format {{range .Swarm.Cluster.DefaultAddrPool}}"*) printf '%s\n' "${STUB_POOLS:-}" ;;
 "image inspect "*) [ "${STUB_IMAGE:-}" = 1 ] ;;
 "run --rm --network none "*"update-local --probe") [ "${STUB_PROBE:-}" = 1 ] || exit 2 ;;
 "run --rm -i"*" update-local --dir "*) exit "${STUB_UPDATE_EXIT:-0}" ;;
@@ -128,6 +130,7 @@ for tool in curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp 
 #   STUB_OWNED     1 = the install folder exists with a .env this user can
 #                  write (a re-run of an install made from the docker group)
 #   STUB_SUDO      1 = sudo is installed
+#   STUB_DOMAIN    the --domain value (default test.example.com; empty: no --domain)
 #   STUB_PORTS     "PORT:NAME:PID …": programs listening on ports, in a fake
 #                  /proc/net/tcp with their /proc/PID/comm and socket fd; set,
 #                  the port check runs (else --skip-port-check is passed)
@@ -175,10 +178,11 @@ run() {
 	path="$STUBS:/bin:/usr/bin:/sbin:/usr/sbin"
 	[ "${STUB_NO_DOCKER:-}" != 1 ] || path="$case/late:$WORK/nodocker:/bin:/usr/bin:/sbin:/usr/sbin"
 	[ "${STUB_SUDO:-}" != 1 ] || path="$WORK/sudo-bin:$path"
+	dom="${STUB_DOMAIN-test.example.com}"
 	STATUS=0
 	(cd "$case" && PATH="$path" STUB_LOG="$case/log" STUB_DOCKER="$STUBS/docker" STUB_LATE="$case/late" \
 		LR_TEST_TTY="$tty" LR_TEST_ROOT="$case/root" \
-		sh "$SCRIPT" --dir "$case/lr" --domain test.example.com --no-public-ip-detect $skip "$@") \
+		sh "$SCRIPT" --dir "$case/lr" ${dom:+--domain "$dom"} --no-public-ip-detect $skip "$@") \
 		>"$WORK/$name.out" 2>&1 || STATUS=$?
 	touch "$case/log"
 }
@@ -305,6 +309,53 @@ has "$WORK/port-container.out" '^    docker update --restart=no old-proxy && doc
 STUB_PORTS="80:node:77" run port-other --bundle /missing
 refused port-other '^    port 80: node (process 77)$'
 has "$WORK/port-other.out" 'Stop it, then run the installer again.'
+
+# --- side by side with another platform's proxy (D141) ---------------------
+SBS_PORTS="80:docker-proxy:900 443:docker-proxy:900"
+SBS_Q="Dokploy's proxy holds ports 80 and 443. Install launchroom beside it and switch later? \[Y/n\]"
+# A known platform's proxy on a terminal: asked, Enter installs beside it.
+STUB_TTY='' STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=dokploy-traefik run sbs-ask --bundle /missing
+checked sbs-ask
+asked sbs-ask "$SBS_Q"
+# No: the refusal names the side-by-side option.
+STUB_TTY=n STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=dokploy-traefik run sbs-no --bundle /missing
+refused sbs-no 'add --side-by-side --domain <dashboard name>'
+has "$WORK/sbs-no.out" '^    port 80: the Docker container dokploy-traefik$'
+# No terminal and no option: refused, nothing asked.
+STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=coolify-proxy run sbs-no-tty --bundle /missing
+refused sbs-no-tty 'add --side-by-side'
+not_asked sbs-no-tty
+# An unknown program: never asked, but --side-by-side installs beside it.
+STUB_TTY=y STUB_PORTS="80:nginx:812" run sbs-unknown --bundle /missing
+refused sbs-unknown 'port 80: nginx (process 812)'
+not_asked sbs-unknown
+STUB_PORTS="80:nginx:812" run sbs-flag --side-by-side --bundle /missing
+checked sbs-flag
+# Needs a domain of the user's own (DNS-01 until the switch).
+STUB_DOMAIN='' STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=captain-nginx.1.x run sbs-no-domain --side-by-side --bundle /missing
+refused sbs-no-domain '--side-by-side needs --domain'
+has "$WORK/sbs-no-domain.out" 'Nothing was changed'
+[ ! -e "$WORK/sbs-no-domain/lr" ] || fail "sbs-no-domain created the install folder"
+# A swarm whose address pool covers launchroom's range: a warning.
+STUB_SWARM=active STUB_POOLS="10.0.0.0/8" STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=captain-nginx.1.x run sbs-swarm --side-by-side --bundle /missing
+checked sbs-swarm
+has "$WORK/sbs-swarm.out" 'part of a Docker swarm. launchroom runs beside it and never joins or leaves it'
+has "$WORK/sbs-swarm.out" 'LAUNCHROOM_ENVIRONMENT_RANGE'
+STUB_SWARM=active STUB_POOLS="172.30.0.0/16" STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=captain-nginx.1.x run sbs-swarm-other --side-by-side --bundle /missing
+lacks "$WORK/sbs-swarm-other.out" 'Docker swarm'
+# Free ports: the option isn't needed and the install is a normal one.
+STUB_PORTS="8080:node:77" run sbs-free --side-by-side --bundle /missing
+checked sbs-free
+has "$WORK/sbs-free.out" 'launchroom installs normally'
+# The whole run: enrolled in standby with the platform, the tunnel on the last screen.
+STUB_TTY='' STUB_PORTS="$SBS_PORTS" STUB_PUBLISHER=dokploy-traefik STUB_BOOTSTRAP='{"serverId":"srv_1","cpKey":"ed25519:c3R1Yg=="}' \
+	run sbs-full --bundle "$BUNDLE_DIR"
+has "$WORK/sbs-full/log" 'launchroom:servers:bootstrap-local --ingress=standby --platform=dokploy'
+has "$WORK/sbs-full.out" '^launchroom: launchroom runs beside Dokploy'
+has "$WORK/sbs-full.out" "^    ssh -L 8000:127.0.0.1:8000 root@<this server's address>\$"
+has "$WORK/sbs-full.out" 'Get started asks for your DNS provider'
+has "$WORK/sbs-full.out" 'After the switch the dashboard is at https://test.example.com'
+lacks "$WORK/sbs-full.out" 'launchroom is running at'
 
 # Free ports: no word about them.
 STUB_PORTS="8080:node:77" run port-free --bundle /missing

@@ -30,7 +30,7 @@ import { CopySheet } from './copy-sheet';
 import type { CopyTarget } from './copy-sheet';
 import { ImportSheet } from './import-sheet';
 import type { ImportTarget } from './import-sheet';
-import { formatBytes, formatMs, listNames } from '@/lib/format';
+import { formatBytes, formatMs, listNames, plural } from '@/lib/format';
 import { vocabulary } from '@/lib/vocabulary';
 
 /** A backup snapshot to download, picked on the snapshot timeline. */
@@ -84,7 +84,7 @@ function isBusy(data: ServiceTransfers): boolean {
     );
 }
 
-function outcome(run: ImportRun): (string | null)[] {
+function outcome(run: ImportRun, keyValue: boolean): (string | null)[] {
     if (run.result === null) {
         return [];
     }
@@ -92,7 +92,9 @@ function outcome(run: ImportRun): (string | null)[] {
     return [
         run.subject === 'volume'
             ? `${run.result.files} files`
-            : `${run.result.tables} ${run.result.tables === 1 ? 'table' : 'tables'}`,
+            : keyValue
+              ? plural(run.result.keys, 'key')
+              : `${run.result.tables} ${run.result.tables === 1 ? 'table' : 'tables'}`,
         run.result.sizeBytes > 0 ? formatBytes(run.result.sizeBytes) : null,
         `in ${formatMs(run.result.durationMs)}`,
         run.result.sourceVersion ? `from ${run.result.sourceVersion}` : null,
@@ -639,7 +641,7 @@ function ImportRow({
             )}
             {run.status === 'succeeded' && (
                 <MetaLine className="type-small text-muted-foreground tabular-nums">
-                    {outcome(run)}
+                    {outcome(run, data.importFormat?.objects === 'keys')}
                 </MetaLine>
             )}
             {run.result !== null && run.result.warnings.length > 0 && (

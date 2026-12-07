@@ -341,6 +341,10 @@ type TaskResults struct {
 	Cleanup *CleanupResult `json:"cleanup,omitzero" jsonschema:"nullable"`
 	// CronRequest is set for succeeded cron_request tasks (D139).
 	CronRequest *CronRequestResult `json:"cronRequest,omitzero" jsonschema:"nullable"`
+	// HostInspection is set for succeeded host_inspection tasks (D143).
+	HostInspection *HostInspectionResult `json:"hostInspection,omitzero" jsonschema:"nullable"`
+	// ObjectCopy is set for succeeded object_copy tasks (D144).
+	ObjectCopy *ObjectCopyResult `json:"objectCopy,omitzero" jsonschema:"nullable"`
 }
 
 // ForOutcome returns the results reported for an attempt with outcome o. A
@@ -505,6 +509,12 @@ func (c *TaskCompletion) Validate() error {
 	}
 	if c.CronRequest != nil {
 		c.CronRequest.validate(&e, "cronRequest")
+	}
+	if c.HostInspection != nil {
+		c.HostInspection.validate(&e)
+	}
+	if c.ObjectCopy != nil {
+		c.ObjectCopy.validate(&e)
 	}
 	return e.err()
 }
@@ -691,6 +701,12 @@ type IngressStatus struct {
 	Process string `json:"process,omitzero" jsonschema:"maxLength=64"`
 	// Output are Caddy's last log lines (at most 30, 2 KiB each, masked).
 	Output []LogLine `json:"output,omitzero" jsonschema:"nullable,maxItems=30"`
+	// Mode is where the applied config listens (D141; daemon feature
+	// ingressStandby). A refused switch keeps the standby config serving.
+	Mode IngressMode `json:"mode,omitzero"`
+	// Standby is set while the applied config is the standby one: its
+	// loopback ports and whether the host's 80 and 443 are free (D141).
+	Standby *IngressStandbyStatus `json:"standby,omitzero" jsonschema:"nullable"`
 }
 
 // ProbeStatus is the result of the daemon's external health probe.
@@ -920,6 +936,15 @@ func (r *Report) Validate() error {
 		}
 		if in.Port != nil {
 			e.check("ingress.port", *in.Port)
+		}
+		if in.Mode != "" {
+			e.check("ingress.mode", in.Mode)
+		}
+		if in.Standby != nil {
+			in.Standby.validate(&e, "ingress.standby")
+			if in.Mode != IngressStandby {
+				e.addf("ingress.standby", "is only sent in standby")
+			}
 		}
 		checkText(&e, "ingress.process", in.Process, maxIngressProcess)
 		if hasControl(in.Process) {

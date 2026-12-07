@@ -54,7 +54,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, q *request) erro
 		if k := c.kind(); k != kindServer && k != kindUpdater {
 			return deny("%s is not started by launchroomd", c.Name)
 		}
-		if c.class() == classVolumeHelper {
+		if cls := c.class(); cls == classVolumeHelper || cls == classForeignRead {
 			return deny("volume helper containers are never started")
 		}
 		return s.forward(w, r, q, q.apiPath("/containers/"+c.ID+"/start"), nil, nil, "")

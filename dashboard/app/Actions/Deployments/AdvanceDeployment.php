@@ -38,6 +38,7 @@ use App\Models\Registry\RegistryCredential;
 use App\Models\Registry\RegistryImageCopy;
 use App\Models\Server;
 use App\Queries\MissingRequiredSecrets;
+use App\Queries\StartOrder;
 use App\Scheduling\MemoryShortfall;
 use App\Scheduling\PlacementFailed;
 use App\Scheduling\PlacementPlan;
@@ -150,6 +151,7 @@ final readonly class AdvanceDeployment
     ];
 
     public function __construct(
+        private StartOrder $startOrder,
         private BuildOrchestrator $builds,
         private ReleaseRunner $releases,
         private ImageDigestResolver $digests,
@@ -196,7 +198,7 @@ final readonly class AdvanceDeployment
 
         $teamId = null;
         $portMismatch = false;
-        $next = DB::transaction(function () use ($deploymentId, $prefetched, &$teamId, &$portMismatch): ?int {
+        $next = DB::transaction(function () use ($deploymentId, $prefetched, &$teamId, &$portMismatch): ?array {
             $deployment = Deployment::query()
                 ->whereKey($deploymentId)
                 ->with(['serviceInstance.service', 'environment.project', 'revision'])
@@ -215,7 +217,15 @@ final readonly class AdvanceDeployment
             /** @var Deployment $deployment status changed by step() */
             $portMismatch = $deployment->status === DeploymentStatus::Failed && $deployment->failure_class === DeploymentFailureClass::PortMismatch;
 
-            return $deployment->status->isFinished() ? Deployment::nextQueuedId($deployment->service_instance_id) : null;
+            if (! $deployment->status->isFinished()) {
+                return null;
+            }
+
+            // A first start may wait for this one (StartOrder).
+            $waiting = $this->startOrder->dependents($deployment);
+            $next = Deployment::nextQueuedId($deployment->service_instance_id);
+
+            return $next === null && $waiting === [] ? null : [$next, ...$waiting];
         });
 
         // A finished deployment: a live one in probation is watched (reports
@@ -234,8 +244,8 @@ final readonly class AdvanceDeployment
             NodeStateInvalidated::servers($this->meshPorts->handle([$teamId]));
         }
 
-        if ($next !== null) {
-            dispatch(new AdvanceDeploymentJob($next));
+        foreach (array_filter($next ?? [], is_int(...)) as $id) {
+            dispatch(new AdvanceDeploymentJob($id));
         }
     }
 
@@ -652,6 +662,10 @@ final readonly class AdvanceDeployment
             return $this->waitForRollOut($deployment, $spec);
         }
 
+        if ($this->waitsForStartOrder($deployment)) {
+            return false;
+        }
+
         // Services with data, and a stateless one allowed a short gap
         // because its server has room for one copy only (D118).
         $stopsFirst = $deployment->short_gap || $deployment->serviceInstance->stopsBeforeStart($spec);
@@ -692,6 +706,36 @@ final readonly class AdvanceDeployment
         $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($servers), 'versions' => (object) $versions]);
 
         return $servers === [] && $this->completeRollOut($deployment);
+    }
+
+    /**
+     * A first start waits for the services it connects to that start for
+     * the first time too (StartOrder, docs/04 §8), at most
+     * StartOrder::MAX_WAIT_SECONDS. The step says what it waits for; once
+     * the wait ends, the rollout's own timeout starts from then.
+     */
+    private function waitsForStartOrder(Deployment $deployment): bool
+    {
+        $meta = $this->stepMeta($deployment, DeploymentStepName::Rollout);
+        $since = is_string($meta['waitingSince'] ?? null) ? CarbonImmutable::parse($meta['waitingSince']) : null;
+        $waitingFor = $since instanceof CarbonImmutable && $since->addSeconds(StartOrder::MAX_WAIT_SECONDS)->isPast()
+            ? null
+            : $this->startOrder->waitingFor($deployment);
+
+        if ($waitingFor !== null) {
+            if (($meta['waitingFor'] ?? null) !== $waitingFor || ! $since instanceof CarbonImmutable) {
+                $this->stepMeta($deployment, DeploymentStepName::Rollout, ['waitingFor' => $waitingFor, 'waitingSince' => ($since ?? CarbonImmutable::now())->toIso8601String()]);
+            }
+
+            return true;
+        }
+
+        if (array_key_exists('waitingFor', $meta)) {
+            $step = $this->findStep($deployment, DeploymentStepName::Rollout);
+            $step?->forceFill(['started_at' => now(), 'meta' => array_diff_key($step->meta, ['waitingFor' => true])])->save();
+        }
+
+        return false;
     }
 
     /**

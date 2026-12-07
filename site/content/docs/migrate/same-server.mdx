@@ -1,0 +1,145 @@
+---
+title: Install beside your current platform
+description: Install launchroom on the server that still runs Dokploy, Coolify, CapRover or Easypanel, move your apps, then switch ports 80 and 443 over in one step.
+---
+
+If your apps run on Dokploy, Coolify, CapRover or Easypanel and you have one server, you can install launchroom on
+that same server. The old platform keeps serving your apps until you switch. The switch moves every domain on the
+server to launchroom at once, and Switch back undoes it.
+
+Only one program can serve ports 80 and 443. Until you switch, the old platform's proxy keeps them and launchroom's
+web server waits on ports only the server itself can reach. launchroom never stops or changes the old platform: you
+stop its proxy yourself, in that platform, when your apps run in launchroom.
+
+## 1. Install with `--side-by-side`
+
+You need a domain you manage for the dashboard, for example `launchroom.example.com`, with an A record pointing at the
+server. While the other proxy holds the ports, launchroom gets certificates through your DNS provider, which only works
+for a domain you manage.
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --side-by-side --domain launchroom.example.com
+```
+
+When the installer finds a known platform's proxy on ports 80 and 443 and you run it in a terminal, it asks instead:
+
+```text
+launchroom: Dokploy's proxy holds ports 80 and 443. Install launchroom beside it and switch later? [Y/n]
+```
+
+On a server that is part of a Docker swarm (Dokploy, CapRover and Easypanel set one up), launchroom runs beside the
+swarm and never joins or leaves it. The installer warns when the swarm's address range covers launchroom's.
+
+## 2. Open the dashboard through an SSH tunnel
+
+The installer's last screen looks like this:
+
+```text
+launchroom: launchroom runs beside Dokploy. Until you switch, its web server waits on this server's loopback
+launchroom: and Dokploy keeps serving ports 80 and 443.
+
+  Open the dashboard through an SSH tunnel. On your computer, run:
+
+    ssh -L 8000:127.0.0.1:8000 root@203.0.113.7
+
+  and keep it open. Then create your account with this link. It works once, for 60 minutes:
+
+    http://localhost:8000/setup?token=lr_setup_…
+```
+
+An SSH tunnel forwards a port on your computer to a port on the server over your SSH connection. While the `ssh`
+command runs, `http://localhost:8000` in your browser is the dashboard on the server. Nothing is opened to the
+internet.
+
+- **macOS and Linux**: run the command in a terminal. Use the same user and address you use to log in to the server.
+- **Windows**: run the same command in PowerShell or Windows Terminal (OpenSSH is part of Windows 10 and 11).
+- Keep the terminal open while you use the dashboard. Closing it closes the tunnel.
+- If port 8000 is taken on your computer, change the first number: `ssh -L 9000:127.0.0.1:8000 …`, then open
+  `http://localhost:9000`.
+
+Passkeys can't be added through the tunnel. Add one after the switch, at the dashboard's own address.
+
+## 3. Add your DNS provider
+
+**Get started** asks for your DNS provider first. launchroom creates a TXT record there for each certificate, so the
+dashboard and your apps have certificates before the switch and nothing waits afterwards. The token needs DNS edit
+access to the zone of your domains. [Domains and TLS](/docs/projects/domains-and-tls) lists the providers.
+
+## 4. Import your apps
+
+[Import your projects](/docs/migrate/import-projects) from the old platform, or deploy them from their repositories.
+Each service runs in launchroom while the old platform still serves its domains. Copy the latest data right before you
+switch.
+
+Because the old platform runs on this server, launchroom can copy its data here without opening anything to the
+internet. Allow it to read the server first, for 7 days by default:
+
+```bash
+sudo ./launchroom host-inspection on --volumes
+```
+
+Databases are then copied straight from their containers, see
+[database data](/docs/migrate/from-another-platform#docker-host-database-data). A volume is copied once you stop the
+containers that use it and type its name, see [volumes](/docs/migrate/from-another-platform#docker-host-volumes). The
+same works for apps you run with plain `docker compose` on this server: import them as a
+[Docker host](/docs/migrate/from-another-platform#docker_host).
+
+## 5. Stop the old proxy
+
+The server page shows a **Switch this server** card with the steps for your platform and whether ports 80 and 443 are
+free. Stop the proxy in the old platform:
+
+| Platform | Stop the proxy | Start it again |
+|---|---|---|
+| Dokploy | `docker update --restart=no dokploy-traefik && docker stop dokploy-traefik` | `docker update --restart=always dokploy-traefik && docker start dokploy-traefik` |
+| Coolify | Servers → your server → Proxy → Stop | Proxy → Start |
+| CapRover | `docker service scale captain-nginx=0` | `docker service scale captain-nginx=1` |
+| Easypanel | Find its proxy with `docker service ls` (usually `traefik`), then `docker service scale traefik=0` | `docker service scale traefik=1` |
+
+- **Dokploy**: `--restart=no` keeps the proxy stopped after a reboot. Don't save Traefik settings in Dokploy after the
+  switch: Dokploy then recreates its proxy and takes the ports back. The Dokploy panel keeps working on port 3000.
+- **Coolify** remembers the stop, also after a reboot. Restarting the proxy, uploading a certificate or changing
+  traffic analytics in Coolify starts it again. The Coolify panel keeps working on port 8000.
+- **CapRover** keeps its proxy at zero, also after a restart. Its own panel keeps working until CapRover or the server
+  restarts, then it doesn't start again until you scale the proxy back up. Your apps in launchroom are not affected.
+- **Easypanel** wasn't tested yet. Check the service name with `docker service ls` before you scale it.
+
+Your old apps are offline from now until the switch, so do the next step right away.
+
+## 6. Switch now
+
+When the card shows both ports free, select **Switch now**. launchroom's web server takes ports 80 and 443 without a
+restart, then launchroom checks from outside that its own server answers on both ports. If something else still
+answers, for example a Docker swarm service that publishes port 80, launchroom goes back to waiting and says what it
+found.
+
+After the switch the dashboard runs at its own address (`https://launchroom.example.com`) and you don't need the tunnel
+anymore.
+
+## Switch back
+
+For seven days after the switch the card offers **Switch back**. launchroom's web server returns to its local ports
+within seconds. Then start the old proxy again with the command from the table above. The old platform was never
+changed, so it serves your apps as before.
+
+Select Switch back before you start the old proxy. If a proxy container is started while launchroom still holds the
+ports, Docker refuses the start and afterwards starts that container without its networks. For Dokploy, saving its
+Traefik settings once recreates the container and fixes it.
+
+## Certificates and Let's Encrypt limits
+
+- Domains your DNS provider covers get their certificates before the switch. Other domains get them right after the
+  switch, a few seconds each, and custom domains on their first visit.
+- Let's Encrypt issues at most 50 new certificates per registered domain per week and allows 5 failed attempts per
+  name per hour. With more than 40 names under one domain, add the DNS provider and let the certificates be issued
+  before you switch.
+- Names whose DNS doesn't point at this server can't get a certificate. Remove them from the old platform's domains or
+  fix their records first.
+- Behind Cloudflare's proxy (orange cloud), use the DNS provider: Cloudflare's "Always use HTTPS" can block the first
+  check.
+
+## Remove the old platform
+
+When everything runs in launchroom, uninstall the old platform with its own instructions. If it made the server part
+of a Docker swarm, `docker swarm leave --force` removes the swarm with the old platform's services, overlay networks
+and secrets. launchroom doesn't use the swarm and keeps running.

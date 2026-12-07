@@ -75,6 +75,18 @@ const FeatureDataTransfer DaemonFeature = "dataTransfer"
 // with dataTransfer.
 const FeatureProjectImports DaemonFeature = "projectImports"
 
+// FeatureRedisImports announces db_import into the redis and valkey engines
+// (an RDB file, a remote RDB file or a redis:// / rediss:// source copied
+// by replication or key by key) and DataImportResult.keys/sourceKeys
+// (docs/14 §12.3); announced together with dataTransfer.
+const FeatureRedisImports DaemonFeature = "redisImports"
+
+// FeatureSupabaseImports announces DbImportSpec.profile "supabase": a
+// Supabase project's roles, schema and data restored from a connection URL
+// into the Supabase template's Postgres (D134, docs/14 §12.3); announced
+// together with dataTransfer.
+const FeatureSupabaseImports DaemonFeature = "supabaseImports"
+
 // FeaturePreparedVolumes announces that NodeState volumes no workload mounts
 // are created too (without an owner), so a service moving here from another
 // server can have its volumes copied in before it runs (docs/14 §13.2, D56).
@@ -180,7 +192,7 @@ const FeatureMeshExtraPorts DaemonFeature = "meshExtraPorts"
 // SupportedFeatures is what this launchroomd announces in every report;
 // conditional features (sessions, access, data transfer, waf) are added by
 // the components that check their local policy or capability.
-var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches}
+var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy}
 
 const maxFeatures = 64
 

@@ -70,7 +70,9 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::Inventory => $this->inventory(...),
             DaemonTaskType::InspectContainer => $this->advanceInvestigation->handle(...),
             DaemonTaskType::CronRequest => $this->recordCronRequest->handle(...),
-            DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation => null,
+            // Object copies belong to import items: AdvanceImportsOnTask moves their run (D144).
+            DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy,
+            DaemonTaskType::HostInspection => null,
         };
 
         if ($owner !== null) {
