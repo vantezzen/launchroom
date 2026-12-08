@@ -4,6 +4,7 @@ import { ButtonLink } from '@/components/marketing/button';
 import { GitHubMark } from '@/components/marketing/github-mark';
 import { FeaturesMenu, MobileMenu } from '@/components/marketing/header-menus';
 import { githubUrl } from '@/lib/shared';
+import { eventAttributes } from '@/lib/analytics';
 
 const links = [
     { href: '/docs/how-it-works/architecture', label: 'How it works' },
@@ -32,12 +33,17 @@ export function SiteHeader() {
                 <div className="ml-auto flex items-center gap-2">
                     <a
                         href={githubUrl}
+                        {...eventAttributes('github-click', { placement: 'header' })}
                         className="hidden h-9 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground sm:inline-flex"
                     >
                         <GitHubMark className="size-4" />
                         GitHub
                     </a>
-                    <ButtonLink href="/docs/getting-started/install" size="sm">
+                    <ButtonLink
+                        href="/docs/getting-started/install"
+                        size="sm"
+                        {...eventAttributes('cta-click', { target: 'install-guide', placement: 'header' })}
+                    >
                         Install
                     </ButtonLink>
                     <MobileMenu />

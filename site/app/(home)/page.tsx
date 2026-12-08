@@ -18,6 +18,7 @@ import {
 } from '@/components/marketing/showcase';
 import { WalkthroughButton, WalkthroughDialog, WalkthroughDock } from '@/components/marketing/walkthrough';
 import { YouTubeVideo } from '@/components/youtube-video';
+import { eventAttributes } from '@/lib/analytics';
 import { githubUrl, installCommand, licenseUrl, tutorialVideo } from '@/lib/shared';
 
 const included = [
@@ -72,6 +73,7 @@ export default function HomePage() {
                 <Container className="flex flex-col items-center text-center">
                     <a
                         href={githubUrl}
+                        {...eventAttributes('github-click', { placement: 'hero' })}
                         className="mb-8 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[13px] text-muted-foreground shadow-card transition-colors duration-150 hover:border-border-strong hover:text-foreground"
                     >
                         <GitHubMark className="size-3.5" />
@@ -86,19 +88,29 @@ export default function HomePage() {
                         a database, and launchroom wires up everything for you.{' '}
                         <span className="text-foreground">Free and open source.</span>
                     </p>
-                    <CopyCommand command={installCommand} className="mt-10 w-full max-w-[600px]" />
+                    <CopyCommand command={installCommand} placement="hero" className="mt-10 w-full max-w-[600px]" />
                     <p className="mt-3 text-[13px] text-muted-foreground">
                         Run it on your server.{' '}
                         <Link
                             href="/docs/getting-started/get-a-server"
+                            {...eventAttributes('cta-click', { target: 'get-a-server', placement: 'hero' })}
                             className="text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
                         >
                             No server yet? Get one in a few minutes
                         </Link>
                     </p>
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                        <ButtonLink href="/docs/getting-started/install">Install guide</ButtonLink>
-                        <ButtonLink href="/docs" variant="secondary">
+                        <ButtonLink
+                            href="/docs/getting-started/install"
+                            {...eventAttributes('cta-click', { target: 'install-guide', placement: 'hero' })}
+                        >
+                            Install guide
+                        </ButtonLink>
+                        <ButtonLink
+                            href="/docs"
+                            variant="secondary"
+                            {...eventAttributes('cta-click', { target: 'docs', placement: 'hero' })}
+                        >
                             <BookOpen className="size-4" aria-hidden="true" />
                             Read the docs
                         </ButtonLink>
@@ -321,7 +333,10 @@ export default function HomePage() {
                             provider and the region, and your data stays on your machines.
                         </SectionHeading>
                         <div className="flex flex-wrap gap-3">
-                            <ButtonLink href={githubUrl}>
+                            <ButtonLink
+                                href={githubUrl}
+                                {...eventAttributes('github-click', { placement: 'open-source' })}
+                            >
                                 <GitHubMark className="size-4" />
                                 View on GitHub
                             </ButtonLink>
@@ -383,15 +398,27 @@ export default function HomePage() {
                         Your one place to deploy is one command away.
                     </h2>
                     <p className="mt-4 text-muted-foreground">Free, open source, on your own server.</p>
-                    <CopyCommand command={installCommand} className="mt-10 w-full max-w-[560px]" />
+                    <CopyCommand command={installCommand} placement="closing" className="mt-10 w-full max-w-[560px]" />
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
-                        <ButtonLink href="/docs/getting-started/install" variant="secondary">
+                        <ButtonLink
+                            href="/docs/getting-started/install"
+                            variant="secondary"
+                            {...eventAttributes('cta-click', { target: 'install-guide', placement: 'closing' })}
+                        >
                             Install guide
                         </ButtonLink>
-                        <ButtonLink href="/docs/getting-started/get-a-server" variant="ghost">
+                        <ButtonLink
+                            href="/docs/getting-started/get-a-server"
+                            variant="ghost"
+                            {...eventAttributes('cta-click', { target: 'get-a-server', placement: 'closing' })}
+                        >
                             Get a server first
                         </ButtonLink>
-                        <ButtonLink href={githubUrl} variant="ghost">
+                        <ButtonLink
+                            href={githubUrl}
+                            variant="ghost"
+                            {...eventAttributes('github-click', { placement: 'closing' })}
+                        >
                             <GitHubMark className="size-4" />
                             GitHub
                         </ButtonLink>

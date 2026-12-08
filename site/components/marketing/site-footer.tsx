@@ -3,6 +3,7 @@ import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { featurePages } from '@/lib/features';
 import { githubUrl, licenseUrl } from '@/lib/shared';
+import { eventAttributes } from '@/lib/analytics';
 
 const columns = [
     { title: 'Product', links: featurePages.map((f) => ({ href: f.href, label: f.short })) },
@@ -46,6 +47,7 @@ export function SiteFooter() {
                                 <a
                                     key={l.href}
                                     href={l.href}
+                                    {...eventAttributes('outbound-click', { target: l.label, placement: 'footer' })}
                                     className="w-fit text-sm text-muted-foreground hover:text-foreground"
                                 >
                                     {l.label}
@@ -68,7 +70,11 @@ export function SiteFooter() {
                     <p>Free and MIT licensed. There is no paid edition.</p>
                     <p>
                         Made by{' '}
-                        <a href="https://github.com/vantezzen" className="text-foreground hover:underline">
+                        <a
+                            href="https://github.com/vantezzen"
+                            {...eventAttributes('github-click', { placement: 'footer' })}
+                            className="text-foreground hover:underline"
+                        >
                             vantezzen
                         </a>
                     </p>

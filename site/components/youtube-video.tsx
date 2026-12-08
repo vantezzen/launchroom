@@ -1,7 +1,9 @@
 'use client';
 import { Play } from 'lucide-react';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 
 /**
@@ -23,6 +25,7 @@ export function YouTubeVideo({
     className?: string;
 }) {
     const [playing, setPlaying] = useState(false);
+    const pathname = usePathname();
 
     return (
         <div
@@ -43,7 +46,10 @@ export function YouTubeVideo({
             ) : (
                 <button
                     type="button"
-                    onClick={() => setPlaying(true)}
+                    onClick={() => {
+                        setPlaying(true);
+                        track('video-play', { page: pathname });
+                    }}
                     className="group absolute inset-0 size-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-foreground"
                     aria-label={`Play video: ${title}`}
                 >

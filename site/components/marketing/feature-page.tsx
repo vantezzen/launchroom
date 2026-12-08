@@ -94,7 +94,7 @@ export function FeatureFooter({ current }: { current: string }) {
                     <h2 id="install-title" className="type-section text-balance">
                         Install it on your server with one command.
                     </h2>
-                    <CopyCommand command={installCommand} className="mt-8 w-full max-w-[560px]" />
+                    <CopyCommand command={installCommand} placement="feature" className="mt-8 w-full max-w-[560px]" />
                 </Container>
             </section>
         </>

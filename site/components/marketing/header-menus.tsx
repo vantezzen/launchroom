@@ -8,6 +8,7 @@ import { GitHubMark } from '@/components/marketing/github-mark';
 import { featurePages } from '@/lib/features';
 import { cn } from '@/lib/cn';
 import { githubUrl } from '@/lib/shared';
+import { eventAttributes } from '@/lib/analytics';
 
 function FeatureLink({ feature, onNavigate }: { feature: (typeof featurePages)[number]; onNavigate?: () => void }) {
     return (
@@ -239,6 +240,7 @@ export function MobileMenu() {
                         <li>
                             <a
                                 href={githubUrl}
+                                {...eventAttributes('github-click', { placement: 'menu' })}
                                 className="flex h-12 items-center gap-2 rounded-md px-3 text-[15px] text-foreground hover:bg-hover"
                             >
                                 <GitHubMark className="size-4" />
@@ -249,6 +251,7 @@ export function MobileMenu() {
                     <Link
                         href="/docs/getting-started/install"
                         onClick={done}
+                        {...eventAttributes('cta-click', { target: 'install-guide', placement: 'menu' })}
                         className="flex h-12 items-center justify-center rounded-control bg-primary text-[15px] font-medium text-primary-foreground"
                     >
                         Install launchroom

@@ -47,7 +47,25 @@ Real dashboard screenshots live in `site/public/screenshots` as **one full-size 
 
 Every "Learn more" in the dashboard points at the user docs through **one config value**: `launchroom.docs_url` (`LAUNCHROOM_DOCS_URL`, default `https://launchroom.vantezzen.io/docs`). PHP builds links with `App\Support\DocsUrl::to('servers/high-availability-ingress')`; the frontend gets the base as the `docsUrl` Inertia prop and builds links with `useDocsUrl()` (`components/settings/settings-card.tsx`). Pages are addressed by their docs path, so a renamed page needs a redirect or a dashboard change.
 
-## 6. Development and deployment
+## 6. Analytics
+
+The site counts visits with the owner's self-hosted umami (`a.vantezzen.io`). umami sets no cookies and stores no personal data, so there is no consent banner. The script is loaded in `app/layout.tsx` with `data-domains="launchroom.vantezzen.io"`, so local builds and previews send nothing. Page views, referrers and `utm_*` campaign parameters are recorded by the script; links from posts and campaigns should carry `utm_source` (and `utm_campaign`) to show up per channel.
+
+Events (`lib/analytics.ts`, typed; server-rendered links use `eventAttributes()`, client components `track()`):
+
+| Event | Data | Fired by |
+|---|---|---|
+| `install-copy` | `placement`: hero, closing, feature | the install command's copy button (`CopyCommand`) |
+| `docs-code-copy` | `kind`: install, server-join, cli, other; `page` | a docs code block's copy button (`DocsCopyTracker`; the code itself is never sent) |
+| `cta-click` | `target` (install-guide, get-a-server, docs, or a feature page path); `placement` | buttons and "more" links on the landing page, header and mobile menu |
+| `github-click` | `placement` | links to the repository or the author |
+| `outbound-click` | `target` (link label); `placement` | external footer links |
+| `video-play` | `page` | the walkthrough video's play button |
+| `not-found` | `path` | the 404 page, so broken links show up |
+
+The installer itself sends nothing anywhere; `curl …/install` downloads are not counted.
+
+## 7. Development and deployment
 
 - The make targets only wrap the npm scripts in a labelled `node` container (named volumes for `node_modules` and `.next`; CPU capped by `LR_TOOL_CPUS`): `make site-install`, `make site-dev` (`npm run dev` on http://127.0.0.1:`LR_DEV_SITE_PORT`, default 3200), `make site-build` (`npm run build`), `make site-preview` (`npm run build && npm run start` on the same port, in the background as `launchroom-dev-site-preview`), `make lint-site` (`npm run check`).
 - Deploy like any Next.js app: root directory `site/`, build `npm run build`, start `npm run start`. On launchroom: add the repository and set the root directory to `site/`; launchroom's Next.js detection does the rest (Railpack plus the Next.js preset and deployment adapter, [04](04-build-and-deploy.md) §3, §12.1). Nothing in `site/` is launchroom-specific.

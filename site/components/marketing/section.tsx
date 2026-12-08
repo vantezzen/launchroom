@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { eventAttributes } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 
 export function Container({ className, children }: { className?: string; children: ReactNode }) {
@@ -71,6 +72,7 @@ export function MoreLink({ href, children }: { href: string; children: ReactNode
     return (
         <Link
             href={href}
+            {...eventAttributes('cta-click', { target: href, placement: 'section' })}
             className="group inline-flex w-fit items-center gap-1.5 text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground"
         >
             {children}

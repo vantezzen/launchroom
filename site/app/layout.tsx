@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
+import Script from 'next/script';
 import { Provider } from '@/components/provider';
+import { umamiScript } from '@/lib/analytics';
 import { appName, description, siteUrl, tagline } from '@/lib/shared';
 import './global.css';
 
@@ -36,6 +38,12 @@ export default function Layout({ children }: LayoutProps<'/'>) {
         <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
             <body className="flex min-h-screen flex-col">
                 <Provider>{children}</Provider>
+                <Script
+                    src={umamiScript.src}
+                    data-website-id={umamiScript.websiteId}
+                    data-domains={umamiScript.domains}
+                    strategy="afterInteractive"
+                />
             </body>
         </html>
     );

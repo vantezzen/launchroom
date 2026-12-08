@@ -1,16 +1,26 @@
 'use client';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
+import { track, type Placement } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 
 /** A shell command with a copy button: the call to action of the site. */
-export function CopyCommand({ command, className }: { command: string; className?: string }) {
+export function CopyCommand({
+    command,
+    placement,
+    className,
+}: {
+    command: string;
+    placement: Placement;
+    className?: string;
+}) {
     const [copied, setCopied] = useState(false);
 
     async function copy() {
         try {
             await navigator.clipboard.writeText(command);
             setCopied(true);
+            track('install-copy', { placement });
             window.setTimeout(() => setCopied(false), 1600);
         } catch {
             setCopied(false);

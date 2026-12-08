@@ -1,6 +1,7 @@
 import { SiteFooter } from '@/components/marketing/site-footer';
 import { SiteHeader } from '@/components/marketing/site-header';
 import { ButtonLink } from '@/components/marketing/button';
+import { NotFoundTracker } from '@/components/not-found-tracker';
 
 export default function NotFound() {
     return (
@@ -20,6 +21,7 @@ export default function NotFound() {
                 </div>
             </main>
             <SiteFooter />
+            <NotFoundTracker />
         </>
     );
 }
