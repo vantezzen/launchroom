@@ -290,7 +290,7 @@ Primitives in `resources/js/components/`, composites in `components/patterns/`. 
 - Put the magic first, then one sentence of how: "It connects out, so there's nothing to open." Name the magic once per page, not in every line.
 - Talk about choosing servers: "the servers you choose", "any Linux server". Never imply spare capacity ("put idle machines to work", "already own").
 - Never frame launchroom as a compromise: no "simple", "easy", "made easy", "a lighter version of", "cheaper".
-- Never define launchroom by another product: no competitor names, no "alternative to", "self-hosted version of", "X on your server".
+- Never define launchroom by another product: no competitor names, no "alternative to", "self-hosted version of", "X on your server". Exception: the site's comparison, import and calculator pages ([21](21-website.md) §8, D146) name other products, factually and with what they do better.
 - No "cloud" for launchroom itself; where a category word is needed, say "deploy platform".
 - Avoid "breeze", "superpowers", "Docker dashboard", "panel", "cluster".
 - Always lowercase `launchroom`, including at the start of a sentence.

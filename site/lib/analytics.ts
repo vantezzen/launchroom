@@ -15,7 +15,22 @@ export const umamiScript = {
 
 /** Where on the site a call to action sits. */
 export type Placement =
-    'hero' | 'closing' | 'section' | 'feature' | 'header' | 'menu' | 'footer' | 'open-source' | 'not-found';
+    | 'hero'
+    | 'closing'
+    | 'section'
+    | 'feature'
+    | 'header'
+    | 'menu'
+    | 'footer'
+    | 'open-source'
+    | 'not-found'
+    // Search landing pages (docs/21 §8), one placement per family.
+    | 'alternatives'
+    | 'migrate'
+    | 'deploy'
+    | 'self-host'
+    | 'calculator'
+    | 'questions';
 
 type Events = {
     /** The install command's copy button. */

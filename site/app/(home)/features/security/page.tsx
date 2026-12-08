@@ -3,7 +3,7 @@ import { Screenshot } from '@/components/screenshot';
 import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
 import { ActionRules } from '@/components/marketing/insights';
 import { FeatureRow, Section } from '@/components/marketing/section';
-import { SignedStateCard } from '@/components/marketing/visuals';
+import { SecurityModelDiagram } from '@/components/marketing/security-model';
 
 export const metadata: Metadata = {
     title: 'Security',
@@ -177,7 +177,8 @@ export default function Page() {
                     id="signed-title"
                     label="The platform"
                     title="Nobody logs into your servers."
-                    visual={<SignedStateCard />}
+                    wide
+                    visual={<SecurityModelDiagram />}
                     points={[
                         'Servers fetch signed instructions and check them against their own rules',
                         'No SSH and no remote shell from the dashboard',

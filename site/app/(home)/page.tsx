@@ -9,6 +9,9 @@ import { GitHubMark } from '@/components/marketing/github-mark';
 import { CheckCard, PrivacyStrip, regions, ShotCard, ShotFrame } from '@/components/marketing/insights';
 import { ConnectMoment, JoinMoment } from '@/components/marketing/moments';
 import { Container, MoreLink, Section, SectionHeading } from '@/components/marketing/section';
+import { SecurityModelDiagram } from '@/components/marketing/security-model';
+import { JsonLd } from '@/components/marketing/seo-page';
+import { whatIsLaunchroom } from '@/lib/seo/faq';
 import {
     FreeVisual,
     InstallVisual,
@@ -19,7 +22,7 @@ import {
 import { WalkthroughButton, WalkthroughDialog, WalkthroughDock } from '@/components/marketing/walkthrough';
 import { YouTubeVideo } from '@/components/youtube-video';
 import { eventAttributes } from '@/lib/analytics';
-import { githubUrl, installCommand, licenseUrl, tutorialVideo } from '@/lib/shared';
+import { githubUrl, installCommand, licenseUrl, siteUrl, tutorialVideo } from '@/lib/shared';
 
 const included = [
     'Zero-downtime releases',
@@ -69,6 +72,32 @@ const faq = [
 export default function HomePage() {
     return (
         <>
+            <JsonLd
+                data={{
+                    '@context': 'https://schema.org',
+                    '@graph': [
+                        {
+                            '@type': 'SoftwareApplication',
+                            name: 'launchroom',
+                            url: siteUrl,
+                            description: whatIsLaunchroom,
+                            applicationCategory: 'DeveloperApplication',
+                            operatingSystem: 'Linux',
+                            license: licenseUrl,
+                            sameAs: githubUrl,
+                            offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+                        },
+                        {
+                            '@type': 'FAQPage',
+                            mainEntity: faq.map((f) => ({
+                                '@type': 'Question',
+                                name: f.q,
+                                acceptedAnswer: { '@type': 'Answer', text: f.a },
+                            })),
+                        },
+                    ],
+                }}
+            />
             <section aria-labelledby="hero-title" className="pt-16 pb-16 sm:pt-24 sm:pb-24">
                 <Container className="flex flex-col items-center text-center">
                     <a
@@ -238,19 +267,14 @@ export default function HomePage() {
                 <SectionHeading
                     id="security-title"
                     label="Security"
-                    title="A web firewall and vulnerability checks, already on."
+                    title="Nobody logs into your servers."
                     align="center"
                 >
-                    Every public service sits behind a web firewall from its first deploy. launchroom checks the
-                    packages in each running image against public vulnerability data and alerts you only when you have
-                    to act.
+                    The dashboard can only ask. Each server fetches signed instructions and checks them against its own
+                    rules before Docker sees them. Every public app sits behind a web firewall, with vulnerability
+                    checks from the first deploy.
                 </SectionHeading>
-                <ShotFrame
-                    id="security-page"
-                    region={regions.securityTop}
-                    phoneRegion={regions.securityPhone}
-                    className="mx-auto mt-12 max-w-[1120px]"
-                />
+                <SecurityModelDiagram className="mx-auto mt-12 max-w-[1120px]" />
                 <div className="mx-auto mt-4 grid max-w-[1120px] gap-4 lg:grid-cols-12">
                     <ShotCard
                         id="security-firewall"

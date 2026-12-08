@@ -55,7 +55,7 @@ Events (`lib/analytics.ts`, typed; server-rendered links use `eventAttributes()`
 
 | Event | Data | Fired by |
 |---|---|---|
-| `install-copy` | `placement`: hero, closing, feature | the install command's copy button (`CopyCommand`) |
+| `install-copy` | `placement`: hero, closing, feature, or a search page family (alternatives, migrate, deploy, self-host, calculator, questions; §8) | the install command's copy button (`CopyCommand`) |
 | `docs-code-copy` | `kind`: install, server-join, cli, other; `page` | a docs code block's copy button (`DocsCopyTracker`; the code itself is never sent) |
 | `cta-click` | `target` (install-guide, get-a-server, docs, or a feature page path); `placement` | buttons and "more" links on the landing page, header and mobile menu |
 | `github-click` | `placement` | links to the repository or the author |
@@ -69,3 +69,25 @@ The installer itself sends nothing anywhere; `curl …/install` downloads are no
 
 - The make targets only wrap the npm scripts in a labelled `node` container (named volumes for `node_modules` and `.next`; CPU capped by `LR_TOOL_CPUS`): `make site-install`, `make site-dev` (`npm run dev` on http://127.0.0.1:`LR_DEV_SITE_PORT`, default 3200), `make site-build` (`npm run build`), `make site-preview` (`npm run build && npm run start` on the same port, in the background as `launchroom-dev-site-preview`), `make lint-site` (`npm run check`).
 - Deploy like any Next.js app: root directory `site/`, build `npm run build`, start `npm run start`. On launchroom: add the repository and set the root directory to `site/`; launchroom's Next.js detection does the rest (Railpack plus the Next.js preset and deployment adapter, [04](04-build-and-deploy.md) §3, §12.1). Nothing in `site/` is launchroom-specific.
+
+## 8. Search landing pages
+
+Pages written for search and as landing pages for ads (D146). Each family is a data file in `site/lib/seo/` rendered by one template (`components/marketing/seo-page.tsx`, routes in `components/marketing/seo-routes.tsx`), with a hub page, breadcrumb and FAQ JSON-LD, sitemap entries and a "Guides" footer column.
+
+| Family | Path | Data | Facts from |
+|---|---|---|---|
+| Comparisons | `/alternatives/<slug>` | `lib/seo/alternatives.ts` | the other product's own pages (dated), the user docs |
+| Imports | `/migrate/<slug>` | `lib/seo/migrate.ts` | `content/docs/migrate`, [25](25-imports.md) |
+| Frameworks | `/deploy/<slug>` | `lib/seo/deploy.ts` | `content/docs/builds/frameworks`, the build presets |
+| Templates | `/self-host/<slug>` | `lib/seo/self-host.ts` | the template files in `dashboard/resources/templates` |
+| Cost calculator | `/cost-calculator` | `lib/pricing.ts` | vendor price pages, read on the date in the file |
+| Questions | `/questions` | `lib/seo/questions.ts` | the user docs and the pages above |
+
+Rules:
+- Only claims the docs or a dated source support. An importer that wasn't tested against a live account says so in its FAQ.
+- Comparison pages name the other product (the one exception to the design system's "no competitor names", §10 there), compare features factually, never mention another project's security advisories or incidents, and always list where the other product is the better pick.
+- When a preset, template or importer changes, update its page in the same change.
+- Written for AI search as much as for search engines: every answer starts with the answer, and every page ends with two generated questions (`lib/seo/faq.ts`): one per family, such as "What are open-source alternatives to X?" or "How do I host X on my own server?", and "What is launchroom?", in the page and in its FAQ JSON-LD. The landing page carries `SoftwareApplication` and FAQ JSON-LD. `seoUpdated` in `lib/seo/index.ts` is the date shown on every page; change it when the facts are checked again.
+- `/llms.txt` and `/llms-full.txt` start with the site part (`lib/seo/llms.ts`: overview, questions, every search page, in full in the long file) and continue with the docs.
+- Every install button on these pages uses the family as its `placement` (§6), so umami shows which family converts. Ads link to these pages with `utm_source` and `utm_campaign`.
+

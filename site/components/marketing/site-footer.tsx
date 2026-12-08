@@ -2,11 +2,20 @@ import Link from 'next/link';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { featurePages } from '@/lib/features';
+import { seoFamilies } from '@/lib/seo';
 import { githubUrl, licenseUrl } from '@/lib/shared';
 import { eventAttributes } from '@/lib/analytics';
 
 const columns = [
     { title: 'Product', links: featurePages.map((f) => ({ href: f.href, label: f.short })) },
+    {
+        title: 'Guides',
+        links: [
+            ...seoFamilies.map((f) => ({ href: f.path, label: f.navLabel })),
+            { href: '/cost-calculator', label: 'Cost calculator' },
+            { href: '/questions', label: 'Questions' },
+        ],
+    },
     {
         title: 'Docs',
         links: [
@@ -31,7 +40,7 @@ const columns = [
 export function SiteFooter() {
     return (
         <footer className="border-t border-border bg-frame">
-            <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+            <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(4,1fr)]">
                 <div className="flex flex-col items-start gap-4">
                     <Logo />
                     <p className="max-w-[30ch] text-sm text-muted-foreground">
