@@ -9,7 +9,7 @@ import { GitHubMark } from '@/components/marketing/github-mark';
 import { CheckCard, PrivacyStrip, regions, ShotCard, ShotFrame } from '@/components/marketing/insights';
 import { ConnectMoment, JoinMoment } from '@/components/marketing/moments';
 import { Container, MoreLink, Section, SectionHeading } from '@/components/marketing/section';
-import { SecurityModelDiagram } from '@/components/marketing/security-model';
+import { SecurityMoment } from '@/components/marketing/security-model';
 import { JsonLd } from '@/components/marketing/seo-page';
 import { whatIsLaunchroom } from '@/lib/seo/faq';
 import {
@@ -267,14 +267,13 @@ export default function HomePage() {
                 <SectionHeading
                     id="security-title"
                     label="Security"
-                    title="Nobody logs into your servers."
+                    title="Every app protected from the first deploy."
                     align="center"
                 >
-                    The dashboard can only ask. Each server fetches signed instructions and checks them against its own
-                    rules before Docker sees them. Every public app sits behind a web firewall, with vulnerability
-                    checks from the first deploy.
+                    A web firewall stops common attacks before they reach your app. Every project runs on its own
+                    network, and launchroom tells you when a package you use needs a security update.
                 </SectionHeading>
-                <SecurityModelDiagram className="mx-auto mt-12 max-w-[1120px]" />
+                <SecurityMoment className="mx-auto mt-12 max-w-[1120px]" />
                 <div className="mx-auto mt-4 grid max-w-[1120px] gap-4 lg:grid-cols-12">
                     <ShotCard
                         id="security-firewall"
