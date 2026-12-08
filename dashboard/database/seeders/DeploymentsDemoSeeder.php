@@ -203,8 +203,8 @@ final class DeploymentsDemoSeeder extends Seeder
             'source' => ['type' => 'image', 'reference' => 'ghcr.io/acme/mailer@'.self::DIGEST],
         ]), null, $actor);
 
-        $this->command->info("Seeded {$project->name} ({$project->public_id}), production {$production->public_id}.");
-        $this->command->info('Users: ui2-admin@example.test / ui2-viewer@example.test, password "password".');
+        $this->command?->info("Seeded {$project->name} ({$project->public_id}), production {$production->public_id}.");
+        $this->command?->info('Users: ui2-admin@example.test / ui2-viewer@example.test, password "password".');
     }
 
     private function members(Team $team): void

@@ -193,7 +193,7 @@ final class ObserveDemoSeeder extends Seeder
         $this->variable($project, $api, 'GIFT_CARD_PROVIDER_KEY', 'gc_test_'.str_repeat('x7Y', 6), VariableType::Secret, [$staging]);
         $this->variable($project, $api, 'CATALOG_CACHE_TTL', '600', VariableType::Config, [$staging]);
 
-        $this->command->info("Seeded {$project->name} ({$project->public_id}): production {$production->public_id}, staging {$staging->public_id}.");
+        $this->command?->info("Seeded {$project->name} ({$project->public_id}): production {$production->public_id}, staging {$staging->public_id}.");
     }
 
     /**

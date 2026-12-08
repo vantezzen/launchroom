@@ -219,9 +219,7 @@ function DeploymentPage({
         deployment.status === 'failed' &&
         detail.failure !== null &&
         RETRYABLE.has(detail.failure.class);
-    const neighbour = (
-        target: App.Data.Deployments.DeploymentRefData | null,
-    ) =>
+    const neighbour = (target: App.Data.Deployments.DeploymentRefData | null) =>
         target
             ? deploymentShow({
                   project: deployment.projectId,
