@@ -16,7 +16,9 @@ use App\Enums\DaemonTaskType;
  * columns that start with old URL prefixes. launchroomd dials the source
  * with the remote-file address rules and the target only at its
  * container's own address. Pinned to the target's server; creators check
- * the `objectCopy` feature with a message.
+ * the `objectCopy` feature with a message. A workload source or an s3
+ * target (moving a Bucket service to or from its provider, D150) also needs
+ * `objectCopyBackings`.
  */
 final class ObjectCopySpec extends TaskSpec
 {
@@ -39,6 +41,8 @@ final class ObjectCopySpec extends TaskSpec
 
     public function requiredFeatures(): array
     {
-        return [DaemonFeature::ObjectCopy];
+        return $this->source?->kind === 'workload' || $this->target?->isS3() === true
+            ? [DaemonFeature::ObjectCopy, DaemonFeature::ObjectCopyBackings]
+            : [DaemonFeature::ObjectCopy];
     }
 }

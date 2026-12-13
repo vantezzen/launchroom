@@ -626,6 +626,12 @@ final readonly class AdvanceServerMoves
             return $this->finish($move, $item, "Runs on {$move->target->name} with its data.");
         }
 
+        // A Bucket service whose files live at a provider runs nothing
+        // (D150): only the volume it left behind moves, nothing starts.
+        if ($instance->storage_provider !== null) {
+            return $this->finish($move, $item, "Its files live at {$instance->storage_provider->label()}. The volume it left on {$move->source->name} is on {$move->target->name} now.");
+        }
+
         $deployment = $this->redeploy->handle($instance, null, $user, AuditActor::system());
 
         if ($deployment instanceof Refusal) {
@@ -678,6 +684,15 @@ final readonly class AdvanceServerMoves
         Volume::query()->where('service_instance_id', $instance->id)->where('server_id', $move->target_server_id)->update(['server_id' => $move->source_server_id]);
         $item->transitionTo(MoveItemStatus::RollingBack, $failure ?? "Putting it back on {$move->source->name}.");
         event(new NodeStateInvalidated([$move->target_server_id]));
+
+        // Nothing of it ran before the move (D150): its volume is back, done.
+        if ($instance->storage_provider !== null) {
+            $held = MoveHolds::heldBy($item);
+            $item->transitionTo($failure !== null ? MoveItemStatus::Failed : MoveItemStatus::RolledBack, $failure !== null ? "{$failure} Its volume is back on {$move->source->name}." : "Its volume is back on {$move->source->name}.");
+            Holds::changed(HoldKind::Move, $held);
+
+            return true;
+        }
 
         $deployment = $this->redeploy->handle($instance->refresh(), null, $user, AuditActor::system());
 

@@ -110,16 +110,17 @@ final readonly class RollupMetrics
 
         return DB::affectingStatement(<<<SQL
             INSERT INTO request_metric_samples (server_id, route_id, resolution, at, service_instance_id, project_id, requests,
-                status_2xx, status_3xx, status_4xx, status_5xx, bytes_in, bytes_out, latency)
+                status_2xx, status_3xx, status_4xx, status_5xx, bytes_in, bytes_out, latency, rate_limited, rate_detected)
             SELECT server_id, route_id, ?, {$bucket}, max(service_instance_id), max(project_id), sum(requests),
-                   sum(status_2xx), sum(status_3xx), sum(status_4xx), sum(status_5xx), sum(bytes_in), sum(bytes_out), {$latency}
+                   sum(status_2xx), sum(status_3xx), sum(status_4xx), sum(status_5xx), sum(bytes_in), sum(bytes_out), {$latency}, sum(rate_limited), sum(rate_detected)
             FROM request_metric_samples
             WHERE resolution = ? AND at >= {$this->floor($to)}
             GROUP BY server_id, route_id, {$bucket}
             ON CONFLICT (server_id, route_id, resolution, at) DO UPDATE SET
                 requests = excluded.requests, status_2xx = excluded.status_2xx, status_3xx = excluded.status_3xx,
                 status_4xx = excluded.status_4xx, status_5xx = excluded.status_5xx, bytes_in = excluded.bytes_in,
-                bytes_out = excluded.bytes_out, latency = excluded.latency
+                bytes_out = excluded.bytes_out, latency = excluded.latency,
+                rate_limited = excluded.rate_limited, rate_detected = excluded.rate_detected
             SQL, [$to, $from, $since->toIso8601String()]);
     }
 

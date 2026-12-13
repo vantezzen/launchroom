@@ -95,6 +95,15 @@ export function FirewallSection({
                     <ChartCard firewall={firewall} />
                 )}
 
+                {summary.rateLimited + summary.rateDetected > 0 && (
+                    <p
+                        data-rate-limit-line
+                        className="type-small text-muted-foreground"
+                    >
+                        {rateLimitLine(summary, firewall.range)}
+                    </p>
+                )}
+
                 {firewall.watching.length > 0 && (
                     <Watching
                         firewall={firewall}
@@ -140,6 +149,26 @@ export function FirewallSection({
             />
         </Section>
     );
+}
+
+/** What the domains' rate limits did in the range (D147), in one line. */
+function rateLimitLine(summary: Summary, range: string): string {
+    const requests = (n: number) => plural(n, 'request');
+    const parts: string[] = [];
+
+    if (summary.rateLimited > 0) {
+        parts.push(
+            `Rate limits answered ${requests(summary.rateLimited)} with 429`,
+        );
+    }
+
+    if (summary.rateDetected > 0) {
+        parts.push(
+            `${parts.length > 0 ? 'and would have answered' : 'Rate limits in log only would have answered'} ${requests(summary.rateDetected)}`,
+        );
+    }
+
+    return `${parts.join(' ')} in the ${rangeWords(range)}.`;
 }
 
 /**

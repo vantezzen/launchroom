@@ -4,6 +4,7 @@
 # shellcheck shell=sh disable=SC2034
 GAPS="G47 G62 G63 G64"
 DATABASE=1
+DB_STYLE=laravel
 PREVIEW_BRANCH=probe
 PROBE=1
 
@@ -31,6 +32,7 @@ check_probe() {
 	expect G47 "Storage::url() is https" body_matches '"storageUrl":"https:' "$PROBE_HOST" /probe
 	expect G63 "request()->secure() is true" json_value_is secure true "$PROBE_HOST" /probe
 	expect G63 "request()->ip() is the visitor, not the edge" not_from_edge ip "$PROBE_HOST" /probe
+	expect D147 "request()->ip() takes CF-Connecting-IP only from Cloudflare's ranges, never a forged X-Forwarded-For" cf_visitor ip "$PROBE_HOST" /probe
 	expect G62 "the app uses the connected Postgres" json_value_is database pgsql "$PROBE_HOST" /probe
 	expect G64 "routes are cached at start" json_value_is routesCached true "$PROBE_HOST" /probe
 	expect G64 "an app whose routes can't be cached still starts (uncached)" deploy_branch duplicate-route

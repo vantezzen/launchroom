@@ -143,6 +143,8 @@ export function page(
             watchingServices: 1,
             routedServices: 10,
             requests: 81_000,
+            rateLimited: 1_240,
+            rateDetected: 0,
         },
         fixGroups,
         firewall: firewall(),

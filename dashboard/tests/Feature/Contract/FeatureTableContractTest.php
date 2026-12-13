@@ -81,6 +81,12 @@ test('a task spec requires the features of the fields and values it carries', fu
             $expected[] = $vocabulary['valueFeatures']['GitProvider'][data_get($task['spec'], $provider)] ?? null;
         }
 
+        // A Bucket service moving to or from its provider (D150).
+        if ($type === DaemonTaskType::ObjectCopy) {
+            $expected[] = $vocabulary['valueFeatures']['ObjectSourceKind'][data_get($task['spec'], 'source.kind')] ?? null;
+            $expected[] = $vocabulary['valueFeatures']['ObjectTargetKind'][data_get($task['spec'], 'target.kind')] ?? null;
+        }
+
         if (in_array($type, [DaemonTaskType::Inventory, DaemonTaskType::InspectContainer, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy, DaemonTaskType::HostInspection], true)) {
             $expected[] = $vocabulary['taskFeatures'][$type->value];
         }

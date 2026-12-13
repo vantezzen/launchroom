@@ -12,6 +12,9 @@ use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Protocol\V1\MeshAllowRule;
 use App\Data\Protocol\V1\NetworkSpec;
 use App\Data\Protocol\V1\RouteSpec;
+use App\Data\Protocol\V1\RouteStatic;
+use App\Data\Protocol\V1\StaticOutput;
+use App\Data\Protocol\V1\StaticSiteSpec;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Data\Services\BucketSettings;
@@ -30,6 +33,7 @@ use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\DomainKind;
@@ -54,6 +58,7 @@ use App\Services\Crypto\ProjectKeyring;
 use App\Services\Holds\Holds;
 use App\Services\Holds\LatestCopyHolds;
 use App\Services\Holds\MoveHolds;
+use App\Services\Holds\UpgradeHolds;
 use App\Services\Ingress\EdgeServers;
 use App\Services\Previews\PreviewRoutes;
 use App\Services\Previews\PreviewUrls;
@@ -87,6 +92,9 @@ use Illuminate\Support\Facades\Log;
  *   serving ones) and replicas on other servers through their mesh-published
  *   port (MeshLinks; skipped while a replica has none). EdgeRouting
  *   then applies DNS-01 wildcard certificates and HSTS.
+ * - Static sites (D149, StaticSites): edges keep the files of the team's
+ *   static deployments; a service whose active deployment is static is
+ *   routed to its files (`static`, no upstreams) with every domain rule.
  * - Lifecycle (docs/04 §8): how a workload stops (stop timeout for every
  *   kind), the probe's Host and expectation (OD3), the liveness restart
  *   (OD2), capabilities for images that start as root (OD10) and the owner
@@ -107,10 +115,11 @@ final readonly class NodeStateContent
         private PointInTimeRecovery $pointInTime,
         private WafRoutes $waf,
         private HibernationGroups $hibernation,
+        private StaticSites $staticSites,
     ) {}
 
     /**
-     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>}
+     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>, staticSites: list<StaticSiteSpec>}
      */
     public function for(Server $server): array
     {
@@ -211,7 +220,10 @@ final readonly class NodeStateContent
         }
 
         ksort($volumes);
-        $routes = $server->hasRole(ServerRole::Edge) ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $workloads, $previews), $server), $server) : [];
+        $edge = $server->hasRole(ServerRole::Edge);
+        // Static deployments whose files the edges keep (D149).
+        $static = $edge ? $this->staticSites->deployments($server->team_id) : [];
+        $routes = $edge ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $workloads, $previews, $static, $held), $server), $server) : [];
 
         return [
             'networks' => array_values($networks),
@@ -225,6 +237,7 @@ final readonly class NodeStateContent
             // What may hibernate here (docs/24 §4.1).
             'hibernation' => $this->hibernation->for($server, $placements, $workloads, $routes),
             'cronRequests' => $cronRequests,
+            'staticSites' => $this->staticSites->specs($static),
         ];
     }
 
@@ -329,11 +342,15 @@ final readonly class NodeStateContent
         // Mount paths come from the deployment's revision, so a changed path
         // or a removal applies with the next deploy (staged, docs/14 §9.12).
         // A volume the revision doesn't know (added after it) keeps its
-        // current path; a removed one it doesn't know is left out.
+        // current path; a removed one it doesn't know is left out. A database
+        // mounts exactly what its revision records: during a major upgrade
+        // the old and the new version run side by side, each on its own
+        // volume, and a volume still pending for the switch is the new
+        // version's only (D148).
         foreach ($instance->allVolumes as $volume) {
             $recorded = $spec->volumes[$volume->public_id] ?? null;
 
-            if ($volume->server_id !== $server->id || ($recorded === null && $volume->removed_at !== null)) {
+            if ($volume->server_id !== $server->id || ($recorded === null && ($volume->removed_at !== null || $volume->pending_at !== null || $source instanceof DatabaseSource))) {
                 continue;
             }
 
@@ -691,6 +708,11 @@ final readonly class NodeStateContent
             return null;
         }
 
+        // The new major version of an upgrade archives only once it serves (D148).
+        if ($placement->deployment->purpose === DeploymentPurpose::DatabaseUpgrade && $placement->deployment_id !== $placement->serviceInstance->active_deployment_id) {
+            return null;
+        }
+
         $archive = $this->pointInTime->enabledFor($placement->serviceInstance);
 
         if (! $archive instanceof WalArchive) {
@@ -716,16 +738,22 @@ final readonly class NodeStateContent
      * `prefer_local` when every edge of the team runs a replica (each edge
      * then serves from its own; DNS spreads the clients).
      *
+     * A service whose active deployment is static (D149) is routed to its
+     * files instead, also while its previous containers drain; a held one
+     * isn't routed (its maintenance route applies).
+     *
      * @param  list<Placement>  $placements  this server's placements
      * @param  list<WorkloadSpec>  $workloads
+     * @param  list<Deployment>  $static  the team's static deployments the edges keep (StaticSites)
+     * @param  array<int, true>  $held  held instance ids
      * @return list<RouteSpec>
      */
-    private function routes(Server $server, array $placements, array $workloads, PreviewRoutes $previews): array
+    private function routes(Server $server, array $placements, array $workloads, PreviewRoutes $previews, array $static = [], array $held = []): array
     {
         $rendered = array_flip(array_map(static fn (WorkloadSpec $workload): string => $workload->id, $workloads));
         $edges = EdgeServers::ids($server->team_id);
 
-        /** @var array<int, array{instance: ServiceInstance, environment: Environment, spec: ServiceSpec, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, local: bool, remote: bool, servers: array<int, true>}> $byInstance */
+        /** @var array<int, array{instance: ServiceInstance, environment: Environment, spec: ServiceSpec, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, local: bool, remote: bool, servers: array<int, true>, static?: RouteStatic}> $byInstance */
         $byInstance = [];
         $skipped = [];
 
@@ -762,12 +790,40 @@ final readonly class NodeStateContent
 
         $this->warnSkipped($server, $skipped);
 
+        $liveStatic = [];
+        // Earlier sites keep serving their hashed assets (RouteStatic.fallback).
+        $fallbacks = $this->staticSites->fallbacks($static);
+
+        foreach ($static as $deployment) {
+            $instance = $deployment->serviceInstance;
+            $output = $deployment->staticOutput();
+            $live = $deployment->id === $instance->active_deployment_id;
+
+            // A stopped service serves nothing (D68), a held one its maintenance page.
+            if (! $output instanceof StaticOutput || ($deployment->status !== DeploymentStatus::Ready && ! $live) || $instance->stopped_at !== null || isset($held[$instance->id])) {
+                continue;
+            }
+
+            $serving = new RouteStatic((string) $deployment->static_site, $output->spa, $output->base)->withFallback($fallbacks[$instance->id] ?? []);
+            // The immutable deployment URL of a live or staged static deployment.
+            $liveStatic[] = ['deployment' => $deployment, 'static' => $serving];
+            $spec = $instance->environment->lastAppliedRevision?->spec->service($instance->service->public_id);
+
+            if (! $live || $spec === null) {
+                continue;
+            }
+
+            // Draining containers of the previous version get no more requests.
+            $byInstance[$instance->id] = ['instance' => $instance, 'environment' => $instance->environment, 'spec' => $spec, 'upstreams' => [], 'local' => false, 'remote' => false, 'servers' => [], 'static' => $serving];
+        }
+
         $routes = [];
         // One feature (routeRules) gates every typed routing field (D126-D128).
         $rules = FeatureGate::accepts($server, NodeStateField::RouteRedirect);
         $targets = $this->pathTargets($byInstance);
 
-        foreach ($byInstance as ['instance' => $instance, 'environment' => $environment, 'spec' => $spec, 'upstreams' => $upstreams, 'local' => $hasLocal, 'remote' => $hasRemote, 'servers' => $servers]) {
+        foreach ($byInstance as $entry) {
+            ['instance' => $instance, 'environment' => $environment, 'spec' => $spec, 'upstreams' => $upstreams, 'local' => $hasLocal, 'remote' => $hasRemote, 'servers' => $servers] = $entry;
             $preferLocal = $hasLocal && $hasRemote && array_diff($edges, array_keys($servers)) === [];
 
             // Previews are protected (docs/06 §5); unprotectable ones aren't routed.
@@ -788,6 +844,7 @@ final readonly class NodeStateContent
                     protection: $protection,
                     loadBalancing: $preferLocal ? 'prefer_local' : null,
                     service: $instance->public_id,
+                    static: $entry['static'] ?? null,
                 ), $canonical, $targets($environment), $rules);
 
                 if ($route instanceof RouteSpec) {
@@ -825,8 +882,9 @@ final readonly class NodeStateContent
             }
         }
 
-        // Apps held while Copy latest data replaces their database (D145):
-        // their domains that already point here answer with the edge's
+        // Apps held while Copy latest data replaces their database (D145)
+        // or while their database is upgraded (D148): their domains that
+        // already point here answer with the edge's
         // maintenance page until the copy ended, instead of "no app at this
         // address". A domain still at the old platform gets nothing here.
         if (FeatureGate::accepts($server, NodeStateField::RouteMaintenance)) {
@@ -866,7 +924,9 @@ final readonly class NodeStateContent
             }
         }
 
-        foreach ($previews->deploymentRoutes($placements, $rendered, $remote, MeshLinks::upstreamAddress(...)) as $host => $route) {
+        $deploymentRoutes = [...$previews->deploymentRoutes($placements, $rendered, $remote, MeshLinks::upstreamAddress(...)), ...$previews->staticDeploymentRoutes($liveStatic)];
+
+        foreach ($deploymentRoutes as $host => $route) {
             if (! isset($taken[$host])) {
                 $routes[$host] = $route;
             }
@@ -881,17 +941,23 @@ final readonly class NodeStateContent
      * Where a domain's path rules can send requests (D127): the web
      * services of the same environment by `svc_` id, with their routed
      * upstreams on this edge (none yet: the edge answers 503 for the
-     * prefix). Memoized per environment for one render.
+     * prefix), or the files of a static one (D149). Memoized per
+     * environment for one render.
      *
-     * @param  array<int, array{instance: ServiceInstance, environment: Environment, spec: ServiceSpec, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, local: bool, remote: bool, servers: array<int, true>}>  $byInstance
-     * @return Closure(Environment): array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>}>
+     * @param  array<int, array{instance: ServiceInstance, environment: Environment, spec: ServiceSpec, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, local: bool, remote: bool, servers: array<int, true>, static?: RouteStatic}>  $byInstance
+     * @return Closure(Environment): array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, static?: RouteStatic}>
      */
     private function pathTargets(array $byInstance): Closure
     {
         $routed = [];
 
-        foreach ($byInstance as ['instance' => $instance, 'upstreams' => $upstreams]) {
-            $routed[$instance->environment_id][$instance->service->public_id] = ['instance' => $instance->public_id, 'upstreams' => $upstreams];
+        foreach ($byInstance as $entry) {
+            $instance = $entry['instance'];
+            $routed[$instance->environment_id][$instance->service->public_id] = [
+                'instance' => $instance->public_id,
+                'upstreams' => $entry['upstreams'],
+                ...(isset($entry['static']) ? ['static' => $entry['static']] : []),
+            ];
         }
 
         $memo = [];
@@ -946,7 +1012,8 @@ final readonly class NodeStateContent
      */
     private function maintenanceInstances(Server $server, array $routed): array
     {
-        $held = LatestCopyHolds::instanceIds();
+        // Apps held by a copy of latest data (D145) or a database upgrade (D148).
+        $held = [...LatestCopyHolds::instanceIds(), ...UpgradeHolds::instanceIds()];
 
         if ($held === []) {
             return [];

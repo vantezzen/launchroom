@@ -77,7 +77,7 @@ jobs:
           # document; its dotenv and config-file tests read shared vectors.
           area cli 'cli/|dashboard/resources/api/openapi\.json$|protocol/fixtures/cli/'
           # The trace module's tests read the shared trace fixtures.
-          area caddy-module 'deploy/images/caddy/lrtrace/|deploy/images/caddy/lrwake/|protocol/fixtures/v1/trace/'
+          area caddy-module 'deploy/images/caddy/lrtrace/|deploy/images/caddy/lrwake/|deploy/images/caddy/lrratelimit/|protocol/fixtures/v1/trace/'
           area next-adapter 'packages/next-adapter/|daemon/internal/build/nextadapter/'
           # prebuild copies the installer and the JSON Schemas into site/public.
           area site 'site/|deploy/install/install\.sh$|protocol/schema/|dashboard/resources/schema/|dashboard/public/images/devices/'
@@ -389,7 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [lrtrace, lrwake]
+        module: [lrtrace, lrwake, lrratelimit]
 
     defaults:
       run:

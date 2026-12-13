@@ -20,11 +20,23 @@ import { cn } from '@/lib/utils';
 import { DeploymentStage, DeploymentSummaryStrip } from './deployment-stage';
 import { Link } from '@inertiajs/react';
 import { show as serverPage } from '@/routes/servers';
-import { shortSha } from '@/lib/format';
+import { formatBytes, plural, shortSha } from '@/lib/format';
 import { CopyButton } from '@/components/copy-button';
 import { DeploymentStatus } from './deployment-status';
 
 type Detail = App.Data.Deployments.DeploymentDetailData;
+
+/** "42 files, 1.8 MB" once an edge copied them. */
+function staticFiles(
+    files: App.Data.Deployments.StaticFilesData,
+): string | null {
+    const parts = [
+        files.files !== null ? plural(files.files, 'file') : null,
+        files.bytes !== null ? formatBytes(files.bytes) : null,
+    ].filter((part): part is string => part !== null);
+
+    return parts.length > 0 ? parts.join(', ') : null;
+}
 
 function Fact({
     label,
@@ -165,6 +177,16 @@ export function OverviewCard({
                                     ))
                                 )}
                             </Fact>
+                            {detail.servedByEdge && (
+                                <Fact label="Runs" className="col-span-2">
+                                    Served by the edge
+                                    {staticFiles(detail.servedByEdge) && (
+                                        <span className="mt-1 block type-small text-muted-foreground tabular-nums">
+                                            {staticFiles(detail.servedByEdge)}
+                                        </span>
+                                    )}
+                                </Fact>
+                            )}
                         </>
                     )}
                     <Fact label="Source" className="col-span-2 sm:col-span-4">

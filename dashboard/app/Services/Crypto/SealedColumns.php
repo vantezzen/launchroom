@@ -9,6 +9,7 @@ use App\Exceptions\DecryptionFailed;
 use App\Models\Alerts\AlertChannel;
 use App\Models\AuditSink;
 use App\Models\Backups\BackupDestination;
+use App\Models\Buckets\BucketBacking;
 use App\Models\DaemonClientCa;
 use App\Models\Dockerfiles\AiProviderSettings;
 use App\Models\Git\GitConnection;
@@ -55,6 +56,7 @@ final readonly class SealedColumns
         TraceKey::class,
         ImportSource::class,
         ImportRun::class,
+        BucketBacking::class,
     ];
 
     public function __construct(

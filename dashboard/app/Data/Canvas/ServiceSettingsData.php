@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Data\Canvas;
 
 use App\Data\Api\ServiceDeployHooksData;
+use App\Data\Buckets\BucketStorageSettingsData;
 use App\Data\ConfigAsCode\ManagedByFileData;
 use App\Data\Dockerfiles\DockerfileGenerationPanelData;
 use App\Data\Domains\RoutingOptionsData;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Security\SecurityUpdatesSettingData;
+use App\Data\Servers\PublicEntryData;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\CronAppData;
 use App\Data\Services\DeployLimitsData;
@@ -67,5 +69,11 @@ final class ServiceSettingsData extends Data
         public ?CronAppData $cronApp = null,
         /** Settings → Build → Security updates (D140); null for services that don't build. */
         public ?SecurityUpdatesSettingData $securityUpdates = null,
+        /** Settings → Build: how a static site runs (D149); null when the build isn't one. */
+        public ?StaticRuntimeSettingData $staticRuntime = null,
+        /** Bucket services: where the files live here and in the other environments (D150). */
+        public ?BucketStorageSettingsData $storage = null,
+        /** The team's edges are all behind NAT, or a public entry is being set up (D151); null otherwise. */
+        public ?PublicEntryData $publicEntry = null,
     ) {}
 }

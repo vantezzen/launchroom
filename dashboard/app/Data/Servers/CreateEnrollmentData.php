@@ -13,8 +13,10 @@ use Spatie\LaravelData\Data;
 
 final class CreateEnrollmentData extends Data
 {
-    /** "What kind of machine is it?" tiles of the add-server wizard: shapes copy, the waiting picture and the command (a Mac's has no sudo). */
-    public const array MACHINES = ['cloud', 'dedicated', 'home', 'mac', 'board'];
+    /** "What kind of machine is it?" tiles of the add-server wizard: shapes copy, the waiting picture and the command (a Mac's has no sudo). `entry` is "Public server in front" (D151): serves traffic only, for servers behind NAT. */
+    public const array MACHINES = ['cloud', 'dedicated', 'home', 'mac', 'board', 'entry'];
+
+    public const string PUBLIC_ENTRY = 'entry';
 
     /**
      * @param  list<string>  $roles
@@ -37,6 +39,11 @@ final class CreateEnrollmentData extends Data
             'roles' => ['required', 'array', 'min:1', 'max:4'],
             'roles.*' => ['string', 'distinct', Rule::enum(ServerRole::class)],
         ];
+    }
+
+    public function isPublicEntry(): bool
+    {
+        return $this->machine === self::PUBLIC_ENTRY;
     }
 
     /**

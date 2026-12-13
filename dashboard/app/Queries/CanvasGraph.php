@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Data\Buckets\BucketStorageData;
 use App\Data\Canvas\CanvasEdgeData;
 use App\Data\Canvas\CanvasNodeData;
 use App\Data\Canvas\CanvasPositionData;
@@ -113,10 +114,10 @@ final readonly class CanvasGraph
                 kind: $service->kind,
                 capabilities: ServiceCapabilitiesData::of($service->kind),
                 logo: ServiceGlyph::forInstance($instance, $deployment),
-                subtitle: ServiceGlyph::subtitle($service, $framework),
+                subtitle: ServiceGlyph::subtitle($service, $framework, $instance->database_version),
                 status: $statuses[$instance->id],
                 domain: $domain,
-                privateAddress: $instance->deploy->port === null ? null : ($service->kind->isWeb() ? 'http://' : '').$service->slug.':'.$instance->deploy->port,
+                privateAddress: $instance->deploy->port === null || $instance->storage_provider !== null ? null : ($service->kind->isWeb() ? 'http://' : '').$service->slug.':'.$instance->deploy->port,
                 replicas: $instance->scaling->replicas,
                 volume: $instance->volumes->first()?->mount_path,
                 server: $this->servers($workloads),
@@ -125,7 +126,8 @@ final readonly class CanvasGraph
                 enabled: $instance->enabled,
                 parentId: $service->parent?->public_id,
                 position: is_array($position) ? new CanvasPositionData((float) $position['x'], (float) $position['y']) : null,
-                backup: $instance->removed_at === null ? ($backups[$service->public_id] ?? null) : null,
+                // Files at a provider are the provider's to keep (D150): no backup line.
+                backup: $instance->removed_at === null && $instance->storage_provider === null ? ($backups[$service->public_id] ?? null) : null,
                 placementIssue: $instance->placement_issue,
                 openAlerts: $instance->removed_at === null ? ($alerts[$instance->id] ?? []) : [],
                 analyticsView: AnalyticsView::forService($domain !== null),
@@ -137,6 +139,8 @@ final readonly class CanvasGraph
                 securityFinding: $security[$instance->id]['finding'] ?? null,
                 restoreTestedAt: $restoreTests[$instance->id] ?? null,
                 firstDeploy: $firstDeploys[$instance->id] ?? null,
+                servedByEdge: $instance->activeDeployment?->static_site !== null,
+                storage: $service->kind === ServiceKind::Bucket ? BucketStorageData::of($instance->storage_provider) : null,
             );
         }
 

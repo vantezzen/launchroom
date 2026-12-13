@@ -126,6 +126,9 @@ type RoutePath struct {
 	Strip bool `json:"strip,omitzero"`
 	// Service is the path's service instance for the request trace.
 	Service ServiceInstanceID `json:"service,omitzero" lr:"feature=requestTrace"`
+	// Static serves the path from a static site's files (the path's
+	// service is a static site, D149); upstreams are empty then.
+	Static *RouteStatic `json:"static,omitzero" jsonschema:"nullable" lr:"feature=edgeStatic"`
 }
 
 // validateRules checks redirect, paths and allowFrom and how they combine

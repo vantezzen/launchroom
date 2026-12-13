@@ -17,11 +17,14 @@ enum HibernationBlocker: string
     case PrivateConsumers = 'private_consumers';
     case SlowStart = 'slow_start';
     case Scheduler = 'scheduler';
+    /** Served by the edge from its files (D149): nothing runs that could sleep. */
+    case StaticSite = 'static_site';
 
-    /** Where the fix is, and its words. */
-    public function fix(): HibernationFix
+    /** Where the fix is, and its words; null when there is nothing to fix. */
+    public function fix(): ?HibernationFix
     {
         return match ($this) {
+            self::StaticSite => null,
             self::NoDomain => HibernationFix::Domains,
             self::ServerUnsupported => HibernationFix::UpdateServers,
             self::OtherServer, self::SeveralEdges => HibernationFix::Scaling,

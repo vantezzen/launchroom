@@ -103,6 +103,12 @@ enum AuditAction: string
     case DataCopyStarted = 'data.copy_started';
     case DataCopyFinished = 'data.copy_finished';
     case DataCopyCancelled = 'data.copy_cancelled';
+    // Major database upgrades (D148, docs/14 §15).
+    case DatabaseUpgradeStarted = 'database.upgrade_started';
+    case DatabaseUpgradeFinished = 'database.upgrade_finished';
+    case DatabaseUpgradeCancelled = 'database.upgrade_cancelled';
+    case DatabaseUpgradeRolledBack = 'database.upgrade_rolled_back';
+    case DatabaseUpgradeKept = 'database.upgrade_kept';
     case RestoreSwapped = 'backup.restore_swapped';
     case BackupVolumeUpdated = 'backup.volume_updated';
     case FinalBackupSkipped = 'backup.final_backup_skipped';
@@ -116,6 +122,10 @@ enum AuditAction: string
     case ServiceImageChanged = 'service.image_changed';
     /** A Bucket service's bucket list changed (D144); meta from/to as `name (public)`. */
     case ServiceBucketsChanged = 'service.buckets_changed';
+    /** Where a Bucket service's files live in an environment changed (D150); meta provider, endpoint, from/to, copy. Never keys. */
+    case ServiceStorageMoved = 'service.storage_moved';
+    /** The provider's keys or the previews choice of a Bucket service changed (D150); meta what, never keys. */
+    case ServiceStorageChanged = 'service.storage_changed';
     case ServiceStopped = 'service.stopped';
     case ServiceStarted = 'service.started';
     case ServiceRestarted = 'service.restarted';
@@ -153,6 +163,7 @@ enum AuditAction: string
     case RegistryConfigWritten = 'instance.registry_config_written';
     case ServerSettingsUpdated = 'server.settings_updated';
     case ServerRolesUpdated = 'server.roles_updated';
+    case PublicEntryMoved = 'server.public_entry_moved';
     case ServerAppearanceUpdated = 'server.appearance_updated';
     case ReplicasRescheduled = 'server.replicas_rescheduled';
     case ServiceDegraded = 'service.degraded';

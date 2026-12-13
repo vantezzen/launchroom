@@ -6,6 +6,7 @@ namespace App\Data\Specs;
 
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRateLimitData;
 use App\Data\Domains\DomainRedirectData;
 use App\Enums\DomainKind;
 use App\Models\Domain;
@@ -14,7 +15,7 @@ use Spatie\LaravelData\Data;
 
 /**
  * A domain in an environment revision (docs/05 §5): the hostname, its www
- * redirect target and its typed routing (D126-D128). Routes are rendered
+ * redirect target and its typed routing (D126-D128) and rate limit (D147). Routes are rendered
  * from the last applied revision.
  */
 final class DomainSpec extends Data
@@ -36,6 +37,7 @@ final class DomainSpec extends Data
         public array $allowFrom = [],
         #[DataCollectionOf(DomainPathData::class)]
         public array $paths = [],
+        public ?DomainRateLimitData $rateLimit = null,
     ) {}
 
     public static function fromDomain(Domain $domain): self
@@ -55,6 +57,7 @@ final class DomainSpec extends Data
             $headers,
             $domain->allow_from ?? [],
             $paths,
+            $domain->rate_limit,
         );
     }
 }

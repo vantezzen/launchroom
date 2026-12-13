@@ -1,0 +1,63 @@
+---
+title: Static sites
+description: Vite, Astro, Next.js exports and plain HTML are served by your edge server from the build's files, with no container.
+---
+
+A site that builds to files runs no container on launchroom. Every edge server copies the build output out of the image
+and serves it. The service uses no memory, has nothing to crash or wake, and its canvas card shows **Static** and 0 MB.
+
+Domains, previews, immutable deployment URLs, rollbacks, path rules, the web firewall, rate limits, IP allow-lists,
+preview protection and response headers work as they do for any app.
+
+## Which builds are static
+
+launchroom serves a build from the edge when its plan builds files only:
+
+- Vite, Create React App, Angular without server rendering, React Router in SPA mode
+- Astro without a server adapter
+- Next.js with `output: 'export'`
+- Plain HTML in the repository, a committed `public/` folder or a `Staticfile` with a `root`
+
+Apps that render on the server keep their container: Next.js, Nuxt, SvelteKit with `adapter-node`, Astro with
+`@astrojs/node`, Remix, React Router and TanStack Start with server rendering, and every app that builds from its own
+Dockerfile.
+
+When launchroom isn't sure, the site keeps its container, and the build plan says why:
+
+| Plan line | What to change |
+|---|---|
+| Runs as a container because the repository has its own Caddyfile | Remove the `Caddyfile` if launchroom's rules are enough |
+| Runs as a container because it builds in a monorepo workspace | Nothing yet: workspace builds keep their container for now |
+| Runs as a container because it has a start command | Remove the start command under **Settings → Build** or **Settings → Deploy** |
+| Runs as a container because Run as a container is on | Turn **Run as a container** off |
+
+## How files are served
+
+- Hashed assets (`/assets/`, `/_astro/`, `/_next/static/`, `/static/js|css|media/`) are cached for a year. Everything
+  else, HTML above all, is revalidated on each visit, so a new deployment shows at once.
+- Text files are sent compressed (zstd or gzip). The compressed copies are made once, when the files are copied.
+- Single-page apps fall back to `index.html` for unknown paths. A missing file under a hashed folder answers 404, so a
+  browser never caches HTML in place of a script.
+- Multi-page sites (Astro, Next.js export, Gatsby, plain HTML) answer unknown paths with their `404.html` and a 404
+  status, or with launchroom's 404 page when the build has none.
+- A Vite `base` such as `/app/` is served under that path.
+
+## Deploys and rollbacks
+
+A deployment goes live when every online edge server has copied the files. The previous version's files stay, so
+visitors who still have the old page open can load its scripts during the switch.
+
+Each edge keeps the files of the last three deployments that went live. Rolling back to one of them switches the route
+without copying anything. Older deployments are copied again from the registry while it still holds their image.
+
+## Run as a container
+
+Open **Settings → Build** and turn on **Run as a container** if the site needs a server after all, for example for its
+own Caddyfile rules. The next deploy builds the same app and runs it in a container. Turn it off to go back.
+
+## Limits
+
+- At most 1 GiB and 100,000 files per site.
+- No server logs: requests show on **Analytics** and in the [request trace](/docs/observability/request-trace).
+- No hibernation, replicas or health checks: there is no process.
+- An edge server running an older launchroom version keeps static sites in containers until it is updated.

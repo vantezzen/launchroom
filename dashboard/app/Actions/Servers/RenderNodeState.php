@@ -41,6 +41,7 @@ use App\Services\Volumes\VolumeRetirements;
 use App\Support\CanonicalJson;
 use App\Support\Hostname;
 use App\Support\Origin;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -115,6 +116,7 @@ final readonly class RenderNodeState
                 ingress: $this->edgeIngress->for($server),
                 hibernation: $content['hibernation'],
                 cronRequests: $content['cronRequests'],
+                staticSites: $content['staticSites'],
             ), $server);
 
             $latest = NodeStateVersion::query()
@@ -204,7 +206,8 @@ final readonly class RenderNodeState
 
     /**
      * In-flight deployments the problems belong to: through the workloads,
-     * routes, networks and volumes their paths name; all in-flight
+     * routes, networks and volumes their paths name, and the static sites
+     * of static deployments (D149) that sites and routes name; all in-flight
      * deployments on the server when none can be attributed (they could not
      * roll out here anyway).
      *
@@ -214,12 +217,29 @@ final readonly class RenderNodeState
     private function attribute(Server $server, NodeState $state, array $problems): array
     {
         $publicIds = [];
+        $sites = [];
 
         foreach ($problems as $problem) {
             $index = $problem->index;
 
-            if ($index === null || ! in_array($problem->section, ['workloads', 'routes', 'networks', 'volumes', 'cronRequests'], true)) {
+            if ($index === null || ! in_array($problem->section, ['workloads', 'routes', 'networks', 'volumes', 'cronRequests', 'staticSites'], true)) {
                 continue;
+            }
+
+            if ($problem->section === 'staticSites') {
+                if (isset($state->staticSites[$index])) {
+                    $sites[$state->staticSites[$index]->id] = true;
+                }
+
+                continue;
+            }
+
+            if ($problem->section === 'routes' && isset($state->routes[$index])) {
+                foreach ([$state->routes[$index]->static?->site, ...array_map(static fn (array $path): ?string => $path['static']['site'] ?? null, $state->routes[$index]->paths ?? [])] as $site) {
+                    if ($site !== null) {
+                        $sites[$site] = true;
+                    }
+                }
             }
 
             if ($problem->section === 'cronRequests') {
@@ -243,9 +263,9 @@ final readonly class RenderNodeState
         }
 
         $inFlight = DeploymentStatus::values(DeploymentStatus::inFlight());
-        $attributed = $publicIds === [] ? [] : Deployment::query()
+        $attributed = $publicIds === [] && $sites === [] ? [] : Deployment::query()
             ->where('team_id', $server->team_id)
-            ->whereIn('public_id', array_keys($publicIds))
+            ->where(static fn (Builder $query) => $query->whereIn('public_id', array_keys($publicIds))->orWhereIn('static_site', array_keys($sites)))
             ->whereIn('status', $inFlight)
             ->orderBy('id')
             ->pluck('id')

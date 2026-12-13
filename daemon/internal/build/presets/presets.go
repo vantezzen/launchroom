@@ -115,7 +115,7 @@ type Preset interface {
 func All() []Preset {
 	ps := []Preset{laravel{}, symfony{}, rails{}, phoenix{}, django{}, pythonASGI{}, jvm{}, dotnet{}, rocket{}, phpPlain{}}
 	ps = append(ps, javascriptPresets()...)
-	return append(ps, staticSPA{}, nodeServer{})
+	return append(ps, staticSPA{}, staticFiles{}, nodeServer{})
 }
 
 // recipeVersion counts changes to what launchroomd adds to Railpack images

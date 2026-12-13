@@ -2,7 +2,7 @@
 # release installer's signature and checksum verification, then deploys a
 # service or waits for a pull request's preview.
 #
-#   - uses: vantezzen/launchroom/deploy/actions/launchroom@v0.2.0
+#   - uses: vantezzen/launchroom/deploy/actions/launchroom@v0.1.6
 #     with:
 #       url: https://launchroom.example.com
 #       token: ${{ secrets.LAUNCHROOM_TOKEN }}

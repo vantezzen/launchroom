@@ -33,10 +33,13 @@ use App\Data\Servers\Host\HostStatusData;
 use App\Data\Servers\HostFactsData;
 use App\Data\Servers\ServerRuntimeData;
 use App\Data\Servers\StateRejectionData;
+use App\Data\Servers\StaticSitesReportData;
 use App\Enums\DaemonFeature;
 use App\Enums\DeploymentStatus;
 use App\Enums\PortHint;
 use App\Enums\ProbeHint;
+use App\Enums\ServerRole;
+use App\Enums\Servers\PublicEntryStatus;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Events\Broadcasts\DeploymentUpdated;
@@ -45,6 +48,7 @@ use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Jobs\AdvanceDeploymentJob;
 use App\Jobs\RenderServerNodeState;
+use App\Jobs\Servers\CheckPublicReachJob;
 use App\Models\Deployment;
 use App\Models\Placement;
 use App\Models\Server;
@@ -70,7 +74,9 @@ use Spatie\LaravelData\Optional;
  * exit (`last_daemon_exit`), its last refusal (kept until a newer one), the
  * control-plane watchdog's view (`control_plane_health`), the image facts of
  * pulled images (a change re-renders their servers), cron runs and crashes
- * of live services (RecordWorkloadRuns).
+ * of live services (RecordWorkloadRuns), and an edge's static sites
+ * (`static_sites`, D149: a change advances the static deployments waiting
+ * for their files).
  */
 final readonly class RecordReport
 {
@@ -173,7 +179,22 @@ final readonly class RecordReport
             $rejected = $report->stateRejected instanceof StateRejection ? $report->stateRejected : null;
             $server->forceFill(['state_rejection' => $rejected instanceof StateRejection ? StateRejectionData::fromProtocol($rejected) : null]);
 
+            $staticWaiting = $this->recordStaticSites($server, $report);
+            $natReported = $server->isDirty('behind_nat') && $server->behind_nat === true;
+
             $server->save();
+
+            // An edge that turned out to sit behind NAT: check from outside
+            // whether visitors reach it (D151), instead of waiting for the
+            // next scheduled round.
+            // A public entry being set up is checked at most once a minute
+            // while it reports, so the move follows the join closely.
+            $entryWaiting = in_array($server->public_entry, [PublicEntryStatus::Checking, PublicEntryStatus::Unreachable], true)
+                && ($server->public_reach_checked_at === null || $server->public_reach_checked_at->lt(now()->subMinute()));
+
+            if (($natReported && $server->hasRole(ServerRole::Edge)) || $entryWaiting) {
+                dispatch(new CheckPublicReachJob($server->id))->afterCommit();
+            }
 
             $volumesFinished = is_array($report->volumeDeletions) && $this->retirements->recordOutcomes($server, array_map(
                 static fn (VolumeDeletionResult $result): array => ['id' => $result->id, 'name' => $result->name, 'outcome' => $result->outcome, 'message' => $result->message instanceof Optional ? null : $result->message],
@@ -186,6 +207,7 @@ final readonly class RecordReport
             }
 
             [$deployments, $progressed, $instances] = $this->recordWorkloads($server, $report->workloads);
+            $deployments = [...$deployments, ...$staticWaiting];
 
             if ($report->ingress instanceof IngressStatus) {
                 $this->certificates->handle($server, $report->ingress);
@@ -268,6 +290,37 @@ final readonly class RecordReport
     }
 
     /**
+     * Keeps the edge's static sites as reported (a full snapshot; omitted:
+     * none). When they changed, the static deployments health-checking one
+     * of them are advanced (AdvanceDeployment waits for ready files, D149).
+     *
+     * @return list<int> deployments to advance
+     */
+    private function recordStaticSites(Server $server, Report $report): array
+    {
+        $statuses = is_array($report->staticSites) ? $report->staticSites : [];
+        $sites = StaticSitesReportData::of($statuses);
+        $before = $server->static_sites;
+
+        if (($before?->toArray() ?? ['sites' => []]) === $sites->toArray()) {
+            return [];
+        }
+
+        $server->forceFill(['static_sites' => $statuses === [] ? null : $sites]);
+        $changed = array_values(array_unique([...array_keys($sites->sites), ...array_keys($before->sites ?? [])]));
+
+        /** @var list<int> $ids */
+        $ids = Deployment::query()
+            ->where('team_id', $server->team_id)
+            ->where('status', DeploymentStatus::HealthChecking->value)
+            ->whereIn('static_site', $changed)
+            ->pluck('id')
+            ->all();
+
+        return $ids;
+    }
+
+    /**
      * Stores the optional protocol features the daemon announced (known ones
      * only, docs/03 §10). A change re-renders every mesh server: optional
      * fields (`system.linkProbe`, `shipLogs`) are only rendered for servers
@@ -302,6 +355,9 @@ final readonly class RecordReport
         $reported = is_array($host->publicAddresses) ? $host->publicAddresses : null;
 
         if ($reported !== null) {
+            // A router or 1:1 NAT in front (D151): decides whether the
+            // dashboard checks the address from outside.
+            $server->forceFill(['behind_nat' => ($reported['behindNat'] ?? false) === true]);
             $ipv4 = ServerAddress::ipv4(is_string($reported['ipv4'] ?? null) ? $reported['ipv4'] : null);
             $ipv6 = ServerAddress::ipv6(is_string($reported['ipv6'] ?? null) ? $reported['ipv6'] : null);
 

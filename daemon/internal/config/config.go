@@ -52,6 +52,10 @@ const (
 	// EnvHibernation turns hibernation off on this server (docs/24 §9):
 	// on (default) or off.
 	EnvHibernation = "LR_HIBERNATION"
+	// EnvStaticDir is where launchroomd sees the static volume
+	// (lr-system-static) whose sites the edge serves (D149); default
+	// /static, where the install's compose file mounts it.
+	EnvStaticDir = "LR_STATIC_DIR"
 	// EnvHTTPSRedirectPort is the public HTTPS port used in HTTP→HTTPS redirects
 	// (443 in production; the host-mapped port in local dev, e.g. 8443).
 	EnvHTTPSRedirectPort = "LR_INGRESS_HTTPS_PORT"
@@ -99,6 +103,11 @@ const (
 	// besides the mesh range (docs/03 §8), e.g. the dashboard's
 	// 127.0.0.1:8000 on the control-plane host.
 	EnvAllowedLocalUpstreams = "LR_ALLOWED_LOCAL_UPSTREAMS"
+	// EnvCloudflareIPs replaces the Cloudflare ranges pinned in launchroomd
+	// (D147): comma-separated canonical CIDRs (IPv4 /8 or narrower, IPv6
+	// /16 or narrower) whose connections may name the visitor in
+	// CF-Connecting-IP, or "off" to trust no proxy. Empty: the pinned list.
+	EnvCloudflareIPs = "LR_CLOUDFLARE_IPS"
 	// EnvCertStorageAllow lists ip:port addresses of shared certificate
 	// storage allowed besides the mesh range (docs/05 §5), e.g. the
 	// control plane's Valkey on 127.0.0.1:6379 for its own edge.
@@ -198,6 +207,8 @@ type Config struct {
 	WakeAddr netip.AddrPort
 	// HibernationOff is LR_HIBERNATION=off: no feature, every group awake.
 	HibernationOff bool
+	// StaticDir is LR_STATIC_DIR: the static volume as launchroomd sees it.
+	StaticDir string
 	// HTTPSRedirectPort is the public HTTPS port used in HTTP→HTTPS redirects.
 	HTTPSRedirectPort int
 	// RegistryUpstream is the registry forwarder target when the NodeState sets none ("" = none).
@@ -229,6 +240,9 @@ type Config struct {
 	BackupInsecureHosts []string
 	// AllowedLocalUpstreams are route address upstreams allowed outside the mesh range.
 	AllowedLocalUpstreams []netip.AddrPort
+	// CloudflareIPs are the ranges the edge trusts CF-Connecting-IP from
+	// (LR_CLOUDFLARE_IPS, default state.CloudflareRanges; empty with "off").
+	CloudflareIPs []netip.Prefix
 	// CertStorageAllow are certificate storage addresses allowed outside the mesh range.
 	CertStorageAllow []netip.AddrPort
 	// SystemImageDigests are extra accepted system image digests per component.
@@ -311,6 +325,10 @@ func Load(args []string, env Lookup, readFile func(string) ([]byte, error)) (Con
 		errs = append(errs, fmt.Errorf("config: data dir must be an absolute path, got %q", *dataDir))
 	}
 	cfg.DataDir = filepath.Clean(*dataDir)
+	cfg.StaticDir = filepath.Clean(orDefault(get(EnvStaticDir), "/static"))
+	if !filepath.IsAbs(cfg.StaticDir) {
+		errs = append(errs, fmt.Errorf("config: %s must be an absolute path, got %q", EnvStaticDir, cfg.StaticDir))
+	}
 
 	keyText, keySource, err := loadCPKey(*cpKey, *cpKeyFile, readFile)
 	if err != nil {
@@ -357,6 +375,11 @@ func Load(args []string, env Lookup, readFile func(string) ([]byte, error)) (Con
 		errs = append(errs, err)
 	}
 	cfg.AllowedLocalUpstreams = ups
+	cf, err := ParseCloudflareIPs(get(EnvCloudflareIPs))
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.CloudflareIPs = cf
 	storageAllow, err := parseAddrPorts(EnvCertStorageAllow, get(EnvCertStorageAllow))
 	if err != nil {
 		errs = append(errs, err)
@@ -811,6 +834,32 @@ func (c Config) SessionAllowed(kind string) bool {
 
 // DefaultStandbyPorts are the edge Caddy's loopback ports in standby (D141).
 var DefaultStandbyPorts = [2]int{18080, 18443}
+
+// ParseCloudflareIPs parses LR_CLOUDFLARE_IPS (D147): empty is the pinned
+// list, "off" trusts no proxy, anything else replaces the list. Ranges wider
+// than /8 (IPv4) or /16 (IPv6) are refused: trusting them would let most of
+// the internet name any visitor address.
+func ParseCloudflareIPs(v string) ([]netip.Prefix, error) {
+	v = strings.TrimSpace(v)
+	if strings.EqualFold(v, "off") {
+		return nil, nil
+	}
+	list := state.CloudflareRanges
+	if v != "" {
+		list = strings.Split(v, ",")
+	}
+	out := make([]netip.Prefix, 0, len(list))
+	for _, s := range list {
+		s = strings.TrimSpace(s)
+		p, err := netip.ParsePrefix(s)
+		if err != nil || p.Masked() != p || p.Addr().Zone() != "" || p.Addr().Is4In6() || p.Addr().IsUnspecified() ||
+			p.Addr().Is4() && p.Bits() < 8 || p.Addr().Is6() && p.Bits() < 16 {
+			return nil, fmt.Errorf("config: %s must be \"off\" or canonical CIDRs (IPv4 /8 or narrower, IPv6 /16 or narrower), got %q", EnvCloudflareIPs, s)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
 
 // ParseStandbyPorts parses LR_INGRESS_STANDBY_PORTS ("http,https"; empty:
 // the defaults). Refused: privileged ports, the same port twice, and the

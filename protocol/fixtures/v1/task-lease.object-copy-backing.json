@@ -1,0 +1,66 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q5",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-13T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-13T09:00:00Z",
+      "spec": {
+        "mode": "copy",
+        "source": {
+          "kind": "workload",
+          "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+          "port": 7070,
+          "region": "us-east-1",
+          "accessKeyEnv": "ROOT_ACCESS_KEY",
+          "secretKeyEnv": "ROOT_SECRET_KEY",
+          "bucket": "uploads"
+        },
+        "target": {
+          "kind": "s3",
+          "endpoint": "https://0123456789abcdef.r2.cloudflarestorage.com",
+          "region": "auto",
+          "bucket": "shop-uploads",
+          "credentials": {
+            "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs"
+          }
+        },
+        "maxBytes": 107374182400
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q6",
+      "type": "object_copy",
+      "leaseExpiresAt": "2026-12-13T03:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-13T09:00:00Z",
+      "spec": {
+        "mode": "copy",
+        "source": {
+          "kind": "s3",
+          "endpoint": "https://fsn1.your-objectstorage.com",
+          "region": "fsn1",
+          "bucket": "shop-uploads",
+          "pathStyle": true,
+          "credentials": {
+            "sealed": "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs"
+          }
+        },
+        "target": {
+          "kind": "workload",
+          "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+          "port": 7070,
+          "region": "us-east-1",
+          "accessKeyEnv": "ROOT_ACCESS_KEY",
+          "secretKeyEnv": "ROOT_SECRET_KEY",
+          "bucket": "uploads",
+          "createBucket": true
+        },
+        "maxBytes": 107374182400
+      }
+    }
+  ]
+}

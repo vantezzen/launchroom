@@ -138,8 +138,9 @@ func TestRenderGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "routes", cfg)
-	// Every app proxy sets the visitor's address (overwriting a client's).
-	if n := bytes.Count(cfg, []byte(`"X-Real-IP": [`)); n == 0 || n != bytes.Count(cfg, []byte(`"flush_interval": -1`)) || n != bytes.Count(cfg, []byte(`"{http.vars.client_ip}"`)) {
+	// Every app proxy sets the visitor's address (overwriting a client's),
+	// in X-Real-IP and X-Forwarded-For.
+	if n := bytes.Count(cfg, []byte(`"X-Real-IP": [`)); n == 0 || n != bytes.Count(cfg, []byte(`"flush_interval": -1`)) || 2*n != bytes.Count(cfg, []byte(`"{http.vars.client_ip}"`)) {
 		t.Errorf("X-Real-IP on %d app proxies", n)
 	}
 

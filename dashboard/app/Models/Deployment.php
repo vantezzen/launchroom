@@ -11,6 +11,7 @@ use App\Data\Deployments\RuntimeFindingData;
 use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Protocol\V1\SecurityPatch;
 use App\Data\Protocol\V1\SecurityPatchResult;
+use App\Data\Protocol\V1\StaticOutput;
 use App\Enums\CheckGateState;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\DeploymentFailureClass;
@@ -76,6 +77,7 @@ use LogicException;
  * @property string|null $title what changed, in words ("GREETING added", "First deploy"; DeploymentTitles); null: the commit or the trigger says it
  * @property bool $short_gap the old copy stops before the new one starts, allowed for this deployment (docs/04 §8 "Short gap")
  * @property bool $no_cache built again without BuildKit's layer cache and without reusing an image (D132 "Rebuild without cache")
+ * @property string|null $static_site served by the edge from its build's files, without a container (D149): the site id (StaticSiteSpec::idFor), decided at rollout by StaticRuntime; null: it runs as a container
  * @property list<array{ecosystem: string, name: string, version: string, fixed: string}>|null $security_patches the security patches its build is sent (D140, BuildInputs.securityPatches); null: none
  * @property int|null $actor_id
  * @property Carbon|null $created_at
@@ -260,6 +262,15 @@ final class Deployment extends Model
         $this->forceFill(['image_facts' => $facts])->save();
 
         return true;
+    }
+
+    /**
+     * How the edge serves it (D149): the build's static output, for a
+     * deployment that rolled out as a static site; null for a container.
+     */
+    public function staticOutput(): ?StaticOutput
+    {
+        return $this->static_site === null ? null : $this->plan?->summary?->static;
     }
 
     /**

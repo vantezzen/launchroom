@@ -157,7 +157,7 @@ func setupEdgeRec(t *testing.T, extra caddy.Options, local []netip.AddrPort, ope
 		ServerID: string(e.serverID), Docker: e.engine, Admin: caddy.NewAdminClient(caddy.DefaultAdminListen),
 		Ask: ask, CacheDir: t.TempDir(), Log: log, ReadyTimeout: time.Minute, OpenSecret: openWith(open, e),
 		Render: caddy.Options{AdminListen: caddy.DefaultAdminListen, AskURL: "http://" + askAddr + caddy.AskPath, HTTPPort: 80, HTTPSPort: 443, RedirectHTTPSPort: 443,
-			ForwardAuthOrigins: extra.ForwardAuthOrigins, AccessLogAddress: extra.AccessLogAddress},
+			ForwardAuthOrigins: extra.ForwardAuthOrigins, AccessLogAddress: extra.AccessLogAddress, CloudflareRanges: extra.CloudflareRanges},
 	}
 	if mut != nil {
 		mut(&mo, &pol)

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Databases\DatabaseUpgradeController;
 use App\Http\Controllers\Transfers\CopyController;
 use App\Http\Controllers\Transfers\DownloadController;
 use App\Http\Controllers\Transfers\ServiceTransfersController;
@@ -69,6 +70,23 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::post('transfers/services/{serviceInstance}/copies/{copy}/cancel', [CopyController::class, 'cancel'])
         ->middleware('throttle:30,1')
         ->name('transfers.services.copies.cancel');
+
+    // Major database upgrades (D148, docs/14 §15).
+    Route::get('transfers/services/{serviceInstance}/upgrade', [DatabaseUpgradeController::class, 'show'])
+        ->middleware('throttle:120,1')
+        ->name('transfers.services.upgrade.show');
+    Route::post('transfers/services/{serviceInstance}/upgrade', [DatabaseUpgradeController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('transfers.services.upgrade.store');
+    Route::post('transfers/services/{serviceInstance}/upgrade/cancel', [DatabaseUpgradeController::class, 'cancel'])
+        ->middleware('throttle:30,1')
+        ->name('transfers.services.upgrade.cancel');
+    Route::post('transfers/services/{serviceInstance}/upgrade/rollback', [DatabaseUpgradeController::class, 'rollback'])
+        ->middleware('throttle:10,1')
+        ->name('transfers.services.upgrade.rollback');
+    Route::post('transfers/services/{serviceInstance}/upgrade/keep', [DatabaseUpgradeController::class, 'keep'])
+        ->middleware('throttle:30,1')
+        ->name('transfers.services.upgrade.keep');
 
     Route::get('transfers/{transfer}', [TransferController::class, 'show'])
         ->middleware('throttle:120,1')

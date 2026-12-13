@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\NodeStates;
 
+use App\Data\Protocol\V1\StaticSiteSpec;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScheduleSettings;
 use App\Support\Cron\CronGrammar;
+use App\Support\Images\RegistryLayout;
 use App\Support\Ingress\RouteRules;
 use App\Support\Protocol\Grammar;
 use App\Support\Protocol\Limits;
@@ -247,6 +249,25 @@ final class NodeStateValidator
             }
         }
 
+        // Static sites (D149, Go StaticSiteSpec.validate): content-addressed
+        // app images of launchroom's registry, unique.
+        $siteIds = [];
+
+        foreach ($this->list($doc['staticSites'] ?? []) as $i => $site) {
+            $this->at = ['staticSites', $i];
+            $id = $this->str($site['id'] ?? null);
+            $image = $this->str($site['image'] ?? null);
+            $this->unique('staticSites.id', $i, $id, $siteIds);
+
+            if ($image !== '' && StaticSiteSpec::idFor($image, $this->str($site['root'] ?? null)) !== $id) {
+                $this->add("staticSites[{$i}].id", 'is not the id of this image and root');
+            }
+
+            if (! str_starts_with($image, RegistryLayout::appsPrefix())) {
+                $this->add("staticSites[{$i}].image", 'must be an app image in launchroom\'s registry ('.RegistryLayout::appsPrefix().'…)');
+            }
+        }
+
         $routeIds = [];
         $hosts = [];
         $hostIndex = 0;
@@ -254,6 +275,7 @@ final class NodeStateValidator
         foreach ($routes as $i => $route) {
             $this->at = ['routes', $i];
             $this->route($i, $route, $wlIds);
+            $this->routeStatic("routes[{$i}]", $route, $siteIds);
             $this->unique('routes.id', $i, $this->str($route['id'] ?? null), $routeIds);
 
             // Like Go: the index is the host's position in all routes' hosts.
@@ -634,13 +656,15 @@ final class NodeStateValidator
         $redirectTo = is_array($route['redirect'] ?? null) ? $route['redirect'] : null;
         $stopped = ($route['stopped'] ?? false) === true;
         $maintenance = ($route['maintenance'] ?? false) === true;
+        $static = is_array($route['static'] ?? null);
 
-        // A stopped route (D68), a route in maintenance (D145) and a redirect route (D126) answer by themselves and have no upstreams.
-        if ($stopped || $maintenance || $redirectTo !== null ? $count !== 0 : $count === 0) {
+        // A stopped route (D68), a route in maintenance (D145), a redirect route (D126) and a static route (D149) answer by themselves and have no upstreams.
+        if ($stopped || $maintenance || $redirectTo !== null || $static ? $count !== 0 : $count === 0) {
             $this->add("{$p}.upstreams", match (true) {
                 $stopped => 'a stopped route has no upstreams',
                 $maintenance => 'a route in maintenance has no upstreams',
                 $redirectTo !== null => 'a redirect route has no upstreams',
+                $static => 'a static route has no upstreams',
                 default => 'must have at least 1 item',
             });
         }
@@ -784,6 +808,115 @@ final class NodeStateValidator
             if (RouteRules::pathPrefix($exception) !== $exception) {
                 $this->add("{$p}.protection.except[{$j}]", 'is not a valid path prefix');
             }
+        }
+
+        // Rate limit (D147): only on routes that proxy to an app.
+        $rateLimit = is_array($route['rateLimit'] ?? null) ? $route['rateLimit'] : null;
+
+        if ($rateLimit !== null) {
+            foreach (['redirect' => $redirect !== null, 'stopped' => $stopped, 'maintenance' => ($route['maintenance'] ?? false) === true, 'clientAuth' => isset($route['clientAuth'])] as $field => $set) {
+                if ($set) {
+                    $this->add("{$p}.rateLimit", "is never sent with {$field}");
+                }
+            }
+
+            $rules = [];
+
+            foreach ($this->list($rateLimit['rules'] ?? []) as $j => $rule) {
+                $prefix = $rule['prefix'] ?? null;
+
+                if ($prefix !== null && RouteRules::pathPrefix($this->str($prefix)) !== $prefix) {
+                    $this->add("{$p}.rateLimit.rules[{$j}].prefix", 'is not a valid path prefix');
+                }
+
+                $this->unique("{$p}.rateLimit.rules", $j, $this->str($prefix).'|'.$this->str($rule['requests'] ?? null).'|'.$this->str($rule['windowSeconds'] ?? null), $rules);
+            }
+
+            foreach ($this->strings($rateLimit['except'] ?? []) as $j => $exception) {
+                if (RouteRules::pathPrefix($exception) !== $exception) {
+                    $this->add("{$p}.rateLimit.except[{$j}]", 'is not a valid path prefix');
+                }
+            }
+        }
+    }
+
+    /**
+     * A route's and its paths' static serving (D149, Go
+     * RouteSpec.validateStatic): a known site, never on a stopped,
+     * maintenance, redirect or client-certificate route, and a static path
+     * has no upstreams.
+     *
+     * @param  array<array-key, mixed>  $route
+     * @param  array<string, true>  $sites
+     */
+    private function routeStatic(string $p, array $route, array $sites): void
+    {
+        $static = is_array($route['static'] ?? null) ? $route['static'] : null;
+
+        if ($static !== null) {
+            $site = $this->str($static['site'] ?? null);
+
+            if (! isset($sites[$site])) {
+                $this->add("{$p}.static.site", "references unknown static site {$site}");
+            }
+
+            $this->staticFallback("{$p}.static", $static, $sites);
+
+            $conflict = match (true) {
+                ($route['stopped'] ?? false) === true => 'a stopped route serves no files',
+                ($route['maintenance'] ?? false) === true => 'a route in maintenance serves no files',
+                isset($route['redirect']) => 'a redirect route serves no files',
+                isset($route['clientAuth']) => 'a route with client certificates serves no files',
+                default => null,
+            };
+
+            if ($conflict !== null) {
+                $this->add("{$p}.static", $conflict);
+            }
+        }
+
+        foreach ($this->list($route['paths'] ?? []) as $j => $path) {
+            $pathStatic = is_array($path['static'] ?? null) ? $path['static'] : null;
+
+            if ($pathStatic === null) {
+                continue;
+            }
+
+            $site = $this->str($pathStatic['site'] ?? null);
+
+            if (! isset($sites[$site])) {
+                $this->add("{$p}.paths[{$j}].static.site", "references unknown static site {$site}");
+            }
+
+            $this->staticFallback("{$p}.paths[{$j}].static", $pathStatic, $sites);
+
+            if ($this->list($path['upstreams'] ?? []) !== []) {
+                $this->add("{$p}.paths[{$j}].upstreams", 'a static path has no upstreams');
+            }
+        }
+    }
+
+    /**
+     * RouteStatic.fallback (Go RouteStatic.validate): known sites, never
+     * the route's own, each once.
+     *
+     * @param  array<array-key, mixed>  $static
+     * @param  array<string, true>  $sites
+     */
+    private function staticFallback(string $p, array $static, array $sites): void
+    {
+        $seen = [];
+
+        foreach ($this->strings($static['fallback'] ?? []) as $i => $fallback) {
+            if ($fallback === $this->str($static['site'] ?? null)) {
+                $this->add("{$p}.fallback[{$i}]", "is the route's own site");
+            }
+
+            if (! isset($sites[$fallback])) {
+                $this->add("{$p}.fallback[{$i}]", "references unknown static site {$fallback}");
+            }
+
+            $this->unique("{$p}.fallback", $i, $fallback, $seen);
         }
     }
 

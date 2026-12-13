@@ -32,7 +32,7 @@ test('the wizard gets hints for every machine and role choice', function (): voi
 
     $this->actingAs($this->admin)->get(route('servers.create'))
         ->assertInertia(fn ($page) => $page->component('servers/create')
-            ->has('roleHints', 35)
+            ->has('roleHints', 42)
             ->has('roleHints.mac:build')
             ->where('roleHints.cloud:edge,runtime', [])
             ->where('roleHints.home:edge.0.id', 'edge-at-home')

@@ -114,3 +114,57 @@ func TestObjectCopyResultValidation(t *testing.T) {
 		t.Fatalf("invalid result: %v", err)
 	}
 }
+
+const testSealed = "qbzMnvHxfZlIkASN+YWti1p59V6GK80ssZ2hGerDQuwfkoyX1SabEjn4JboJt+qfd5FL7cn8ndnYwTww3vnN8bXWHciaNdLJJLKMl2B2XalAOelBhMUPh93lRTLxJrSs"
+
+// backingCopy moves a Bucket service's files to an external provider (D150).
+func backingCopy() *ObjectCopySpec {
+	return &ObjectCopySpec{
+		Mode: ObjectCopy,
+		Source: &ObjectSource{Kind: ObjectSourceWorkload, Workload: "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8", Port: 7070, Region: "us-east-1",
+			AccessKeyEnv: "ROOT_ACCESS_KEY", SecretKeyEnv: "ROOT_SECRET_KEY", Bucket: "uploads"},
+		Target: &ObjectTarget{Kind: ObjectTargetS3, Endpoint: "https://acc.r2.cloudflarestorage.com", Region: "auto", Bucket: "shop-uploads",
+			Credentials: &Sealed{Sealed: testSealed}},
+		MaxBytes: 1 << 30,
+	}
+}
+
+func TestObjectCopyBackingValidation(t *testing.T) {
+	if err := backingCopy().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(s *ObjectCopySpec){
+		"workload source endpoint":    func(s *ObjectCopySpec) { s.Source.Endpoint = "https://x.example" },
+		"workload source credentials": func(s *ObjectCopySpec) { s.Source.Credentials = &Sealed{Sealed: testSealed} },
+		"workload source no port":     func(s *ObjectCopySpec) { s.Source.Port = 0 },
+		"workload source no region":   func(s *ObjectCopySpec) { s.Source.Region = "" },
+		"workload source same envs":   func(s *ObjectCopySpec) { s.Source.SecretKeyEnv = "ROOT_ACCESS_KEY" },
+		"workload source prefixes":    func(s *ObjectCopySpec) { s.Source.Prefixes = []URLPrefix{"https://x.com/"} },
+		"s3 source with workload": func(s *ObjectCopySpec) {
+			*s = *validCopy()
+			s.Source.Workload = "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8"
+		},
+		"s3 target no credentials": func(s *ObjectCopySpec) { s.Target.Credentials = nil },
+		"s3 target workload":       func(s *ObjectCopySpec) { s.Target.Workload = "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8" },
+		"s3 target create bucket":  func(s *ObjectCopySpec) { s.Target.CreateBucket = true },
+		"s3 target key env":        func(s *ObjectCopySpec) { s.Target.AccessKeyEnv = "ROOT_ACCESS_KEY" },
+		"s3 target endpoint path":  func(s *ObjectCopySpec) { s.Target.Endpoint = "https://x.example/b" },
+		"unknown target kind":      func(s *ObjectCopySpec) { s.Target.Kind = "ftp" },
+		"workload target endpoint": func(s *ObjectCopySpec) {
+			*s = *validCopy()
+			s.Target.Endpoint = "https://x.example"
+		},
+	}
+	for name, mutate := range cases {
+		s := backingCopy()
+		mutate(s)
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	explicit := validCopy()
+	explicit.Target.Kind = ObjectTargetWorkload
+	if err := explicit.Validate(); err != nil {
+		t.Fatalf("explicit workload target: %v", err)
+	}
+}

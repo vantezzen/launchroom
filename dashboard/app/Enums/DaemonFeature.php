@@ -127,4 +127,14 @@ enum DaemonFeature: string
     case ForeignVolumeCopy = 'foreignVolumeCopy';
     /** `DbImportSpec.parallel`, `DataImportResult.rows`/`jobs` and `RouteSpec.maintenance`: the faster final copy of an import, its measurements and the maintenance page meanwhile (D145). */
     case FinalCopy = 'finalCopy';
+    /** `RouteSpec.rateLimit` and `Report.metrics.requests[].rateLimited`/`rateDetected`: rate limits at the edge, announced while the edge's Caddy carries the module (D147). */
+    case RateLimit = 'rateLimit';
+    /** No protocol field: the edge takes the visitor's address from `CF-Connecting-IP` on connections from Cloudflare's ranges, so allow-lists, rate limits, the firewall and apps see visitors behind Cloudflare (D147). */
+    case CloudflareTrust = 'cloudflareTrust';
+    /** `db_import` source `workload` and `DataImportResult.databases`/`verified`: every database of the old major version copied into the new one on the same server and checked by exact row counts (D148). */
+    case DbUpgrade = 'dbUpgrade';
+    /** `NodeState.staticSites`, `RouteSpec.static`, `RoutePath.static` and `Report.staticSites`: static sites served by the edge from the build's files, without a container (D149). */
+    case EdgeStatic = 'edgeStatic';
+    /** `object_copy` source `workload` and target `s3`: a Bucket service's files copied to or from its external provider (D150). */
+    case ObjectCopyBackings = 'objectCopyBackings';
 }

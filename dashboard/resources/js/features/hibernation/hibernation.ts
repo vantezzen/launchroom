@@ -367,6 +367,11 @@ const UNAVAILABLE: Record<
         headline: 'confirm its scheduled jobs first',
         needs: () => 'Scheduled jobs inside the app pause while it sleeps.',
     },
+    static_site: {
+        headline: 'it is served by the edge',
+        needs: () =>
+            'Static sites run no container, so there is nothing to wake.',
+    },
 };
 
 /**

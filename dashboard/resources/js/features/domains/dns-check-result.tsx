@@ -30,9 +30,20 @@ function dnsCheckLabel(check: Check): string {
  * Cloudflare, Full (strict), and certificates over HTTP-01 through the proxy
  * or DNS-01 with an API token.
  */
-export function ProxyNote({ proxy }: { proxy: string }) {
+export function ProxyNote({
+    proxy,
+    edges,
+}: {
+    proxy: string;
+    edges?: App.Data.Canvas.EdgeServerData[];
+}) {
     const docsUrl = useDocsUrl();
     const cloudflare = proxy === 'Cloudflare';
+    // Edges that don't take the visitor from CF-Connecting-IP yet (D147);
+    // without the edges (a page that doesn't list them) neither line shows.
+    const older = (edges ?? [])
+        .filter((edge) => !edge.cloudflareTrust)
+        .map((edge) => edge.name);
 
     return (
         <Callout
@@ -54,6 +65,20 @@ export function ProxyNote({ proxy }: { proxy: string }) {
                         </strong>{' '}
                         in Cloudflare. With Flexible, requests loop between HTTP
                         and HTTPS.
+                    </li>
+                )}
+                {cloudflare && edges && older.length === 0 && (
+                    <li>
+                        IP allow-lists, rate limits, the web firewall and your
+                        app see each visitor’s own address, which Cloudflare
+                        sends along.
+                    </li>
+                )}
+                {cloudflare && edges && older.length > 0 && (
+                    <li>
+                        Update {older.join(', ')} so IP allow-lists, rate
+                        limits, the web firewall and your app see each visitor’s
+                        own address instead of Cloudflare’s.
                     </li>
                 )}
                 <li>

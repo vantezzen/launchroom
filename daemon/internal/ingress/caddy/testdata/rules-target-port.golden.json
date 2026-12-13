@@ -235,6 +235,18 @@
           ],
           "routes": [
             {
+              "handle": [
+                {
+                  "handler": "headers",
+                  "request": {
+                    "delete": [
+                      "CF-Connecting-IP"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "@id": "lr-route-rt_01J9Z8X7W6V5T4S3R2Q1P0N9R1",
               "handle": [
                 {
@@ -296,7 +308,7 @@
                         {
                           "not": [
                             {
-                              "remote_ip": {
+                              "client_ip": {
                                 "ranges": [
                                   "203.0.113.0/24",
                                   "2001:db8::/48"
@@ -331,6 +343,15 @@
                           "headers": {
                             "request": {
                               "set": {
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
+                                ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
                                 ]

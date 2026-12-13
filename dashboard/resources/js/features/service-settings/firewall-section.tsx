@@ -272,6 +272,12 @@ export function FirewallSection({ context }: { context: SettingsContext }) {
                                 />
                             )}
                         </div>
+                        {(data.rateLimitedDomains > 0 ||
+                            data.rateLimited + data.rateDetected > 0) && (
+                            <p className="border-t px-5 py-3 type-small text-muted-foreground">
+                                {rateLimitLine(data)}
+                            </p>
+                        )}
                     </SettingsCard>
 
                     <Exceptions data={data} onChanged={refresh} />
@@ -561,4 +567,27 @@ function AddException({
             </DialogContent>
         </Dialog>
     );
+}
+
+/** What the domains' rate limits did this week (D147), in one line. */
+function rateLimitLine(data: App.Data.Security.ServiceFirewallData): string {
+    const requests = (n: number) =>
+        `${n.toLocaleString('en')} ${n === 1 ? 'request' : 'requests'}`;
+    const parts: string[] = [];
+
+    if (data.rateLimited > 0) {
+        parts.push(
+            `Rate limits answered ${requests(data.rateLimited)} with 429`,
+        );
+    }
+
+    if (data.rateDetected > 0) {
+        parts.push(
+            `${parts.length > 0 ? 'and would have answered' : 'Rate limits in log only would have answered'} ${requests(data.rateDetected)}`,
+        );
+    }
+
+    return parts.length > 0
+        ? `${parts.join(' ')} in the last 7 days.`
+        : 'No request went over a rate limit in the last 7 days.';
 }

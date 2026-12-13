@@ -39,6 +39,11 @@ final readonly class StartServiceBackup
      */
     public function handle(ServiceInstance $instance, BackupReason $reason, ?User $user, AuditActor $actor, ?BackupSchedule $schedule = null, ?string $batch = null): array|Refusal
     {
+        // Files at a provider are the provider's to keep (D150).
+        if ($instance->storage_provider !== null) {
+            return Refusal::on('service', "Its files live at {$instance->storage_provider->label()}, which keeps them: launchroom doesn’t back them up.");
+        }
+
         return match (BackupSubjects::for($instance)) {
             BackupSubject::Database => $this->database($instance, $reason, $user, $actor, $schedule, $batch),
             BackupSubject::Volume => $this->volumes($instance, $reason, $user, $actor, $schedule, $batch),

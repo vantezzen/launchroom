@@ -34,6 +34,13 @@
 #     own go.mod, same Caddy pin): holds requests for hibernating services,
 #     asks launchroomd on loopback to wake them and serves the wake screen.
 #     Label io.vantezzen.launchroom.wake=1, read by launchroomd the same way.
+#   - http.handlers.lr_rate_limit: rate limits per visitor (D147, docs/22
+#     §6.8), the module in ./lrratelimit (its own go.mod, same Caddy pin):
+#     counts requests per visitor and marks those over a domain's limit;
+#     launchroomd renders the 429 page. Label io.vantezzen.launchroom.ratelimit=1.
+#     Our own module instead of mholt/caddy-ratelimit: that one has no
+#     release tags, no log only mode and keys every IPv6 address apart with
+#     a ring buffer of timestamps per key (D147).
 #
 # Why these (D47, docs/05 §5): the registrars and clouds self-hosters use
 # most, each a small libdns provider over a plain HTTPS API with a token
@@ -73,6 +80,7 @@ ENV CGO_ENABLED=0 \
     GOFLAGS=-trimpath
 COPY lrtrace /src/lrtrace
 COPY lrwake /src/lrwake
+COPY lrratelimit /src/lrratelimit
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
     xcaddy build "$CADDY_VERSION" \
       --output /out/caddy \
@@ -90,7 +98,8 @@ RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
       --with "github.com/corazawaf/coraza/v3@v$CORAZA_VERSION" \
       --with "github.com/corazawaf/coraza-coreruleset/v4@v$CRS_VERSION" \
       --with github.com/vantezzen/launchroom/deploy/images/caddy/lrtrace=/src/lrtrace \
-      --with github.com/vantezzen/launchroom/deploy/images/caddy/lrwake=/src/lrwake
+      --with github.com/vantezzen/launchroom/deploy/images/caddy/lrwake=/src/lrwake \
+      --with github.com/vantezzen/launchroom/deploy/images/caddy/lrratelimit=/src/lrratelimit
 
 # caddy:2.11.7 (multi-arch index digest; the same stock image config/launchroom.php pins)
 FROM docker.io/library/caddy:2.11.7@sha256:685ae3d7c34d9b5f8caeddc5d14051db7bbd88ff1f5a2fa0c16bd8ca328fb7af
@@ -98,11 +107,12 @@ ARG CORAZA_VERSION
 ARG CRS_VERSION
 COPY --from=builder /out/caddy /usr/bin/caddy
 LABEL org.opencontainers.image.title="launchroom-caddy" \
-      org.opencontainers.image.description="Caddy with Redis/Valkey certificate storage, DNS-01 providers and the Coraza web firewall, request trace and hibernation for launchroom edges" \
+      org.opencontainers.image.description="Caddy with Redis/Valkey certificate storage, DNS-01 providers and the Coraza web firewall, request trace, hibernation and rate limits for launchroom edges" \
       io.vantezzen.launchroom.waf.engine="coraza ${CORAZA_VERSION}" \
       io.vantezzen.launchroom.waf.ruleset="OWASP CRS ${CRS_VERSION}" \
       io.vantezzen.launchroom.trace="2" \
       io.vantezzen.launchroom.wake="1" \
+      io.vantezzen.launchroom.ratelimit="1" \
       org.opencontainers.image.source="https://github.com/vantezzen/launchroom" \
       org.opencontainers.image.licenses="Apache-2.0"
 # Fails the build if a module is missing.
@@ -111,6 +121,7 @@ RUN set -e; modules="$(caddy list-modules)"; \
              dns.providers.digitalocean dns.providers.porkbun dns.providers.desec dns.providers.gandi \
              dns.providers.ovh dns.providers.netcup http.handlers.waf \
              http.handlers.lr_trace http.reverse_proxy.selection_policies.lr_round_robin \
-             http.handlers.lr_wake http.reverse_proxy.upstreams.lr_wake admin.api.lr_wake; do \
+             http.handlers.lr_wake http.reverse_proxy.upstreams.lr_wake admin.api.lr_wake \
+             http.handlers.lr_rate_limit; do \
       printf '%s\n' "$modules" | grep -qx "$m" || { echo "missing module $m" >&2; exit 1; }; \
     done

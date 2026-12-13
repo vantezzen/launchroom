@@ -23,12 +23,19 @@ import { Switch } from '@/components/ui/switch';
 import domainRoutes from '@/routes/projects/domains';
 import { RedirectFields } from './add-domain-dialog';
 import {
+    RATE_LIMIT_PRESETS,
+    RATE_LIMIT_WINDOWS,
     headerNameProblem,
     headerValueProblem,
     normalizeAllowFrom,
     pathPrefixProblem,
+    ratePreset,
+    rateRequestsProblem,
+    rateRulePrefixProblem,
+    rateText,
     redirectUrlProblem,
 } from './routing-rules';
+import type { RateLimitRuleDraft } from './routing-rules';
 
 type Domain = App.Data.Canvas.DomainData;
 type Options = App.Data.Domains.RoutingOptionsData;
@@ -41,6 +48,12 @@ export type RoutingDraft = {
     allowFrom: string[];
     paths: App.Data.Domains.DomainPathData[];
     redirect: App.Data.Domains.DomainRedirectData | null;
+    /** Null: no rate limit (D147). */
+    rateLimit: {
+        mode: App.Enums.Domains.RateLimitMode;
+        rules: RateLimitRuleDraft[];
+        except: string[];
+    } | null;
 };
 
 export function draftOf(domain: Domain): RoutingDraft {
@@ -53,6 +66,17 @@ export function draftOf(domain: Domain): RoutingDraft {
         allowFrom: [...domain.allowFrom],
         paths: domain.paths.map((path) => ({ ...path })),
         redirect: domain.redirect ? { ...domain.redirect } : null,
+        rateLimit: domain.rateLimit
+            ? {
+                  mode: domain.rateLimit.mode,
+                  rules: domain.rateLimit.rules.map((rule) => ({
+                      prefix: rule.prefix ?? '',
+                      requests: rule.requests,
+                      windowSeconds: rule.windowSeconds,
+                  })),
+                  except: [...domain.rateLimit.except],
+              }
+            : null,
     };
 }
 
@@ -111,6 +135,41 @@ export function draftProblems(
         );
     });
 
+    if (draft.rateLimit && !draft.redirect) {
+        const rules = new Set<string>();
+
+        draft.rateLimit.rules.forEach((rule, index) => {
+            const prefix = rule.prefix.trim();
+            const key = `${prefix === '/' ? '' : prefix.toLowerCase()}|${rule.requests}|${rule.windowSeconds}`;
+            add(
+                `rateLimit.rules.${index}.prefix`,
+                rateRulePrefixProblem(rule.prefix) ??
+                    (rules.has(key) ? 'This rule is in the list twice.' : null),
+                'x',
+            );
+            rules.add(key);
+            add(
+                `rateLimit.rules.${index}.requests`,
+                rateRequestsProblem(rule.requests, 100000),
+                'x',
+            );
+        });
+
+        const excepted = new Set<string>();
+
+        draft.rateLimit.except.forEach((path, index) => {
+            add(
+                `rateLimit.except.${index}`,
+                pathPrefixProblem(path) ??
+                    (excepted.has(path.trim())
+                        ? 'This path is in the list twice.'
+                        : null),
+                path,
+            );
+            excepted.add(path.trim());
+        });
+    }
+
     if (draft.redirect) {
         add(
             'redirect.url',
@@ -153,6 +212,16 @@ export function routingFacts(
             domain.allowFrom.length === 1
                 ? `Only ${domain.allowFrom[0]}`
                 : `Only ${domain.allowFrom.length} networks`,
+        );
+    }
+
+    if (domain.rateLimit) {
+        const rules = domain.rateLimit.rules;
+        const log = domain.rateLimit.mode === 'log' ? ' (log only)' : '';
+        facts.push(
+            rules.length === 1
+                ? `${rules[0].prefix ?? 'Every path'}: ${rateText(rules[0])}${log}`
+                : `${rules.length} rate limits${log}`,
         );
     }
 
@@ -563,6 +632,13 @@ export function RoutingFields({
                 errors={errors}
                 limit={limits.allowFrom}
             />
+            <RateLimitGroup
+                draft={draft}
+                set={set}
+                errors={errors}
+                limits={limits}
+                update={options.rateLimitUpdate}
+            />
         </div>
     );
 }
@@ -826,6 +902,24 @@ export function RoutingDialog({
 
                 return 'prefix' in result ? result.prefix : entry.trim();
             }),
+            rateLimit:
+                data.redirect || !data.rateLimit
+                    ? null
+                    : {
+                          mode: data.rateLimit.mode,
+                          rules: data.rateLimit.rules.map((rule) => ({
+                              requests: rule.requests,
+                              windowSeconds: rule.windowSeconds,
+                              prefix:
+                                  rule.prefix.trim() === '' ||
+                                  rule.prefix.trim() === '/'
+                                      ? null
+                                      : rule.prefix.trim(),
+                          })),
+                          except: data.rateLimit.except.map((path) =>
+                              path.trim(),
+                          ),
+                      },
             paths: data.redirect
                 ? []
                 : data.paths.map((path) => ({
@@ -927,5 +1021,375 @@ export function DomainRouting({
                 />
             )}
         </>
+    );
+}
+
+const OFF = 'off';
+
+/**
+ * Rate limit (D147): Off, Log only or Block, rules per path from a preset
+ * or custom, and paths that never count.
+ */
+function RateLimitGroup({
+    draft,
+    set,
+    errors,
+    limits,
+    update,
+}: {
+    draft: RoutingDraft;
+    set: (patch: Partial<RoutingDraft>) => void;
+    errors: Record<string, string | undefined>;
+    limits: App.Data.Domains.RoutingLimitsData;
+    update: string[];
+}) {
+    const limit = draft.rateLimit;
+    const setLimit = (patch: Partial<NonNullable<RoutingDraft['rateLimit']>>) =>
+        limit && set({ rateLimit: { ...limit, ...patch } });
+    const site = RATE_LIMIT_PRESETS[2];
+
+    return (
+        <Group
+            title="Rate limit"
+            description={
+                limit
+                    ? `Each visitor (an IPv4 address or an IPv6 /64) may send a burst up to the number, then requests spread evenly over the window. ${limit.mode === 'block' ? 'Requests over it get a 429 page with Retry-After.' : 'Requests over it are counted and still reach the app.'}`
+                    : 'Limit how many requests one visitor can send, such as to a sign-in page or an API.'
+            }
+            action={
+                <Select
+                    value={limit?.mode ?? OFF}
+                    onValueChange={(mode) =>
+                        set({
+                            rateLimit:
+                                mode === OFF
+                                    ? null
+                                    : {
+                                          mode: mode as App.Enums.Domains.RateLimitMode,
+                                          rules: limit?.rules ?? [
+                                              {
+                                                  prefix: '',
+                                                  requests: site.requests,
+                                                  windowSeconds:
+                                                      site.windowSeconds,
+                                              },
+                                          ],
+                                          except: limit?.except ?? [],
+                                      },
+                        })
+                    }
+                >
+                    <SelectTrigger className="w-36" aria-label="Rate limit">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={OFF}>Off</SelectItem>
+                        <SelectItem value="log">Log only</SelectItem>
+                        <SelectItem value="block">Block</SelectItem>
+                    </SelectContent>
+                </Select>
+            }
+        >
+            {limit && (
+                <>
+                    {limit.mode === 'log' && (
+                        <p className="type-small text-muted-foreground">
+                            The counts show on the Web firewall page.
+                        </p>
+                    )}
+                    <ul className="flex flex-col gap-3">
+                        {limit.rules.map((rule, index) => {
+                            const updateRule = (
+                                patch: Partial<RateLimitRuleDraft>,
+                            ) =>
+                                setLimit({
+                                    rules: limit.rules.map((item, i) =>
+                                        i === index
+                                            ? { ...item, ...patch }
+                                            : item,
+                                    ),
+                                });
+                            const preset = rule.custom
+                                ? 'custom'
+                                : ratePreset(rule);
+
+                            return (
+                                <li
+                                    key={index}
+                                    className="flex flex-col gap-2 rounded-lg border bg-card p-3"
+                                >
+                                    <div className="flex flex-wrap items-start gap-2">
+                                        <div className="flex min-w-36 flex-1 flex-col gap-1">
+                                            <Input
+                                                aria-label={`Path of rate limit ${index + 1}`}
+                                                value={rule.prefix}
+                                                placeholder="Whole domain"
+                                                spellCheck={false}
+                                                autoComplete="off"
+                                                className="font-mono"
+                                                aria-invalid={Boolean(
+                                                    errors[
+                                                        `rateLimit.rules.${index}.prefix`
+                                                    ],
+                                                )}
+                                                onChange={(event) =>
+                                                    updateRule({
+                                                        prefix: event.target
+                                                            .value,
+                                                    })
+                                                }
+                                            />
+                                            <InputError
+                                                message={
+                                                    errors[
+                                                        `rateLimit.rules.${index}.prefix`
+                                                    ]
+                                                }
+                                            />
+                                        </div>
+                                        <div className="flex min-w-36 flex-1 flex-col gap-1">
+                                            <Select
+                                                value={preset}
+                                                onValueChange={(id) => {
+                                                    const chosen =
+                                                        RATE_LIMIT_PRESETS.find(
+                                                            (p) => p.id === id,
+                                                        );
+
+                                                    updateRule(
+                                                        chosen
+                                                            ? {
+                                                                  requests:
+                                                                      chosen.requests,
+                                                                  windowSeconds:
+                                                                      chosen.windowSeconds,
+                                                                  custom: false,
+                                                              }
+                                                            : { custom: true },
+                                                    );
+                                                }}
+                                            >
+                                                <SelectTrigger
+                                                    aria-label={`Limit of rate limit ${index + 1}`}
+                                                    className="w-full"
+                                                >
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {RATE_LIMIT_PRESETS.map(
+                                                        (p) => (
+                                                            <SelectItem
+                                                                key={p.id}
+                                                                value={p.id}
+                                                            >
+                                                                {p.label}:{' '}
+                                                                {rateText(p)}
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
+                                                    <SelectItem value="custom">
+                                                        Custom
+                                                    </SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <RemoveButton
+                                            label={`Remove rate limit ${rule.prefix || index + 1}`}
+                                            onClick={() =>
+                                                limit.rules.length === 1
+                                                    ? set({ rateLimit: null })
+                                                    : setLimit({
+                                                          rules: limit.rules.filter(
+                                                              (_, i) =>
+                                                                  i !== index,
+                                                          ),
+                                                      })
+                                            }
+                                        />
+                                    </div>
+                                    {preset === 'custom' && (
+                                        <div className="flex flex-wrap items-center gap-2 type-small text-muted-foreground">
+                                            <Input
+                                                type="number"
+                                                min={1}
+                                                max={limits.rateLimitRequests}
+                                                aria-label={`Requests of rate limit ${index + 1}`}
+                                                value={
+                                                    Number.isNaN(rule.requests)
+                                                        ? ''
+                                                        : rule.requests
+                                                }
+                                                className="w-28 font-mono"
+                                                aria-invalid={Boolean(
+                                                    errors[
+                                                        `rateLimit.rules.${index}.requests`
+                                                    ],
+                                                )}
+                                                onChange={(event) =>
+                                                    updateRule({
+                                                        requests:
+                                                            event.target
+                                                                .valueAsNumber,
+                                                    })
+                                                }
+                                            />
+                                            <span>requests per</span>
+                                            <Select
+                                                value={String(
+                                                    rule.windowSeconds,
+                                                )}
+                                                onValueChange={(value) =>
+                                                    updateRule({
+                                                        windowSeconds:
+                                                            Number(value),
+                                                    })
+                                                }
+                                            >
+                                                <SelectTrigger
+                                                    aria-label={`Window of rate limit ${index + 1}`}
+                                                    className="w-36"
+                                                >
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {RATE_LIMIT_WINDOWS.map(
+                                                        (w) => (
+                                                            <SelectItem
+                                                                key={w.seconds}
+                                                                value={String(
+                                                                    w.seconds,
+                                                                )}
+                                                            >
+                                                                {w.label}
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                            <InputError
+                                                className="basis-full"
+                                                message={
+                                                    errors[
+                                                        `rateLimit.rules.${index}.requests`
+                                                    ]
+                                                }
+                                            />
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    <div className="flex flex-wrap gap-2">
+                        <AddButton
+                            limit={limits.rateLimitRules}
+                            disabled={
+                                limit.rules.length >= limits.rateLimitRules
+                            }
+                            onClick={() =>
+                                setLimit({
+                                    rules: [
+                                        ...limit.rules,
+                                        {
+                                            prefix: '',
+                                            requests:
+                                                RATE_LIMIT_PRESETS[0].requests,
+                                            windowSeconds:
+                                                RATE_LIMIT_PRESETS[0]
+                                                    .windowSeconds,
+                                        },
+                                    ],
+                                })
+                            }
+                        >
+                            Add rule
+                        </AddButton>
+                        <AddButton
+                            limit={limits.rateLimitExcept}
+                            disabled={
+                                limit.except.length >= limits.rateLimitExcept
+                            }
+                            onClick={() =>
+                                setLimit({ except: [...limit.except, ''] })
+                            }
+                        >
+                            Exclude a path
+                        </AddButton>
+                    </div>
+                    {limit.except.length > 0 && (
+                        <ul className="flex flex-col gap-2">
+                            {limit.except.map((path, index) => (
+                                <li
+                                    key={index}
+                                    className="flex items-start gap-2"
+                                >
+                                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                        <Input
+                                            aria-label={`Excluded path ${index + 1}`}
+                                            value={path}
+                                            placeholder="/health"
+                                            spellCheck={false}
+                                            autoComplete="off"
+                                            className="font-mono"
+                                            aria-invalid={Boolean(
+                                                errors[
+                                                    `rateLimit.except.${index}`
+                                                ],
+                                            )}
+                                            onChange={(event) =>
+                                                setLimit({
+                                                    except: limit.except.map(
+                                                        (item, i) =>
+                                                            i === index
+                                                                ? event.target
+                                                                      .value
+                                                                : item,
+                                                    ),
+                                                })
+                                            }
+                                        />
+                                        <InputError
+                                            message={
+                                                errors[
+                                                    `rateLimit.except.${index}`
+                                                ]
+                                            }
+                                        />
+                                    </div>
+                                    <RemoveButton
+                                        label={`Remove excluded path ${path || index + 1}`}
+                                        onClick={() =>
+                                            setLimit({
+                                                except: limit.except.filter(
+                                                    (_, i) => i !== index,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <p className="type-small text-muted-foreground">
+                        Excluded paths are never counted. With several servers
+                        each one counts on its own.
+                    </p>
+                    {update.length > 0 && (
+                        <p className="type-small text-muted-foreground">
+                            Update {update.join(', ')} to use rate limits. Until
+                            then{' '}
+                            {update.length === 1 ? 'it serves' : 'they serve'}{' '}
+                            this domain without one.
+                        </p>
+                    )}
+                    <InputError
+                        message={
+                            errors['rateLimit.rules'] ??
+                            errors['rateLimit.except']
+                        }
+                    />
+                </>
+            )}
+        </Group>
     );
 }

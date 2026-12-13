@@ -19,6 +19,7 @@ import { ServiceLogs } from '@/features/log-explorer/service-logs';
 import { UpdateStrip } from '@/features/app-updates/update-strip';
 import { CronRuns } from './cron-runs';
 import { RuntimeFacts } from './runtime-facts';
+import { StaticLogs } from './static-logs';
 import { PanelHibernation } from '@/features/hibernation/panel-hibernation';
 import { ServiceStagedBar } from './service-staged-bar';
 import { warmPages, whenIdle } from '@/lib/idle';
@@ -402,7 +403,10 @@ export function ServicePanel({
                                     />
                                 </SettingsPageProvider>
                             )}
-                            {panel.tab === 'logs' && (
+                            {panel.tab === 'logs' && node.servedByEdge && (
+                                <StaticLogs analyticsHref={analytics} />
+                            )}
+                            {panel.tab === 'logs' && !node.servedByEdge && (
                                 <ServiceLogs
                                     project={project}
                                     environment={environment}

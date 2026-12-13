@@ -8,6 +8,7 @@ use App\Data\Protocol\V1\HealthSpec;
 use App\Data\Protocol\V1\IngressSpec;
 use App\Data\Protocol\V1\NodeState;
 use App\Data\Protocol\V1\RouteSpec;
+use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Enums\FeatureDowngrade;
@@ -125,6 +126,18 @@ final class FeatureGate
                 }),
                 NodeStateField::WorkloadBuckets => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
                     $workload->buckets = null;
+                }),
+                NodeStateField::RouteRateLimit => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->rateLimit = null;
+                }),
+                NodeStateField::StaticSites => $state->staticSites = [],
+                // A route that can only serve files is left out (D149).
+                NodeStateField::RouteStatic => $state->routes = array_values(array_filter($state->routes, static fn (RouteSpec $route): bool => ! $route->static instanceof RouteStatic)),
+                NodeStateField::RoutePathStatic => self::eachRoute($state, static function (RouteSpec $route): void {
+                    if ($route->paths !== null) {
+                        $paths = array_values(array_filter($route->paths, static fn (array $path): bool => ! isset($path['static'])));
+                        $route->paths = $paths === [] ? null : $paths;
+                    }
                 }),
                 // RenderWithout: the renderer already asked accepts() while building.
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,

@@ -133,6 +133,12 @@ func (c *Collector) Observe(line []byte) {
 	a.Requests++
 	a.BytesIn += max(l.Read, 0)
 	a.BytesOut += max(l.Size, 0)
+	switch l.RateLim {
+	case RateLimited:
+		a.RateLimited++
+	case RateDetected:
+		a.RateDetected++
+	}
 	if l.Status >= 200 {
 		switch {
 		case l.Status < 300:

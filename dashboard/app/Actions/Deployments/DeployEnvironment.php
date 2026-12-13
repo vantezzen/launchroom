@@ -129,6 +129,16 @@ final readonly class DeployEnvironment
 
                 $routesChanged = $routesChanged || $effect !== ChangeEffect::None;
 
+                // Files at a provider (D150): nothing of it runs on a server, its
+                // volume stays for a move back.
+                if ($service->runsNothing()) {
+                    if ($effect !== ChangeEffect::None) {
+                        $servers = [...$servers, ...$this->teardown->handle($instance)];
+                    }
+
+                    continue;
+                }
+
                 $pin = $pins[$id] ?? null;
                 $pushed = $commits[$id] ?? null;
 

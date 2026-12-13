@@ -43,5 +43,7 @@ final class PlannedBucketItem extends Data
         public bool $public = false,
         /** Blueprint key of the service whose domain serves the files by URL (the Bucket service, Supabase's gateway). */
         public ?string $publicVia = null,
+        /** The files stay at the provider: production's Bucket service uses them from there, previews get a bucket on the server (D150). */
+        public bool $atProvider = false,
     ) {}
 }

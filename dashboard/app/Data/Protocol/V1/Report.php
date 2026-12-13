@@ -28,6 +28,7 @@ final class Report extends Data
      * @param  list<VolumeDeletionResult>|null|Optional  $volumeDeletions
      * @param  array<string, mixed>|null|Optional  $metrics
      * @param  list<WorkloadEvent>|null|Optional  $events
+     * @param  list<StaticSiteStatus>|null|Optional  $staticSites
      */
     public function __construct(
         #[In([ProtocolDocument::API_VERSION])]
@@ -78,6 +79,8 @@ final class Report extends Data
          * @var list<array<string, mixed>>|null|Optional
          */
         public array|null|Optional $hibernationEvents = new Optional,
+        /** The state of every static site of the current NodeState (D149), a full snapshot, recorded by App\Actions\Servers\RecordStaticSites. */
+        public array|null|Optional $staticSites = new Optional,
     ) {}
 
     /**
@@ -139,6 +142,7 @@ final class Report extends Data
             'hibernation.*.lastWake.trigger' => ['required_with:hibernation.*.lastWake', 'string', 'in:idle,manual,request,change,schedule,task,policy,edge'],
             'hibernation.*.lastWake.outcome' => ['sometimes', 'string', 'in:ready,refused,failed'],
             'hibernation.*.lastWake.readyMs' => ['sometimes', 'integer', 'min:0'],
+            'staticSites' => ['sometimes', 'nullable', 'array', 'max:'.Limits::LIST_ITEMS],
             'hibernationEvents' => ['sometimes', 'nullable', 'array', 'max:64'],
             'hibernationEvents.*.seq' => ['required', 'integer', 'min:1'],
             'hibernationEvents.*.group' => ['required', 'string', 'regex:'.Grammar::HIBERNATION_KEY],

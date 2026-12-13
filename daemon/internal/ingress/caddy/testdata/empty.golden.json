@@ -148,6 +148,18 @@
             {
               "handle": [
                 {
+                  "handler": "headers",
+                  "request": {
+                    "delete": [
+                      "CF-Connecting-IP"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "handle": [
+                {
                   "handler": "subroute",
                   "routes": [
                     {

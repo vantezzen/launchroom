@@ -12,6 +12,7 @@ use App\Services\Http\UrlGuard;
 use App\Support\Crypto\PublicKeyFormat;
 use App\Support\Hostname;
 use App\Support\Network\IpClassifier;
+use App\Support\Network\ServerAddress;
 use App\Support\PublicId;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -94,6 +95,55 @@ final readonly class EdgeReachability
         }
 
         return $this->verify($response, $hostname, $nonce);
+    }
+
+    /**
+     * Does the internet reach this server's own public IPv4 on port 80
+     * (D151)? The same signed check, with the address as the host: the
+     * answer must come from this very server, not just any of ours (a port
+     * forward to another server would otherwise pass). IPv4 only: NAT in
+     * front of a server is an IPv4 matter. From the control-plane server to
+     * its own address the request takes the router's hairpin; a router
+     * without one makes a forwarded server look unreachable (docs/05 §4.4).
+     */
+    public function checkServer(Server $server): ReachabilityResult
+    {
+        if (! config()->boolean('launchroom.dns.reachability')) {
+            return ReachabilityResult::failed('the HTTP check is turned off');
+        }
+
+        $ip = ServerAddress::ipv4($server->public_ipv4);
+
+        if ($ip === null) {
+            return ReachabilityResult::failed('the server has no public IPv4 address');
+        }
+
+        $nonce = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
+        $client = new SafeHttpClient(
+            http: $this->http,
+            guard: new UrlGuard(new PinnedDnsResolver([$ip]), ['http']),
+            connectTimeoutSeconds: config()->integer('launchroom.dns.reachability_connect_timeout'),
+            timeoutSeconds: config()->integer('launchroom.dns.reachability_timeout'),
+            maxResponseBytes: self::MAX_RESPONSE_BYTES,
+        );
+
+        try {
+            $response = $client->get('http://'.$ip.self::PATH.$nonce, headers: ['Accept' => 'application/json']);
+        } catch (UnsafeUrl) {
+            return ReachabilityResult::failed('the address is private or reserved');
+        } catch (ResponseTooLarge) {
+            return ReachabilityResult::failed('the answer was not launchroom’s check');
+        } catch (Throwable $e) {
+            return ReachabilityResult::failed($e instanceof ConnectionException ? 'nothing answered on port 80 in time' : 'the HTTP request failed');
+        }
+
+        $result = $this->verify($response, $ip, $nonce);
+
+        if ($result->reached && $result->serverId !== $server->public_id) {
+            return ReachabilityResult::failed("{$result->serverName} answered instead");
+        }
+
+        return $result;
     }
 
     private function verify(Response $response, string $hostname, string $nonce): ReachabilityResult

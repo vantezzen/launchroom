@@ -17,5 +17,8 @@ final class RoutingLimitsData extends Data
         public int $paths = Limits::ROUTE_PATHS,
         public int $allowFrom = Limits::ROUTE_ALLOW_FROM,
         public int $exceptions = Limits::PROTECTION_EXCEPTIONS,
+        public int $rateLimitRules = Limits::RATE_LIMIT_RULES,
+        public int $rateLimitExcept = Limits::RATE_LIMIT_EXCEPT,
+        public int $rateLimitRequests = Limits::RATE_LIMIT_REQUESTS,
     ) {}
 }

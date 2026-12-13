@@ -63,5 +63,7 @@ final class DeploymentDetailData extends Data
         public bool $canSkipChecks = false,
         /** What its build was asked to patch and did (D140, "Security updates"). */
         public array $securityPatches = [],
+        /** Served by the edge from its build's files (D149); null for a container. */
+        public ?StaticFilesData $servedByEdge = null,
     ) {}
 }

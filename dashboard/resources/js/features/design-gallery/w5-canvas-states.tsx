@@ -78,6 +78,8 @@ function node(
         securityFinding: null,
         restoreTestedAt: null,
         firstDeploy: null,
+        servedByEdge: false,
+        storage: null,
         ...overrides,
     };
 }

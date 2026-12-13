@@ -65,7 +65,8 @@ Not implemented. Grouped by area; order within a group is not a priority.
 - "Update builder" per service when a new Railpack version ships.
 - One-click "use auto-build instead" for dev-only Dockerfiles.
 - Framework-aware graceful stops for workers (`horizon:terminate`, queue SIGTERM with 60 s).
-- Database engine version upgrades with an automatic safety snapshot first.
+- Major upgrades for MongoDB (feature-compatibility steps in place) and a Redis/Valkey version bump, once newer versions are pinned (Postgres, MySQL and MariaDB upgrades shipped with D148).
+- Bucket services at a provider (D150) shipped per environment; later: per-app keys (versitygw's IAM, or its S3 backend as a proxy), the same backing choice for databases ("production on a managed database, previews local"), and a generic external service node.
 - Fixture corpus of real-world repositories built nightly against the pinned and the latest Railpack.
 - An e2e CI job: dev stack up, fixtures deployed into dind, a browser smoke test.
 

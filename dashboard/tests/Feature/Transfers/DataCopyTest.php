@@ -292,7 +292,7 @@ test('targets and sources that can’t be copied say why', function (): void {
     $newer = new DatabaseSource(DatabaseEngine::Postgres, '18');
     $older = new DatabaseSource(DatabaseEngine::Postgres, '17');
     expect(CopyRules::versionRefusal($newer, $older, 'production', 'staging', 'postgres'))
-        ->toBe('production runs PostgreSQL 18 and staging runs PostgreSQL 17. A dump can’t go into an older major version. Pick 18 for staging’s postgres first.')
+        ->toBe('production runs PostgreSQL 18 and staging runs PostgreSQL 17. A dump can’t go into an older major version. Upgrade staging’s postgres to 18 first.')
         ->and(CopyRules::versionRefusal($older, $newer, 'staging', 'production', 'postgres'))->toBeNull()
         ->and(CopyRules::versionRefusal(new DatabaseSource(DatabaseEngine::MongoDb, '7.0'), $newer, 'a', 'b', 'db'))->toContain('can’t be copied')
         ->and(CopyRules::versionRefusal($newer, new DatabaseSource(DatabaseEngine::ClickHouse, '26.8'), 'a', 'b', 'events'))->toBe('Copying ClickHouse data isn’t supported yet.')

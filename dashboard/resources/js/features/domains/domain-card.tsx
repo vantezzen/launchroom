@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import {
     ArrowUpRight,
+    Cloud,
     CornerDownRight,
     Globe,
     Lock,
@@ -281,6 +282,15 @@ export function DomainCard({
                                     : 'Generated address'}
                             </span>
                         )}
+                        {domain.throughCloudflare && (
+                            <span className="inline-flex items-center gap-1">
+                                <Cloud
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                />
+                                Through Cloudflare
+                            </span>
+                        )}
                         {domain.wwwRedirect && (
                             <span className="inline-flex items-center gap-1">
                                 <CornerDownRight
@@ -385,7 +395,10 @@ export function DomainCard({
 
             {domain.verification?.proxy && (
                 <div className="border-t px-5 py-4">
-                    <ProxyNote proxy={domain.verification.proxy} />
+                    <ProxyNote
+                        proxy={domain.verification.proxy}
+                        edges={edges}
+                    />
                 </div>
             )}
 

@@ -100,7 +100,11 @@ const stateWords: Record<CopyStep['state'], string> = {
 };
 
 /** The steps of a copy as a vertical list with a connecting line. */
-export function CopySteps({ steps }: { steps: CopyStep[] }) {
+export function CopySteps({
+    steps,
+}: {
+    steps: (Pick<CopyStep, 'label' | 'state' | 'detail'> & { key: string })[];
+}) {
     return (
         <ol className="flex flex-col" aria-label="Steps">
             {steps.map((step, index) => (

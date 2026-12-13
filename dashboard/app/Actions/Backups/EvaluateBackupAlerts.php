@@ -111,7 +111,7 @@ final readonly class EvaluateBackupAlerts
                 'occurrence' => $verification->public_id,
             ] : null,
             // Paused while the service is stopped (D68): no new backups are due.
-            BackupAlertKind::Overdue->value => $schedule && $instance->stopped_at === null && $this->statuses->forInstance($instance)->status === BackupHealth::Stale ? [
+            BackupAlertKind::Overdue->value => $schedule && $instance->stopped_at === null && $instance->storage_provider === null && $this->statuses->forInstance($instance)->status === BackupHealth::Stale ? [
                 'title' => 'Backups of '.$name.' are overdue',
                 'summary' => 'No backup of '.$name.' succeeded in the last '.config()->integer('launchroom.backups.stale_after_hours').' hours.',
                 'occurrence' => null,

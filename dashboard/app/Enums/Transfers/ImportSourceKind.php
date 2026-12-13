@@ -21,4 +21,10 @@ enum ImportSourceKind: string
      * read-only while its containers are stopped (`source_label` names it).
      */
     case SameHost = 'same_host';
+    /**
+     * Another database workload of the same server and environment: the
+     * old major version of an upgrade (D148). Only the upgrade's own copy
+     * task uses it, never an import run.
+     */
+    case Workload = 'workload';
 }

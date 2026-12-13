@@ -32,7 +32,7 @@ it('explains that serving traffic from home needs a public address', function (D
         ->and($hints[0]->id)->toBe('edge-at-home')
         ->and($hints[0]->tone)->toBe(RoleHintTone::Info)
         ->and($hints[0]->body)->toContain('port')
-        ->and($hints[0]->docs)->toBe('servers/home-machines');
+        ->and($hints[0]->docs)->toBe('servers/run-at-home');
 })->with([DeviceKind::Minipc, DeviceKind::Sbc, DeviceKind::Tower, DeviceKind::Nas, DeviceKind::Compact]);
 
 it('does not count cloud, rented or unknown machines as at home', function (DeviceKind $device): void {

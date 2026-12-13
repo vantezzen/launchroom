@@ -54,6 +54,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/session"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/staticsite"
 	"github.com/vantezzen/launchroom/daemon/internal/tasks"
 	"github.com/vantezzen/launchroom/daemon/internal/traffic"
 	"github.com/vantezzen/launchroom/daemon/internal/waf"
@@ -198,6 +199,9 @@ type daemonRuntime struct {
 	watchdog *watchdog.Watchdog
 	// hib owns the hibernation groups and the wake endpoint (docs/24).
 	hib *hibernate.Controller
+	// static keeps the static sites the edge serves (D149); nil when the
+	// static volume isn't usable here.
+	static *staticsite.Manager
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, serverID state.ServerID,
@@ -273,6 +277,11 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.traffic = traffic.New(traffic.Options{OnMinute: rt.kickReport, Now: rt.now, Log: log.With("component", "traffic")})
 	rt.waf = waf.New(waf.Options{OnWindow: rt.kickReport, Now: rt.now, Log: log.With("component", "waf")})
 	rt.setupHibernation(admin)
+	rt.setupStatic(ctx, dc)
+	var staticSites caddy.StaticSites
+	if rt.static != nil {
+		staticSites = rt.static
+	}
 	ingress := caddy.NewManager(caddy.ManagerOptions{
 		ServerID: string(serverID), Docker: dc, Admin: admin, Policy: pol, Ask: rt.ask,
 		CacheDir: filepath.Join(cfg.DataDir, caddyCacheDir), Log: log.With("component", "ingress"),
@@ -294,12 +303,14 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		Wake:          rt.hib,
 		WakeURL:       "http://" + cfg.WakeAddr.String(),
 		StandbyPorts:  [2]int{cfg.StandbyHTTPPort, cfg.StandbyHTTPSPort},
+		Static:        staticSites,
 		Render: caddy.Options{
 			AdminListen: caddy.DefaultAdminListen, AskURL: "http://" + cfg.AskAddr.String() + caddy.AskPath,
 			HTTPPort: 80, HTTPSPort: 443, RedirectHTTPSPort: cfg.HTTPSRedirectPort,
 			ForwardAuthOrigins: forwardAuthOrigins(cfg.ControlPlaneURL, nil, cfg.AllowedLocalUpstreams),
 			AccessLogAddress:   cfg.AccessLogAddr.String(),
 			ReachabilityDial:   reachabilityDial(cfg.AskAddr),
+			CloudflareRanges:   cfg.CloudflareIPs,
 		},
 	})
 	rt.access = newAccessManager(rt)
@@ -349,6 +360,9 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		Hibernation: rt.hib,
 		Log:         log.With("component", "reconcile"),
 	})
+	if rt.static != nil {
+		rt.rec.SetStaticSites(rt.static.SetSites)
+	}
 	rt.hib.SetRuntime(rt.rec)
 	rt.logship = logship.New(logship.Options{
 		Docker: dc, Client: client, Dir: filepath.Join(cfg.DataDir, "logship"), Log: log.With("component", "logship"), Now: rt.now,
@@ -647,6 +661,9 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	start(func() { rt.reconcileLoop(ctx) })
 	start(func() { rt.scheduleLoop(ctx) })
 	start(func() { rt.hib.Run(ctx) })
+	if rt.static != nil {
+		start(func() { rt.static.Run(ctx) })
+	}
 	start(func() {
 		if err := rt.hib.Serve(ctx, rt.cfg.WakeAddr); err != nil {
 			rt.log.Error("hibernation wake endpoint failed", "err", err, "addr", rt.cfg.WakeAddr.String())
@@ -975,7 +992,43 @@ func (rt *daemonRuntime) buildReport(ctx context.Context) *state.Report {
 		// rendered one never sees these (docs/24 §9).
 		Hibernation:       rt.hib.Status(),
 		HibernationEvents: rt.hib.PendingEvents(),
+		StaticSites:       rt.staticStatus(),
 	}
+}
+
+// setupStatic prepares the static volume (D149). Without it (another
+// Docker client, an unusable folder) the edge serves no static sites and
+// the feature edgeStatic stays off.
+func (rt *daemonRuntime) setupStatic(ctx context.Context, dc docker.Client) {
+	sd, ok := dc.(staticsite.Docker)
+	if !ok {
+		return
+	}
+	m, err := staticsite.New(ctx, staticsite.Options{
+		ServerID: string(rt.serverID), Docker: sd, Dir: rt.cfg.StaticDir,
+		FreeMB: func(p string) (int64, bool) {
+			fs, ok := hostinfo.Filesystem(p)
+			return fs.FreeMB, ok
+		},
+		OnChange: func() {
+			rt.kickReconcile()
+			rt.kickReport()
+		},
+		Log: rt.log.With("component", "static"), Now: rt.now,
+	})
+	if err != nil {
+		rt.log.Info("static sites are off on this server", "dir", rt.cfg.StaticDir, "err", err)
+		return
+	}
+	rt.static = m
+}
+
+// staticStatus is Report.staticSites.
+func (rt *daemonRuntime) staticStatus() []state.StaticSiteStatus {
+	if rt.static == nil {
+		return nil
+	}
+	return rt.static.Status()
 }
 
 // pendingMetrics merges the undelivered usage minutes, request minutes,
@@ -1031,6 +1084,11 @@ func (rt *daemonRuntime) hostStatus(ctx context.Context) *state.HostStatus {
 	h.Runtime = rt.runtimeStatus(h)
 	if rt.publicIP != nil {
 		h.PublicAddresses = rt.publicIP.Snapshot()
+		if p := h.PublicAddresses; p != nil {
+			if a, err := netip.ParseAddr(string(p.IPv4)); err == nil {
+				p.BehindNat = hostinfo.BehindNAT(a)
+			}
+		}
 	}
 	if rt.registryCheck != nil {
 		h.Registry = rt.registryCheck.Snapshot()

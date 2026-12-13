@@ -114,6 +114,7 @@ final readonly class SecurityOverview
             }
         }
 
+        $traffic = $this->requests($team, $range, $now, $scope);
         $summary = new SecuritySummaryData(
             actionNeeded: count($groups),
             actionNeededServices: count(array_unique(array_merge([], ...array_map(static fn (FixGroupData $g): array => array_map(static fn (FixGroupServiceData $s): string => $s->service->id.$s->service->environmentId, $g->services), $groups)))),
@@ -126,7 +127,9 @@ final readonly class SecurityOverview
             protectedServices: count(array_filter($routed, static fn (string $mode): bool => $mode === WafMode::Block->value)),
             watchingServices: count(array_filter($routed, static fn (string $mode): bool => $mode === WafMode::Log->value)),
             routedServices: count($routed),
-            requests: $this->requests($team, $range, $now, $scope),
+            requests: $traffic['requests'],
+            rateLimited: $traffic['limited'],
+            rateDetected: $traffic['detected'],
         );
 
         // Dismissed and recently fixed findings stay findable (docs/22 §9.2).
@@ -218,18 +221,28 @@ final readonly class SecurityOverview
 
     /**
      * Requests the team's (or scope's) services served in the range, so the
-     * hero can say what share the firewall blocked; null without traffic.
+     * hero can say what share the firewall blocked (null without traffic),
+     * and what the domains' rate limits answered (D147), from one sum.
+     *
+     * @return array{requests: int|null, limited: int, detected: int}
      */
-    private function requests(Team $team, AnalyticsRange $range, CarbonImmutable $now, ?SecurityScope $scope): ?int
+    private function requests(Team $team, AnalyticsRange $range, CarbonImmutable $now, ?SecurityScope $scope): array
     {
         $window = AnalyticsTiers::window($range, $now);
         $scoped = $scope instanceof SecurityScope ? $scope->instances : [];
         $query = DB::table('request_metric_samples')
             ->whereIn('project_id', DB::table('projects')->select('id')->where('team_id', $team->id))
             ->when($scope instanceof SecurityScope, static fn (Builder $q) => $q->whereIn('service_instance_id', $scoped));
-        $sum = Cast::int(AnalyticsTiers::apply($query, $range, $now, $window['from'], null, AnalyticsTiers::REQUESTS)->sum('requests'));
+        $row = AnalyticsTiers::apply($query, $range, $now, $window['from'], null, AnalyticsTiers::REQUESTS)
+            ->selectRaw('coalesce(sum(requests), 0) as requests, coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected')
+            ->first();
+        $requests = Cast::id($row->requests ?? null);
 
-        return $sum !== null && $sum > 0 ? $sum : null;
+        return [
+            'requests' => $requests > 0 ? $requests : null,
+            'limited' => Cast::id($row->limited ?? null),
+            'detected' => Cast::id($row->detected ?? null),
+        ];
     }
 
     /**

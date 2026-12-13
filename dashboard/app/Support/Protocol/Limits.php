@@ -60,6 +60,14 @@ final class Limits
 
     public const int PROTECTION_EXCEPTIONS = 16;
 
+    public const int RATE_LIMIT_EXCEPT = 16;
+
+    public const int RATE_LIMIT_REQUESTS = 100000;
+
+    public const int RATE_LIMIT_RULES = 8;
+
+    public const int RATE_LIMIT_WINDOW_SECONDS = 3600;
+
     public const int REGISTRY_MESH_PORT = 5000;
 
     public const int RESTART_AFTER_MAX_SECONDS = 3600;

@@ -123,6 +123,12 @@ import W12CronStates, {
 import RequestCronStates, {
     title as requestCronTitle,
 } from '@/features/design-gallery/request-cron-states';
+import StStaticStates, {
+    title as stStaticTitle,
+} from '@/features/design-gallery/st-static-states';
+import NdPublicEntryStates, {
+    title as ndPublicEntryTitle,
+} from '@/features/design-gallery/nd-public-entry-states';
 import W12DatabaseFlavourStates, {
     title as w12DatabaseFlavourTitle,
 } from '@/features/design-gallery/w12-database-flavour-states';
@@ -795,6 +801,14 @@ export default function DesignSheet() {
 
                 <Section title={requestCronTitle} id="request-cron">
                     <RequestCronStates />
+                </Section>
+
+                <Section title={stStaticTitle} id="st-static">
+                    <StStaticStates />
+                </Section>
+
+                <Section title={ndPublicEntryTitle} id="nd-public-entry">
+                    <NdPublicEntryStates />
                 </Section>
 
                 <Section

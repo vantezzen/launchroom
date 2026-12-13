@@ -29,5 +29,9 @@ final class SecuritySummaryData extends Data
         public int $routedServices,
         /** Requests served in the range (for the blocked share); null without traffic. */
         public ?int $requests = null,
+        /** Requests the domains' rate limits answered with 429 in the range (D147). */
+        public int $rateLimited = 0,
+        /** Requests rate limits in Log only would have answered with 429 in the range (D147). */
+        public int $rateDetected = 0,
     ) {}
 }

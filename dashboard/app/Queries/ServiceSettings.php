@@ -17,6 +17,7 @@ use App\Data\Canvas\ScalingPreviewData;
 use App\Data\Canvas\ServicePlacementData;
 use App\Data\Canvas\ServiceSettingsData;
 use App\Data\Canvas\ServiceSourceData;
+use App\Data\Canvas\StaticRuntimeSettingData;
 use App\Data\Canvas\VolumeData;
 use App\Data\Canvas\WorkloadData;
 use App\Data\ConfigAsCode\ManagedByFileData;
@@ -28,6 +29,7 @@ use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Protocol\V1\NextBuildInfo;
 use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Servers\DeviceData;
+use App\Data\Servers\PublicEntryData;
 use App\Data\Services\BucketSource;
 use App\Data\Services\CronAppData;
 use App\Data\Services\DatabaseSource;
@@ -42,10 +44,13 @@ use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\Builds\ChosenBuilder;
+use App\Enums\DaemonFeature;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
 use App\Enums\Security\PatchOutcome;
 use App\Enums\ServerRole;
+use App\Enums\Servers\PublicEntryStatus;
+use App\Enums\ServerStatus;
 use App\Enums\ServiceKind;
 use App\Enums\ServiceSourceType;
 use App\Models\ConfigAsCode\EnvironmentConfigFile;
@@ -62,6 +67,7 @@ use App\Models\Volume;
 use App\Models\VolumeMount;
 use App\Queries\Api\DeployHooks;
 use App\Queries\Backups\LiveVolumeSizes;
+use App\Queries\Buckets\BucketStorageView;
 use App\Queries\ConfigAsCode\ConfigFileLinks;
 use App\Queries\Metrics\LatestSample;
 use App\Scheduling\PlacementFailed;
@@ -74,8 +80,10 @@ use App\Services\Variables\ReplicaWarnings;
 use App\Services\Volumes\StagedVolumes;
 use App\Support\Ingress\DomainPorts;
 use App\Support\Ingress\PathTargets;
+use App\Support\Servers\PublicEdges;
 use App\Support\Servers\ServerLocations;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -90,12 +98,13 @@ final readonly class ServiceSettings
     public function __construct(
         private DatabaseEngines $engines,
         private CurrentEnvironmentSpec $currentSpec,
-        private EdgeAddresses $edges,
         private Placer $placer,
         private DockerfileGenerationView $dockerfiles,
         private ConfigFileLinks $configLinks,
         private ReplicaWarnings $replicaWarnings,
         private DeployHooks $hooks,
+        private BucketStorageView $storage,
+        private PublicEntryOverview $publicEntry,
     ) {}
 
     /**
@@ -128,7 +137,19 @@ final readonly class ServiceSettings
 
         $applied = $environment->lastAppliedRevision?->spec->service($service->public_id);
         $appliedHosts = $applied === null ? [] : array_keys($applied->domains);
-        $records = $this->edges->records($instance->team_id);
+        // The team's approved edges, loaded once: the domains' DNS records and
+        // the edge list use the reachable ones (D151), the rate limit's
+        // "update these servers" line all of them (D147).
+        $approvedEdges = Server::query()
+            ->where('team_id', $instance->team_id)
+            ->edges()
+            ->orderByDesc('is_control_plane')
+            ->orderBy('id')
+            ->get();
+        $teamEdges = $approvedEdges
+            ->filter(static fn (Server $server): bool => in_array($server->status, ServerStatus::reachable(), true))
+            ->values();
+        $records = EdgeAddresses::recordsOf($teamEdges);
         $gate = Gate::forUser($user);
         $visible = $instance->domains->filter(static fn (Domain $domain): bool => $domain->kind !== DomainKind::Deployment);
         $hostnames = $visible->pluck('hostname')->all();
@@ -172,6 +193,8 @@ final readonly class ServiceSettings
                     canRoute: $custom && $domain->redirect_to === null,
                     zone: $zone,
                     dnsProvider: $custom ? $domain->verification?->provider : null,
+                    rateLimit: $spec->rateLimit,
+                    throughCloudflare: $custom && $domain->verification?->proxy === 'Cloudflare',
                 );
             })
             ->all());
@@ -212,16 +235,20 @@ final readonly class ServiceSettings
             ),
             appsDomain: $appsDomain,
             placement: $this->placement($instance),
-            edges: $this->edges($instance->team_id),
+            edges: $this->edges($teamEdges),
             configFile: $this->configFile($environment, $service),
             dockerfileGeneration: $service->kind === ServiceKind::App ? $this->dockerfiles->panel($instance, $user) : null,
             replicaWarnings: $serviceSpec instanceof ServiceSpec ? $this->replicaWarnings->for($service->project, $current, $serviceSpec, $summary) : [],
-            routing: $this->routing($instance, $environment),
+            routing: $this->routing($instance, $environment, $approvedEdges),
             deployHooks: $this->hooks->forInstance($instance, Gate::forUser($user)->allows('manageRobotTokens', $instance->team)),
             cronApp: $service->kind === ServiceKind::Cron && $service->parent !== null
                 ? new CronAppData($service->parent->name, $service->parent->public_id, in_array('CRON_SECRET', $definedKeys, true))
                 : null,
             securityUpdates: $service->kind === ServiceKind::App ? $this->securityUpdates($instance, $summary) : null,
+            // The latest build's word on it (a plan preview runs no build).
+            staticRuntime: $service->kind === ServiceKind::App ? StaticRuntimeSettingData::of($latestPlanned?->plan?->summary, $instance->deploy->startCommand) : null,
+            storage: $service->kind === ServiceKind::Bucket ? $this->storage->for($instance, $user) : null,
+            publicEntry: $this->publicEntry($instance, $user, $teamEdges),
         );
     }
 
@@ -248,7 +275,10 @@ final readonly class ServiceSettings
      * What the routing editor offers (D127, D128): ports, path targets and
      * the environment's protection (previews follow their project's).
      */
-    private function routing(ServiceInstance $instance, Environment $environment): RoutingOptionsData
+    /**
+     * @param  Collection<int, Server>  $approvedEdges
+     */
+    private function routing(ServiceInstance $instance, Environment $environment, Collection $approvedEdges): RoutingOptionsData
     {
         $environment->loadMissing('project');
         $preview = $environment->kind === EnvironmentKind::Preview;
@@ -259,6 +289,11 @@ final readonly class ServiceSettings
             services: PathTargets::for($instance),
             protection: $preview ? null : ($environment->protection ?? new EnvironmentProtectionData),
             protectionUrl: $preview ? null : route('projects.settings', ['project' => $environment->project, 'section' => 'environments'], false),
+            rateLimitUpdate: array_values($approvedEdges
+                ->sortBy('name')
+                ->reject(static fn (Server $server): bool => $server->supportsDaemonFeature(DaemonFeature::RateLimit))
+                ->map(static fn (Server $server): string => $server->name)
+                ->all()),
         );
     }
 
@@ -321,17 +356,42 @@ final readonly class ServiceSettings
     }
 
     /**
+     * Shown above the domains when visitors can't reach the team's edges
+     * (D151); only for a service with domains.
+     *
+     * @param  Collection<int, Server>  $teamEdges
+     */
+    private function publicEntry(ServiceInstance $instance, User $user, Collection $teamEdges): ?PublicEntryData
+    {
+        // The team's edges are loaded anyway: only a hidden edge or a public
+        // entry being set up (an edge too) costs the overview's queries.
+        $relevant = $teamEdges->contains(static fn (Server $server): bool => $server->isHiddenFromInternet()
+            || in_array($server->public_entry, [PublicEntryStatus::Checking, PublicEntryStatus::Unreachable], true));
+
+        if ($instance->domains->isEmpty() || ! $relevant) {
+            return null;
+        }
+
+        $entry = $this->publicEntry->forTeam($instance->team, $user);
+
+        return $entry->shows() ? $entry : null;
+    }
+
+    /**
+     * @param  Collection<int, Server>  $teamEdges
      * @return list<EdgeServerData>
      */
-    private function edges(int $teamId): array
+    private function edges(Collection $teamEdges): array
     {
-        return array_values(Server::query()
-            ->where('team_id', $teamId)
-            ->reachableEdges()
-            ->orderByDesc('is_control_plane')
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Server $server): EdgeServerData => new EdgeServerData($server->public_id, $server->name, $server->status, DeviceData::fromServer($server)))
+        return array_values(PublicEdges::prefer($teamEdges)
+            ->map(static fn (Server $server): EdgeServerData => new EdgeServerData(
+                $server->public_id,
+                $server->name,
+                $server->status,
+                DeviceData::fromServer($server),
+                cloudflareTrust: $server->supportsDaemonFeature(DaemonFeature::CloudflareTrust),
+                rateLimit: $server->supportsDaemonFeature(DaemonFeature::RateLimit),
+            ))
             ->all());
     }
 
@@ -518,7 +578,8 @@ final readonly class ServiceSettings
             $source instanceof DatabaseSource => new ServiceSourceData(
                 type: ServiceSourceType::Database,
                 engine: $source->engine,
-                version: $source->version,
+                // This environment's own major version after an upgrade here (D148).
+                version: $instance->databaseSource()->version ?? $source->version,
                 versions: $this->engines->for($source->engine)->versions(),
             ),
             $source instanceof BucketSource => new ServiceSourceData(

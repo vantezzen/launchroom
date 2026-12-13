@@ -14,6 +14,7 @@ import {
 } from '@/features/servers/add-server-connect';
 import type { ServerCommands } from '@/features/servers/add-server-connect';
 import { Connected } from '@/features/servers/add-server-connected';
+import { PublicEntryProgress } from '@/features/servers/public-entry';
 import { RemovePendingButton } from '@/features/servers/remove-pending';
 import { create, index } from '@/routes/servers';
 import { useLiveProps } from '@/hooks/use-live-props';
@@ -30,6 +31,11 @@ type Props = {
     canCancel: boolean;
     /** The team's other servers: the connected card shows the link to the dashboard's server. */
     otherServers?: number;
+    /** Public server in front (D151): the check from outside, then the move. */
+    publicEntry?: {
+        status: App.Enums.Servers.PublicEntryStatus | null;
+        error: string | null;
+    } | null;
 };
 
 const POLL_MS = 2000;
@@ -47,6 +53,7 @@ export default function Enrollment({
     canApprove,
     canCancel,
     otherServers = 0,
+    publicEntry = null,
 }: Props) {
     // The join token is only sent on the first view; keep the commands for this page's lifetime.
     const [commands] = useState(sentCommands);
@@ -62,9 +69,14 @@ export default function Enrollment({
         !server.isControlPlane &&
         server.mesh?.state !== 'connected';
     const picked = findMachine(machine);
+    // A public server in front: keep watching until it took the traffic.
+    const entryChecking =
+        publicEntry !== null &&
+        server?.status === 'online' &&
+        publicEntry.status !== 'moved';
 
-    useLiveProps(['enrollment', 'canApprove'], {
-        while: waiting || joining,
+    useLiveProps(['enrollment', 'canApprove', 'publicEntry'], {
+        while: waiting || joining || entryChecking,
         everyMs: POLL_MS,
     });
 
@@ -91,11 +103,20 @@ export default function Enrollment({
                     current={2}
                 >
                     {server !== null ? (
-                        <Connected
-                            server={server}
-                            canApprove={canApprove}
-                            otherServers={otherServers}
-                        />
+                        <div className="flex flex-col gap-4">
+                            <Connected
+                                server={server}
+                                canApprove={canApprove}
+                                otherServers={otherServers}
+                            />
+                            {publicEntry && server.status === 'online' && (
+                                <PublicEntryProgress
+                                    name={server.name}
+                                    status={publicEntry.status}
+                                    error={publicEntry.error}
+                                />
+                            )}
+                        </div>
                     ) : enrollment.expired ? (
                         <ExpiredCommand machine={picked?.value ?? null} />
                     ) : (

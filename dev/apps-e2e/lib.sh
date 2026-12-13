@@ -4,6 +4,8 @@
 #
 #   GAPS="G49 G48"         gap ids of the case (deploy and preview checks)
 #   DATABASE=1             also create a Postgres connected to the app
+#   DB_STYLE=laravel       its variables in Laravel's names (DB_CONNECTION, …), as the import
+#                          picks them for a Laravel app (default: url, DATABASE_URL)
 #   PREVIEW_BRANCH=probe   open pr-1 from this fixture branch (default main; "" for
 #                          none), then check_preview
 #   PROBE=1                deploy a second project from the `probe` branch, then check_probe
@@ -33,8 +35,8 @@ tinker() { art tinker --execute="$1" 2>/dev/null | sed -n 's/^LR://p'; }
 # INSTANCE_ID, DEPLOYMENT_ID and HOST.
 deploy_project() {
 	set -- "$1" "$2"
-	if [ "$DATABASE" = 1 ]; then db=""; else db="--without-database"; fi
-	out="$(art launchroom:dev:deploy-app --name="$1" --fixture="$CASE" --branch="$2" $db --replace --json 2>&1 | tail -n 1)"
+	if [ "$DATABASE" = 1 ]; then db="--connection-style=${DB_STYLE:-url}"; else db="--without-database"; fi
+	out="$(art launchroom:dev:deploy-app --name="$1" --fixture="$CASE" --branch="$2" "$db" --replace --json 2>&1 | tail -n 1)"
 	PROJECT_ID="$(printf '%s' "$out" | json_field project)"
 	APP_SERVICE_ID="$(printf '%s' "$out" | json_field app)"
 	INSTANCE_ID="$(printf '%s' "$out" | json_field appInstance)"
@@ -150,10 +152,35 @@ not_from_edge() {
 	key=$1
 	shift
 	fetch "$@"
-	ip="$(sed -n 's/.*"'"$key"'": *"\([^"]*\)".*/\1/p' "$WORK/body")"
+	ip="$(value_of "$key")"
 	DETAIL="$DETAIL (edge: $(edge_ips))"
 	[ -n "$ip" ] || return 1
 	case " $(edge_ips) " in *" $ip "*) return 1 ;; esac
+}
+
+# value_of KEY: the client address KEY reports in the last body, as JSON
+# ("KEY": "v") or as the probe pages' <p id="KEY">v</p>.
+value_of() {
+	v="$(sed -n 's/.*"'"$1"'": *"\([^"]*\)".*/\1/p' "$WORK/body" | head -n 1)"
+	[ -n "$v" ] || v="$(sed -n 's/.*<p id="'"$1"'">\([^<]*\)<.*/\1/p' "$WORK/body" | head -n 1)"
+	printf '%s' "$v"
+}
+
+# cf_visitor KEY HOST PATH: a request claiming CF-Connecting-IP 203.0.113.77
+# next to a forged X-Forwarded-For. With LR_E2E_CLOUDFLARE=1 (server-1 started
+# with LR_DEV_CLOUDFLARE_IPS naming the laptop's address, dev/compose.server.yml)
+# the app's KEY is that address; otherwise neither forged value gets through
+# (D147: the header counts only on connections from Cloudflare's ranges).
+cf_visitor() {
+	key=$1
+	shift
+	fetch "$@" -H 'CF-Connecting-IP: 203.0.113.77' -H 'X-Forwarded-For: 198.51.100.9'
+	ip="$(value_of "$key")"
+	DETAIL="$DETAIL ($key: ${ip:-none}, LR_E2E_CLOUDFLARE=${LR_E2E_CLOUDFLARE:-0})"
+	case "${LR_E2E_CLOUDFLARE:-0}" in
+		1) [ "$ip" = 203.0.113.77 ] ;;
+		*) [ -n "$ip" ] && [ "$ip" != 203.0.113.77 ] && [ "$ip" != 198.51.100.9 ] ;;
+	esac
 }
 
 # body_lacks REGEX HOST PATH [curl args…]
@@ -220,7 +247,7 @@ todo() {
 
 run_case() {
 	CASE=$1
-	GAPS="" DATABASE=0 PREVIEW_BRANCH=main PROBE=0 SKIP="" BRANCH=main ROOT_DIR=""
+	GAPS="" DATABASE=0 DB_STYLE=url PREVIEW_BRANCH=main PROBE=0 SKIP="" BRANCH=main ROOT_DIR=""
 	APP="" PREVIEW="" PROBE_HOST=""
 	check_main() { :; }
 	check_preview() { :; }

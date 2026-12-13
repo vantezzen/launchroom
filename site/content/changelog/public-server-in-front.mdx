@@ -1,0 +1,39 @@
+---
+title: Run launchroom at home, with a small public server in front
+date: 2026-12-13
+summary: A machine at home behind a router can now serve your apps to the internet. Add a small public server with Serve traffic, and launchroom moves your domains and certificates to it and reaches your apps at home over the private network.
+screenshot: public-entry-add
+tags: [Servers]
+---
+
+A machine at home has the CPU, memory and disk for your apps, but behind a home router, carrier-grade NAT or a
+provider that blocks port 80, visitors can't reach it. launchroom now notices that and offers the fix: a small public
+server in front.
+
+## launchroom tells you
+
+When every server that serves traffic sits behind a router and launchroom's check from the internet doesn't reach it,
+the server's page says "can't be reached from the internet", and so do your domains. Your apps keep running; they
+aren't public. If one of your servers already has a public address, the note suggests turning on **Serve traffic**
+there instead.
+
+## Put a public server in front
+
+**Servers → Add server → Public server in front** explains what to rent: the smallest VPS of any provider, 1 CPU and
+1 GB of memory, for about 4 to 6 euros a month. It gets **Serve traffic** only, no apps and no builds, and joins with
+the usual command.
+
+Once launchroom's check reaches it from the internet, **Serve traffic** moves from your servers at home to it. Your
+domains' DNS records point at it, it gets the certificates, runs the web firewall and rate limits, and serves static
+sites from its own disk. Every other request goes over the private network to your apps at home. Nothing on your
+router changes.
+
+## When something is down
+
+If the public server is down, your apps keep running at home and can't be reached from the internet until it's back.
+If your home internet is down, static sites keep working from the public server.
+
+## Learn more
+
+- [Run launchroom at home](/docs/servers/run-at-home)
+- [Home machines](/docs/servers/home-machines)

@@ -2,6 +2,7 @@ package hostinfo
 
 import (
 	"context"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -65,5 +66,30 @@ func TestCollectWithoutSources(t *testing.T) {
 	h := New(Options{ProcRoot: t.TempDir(), Docker: fakeHost{root: "/does/not/exist"}}).Collect(context.Background())
 	if h.Memory != nil || h.Load != nil || h.Inotify != nil || h.DataDisk != nil || h.DockerDisk != nil || h.BuildCacheMB != nil || h.ClockSkewMs != nil {
 		t.Fatalf("unreadable facts were not omitted: %+v", h)
+	}
+}
+
+func TestBehindNAT(t *testing.T) {
+	pub := netip.MustParseAddr("203.0.113.7")
+	cases := []struct {
+		name  string
+		local []netip.Addr
+		want  bool
+	}{
+		{"public address on an interface", []netip.Addr{netip.MustParseAddr("10.0.0.2"), pub}, false},
+		{"only private addresses (home router, cloud 1:1 NAT)", []netip.Addr{netip.MustParseAddr("192.168.1.20")}, true},
+		{"v4-mapped local address", []netip.Addr{netip.AddrFrom16(pub.As16())}, false},
+		{"no addresses known", nil, false},
+	}
+	for _, c := range cases {
+		if got := behindNAT(pub, c.local); got != c.want {
+			t.Errorf("%s: behindNAT = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if BehindNAT(netip.MustParseAddr("2001:db8::1")) {
+		t.Error("an IPv6 address is never reported behind NAT")
+	}
+	if BehindNAT(netip.Addr{}) {
+		t.Error("an unknown address is never reported behind NAT")
 	}
 }

@@ -16,6 +16,7 @@ use App\Data\Deployments\DeploymentServerData;
 use App\Data\Deployments\DeploymentStepData;
 use App\Data\Deployments\EnvSnapshotEntryData;
 use App\Data\Deployments\ResolvedConfigEntryData;
+use App\Data\Deployments\StaticFilesData;
 use App\Data\Git\RepositoryRef;
 use App\Data\Protocol\V1\SecurityPatch;
 use App\Data\Servers\DeviceData;
@@ -114,6 +115,7 @@ final readonly class DeploymentDetailView
             checks: $deployment->checks,
             canSkipChecks: Gate::allows('skipChecks', $deployment),
             securityPatches: $this->securityPatches($deployment),
+            servedByEdge: $this->staticFiles($deployment, $stepRows),
         );
     }
 
@@ -161,6 +163,26 @@ final readonly class DeploymentDetailView
             ->first();
 
         return $next instanceof Deployment ? DeploymentRefData::of($next) : null;
+    }
+
+    /**
+     * Files and size of a static deployment (D149), from its health step
+     * (AdvanceDeployment records the first ready edge's numbers there).
+     *
+     * @param  Collection<int, DeploymentStep>  $steps
+     */
+    private function staticFiles(Deployment $deployment, Collection $steps): ?StaticFilesData
+    {
+        if ($deployment->static_site === null) {
+            return null;
+        }
+
+        $meta = $steps->first(static fn (DeploymentStep $step): bool => $step->name === DeploymentStepName::Health)->meta ?? [];
+
+        return new StaticFilesData(
+            files: is_int($meta['files'] ?? null) ? $meta['files'] : null,
+            bytes: is_int($meta['bytes'] ?? null) ? $meta['bytes'] : null,
+        );
     }
 
     /**
@@ -350,6 +372,11 @@ final readonly class DeploymentDetailView
 
         if ($running->isEmpty()) {
             return [];
+        }
+
+        // A static site (D149): the edges copy the build's files.
+        if ($deployment->static_site !== null) {
+            return [DeploymentStepName::Health->value => 'Copying the build’s files to the edge'];
         }
 
         $spec = $deployment->revision?->spec->service($deployment->serviceInstance->service->public_id);

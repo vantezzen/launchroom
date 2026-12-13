@@ -1,0 +1,43 @@
+---
+title: Bucket files at R2, S3 or B2, per environment
+date: 2026-12-13
+summary: A Bucket service can keep its files at an S3-compatible provider in one environment and on your server in another. The canvas node and your app's variables stay the same, and previews keep their own bucket on your server.
+screenshot: bucket-where-files-live
+tags: [Data]
+---
+
+A Bucket service keeps its files on your server. For production, you may want them at a provider instead: storage
+that grows without a bigger disk, or a bucket you already use. Now you can choose per environment, without changing
+your app.
+
+## Where the files live
+
+Open the Bucket service's **Settings → Source** and choose **Use a provider** under **Where the files live**. Presets
+cover Cloudflare R2, Amazon S3, Backblaze B2 and Hetzner Object Storage, and any other S3 endpoint works too. Enter the
+endpoint, the bucket at the provider for each bucket of the service, and an access key that can read and write them.
+
+launchroom lists each bucket with the keys before it saves anything, and stores the keys encrypted. The settings page
+only ever shows the last four characters of the access key.
+
+## Your app doesn't change
+
+Connected apps keep the same variables, `S3_ENDPOINT`, `S3_BUCKET`, the keys and the AWS names, now pointing at the
+provider. The switch goes out with the next deploy like any other staged change. The canvas keeps the same node,
+showing the provider and 0 MB, because nothing runs on your server for it anymore.
+
+A common setup is production at R2 and staging and previews on your server. Previews get their own empty bucket on
+your server by default, so they never write to production's files. If previews should use the real buckets, turn on
+**Previews use the provider too**.
+
+## Moving the files
+
+When you switch, launchroom can copy the files on your server to the provider first, and your apps keep the bucket
+on your server until every file has arrived. **Move to this server** brings them back the same way. A copy never
+deletes anything, and one that stops can be retried: files already there are skipped.
+
+While the files are at a provider, the provider keeps them: launchroom doesn't back them up, and the service's
+backups pause. Imports from other platforms can also keep an S3 bucket where it is instead of copying it.
+
+## Learn more
+
+- [Files at a provider](/docs/databases/buckets#files-at-a-provider)

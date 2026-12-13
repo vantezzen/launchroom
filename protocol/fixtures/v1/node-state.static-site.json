@@ -1,0 +1,111 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "NodeState",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "version": 1900,
+  "issuedAt": "2026-12-13T12:00:00Z",
+  "system": {
+    "caddy": {
+      "enabled": true,
+      "image": "127.0.0.1:5000/mirror/caddy@sha256:685ae3d7c34d9b5f8caeddc5d14051db7bbd88ff1f5a2fa0c16bd8ca328fb7af"
+    },
+    "buildkit": {
+      "enabled": false
+    },
+    "tailscale": {
+      "enabled": false
+    },
+    "registry": {}
+  },
+  "networks": [],
+  "volumes": [],
+  "workloads": [],
+  "ambassadors": [],
+  "routes": [
+    {
+      "id": "rt_01J9Z8X7W6V5T4S3R2Q1P0N9P1",
+      "hosts": [
+        "shop.example.com",
+        "www.shop.example.com"
+      ],
+      "tls": "acme",
+      "redirectWwwTo": "shop.example.com",
+      "upstreams": [],
+      "headers": {
+        "Strict-Transport-Security": "max-age=31536000"
+      },
+      "service": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P2",
+      "static": {
+        "site": "a9bffb24cf9680f65c2c950a0ef5b636b3d3faf62b58538fdaa56bc5a9ac4e3c",
+        "spa": true,
+        "fallback": [
+          "cf14ff984501625b436559804c159b7f3c7f5cc8515e215a6dba36525b300392"
+        ]
+      },
+      "paths": [
+        {
+          "prefix": "/docs",
+          "upstreams": [],
+          "strip": true,
+          "service": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P3",
+          "static": {
+            "site": "f4b3ed0a6f1f6655b64ab3939a65cbacbe07c534ac335e087a29ef3b6b824396"
+          }
+        },
+        {
+          "prefix": "/api",
+          "upstreams": [
+            {
+              "address": "100.64.0.9:31002",
+              "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9P4"
+            }
+          ],
+          "service": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P5"
+        }
+      ],
+      "allowFrom": [
+        "198.51.100.0/24"
+      ],
+      "waf": {
+        "mode": "block"
+      }
+    },
+    {
+      "id": "rt_01J9Z8X7W6V5T4S3R2Q1P0N9P6",
+      "hosts": [
+        "dpl-01j9z8x7w6v5t4s3r2q1p0n9p7.apps.example.com"
+      ],
+      "tls": "wildcard",
+      "upstreams": [],
+      "service": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P2",
+      "static": {
+        "site": "cf14ff984501625b436559804c159b7f3c7f5cc8515e215a6dba36525b300392",
+        "spa": true,
+        "base": "/app"
+      }
+    }
+  ],
+  "firewall": {
+    "meshAllow": []
+  },
+  "staticSites": [
+    {
+      "id": "a9bffb24cf9680f65c2c950a0ef5b636b3d3faf62b58538fdaa56bc5a9ac4e3c",
+      "image": "127.0.0.1:5000/apps/svc_01j9z8x7w6v5t4s3r2q1p0n9n2@sha256:4b5e57f6eb2f42b9039b3d1e13929295f231749c510cbe341cd68036d9af97e2",
+      "root": "/app/dist",
+      "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N2"
+    },
+    {
+      "id": "cf14ff984501625b436559804c159b7f3c7f5cc8515e215a6dba36525b300392",
+      "image": "127.0.0.1:5000/apps/svc_01j9z8x7w6v5t4s3r2q1p0n9n2@sha256:0e8c1f5a7b2d4c6e8f0a1b3c5d7e9f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e",
+      "root": "/app/dist",
+      "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N2"
+    },
+    {
+      "id": "f4b3ed0a6f1f6655b64ab3939a65cbacbe07c534ac335e087a29ef3b6b824396",
+      "image": "127.0.0.1:5000/apps/svc_01j9z8x7w6v5t4s3r2q1p0n9n3@sha256:5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b",
+      "root": "/app/dist",
+      "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N3"
+    }
+  ]
+}

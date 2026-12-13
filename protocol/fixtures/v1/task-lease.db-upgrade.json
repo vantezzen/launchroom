@@ -1,0 +1,25 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9V1",
+      "type": "db_import",
+      "leaseExpiresAt": "2026-12-13T10:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-13T16:00:00Z",
+      "spec": {
+        "mode": "import",
+        "engine": "postgres",
+        "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+        "source": {
+          "kind": "workload",
+          "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7"
+        },
+        "replace": true,
+        "parallel": true,
+        "resources": { "cpus": 2, "memoryMb": 1024, "pids": 512 }
+      }
+    }
+  ]
+}

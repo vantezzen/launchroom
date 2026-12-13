@@ -23,6 +23,12 @@ enum DeploymentPurpose: string
      * `deployments.prepared_until`.
      */
     case PrepareImport = 'prepare_import';
+    /**
+     * Starts a database's new major version next to the old one on a new
+     * volume (docs/14 §15, D148): staged, never promoted by hand; the
+     * upgrade's switch routes it once the data is copied and verified.
+     */
+    case DatabaseUpgrade = 'database_upgrade';
 
     public function goesLive(): bool
     {

@@ -19,5 +19,9 @@ final class EdgeServerData extends Data
         public string $name,
         public ServerStatus $status,
         public ?DeviceData $device,
+        /** It takes visitors' addresses from Cloudflare's CF-Connecting-IP (D147). */
+        public bool $cloudflareTrust = false,
+        /** It can apply rate limits (D147). */
+        public bool $rateLimit = false,
     ) {}
 }

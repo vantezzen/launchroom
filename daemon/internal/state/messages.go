@@ -561,6 +561,9 @@ type Report struct {
 	// (repeated until a report carrying them was accepted); omitted when
 	// there are none.
 	HibernationEvents []HibernationEvent `json:"hibernationEvents,omitzero" jsonschema:"nullable,maxItems=64"`
+	// StaticSites is the state of every static site of the current
+	// NodeState (D149, docs/05 §4.3); omitted when there is none.
+	StaticSites []StaticSiteStatus `json:"staticSites,omitzero" jsonschema:"nullable,maxItems=1024"`
 }
 
 // Rejection describes a NodeState launchroomd refused (Report.stateRejected).
@@ -607,7 +610,7 @@ type HostStatus struct {
 	// Features are the optional protocol features this launchroomd
 	// understands (SupportedFeatures); the dashboard sends optional
 	// NodeState fields only to servers that listed them.
-	Features []DaemonFeature `json:"features,omitzero" jsonschema:"nullable,maxItems=64,uniqueItems=true"`
+	Features []DaemonFeature `json:"features,omitzero" jsonschema:"nullable,maxItems=128,uniqueItems=true"`
 	// ControlPlane says which dashboard URL launchroomd uses: its configured
 	// fallback or the adopted canonical origin (docs/03 §4.2).
 	ControlPlane *ControlPlaneStatus `json:"controlPlane,omitzero" jsonschema:"nullable"`
@@ -652,6 +655,11 @@ type PublicAddresses struct {
 	IPv4       IPAddr    `json:"ipv4,omitzero"`
 	IPv6       IPAddr    `json:"ipv6,omitzero"`
 	DetectedAt time.Time `json:"detectedAt"`
+	// BehindNat is set when the IPv4 address is on none of the host's own
+	// interfaces: a router (at home, in an office) or a cloud provider's
+	// 1:1 NAT is in front. A hint for the dashboard's reachability check
+	// (D151), never a verdict on its own.
+	BehindNat bool `json:"behindNat,omitzero"`
 }
 
 func (p *PublicAddresses) validate(e *errs, path string) {
@@ -997,6 +1005,13 @@ func (r *Report) Validate() error {
 	if r.ControlPlane != nil {
 		r.ControlPlane.validate(&e, "controlPlane")
 	}
+	checkCount(&e, "staticSites", len(r.StaticSites), 0, maxListItems)
+	siteIDs := make([]StaticSiteID, 0, len(r.StaticSites))
+	for i := range r.StaticSites {
+		r.StaticSites[i].validate(&e, idx("staticSites", i))
+		siteIDs = append(siteIDs, r.StaticSites[i].ID)
+	}
+	unique(&e, "staticSites.id", siteIDs)
 	checkCount(&e, "hibernation", len(r.Hibernation), 0, MaxHibernationGroups)
 	hibKeys := make([]HibernationKey, 0, len(r.Hibernation))
 	for i := range r.Hibernation {

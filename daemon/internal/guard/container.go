@@ -37,6 +37,9 @@ const (
 	// classForeignRead is the never-started helper that mounts another
 	// platform's volume read-only for a same-host copy (D142).
 	classForeignRead
+	// classStaticRead is the never-started helper a static site's files are
+	// read from: an app image, no network, no mounts (D149).
+	classStaticRead
 )
 
 const (
@@ -67,6 +70,8 @@ func classify(name string, labels map[string]string) class {
 		return classAccessHelper
 	case labels[names.LabelHelper] == names.HelperForeignRead:
 		return classForeignRead
+	case labels[names.LabelHelper] == names.HelperStatic:
+		return classStaticRead
 	}
 	switch name {
 	case names.CaddyContainer:
@@ -116,7 +121,7 @@ var shapes = map[class]systemShape{
 	classCaddy: {
 		component: names.SystemCaddy, name: names.CaddyContainer, labelKind: names.SystemCaddy, network: "host",
 		capAdd: []string{"NET_BIND_SERVICE"}, capDropAll: true, securityOpt: []string{policy.NoNewPrivileges},
-		volumes: []string{names.CaddyDataVolume, names.CaddyConfigVolume}, putRoots: []string{"/data"},
+		volumes: []string{names.CaddyDataVolume, names.CaddyConfigVolume, names.StaticVolume}, putRoots: []string{"/data"},
 	},
 	classTailscale: {
 		component: names.SystemTailscale, name: names.TailscaleContainer, labelKind: names.SystemTailscale, network: "host",
@@ -226,6 +231,8 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		return s.checkVolumeHelper(ctx, name, cfg, hc, endpoints)
 	case classForeignRead:
 		return s.checkForeignRead(ctx, name, cfg, hc, endpoints)
+	case classStaticRead:
+		return checkStaticRead(name, cfg, hc, endpoints)
 	case classAccessHelper:
 		return s.checkAccessHelper(ctx, name, cfg, hc, endpoints, pol)
 	case classWorkload:
@@ -362,6 +369,28 @@ func (s *Server) checkImportNetwork(ctx context.Context, mode string, labels map
 // no compose project of the install, uses the local driver without driver
 // options (o=bind would expose a host folder). Only while the host switch
 // allows volume reads.
+// checkStaticRead allows the static-site helper (D149): created from an app
+// image of launchroom's registry and never started (opContainerStart refuses
+// it, archive uploads too), so the only thing it is good for is reading the
+// image's files through the archive endpoint.
+func checkStaticRead(name string, cfg *container.Config, hc *container.HostConfig, endpoints map[string]bool) error {
+	switch {
+	case !names.ReStaticHelper.MatchString(name):
+		return deny("static helper name %q is not generated", state.Shorten(name, 64))
+	case state.ImageRef(cfg.Image).Validate() != nil || !strings.HasPrefix(cfg.Image, state.RegistryAddress+"/apps/"):
+		return deny("static helpers are created from an app image of launchroom's registry")
+	case string(hc.NetworkMode) != "none" || !cfg.NetworkDisabled || len(endpoints) > 0:
+		return deny("static helpers have no network")
+	case !slices.Equal(upper(hc.CapDrop), []string{"ALL"}) || len(hc.CapAdd) > 0:
+		return deny("static helpers drop every capability")
+	case len(hc.PortBindings) > 0 || len(cfg.ExposedPorts) > 0 || len(cfg.Env) > 0 || cfg.User != "":
+		return deny("static helpers have no ports, environment or user")
+	case len(hc.Mounts) > 0:
+		return deny("static helpers mount nothing")
+	}
+	return nil
+}
+
 func (s *Server) checkForeignRead(ctx context.Context, name string, cfg *container.Config, hc *container.HostConfig, endpoints map[string]bool) error {
 	h := s.o.HostInspection
 	switch {
@@ -615,7 +644,10 @@ func (s *Server) checkMounts(ctx context.Context, ms []mount.Mount, allowed []st
 		var re *refusal
 		switch {
 		case err == nil:
-			if !isManaged(v.Labels) || v.Driver != "local" {
+			// The static volume is created by the install's compose file,
+			// which can't know the server id (D149).
+			static := m.Source == names.StaticVolume && v.Labels[names.LabelManaged] == "true"
+			if !isManaged(v.Labels) && !static || v.Driver != "local" {
 				return notManaged("volume", m.Source)
 			}
 		case asRefusal(err, &re) && re.status == http.StatusNotFound:

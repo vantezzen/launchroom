@@ -22,6 +22,7 @@ use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
+use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Environment;
 use App\Models\Placement;
 use App\Models\Service;
@@ -115,6 +116,10 @@ final readonly class StartRestore
 
         if ($mode === RestoreMode::InPlace && DataCopyRun::openInto($source->id)) {
             throw DomainRuleViolation::conflict('A copy from another environment into this service is running. Restore once it has finished.');
+        }
+
+        if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {
+            throw DomainRuleViolation::conflict('This database is being upgraded. Restore once the upgrade has finished.');
         }
 
         $destination = $archive->destination()->firstOrFail();
@@ -222,6 +227,10 @@ final readonly class StartRestore
 
         if ($mode === RestoreMode::InPlace && DataCopyRun::openInto($source->id)) {
             throw DomainRuleViolation::conflict('A copy from another environment into this service is running. Restore once it has finished.');
+        }
+
+        if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {
+            throw DomainRuleViolation::conflict('This database is being upgraded. Restore once the upgrade has finished.');
         }
 
         $volume = null;

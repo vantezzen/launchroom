@@ -62,6 +62,10 @@ final class DbImportSpec extends TaskSpec
             $features[] = DaemonFeature::ImportRelay;
         }
 
+        if ($this->source?->kind === 'workload') {
+            $features[] = DaemonFeature::DbUpgrade;
+        }
+
         return $features;
     }
 }

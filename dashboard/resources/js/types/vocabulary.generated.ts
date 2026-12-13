@@ -150,6 +150,22 @@ export const vocabulary = {
             pause: { label: 'Pause the service while reading' },
         },
     },
+    Buckets: {
+        BucketBackingStatus: {
+            copying: { label: 'Copying files to the provider', isTerminal: false },
+            copy_failed: { label: 'Copy to the provider stopped', isTerminal: false },
+            active: { label: 'At the provider', isTerminal: false },
+            returning: { label: 'Copying files back', isTerminal: false },
+            return_failed: { label: 'Copy back stopped', isTerminal: false },
+        },
+        StorageProvider: {
+            r2: { label: 'Cloudflare R2' },
+            s3: { label: 'Amazon S3' },
+            b2: { label: 'Backblaze B2' },
+            hetzner: { label: 'Hetzner Object Storage' },
+            other: { label: 'S3-compatible storage' },
+        },
+    },
     Builds: {
         BuilderReason: {
             explicit: { label: 'as configured' },
@@ -224,6 +240,20 @@ export const vocabulary = {
     DatabaseFlavour: {
         pgvector: { label: 'pgvector' },
         postgis: { label: 'PostGIS' },
+    },
+    Databases: {
+        DatabaseUpgradeStatus: {
+            preparing: { isTerminal: false },
+            holding: { isTerminal: false },
+            copying: { isTerminal: false },
+            switching: { isTerminal: false },
+            succeeded: { isTerminal: false },
+            rolling_back: { isTerminal: false },
+            rolled_back: { isTerminal: true },
+            completed: { isTerminal: true },
+            failed: { isTerminal: true },
+            cancelled: { isTerminal: true },
+        },
     },
     DeploymentFilter: {
         in_progress: { label: 'Deploying' },
@@ -324,6 +354,10 @@ export const vocabulary = {
             vultr: { label: 'Vultr' },
             infomaniak: { label: 'Infomaniak' },
             transip: { label: 'TransIP' },
+        },
+        RateLimitMode: {
+            log: { label: 'Log only' },
+            block: { label: 'Block' },
         },
     },
     EnvironmentKind: {
@@ -569,6 +603,7 @@ export const vocabulary = {
         wake_refused: { label: 'Can’t wake', tone: 'warning', isNotServing: true },
         live: { label: 'Live', tone: 'active', isNotServing: false },
         running: { label: 'Running', tone: 'active', isNotServing: false },
+        at_provider: { label: 'At the provider', tone: 'active', isNotServing: false },
         no_services: { label: 'No services', tone: 'idle', isNotServing: false },
         services_failed: { label: 'Services failed', tone: 'failed', isNotServing: false },
         services_need_attention: { label: 'Services need attention', tone: 'warning', isNotServing: false },
@@ -744,6 +779,11 @@ export const vocabulary = {
         HostOs: {
             linux: { label: 'Linux' },
             darwin: { label: 'macOS' },
+        },
+        PublicEntryStatus: {
+            checking: { label: 'Checking that the internet reaches it', tone: 'progress', isTerminal: false },
+            unreachable: { label: 'The internet can’t reach it yet', tone: 'warning', isTerminal: false },
+            moved: { label: 'Takes your traffic', tone: 'active', isTerminal: true },
         },
         ServerIngressMode: {
             standby: { label: 'Beside another proxy', tone: 'staged', isTerminal: false },

@@ -34,7 +34,8 @@ var (
 	reURLPrefix    = regexp.MustCompile(`^https?://[a-z0-9.-]+(?::[0-9]{1,5})?/[^\x00-\x20"'\\\x7f]*$`)
 
 	objectCopyModes   = []string{string(ObjectInspect), string(ObjectCopy), string(ObjectScan)}
-	objectSourceKinds = []string{string(ObjectSourceS3), string(ObjectSourceURLs)}
+	objectSourceKinds = []string{string(ObjectSourceS3), string(ObjectSourceURLs), string(ObjectSourceWorkload)}
+	objectTargetKinds = []string{string(ObjectTargetWorkload), string(ObjectTargetS3)}
 	urlScanEngines    = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB}
 )
 
@@ -155,6 +156,11 @@ const (
 	ObjectSourceS3 ObjectSourceKind = "s3"
 	// ObjectSourceURLs are the public URLs a database on this server holds.
 	ObjectSourceURLs ObjectSourceKind = "urls"
+	// ObjectSourceWorkload is a bucket of a workload in this server's
+	// verified NodeState (a Bucket service on this server), read on its own
+	// container address with keys from its own sealed env (D150, feature
+	// objectCopyBackings).
+	ObjectSourceWorkload ObjectSourceKind = "workload"
 )
 
 // ProtocolSchema implements SchemaDescriber.
@@ -189,14 +195,25 @@ type ObjectSource struct {
 	// percent-decoded, without query or fragment.
 	Database *URLDatabase `json:"database,omitzero" jsonschema:"nullable"`
 	Prefixes []URLPrefix  `json:"prefixes,omitzero" jsonschema:"nullable,maxItems=16"`
+	// Workload, Port, AccessKeyEnv and SecretKeyEnv (kind workload): the
+	// workload whose S3 API is read on Port of its container address (Path
+	// optional), signed with the keys its own env holds under these names.
+	Workload     WorkloadID `json:"workload,omitzero"`
+	Port         Port       `json:"port,omitzero"`
+	AccessKeyEnv EnvName    `json:"accessKeyEnv,omitzero"`
+	SecretKeyEnv EnvName    `json:"secretKeyEnv,omitzero"`
+}
+
+func (s *ObjectSource) hasWorkloadFields() bool {
+	return s.Workload != "" || s.Port != 0 || s.AccessKeyEnv != "" || s.SecretKeyEnv != ""
 }
 
 func (s *ObjectSource) validate(e *errs, p string) {
 	e.check(p+".kind", s.Kind)
 	switch s.Kind {
 	case ObjectSourceS3:
-		if s.Database != nil || len(s.Prefixes) > 0 {
-			e.addf(p, "an s3 source has no database or prefixes")
+		if s.Database != nil || len(s.Prefixes) > 0 || s.hasWorkloadFields() {
+			e.addf(p, "an s3 source has no database, prefixes or workload")
 		}
 		e.check(p+".endpoint", s.Endpoint)
 		if s.Path != "" {
@@ -213,7 +230,7 @@ func (s *ObjectSource) validate(e *errs, p string) {
 			e.check(p+".credentials", *s.Credentials)
 		}
 	case ObjectSourceURLs:
-		if s.Endpoint != "" || s.Path != "" || s.Region != "" || s.Bucket != "" || s.Prefix != "" || s.PathStyle || s.Credentials != nil {
+		if s.Endpoint != "" || s.Path != "" || s.Region != "" || s.Bucket != "" || s.Prefix != "" || s.PathStyle || s.Credentials != nil || s.hasWorkloadFields() {
 			e.addf(p, "a urls source has only database and prefixes")
 		}
 		if s.Database == nil {
@@ -222,6 +239,25 @@ func (s *ObjectSource) validate(e *errs, p string) {
 			s.Database.validate(e, p+".database")
 		}
 		validatePrefixes(e, p+".prefixes", s.Prefixes)
+	case ObjectSourceWorkload:
+		if s.Endpoint != "" || s.PathStyle || s.Credentials != nil || s.Database != nil || len(s.Prefixes) > 0 {
+			e.addf(p, "a workload source has no endpoint, pathStyle, credentials, database or prefixes")
+		}
+		e.check(p+".workload", s.Workload)
+		e.check(p+".port", s.Port)
+		if s.Path != "" {
+			e.check(p+".path", s.Path)
+		}
+		e.check(p+".region", s.Region)
+		e.check(p+".accessKeyEnv", s.AccessKeyEnv)
+		e.check(p+".secretKeyEnv", s.SecretKeyEnv)
+		if s.AccessKeyEnv != "" && s.AccessKeyEnv == s.SecretKeyEnv {
+			e.addf(p+".secretKeyEnv", "must differ from accessKeyEnv")
+		}
+		e.check(p+".bucket", s.Bucket)
+		if s.Prefix != "" {
+			e.check(p+".prefix", s.Prefix)
+		}
 	}
 }
 
@@ -266,24 +302,87 @@ func scannableEngine(engine DatabaseEngine) bool {
 	return false
 }
 
+// ObjectTargetKind is where copied objects go.
+type ObjectTargetKind string
+
+// Object targets.
+const (
+	// ObjectTargetWorkload (also the empty kind) is a workload's S3 API on
+	// this server.
+	ObjectTargetWorkload ObjectTargetKind = "workload"
+	// ObjectTargetS3 is a bucket at an S3-compatible endpoint (an external
+	// backing of a Bucket service, D150, feature objectCopyBackings).
+	ObjectTargetS3 ObjectTargetKind = "s3"
+)
+
+// ProtocolSchema implements SchemaDescriber.
+func (ObjectTargetKind) ProtocolSchema() ScalarSchema { return enumSchema(objectTargetKinds) }
+
+// Validate checks the value.
+func (v ObjectTargetKind) Validate() error {
+	return checkEnum("object target", string(v), objectTargetKinds)
+}
+
 // ObjectTarget is the bucket an object copy writes into: an S3 API of a
 // workload in this server's verified NodeState, reached on that container's
-// own address with keys from that workload's own sealed env.
+// own address with keys from that workload's own sealed env, or (kind s3)
+// a bucket at an S3-compatible endpoint dialled through the remote file
+// rules with keys sealed to this server and task.
 type ObjectTarget struct {
-	Workload WorkloadID `json:"workload"`
-	Port     Port       `json:"port"`
+	// Kind is workload (also when empty) or s3.
+	Kind     ObjectTargetKind `json:"kind,omitzero"`
+	Workload WorkloadID       `json:"workload,omitzero"`
+	Port     Port             `json:"port,omitzero"`
 	// Path is the S3 API's path on that port ("/s3" for Supabase's storage).
 	Path         S3Path       `json:"path,omitzero"`
 	Region       Region       `json:"region"`
-	AccessKeyEnv EnvName      `json:"accessKeyEnv"`
-	SecretKeyEnv EnvName      `json:"secretKeyEnv"`
+	AccessKeyEnv EnvName      `json:"accessKeyEnv,omitzero"`
+	SecretKeyEnv EnvName      `json:"secretKeyEnv,omitzero"`
 	Bucket       ObjectBucket `json:"bucket"`
 	Prefix       ObjectPrefix `json:"prefix,omitzero"`
-	// CreateBucket creates the bucket when it is missing.
+	// CreateBucket creates the bucket when it is missing (workload only).
 	CreateBucket bool `json:"createBucket,omitzero"`
+	// Endpoint (kind s3): https://host[:port]; plain http only to addresses
+	// LR_FIREWALL_ALLOW_PRIVATE allows.
+	Endpoint S3Endpoint `json:"endpoint,omitzero"`
+	// PathStyle (kind s3) addresses the bucket in the path; always used when
+	// the bucket isn't DNS-safe or the host is an IP address.
+	PathStyle bool `json:"pathStyle,omitzero"`
+	// Credentials (kind s3) is a TaskEnv sealed to this server and task with
+	// exactly TARGET_ACCESS_KEY_ID and TARGET_SECRET_ACCESS_KEY.
+	Credentials *Sealed `json:"credentials,omitzero" jsonschema:"nullable"`
 }
 
+// IsS3 reports whether the target is a bucket at an S3 endpoint.
+func (t *ObjectTarget) IsS3() bool { return t.Kind == ObjectTargetS3 }
+
 func (t *ObjectTarget) validate(e *errs, p string) {
+	if t.Kind != "" {
+		e.check(p+".kind", t.Kind)
+	}
+	if t.IsS3() {
+		if t.Workload != "" || t.Port != 0 || t.AccessKeyEnv != "" || t.SecretKeyEnv != "" || t.Path != "" {
+			e.addf(p, "an s3 target has no workload, port, key env names or path")
+		}
+		if t.CreateBucket {
+			e.addf(p+".createBucket", "an s3 target's bucket must exist")
+		}
+		e.check(p+".endpoint", t.Endpoint)
+		e.check(p+".region", t.Region)
+		e.check(p+".bucket", t.Bucket)
+		if t.Prefix != "" {
+			e.check(p+".prefix", t.Prefix)
+		}
+		if t.Credentials == nil {
+			e.addf(p+".credentials", "is required for an s3 target")
+		} else {
+			e.check(p+".credentials", *t.Credentials)
+		}
+		return
+	}
+	if t.Endpoint != "" || t.PathStyle || t.Credentials != nil {
+		e.addf(p, "a workload target has no endpoint, pathStyle or credentials")
+	}
 	e.check(p+".workload", t.Workload)
 	e.check(p+".port", t.Port)
 	if t.Path != "" {
@@ -469,6 +568,11 @@ const TaskObjectCopy TaskType = "object_copy"
 // TaskResults.objectCopy; announced together with dataTransfer (the local
 // LR_DATA_TRANSFERS switch).
 const FeatureObjectCopy DaemonFeature = "objectCopy"
+
+// FeatureObjectCopyBackings announces the object_copy source kind
+// "workload" and target kind "s3" (moving a Bucket service between this
+// server and an external provider, D150); announced with objectCopy.
+const FeatureObjectCopyBackings DaemonFeature = "objectCopyBackings"
 
 // FeatureBucketService announces WorkloadSpec.buckets and the workload
 // issue "bucket_setup" (Bucket services, D144).

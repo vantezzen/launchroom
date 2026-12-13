@@ -1466,7 +1466,7 @@
                 "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
               },
               "type": "array",
-              "maxItems": 64,
+              "maxItems": 128,
               "uniqueItems": true,
               "description": "Features are the optional protocol features this launchroomd\nunderstands (SupportedFeatures); the dashboard sends optional\nNodeState fields only to servers that listed them."
             },
@@ -2180,6 +2180,10 @@
         "detectedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "behindNat": {
+          "type": "boolean",
+          "description": "BehindNat is set when the IPv4 address is on none of the host's own\ninterfaces: a router (at home, in an office) or a cloud provider's\n1:1 NAT is in front. A hint for the dashboard's reachability check\n(D151), never a verdict on its own."
         }
       },
       "additionalProperties": false,
@@ -2602,6 +2606,15 @@
           "maxItems": 15,
           "minItems": 15,
           "description": "LatencyMs counts non-1xx requests per duration bucket (LatencyBoundsMs\nplus overflow, 15 entries); omitted when there was no such request."
+        },
+        "rateLimited": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "RateLimited requests got the edge's 429 from the route's rate limit\n(mode block); RateDetected would have (mode log). Both count in\nRequests too (D147, daemon feature rateLimit)."
+        },
+        "rateDetected": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": false,
@@ -2612,6 +2625,55 @@
         "requests"
       ],
       "description": "RequestMetricSample is one minute of one route's traffic at this edge."
+    },
+    "StaticSiteStatus": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "ready",
+            "failed"
+          ]
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Files and Bytes count the site's files (not the compressed copies);\nset once ready."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failure": {
+          "type": "string",
+          "enum": [
+            "image",
+            "no_root",
+            "too_large",
+            "too_many_files",
+            "disk",
+            "internal"
+          ],
+          "description": "Failure and Message say why a failed copy failed."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "state"
+      ],
+      "description": "StaticSiteStatus is an edge's view of one site of NodeState.staticSites (Report.staticSites)."
     },
     "VolumeDeletionResult": {
       "properties": {
@@ -3715,6 +3777,21 @@
           "type": "array",
           "maxItems": 64,
           "description": "HibernationEvents are group events not delivered yet, oldest first\n(repeated until a report carrying them was accepted); omitted when\nthere are none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "staticSites": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/StaticSiteStatus"
+          },
+          "type": "array",
+          "maxItems": 1024,
+          "description": "StaticSites is the state of every static site of the current\nNodeState (D149, docs/05 §4.3); omitted when there is none."
         },
         {
           "type": "null"

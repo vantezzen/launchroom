@@ -493,7 +493,10 @@ return [
                 '16' => 'docker.io/postgis/postgis@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201', // 16-3.6
             ],
         ]],
+        // MySQL's LTS series, newest first (9.7 the default; 8.4 for apps
+        // that need it, and to upgrade from, D148).
         'mysql' => ['images' => [
+            '9.7' => 'docker.io/library/mysql@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb', // 9.7.4
             '8.4' => 'docker.io/library/mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70', // 8.4
         ]],
         // D135: MariaDB's LTS lines, newest first (12.3 the default; 11.8
@@ -570,6 +573,8 @@ return [
     'deployments' => [
         // Waiting for edge servers to load new routes before going active.
         'routing_timeout_seconds' => 120,
+        // Waiting for every edge to copy a static site's files (D149).
+        'static_timeout_seconds' => 600,
         // Waiting for the old container of a service with data to stop
         // (at least the service's stop timeout plus a minute).
         'stop_timeout_seconds' => 120,
@@ -1070,6 +1075,19 @@ return [
         'hold_timeout_seconds' => 300,
         // The throwaway container of database imports.
         'resources' => ['cpus' => 1.0, 'memory_mb' => 1024, 'pids' => 512],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Major database upgrades (D148, docs/14 §15)
+    |--------------------------------------------------------------------------
+    */
+
+    'database_upgrades' => [
+        // The old version's volume is kept this long for a roll back.
+        'retention_hours' => 168,
+        // How long the old version may take to stop at the switch.
+        'stop_timeout_seconds' => 180,
     ],
 
     /*

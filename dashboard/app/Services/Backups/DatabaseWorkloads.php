@@ -32,11 +32,30 @@ final class DatabaseWorkloads
             : "Update {$server->name} in Settings → Updates to {$doing} {$source->engine->label()}.";
     }
 
+    /** What the instance runs, at its own major version (D148). */
     public static function source(ServiceInstance $instance): ?DatabaseSource
     {
-        $source = $instance->service->source;
+        return $instance->databaseSource();
+    }
 
-        return $source instanceof DatabaseSource ? $source : null;
+    /**
+     * The serving placement of one of $instance's deployments that runs
+     * (the old version of an upgrade while the new one starts, D148).
+     */
+    public static function servingOf(ServiceInstance $instance, ?int $deploymentId): ?Placement
+    {
+        if ($deploymentId === null) {
+            return null;
+        }
+
+        return Placement::query()
+            ->where('service_instance_id', $instance->id)
+            ->where('deployment_id', $deploymentId)
+            ->where('role', WorkloadRole::Serving->value)
+            ->whereIn('phase', WorkloadPhase::serving())
+            ->with('server')
+            ->orderBy('slot')
+            ->first();
     }
 
     public static function servingPlacement(ServiceInstance $instance): ?Placement

@@ -665,6 +665,28 @@
               "type": "null"
             }
           ]
+        },
+        "static": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StaticOutput",
+              "description": "Static says the image is a static site the edge can serve without a\ncontainer (D149, docs/04 §3.3): where its files are and how to serve\nthem. Omitted: the app needs its container."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "staticKept": {
+          "type": "string",
+          "enum": [
+            "own-caddyfile",
+            "workspace",
+            "start-command",
+            "turned-off",
+            "unknown-server"
+          ],
+          "description": "StaticKept says why a static site keeps its container (the edge\ncan't do what it needs, or \"Run as a container\" is set)."
         }
       },
       "additionalProperties": false,
@@ -1177,13 +1199,22 @@
         "rows": {
           "type": "integer",
           "minimum": 0,
-          "description": "Rows are the rows (Postgres, MySQL; from the engine's statistics, so\nan estimate) or documents (MongoDB) the target holds (D145)."
+          "description": "Rows are the rows (Postgres, MySQL; from the engine's statistics, so\nan estimate) or documents (MongoDB) the target holds (D145). After a\ncopy from a workload source they are exact counts (D148)."
         },
         "jobs": {
           "type": "integer",
           "maximum": 6,
           "minimum": 0,
           "description": "Jobs is how many jobs a parallel copy dumped and restored with;\nomitted for one stream (D145)."
+        },
+        "databases": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Databases is how many databases a copy from a workload source\ncopied (D148)."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Verified: a copy from a workload source found the same tables and\nexact row counts in every database on both sides (D148)."
         },
         "keys": {
           "type": "integer",
@@ -3138,6 +3169,32 @@
         "tags"
       ],
       "description": "SnapshotInfo is one restic snapshot as listed by backup_snapshots."
+    },
+    "StaticOutput": {
+      "properties": {
+        "root": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "Root is the folder inside the image with the site's files."
+        },
+        "spa": {
+          "type": "boolean",
+          "description": "SPA: unknown paths get /index.html (a single-page app)."
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$",
+          "description": "Base is the path the site was built for (Vite's base), \"\" for the root."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "root"
+      ],
+      "description": "StaticOutput is what a static build hands the edge (BuildSummary.static): where the files are in the image and how to serve them."
     },
     "TaskFailure": {
       "properties": {

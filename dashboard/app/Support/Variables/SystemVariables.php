@@ -57,11 +57,12 @@ final class SystemVariables
             $variables['PRIVATE_URL'] = "http://{$service->slug}:{$port}";
         }
 
-        // A Bucket service's default bucket (D144), for `${{storage.S3_BUCKET}}`.
+        // A Bucket service's default bucket (D144), for `${{storage.S3_BUCKET}}`:
+        // its name at the provider when the files live there (D150).
         $source = $service->source();
 
         if ($source instanceof BucketSource && $source->defaultBucket() !== null) {
-            $variables['S3_BUCKET'] = $source->defaultBucket();
+            $variables['S3_BUCKET'] = $service->backing?->remoteBucket($source->defaultBucket()) ?? $source->defaultBucket();
         }
 
         $domains = self::domains(self::domainOwner($service, $parent));

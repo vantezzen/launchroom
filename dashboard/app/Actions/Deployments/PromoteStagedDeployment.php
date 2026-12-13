@@ -8,6 +8,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
+use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentStepName;
 use App\Exceptions\DomainRuleViolation;
@@ -38,7 +39,9 @@ final readonly class PromoteStagedDeployment
             }
 
             if (! $deployment->purpose->goesLive()) {
-                throw DomainRuleViolation::on('deployment', 'This database only runs for an import. Deploy the environment to start it for real.');
+                throw DomainRuleViolation::on('deployment', $deployment->purpose === DeploymentPurpose::DatabaseUpgrade
+                    ? 'This is the new version of an upgrade. The upgrade switches to it once the data is copied.'
+                    : 'This database only runs for an import. Deploy the environment to start it for real.');
             }
 
             DeploymentStep::begin($deployment, DeploymentStepName::Route);

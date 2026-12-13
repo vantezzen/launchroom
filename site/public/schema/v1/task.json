@@ -629,7 +629,8 @@
             "file",
             "url",
             "remote_file",
-            "same_host"
+            "same_host",
+            "workload"
           ]
         },
         "file": {
@@ -669,6 +670,11 @@
               "type": "null"
             }
           ]
+        },
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Workload is the database workload a workload source copies (D148):\none of this server's verified NodeState on the target's environment\nnetwork, read with its own credentials from its sealed env."
         }
       },
       "additionalProperties": false,
@@ -676,7 +682,7 @@
       "required": [
         "kind"
       ],
-      "description": "DbImportSource is where a database import reads from: File (kind file), URL (kind url), URL and MaxBytes (kind remote_file), or URL and SameHost (kind same_host: the URL's user, password and database, never its address)."
+      "description": "DbImportSource is where a database import reads from: File (kind file), URL (kind url), URL and MaxBytes (kind remote_file), URL and SameHost (kind same_host: the URL's user, password and database, never its address), or Workload (kind workload: another database workload of this server, D148)."
     },
     "DbImportSpec": {
       "properties": {
@@ -1138,7 +1144,8 @@
           "type": "string",
           "enum": [
             "s3",
-            "urls"
+            "urls",
+            "workload"
           ]
         },
         "endpoint": {
@@ -1207,6 +1214,24 @@
               "type": "null"
             }
           ]
+        },
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Workload, Port, AccessKeyEnv and SecretKeyEnv (kind workload): the\nworkload whose S3 API is read on Port of its container address (Path\noptional), signed with the keys its own env holds under these names."
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "accessKeyEnv": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$"
+        },
+        "secretKeyEnv": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$"
         }
       },
       "additionalProperties": false,
@@ -1218,6 +1243,14 @@
     },
     "ObjectTarget": {
       "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "workload",
+            "s3"
+          ],
+          "description": "Kind is workload (also when empty) or s3."
+        },
         "workload": {
           "type": "string",
           "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
@@ -1256,20 +1289,37 @@
         },
         "createBucket": {
           "type": "boolean",
-          "description": "CreateBucket creates the bucket when it is missing."
+          "description": "CreateBucket creates the bucket when it is missing (workload only)."
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^https?://[a-z0-9.-]+(?::[0-9]{1,5})?$",
+          "description": "Endpoint (kind s3): https://host[:port]; plain http only to addresses\nLR_FIREWALL_ALLOW_PRIVATE allows."
+        },
+        "pathStyle": {
+          "type": "boolean",
+          "description": "PathStyle (kind s3) addresses the bucket in the path; always used when\nthe bucket isn't DNS-safe or the host is an IP address."
+        },
+        "credentials": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Sealed",
+              "description": "Credentials (kind s3) is a TaskEnv sealed to this server and task with\nexactly TARGET_ACCESS_KEY_ID and TARGET_SECRET_ACCESS_KEY."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "workload",
-        "port",
         "region",
-        "accessKeyEnv",
-        "secretKeyEnv",
         "bucket"
       ],
-      "description": "ObjectTarget is the bucket an object copy writes into: an S3 API of a workload in this server's verified NodeState, reached on that container's own address with keys from that workload's own sealed env."
+      "description": "ObjectTarget is the bucket an object copy writes into: an S3 API of a workload in this server's verified NodeState, reached on that container's own address with keys from that workload's own sealed env, or (kind s3) a bucket at an S3-compatible endpoint dialled through the remote file rules with keys sealed to this server and task."
     },
     "PhpExtension": {
       "properties": {

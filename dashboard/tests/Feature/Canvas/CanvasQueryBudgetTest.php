@@ -92,9 +92,10 @@ test('the canvas runs a fixed number of queries', function (): void {
 
     // 49 since the nodes' security updates and last test restore (D120);
     // 50 since Add database checks the team's server platforms for PostGIS (D132);
-    // 51 since Copy latest data holds the apps of an imported database (D134.3, one more hold source).
+    // 51 since Copy latest data holds the apps of an imported database (D134.3, one more hold source);
+    // 52 since database upgrades hold the apps of the database (D148, one more hold source).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual(51)
+        ->and(count($after))->toBeLessThanOrEqual(52)
         ->and(specBuilds($after))->toBe(1);
 });
 
@@ -112,9 +113,11 @@ test('the service panel runs a fixed number of queries and builds the environmen
     // 71 since an image service's update check (D106); +2 for hibernation (D115): the services' groups and the header's Wake now;
     // +1 for the nodes' security updates and last test restore (D120); +1 for Add database's
     // PostGIS platform check (D132); settings +4 more for the service's deploy hooks (D124) and routing options (D127);
-    // +1 for the Copy latest data hold source (D134.3).
+    // +1 for the Copy latest data hold source (D134.3); +1 for the database upgrade hold source (D148);
+    // settings -1: the domains' DNS records, the edge list and the rate limit's servers to update
+    // share one query of the team's edges (D147, D151; they were three).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 80 : 60)
+        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 80 : 61)
         ->and(specBuilds($after))->toBe(1);
 })->with(['deployments', 'logs', 'settings']);
 

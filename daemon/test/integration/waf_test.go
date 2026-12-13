@@ -62,6 +62,13 @@ func setupWafEdge(t *testing.T) *wafEdge {
 // setupWafEdgeOpen is setupWafEdge with ingress secrets opened by open.
 func setupWafEdgeOpen(t *testing.T, open func(e *env) func(state.Sealed, state.IngressSecretPurpose) (map[string]secret.Secret, error)) *wafEdge {
 	t.Helper()
+	return setupWafEdgeWith(t, open, caddy.Options{})
+}
+
+// setupWafEdgeWith is setupWafEdgeOpen with more render options (the access
+// log address is always set).
+func setupWafEdgeWith(t *testing.T, open func(e *env) func(state.Sealed, state.IngressSecretPurpose) (map[string]secret.Secret, error), extra caddy.Options) *wafEdge {
+	t.Helper()
 	api, err := client.New(client.FromEnv)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +98,8 @@ func setupWafEdgeOpen(t *testing.T, open func(e *env) func(state.Sealed, state.I
 		}
 	}()
 	spec := &atomic.Pointer[state.IngressSpec]{}
-	e := setupEdge(t, caddy.Options{AccessLogAddress: wafAccessAddr}, nil, open, func(mo *caddy.ManagerOptions, pol *policy.Config) {
+	extra.AccessLogAddress = wafAccessAddr
+	e := setupEdge(t, extra, nil, open, func(mo *caddy.ManagerOptions, pol *policy.Config) {
 		pol.SystemImageDigests[names.SystemCaddy] = append(pol.SystemImageDigests[names.SystemCaddy], digest)
 		mo.WafLogAddress = wafLogAddr
 		mo.WafDropped = col.Dropped

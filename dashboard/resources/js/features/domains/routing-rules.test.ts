@@ -4,6 +4,10 @@ import {
     headerValueProblem,
     normalizeAllowFrom,
     pathPrefixProblem,
+    ratePreset,
+    rateRequestsProblem,
+    rateRulePrefixProblem,
+    rateText,
     redirectUrlProblem,
 } from './routing-rules';
 
@@ -65,4 +69,21 @@ test('allowed networks normalise like AccessPrefix', () => {
     expect(normalizeAllowFrom('2001:db8::/16')).toHaveProperty('problem');
     expect(normalizeAllowFrom('fe80::1')).toHaveProperty('problem');
     expect(normalizeAllowFrom('nonsense')).toHaveProperty('problem');
+});
+
+test('rate limit rules (D147)', () => {
+    expect(rateRulePrefixProblem('')).toBeNull();
+    expect(rateRulePrefixProblem('/')).toBeNull();
+    expect(rateRulePrefixProblem('/login')).toBeNull();
+    expect(rateRulePrefixProblem('login')).not.toBeNull();
+    expect(rateRulePrefixProblem('/a/../b')).not.toBeNull();
+    expect(rateRequestsProblem(10, 100000)).toBeNull();
+    expect(rateRequestsProblem(0, 100000)).not.toBeNull();
+    expect(rateRequestsProblem(100001, 100000)).not.toBeNull();
+    expect(rateRequestsProblem(Number.NaN, 100000)).not.toBeNull();
+    expect(ratePreset({ requests: 10, windowSeconds: 60 })).toBe('forms');
+    expect(ratePreset({ requests: 11, windowSeconds: 60 })).toBe('custom');
+    expect(rateText({ requests: 1200, windowSeconds: 600 })).toBe(
+        '1,200 per 10 minutes',
+    );
 });

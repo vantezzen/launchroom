@@ -98,7 +98,8 @@ its own key. A signed answer means requests reach your server, whatever sits in 
 
 The result is one of **Points at your servers**, **Reached through a proxy (Cloudflare)**, **Reaches your servers**
 (another address forwards to them), **Behind a proxy, not confirmed**, **Points elsewhere**, **No record yet** or a
-failed check. Behind Cloudflare, set SSL/TLS to Full (strict); see
+failed check. A domain behind Cloudflare's proxy shows **Through Cloudflare**; see
+[Using Cloudflare](/docs/projects/using-cloudflare). Set SSL/TLS to Full (strict); see
 [Behind a proxy](/docs/troubleshooting/dns-and-tls#behind-a-proxy). launchroom checks:
 
 - when you add the domain, when you open its card and the last answer is older than 20 seconds, then every 20 seconds
@@ -167,8 +168,14 @@ right away, without a deploy.
   own can't be set here: `Set-Cookie`, `Content-Type`, `Location`, connection headers and anything starting with
   `X-Launchroom-`. Values can't contain `{` or `}`.
 - **Who can open it**: only let in visitors from these addresses or ranges, for example your office `203.0.113.7`
-  or a VPN range `10.8.0.0/16` (up to 64). Everyone else sees "This site isn't open to your network". Behind a
-  proxy such as Cloudflare, the proxy's addresses are what launchroom sees.
+  or a VPN range `10.8.0.0/16` (up to 64). Everyone else sees "This site isn't open to your network". Behind
+  Cloudflare's proxy the list matches the visitor's own address, see [Using Cloudflare](/docs/projects/using-cloudflare).
+- **Rate limit**: limit how many requests one visitor can send, for example to a sign-in page or an API. Choose
+  **Log only** to count requests over the limit without blocking them, or **Block** to answer them with a "Too many
+  requests" page (HTTP 429 with `Retry-After`). Each rule covers a path (or the whole domain) and a limit: **Sign-in
+  and forms** (10 per minute), **API** (300 per minute), **Whole site** (600 per minute) or a custom number per 10
+  seconds, minute, 10 minutes or hour. Up to 8 rules and 16 excluded paths, such as a health check. See
+  [Rate limits](/docs/security/web-firewall#rate-limits).
 
 ## Protect an environment
 

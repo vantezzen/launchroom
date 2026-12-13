@@ -17,6 +17,7 @@ import {
     RolePicker,
 } from '@/features/servers/add-server';
 import type { Machine } from '@/features/servers/add-server';
+import { PublicEntryExplainer } from '@/features/servers/public-entry';
 import { RoleHints, roleHintKey } from '@/features/servers/role-hints';
 import { create, index } from '@/routes/servers';
 import { store } from '@/routes/servers/enrollments';
@@ -28,6 +29,8 @@ type Props = {
     roleHints: Record<string, App.Data.Servers.RoleHintData[]>;
     /** The dashboard's own server still runs beside another proxy (D141). */
     controlPlaneBesideProxy: boolean;
+    /** Servers behind NAT that a public server in front would serve (D151). */
+    publicEntry: App.Data.Servers.PublicEntryData;
 };
 
 function query(url: string): URLSearchParams {
@@ -43,6 +46,7 @@ export default function CreateServer({
     serverCount,
     roleHints,
     controlPlaneBesideProxy,
+    publicEntry,
 }: Props) {
     const { url } = usePage();
     const params = query(url);
@@ -185,6 +189,9 @@ export default function CreateServer({
                                         form.errors['roles.0' as 'roles']
                                     }
                                 />
+                                {form.data.machine === 'entry' && (
+                                    <PublicEntryExplainer entry={publicEntry} />
+                                )}
                                 <RoleHints
                                     hints={
                                         roleHints[

@@ -57,6 +57,14 @@ services:
       LR_FIREWALL_ALLOW_PRIVATE: ${LR_DEV_FIREWALL_ALLOW_PRIVATE:-}
       # The dev Headscale (make up-multi) speaks plain http (docs/05 §2).
       LR_MESH_INSECURE_LOGIN_HOSTS: headscale
+      # Static sites (D149): launchroomd runs beside the nested dockerd, so
+      # it creates the static volume itself and writes it in place.
+      LR_STATIC_DIR: /var/lib/docker/volumes/lr-system-static/_data
+      # Cloudflare trust (D147): empty is the pinned list. To try "Through
+      # Cloudflare" in dev, name the address the edge sees for requests from
+      # the laptop (the dev network's gateway) as a fake Cloudflare range:
+      # LR_DEV_CLOUDFLARE_IPS=192.168.147.1/32 dev/bin/compose.sh up -d server-1
+      LR_CLOUDFLARE_IPS: ${LR_DEV_CLOUDFLARE_IPS:-}
     volumes:
       - daemon-bin:/opt/launchroom/bin:ro # built by `make dev-daemon`
     healthcheck:

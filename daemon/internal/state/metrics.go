@@ -67,6 +67,11 @@ type RequestMetricSample struct {
 	// LatencyMs counts non-1xx requests per duration bucket (LatencyBoundsMs
 	// plus overflow, 15 entries); omitted when there was no such request.
 	LatencyMs []int64 `json:"latencyMs,omitempty" jsonschema:"minItems=15,maxItems=15"`
+	// RateLimited requests got the edge's 429 from the route's rate limit
+	// (mode block); RateDetected would have (mode log). Both count in
+	// Requests too (D147, daemon feature rateLimit).
+	RateLimited  int64 `json:"rateLimited,omitzero" jsonschema:"minimum=0"`
+	RateDetected int64 `json:"rateDetected,omitzero" jsonschema:"minimum=0"`
 }
 
 // LatencyBucket returns the histogram bucket of a duration in milliseconds.
@@ -189,8 +194,11 @@ func (m *ReportMetrics) validate(e *errs, p string) {
 		}
 		checkNonNegative(e, q, map[string]*int64{
 			"status2xx": &s.Status2xx, "status3xx": &s.Status3xx, "status4xx": &s.Status4xx, "status5xx": &s.Status5xx,
-			"bytesIn": &s.BytesIn, "bytesOut": &s.BytesOut,
+			"bytesIn": &s.BytesIn, "bytesOut": &s.BytesOut, "rateLimited": &s.RateLimited, "rateDetected": &s.RateDetected,
 		})
+		if s.RateLimited+s.RateDetected > s.Requests {
+			e.addf(q, "rate limit counts exceed requests")
+		}
 		if s.Status2xx+s.Status3xx+s.Status4xx+s.Status5xx > s.Requests {
 			e.addf(q, "status counts exceed requests")
 		}

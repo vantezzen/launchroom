@@ -21,6 +21,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
+use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
 use App\Models\Transfers\DataCopyRun;
@@ -173,6 +174,10 @@ final readonly class StartCopy
     {
         if (DataCopyRun::openInto($target->id)) {
             throw DomainRuleViolation::conflict('A copy into this service is already running.');
+        }
+
+        if (DatabaseUpgradeRun::workingOn($target->id)) {
+            throw DomainRuleViolation::conflict('This database is being upgraded. Copy once the upgrade has finished.');
         }
 
         $importing = DataImportRun::query()->where('service_instance_id', $target->id)->whereIn('status', ImportRunStatus::nonTerminal())->exists();

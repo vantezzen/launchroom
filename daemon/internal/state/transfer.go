@@ -30,7 +30,7 @@ const (
 var (
 	reTransferID       = idRegexp("dtr")
 	dataImportModes    = []string{string(ImportInspect), string(ImportRun)}
-	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile), string(SourceSameHost)}
+	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile), string(SourceSameHost), string(SourceWorkload)}
 	dataFormats        = []string{string(FormatPostgresCustom), string(FormatPostgresSQL), string(FormatMySQLSQL), string(FormatMongoArchive), string(FormatClickHouseBackup), string(FormatRedisRDB), string(FormatTar), string(FormatZip)}
 	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB, EngineRedis, EngineValkey}
 	reTransferWarnings = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
@@ -170,9 +170,10 @@ func (o *FileOwner) validate(e *errs, p string) {
 }
 
 // DbImportSource is where a database import reads from: File (kind file),
-// URL (kind url), URL and MaxBytes (kind remote_file), or URL and SameHost
+// URL (kind url), URL and MaxBytes (kind remote_file), URL and SameHost
 // (kind same_host: the URL's user, password and database, never its
-// address).
+// address), or Workload (kind workload: another database workload of this
+// server, D148).
 type DbImportSource struct {
 	Kind ImportSourceKind `json:"kind"`
 	File *TransferRef     `json:"file,omitzero" jsonschema:"nullable"`
@@ -188,25 +189,29 @@ type DbImportSource struct {
 	// (D142); SOURCE_URL then holds its login, and its host and port are
 	// replaced by the import relay's.
 	SameHost *SameHostSource `json:"sameHost,omitzero" jsonschema:"nullable" lr:"feature=importRelay"`
+	// Workload is the database workload a workload source copies (D148):
+	// one of this server's verified NodeState on the target's environment
+	// network, read with its own credentials from its sealed env.
+	Workload WorkloadID `json:"workload,omitzero" lr:"feature=dbUpgrade"`
 }
 
 func (s *DbImportSource) validate(e *errs, p string) {
 	e.check(p+".kind", s.Kind)
 	switch s.Kind {
 	case SourceFile:
-		if s.File == nil || s.URL != nil || s.MaxBytes != 0 || s.SameHost != nil {
+		if s.File == nil || s.URL != nil || s.MaxBytes != 0 || s.SameHost != nil || s.Workload != "" {
 			e.addf(p, "a file source has exactly file")
 		} else {
 			s.File.validate(e, p+".file")
 		}
 	case SourceURL:
-		if s.URL == nil || s.File != nil || s.MaxBytes != 0 || s.SameHost != nil {
+		if s.URL == nil || s.File != nil || s.MaxBytes != 0 || s.SameHost != nil || s.Workload != "" {
 			e.addf(p, "a url source has exactly url")
 		} else {
 			e.check(p+".url", *s.URL)
 		}
 	case SourceRemoteFile:
-		if s.URL == nil || s.File != nil || s.SameHost != nil {
+		if s.URL == nil || s.File != nil || s.SameHost != nil || s.Workload != "" {
 			e.addf(p, "a remote_file source has exactly url and maxBytes")
 		} else {
 			e.check(p+".url", *s.URL)
@@ -215,11 +220,17 @@ func (s *DbImportSource) validate(e *errs, p string) {
 			e.addf(p+".maxBytes", "must be between 1 byte and 1 TiB")
 		}
 	case SourceSameHost:
-		if s.URL == nil || s.SameHost == nil || s.File != nil || s.MaxBytes != 0 {
+		if s.URL == nil || s.SameHost == nil || s.File != nil || s.MaxBytes != 0 || s.Workload != "" {
 			e.addf(p, "a same_host source has exactly url and sameHost")
 		} else {
 			e.check(p+".url", *s.URL)
 			s.SameHost.validate(e, p+".sameHost")
+		}
+	case SourceWorkload:
+		if s.Workload == "" || s.URL != nil || s.File != nil || s.MaxBytes != 0 || s.SameHost != nil {
+			e.addf(p, "a workload source has exactly workload")
+		} else {
+			e.check(p+".workload", s.Workload)
 		}
 	}
 }
@@ -328,6 +339,9 @@ func (s *DbImportSpec) Validate() error {
 	if s.Parallel {
 		s.validateParallel(&e)
 	}
+	if s.Source != nil && s.Source.Kind == SourceWorkload {
+		s.validateWorkloadSource(&e)
+	}
 	s.Resources.validate(&e, "resources")
 	return e.err()
 }
@@ -357,8 +371,8 @@ func (s *DbImportSpec) validateParallel(e *errs) {
 		e.addf("parallel", "parallel copies need the postgres engine")
 	case s.Profile != "":
 		e.addf("parallel", "isn't valid with a profile")
-	case s.Source != nil && s.Source.Kind != SourceURL && s.Source.Kind != SourceSameHost:
-		e.addf("parallel", "a parallel copy reads a url or same_host source only")
+	case s.Source != nil && s.Source.Kind != SourceURL && s.Source.Kind != SourceSameHost && s.Source.Kind != SourceWorkload:
+		e.addf("parallel", "a parallel copy reads a url, same_host or workload source only")
 	}
 }
 
@@ -540,11 +554,18 @@ type DataImportResult struct {
 	// Tables are tables (Postgres, MySQL) or collections (MongoDB).
 	Tables int64 `json:"tables,omitzero" jsonschema:"minimum=0"`
 	// Rows are the rows (Postgres, MySQL; from the engine's statistics, so
-	// an estimate) or documents (MongoDB) the target holds (D145).
+	// an estimate) or documents (MongoDB) the target holds (D145). After a
+	// copy from a workload source they are exact counts (D148).
 	Rows int64 `json:"rows,omitzero" jsonschema:"minimum=0"`
 	// Jobs is how many jobs a parallel copy dumped and restored with;
 	// omitted for one stream (D145).
 	Jobs int `json:"jobs,omitzero" jsonschema:"minimum=0,maximum=6"`
+	// Databases is how many databases a copy from a workload source
+	// copied (D148).
+	Databases int `json:"databases,omitzero" jsonschema:"minimum=0"`
+	// Verified: a copy from a workload source found the same tables and
+	// exact row counts in every database on both sides (D148).
+	Verified bool `json:"verified,omitzero"`
 	// Keys are the keys a Redis/Valkey target holds, in all its databases.
 	Keys int64 `json:"keys,omitzero" jsonschema:"minimum=0"`
 	// SourceKeys are the keys the source holds (a URL source's databases,
@@ -580,7 +601,7 @@ type DataImportResult struct {
 func (r *DataImportResult) validate(e *errs) {
 	p := "dataImport"
 	e.check(p+".mode", r.Mode)
-	if r.Rows < 0 || r.Jobs < 0 || r.Jobs > MaxImportJobs || r.Tables < 0 || r.Keys < 0 || r.SourceKeys < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
+	if r.Rows < 0 || r.Databases < 0 || r.Jobs < 0 || r.Jobs > MaxImportJobs || r.Tables < 0 || r.Keys < 0 || r.SourceKeys < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
 		e.addf(p, "counts, sizes and durations must be >= 0")
 	}
 	checkText(e, p+".serverVersion", r.ServerVersion, maxVersionLen)

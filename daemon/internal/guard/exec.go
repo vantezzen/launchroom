@@ -377,6 +377,9 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request, q *request) err
 	if cls == classForeignRead {
 		return deny("no uploads into %s: it reads another platform's volume", c.Name)
 	}
+	if cls == classStaticRead {
+		return deny("no uploads into %s: it reads a static site's files", c.Name)
+	}
 	if cls == classWorkload {
 		// Unprivileged workloads: the stream goes through unchanged.
 		return s.forward(w, r, q, q.apiPath(p), q.query, r.Body, "application/x-tar")

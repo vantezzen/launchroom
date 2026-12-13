@@ -1,0 +1,81 @@
+---
+title: Upgrade a database
+description: Move PostgreSQL, MySQL or MariaDB to a newer major version with a safety backup, checked row counts, a short stop of its apps and a way back for 7 days.
+---
+
+A new major version of a database brings speed, features and years of security fixes. launchroom moves a managed PostgreSQL, MySQL or MariaDB database to a newer major version for you: it starts the new version next to the old one, copies and checks the data, switches over and keeps the old version for 7 days in case you want to go back.
+
+## Start an upgrade
+
+Open the database in the environment you want to upgrade, for example `postgres` in **staging**, and go to **Settings → Source**. The **Version** card says when a newer version is available, for example "PostgreSQL 18 is available", with **Upgrade to PostgreSQL 18**.
+
+<Steps>
+<Step>
+### Pick the version
+
+When more than one newer version is offered, pick one. PostgreSQL and MariaDB can skip versions (16 straight to 18). MySQL goes one long-term release at a time, as MySQL's own upgrade path asks: 8.4 to 9.7.
+</Step>
+<Step>
+### Read what happens
+
+The review shows the size of the data, which apps stop and for about how long, and every step. The estimate comes from the size of the latest backup: about a minute plus a minute per 1.5 GB.
+</Step>
+<Step>
+### Confirm
+
+Type the database's name and choose **Upgrade to PostgreSQL 18**. Only owners and admins can upgrade a database.
+</Step>
+</Steps>
+
+Upgrade staging first and production once your app works with the new version. Each environment keeps its own version until you upgrade it there.
+
+## What happens during an upgrade
+
+The Version card shows the steps as they run:
+
+1. **Safety backup** of the database. It needs [backup storage](/docs/databases/backups); without it the review warns you, and the old version you keep for 7 days is the way back.
+2. **Start PostgreSQL 18** next to PostgreSQL 16, on its own volume on the same server. Your apps keep using 16.
+3. **Stop apps**: the apps that use the database, with their workers and crons, stop. Their addresses show a maintenance page meanwhile.
+4. **Copy and check**: launchroom copies every database with the new version's own tools and counts the rows of every table on both sides. If a single number differs, the upgrade stops here.
+5. **Switch**: the old version stops, and the database runs PostgreSQL 18 with its data.
+6. **Start apps**: the apps start again with the same address and credentials as before. Nothing in your app's configuration changes.
+
+Until the copy starts you can **Cancel upgrade**. If anything fails before the switch, the new version is removed, the apps start again, and the database keeps running its old version with its data exactly as it was.
+
+## Roll back or keep
+
+After the switch the card says until when the old version is kept. Within these 7 days:
+
+- **Roll back to PostgreSQL 16** stops the apps, runs PostgreSQL 16 again with its data from the moment of the upgrade, and starts the apps. What was written after the upgrade stays on the volume of PostgreSQL 18, which launchroom keeps for another 7 days.
+- **Keep PostgreSQL 18** ends the 7 days early and frees the disk space of the old version.
+
+Without a decision, launchroom keeps the new version and deletes the old volume when the 7 days are over. Until then it is listed on the server's page, under Storage with the retired volumes. A second upgrade of the same database waits until you keep or roll back the first.
+
+## Extensions
+
+A database with extensions built in, such as [pgvector or PostGIS](/docs/databases/managed-databases), is offered only versions its image exists for. The extensions come along: the copy creates them again in the new version, with the extension version that image ships.
+
+## Point-in-time recovery
+
+With [point-in-time recovery](/docs/databases/point-in-time-recovery) on, launchroom takes a new base backup right after the switch. Points from before the upgrade restore into the old version only: roll back first, or download that backup.
+
+## Why launchroom copies instead of upgrading in place
+
+PostgreSQL's own `pg_upgrade` needs the old and the new version installed side by side, and its fast mode changes the old data so it can't start again. launchroom copies the data into a new database instead. That takes a few minutes per gigabyte, says how long up front, works the same for MySQL and MariaDB, and leaves the old version untouched, which is what makes the roll back possible.
+
+## Engines
+
+| Engine | Upgrades |
+|---|---|
+| PostgreSQL | to any newer version launchroom offers |
+| MySQL | one long-term release at a time (8.4 to 9.7) |
+| MariaDB | to any newer long-term release |
+| MongoDB | not yet: MongoDB upgrades in place, one version at a time |
+| Redis, Valkey | not needed yet: one version each, and a newer one reads the old files |
+| ClickHouse | not yet |
+
+## Before you upgrade
+
+- Read the release notes of the new version for changes your app depends on, and try the upgrade in staging first.
+- The server needs room for a second copy of the database while the upgrade runs, in memory and on disk.
+- Deployments of the apps that use the database wait until the upgrade has finished.

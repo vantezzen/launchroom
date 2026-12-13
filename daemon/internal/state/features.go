@@ -194,7 +194,9 @@ const FeatureMeshExtraPorts DaemonFeature = "meshExtraPorts"
 // the components that check their local policy or capability.
 var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy}
 
-const maxFeatures = 64
+// maxFeatures bounds Report.host.features (raised from 64 in D147: 58
+// features by then, and every release adds some).
+const maxFeatures = 128
 
 var reDaemonFeature = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,31}$`)
 

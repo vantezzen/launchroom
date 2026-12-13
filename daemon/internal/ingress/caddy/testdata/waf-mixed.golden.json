@@ -434,6 +434,18 @@
           ],
           "routes": [
             {
+              "handle": [
+                {
+                  "handler": "headers",
+                  "request": {
+                    "delete": [
+                      "CF-Connecting-IP"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "@id": "lr-route-rt_01J9Z8X7W6V5T4S3R2Q1P0N9NC",
               "handle": [
                 {
@@ -523,8 +535,17 @@
                                 "Host": [
                                   "{http.reverse_proxy.upstream.hostport}"
                                 ],
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
                                 "X-Forwarded-Method": [
                                   "{http.request.method}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
                                 ],
                                 "X-Forwarded-Uri": [
                                   "{http.request.uri}"
@@ -567,6 +588,15 @@
                           "headers": {
                             "request": {
                               "set": {
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
+                                ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
                                 ]
@@ -796,6 +826,15 @@
                           "headers": {
                             "request": {
                               "set": {
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
+                                ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
                                 ]

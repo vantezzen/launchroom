@@ -333,3 +333,78 @@ export function normalizeAllowFrom(
 
     return { prefix: `${formatV6(v6)}/${bits}` };
 }
+
+/** A rate limit rule as the form edits it: an empty prefix is the whole domain. */
+export type RateLimitRuleDraft = {
+    prefix: string;
+    requests: number;
+    windowSeconds: number;
+    /** The form shows the number fields even when they match a preset. */
+    custom?: boolean;
+};
+
+/** The windows the editor offers (D147). */
+export const RATE_LIMIT_WINDOWS: { seconds: number; label: string }[] = [
+    { seconds: 10, label: '10 seconds' },
+    { seconds: 60, label: 'minute' },
+    { seconds: 600, label: '10 minutes' },
+    { seconds: 3600, label: 'hour' },
+];
+
+/** Starting points for a rule; anything else is Custom. */
+export const RATE_LIMIT_PRESETS: {
+    id: string;
+    label: string;
+    requests: number;
+    windowSeconds: number;
+}[] = [
+    {
+        id: 'forms',
+        label: 'Sign-in and forms',
+        requests: 10,
+        windowSeconds: 60,
+    },
+    { id: 'api', label: 'API', requests: 300, windowSeconds: 60 },
+    { id: 'site', label: 'Whole site', requests: 600, windowSeconds: 60 },
+];
+
+export function ratePreset(rule: {
+    requests: number;
+    windowSeconds: number;
+}): string {
+    return (
+        RATE_LIMIT_PRESETS.find(
+            (preset) =>
+                preset.requests === rule.requests &&
+                preset.windowSeconds === rule.windowSeconds,
+        )?.id ?? 'custom'
+    );
+}
+
+/** "10 per minute", "300 per 10 seconds". */
+export function rateText(rule: {
+    requests: number;
+    windowSeconds: number;
+}): string {
+    const window =
+        RATE_LIMIT_WINDOWS.find((w) => w.seconds === rule.windowSeconds)
+            ?.label ?? `${rule.windowSeconds} seconds`;
+
+    return `${rule.requests.toLocaleString('en-US')} per ${window}`;
+}
+
+/** An empty prefix or "/" is the whole domain; anything else must be a path prefix. */
+export function rateRulePrefixProblem(prefix: string): string | null {
+    const value = prefix.trim();
+
+    return value === '' || value === '/' ? null : pathPrefixProblem(value);
+}
+
+export function rateRequestsProblem(
+    requests: number,
+    max: number,
+): string | null {
+    return Number.isInteger(requests) && requests >= 1 && requests <= max
+        ? null
+        : `Allow 1 to ${max.toLocaleString('en-US')} requests.`;
+}

@@ -28,9 +28,10 @@ func allowFromRoute(r state.RouteSpec, o Options) obj {
 		ranges = append(ranges, p.String())
 	}
 	return obj{
-		// No trusted proxies are configured, so remote_ip is the
-		// connection's address: a client can't claim another one.
-		"match":    []any{obj{"not": []any{obj{"remote_ip": obj{"ranges": ranges}}}}},
+		// client_ip is the connection's address, or CF-Connecting-IP only
+		// on a connection from Cloudflare's ranges (D147): a client
+		// connecting directly can't claim another address.
+		"match":    []any{obj{"not": []any{obj{"client_ip": obj{"ranges": ranges}}}}},
 		"handle":   o.withTraceVars([]any{o.page(pageNotAllowed, 403)}, traceOriginVar, traceOriginRefused),
 		"terminal": true,
 	}
@@ -119,9 +120,15 @@ func (o Options) pathRoutes(r Route) []any {
 				handle = append(handle, h)
 			}
 		}
-		if len(p.dial) == 0 {
+		switch {
+		case p.path.Static != nil:
+			if p.path.Strip {
+				handle = append(handle, obj{"handler": "rewrite", "strip_path_prefix": prefix})
+			}
+			handle = append(handle, obj{"handler": "subroute", "routes": o.staticRoutes(p.path.Static, r.StaticRoots)})
+		case len(p.dial) == 0:
 			handle = append(handle, o.withTraceVars([]any{o.page(pageUnavailable, 503)}, traceOriginVar, traceOriginUnavailable)...)
-		} else {
+		default:
 			if p.path.Strip {
 				handle = append(handle, obj{"handler": "rewrite", "strip_path_prefix": prefix})
 			}

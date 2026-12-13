@@ -58,6 +58,11 @@ final class DataImportResult extends Data
         /** The jobs a parallel copy dumped and restored with; absent for one stream (D145). */
         #[Min(0), Max(6)]
         public int|Optional $jobs = new Optional,
+        /** How many databases a copy from a workload source copied (D148). */
+        #[Min(0)]
+        public int|Optional $databases = new Optional,
+        /** A copy from a workload source found the same tables and exact row counts on both sides (D148). */
+        public bool|Optional $verified = new Optional,
     ) {}
 
     /**

@@ -9,6 +9,8 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRateLimitData;
+use App\Data\Domains\DomainRateLimitRuleData;
 use App\Data\Domains\DomainRedirectData;
 use App\Data\Domains\DomainRoutingData;
 use App\Data\Domains\RoutingServiceData;
@@ -27,7 +29,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Saves a custom domain's typed routing (D126-D128, docs/05 §5): a second
  * port, response headers, the IP allow-list, path rules to other services
- * of the environment, or a redirect domain's target. Everything is checked
+ * of the environment, the rate limit (D147), or a redirect domain's target. Everything is checked
  * by grammar here (App\Support\Ingress\RouteRules) and again by launchroomd
  * (rule 5). Applies at once, like any domain change (ApplyDomainRoutes).
  */
@@ -47,8 +49,8 @@ final readonly class UpdateDomainRouting
         $instance = ServiceInstance::query()->whereKey($domain->service_instance_id)->firstOrFail();
         $redirect = $this->redirect($domain, $data);
 
-        if ($redirect instanceof DomainRedirectData && ($data->targetPort !== null || $data->paths !== [])) {
-            throw DomainRuleViolation::on('general', 'A redirect domain sends every request to its URL: it has no port or path rules.');
+        if ($redirect instanceof DomainRedirectData && ($data->targetPort !== null || $data->paths !== [] || $data->rateLimit instanceof DomainRateLimitData)) {
+            throw DomainRuleViolation::on('general', 'A redirect domain sends every request to its URL: it has no port, path rules or rate limit.');
         }
 
         $values = [
@@ -57,6 +59,7 @@ final readonly class UpdateDomainRouting
             'headers' => $this->headers($data->headers),
             'allow_from' => $this->allowFrom($data->allowFrom),
             'paths' => $this->paths($instance, $data->paths),
+            'rate_limit' => $this->rateLimit($data->rateLimit),
         ];
 
         return DB::transaction(function () use ($domain, $instance, $values, $actor): Domain {
@@ -77,6 +80,9 @@ final readonly class UpdateDomainRouting
                     'headers' => array_map(static fn (DomainHeaderData $header): string => $header->name, $values['headers'] ?? []),
                     'allowFrom' => count($values['allow_from'] ?? []),
                     'paths' => array_map(static fn (DomainPathData $path): string => $path->prefix, $values['paths'] ?? []),
+                    'rateLimit' => $values['rate_limit']?->mode->value,
+                    'rateLimitRules' => count($values['rate_limit']->rules ?? []),
+                    'rateLimitExcept' => count($values['rate_limit']->except ?? []),
                 ],
             ));
 
@@ -221,5 +227,80 @@ final readonly class UpdateDomainRouting
         usort($out, static fn (DomainPathData $a, DomainPathData $b): int => [strlen($b->prefix), $a->prefix] <=> [strlen($a->prefix), $b->prefix]);
 
         return $out;
+    }
+
+    /**
+     * The rate limit (D147): 1 to 8 rules, each a whole-domain or path
+     * prefix rule with a count and window in the protocol's bounds, the
+     * same rule at most once; up to 16 excluded path prefixes.
+     */
+    private function rateLimit(?DomainRateLimitData $limit): ?DomainRateLimitData
+    {
+        if (! $limit instanceof DomainRateLimitData) {
+            return null;
+        }
+
+        if ($limit->rules === []) {
+            throw DomainRuleViolation::on('rateLimit.rules', 'Add a rule, or turn the rate limit off.');
+        }
+
+        if (count($limit->rules) > Limits::RATE_LIMIT_RULES) {
+            throw DomainRuleViolation::on('rateLimit.rules', 'A domain has at most '.Limits::RATE_LIMIT_RULES.' rate limit rules.');
+        }
+
+        $rules = [];
+        $seen = [];
+
+        foreach ($limit->rules as $i => $rule) {
+            $prefix = null;
+
+            // Empty or "/": every request of the domain.
+            if ($rule->prefix !== null && ! in_array(trim($rule->prefix), ['', '/'], true)) {
+                $prefix = RouteRules::pathPrefix($rule->prefix);
+
+                if ($prefix === null) {
+                    throw DomainRuleViolation::on("rateLimit.rules.{$i}.prefix", 'Start with / and use letters, digits, dots, dashes, underscores and tildes, such as /login.');
+                }
+            }
+
+            if ($rule->requests < 1 || $rule->requests > Limits::RATE_LIMIT_REQUESTS) {
+                throw DomainRuleViolation::on("rateLimit.rules.{$i}.requests", 'Allow 1 to '.number_format(Limits::RATE_LIMIT_REQUESTS).' requests.');
+            }
+
+            if ($rule->windowSeconds < 1 || $rule->windowSeconds > Limits::RATE_LIMIT_WINDOW_SECONDS) {
+                throw DomainRuleViolation::on("rateLimit.rules.{$i}.windowSeconds", 'Choose a window from 1 second to 1 hour.');
+            }
+
+            $key = strtolower($prefix ?? '').'|'.$rule->requests.'|'.$rule->windowSeconds;
+
+            if (isset($seen[$key])) {
+                throw DomainRuleViolation::on("rateLimit.rules.{$i}", 'This rule is in the list twice.');
+            }
+
+            $seen[$key] = true;
+            $rules[] = new DomainRateLimitRuleData($rule->requests, $rule->windowSeconds, $prefix);
+        }
+
+        if (count($limit->except) > Limits::RATE_LIMIT_EXCEPT) {
+            throw DomainRuleViolation::on('rateLimit.except', 'At most '.Limits::RATE_LIMIT_EXCEPT.' excluded paths.');
+        }
+
+        $except = [];
+
+        foreach ($limit->except as $i => $path) {
+            $prefix = RouteRules::pathPrefix($path);
+
+            if ($prefix === null) {
+                throw DomainRuleViolation::on("rateLimit.except.{$i}", 'Start with / and use letters, digits, dots, dashes, underscores and tildes, such as /health.');
+            }
+
+            if (in_array($prefix, $except, true)) {
+                throw DomainRuleViolation::on("rateLimit.except.{$i}", "{$prefix} is in the list twice.");
+            }
+
+            $except[] = $prefix;
+        }
+
+        return new DomainRateLimitData($limit->mode, $rules, $except);
     }
 }

@@ -43,6 +43,8 @@ enum NodeStatusReason: string
     case WakeRefused = 'wake_refused';
     case Live = 'live';
     case Running = 'running';
+    /** A Bucket service whose files live at a provider here: nothing runs, apps reach the provider (D150). */
+    case AtProvider = 'at_provider';
     /** Environment summaries (NodeStatus::aggregate). */
     case NoServices = 'no_services';
     case ServicesFailed = 'services_failed';
@@ -73,6 +75,7 @@ enum NodeStatusReason: string
             self::WakeRefused => 'Can’t wake',
             self::Live => 'Live',
             self::Running => 'Running',
+            self::AtProvider => 'At the provider',
             self::NoServices => 'No services',
             self::ServicesFailed => 'Services failed',
             self::ServicesNeedAttention => 'Services need attention',
@@ -87,7 +90,7 @@ enum NodeStatusReason: string
             self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
             self::Deploying, self::Starting, self::Waking => StatusTone::Progress,
             self::DeployFailed, self::ServerDown, self::Crashed, self::ServicesFailed => StatusTone::Failed,
-            self::Live, self::Running, self::PartlyRunning => StatusTone::Active,
+            self::Live, self::Running, self::PartlyRunning, self::AtProvider => StatusTone::Active,
         };
     }
 

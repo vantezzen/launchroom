@@ -29,6 +29,10 @@ import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import { CopyButton } from '@/components/copy-button';
 import { UpdatesCard } from '@/features/app-updates/updates-card';
+import { UpgradeCard } from '@/features/database-upgrades/upgrade-card';
+
+/** Engines with guided major version upgrades (D148). */
+const upgradableEngines: string[] = ['postgres', 'mysql', 'mariadb'];
 
 /** The thing the service runs, as an object: logo, name in mono, chips. */
 function SourceHero({
@@ -278,34 +282,42 @@ export function SourceSection({ context }: { context: SettingsContext }) {
                     title={node.subtitle}
                     chips={[{ label: `Version ${source.version ?? 'latest'}` }]}
                 />
-                {source.versions.length > 0 && (
-                    <SettingsCard setting="versions" title="Versions">
-                        <div className="flex flex-wrap gap-2 px-5 py-4">
-                            {source.versions.map((version) => {
-                                const current = version === source.version;
-
-                                return (
-                                    <span
-                                        key={version}
-                                        className={cn(
-                                            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 type-mono',
-                                            current
-                                                ? 'border-foreground bg-card font-medium'
-                                                : 'text-muted-foreground',
-                                        )}
-                                    >
-                                        {version}
-                                        {current && (
-                                            <span className="font-sans type-small text-muted-foreground">
-                                                running
-                                            </span>
-                                        )}
-                                    </span>
-                                );
-                            })}
-                        </div>
-                    </SettingsCard>
+                {upgradableEngines.includes(source.engine ?? '') && (
+                    <UpgradeCard
+                        serviceInstanceId={node.instanceId}
+                        environment={context.route[1]}
+                        service={node.id}
+                    />
                 )}
+                {!upgradableEngines.includes(source.engine ?? '') &&
+                    source.versions.length > 0 && (
+                        <SettingsCard setting="versions" title="Versions">
+                            <div className="flex flex-wrap gap-2 px-5 py-4">
+                                {source.versions.map((version) => {
+                                    const current = version === source.version;
+
+                                    return (
+                                        <span
+                                            key={version}
+                                            className={cn(
+                                                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 type-mono',
+                                                current
+                                                    ? 'border-foreground bg-card font-medium'
+                                                    : 'text-muted-foreground',
+                                            )}
+                                        >
+                                            {version}
+                                            {current && (
+                                                <span className="font-sans type-small text-muted-foreground">
+                                                    running
+                                                </span>
+                                            )}
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        </SettingsCard>
+                    )}
             </SettingsPage>
         );
     }

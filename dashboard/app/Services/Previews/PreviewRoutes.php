@@ -7,6 +7,7 @@ namespace App\Services\Previews;
 use App\Data\Domains\EnvironmentProtectionData;
 use App\Data\Protocol\V1\NetworkSpec;
 use App\Data\Protocol\V1\RouteSpec;
+use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Specs\EnvironmentSpec;
 use App\Enums\DeploymentStatus;
 use App\Enums\EnvironmentKind;
@@ -32,7 +33,8 @@ use Illuminate\Support\Facades\Log;
  *   for every host of a preview environment whose project protects previews;
  * - **immutable per-deployment routes** `{service}-{shortid}.…` for every
  *   deployment with routable workloads on this edge (any environment),
- *   on-demand TLS (issued only when visited) and never indexed;
+ *   on-demand TLS (issued only when visited) and never indexed; a static
+ *   deployment's URL serves its files (D149);
  * - the base environment's network for workloads of previews that **share**
  *   a base database (attached without aliases, after the primary network).
  *
@@ -178,6 +180,43 @@ final class PreviewRoutes
                 upstreams: $upstreams,
                 protection: $protection,
                 service: $instance,
+            );
+        }
+
+        return $routes;
+    }
+
+    /**
+     * Immutable URLs of live and staged static deployments (D149): every
+     * edge serves the deployment's files.
+     *
+     * @param  list<array{deployment: Deployment, static: RouteStatic}>  $deployments
+     * @return array<string, RouteSpec> keyed by hostname
+     */
+    public function staticDeploymentRoutes(array $deployments): array
+    {
+        $routes = [];
+
+        foreach ($deployments as ['deployment' => $deployment, 'static' => $static]) {
+            $environment = $deployment->environment;
+            $instance = $deployment->serviceInstance;
+            $host = $this->urls->deploymentHostname($instance->service, $deployment, $environment->project);
+            $protection = $this->protectionFor($environment);
+
+            if ($host === null || $protection === false || ! $instance->service->kind->isWeb()) {
+                continue;
+            }
+
+            $routes[$host] = DomainRoute::serving(
+                RouteId::forDeployment($deployment->public_id),
+                $host,
+                [$host],
+                onDemand: true,
+                indexed: false,
+                upstreams: [],
+                protection: $protection,
+                service: $instance->public_id,
+                static: $static,
             );
         }
 

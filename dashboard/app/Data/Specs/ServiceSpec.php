@@ -32,6 +32,7 @@ final class ServiceSpec extends Data
      * @param  array<string, VolumeSpec>  $volumes  keyed by volume id
      * @param  list<PhpExtension>  $phpExtensions  database drivers its build adds (docs/04 §3.1): derived
      *                                             from the connections of the app and its processes, only for PHP apps; build-affecting
+     * @param  BucketBackingSpec|null  $backing  a Bucket service's files at a provider here (D150); never promoted, like domains
      */
     public function __construct(
         public string $id,
@@ -58,7 +59,15 @@ final class ServiceSpec extends Data
         public array $domains = [],
         public array $volumes = [],
         public array $phpExtensions = [],
+        #[ChangeAffects(ChangeEffect::Restart), Promotion(PromotionClass::Never)]
+        public ?BucketBackingSpec $backing = null,
     ) {}
+
+    /** Nothing of it runs on a server: a Bucket service whose files live at a provider (D150). */
+    public function runsNothing(): bool
+    {
+        return $this->backing instanceof BucketBackingSpec && $this->backing->runsNothing();
+    }
 
     public function source(): ServiceSource
     {

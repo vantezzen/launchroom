@@ -86,6 +86,8 @@ Redis and Valkey databases start empty, as most hold a cache. When launchroom ca
 
 An app's S3 bucket (AWS S3, Cloudflare R2, Railway Storage Buckets, Tigris and other S3-compatible storage, found through the app's variables) moves into a [Bucket service](/docs/databases/buckets) of the project. The variables that pointed at the old bucket point at the Bucket service afterwards, and launchroom copies the files once the project runs. Supabase Storage files go into the imported Supabase's own Storage, after its database. Public Vercel Blob files are copied from the links in the imported database.
 
+To keep an S3 bucket where it is, choose **Keep them where they are and use them from there** for it in Review: the Bucket service's production uses the files at the provider, nothing is copied, and previews get their own bucket on your server ([Files at a provider](/docs/databases/buckets#files-at-a-provider)).
+
 The copy only adds files: nothing at the old platform is deleted, and running it again copies only what is new. When launchroom can't read a bucket's keys, the bucket shows up under **Needs you**. Paste an access key that can read it, or keep the files where they are. A bucket above 100 GB isn't copied (your server's operator can raise the limit).
 
 Links to your files that are stored in your database keep their old address: launchroom never changes your data. When the import is done, **Links to your files** shows the old and the new address of each bucket, and which columns of the imported database still link to the old one, with a row count. Update them in your app, or with a query, when you are ready.

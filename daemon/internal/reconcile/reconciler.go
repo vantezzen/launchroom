@@ -127,7 +127,14 @@ type Reconciler struct {
 	cron cronBook
 	// bucketBook: the Bucket service step (buckets.go, D144).
 	bucketBook bucketBook
+	// staticSites receives NodeState.staticSites every pass (D149); nil:
+	// no static sites on this server.
+	staticSites func([]state.StaticSiteSpec)
 }
+
+// SetStaticSites makes every pass hand NodeState.staticSites to f before
+// the ingress is synced (D149). Call it before the first pass.
+func (r *Reconciler) SetStaticSites(f func([]state.StaticSiteSpec)) { r.staticSites = f }
 
 type observed struct {
 	c        docker.Container
@@ -256,6 +263,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	r.syncHealth(ns) //nolint:contextcheck // probes run on the monitor's own long-lived context
 	r.liveness(ctx, ns)
 	r.buckets(ctx, ns)
+	if r.staticSites != nil {
+		r.staticSites(ns.StaticSites)
+	}
 	if r.o.Ingress != nil {
 		st := r.o.Ingress.Sync(ctx, ns.System.Caddy, r.routes(ns), r.resolve)
 		r.mu.Lock()

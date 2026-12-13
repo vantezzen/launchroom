@@ -20,14 +20,14 @@ Add one from the canvas, connect it to an app and deploy.
 | Engine | Versions | Default |
 |---|---|---|
 | PostgreSQL | 18, 17, 16 | 18 |
-| MySQL | 8.4 | 8.4 |
+| MySQL | 9.7, 8.4 (LTS releases) | 9.7 |
 | MariaDB | 12.3, 11.8, 11.4 (LTS releases) | 12.3 |
 | Redis | 7 | 7 |
 | Valkey | 8 | 8 |
 | MongoDB | 8.0, 7.0 | 8.0 |
 | ClickHouse | 26.8, 26.3 (LTS releases) | 26.8 |
 
-Every engine image is pinned by digest and pulled through launchroom's registry mirror, so a redeploy doesn't pick up a different image. The version is part of the service's Source settings.
+Every engine image is pinned by digest and pulled through launchroom's registry mirror, so a redeploy doesn't pick up a different image. A database keeps the major version it was created with; moving PostgreSQL, MySQL or MariaDB to a newer one is a guided step on its Source settings, see [Upgrade a database](/docs/databases/upgrades).
 
 <Callout type="warn" title="MongoDB 8.0 on new kernels">
 MongoDB 8.0 refuses to start on Linux kernels 6.19 and newer. Pick 7.0 for databases on such servers until a fixed 8.0 release is available.
@@ -45,7 +45,7 @@ launchroom generates the credentials when the database is created: a 32-characte
 
 ClickHouse has no separate application database. Apps use the `default` database or create their own (Plausible does).
 
-MariaDB is its own engine, not a flavour of MySQL. Its dumps use collations MySQL doesn't have (such as `utf8mb4_uca1400_ai_ci`), so pick MariaDB when your app or your data comes from MariaDB, and MySQL when it comes from MySQL. When you change a MariaDB database's version, it updates its system tables by itself on the next start.
+MariaDB is its own engine, not a flavour of MySQL. Its dumps use collations MySQL doesn't have (such as `utf8mb4_uca1400_ai_ci`), so pick MariaDB when your app or your data comes from MariaDB, and MySQL when it comes from MySQL. When a newer release of its version is pinned, MariaDB updates its system tables by itself on the next start.
 
 ## Connections and reference variables
 

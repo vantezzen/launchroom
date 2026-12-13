@@ -6,6 +6,7 @@ namespace App\Data\Protocol\V1;
 
 use App\Enums\Builds\BuilderReason;
 use App\Enums\Builds\ChosenBuilder;
+use App\Enums\Builds\StaticKept;
 use App\Support\Protocol\Grammar;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
@@ -100,6 +101,10 @@ final class BuildSummary extends Data
         public ?array $rootCandidates = null,
         /** What the build did with each security patch it was sent (D140). */
         public ?array $securityPatches = null,
+        /** A static site the edge serves without a container (D149): where its files are and how to serve them. */
+        public ?StaticOutput $static = null,
+        /** Why a static site keeps its container (D149); never with `static`. */
+        public ?StaticKept $staticKept = null,
     ) {}
 
     /**

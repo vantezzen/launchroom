@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import { BucketList, bucketsValid } from '@/features/buckets/bucket-list';
+import { StorageCard } from '@/features/buckets/storage-card';
 import type { BucketRow } from '@/features/buckets/bucket-list';
 import services from '@/routes/projects/services';
 import { SaveRow, SettingsPage } from './section';
@@ -35,7 +36,7 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
     return (
         <SettingsPage
             title="Source"
-            description="S3-compatible storage on its own volume. Every environment gets the same buckets, each with its own files."
+            description="S3-compatible storage. Every environment gets the same buckets, each with its own files."
         >
             <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 shadow-card">
                 <ServiceGlyph logo={node.logo} size="lg" />
@@ -44,11 +45,18 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
                         {source.storageEngine ?? 'versitygw'} {source.version}
                     </span>
                     <span className="type-small text-muted-foreground">
-                        Files live on the service’s volume, so volume backups
-                        and exports cover them.
+                        {settings.storage?.storage.provider
+                            ? `Here the files live at ${settings.storage.storage.provider === 'other' ? 'a provider' : settings.storage.storage.label}: nothing runs on your server.`
+                            : 'Files live on the service’s volume, so volume backups and exports cover them.'}
                     </span>
                 </div>
             </div>
+            {settings.storage && (
+                <StorageCard
+                    settings={settings.storage}
+                    route={context.route}
+                />
+            )}
             <form onSubmit={submit} className="flex flex-col gap-8">
                 <SettingsCard setting="buckets" title="Buckets">
                     <div className="px-5 py-4">
@@ -68,7 +76,7 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
                     />
                     <SettingsRow
                         label="Apps connect on the private network"
-                        description="A connection gives an app S3_ENDPOINT, S3_BUCKET, S3_REGION and the keys, plus the AWS_ names the AWS SDKs read."
+                        description="A connection gives an app S3_ENDPOINT, S3_BUCKET, S3_REGION and the keys, plus the AWS_ names the AWS SDKs read. The names stay the same when the files live at a provider."
                     />
                 </SettingsCard>
                 {canUpdate && (

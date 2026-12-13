@@ -568,10 +568,11 @@ const (
 	ImportSourceKindUrl        = "url"
 	ImportSourceKindRemoteFile = "remote_file"
 	ImportSourceKindSameHost   = "same_host"
+	ImportSourceKindWorkload   = "workload"
 )
 
 // ImportSourceKindValues lists every ImportSourceKind value in the API's order.
-var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl, ImportSourceKindRemoteFile, ImportSourceKindSameHost}
+var ImportSourceKindValues = []string{ImportSourceKindFile, ImportSourceKindUrl, ImportSourceKindRemoteFile, ImportSourceKindSameHost, ImportSourceKindWorkload}
 
 // InvestigationStatus values (components.schemas.InvestigationStatus).
 const (
@@ -657,10 +658,11 @@ const (
 	NeedsYouChoiceCopy             = "copy"
 	NeedsYouChoiceProvideKeys      = "provide_keys"
 	NeedsYouChoiceCopyFromServer   = "copy_from_server"
+	NeedsYouChoiceUseAtProvider    = "use_at_provider"
 )
 
 // NeedsYouChoiceValues lists every NeedsYouChoice value in the API's order.
-var NeedsYouChoiceValues = []string{NeedsYouChoiceProvideValue, NeedsYouChoiceLeaveEmpty, NeedsYouChoiceUseServer, NeedsYouChoiceUseSuggestedName, NeedsYouChoiceRename, NeedsYouChoiceLeave, NeedsYouChoiceMoveHere, NeedsYouChoiceCheckAgain, NeedsYouChoiceBackupLink, NeedsYouChoiceUpload, NeedsYouChoiceStartEmpty, NeedsYouChoiceCredentialsAdded, NeedsYouChoiceKeepAtSource, NeedsYouChoiceWithoutExtension, NeedsYouChoiceSetSchedule, NeedsYouChoicePickRepository, NeedsYouChoiceCopy, NeedsYouChoiceProvideKeys, NeedsYouChoiceCopyFromServer}
+var NeedsYouChoiceValues = []string{NeedsYouChoiceProvideValue, NeedsYouChoiceLeaveEmpty, NeedsYouChoiceUseServer, NeedsYouChoiceUseSuggestedName, NeedsYouChoiceRename, NeedsYouChoiceLeave, NeedsYouChoiceMoveHere, NeedsYouChoiceCheckAgain, NeedsYouChoiceBackupLink, NeedsYouChoiceUpload, NeedsYouChoiceStartEmpty, NeedsYouChoiceCredentialsAdded, NeedsYouChoiceKeepAtSource, NeedsYouChoiceWithoutExtension, NeedsYouChoiceSetSchedule, NeedsYouChoicePickRepository, NeedsYouChoiceCopy, NeedsYouChoiceProvideKeys, NeedsYouChoiceCopyFromServer, NeedsYouChoiceUseAtProvider}
 
 // NeedsYouType values (components.schemas.NeedsYouType).
 const (
@@ -677,10 +679,11 @@ const (
 	NeedsYouTypeCronSchedule         = "cron_schedule"
 	NeedsYouTypePickRepository       = "pick_repository"
 	NeedsYouTypeBucketKeys           = "bucket_keys"
+	NeedsYouTypeBucketHome           = "bucket_home"
 )
 
 // NeedsYouTypeValues lists every NeedsYouType value in the API's order.
-var NeedsYouTypeValues = []string{NeedsYouTypeValueUnknown, NeedsYouTypeChooseServer, NeedsYouTypeNameTaken, NeedsYouTypeDomainTaken, NeedsYouTypeReachDatabase, NeedsYouTypeRegistryCredentials, NeedsYouTypeVolumeData, NeedsYouTypePersistentRedis, NeedsYouTypeRedisData, NeedsYouTypeUnsupportedExtension, NeedsYouTypeCronSchedule, NeedsYouTypePickRepository, NeedsYouTypeBucketKeys}
+var NeedsYouTypeValues = []string{NeedsYouTypeValueUnknown, NeedsYouTypeChooseServer, NeedsYouTypeNameTaken, NeedsYouTypeDomainTaken, NeedsYouTypeReachDatabase, NeedsYouTypeRegistryCredentials, NeedsYouTypeVolumeData, NeedsYouTypePersistentRedis, NeedsYouTypeRedisData, NeedsYouTypeUnsupportedExtension, NeedsYouTypeCronSchedule, NeedsYouTypePickRepository, NeedsYouTypeBucketKeys, NeedsYouTypeBucketHome}
 
 // NeedsYouWait values (components.schemas.NeedsYouWait).
 const (

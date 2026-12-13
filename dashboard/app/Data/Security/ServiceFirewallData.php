@@ -37,5 +37,10 @@ final class ServiceFirewallData extends Data
         public string $exclusionsUrl,
         public string $investigateUrl,
         public bool $canInvestigate,
+        /** Requests over a domain's rate limit in the last 7 days: answered 429 (block) and counted only (log only) (D147). */
+        public int $rateLimited = 0,
+        public int $rateDetected = 0,
+        /** Domains of the service with a rate limit. */
+        public int $rateLimitedDomains = 0,
     ) {}
 }

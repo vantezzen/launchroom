@@ -10,12 +10,15 @@ use App\Data\Audit\AuditEntryData;
 use App\Data\Protocol\V1\EnrollRequest;
 use App\Enums\AuditAction;
 use App\Enums\ServerRole;
+use App\Enums\Servers\PublicEntryStatus;
 use App\Enums\ServerStatus;
+use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
 use App\Models\ServerIngressSwitch;
 use App\Models\Team;
+use App\Services\Ingress\EdgeServers;
 use App\Support\Crypto\OpaqueToken;
 use App\Support\Network\ServerAddress;
 use App\Support\Servers\HostRoleLimits;
@@ -93,6 +96,23 @@ final readonly class EnrollServer
             $server->forceFill(['last_seen_at' => now()])->save();
 
             $enrollment->forceFill(['used_at' => now(), 'server_id' => $server->id])->save();
+
+            // "Put a public server in front" (D151): checked from outside,
+            // then the edge role of the team's servers behind NAT moves here
+            // (RecordPublicReach). In front of the control plane it shares
+            // the certificate storage, as the instance owner who added it
+            // decided (the token records it).
+            if ($enrollment->public_entry && in_array(ServerRole::Edge, $roles, true)) {
+                $server->forceFill(['public_entry' => PublicEntryStatus::Checking]);
+
+                if ($enrollment->shared_edge && $enrollment->created_by !== null) {
+                    $server->forceFill(['shared_edge_approved_at' => now(), 'shared_edge_approved_by' => $enrollment->created_by]);
+                    // The storage allow-list and credentials follow the shared edges.
+                    NodeStateInvalidated::servers(EdgeServers::ids());
+                }
+
+                $server->save();
+            }
 
             // install.sh --side-by-side (D141): the edge starts in standby on
             // loopback; the owner switches from the server page.

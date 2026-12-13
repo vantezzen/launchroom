@@ -65,7 +65,7 @@ func (rt *daemonRuntime) setupBackups() {
 	rt.backupEngine = backup.New(o)
 	rt.addFeatures(func() []state.DaemonFeature {
 		if rt.dataTransfers() {
-			return []state.DaemonFeature{state.FeatureDataTransfer, state.FeatureProjectImports, state.FeatureRedisImports, state.FeatureSupabaseImports, state.FeatureObjectCopy}
+			return []state.DaemonFeature{state.FeatureDataTransfer, state.FeatureProjectImports, state.FeatureRedisImports, state.FeatureSupabaseImports, state.FeatureObjectCopy, state.FeatureObjectCopyBackings, state.FeatureDBUpgrade}
 		}
 		return nil
 	})

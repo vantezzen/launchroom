@@ -76,7 +76,7 @@ When a DNS record is proxied (Cloudflare's orange cloud), public resolvers retur
 - Set **SSL/TLS** to **Full (strict)**. Flexible sends plain HTTP to your server, which redirects to HTTPS, and the browser loops.
 - Your server gets its certificates from Let's Encrypt over HTTP (HTTP-01), which passes through the proxy. If a rule forces HTTPS for every request, set the record to DNS only until the certificate is issued, or add a Cloudflare API token under **Settings → Network** so launchroom uses DNS validation (DNS-01), which doesn't depend on the proxy.
 - **Generated domains** sit two levels below your platform domain (`web-production.shop.apps.example.com`). Cloudflare's free edge certificate covers one level of subdomains only, so visitors get a certificate error from Cloudflare. Keep the platform wildcard **DNS only**, or use a Cloudflare certificate that covers these names.
-- **Visitor addresses** in your app and logs are Cloudflare's unless your app reads the `CF-Connecting-IP` header.
+- **Visitor addresses**: your app, IP allow-lists, rate limits and the web firewall see each visitor's own address. See [Using Cloudflare](/docs/projects/using-cloudflare).
 
 Custom domains (one level, such as `shop.example.com`) and the dashboard domain work behind the proxy with Full (strict).
 

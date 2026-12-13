@@ -17,6 +17,8 @@ const reasons: Record<string, string> = {
     project_deleted: 'Project deleted',
     preview_destroyed: 'Preview closed',
     volume_removed: 'Removed from its service',
+    database_upgraded: 'Old version after an upgrade',
+    upgrade_abandoned: 'Unfinished upgrade',
 };
 
 function state(volume: RetiredVolume): { state: StatusState; label: string } {

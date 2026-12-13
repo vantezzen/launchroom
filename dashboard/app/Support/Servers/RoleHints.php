@@ -34,7 +34,7 @@ final class RoleHints
     private const int SMALL_CPUS = 2;
 
     /** @var list<DeviceKind> */
-    private const array AT_HOME = [
+    public const array AT_HOME = [
         DeviceKind::Tower, DeviceKind::Minipc, DeviceKind::Compact, DeviceKind::Sbc, DeviceKind::Nas, DeviceKind::Laptop,
     ];
 
@@ -104,8 +104,8 @@ final class RoleHints
             'edge-at-home',
             RoleHintTone::Info,
             'Serving traffic from home needs a public address',
-            'Visitors connect to this machine directly, so it needs a public IP or ports 80 and 443 forwarded on your router. Most home setups build or run apps here and let a cloud server take the traffic.',
-            'servers/home-machines',
+            'Visitors connect to this machine directly, so it needs a public IP or ports 80 and 443 forwarded on your router. Most home setups build or run apps here and put a small public server in front for the traffic.',
+            'servers/run-at-home',
         );
     }
 

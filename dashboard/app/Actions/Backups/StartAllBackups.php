@@ -65,6 +65,12 @@ final readonly class StartAllBackups
                 continue;
             }
 
+            if ($instance->storage_provider !== null) {
+                $refused[] = ['name' => $instance->service->name, 'message' => "{$instance->service->name} keeps its files at {$instance->storage_provider->label()}, which keeps them: launchroom doesn’t back them up."];
+
+                continue;
+            }
+
             if ($instance->stopped_at !== null) {
                 $refused[] = ['name' => $instance->service->name, 'message' => "{$instance->service->name} is stopped. Start it to back it up."];
 

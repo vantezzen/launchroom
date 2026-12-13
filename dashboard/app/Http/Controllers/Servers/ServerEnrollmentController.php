@@ -9,6 +9,7 @@ use App\Actions\Servers\CreateEnrollment;
 use App\Data\Servers\CreateEnrollmentData;
 use App\Data\Servers\EnrollmentData;
 use App\Enums\ServerRole;
+use App\Enums\Servers\PublicEntryStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\CurrentTeam;
 use App\Http\Toast;
@@ -17,6 +18,7 @@ use App\Models\ServerEnrollment;
 use App\Models\ServerIngressSwitch;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\PublicEntryOverview;
 use App\Queries\ServerMesh;
 use App\Queries\ServerRoleHints;
 use App\Services\Crypto\Signer;
@@ -37,7 +39,7 @@ final class ServerEnrollmentController extends Controller
 {
     private const string TOKEN_FLASH_KEY = 'launchroom.join_token';
 
-    public function create(ServerRoleHints $roleHints, #[CurrentTeam] Team $team): Response
+    public function create(ServerRoleHints $roleHints, PublicEntryOverview $publicEntry, #[CurrentTeam] Team $team, #[CurrentUser] User $user): Response
     {
         Gate::authorize('create', [Server::class, $team]);
 
@@ -50,6 +52,8 @@ final class ServerEnrollmentController extends Controller
             // The dashboard's address isn't served yet while its server runs
             // beside another proxy, so a new server can't reach it (D141).
             'controlPlaneBesideProxy' => ServerIngressSwitch::controlPlaneBesideProxy(),
+            // "Public server in front" names the servers behind NAT it serves (D151).
+            'publicEntry' => $publicEntry->forTeam($team, $user),
         ]);
     }
 
@@ -64,7 +68,18 @@ final class ServerEnrollmentController extends Controller
             throw ValidationException::withMessages(['roles' => __('A Mac can’t serve traffic because Docker runs in a Linux VM there. Use a public server to serve traffic.')]);
         }
 
-        $issued = $createEnrollment->handle($team, $data, $user, $this->auditActor($request, $user));
+        // A public server in front (D151) only serves traffic: no apps, no builds.
+        if ($data->isPublicEntry() && $data->serverRoles() !== [ServerRole::Edge]) {
+            throw ValidationException::withMessages(['roles' => __('A public server in front only serves traffic. Run apps and builds on your other servers.')]);
+        }
+
+        // In front of the control plane, it shares the certificate storage
+        // with it (both serve the domains); only an instance owner admits that.
+        $sharedEdge = $data->isPublicEntry()
+            && Gate::allows('manageInstance')
+            && $team->servers()->where('is_control_plane', true)->notRevoked()->exists();
+
+        $issued = $createEnrollment->handle($team, $data, $user, $this->auditActor($request, $user), sharedEdge: $sharedEdge);
 
         // Shown exactly once, on the next page view; only the hash is stored.
         $request->session()->flash(self::TOKEN_FLASH_KEY, $issued->token);
@@ -101,6 +116,11 @@ final class ServerEnrollmentController extends Controller
                 'mac' => InstallCommands::serverOnMac($controlPlaneUrl, $token, $signer->publicKey()),
             ] : null,
             'controlPlaneUrl' => $controlPlaneUrl,
+            // A public server in front (D151): the check from outside, then the move.
+            'publicEntry' => $enrollment->public_entry ? [
+                'status' => $server?->public_entry,
+                'error' => $server?->public_entry === PublicEntryStatus::Moved ? null : $server?->public_reach_error,
+            ] : null,
         ]);
     }
 

@@ -51,7 +51,7 @@ use Illuminate\Database\Eloquent\Builder;
  * the same name first (no final backup); `--json` prints machine-readable
  * ids; `--previews` turns pull request previews on. Refuses outside `local`.
  */
-#[Signature('launchroom:dev:deploy-app {--name=hello : Project name} {--fixture=node-hello : Fixture in dev/fixtures} {--branch=main : Branch to deploy} {--without-database : Skip the Postgres service} {--git-url=http://git-fixtures:8080 : Base URL of the fixture git server} {--replicas=1 : Replicas of the app} {--app-servers= : Comma-separated servers (names or public ids) the app may run on} {--db-servers= : Comma-separated servers the database may run on} {--replace : Delete an existing project of this name first} {--previews : Turn previews on (pull request environments)} {--json : Print ids as JSON}')]
+#[Signature('launchroom:dev:deploy-app {--name=hello : Project name} {--fixture=node-hello : Fixture in dev/fixtures} {--branch=main : Branch to deploy} {--without-database : Skip the Postgres service} {--connection-style=url : How the app gets the database (url, laravel, parts), as the import would pick it} {--git-url=http://git-fixtures:8080 : Base URL of the fixture git server} {--replicas=1 : Replicas of the app} {--app-servers= : Comma-separated servers (names or public ids) the app may run on} {--db-servers= : Comma-separated servers the database may run on} {--replace : Delete an existing project of this name first} {--previews : Turn previews on (pull request environments)} {--json : Print ids as JSON}')]
 #[Description('Local dev only: create a project with a fixture app (built from git-fixtures) and Postgres, and deploy it')]
 final class DevDeployAppCommand extends Command
 {
@@ -131,7 +131,11 @@ final class DevDeployAppCommand extends Command
                 'source' => ['type' => 'database', 'engine' => 'postgres', 'version' => '18'],
             ]), $owner, $actor);
 
-            $connect->handle($app, $postgres, ConnectionMode::Private, ConnectionStyle::Url, $owner, $actor);
+            // The import picks Laravel's names for a Laravel app (ImportRepository); this
+            // command doesn't plan the app first, so the harness says which.
+            $option = $this->option('connection-style');
+            $style = (is_string($option) ? ConnectionStyle::tryFrom($option) : null) ?? ConnectionStyle::Url;
+            $connect->handle($app, $postgres, ConnectionMode::Private, $style, $owner, $actor);
         }
 
         $production = $project->production()->sole();

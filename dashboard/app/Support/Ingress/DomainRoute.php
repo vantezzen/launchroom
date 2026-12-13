@@ -6,8 +6,10 @@ namespace App\Support\Ingress;
 
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRateLimitData;
 use App\Data\Domains\DomainRedirectData;
 use App\Data\Protocol\V1\RouteSpec;
+use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Specs\DomainSpec;
 use App\Support\Hostname;
 
@@ -18,6 +20,8 @@ use App\Support\Hostname;
  * deployment URLs, ACME otherwise), the www redirect to the canonical host
  * and `X-Robots-Tag: noindex` on every non-production host (docs/06 §5).
  * `$service` is the `sin_` id the request trace names (docs/23 §5).
+ * `$static` serves the route from a static site's files instead of
+ * upstreams (D149).
  * {@see self::withRules()} adds a domain's typed routing (D126-D128).
  */
 final class DomainRoute
@@ -39,17 +43,19 @@ final class DomainRoute
         ?array $protection = null,
         ?string $loadBalancing = null,
         ?string $service = null,
+        ?RouteStatic $static = null,
     ): RouteSpec {
         return new RouteSpec(
             id: $id,
             hosts: $hosts,
             tls: self::tls($canonical, $onDemand),
-            upstreams: $upstreams,
+            upstreams: $static instanceof RouteStatic ? [] : $upstreams,
             redirectWwwTo: count($hosts) > 1 ? $canonical : null,
             headers: $indexed ? null : [self::NOINDEX_HEADER => 'noindex'],
             protection: $protection,
-            loadBalancing: $loadBalancing,
+            loadBalancing: $static instanceof RouteStatic ? null : $loadBalancing,
             service: $service,
+            static: $static,
         );
     }
 
@@ -92,12 +98,16 @@ final class DomainRoute
      * - path rules, longest prefix first, to services of the same
      *   environment (`$targets` by `svc_` id: their `sin_` id and
      *   upstreams; a service without a ready replica gets the edge's 503
-     *   page for its prefix; a removed one loses its rule).
+     *   page for its prefix; a removed one loses its rule);
+     * - the rate limit (D147), on routes that proxy to the app or serve
+     *   its files;
+     * - a static route (D149) keeps every rule but a second port (files have
+     *   no ports); a path to a static service serves that service's files.
      *
      * Edges without the `routeRules` feature (`$rules` false) fail closed:
      * no route for a redirect or allow-listed domain, no path rules.
      *
-     * @param  array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>}>  $targets
+     * @param  array<string, array{instance: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, static?: RouteStatic}>  $targets
      */
     public static function withRules(RouteSpec $route, DomainSpec $domain, array $targets, bool $rules): ?RouteSpec
     {
@@ -135,17 +145,25 @@ final class DomainRoute
             $route->maintenance = false;
             $route->protection = null;
             $route->loadBalancing = null;
+            $route->rateLimit = null;
+            $route->static = null;
 
             return $route;
         }
 
-        if ($domain->targetPort !== null && ! $route->stopped && ! $route->maintenance) {
+        if ($domain->targetPort !== null && ! $route->stopped && ! $route->maintenance && ! $route->static instanceof RouteStatic) {
             $route->upstreams = self::onPort($route->upstreams, $domain->targetPort);
             $route->loadBalancing = null;
 
             if ($route->upstreams === []) {
                 return null;
             }
+        }
+
+        // Rate limit (D147): only where an app answers. Edges without the
+        // `rateLimit` feature lose it in FeatureGate::downgrade (fail open).
+        if ($domain->rateLimit instanceof DomainRateLimitData && ! $route->stopped && ! $route->maintenance) {
+            $route->rateLimit = $domain->rateLimit->toRoute();
         }
 
         if ($rules && ! $route->stopped && ! $route->maintenance && $domain->paths !== []) {
@@ -159,11 +177,13 @@ final class DomainRoute
                     continue;
                 }
 
+                $static = $target['static'] ?? null;
                 $paths[] = array_filter([
                     'prefix' => $path->prefix,
-                    'upstreams' => $target['upstreams'],
+                    'upstreams' => $static instanceof RouteStatic ? [] : $target['upstreams'],
                     'strip' => $path->strip ?: null,
                     'service' => $target['instance'],
+                    'static' => $static?->toProtocol(),
                 ], static fn (mixed $value): bool => $value !== null);
             }
 

@@ -24,4 +24,7 @@ check_main() {
 
 check_preview() {
 	expect G70 "request.is_secure() is true behind the edge" json_value_is secure true "$PREVIEW" /probe/
+	expect G70 "request.is_secure() stays true with a forged X-Forwarded-Proto" json_value_is secure true "$PREVIEW" /probe/ -H 'X-Forwarded-Proto: http'
+	expect D147 "X-Forwarded-For is the visitor, one value, not the edge" not_from_edge forwardedFor "$PREVIEW" /probe/
+	expect D147 "X-Forwarded-For takes CF-Connecting-IP only from Cloudflare's ranges, never a forged one" cf_visitor forwardedFor "$PREVIEW" /probe/
 }

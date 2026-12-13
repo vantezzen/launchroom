@@ -376,3 +376,12 @@ test('answers of the hibernation module say what the edge did (origin 9)', funct
     'timed out' => [['outcome' => 4, 'ms' => 30000], 503, ':name was still waking up after 30 s, so the edge answered with 503.'],
     'health' => [['outcome' => 5, 'ms' => 0], 200, ':name was hibernating, so the edge answered its health path itself.'],
 ]);
+
+test('a request a static site answered from the edge says so and links no logs (D149)', function (): void {
+    $this->instance->activeDeployment?->forceFill(['static_site' => str_repeat('a', 64)])->save();
+
+    $trace = tracePage($this->owner, traceHeader(['origin' => 8, 'upstreamTime' => null]))['trace'];
+
+    expect($trace['summary'])->toBe('Served by the edge from the deployment’s files.')
+        ->and($trace['logsHref'])->toBeNull();
+});

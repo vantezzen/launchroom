@@ -27,6 +27,7 @@ import { NODE_WIDTH } from './auto-layout';
 import { useServiceMetrics } from './canvas-metrics';
 import type { ServiceFlowNode } from './types';
 import { formatCompact, formatMemory, formatShare } from '@/lib/format';
+import { Logo } from '@/components/logo';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { StagedChip } from '@/features/staged-changes/effects';
 import { openStagedChanges } from '@/features/staged-changes/staged-changes-sheet';
@@ -64,8 +65,12 @@ export const NodeActionsContext = createContext<NodeActions | null>(null);
 const ERROR_WARN_PCT = 5;
 const ERROR_CRITICAL_PCT = 25;
 
-/** "×2 on fra-1, hel-1", "Scaled to zero". */
+/** "×2 on fra-1, hel-1", "Scaled to zero", "Served by the edge". */
 function placementLine(node: App.Data.Canvas.CanvasNodeData): string | null {
+    if (node.servedByEdge) {
+        return 'Served by the edge';
+    }
+
     if (node.replicas === 0) {
         return 'Scaled to zero';
     }
@@ -119,8 +124,15 @@ export const ServiceNode = memo(function ServiceNode({
     const placement = placementLine(data);
     const schedule = data.kind === 'cron' ? scheduleLine(data.schedule) : null;
     const cpu = usage?.cpuCores ?? [];
-    const hasCpu = cpu.some((value) => value !== null && value > 0);
-    const memory = usage?.currentMemMb ?? null;
+    // A Bucket service whose files live at a provider runs nothing here (D150).
+    const atProvider = (data.storage?.provider ?? null) !== null;
+    const hasCpu =
+        !data.servedByEdge &&
+        !atProvider &&
+        cpu.some((value) => value !== null && value > 0);
+    // A static site runs no container (D149): it uses no memory.
+    const memory =
+        data.servedByEdge || atProvider ? 0 : (usage?.currentMemMb ?? null);
     // Public services: traffic of the last hour instead of CPU and memory.
     const traffic =
         usage?.requests && usage.requests.totals.requests > 0
@@ -176,12 +188,41 @@ export const ServiceNode = memo(function ServiceNode({
                         >
                             {data.name}
                         </span>
-                        <span className="truncate type-small text-muted-foreground">
-                            {data.subtitle}
-                        </span>
+                        {data.storage ? (
+                            <span className="flex min-w-0 items-center gap-1.5 type-small text-muted-foreground">
+                                {data.storage.logo ? (
+                                    <Logo
+                                        kind={data.storage.logo}
+                                        size={20}
+                                        decorative
+                                        className="size-4 rounded-[4px]"
+                                    />
+                                ) : (
+                                    <HardDrive
+                                        aria-hidden="true"
+                                        className="size-3.5 shrink-0"
+                                    />
+                                )}
+                                <span className="truncate">
+                                    {data.storage.label}
+                                </span>
+                            </span>
+                        ) : (
+                            <span className="truncate type-small text-muted-foreground">
+                                {data.subtitle}
+                            </span>
+                        )}
                     </div>
                     {staged && data.staged && (
                         <StagedChip effect={data.staged} />
+                    )}
+                    {!staged && !degraded && data.servedByEdge && (
+                        <span
+                            title="Served by the edge from the build's files"
+                            className="inline-flex h-5 shrink-0 items-center rounded-full border px-2 type-small text-muted-foreground"
+                        >
+                            Static
+                        </span>
                     )}
                     {!staged && degraded && (
                         <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-status-progress-soft px-2 type-small text-status-progress">
@@ -332,17 +373,20 @@ export const ServiceNode = memo(function ServiceNode({
                     {!traffic && memory !== null && (
                         <span className="shrink-0">{formatMemory(memory)}</span>
                     )}
-                    {!traffic && data.volume && memory === null && (
-                        <span className="flex min-w-0 items-center gap-1">
-                            <HardDrive
-                                aria-hidden="true"
-                                className="size-3 shrink-0"
-                            />
-                            <span className="truncate font-mono">
-                                {data.volume}
+                    {!traffic &&
+                        data.volume &&
+                        memory === null &&
+                        !atProvider && (
+                            <span className="flex min-w-0 items-center gap-1">
+                                <HardDrive
+                                    aria-hidden="true"
+                                    className="size-3 shrink-0"
+                                />
+                                <span className="truncate font-mono">
+                                    {data.volume}
+                                </span>
                             </span>
-                        </span>
-                    )}
+                        )}
                     {schedule && (
                         <span className="min-w-0 truncate">{schedule}</span>
                     )}

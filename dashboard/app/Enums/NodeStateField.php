@@ -49,6 +49,10 @@ enum NodeStateField: string
     case WorkloadBuckets = 'workloads[].buckets';
     case CaddyIngress = 'system.caddy.ingress';
     case RouteMaintenance = 'routes[].maintenance';
+    case RouteRateLimit = 'routes[].rateLimit';
+    case StaticSites = 'staticSites';
+    case RouteStatic = 'routes[].static';
+    case RoutePathStatic = 'routes[].paths[].static';
 
     public function feature(): DaemonFeature
     {
@@ -83,6 +87,8 @@ enum NodeStateField: string
             self::WorkloadBuckets => DaemonFeature::BucketService,
             self::CaddyIngress => DaemonFeature::IngressStandby,
             self::RouteMaintenance => DaemonFeature::FinalCopy,
+            self::RouteRateLimit => DaemonFeature::RateLimit,
+            self::StaticSites, self::RouteStatic, self::RoutePathStatic => DaemonFeature::EdgeStatic,
         };
     }
 
@@ -106,7 +112,12 @@ enum NodeStateField: string
      * service runs without its buckets created (D144); a server in standby
      * is never sent standby, so it listens on 80/443 (D141; the installer
      * only puts servers with the feature in standby); a held app's domains
-     * get no maintenance route while Copy latest data runs (D145).
+     * get no maintenance route while Copy latest data runs (D145); a domain's
+     * rate limit is left out, so its requests aren't limited (D147: fail open
+     * like the firewall, unlike the allow-list); an edge keeps no static
+     * site's files, and a route or path that serves one is left out (D149:
+     * a deployment only becomes static when every edge has the feature, so
+     * this is an edge that joined or was downgraded since).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -116,8 +127,8 @@ enum NodeStateField: string
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
-            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets => FeatureDowngrade::DropField,
-            self::PreparedVolume => FeatureDowngrade::DropItem,
+            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites => FeatureDowngrade::DropField,
+            self::PreparedVolume, self::RouteStatic, self::RoutePathStatic => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
             self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance => FeatureDowngrade::RenderWithout,

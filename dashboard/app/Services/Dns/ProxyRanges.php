@@ -10,7 +10,9 @@ use App\Support\Network\IpClassifier;
  * Published address ranges of reverse proxies / CDNs that sit in front of a
  * domain (docs/05 §5): when a record resolves into them, the A/AAAA values
  * never match the edge servers, but the traffic can still reach them.
- * Cloudflare: https://www.cloudflare.com/ips/ (checked 2026-10).
+ * Cloudflare: https://www.cloudflare.com/ips/ (checked 2026-12-13), the same
+ * list launchroomd pins for trusting CF-Connecting-IP (D147; vocabulary.json
+ * `cloudflareRanges`, compared by a contract test).
  */
 final class ProxyRanges
 {
@@ -24,6 +26,16 @@ final class ProxyRanges
             '2a06:98c0::/29', '2c0f:f248::/32',
         ],
     ];
+
+    /**
+     * A provider's published ranges.
+     *
+     * @return list<string>
+     */
+    public static function ranges(string $provider): array
+    {
+        return self::PROVIDERS[$provider] ?? [];
+    }
 
     /**
      * The proxy every address belongs to, or null (none, or a mix).

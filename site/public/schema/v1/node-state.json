@@ -908,6 +908,33 @@
       ],
       "description": "NetworkSpec is a Docker bridge network with a dashboard-allocated subnet."
     },
+    "RateLimitRule": {
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$",
+          "description": "Prefix limits the rule to requests under it (\"/login\" matches\n\"/login\" and \"/login/…\", case-insensitive, like path rules); omitted:\nevery request of the route."
+        },
+        "requests": {
+          "type": "integer",
+          "maximum": 100000,
+          "minimum": 1
+        },
+        "windowSeconds": {
+          "type": "integer",
+          "maximum": 3600,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "requests",
+        "windowSeconds"
+      ],
+      "description": "RateLimitRule allows Requests per WindowSeconds: a burst of up to Requests at once, then one request every WindowSeconds/Requests."
+    },
     "RegistrySpec": {
       "properties": {
         "forwardTo": {
@@ -1009,6 +1036,17 @@
           "type": "string",
           "pattern": "^sin_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
           "description": "Service is the path's service instance for the request trace."
+        },
+        "static": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteStatic",
+              "description": "Static serves the path from a static site's files (the path's\nservice is a static site, D149); upstreams are empty then."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1043,6 +1081,45 @@
         "forwardAuth"
       ],
       "description": "RouteProtection guards a route."
+    },
+    "RouteRateLimit": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "block",
+            "log"
+          ],
+          "description": "Mode block answers requests over a limit with the edge's 429 page and\nRetry-After; log only counts them."
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/RateLimitRule"
+          },
+          "type": "array",
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "Rules each count the visitor's requests under their prefix; a request\nover any of them is limited. Requests that are limited don't count."
+        },
+        "except": {
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "description": "Except are path prefixes whose requests are never counted or limited\n(health checks, webhooks). Like RouteProtection.except, only a request\ntarget that is already canonical under a prefix is excepted."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode",
+        "rules"
+      ],
+      "description": "RouteRateLimit limits how many requests one visitor (an IPv4 address or an IPv6 /64) may send to the route."
     },
     "RouteRedirect": {
       "properties": {
@@ -1109,7 +1186,7 @@
           },
           "type": "array",
           "maxItems": 64,
-          "description": "Upstreams reference workloads on this server ({\"workload\", \"port\"}; the\ndaemon resolves the container IP) or mesh-published replicas on other\nservers ({\"address\": \"100.64.0.9:31002\"}). The daemon only routes to\nserving workloads that are running and pass their health probe.\nEmpty only on a stopped route."
+          "description": "Upstreams reference workloads on this server ({\"workload\", \"port\"}; the\ndaemon resolves the container IP) or mesh-published replicas on other\nservers ({\"address\": \"100.64.0.9:31002\"}). The daemon only routes to\nserving workloads that are running and pass their health probe.\nEmpty only on a stopped, maintenance, redirect or static route."
         },
         "stopped": {
           "type": "boolean",
@@ -1212,6 +1289,28 @@
           "maxItems": 64,
           "uniqueItems": true,
           "description": "AllowFrom limits the route to these client ranges (AccessPrefix\ngrammar, docs/09 R39); other clients get the edge's 403 page (D128)."
+        },
+        "rateLimit": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteRateLimit",
+              "description": "RateLimit limits requests per visitor (D147, daemon feature\nrateLimit). Omitted: no limit. Never on redirect, stopped, maintenance\nor client-certificate routes."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "static": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteStatic",
+              "description": "Static serves the route from a static site's files instead of\nproxying (D149, daemon feature edgeStatic). A static route has no\nupstreams and is never stopped, in maintenance, a redirect or\nclient-certificate route; paths, protection, the firewall, rate\nlimits, the allow-list and headers apply as on any route."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1223,6 +1322,49 @@
         "upstreams"
       ],
       "description": "RouteSpec is an ingress route rendered into Caddy config (docs/05 §4)."
+    },
+    "RouteStatic": {
+      "properties": {
+        "site": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "spa": {
+          "type": "boolean",
+          "description": "SPA falls back to /index.html for unknown paths (single-page apps)."
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$",
+          "description": "Base is the path the site was built for (Vite's base); it is removed\nbefore the lookup. Omitted: the root."
+        },
+        "fallback": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "type": "array",
+              "maxItems": 3,
+              "uniqueItems": true,
+              "description": "Fallback are earlier sites of the same service (newest first) whose\nfiles under the hashed asset folders are still served when site has\nno such file: a visitor who loaded the previous version keeps getting\nits chunks during and after a deploy. Each must be in staticSites."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "site"
+      ],
+      "description": "RouteStatic serves a route (or a path of one) from a static site's files instead of proxying it."
     },
     "RouteUpstream": {
       "oneOf": [
@@ -1385,6 +1527,41 @@
         "sealed"
       ],
       "description": "Sealed wraps a sealed payload: {\"sealed\": \"\u003cbase64\u003e\"}."
+    },
+    "StaticSiteSpec": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(?:localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*:[0-9]{1,5})(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)+@sha256:[a-f0-9]{64}$",
+          "description": "Image is the built image of the deployment."
+        },
+        "root": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "Root is the folder inside the image that holds the site (the build's\nsummary.static.root)."
+        },
+        "service": {
+          "type": "string",
+          "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Service is the service the site belongs to (logs only)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "image",
+        "root",
+        "service"
+      ],
+      "description": "StaticSiteSpec is one static site an edge keeps on disk: launchroomd pulls image (digest-pinned, from launchroom's registry), copies the directory root out of it through a container it never starts, and keeps the files until the site leaves NodeState.staticSites."
     },
     "StopSpec": {
       "properties": {
@@ -2137,6 +2314,21 @@
           "type": "array",
           "maxItems": 1024,
           "description": "CronRequests are cron services that request a path on their parent\napp on a schedule (D139, daemon feature \"cronRequest\"); they have no\ncontainer. Omitted: none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "staticSites": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/StaticSiteSpec"
+          },
+          "type": "array",
+          "maxItems": 1024,
+          "description": "StaticSites are the static builds this edge keeps on disk and serves\nfrom routes' static (D149, daemon feature \"edgeStatic\"); a site that\nleaves the list is deleted. Omitted: none."
         },
         {
           "type": "null"

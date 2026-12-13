@@ -1,0 +1,47 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-10-17T12:00:05Z",
+  "seq": 17,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7",
+      "phase": "healthy",
+      "observedAt": "2026-10-17T12:00:05Z",
+      "containerId": "d0f631ca1ddba8db3bcfcb9e057cdc98d0379f1bee00e75a545147a27dadd982",
+      "startedAt": "2026-10-17T11:59:40Z",
+      "restartCount": 0,
+      "detectedPorts": [
+        3000
+      ]
+    },
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "running",
+      "observedAt": "2026-10-17T12:00:05Z",
+      "restartCount": 1,
+      "message": "start period not over"
+    }
+  ],
+  "staticSites": [
+    {
+      "id": "a9bffb24cf9680f65c2c950a0ef5b636b3d3faf62b58538fdaa56bc5a9ac4e3c",
+      "state": "ready",
+      "files": 42,
+      "bytes": 1843200
+    },
+    {
+      "id": "cf14ff984501625b436559804c159b7f3c7f5cc8515e215a6dba36525b300392",
+      "state": "pending"
+    },
+    {
+      "id": "f4b3ed0a6f1f6655b64ab3939a65cbacbe07c534ac335e087a29ef3b6b824396",
+      "state": "failed",
+      "failure": "too_large",
+      "message": "The build output is larger than 1 GiB."
+    }
+  ]
+}

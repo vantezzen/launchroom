@@ -114,7 +114,7 @@ final class CopyRules
         $label = $to->engine->label();
 
         if (version_compare($import->major($from->version), $import->major($to->version), '>')) {
-            return "{$fromName} runs {$label} {$from->version} and {$toName} runs {$label} {$to->version}. A dump can’t go into an older major version. Pick {$from->version} for {$toName}’s {$serviceName} first.";
+            return "{$fromName} runs {$label} {$from->version} and {$toName} runs {$label} {$to->version}. A dump can’t go into an older major version. Upgrade {$toName}’s {$serviceName} to {$from->version} first.";
         }
 
         return null;

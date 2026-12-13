@@ -36,6 +36,8 @@ enum DaemonTaskPurpose: string
     case AccessVolume = 'access_volume';
     /** logs: a follow opened by the log explorer of `requested_by_id`. */
     case LogTail = 'log_tail';
+    /** db_import: the copy of a major database upgrade (D148). */
+    case DatabaseUpgrade = 'database_upgrade';
 
     public static function forSession(InteractiveSessionKind $kind): self
     {

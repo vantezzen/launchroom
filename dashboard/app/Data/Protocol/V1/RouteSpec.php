@@ -24,7 +24,11 @@ use Spatie\LaravelData\Data;
  * `allowFrom` and `protection.except` (edges with the `routeRules` feature,
  * D126-D128): a "Redirect to URL" route (no upstreams), path prefixes
  * routed to other services' upstreams, the client ranges allowed in, and
- * path prefixes that skip forward auth (webhooks).
+ * path prefixes that skip forward auth (webhooks). `rateLimit` (edges with
+ * the `rateLimit` feature, D147): requests per visitor, never on redirect,
+ * stopped or maintenance routes. `static` (edges with the `edgeStatic`
+ * feature, D149): the route serves a static site's files (no upstreams),
+ * and a path's `static` serves that path from one.
  */
 final class RouteSpec extends Data
 {
@@ -36,8 +40,9 @@ final class RouteSpec extends Data
      * @param  array{mode: string, caCertificates: list<string>, edgeSecret: array{sealed: string, fingerprint: string}}|null  $clientAuth
      * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>}|null  $waf
      * @param  array{url: string, status: int, keepPath?: bool}|null  $redirect
-     * @param  list<array{prefix: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, strip?: bool, service?: string}>|null  $paths  longest prefix first
+     * @param  list<array{prefix: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, strip?: bool, service?: string, static?: array{site: string, spa?: true, base?: string, fallback?: list<string>}}>|null  $paths  longest prefix first
      * @param  list<string>|null  $allowFrom  canonical client prefixes ("203.0.113.7/32")
+     * @param  array{mode: string, rules: list<array{prefix?: string, requests: int, windowSeconds: int}>, except?: list<string>}|null  $rateLimit
      */
     public function __construct(
         public string $id,
@@ -59,6 +64,8 @@ final class RouteSpec extends Data
         public ?array $allowFrom = null,
         /** Edges with the `finalCopy` feature (D145): the service is held while Copy latest data runs; the edge answers with its maintenance page and the route has no upstreams. */
         public bool $maintenance = false,
+        public ?array $rateLimit = null,
+        public ?RouteStatic $static = null,
     ) {}
 
     public static function fromProtocol(object $wire): self
@@ -123,15 +130,38 @@ final class RouteSpec extends Data
 
         $paths = array_map(static function (object $path): array {
             $service = Wire::nullableString($path, 'service');
+            $static = Wire::object($path, 'static');
 
             return [
                 'prefix' => Wire::string($path, 'prefix'),
                 'upstreams' => array_map(self::upstreamFromProtocol(...), Wire::objects($path, 'upstreams')),
                 ...(Wire::nullableBool($path, 'strip') === true ? ['strip' => true] : []),
                 ...($service === null ? [] : ['service' => $service]),
+                ...($static === null ? [] : ['static' => RouteStatic::fromProtocol($static)->toProtocol()]),
             ];
         }, Wire::objects($wire, 'paths'));
         $allowFrom = Wire::strings($wire, 'allowFrom');
+        $rateLimit = null;
+        $rateLimitWire = Wire::object($wire, 'rateLimit');
+
+        if ($rateLimitWire !== null) {
+            $except = Wire::strings($rateLimitWire, 'except');
+            $rateLimit = [
+                'mode' => Wire::string($rateLimitWire, 'mode'),
+                'rules' => array_map(static function (object $rule): array {
+                    $prefix = Wire::nullableString($rule, 'prefix');
+
+                    return [
+                        ...($prefix === null ? [] : ['prefix' => $prefix]),
+                        'requests' => Wire::int($rule, 'requests'),
+                        'windowSeconds' => Wire::int($rule, 'windowSeconds'),
+                    ];
+                }, Wire::objects($rateLimitWire, 'rules')),
+                ...($except === null || $except === [] ? [] : ['except' => $except]),
+            ];
+        }
+
+        $static = Wire::object($wire, 'static');
 
         return new self(
             Wire::string($wire, 'id'),
@@ -150,6 +180,8 @@ final class RouteSpec extends Data
             $paths === [] ? null : $paths,
             $allowFrom === null || $allowFrom === [] ? null : $allowFrom,
             Wire::nullableBool($wire, 'maintenance') ?? false,
+            $rateLimit,
+            $static === null ? null : RouteStatic::fromProtocol($static),
         );
     }
 
@@ -288,6 +320,14 @@ final class RouteSpec extends Data
 
         if ($this->allowFrom !== null && $this->allowFrom !== []) {
             $wire['allowFrom'] = $this->allowFrom;
+        }
+
+        if ($this->rateLimit !== null) {
+            $wire['rateLimit'] = $this->rateLimit;
+        }
+
+        if ($this->static instanceof RouteStatic) {
+            $wire['static'] = $this->static->toProtocol();
         }
 
         return $wire;

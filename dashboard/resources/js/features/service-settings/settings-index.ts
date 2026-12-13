@@ -237,6 +237,14 @@ export function settingsIndex(
         },
         {
             target: 'build',
+            label: 'Run as a container',
+            hint: 'Serve a static site from the edge or a container',
+            keywords: ['static', 'edge', 'container', 'files'],
+            anchor: 'static-runtime',
+            when: settings.staticRuntime !== null,
+        },
+        {
+            target: 'build',
             label: 'Watch paths',
             hint: 'Only these paths trigger a deploy',
             keywords: ['monorepo', 'paths', 'ignore', 'trigger', 'glob'],

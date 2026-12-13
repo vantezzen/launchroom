@@ -325,6 +325,19 @@ function AnswerControl(props: AnswerProps) {
             return <PickRepository {...props} />;
         case 'bucket_keys':
             return <BucketKeys {...props} />;
+        case 'bucket_home':
+            return (
+                <Choices
+                    {...props}
+                    options={[
+                        { choice: 'copy', label: 'Copy them to your server' },
+                        {
+                            choice: 'use_at_provider',
+                            label: 'Keep them where they are and use them from there',
+                        },
+                    ]}
+                />
+            );
     }
 }
 
@@ -1007,6 +1020,10 @@ function answerSummary(question: Question): string {
             return 'Starts empty';
         }
 
+        if (question.type === 'bucket_home') {
+            return 'Copied to your server';
+        }
+
         return question.type === 'name_taken'
             ? `Uses ${question.suggestion ?? 'the next free name'}`
             : 'Stays where it is';
@@ -1051,5 +1068,7 @@ function answerSummary(question: Question): string {
             return 'Keys pasted and sealed';
         case 'copy_from_server':
             return `Copies ${answer.text ?? 'the volume'} from the server`;
+        case 'use_at_provider':
+            return 'Stays at the provider, used from there in production';
     }
 }

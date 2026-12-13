@@ -148,7 +148,7 @@ func TestAllowFromRoute(t *testing.T) {
 	}
 	r := allowFromRoute(state.RouteSpec{AllowFrom: []state.AccessPrefix{"203.0.113.7/32"}}, renderOpts)
 	b, _ := json.Marshal(r)
-	if !strings.Contains(string(b), `"not":[{"remote_ip":{"ranges":["203.0.113.7/32"]}}]`) || !strings.Contains(string(b), jsonEscape(pageNotAllowed.title)) {
+	if !strings.Contains(string(b), `"not":[{"client_ip":{"ranges":["203.0.113.7/32"]}}]`) || !strings.Contains(string(b), jsonEscape(pageNotAllowed.title)) {
 		t.Errorf("allow route %s", b)
 	}
 }

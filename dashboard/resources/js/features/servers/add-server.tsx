@@ -20,7 +20,13 @@ export const ADD_SERVER_STEPS = [
 export const ADD_SERVER_DESCRIPTION =
     'Any Linux machine or Mac. The command installs what it needs.';
 
-export type Machine = 'cloud' | 'dedicated' | 'home' | 'mac' | 'board';
+export type Machine =
+    | 'cloud'
+    | 'dedicated'
+    | 'home'
+    | 'mac'
+    | 'board'
+    | 'entry';
 
 const MACHINES: {
     value: Machine;
@@ -75,6 +81,19 @@ const MACHINES: {
         device: 'sbc',
         roles: ['runtime'],
         hint: 'Good for small apps and databases. It connects out, so it works behind your router.',
+    },
+    {
+        value: 'entry',
+        label: 'Public server in front',
+        description: 'A small VPS for servers at home',
+        device: 'cloud',
+        roles: ['edge'],
+        hint: 'It takes the traffic for your servers at home and passes it on over the private network. It runs no apps and no builds.',
+        limits: {
+            runtime:
+                'A public server in front only serves traffic. Your apps keep running at home.',
+            build: 'A public server in front only serves traffic. Builds stay on your other servers.',
+        },
     },
 ];
 

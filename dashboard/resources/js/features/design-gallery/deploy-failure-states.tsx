@@ -103,6 +103,7 @@ function detail(
         checks: null,
         canSkipChecks: false,
         securityPatches: [],
+        servedByEdge: null,
     };
 }
 

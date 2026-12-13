@@ -17,6 +17,7 @@ import { Status } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { isGenerationRunning } from '@/features/dockerfile-generation/api';
 import { DockerfileGenerationSheet } from '@/features/dockerfile-generation/generation-sheet';
 import { PlanAsks } from '@/features/variables/plan-asks';
@@ -363,6 +364,54 @@ function GenerateCard({
     );
 }
 
+/** The build decision "Served by the edge" (D149); disabling it runs a container. */
+const EDGE_STATIC = 'edge-static';
+
+/**
+ * How a static site runs (D149): served by the edge from the build's files,
+ * or why it keeps its container, with "Run as a container" (staged with the
+ * other build settings) where the choice is the user's.
+ */
+export function StaticRuntimeCard({
+    runtime,
+    container,
+    canUpdate,
+    onChange,
+}: {
+    runtime: App.Data.Canvas.StaticRuntimeSettingData;
+    container: boolean;
+    canUpdate: boolean;
+    onChange: (container: boolean) => void;
+}) {
+    const built = !runtime.servedByEdge;
+    const line =
+        runtime.switchable && container !== built
+            ? container
+                ? 'Runs as a container from the next deploy.'
+                : 'Served by the edge from the next deploy. It uses no memory and has nothing to wake.'
+            : runtime.line;
+
+    return (
+        <SettingsCard setting="static-runtime" title="Static site">
+            <SettingsRow
+                label={runtime.switchable ? 'Run as a container' : line}
+                description={runtime.switchable ? line : undefined}
+                htmlFor={runtime.switchable ? 'build-run-container' : undefined}
+                align="start"
+            >
+                {runtime.switchable && (
+                    <Switch
+                        id="build-run-container"
+                        checked={container}
+                        disabled={!canUpdate}
+                        onCheckedChange={onChange}
+                    />
+                )}
+            </SettingsRow>
+        </SettingsCard>
+    );
+}
+
 /**
  * What the build itself warns about (a lockfile, standalone output): few,
  * so each is a line. Unset variables have their own card.
@@ -511,6 +560,21 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     />
                     <InputError message={error('builder')} />
                 </section>
+
+                {settings.staticRuntime && (
+                    <StaticRuntimeCard
+                        runtime={settings.staticRuntime}
+                        container={build.disabledDecisions.includes(
+                            EDGE_STATIC,
+                        )}
+                        canUpdate={canUpdate}
+                        onChange={(container) =>
+                            container !==
+                                build.disabledDecisions.includes(EDGE_STATIC) &&
+                            toggleDecision(EDGE_STATIC)
+                        }
+                    />
+                )}
 
                 <SettingsCard
                     title="Commands"

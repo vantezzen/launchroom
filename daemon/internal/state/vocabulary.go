@@ -31,6 +31,11 @@ type Vocabulary struct {
 	// DeniedResponseHeaders are the lowercase response header names a route
 	// may not set, plus "x-launchroom-*" for launchroom's own (D127).
 	DeniedResponseHeaders []string `json:"deniedResponseHeaders"`
+	// CloudflareRanges are Cloudflare's published ranges as pinned in this
+	// launchroomd release (D147): the edge trusts CF-Connecting-IP only on
+	// connections from them, and the dashboard names a domain resolving
+	// into them "Through Cloudflare".
+	CloudflareRanges []string `json:"cloudflareRanges"`
 }
 
 // ValueFeatures names the feature a server must announce before a document
@@ -39,7 +44,9 @@ var ValueFeatures = map[string]map[string]DaemonFeature{
 	"GitProvider":      {string(GitLab): FeatureGitProviders, string(Gitea): FeatureGitProviders},
 	"DatabaseEngine":   {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse},
 	"BackupKind":       {string(BackupBaseBackup): FeaturePointInTime},
-	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports, string(SourceSameHost): FeatureImportRelay},
+	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports, string(SourceSameHost): FeatureImportRelay, string(SourceWorkload): FeatureDBUpgrade},
+	"ObjectSourceKind": {string(ObjectSourceWorkload): FeatureObjectCopyBackings},
+	"ObjectTargetKind": {string(ObjectTargetS3): FeatureObjectCopyBackings},
 	"DNSProvider": {
 		string(DNSRoute53): FeatureDNSProviders, string(DNSDigitalOcean): FeatureDNSProviders, string(DNSPorkbun): FeatureDNSProviders,
 		string(DNSDesec): FeatureDNSProviders, string(DNSGandi): FeatureDNSProviders, string(DNSOVH): FeatureDNSProviders,
@@ -87,7 +94,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureBuildOptions, FeatureRuntimeOptions, FeatureProjectImports, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest,
 	FeatureSecurityPatches, FeatureRedisImports, FeatureSupabaseImports, FeatureHostInspection,
 	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
-	FeatureFinalCopy,
+	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -196,6 +203,10 @@ func ProtocolVocabulary() Vocabulary {
 			"routeAllowFrom":            MaxRouteAllowFrom,
 			"routeHeaders":              MaxRouteHeaders,
 			"protectionExceptions":      MaxProtectionExceptions,
+			"rateLimitRules":            MaxRateLimitRules,
+			"rateLimitExcept":           MaxRateLimitExcept,
+			"rateLimitRequests":         MaxRateLimitRequests,
+			"rateLimitWindowSeconds":    MaxRateLimitWindow,
 			"headerValueBytes":          maxHeaderValue,
 			"tmpfsMounts":               MaxTmpfsMounts,
 			"tmpfsSizeMb":               MaxTmpfsSizeMB,
@@ -217,6 +228,7 @@ func ProtocolVocabulary() Vocabulary {
 		HintCodes:     slices.Sorted(slices.Values(hintCodes)),
 
 		DeniedResponseHeaders: deniedResponseHeadersVocabulary(),
+		CloudflareRanges:      slices.Clone(CloudflareRanges),
 	}
 }
 

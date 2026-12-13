@@ -18,6 +18,7 @@ use App\Enums\Previews\PreviewStatus;
 use App\Events\DaemonTaskFinished;
 use App\Jobs\AdvanceDeploymentJob;
 use App\Jobs\Backups\SyncBackupTaskJob;
+use App\Jobs\Databases\AdvanceDatabaseUpgradesJob;
 use App\Jobs\Dockerfiles\AdvanceDockerfileGenerationJob;
 use App\Jobs\Previews\AdvancePreviewsJob;
 use App\Jobs\Transfers\SyncTransferTaskJob;
@@ -62,7 +63,11 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::RunOnce => $this->runOnce(...),
             DaemonTaskType::Backup, DaemonTaskType::Restore, DaemonTaskType::BackupSnapshots,
             DaemonTaskType::BackupMaintenance, DaemonTaskType::VerifyRestore => static fn (DaemonTask $task): PendingDispatch => dispatch(new SyncBackupTaskJob($task->id)),
-            DaemonTaskType::DbImport, DaemonTaskType::VolumeImport,
+            // The copy of a major database upgrade belongs to its run (D148).
+            DaemonTaskType::DbImport => $task->purpose === DaemonTaskPurpose::DatabaseUpgrade
+                ? static fn (): PendingDispatch => dispatch(new AdvanceDatabaseUpgradesJob)
+                : static fn (DaemonTask $task): PendingDispatch => dispatch(new SyncTransferTaskJob($task->id)),
+            DaemonTaskType::VolumeImport,
             DaemonTaskType::DbExport, DaemonTaskType::VolumeExport => static fn (DaemonTask $task): PendingDispatch => dispatch(new SyncTransferTaskJob($task->id)),
             DaemonTaskType::SelfUpdate => static fn (): PendingDispatch => dispatch(new AdvanceUpdatesJob),
             DaemonTaskType::Session => $this->finishSession->handle(...),

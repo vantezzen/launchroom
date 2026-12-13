@@ -81,7 +81,23 @@ type ManagerOptions struct {
 	// StandbyPorts are the loopback HTTP and HTTPS ports in standby
 	// (LR_INGRESS_STANDBY_PORTS, D141); zero: 18080 and 18443.
 	StandbyPorts [2]int
+	// Static are the static sites served by this edge (D149); nil: none
+	// (the static volume isn't usable on this server). Caddy mounts the
+	// static volume read-only then.
+	Static StaticSites
 }
+
+// StaticSites is what the Manager needs of the static sites (D149).
+type StaticSites interface {
+	// Root is the folder inside Caddy's container a ready site is served
+	// from ("", false: not ready).
+	Root(id state.StaticSiteID) (string, bool)
+	// Token is the token Caddy's mount of the static volume must show.
+	Token() string
+}
+
+// StaticTokenFile is where Caddy's mount shows the static volume's token.
+const StaticTokenFile = names.CaddyStaticMount + "/.volume-id"
 
 // Manager runs the system Caddy container and keeps its config in sync.
 type Manager struct {
@@ -143,6 +159,18 @@ type Manager struct {
 	wakeSupport bool
 	wakeFailed  string
 	wakeOn      bool
+
+	// rateLimitSupport: the running Caddy carries the rate limit module
+	// (D147); routes' rate limits are rendered into every config then.
+	rateLimitSupport bool
+
+	// staticContainer is the Caddy container whose mount of the static
+	// volume showed the volume's token (D149; "": not checked or not
+	// matching). Static routes are served only from such a container.
+	staticContainer string
+	// staticRefused is the container whose mount didn't match (checked
+	// once per container).
+	staticRefused string
 
 	// unreachableSince is when loading a config first failed in a row
 	// because Caddy's admin API wasn't reachable (zero: it was); unreachableErr
@@ -321,7 +349,109 @@ func (m *Manager) Features() []state.DaemonFeature {
 	if trace {
 		out = append(out, state.FeatureRequestTrace)
 	}
+	if len(m.o.Render.CloudflareRanges) > 0 {
+		out = append(out, state.FeatureCloudflareTrust)
+	}
+	if m.RateLimitSupport() {
+		out = append(out, state.FeatureRateLimit)
+	}
+	if m.StaticReady() {
+		out = append(out, state.FeatureEdgeStatic)
+	}
 	return out
+}
+
+// StaticReady reports whether the running Caddy sees the static volume
+// launchroomd writes (D149): only then are static sites served here.
+func (m *Manager) StaticReady() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.staticContainer != "" && m.staticContainer == m.containerID
+}
+
+// checkStatic reads the static volume's token through Caddy's mount once
+// per container: a mismatch (another volume, no mount) keeps static sites
+// off this edge.
+func (m *Manager) checkStatic(ctx context.Context, c docker.Container) bool {
+	if m.o.Static == nil {
+		return false
+	}
+	m.mu.Lock()
+	ok, refused := m.staticContainer == c.ID, m.staticRefused == c.ID
+	m.mu.Unlock()
+	if ok || refused {
+		return ok
+	}
+	reader, can := m.o.Docker.(docker.ArchiveReader)
+	if !can {
+		return false
+	}
+	refuse := func(msg string, args ...any) bool {
+		m.o.Log.Warn(msg, args...)
+		m.mu.Lock()
+		m.staticRefused = c.ID
+		m.mu.Unlock()
+		return false
+	}
+	archive, err := reader.CopyFromContainer(ctx, c.ID, StaticTokenFile, 64<<10)
+	if err != nil {
+		return refuse("caddy doesn't show the static volume; static sites are off on this edge", "err", err)
+	}
+	if token, err := tarFile(archive); err != nil || strings.TrimSpace(token) != m.o.Static.Token() {
+		return refuse("caddy's static volume isn't the one launchroomd writes; static sites are off on this edge (check the static-sites volume in compose.yml)")
+	}
+	m.mu.Lock()
+	m.staticContainer = c.ID
+	m.mu.Unlock()
+	m.o.Log.Info("static sites are served by this edge")
+	return true
+}
+
+// staticRoots sets the folders of the ready sites the static routes serve.
+func (m *Manager) staticRoots(routes []Route, on bool) []Route {
+	out := slices.Clone(routes)
+	for i := range out {
+		out[i].StaticRoots = nil
+		if !on || m.o.Static == nil {
+			continue
+		}
+		var sites []state.StaticSiteID
+		if s := out[i].Spec.Static; s != nil {
+			sites = append(sites, s.Sites()...)
+		}
+		for _, p := range out[i].Spec.Paths {
+			if p.Static != nil {
+				sites = append(sites, p.Static.Sites()...)
+			}
+		}
+		for _, id := range sites {
+			if r, ok := m.o.Static.Root(id); ok {
+				if out[i].StaticRoots == nil {
+					out[i].StaticRoots = map[state.StaticSiteID]string{}
+				}
+				out[i].StaticRoots[id] = r
+			}
+		}
+	}
+	return out
+}
+
+// hasStatic reports whether any route serves a static site.
+func hasStatic(routes []Route) bool {
+	for _, r := range routes {
+		if r.Spec.Static != nil || slices.ContainsFunc(r.Spec.Paths, func(p state.RoutePath) bool { return p.Static != nil }) {
+			return true
+		}
+	}
+	return false
+}
+
+// RateLimitSupport reports whether the running Caddy carries the rate
+// limit module (D147).
+func (m *Manager) RateLimitSupport() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rateLimitSupport
 }
 
 // WafSupport is the firewall module of the running Caddy (zero: none, or
@@ -413,6 +543,7 @@ func (m *Manager) sync(ctx context.Context, sys state.CaddySpec, routes []Route)
 		m.wafSupport, m.wafRoutes, m.wafErr, m.wafFailed, m.wafWanted = WafSupport{}, 0, "", "", 0
 		m.traceSupport, m.traceFailed = false, ""
 		m.wakeSupport, m.wakeFailed, m.wakeOn = false, "", false
+		m.rateLimitSupport, m.staticContainer = false, ""
 		m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, nil
 		m.mode, m.httpsPort = "", 0
 		m.mu.Unlock()
@@ -458,6 +589,22 @@ func (m *Manager) sync(ctx context.Context, sys state.CaddySpec, routes []Route)
 			reason = state.IngressImage
 		}
 		return failWith(&failure{reason: reason}, "system caddy: %v", err)
+	}
+	// Rate limits are typed and grammar-checked like every route field, so
+	// they are part of every config while the module is there (D147).
+	rateLimit := RateLimitSupported(c.Labels)
+	m.mu.Lock()
+	m.rateLimitSupport = rateLimit
+	m.mu.Unlock()
+	static := m.checkStatic(ctx, c)
+	if static && hasStatic(routes) {
+		routes = m.staticRoots(routes, true)
+	}
+	if rateLimit || static && hasStatic(routes) {
+		render.RateLimit = rateLimit
+		if cfg, err = RenderTLS(routes, plan.tls, render); err != nil {
+			return fail("%v", err)
+		}
 	}
 	// plain has none of the optional modules; fallback adds the wake
 	// handler (hibernation); base adds the request trace and is what is
@@ -926,10 +1073,23 @@ func ContainerSpec(serverID string, image state.ImageRef, adminListen string) *d
 
 // system is the Caddy system container for image.
 func (m *Manager) system(image state.ImageRef) docker.SystemContainer {
+	spec := ContainerSpec(m.o.ServerID, image, m.o.Render.AdminListen)
+	if m.o.Static != nil {
+		WithStaticMount(spec)
+	}
 	return docker.SystemContainer{
-		Component: names.SystemCaddy, Spec: ContainerSpec(m.o.ServerID, image, m.o.Render.AdminListen),
+		Component: names.SystemCaddy, Spec: spec,
 		Volumes: []string{names.CaddyDataVolume, names.CaddyConfigVolume}, Pull: true,
 	}
+}
+
+// WithStaticMount mounts the static volume read-only in Caddy's container
+// (D149). The volume is created by the install's compose file (or by
+// launchroomd beside a dind Docker), never by Caddy's start.
+func WithStaticMount(cc *docker.ContainerCreate) {
+	cc.HostConfig.Mounts = append(cc.HostConfig.Mounts, mount.Mount{
+		Type: mount.TypeVolume, Source: names.StaticVolume, Target: names.CaddyStaticMount, ReadOnly: true,
+	})
 }
 
 func ptr[T any](v T) *T { return &v }

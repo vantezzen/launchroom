@@ -13339,7 +13339,8 @@
                     "file",
                     "url",
                     "remote_file",
-                    "same_host"
+                    "same_host",
+                    "workload"
                 ],
                 "description": "Where an import reads from (protocol ImportSourceKind)."
             },
@@ -14197,7 +14198,8 @@
                     "pick_repository",
                     "copy",
                     "provide_keys",
-                    "copy_from_server"
+                    "copy_from_server",
+                    "use_at_provider"
                 ],
                 "description": "One answer to a Needs-you question (NeedsYouType::choices())."
             },
@@ -14363,7 +14365,8 @@
                     "unsupported_extension",
                     "cron_schedule",
                     "pick_repository",
-                    "bucket_keys"
+                    "bucket_keys",
+                    "bucket_home"
                 ],
                 "description": "The decisions an import can't make itself, each with one inline answer. `split_central_database` of the proposal is gone: a central database is always one project (D134)."
             },

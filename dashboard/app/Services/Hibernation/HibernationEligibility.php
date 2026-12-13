@@ -115,6 +115,11 @@ final readonly class HibernationEligibility
      */
     private function checks(ServiceInstance $instance): array
     {
+        // Served by the edge from its files (D149): no process, nothing to wake.
+        if ($instance->activeDeployment?->static_site !== null) {
+            return [$this->failed('server', new HibernationReasonData(HibernationBlocker::StaticSite, 'Served by the edge, so there is nothing to wake.', HibernationBlocker::StaticSite->fix()))];
+        }
+
         $name = $instance->service->name;
         $spec = $instance->environment->lastAppliedRevision?->spec;
         $service = $spec?->service($instance->service->public_id);

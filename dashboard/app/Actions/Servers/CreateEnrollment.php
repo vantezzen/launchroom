@@ -29,9 +29,12 @@ final readonly class CreateEnrollment
         private RecordAuditEvent $audit,
     ) {}
 
-    public function handle(Team $team, CreateEnrollmentData $data, ?User $createdBy, AuditActor $actor, bool $controlPlane = false, ?SideBySidePlatform $sideBySide = null): IssuedEnrollment
+    /**
+     * @param  bool  $sharedEdge  a public entry an instance owner adds in front of the control plane shares its certificate storage (D151)
+     */
+    public function handle(Team $team, CreateEnrollmentData $data, ?User $createdBy, AuditActor $actor, bool $controlPlane = false, ?SideBySidePlatform $sideBySide = null, bool $sharedEdge = false): IssuedEnrollment
     {
-        return DB::transaction(function () use ($team, $data, $createdBy, $actor, $controlPlane, $sideBySide): IssuedEnrollment {
+        return DB::transaction(function () use ($team, $data, $createdBy, $actor, $controlPlane, $sideBySide, $sharedEdge): IssuedEnrollment {
             $token = OpaqueToken::generate('lr_jt_');
             $roles = $data->serverRoles();
 
@@ -45,6 +48,8 @@ final readonly class CreateEnrollment
                 'created_by' => $createdBy?->id,
                 'expires_at' => now()->addMinutes(config()->integer('launchroom.daemon.enrollment_ttl_minutes')),
                 'side_by_side' => $sideBySide,
+                'public_entry' => $data->isPublicEntry(),
+                'shared_edge' => $sharedEdge && $data->isPublicEntry(),
             ]);
 
             $this->audit->handle(new AuditEntryData(
@@ -57,6 +62,7 @@ final readonly class CreateEnrollment
                     'roles' => array_map(static fn (ServerRole $role): string => $role->value, $roles),
                     'control_plane' => $controlPlane,
                     ...($sideBySide instanceof SideBySidePlatform ? ['side_by_side' => $sideBySide->value] : []),
+                    ...($data->isPublicEntry() ? ['public_entry' => true, 'shared_edge' => $sharedEdge] : []),
                 ],
             ));
 

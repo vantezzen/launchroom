@@ -25,6 +25,7 @@ import { ServerHealth } from '@/features/servers/server-health';
 import { ServerHero } from '@/features/servers/server-hero';
 import { ServerLinks } from '@/features/servers/server-links';
 import { IngressSwitchCard } from '@/features/servers/ingress-switch-card';
+import { PublicEntryNotice } from '@/features/servers/public-entry';
 import { ServerNotices } from '@/features/servers/server-notices';
 import { ServerRoles } from '@/features/servers/server-roles';
 import { ServerRuntime } from '@/features/servers/server-runtime';
@@ -105,6 +106,8 @@ type Props = {
     };
     edge: App.Data.Ingress.EdgeIngressStatusData | null;
     teamId: string;
+    /** Can the internet reach the team's traffic (D151). */
+    publicEntry?: App.Data.Servers.PublicEntryData | null;
 };
 
 function ApprovalCallout({
@@ -355,14 +358,22 @@ function MoveRow({ server }: { server: App.Data.Servers.ServerDetailData }) {
 }
 
 /** Network → Public traffic for a server that doesn't take any. */
-function NoPublicTraffic({ serverId }: { serverId: string }) {
+function NoPublicTraffic({
+    serverId,
+    entryName = null,
+}: {
+    serverId: string;
+    /** The public server in front that took the traffic (D151). */
+    entryName?: string | null;
+}) {
     return (
         <Section title="Public traffic">
             <div className="flex flex-col gap-1 rounded-xl border bg-card px-6 py-5 shadow-card">
                 <p className="type-body">This server doesn’t serve traffic.</p>
                 <p className="type-small text-muted-foreground">
-                    Requests to your apps enter through your other servers and
-                    reach this one over the private network. Turn on{' '}
+                    Requests to your apps enter through{' '}
+                    {entryName ?? 'your other servers'} and reach this one over
+                    the private network. Turn on{' '}
                     <Link
                         href={`${tabRoute({ server: serverId, tab: 'settings' }).url}#roles`}
                         className="text-foreground underline underline-offset-4"
@@ -401,6 +412,7 @@ export default function ShowServer({
     replace,
     edge,
     teamId,
+    publicEntry = null,
 }: Props) {
     // The observe scope's range (lib/observe-scope.ts): kept in the URL,
     // so an alert's `?range=1h` and the project pages agree.
@@ -478,6 +490,12 @@ export default function ShowServer({
                                 <IngressSwitchCard
                                     serverId={server.id}
                                     view={ingressSwitch}
+                                />
+                            )}
+                            {!revoked && (
+                                <PublicEntryNotice
+                                    serverId={server.id}
+                                    entry={publicEntry}
                                 />
                             )}
                             <ServerNotices
@@ -570,10 +588,25 @@ export default function ShowServer({
 
                 {tab === 'network' && (
                     <>
+                        {!revoked && (
+                            <PublicEntryNotice
+                                serverId={server.id}
+                                entry={publicEntry}
+                            />
+                        )}
                         {edge !== null ? (
                             <EdgeTraffic edge={edge} />
                         ) : (
-                            !revoked && <NoPublicTraffic serverId={server.id} />
+                            !revoked && (
+                                <NoPublicTraffic
+                                    serverId={server.id}
+                                    entryName={
+                                        publicEntry?.entryStatus === 'moved'
+                                            ? (publicEntry.entry?.name ?? null)
+                                            : null
+                                    }
+                                />
+                            )
                         )}
 
                         {!revoked && (

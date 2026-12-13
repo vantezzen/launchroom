@@ -8,6 +8,7 @@ use App\Data\Canvas\NodeStatusData;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\Hibernation\HibernationWakeData;
 use App\Data\Holds\Hold;
+use App\Enums\Buckets\StorageProvider;
 use App\Enums\CheckGateState;
 use App\Enums\DeploymentStatus;
 use App\Enums\Hibernation\HibernationOutcome;
@@ -60,6 +61,11 @@ final class NodeStatus
             return self::make(NodeStatusReason::Disabled);
         }
 
+        // Files at a provider (D150): nothing runs here, apps reach the provider.
+        if ($instance->storage_provider !== null) {
+            return self::make(NodeStatusReason::AtProvider, label: $instance->storage_provider === StorageProvider::Other ? null : 'At '.$instance->storage_provider->label());
+        }
+
         // Stopped in launchroom (D68): keeps everything, runs nothing.
         if ($instance->stopped_at !== null) {
             return self::make(NodeStatusReason::Stopped, $instance->stopped_at, $instance->activeDeployment?->public_id, remedy: $instance->activeDeployment instanceof Deployment ? ServiceRemedy::Start : null);
@@ -93,6 +99,11 @@ final class NodeStatus
 
         if (! $active instanceof Deployment) {
             return self::make(NodeStatusReason::NotDeployed);
+        }
+
+        // Served by the edge from its files (D149): no container, live once routed.
+        if ($active->static_site !== null) {
+            return self::live($instance, $active);
         }
 
         // Its server is down (stateful: never moved) or replicas found no other server.

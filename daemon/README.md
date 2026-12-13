@@ -70,6 +70,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_INGRESS_WAKE_ADDR` | `--ingress-wake-addr` | `127.0.0.1:2024` | loopback listener for the edge's wake requests for hibernating services (docs/24 §6.2) |
 | `LR_INGRESS_HTTPS_PORT` | `--ingress-https-port` | `443` | public HTTPS port used in HTTP→HTTPS redirects (dev: `8443`) |
 | `LR_INGRESS_STANDBY_PORTS` | | `18080,18443` | loopback HTTP and HTTPS ports of the edge Caddy while the server is in standby beside another platform's proxy (D141); 1024 to 65535, not 2019 to 2024, 5000 or 8000 |
+| `LR_CLOUDFLARE_IPS` | | Cloudflare's published ranges, pinned in the release | connections from these ranges may name the visitor in `CF-Connecting-IP` (D147): comma-separated canonical CIDRs replace the list (IPv4 /8 or narrower, IPv6 /16 or narrower), `off` trusts no proxy |
 | `LR_ALLOWED_LOCAL_UPSTREAMS` | | | `ip:port` route upstreams allowed besides the mesh range, e.g. the dashboard's `127.0.0.1:8000` on the control-plane host |
 | `LR_CERT_STORAGE_ALLOW` | | | `ip:port` shared certificate storage allowed besides the mesh range |
 | `LR_CERT_STORAGE_UPSTREAM` | | `127.0.0.1:6380` | local Valkey the control-plane host serves on its mesh IP for the edges' certificate storage |
@@ -96,6 +97,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_WATCHDOG` | | `on` | `on`, `notify` (never restarts) or `off`: the control-plane watchdog and fallback notice (D90) |
 | `LR_PUBLIC_IP_DETECT` | | `on` | `off`: never ask IP echo services for this server's public address |
 | `LR_HIBERNATION` | | `on` | `off`: never hibernate services on this server and wake every hibernating one (the `hibernation` feature isn't announced, docs/24 §9) |
+| `LR_STATIC_DIR` | | `/static` | where launchroomd sees the static volume `lr-system-static` (D149): it copies static sites' build output there and Caddy mounts the same volume read-only at `/srv/launchroom/static`. The install's compose file mounts it at `/static`; a launchroomd beside its own dockerd (dev, tests) uses the volume's folder and creates the volume itself. Without a usable folder the edge serves no static sites (feature `edgeStatic` off) |
 | `LR_PUBLIC_IPS` | | | the public addresses instead of detecting them: at most one IPv4 and one IPv6, comma-separated |
 | `LR_HOST_TIMEZONE` | | | host time zone recorded by the installer; informational |
 | `LR_HOST_OS` | | | `darwin` on a Mac, recorded by the installer (Docker runs in a Linux VM there, D53); informational |

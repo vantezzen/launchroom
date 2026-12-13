@@ -9,6 +9,8 @@ is lost. The first visitor after a hibernation waits for the app to start, usual
 
 The server decides on its own when to hibernate and wake a service, so this works while the dashboard is offline.
 
+[Static sites](/docs/builds/static-sites) never hibernate: they run no container, so there is nothing to stop or wake.
+
 ## Previews hibernate by default
 
 A preview hibernates as a whole after 30 minutes without requests: its apps, workers, cron jobs and databases. The next

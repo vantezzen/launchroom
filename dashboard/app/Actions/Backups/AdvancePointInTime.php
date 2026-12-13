@@ -16,11 +16,13 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
+use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Server;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Backups\PointInTimeRecovery;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -109,6 +111,14 @@ final readonly class AdvancePointInTime
         if (is_string($restored) || $restored instanceof \DateTimeInterface) {
             $restoredAt = CarbonImmutable::parse($restored);
             $since = $since === null || $restoredAt->gt($since) ? $restoredAt : $since;
+        }
+
+        // A major upgrade or its roll back starts a new chain too (D148).
+        $upgraded = DatabaseUpgradeRun::query()->where('service_instance_id', $archive->service_instance_id)->whereNotNull('switched_at')->max(DB::raw('GREATEST(switched_at, COALESCE(rolled_back_at, switched_at))'));
+
+        if (is_string($upgraded) || $upgraded instanceof \DateTimeInterface) {
+            $upgradedAt = CarbonImmutable::parse($upgraded);
+            $since = $since === null || $upgradedAt->gt($since) ? $upgradedAt : $since;
         }
 
         $runs = BackupRun::query()->where('service_instance_id', $archive->service_instance_id)->where('subject', BackupSubject::BaseBackup->value);

@@ -42,7 +42,26 @@ const route: [string, string, string] = [
 const noop = () => undefined;
 
 const edges: App.Data.Canvas.EdgeServerData[] = [
-    { id: 'srv_gallery', name: 'fra-1', status: 'online', device: null },
+    {
+        id: 'srv_gallery',
+        name: 'fra-1',
+        status: 'online',
+        device: null,
+        cloudflareTrust: true,
+        rateLimit: true,
+    },
+];
+
+const oldEdges: App.Data.Canvas.EdgeServerData[] = [
+    ...edges,
+    {
+        id: 'srv_gallery_old',
+        name: 'hel-1',
+        status: 'online',
+        device: null,
+        cloudflareTrust: false,
+        rateLimit: false,
+    },
 ];
 
 function check(
@@ -94,6 +113,8 @@ function domain(
         canRoute: true,
         zone: 'example.com',
         dnsProvider: null,
+        rateLimit: null,
+        throughCloudflare: false,
         ...patch,
     };
 }
@@ -128,7 +149,16 @@ const options: App.Data.Domains.RoutingOptionsData = {
     ],
     protection: { enabled: true, exceptions: ['/api/webhooks'] },
     protectionUrl: '#w11-domains',
-    limits: { headers: 32, paths: 16, allowFrom: 64, exceptions: 16 },
+    limits: {
+        headers: 32,
+        paths: 16,
+        allowFrom: 64,
+        exceptions: 16,
+        rateLimitRules: 8,
+        rateLimitExcept: 16,
+        rateLimitRequests: 100000,
+    },
+    rateLimitUpdate: [],
 };
 
 const live = (seconds: number) => ({
@@ -190,12 +220,18 @@ function AddFields({
     );
 }
 
-function Routing({
+function Routing(props: { initial: RoutingDraft; errors?: boolean }) {
+    return <RoutingWith {...props} options={options} />;
+}
+
+function RoutingWith({
     initial,
     errors,
+    options,
 }: {
     initial: RoutingDraft;
     errors?: boolean;
+    options: App.Data.Domains.RoutingOptionsData;
 }) {
     const [draft, setDraft] = useState(initial);
 
@@ -310,6 +346,24 @@ const routed = domain({
     paths: [{ prefix: '/api', service: 'svc_api', strip: true }],
     headers: [{ name: 'Cache-Control', value: 'public, max-age=3600' }],
     allowFrom: ['203.0.113.0/24', '198.51.100.7/32'],
+});
+
+const limited = domain({
+    hostname: 'shop.example.com',
+    id: 'dom_limited',
+    apex: false,
+    canRedirectWww: false,
+    verification: { ...ok, proxy: 'Cloudflare', reachedOverHttp: true },
+    throughCloudflare: true,
+    certificate: issued,
+    rateLimit: {
+        mode: 'block',
+        rules: [
+            { prefix: null, requests: 600, windowSeconds: 60 },
+            { prefix: '/login', requests: 10, windowSeconds: 60 },
+        ],
+        except: ['/health'],
+    },
 });
 
 export default function W11DomainsStates() {
@@ -443,6 +497,83 @@ export default function W11DomainsStates() {
                 </div>
             </Example>
 
+            <Example title="Through Cloudflare, with a rate limit">
+                <div className="@container/settings rounded-xl border bg-recessed p-4">
+                    <ul className="flex flex-col gap-4">
+                        <DomainCard
+                            domain={limited}
+                            route={route}
+                            edges={edges}
+                            canUpdate
+                        >
+                            <RoutingRow
+                                domain={limited}
+                                options={options}
+                                canUpdate
+                                onEdit={noop}
+                            />
+                        </DomainCard>
+                        <DomainCard
+                            domain={{
+                                ...limited,
+                                id: 'dom_limited_old',
+                                hostname: 'api.example.com',
+                            }}
+                            route={route}
+                            edges={oldEdges}
+                            canUpdate
+                        />
+                    </ul>
+                </div>
+            </Example>
+            <Example title="Routing: rate limit, block with a custom rule">
+                <Routing
+                    initial={{
+                        ...draftOf(limited),
+                        rateLimit: {
+                            mode: 'block',
+                            rules: [
+                                {
+                                    prefix: '',
+                                    requests: 600,
+                                    windowSeconds: 60,
+                                },
+                                {
+                                    prefix: '/login',
+                                    requests: 10,
+                                    windowSeconds: 60,
+                                },
+                                {
+                                    prefix: '/api',
+                                    requests: 50,
+                                    windowSeconds: 10,
+                                    custom: true,
+                                },
+                            ],
+                            except: ['/health'],
+                        },
+                    }}
+                />
+            </Example>
+            <Example title="Routing: rate limit in log only, one server not updated">
+                <RoutingWith
+                    options={{ ...options, rateLimitUpdate: ['hel-1'] }}
+                    initial={{
+                        ...draftOf(domain({})),
+                        rateLimit: {
+                            mode: 'log',
+                            rules: [
+                                {
+                                    prefix: '/api',
+                                    requests: 300,
+                                    windowSeconds: 60,
+                                },
+                            ],
+                            except: [],
+                        },
+                    }}
+                />
+            </Example>
             <Example title="Routing: empty">
                 <Routing initial={draftOf(domain({}))} />
             </Example>
@@ -468,6 +599,18 @@ export default function W11DomainsStates() {
                             { name: 'X-Frame-Options', value: '{env.SECRET}' },
                         ],
                         allowFrom: ['10.0.0.0/7', '203.0.113.7/24'],
+                        rateLimit: {
+                            mode: 'block',
+                            rules: [
+                                {
+                                    prefix: '/login/',
+                                    requests: 0,
+                                    windowSeconds: 60,
+                                    custom: true,
+                                },
+                            ],
+                            except: ['health'],
+                        },
                     }}
                 />
             </Example>

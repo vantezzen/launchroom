@@ -13,6 +13,7 @@ enum HoldKind: string
     case Restore = 'restore';
     case Import = 'import';
     case Move = 'move';
+    case Upgrade = 'upgrade';
 
     /**
      * Whether the hold wins over the service's deployments (docs/04 §6

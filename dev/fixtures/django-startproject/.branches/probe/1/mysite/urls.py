@@ -26,6 +26,7 @@ def probe(request):
         "host": request.get_host(),
         "uri": request.build_absolute_uri("/"),
         "remoteAddr": request.META.get("REMOTE_ADDR"),
+        "forwardedFor": request.META.get("HTTP_X_FORWARDED_FOR"),
     })
 
 

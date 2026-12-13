@@ -71,6 +71,25 @@ if [ -z "$identity" ] || ! grep -qF "\"$identity\"" daemon/internal/update/trust
 	status=1
 fi
 
+# The GitHub Action's examples (docs/16 §6) name the release that a release
+# commit's VERSION is (a "Release vX" commit bumps them with VERSION), so the
+# docs never point at a tag that doesn't exist yet. A prerelease VERSION keeps
+# the last release's tag: only a final version moves them.
+version="$(tr -d ' \n' < VERSION)"
+case "$version" in
+	*-*) ;;
+	*)
+		for file in site/content/docs/projects/deploy-from-ci.mdx site/content/docs/projects/preview-in-ci.mdx deploy/actions/launchroom/action.yml; do
+			refs="$(sed -n 's|.*vantezzen/launchroom/deploy/actions/launchroom@\([^ ]*\).*|\1|p' "$file")"
+			[ -n "$refs" ] || { printf 'check-pins: %s names no launchroom action version\n' "$file" >&2; status=1; continue; }
+			if printf '%s\n' "$refs" | grep -vqxF "v$version"; then
+				printf 'check-pins: %s uses the launchroom action at %s, not v%s (VERSION)\n' "$file" "$(printf '%s' "$refs" | tr '\n' ' ')" "$version" >&2
+				status=1
+			fi
+		done
+		;;
+esac
+
 # No unpinned copy of a pinned tool image left in the dev stack.
 if grep -nE '^[[:space:]]*image: (postgres|valkey/valkey|golang|docker):' dev/compose.yml dev/compose.multi.yml >&2; then
 	printf 'check-pins: dev compose files pull the images above by tag; use the pins (deploy/pins.env, images.env)\n' >&2

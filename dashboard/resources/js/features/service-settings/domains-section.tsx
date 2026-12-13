@@ -10,6 +10,7 @@ import { DomainRouting } from '@/features/domains/domain-routing';
 import { ProtectionLine } from '@/features/domains/protection-line';
 import { summarizeDomains } from '@/features/domains/domain-steps';
 import { deviceKind, deviceStatus } from '@/features/servers/format';
+import { PublicEntryDomainNotice } from '@/features/servers/public-entry';
 import { ServerStatus } from '@/features/servers/server-status';
 import { useLiveProps } from '@/hooks/use-live-props';
 import { SettingsPage, useSettingsPage } from './section';
@@ -139,6 +140,7 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
                 )
             }
         >
+            <PublicEntryDomainNotice entry={settings.publicEntry} />
             {settings.routing?.protection && (
                 <ProtectionLine
                     protection={settings.routing.protection}

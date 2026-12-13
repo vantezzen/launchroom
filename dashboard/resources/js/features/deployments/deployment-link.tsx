@@ -62,6 +62,7 @@ function instantDeploymentProps(
         checks: null,
         canSkipChecks: false,
         securityPatches: [],
+        servedByEdge: null,
     };
 
     return {

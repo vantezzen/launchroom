@@ -1,0 +1,55 @@
+---
+title: Cloudflare in front, and rate limits per domain
+date: 2026-12-13
+summary: Behind Cloudflare's proxy, your apps, IP allow-lists and the web firewall now see each visitor's own address, with nothing to set up. Each custom domain can also limit how many requests one visitor sends.
+screenshot: domain-rate-limit
+tags: [Security, Deploy]
+---
+
+Many teams put Cloudflare's proxy in front of their domains. Until now, launchroom saw every request coming from
+Cloudflare, so your app logged Cloudflare's addresses and an IP allow-list could only allow or refuse Cloudflare as a
+whole. That changes with this release, and rate limits build on it.
+
+## Cloudflare in front
+
+Turn on Cloudflare's proxy for a domain and set **SSL/TLS** to **Full (strict)** in Cloudflare. That's all. Your
+servers recognise connections from Cloudflare's published addresses and take the visitor's address from the header
+Cloudflare sends with them. The domain shows **Through Cloudflare** once the DNS check finds Cloudflare in front.
+
+<Screenshot id="domain-through-cloudflare" />
+
+Your app gets the visitor in `X-Forwarded-For` and `X-Real-IP`, one value each, and the scheme and domain in
+`X-Forwarded-Proto` and `X-Forwarded-Host`. Laravel, Symfony, SvelteKit, Django, Next.js and the other frameworks
+launchroom sets up read them without changes. The same address is what IP allow-lists match and what the web firewall
+records.
+
+Nobody can pretend to be Cloudflare: the header only counts on connections from Cloudflare's addresses, and the edge
+removes it from every other request. A forwarded address a visitor sends along is never used, because the edge
+always writes its own.
+
+The list of Cloudflare's addresses ships with each launchroom release. A server that runs an older version is named
+on the domain, so you know which one to update.
+
+## Rate limits
+
+Each custom domain's **Routing** section now has a **Rate limit**:
+
+- **Log only** counts requests over the limit and still lets them through. Start here to see whether a limit would
+  hit real visitors, for example many people behind one office address.
+- **Block** answers requests over the limit with a "Too many requests" page, status 429, and a `Retry-After` header.
+- Up to 8 rules, each for a path such as `/login` or for the whole domain. Pick **Sign-in and forms** (10 per
+  minute), **API** (300 per minute), **Whole site** (600 per minute), or your own number per 10 seconds, minute, 10
+  minutes or hour.
+- Up to 16 paths that never count, such as `/health` or a webhook.
+
+One visitor is one IPv4 address or one IPv6 /64 network, and behind Cloudflare that is the real visitor, not a
+Cloudflare location. A visitor can send a burst up to the limit, then requests spread evenly over the window. Limits
+apply right away, without a deploy, and run before the web firewall, so a limited request costs your app nothing.
+
+The service's **Settings → Web firewall** page shows how many requests the limits answered in the last 7 days, and
+the **Security** page adds the total for all your services.
+
+## Learn more
+
+- [Using Cloudflare](/docs/projects/using-cloudflare)
+- [Rate limits](/docs/security/web-firewall#rate-limits)

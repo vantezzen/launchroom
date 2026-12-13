@@ -1,0 +1,49 @@
+---
+title: Using Cloudflare
+description: Put Cloudflare's proxy in front of your launchroom apps and keep real visitor addresses, IP allow-lists and rate limits working.
+---
+
+Cloudflare's proxy (the orange cloud) works in front of launchroom with nothing to set up in launchroom. Your servers recognise requests that come from Cloudflare and use the visitor's address Cloudflare sends along, so your app, IP allow-lists, rate limits and the web firewall all see the visitor, not Cloudflare.
+
+## Set up the domain
+
+1. Add the domain to your service in launchroom (see [Domains and TLS](/docs/projects/domains-and-tls#add-a-custom-domain)).
+2. In Cloudflare, create the record launchroom shows and turn the proxy on.
+3. In Cloudflare, set **SSL/TLS** to **Full (strict)**. With Flexible, requests loop between HTTP and HTTPS.
+
+The DNS check then says **Reached through a proxy (Cloudflare)** and the domain shows **Through Cloudflare**.
+
+Keep your platform wildcard (`*.apps.example.com`) **DNS only**. Generated addresses sit two levels below it, and Cloudflare's free certificate covers one level. See [Behind a proxy](/docs/troubleshooting/dns-and-tls#behind-a-proxy) for certificates.
+
+## What your app sees
+
+| Header | Value |
+|---|---|
+| `X-Forwarded-For` | the visitor's address, one value |
+| `X-Real-IP` | the same address |
+| `X-Forwarded-Proto` | `https` |
+| `X-Forwarded-Host` | the domain the visitor opened |
+| `CF-Connecting-IP` | Cloudflare's header, passed on unchanged for requests from Cloudflare |
+
+Frameworks launchroom sets up (Laravel, Symfony, SvelteKit, Django, Next.js and others) read `X-Forwarded-For` and get the visitor without changes. Your app doesn't need to trust Cloudflare's addresses itself.
+
+## Why visitors can't fake an address
+
+Your servers use `CF-Connecting-IP` only on connections from [Cloudflare's published addresses](https://www.cloudflare.com/ips/). A request from anywhere else keeps the address it connected from, and the edge removes any `CF-Connecting-IP` it sent before the request reaches your app. `X-Forwarded-For` from a request is never used: the edge always writes its own.
+
+The list of Cloudflare's addresses is part of each launchroom release. If Cloudflare adds addresses before your next update, visitors coming through them show Cloudflare's address until you update. To replace the list on a server, set `LR_CLOUDFLARE_IPS=<range>,<range>,…` in the install folder's `.env` and run `docker compose up -d` in that folder; `LR_CLOUDFLARE_IPS=off` turns the feature off.
+
+## Allow-lists and rate limits
+
+Both use the visitor's address:
+
+- **Who can open it** in the domain's Routing section lets in only the addresses you list, also through Cloudflare.
+- A **rate limit** counts each visitor on its own, so one busy visitor doesn't block a whole Cloudflare location. See [Rate limits](/docs/security/web-firewall#rate-limits).
+
+If a domain shows "Update server-1 so IP allow-lists, rate limits, the web firewall and your app see each visitor's own address", that server runs an older launchroom. Update it from **Servers**.
+
+## What launchroom doesn't do with Cloudflare
+
+- **Cache purge**: launchroom doesn't purge Cloudflare's cache after a deploy. Cloudflare doesn't cache HTML by default, and built assets get new file names on each build. If you added a "Cache Everything" rule, purge in Cloudflare after deploying.
+- **Locking your server to Cloudflare**: launchroom doesn't refuse visitors who connect to your server directly. Anyone with a Cloudflare account can send traffic through Cloudflare to any server, so a lock by address keeps out scanners, not attackers.
+- **Other CDNs**: only Cloudflare is recognised for now. Behind another proxy, your app and allow-lists see the proxy's address.

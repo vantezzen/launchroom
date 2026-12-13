@@ -78,6 +78,11 @@ final readonly class AdvanceBucketItem
             return ItemFlow::to($item, ImportItemStatus::Pending, 'Waits for the project to deploy.');
         }
 
+        // The files stayed at the provider (D150): production uses them from there.
+        if ($planned->atProvider) {
+            return ItemFlow::to($item, ImportItemStatus::Done, 'The files stay where they are. Production uses them from there.');
+        }
+
         $data = $planned->dataItem === null ? null : $run->items->firstWhere('key', $planned->dataItem);
 
         if ($data instanceof ImportRunItem && ! $data->status->isSettled()) {

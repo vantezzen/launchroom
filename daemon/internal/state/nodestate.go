@@ -52,6 +52,10 @@ type NodeState struct {
 	// app on a schedule (D139, daemon feature "cronRequest"); they have no
 	// container. Omitted: none.
 	CronRequests []CronRequestSpec `json:"cronRequests,omitzero" jsonschema:"nullable,maxItems=1024" lr:"feature=cronRequest"`
+	// StaticSites are the static builds this edge keeps on disk and serves
+	// from routes' static (D149, daemon feature "edgeStatic"); a site that
+	// leaves the list is deleted. Omitted: none.
+	StaticSites []StaticSiteSpec `json:"staticSites,omitzero" jsonschema:"nullable,maxItems=1024" lr:"feature=edgeStatic"`
 }
 
 // VolumeDeletion is one explicit volume deletion request. launchroomd deletes
@@ -533,7 +537,7 @@ type RouteSpec struct {
 	// daemon resolves the container IP) or mesh-published replicas on other
 	// servers ({"address": "100.64.0.9:31002"}). The daemon only routes to
 	// serving workloads that are running and pass their health probe.
-	// Empty only on a stopped route.
+	// Empty only on a stopped, maintenance, redirect or static route.
 	Upstreams []RouteUpstream `json:"upstreams" jsonschema:"maxItems=64"`
 	// Stopped answers every request with the edge's "stopped" page (503)
 	// instead of proxying: the service was stopped in launchroom (D68,
@@ -575,6 +579,16 @@ type RouteSpec struct {
 	// AllowFrom limits the route to these client ranges (AccessPrefix
 	// grammar, docs/09 R39); other clients get the edge's 403 page (D128).
 	AllowFrom []AccessPrefix `json:"allowFrom,omitzero" jsonschema:"maxItems=64,uniqueItems=true" lr:"feature=routeRules"`
+	// RateLimit limits requests per visitor (D147, daemon feature
+	// rateLimit). Omitted: no limit. Never on redirect, stopped, maintenance
+	// or client-certificate routes.
+	RateLimit *RouteRateLimit `json:"rateLimit,omitzero" jsonschema:"nullable" lr:"feature=rateLimit"`
+	// Static serves the route from a static site's files instead of
+	// proxying (D149, daemon feature edgeStatic). A static route has no
+	// upstreams and is never stopped, in maintenance, a redirect or
+	// client-certificate route; paths, protection, the firewall, rate
+	// limits, the allow-list and headers apply as on any route.
+	Static *RouteStatic `json:"static,omitzero" jsonschema:"nullable" lr:"feature=edgeStatic"`
 }
 
 // RouteProtection guards a route.
@@ -765,12 +779,24 @@ func (s *NodeState) Validate() error {
 	}
 	unique(&e, "ambassadors", listeners)
 
+	checkCount(&e, "staticSites", len(s.StaticSites), 0, maxListItems)
+	sites := make(map[StaticSiteID]bool, len(s.StaticSites))
+	siteIDs := make([]StaticSiteID, 0, len(s.StaticSites))
+	for i := range s.StaticSites {
+		st := &s.StaticSites[i]
+		st.validate(&e, idx("staticSites", i))
+		sites[st.ID] = true
+		siteIDs = append(siteIDs, st.ID)
+	}
+	unique(&e, "staticSites.id", siteIDs)
+
 	checkCount(&e, "routes", len(s.Routes), 0, maxListItems)
 	routeIDs := make([]RouteID, 0, len(s.Routes))
 	var allHosts []Hostname
 	for i, r := range s.Routes {
 		p := idx("routes", i)
 		r.validate(&e, p, wlSet)
+		r.validateStatic(&e, p, sites)
 		routeIDs = append(routeIDs, r.ID)
 		allHosts = append(allHosts, r.Hosts...)
 	}
@@ -1052,7 +1078,7 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 			e.addf(p+".redirectWwwTo", "must be one of the route's hosts")
 		}
 	}
-	if r.Stopped || r.Maintenance || r.Redirect != nil {
+	if r.Stopped || r.Maintenance || r.Redirect != nil || r.Static != nil {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 0, 0)
 	} else {
 		checkCount(e, p+".upstreams", len(r.Upstreams), 1, 64)
@@ -1098,4 +1124,5 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 		r.Waf.validate(e, p+".waf")
 	}
 	r.validateRules(e, p, workloads)
+	r.validateRateLimit(e, p)
 }

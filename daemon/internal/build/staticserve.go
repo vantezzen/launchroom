@@ -3,6 +3,7 @@ package build
 import (
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,10 +17,9 @@ import (
 // writes its Caddyfile.
 const staticCaddyStep = "caddy"
 
-// hashedAssetDirs hold content-hashed build output (Vite, Astro, Next.js
-// export, Create React App): a changed file gets a new name, so a year of
-// caching is safe.
-var hashedAssetDirs = []string{"/assets/*", "/_astro/*", "/_next/static/*", "/static/js/*", "/static/css/*", "/static/media/*"}
+// hashedAssetDirs hold content-hashed build output: one list for the
+// container's Caddyfile and the edge's file_server (D149).
+var hashedAssetDirs = state.HashedAssetDirs
 
 var (
 	caddyHealthRespond = regexp.MustCompile(`(?m)^([ \t]*)respond /health 200[ \t]*$`)
@@ -151,4 +151,103 @@ func adjustStaticPlan(p *rpplan.BuildPlan, ownCaddyfile, multiPage bool, base st
 		done = append(done, "served under "+on.Base)
 	}
 	sink.Line("plan", state.StreamStdout, "Adjusted the static site server: "+strings.Join(done, ", "))
+}
+
+// staticSiteInput is what decides whether the edge can serve a static site
+// without its container (D149, docs/04 §3.3).
+type staticSiteInput struct {
+	// Provider is Railpack's provider: "node" (an SPA) or "staticfile".
+	Provider string
+	// OwnCaddyfile: the repository has a Caddyfile or Caddyfile.template.
+	OwnCaddyfile bool
+	// Workspace: a monorepo workspace build.
+	Workspace bool
+	// StartCommand is the service's start command, if any.
+	StartCommand string
+	// Off: decision edge-static is turned off ("Run as a container").
+	Off bool
+	// Base is the path the site was built for, "" for the root.
+	Base string
+}
+
+// staticStartCommand is how Railpack's static deploys start Caddy.
+const staticStartCommand = "caddy run --config "
+
+// staticSite decides whether the image is a static site the edge serves
+// from its files (summary.static) or one that keeps its container, and why
+// (summary.staticKept). It reads the Caddyfile Railpack wrote (after the
+// container's own adjustments, so the 404 and fallback behaviour match):
+// exactly one `root *` line and Railpack's try_files, or the container stays.
+// When unsure, the container stays.
+func staticSite(p *rpplan.BuildPlan, in staticSiteInput) (*state.StaticOutput, state.StaticKept) {
+	switch {
+	case in.Off:
+		return nil, state.StaticKeptTurnedOff
+	case in.OwnCaddyfile:
+		return nil, state.StaticKeptCaddyfile
+	case in.Workspace:
+		return nil, state.StaticKeptWorkspace
+	case strings.TrimSpace(in.StartCommand) != "":
+		return nil, state.StaticKeptStartCommand
+	}
+	step := staticCaddyStep
+	if in.Provider == "staticfile" {
+		step = "build"
+	}
+	cf := ""
+	for i := range p.Steps {
+		if p.Steps[i].Name == step {
+			cf = p.Steps[i].Assets[phpCaddyfileAsset]
+		}
+	}
+	if cf == "" || !strings.HasPrefix(p.Deploy.StartCmd, staticStartCommand) {
+		return nil, state.StaticKeptUnknownServer
+	}
+	// One root: the 404 block adjustStaticServer adds repeats it.
+	var roots []string
+	for _, m := range caddyRoot.FindAllStringSubmatch(cf, -1) {
+		if !slices.Contains(roots, m[1]) {
+			roots = append(roots, m[1])
+		}
+	}
+	tries := caddyTryFiles.FindAllStringSubmatch(cf, -1)
+	if len(roots) != 1 || len(tries) != 1 {
+		return nil, state.StaticKeptUnknownServer
+	}
+	root := roots[0]
+	if !strings.HasPrefix(root, "/") {
+		// Railpack's deploy runs in /app.
+		root = path.Join("/app", root)
+	}
+	out := &state.StaticOutput{Root: state.ContainerPath(root), SPA: tries[0][2] != ""}
+	if out.Root.Validate() != nil {
+		return nil, state.StaticKeptUnknownServer
+	}
+	if in.Base != "" {
+		b := state.RoutePathPrefix(in.Base)
+		if b.Validate() != nil {
+			return nil, state.StaticKeptUnknownServer
+		}
+		out.Base = b
+	}
+	return out, ""
+}
+
+// describeStatic is the plan line for the decision.
+func describeStatic(out *state.StaticOutput, kept state.StaticKept) string {
+	if out != nil {
+		line := "Served by the edge without a container: files from " + string(out.Root)
+		if out.SPA {
+			line += ", unknown paths get index.html"
+		}
+		return line
+	}
+	why := map[state.StaticKept]string{
+		state.StaticKeptTurnedOff:     "Run as a container is on",
+		state.StaticKeptCaddyfile:     "the repository has its own Caddyfile",
+		state.StaticKeptWorkspace:     "it builds in a monorepo workspace",
+		state.StaticKeptStartCommand:  "it has a start command",
+		state.StaticKeptUnknownServer: "launchroom couldn't read its static server's setup",
+	}[kept]
+	return "Runs as a container because " + why
 }

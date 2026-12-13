@@ -10,6 +10,7 @@ use App\Enums\Backups\WalArchiveState;
 use App\Enums\Builds\BuilderReason;
 use App\Enums\Builds\BuildHintCode;
 use App\Enums\Builds\ChosenBuilder;
+use App\Enums\Builds\StaticKept;
 use App\Enums\CertFailureKind;
 use App\Enums\CertStatus;
 use App\Enums\ClientCertificateMode;
@@ -41,6 +42,8 @@ use App\Enums\Servers\Virtualization;
 use App\Enums\Sessions\InteractiveSessionKind;
 use App\Enums\Sessions\SessionEndReason;
 use App\Enums\Sessions\StartFailure;
+use App\Enums\StaticSites\StaticSiteFailure;
+use App\Enums\StaticSites\StaticSiteState;
 use App\Enums\TaskFailureClass;
 use App\Enums\Transfers\ImportSourceKind;
 use App\Enums\Updates\UpdateScope;
@@ -144,6 +147,9 @@ test('mirror enums have the schema\'s values', function (string $enum, string $p
     'CertFailureKind' => [CertFailureKind::class, 'report.json#/$defs/CertificateStatus/properties/failureKind'],
     'EnvAliasSource' => [EnvAliasSource::class, 'task-completion.json#/$defs/EnvAlias/properties/from'],
     'DatabaseEngine' => [DatabaseEngine::class, 'task-lease.json#/$defs/AccessSpec/properties/engine'],
+    'StaticKept' => [StaticKept::class, 'task-completion.json#/$defs/BuildSummary/properties/staticKept'],
+    'StaticSiteState' => [StaticSiteState::class, 'report.json#/$defs/StaticSiteStatus/properties/state'],
+    'StaticSiteFailure' => [StaticSiteFailure::class, 'report.json#/$defs/StaticSiteStatus/properties/failure'],
 ]);
 
 test('dashboard enums that differ from the schema say why', function (string $enum, string $pointer, array $onlyOurs, array $onlyTheirs): void {

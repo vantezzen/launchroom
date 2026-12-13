@@ -39,6 +39,11 @@ final readonly class AddDomain
 
     public function handle(ServiceInstance $instance, string $hostname, AuditActor $actor, ?string $redirectTo = null, bool $withWww = false, ?DomainRedirectData $redirect = null): Domain
     {
+        // Nothing runs here to serve it: the provider has its own public address (D150).
+        if ($instance->storage_provider !== null) {
+            throw DomainRuleViolation::on('hostname', "Its files live at {$instance->storage_provider->label()}: use the provider’s public address for them.");
+        }
+
         $hostname = Hostname::normalize($hostname);
 
         if (! Hostname::isValid($hostname) || Hostname::isLocal($hostname)) {

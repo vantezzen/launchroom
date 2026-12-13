@@ -15,6 +15,7 @@ use App\Data\Protocol\V1\Tasks\TransferTarget;
 use App\Data\Protocol\V1\Tasks\VolumeExportSpec;
 use App\Data\Protocol\V1\Tasks\VolumeImportSpec;
 use App\Enums\DaemonFeature;
+use App\Enums\DaemonTaskPurpose;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupDestination;
 use App\Models\DaemonTask;
@@ -136,6 +137,24 @@ final readonly class TransferTasks
     }
 
     /**
+     * The copy of a major database upgrade (D148): every database of the
+     * old version's workload into the new one on the same server, verified
+     * by exact row counts.
+     */
+    public function copyWorkload(Server $server, int $teamId, string $engine, string $targetWorkloadId, string $sourceWorkloadId, bool $parallel): DaemonTask
+    {
+        return $this->create($server, $teamId, new DbImportSpec(
+            mode: 'import',
+            engine: $engine,
+            workload: $targetWorkloadId,
+            resources: $this->resources($parallel),
+            source: DbImportSource::workload($sourceWorkloadId),
+            replace: true,
+            parallel: $parallel ?: null,
+        ), config()->integer('launchroom.transfers.task_timeout_seconds'), purpose: DaemonTaskPurpose::DatabaseUpgrade);
+    }
+
+    /**
      * @param  array{uid: int, gid: int}|null  $owner
      */
     public function importVolume(Server $server, int $teamId, string $volumeId, DataTransfer $file, bool $replace, int $stripComponents, ?array $owner): DaemonTask
@@ -229,7 +248,7 @@ final readonly class TransferTasks
         );
     }
 
-    private function create(Server $server, int $teamId, TaskSpec $spec, int $timeoutSeconds, ?BackupDestination $destination = null, ?string $publicId = null): DaemonTask
+    private function create(Server $server, int $teamId, TaskSpec $spec, int $timeoutSeconds, ?BackupDestination $destination = null, ?string $publicId = null, ?DaemonTaskPurpose $purpose = null): DaemonTask
     {
         return $this->tasks->create(
             $teamId,
@@ -237,6 +256,7 @@ final readonly class TransferTasks
             $timeoutSeconds,
             pin: $server,
             seal: $destination instanceof BackupDestination ? BackupTasks::seal($destination) : null,
+            purpose: $purpose,
             publicId: $publicId,
         );
     }

@@ -41,6 +41,7 @@ final readonly class ServerPages
         private ServerDisk $disk,
         private HibernationSummary $hibernation,
         private ServerIngressSwitchView $ingressSwitch,
+        private PublicEntryOverview $publicEntry,
     ) {}
 
     /**
@@ -130,6 +131,9 @@ final readonly class ServerPages
             'mesh' => $this->mesh->summary($server),
             // How public traffic reaches this edge (docs/05 §4–5).
             'edge' => $server->roles->contains(ServerRole::Edge) ? EdgeIngressStatusData::fromServer($server) : null,
+            // Can the internet reach the team's traffic (D151): the note on a
+            // home edge, a public entry being set up, a server it replaced.
+            'publicEntry' => $this->publicEntry->forTeam($server->team, $user),
             // Realtime channel for the usage tiles and charts (servers.{team}).
             'teamId' => $server->team->public_id,
             // "Replace server" for a dead server, or who replaced it (docs/14 §5.3).

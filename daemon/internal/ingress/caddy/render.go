@@ -82,6 +82,15 @@ type Options struct {
 	// when the running Caddy has no wake module, hibernation is off, or for
 	// the last fallback load without it.
 	Wake *WakeOptions
+	// CloudflareRanges are the peers whose CF-Connecting-IP names the
+	// visitor (D147): Caddy's trusted_proxies with that one client IP
+	// header, so client_ip is the visitor for them and the connection's
+	// address for everyone else. Empty: no proxy is trusted
+	// (LR_CLOUDFLARE_IPS=off). Never from the dashboard.
+	CloudflareRanges []netip.Prefix
+	// RateLimit renders routes' rate limits (lr_rate_limit, D147); false
+	// when the running Caddy has no rate limit module.
+	RateLimit bool
 }
 
 // AccessLogger is the name of the access logger of the HTTPS server.
@@ -91,11 +100,17 @@ const AccessLogger = "lr-access"
 // referrer and user agent to the access line, where traffic.Reductions
 // reduce them before the line leaves Caddy. It matches every request and
 // never terminates.
-func accessLogAppend() obj {
-	return obj{"handle": []any{
+func (o Options) accessLogAppend() obj {
+	h := []any{
 		obj{"handler": "log_append", "key": traffic.FieldReferer, "value": "{http.request.header.Referer}"},
 		obj{"handler": "log_append", "key": traffic.FieldAgent, "value": "{http.request.header.User-Agent}"},
-	}}
+	}
+	if o.RateLimit {
+		// "limited" or "detected" on requests over a rate limit (D147),
+		// evaluated when the response is done.
+		h = append(h, obj{"handler": "log_append", "key": traffic.FieldRateLimit, "value": "{http.vars." + RateLimitVar + "}"})
+	}
+	return obj{"handle": h}
 }
 
 // logging is Caddy's logging config with the access log going to
@@ -215,6 +230,11 @@ type Route struct {
 	// PathDial are the dial addresses of Spec.Paths, by index (empty: that
 	// path answers 503).
 	PathDial [][]string
+	// StaticRoots are the folders inside Caddy's container of the static
+	// sites the route and its paths serve (D149), set by the Manager for
+	// sites whose files are complete; a site without one answers 503 (a
+	// fallback without one is skipped).
+	StaticRoots map[state.StaticSiteID]string
 }
 
 // emptyFingerprint is what {http.request.tls.client.fingerprint} expands to
@@ -456,7 +476,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		httpRoutes = append(httpRoutes, obj{"handle": []any{h}})
 	}
 	if o.AccessLogAddress != "" {
-		httpsRoutes = append(httpsRoutes, accessLogAppend())
+		httpsRoutes = append(httpsRoutes, o.accessLogAppend())
 	}
 	if o.ReachabilityDial != "" {
 		if ap, err := netip.ParseAddrPort(o.ReachabilityDial); err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 {
@@ -470,6 +490,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		httpsRoutes = append(httpsRoutes, check)
 		httpRoutes = append(httpRoutes, check)
 	}
+	httpsRoutes = append(httpsRoutes, o.dropCloudflareHeader())
 	var wafDirs string
 	if o.Waf != nil {
 		var err error
@@ -558,6 +579,9 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			if r.Spec.ClientAuth != nil {
 				sub = append(sub, o.clientAuthRoutes(r.Spec.ClientAuth)...)
 			}
+			// Rate limits before the firewall: a limited request costs no
+			// rule evaluation (D147).
+			sub = append(sub, o.rateLimitRoutes(r.Spec)...)
 			if o.wafOn(r) {
 				sub = append(sub, wafHandlers(r.Spec.ID, wafDirs, o.Trace != nil)...)
 			}
@@ -659,6 +683,12 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 		"errors":          obj{"routes": o.errorRoutes(routes)},
 		"automatic_https": autoHTTPS,
 	}
+	httpServer := obj{
+		"listen": []string{o.listen(o.HTTPPort)},
+		"routes": httpRoutes,
+	}
+	o.trustCloudflare(https)
+	o.trustCloudflare(httpServer)
 	if pol := clientAuthPolicies(routes, o); pol != nil {
 		https["tls_connection_policies"] = pol
 	}
@@ -670,10 +700,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 				"https_port": o.HTTPSPort,
 				"servers": obj{
 					serverHTTPS: https,
-					serverHTTP: obj{
-						"listen": []string{o.listen(o.HTTPPort)},
-						"routes": httpRoutes,
-					},
+					serverHTTP:  httpServer,
 				},
 			},
 			"tls": tlsApp,
@@ -709,6 +736,10 @@ func (o Options) appRoutes(r Route) []any {
 		// Compression first, so it wraps the paths' proxies too.
 		sub = append(sub, encodeRoute())
 		sub = append(sub, o.pathRoutes(r)...)
+	}
+	if r.Spec.Static != nil {
+		// A static site (D149): the edge serves the build's files.
+		return append(sub, o.staticRoutes(r.Spec.Static, r.StaticRoots)...)
 	}
 	wake := o.wakeRoute(r)
 	if wake != nil {
@@ -769,11 +800,64 @@ func (o Options) proxyHandler(dials []string, static bool) obj {
 	proxy["load_balancing"] = lb
 	// X-Real-IP is the visitor's address, for apps and middlewares that read
 	// it instead of X-Forwarded-For. Set, so whatever a client sent is
-	// overwritten, like X-Forwarded-For (no trusted proxies are configured,
-	// so client_ip is the connection's address).
-	proxy["headers"] = obj{"request": obj{"set": obj{RealIPHeader: []string{"{http.vars.client_ip}"}}}}
+	// overwritten, like the forwarded headers.
+	set := forwardedHeaders()
+	set[RealIPHeader] = []string{"{http.vars.client_ip}"}
+	proxy["headers"] = obj{"request": obj{"set": set}}
 	return proxy
 }
+
+// forwardedHeaders are what every proxied request carries, set and never
+// appended (D147, D85, D88): X-Forwarded-For is one value, the resolved
+// visitor (client_ip: the connection's address, or CF-Connecting-IP on a
+// connection from Cloudflare's ranges), and Proto and Host are this edge's.
+// Caddy's own defaults would keep a trusted peer's X-Forwarded-* values,
+// which a client can put into a request through Cloudflare; the framework
+// shims (PHP visitor-ip, SvelteKit XFF_DEPTH=1, Django) read exactly one.
+func forwardedHeaders() obj {
+	return obj{
+		"X-Forwarded-For":   []string{"{http.vars.client_ip}"},
+		"X-Forwarded-Proto": []string{"{http.request.scheme}"},
+		"X-Forwarded-Host":  []string{"{http.request.hostport}"},
+	}
+}
+
+// trustCloudflare makes a server take client_ip from CF-Connecting-IP on
+// connections from Cloudflare's ranges (D147). One header, one value
+// (Cloudflare overwrites it); X-Forwarded-For is never read, because
+// Cloudflare appends to whatever the client sent.
+func (o Options) trustCloudflare(server obj) {
+	if len(o.CloudflareRanges) == 0 {
+		return
+	}
+	ranges := make([]string, 0, len(o.CloudflareRanges))
+	for _, p := range o.CloudflareRanges {
+		ranges = append(ranges, p.String())
+	}
+	server["trusted_proxies"] = obj{"source": "static", "ranges": ranges}
+	server["client_ip_headers"] = []string{CloudflareClientIPHeader}
+}
+
+// dropCloudflareHeader removes CF-Connecting-IP from every request that
+// didn't come from Cloudflare's ranges (all of them without ranges), so an
+// app that reads the header itself can't be handed a made-up visitor by a
+// client connecting directly (D147). Non-terminal, before the routes of the
+// HTTPS server.
+func (o Options) dropCloudflareHeader() obj {
+	r := obj{"handle": []any{obj{"handler": "headers", "request": obj{"delete": []string{CloudflareClientIPHeader}}}}}
+	if len(o.CloudflareRanges) > 0 {
+		ranges := make([]string, 0, len(o.CloudflareRanges))
+		for _, p := range o.CloudflareRanges {
+			ranges = append(ranges, p.String())
+		}
+		r["match"] = []any{obj{"not": []any{obj{"remote_ip": obj{"ranges": ranges}}}}}
+	}
+	return r
+}
+
+// CloudflareClientIPHeader carries the visitor's address on requests from
+// Cloudflare.
+const CloudflareClientIPHeader = "CF-Connecting-IP"
 
 // selectionPolicy is round robin, counted by the trace module when on.
 func (o Options) selectionPolicy() string {
@@ -825,8 +909,7 @@ const PreviewAuthCookie = "__Host-lr-preview"
 // URI in X-Forwarded-Method/X-Forwarded-Uri, and a handle_response route for
 // 2xx answers that falls through to the next routes (the app). Any other
 // answer (e.g. 302 with Location and Set-Cookie) is copied to the client as
-// is. X-Forwarded-For/-Proto/-Host are set by reverse_proxy itself and
-// overwrite client-supplied values (no trusted proxies are configured).
+// is. X-Forwarded-For/-Proto/-Host are set explicitly (forwardAuthHeaders).
 func forwardAuthHandler(fa state.ForwardAuth) obj {
 	scheme, host, port, _ := fa.URL.Parts() // validated by forwardAuthAllowed
 	dial := net.JoinHostPort(host, strconv.Itoa(int(port)))
@@ -853,11 +936,7 @@ func forwardAuthHandler(fa state.ForwardAuth) obj {
 		"handler":   "reverse_proxy",
 		"upstreams": []any{obj{"dial": dial}},
 		"rewrite":   obj{"method": "GET", "uri": state.ForwardAuthPath},
-		"headers": obj{"request": obj{"set": obj{
-			"Host":               []string{"{http.reverse_proxy.upstream.hostport}"},
-			"X-Forwarded-Method": []string{"{http.request.method}"},
-			"X-Forwarded-Uri":    []string{"{http.request.uri}"},
-		}}},
+		"headers":   obj{"request": obj{"set": forwardAuthHeaders()}},
 		"handle_response": []any{obj{
 			"match":  obj{"status_code": []int{2}},
 			"routes": good,
@@ -871,6 +950,17 @@ func forwardAuthHandler(fa state.ForwardAuth) obj {
 		h["transport"] = obj{"protocol": "http", "tls": tls}
 	}
 	return h
+}
+
+// forwardAuthHeaders are the auth request's headers: the dashboard resolves
+// the preview from X-Forwarded-Host, so it is this edge's host, never a
+// value a client sent through a trusted proxy (D147).
+func forwardAuthHeaders() obj {
+	set := forwardedHeaders()
+	set["Host"] = []string{"{http.reverse_proxy.upstream.hostport}"}
+	set["X-Forwarded-Method"] = []string{"{http.request.method}"}
+	set["X-Forwarded-Uri"] = []string{"{http.request.uri}"}
+	return set
 }
 
 // acmeIssuer is an ACME issuer (Let's Encrypt unless overridden for tests),

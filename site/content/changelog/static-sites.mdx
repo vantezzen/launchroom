@@ -1,0 +1,51 @@
+---
+title: Static sites without a container
+date: 2026-12-13
+summary: Vite, Astro, Next.js exports and plain HTML sites are now served by your edge server from the build's files. They run no container and reserve no memory, and rollbacks to recent deployments switch without copying anything.
+screenshot: static-site-node
+tags: [Deploy]
+---
+
+A site that builds to files doesn't need a process to serve them. Until now, launchroom ran each static site in its
+own small web server container. Now every edge server copies the build output out of the image and serves it
+directly. This is the default for every static build: you don't need to change anything, the next deploy does it.
+
+## What it saves
+
+The same Vite site on the same server, deployed once as a container and once from the edge:
+
+<Comparison
+  title="One static site on a server"
+  beforeLabel="Container"
+  afterLabel="Edge"
+  rows={[
+    { label: 'App containers', before: 1, after: 0, decimals: 0 },
+    { label: 'Memory reserved', before: 512, after: 0, unit: 'MB', decimals: 0 },
+  ]}
+  caption="Measured on launchroom's development setup. The container used about 14 MiB while running; placement reserved the default 512 MB for it."
+/>
+
+A static site has nothing to crash, restart or wake, so it never hibernates and never cold-starts. The canvas card
+shows **Static** and 0 MB, and the memory goes to your apps.
+
+## What stays the same
+
+Domains, previews, immutable deployment URLs, path rules, response headers, the web firewall, rate limits, IP
+allow-lists and preview protection work as before. Hashed assets are cached for a year and HTML is checked on every
+visit, so a new deployment shows at once. Text files are sent compressed with zstd or gzip, and single-page apps fall
+back to `index.html`.
+
+Each edge keeps the files of the last three deployments that went live. Rolling back to one of them switches the
+route without copying anything, and visitors who still have the previous page open can load its scripts during a
+switch.
+
+## Which sites
+
+Vite, Create React App, Angular, React Router in SPA mode, Astro without a server adapter, Next.js with
+`output: 'export'`, and plain HTML. Apps that render on the server keep their container, and so does any site
+launchroom isn't sure about: the build plan says why, for example "Runs as a container because the repository has its
+own Caddyfile". To keep a site in a container on purpose, turn on **Run as a container** under **Settings → Build**.
+
+## Learn more
+
+- [Static sites](/docs/builds/static-sites)

@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Data\Protocol\V1\PhpExtension;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ServiceSources;
+use App\Data\Specs\BucketBackingSpec;
 use App\Data\Specs\ConnectionSpec;
 use App\Data\Specs\DomainSpec;
 use App\Data\Specs\EnvironmentMetaSpec;
@@ -20,8 +21,10 @@ use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
 use App\Enums\EnvironmentKind;
 use App\Enums\PreviewStrategy;
+use App\Enums\ServiceKind;
 use App\Enums\VariableLayer;
 use App\Enums\VariableType;
+use App\Models\Buckets\BucketBacking;
 use App\Models\Connection;
 use App\Models\Domain;
 use App\Models\Environment;
@@ -32,6 +35,7 @@ use App\Models\VolumeMount;
 use App\Support\Builds\PhpExtensions;
 use App\Support\Variables\VariableTargeting;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -117,6 +121,7 @@ final readonly class CurrentEnvironmentSpec
         }
 
         $phpExtensions = $this->phpExtensions($byServiceId, $connections);
+        $backings = $this->backings($instances);
         $services = [];
 
         foreach ($byServiceId as $serviceId => $instance) {
@@ -163,7 +168,8 @@ final readonly class CurrentEnvironmentSpec
                 name: $service->name,
                 kind: $service->kind,
                 parentId: $parent?->public_id,
-                source: ServiceSources::toArray($service->source),
+                // A database at its own major version after an upgrade here (D148).
+                source: ServiceSources::toArray($instance->databaseSource() ?? $service->source),
                 icon: $service->icon,
                 enabled: $instance->enabled,
                 branchOverride: $instance->branch_override,
@@ -176,6 +182,7 @@ final readonly class CurrentEnvironmentSpec
                 domains: $domains,
                 volumes: $volumes,
                 phpExtensions: $phpExtensions[$serviceId] ?? [],
+                backing: $backings[$instance->id] ?? null,
             );
         }
 
@@ -303,6 +310,43 @@ final readonly class CurrentEnvironmentSpec
             && ! array_any($targets, static fn (VariableTargetRow $target): bool => $target->environmentId === $environment->id);
 
         return $this->toSpec($variable, $layer, $withheld);
+    }
+
+    /**
+     * Bucket services whose apps use a provider here (D150), one query and
+     * only when the environment has a Bucket service.
+     *
+     * @param  EloquentCollection<int, ServiceInstance>  $instances
+     * @return array<int, BucketBackingSpec> instance id => backing
+     */
+    private function backings(EloquentCollection $instances): array
+    {
+        $buckets = $instances->filter(static fn (ServiceInstance $instance): bool => $instance->service->kind === ServiceKind::Bucket);
+
+        if ($buckets->isEmpty()) {
+            return [];
+        }
+
+        $out = [];
+
+        foreach (BucketBacking::query()->whereIn('service_instance_id', $buckets->modelKeys())->get() as $backing) {
+            if (! $backing->status->appsUseProvider()) {
+                continue;
+            }
+
+            $map = $backing->buckets;
+            ksort($map);
+            $out[$backing->service_instance_id] = new BucketBackingSpec(
+                provider: $backing->provider,
+                endpoint: $backing->endpoint,
+                region: $backing->region,
+                pathStyle: $backing->path_style,
+                buckets: $map,
+                returning: $backing->status->runsOnServer(),
+            );
+        }
+
+        return $out;
     }
 
     private function connectionVariableSpec(Variable $variable): VariableSpec

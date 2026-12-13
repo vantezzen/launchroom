@@ -13,6 +13,7 @@ use App\Models\Server;
 use App\Models\Service;
 use App\Support\GeneratedHostname;
 use App\Support\Hostname;
+use App\Support\Servers\PublicEdges;
 
 /**
  * Picks the generated hostname of a web service in an environment
@@ -66,13 +67,16 @@ final class GeneratedDomains
             return GeneratedHostname::wildcard($service, $environment, $projectLabel, $appsDomain);
         }
 
-        $ip = Server::query()
+        // An edge the internet reaches comes first (D151): a home server
+        // behind NAT only names the address when it is the only edge.
+        $ip = PublicEdges::prefer(Server::query()
             ->where('team_id', $project->team_id)
             ->online()
             ->withRole(ServerRole::Edge)
             ->whereNotNull('public_ipv4')
             ->orderBy('id')
-            ->value('public_ipv4');
+            ->get(['id', 'public_ipv4', 'behind_nat', 'public_reachable']))
+            ->first()?->public_ipv4;
 
         return is_string($ip) ? GeneratedHostname::sslip($service, $environment, $projectLabel, $ip) : null;
     }

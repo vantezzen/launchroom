@@ -16,13 +16,15 @@ use App\Models\User;
 use App\Support\Metrics\Cast;
 use App\Support\Security\CrsRules;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
  * The service panel's Web firewall page (docs/22 §9.6): the mode and
  * paranoia, the last 7 days for this service, its exceptions, edges that
- * can't protect it and its latest events.
+ * can't protect it and its latest events, and what its domains' rate limits
+ * answered (D147).
  */
 final readonly class ServiceFirewall
 {
@@ -53,6 +55,17 @@ final readonly class ServiceFirewall
             $detected += Cast::id($row->detected ?? null);
         }
 
+        // Rate limits (D147): requests over a domain's limit, from the
+        // request metrics: 10-minute rollups for the week up to an hour ago,
+        // minute rows since (the rollup runs every 10 minutes).
+        $boundary = CarbonImmutable::createFromTimestampUTC(intdiv($now->getTimestamp() - 3600, 600) * 600)->toIso8601String();
+        $rate = DB::table('request_metric_samples')
+            ->where('service_instance_id', $instance->id)
+            ->where(static fn (Builder $q): Builder => $q
+                ->where(static fn (Builder $q): Builder => $q->where('resolution', 10)->where('at', '>=', $start->toIso8601String())->where('at', '<', $boundary))
+                ->orWhere(static fn (Builder $q): Builder => $q->where('resolution', 1)->where('at', '>=', $boundary)))
+            ->selectRaw('coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected')
+            ->first();
         $gate = Gate::forUser($user);
         $networks = $gate->allows('viewClientNetworks', [SecurityFinding::class, $instance->team]);
         $watching = $this->waf->watching($instance->team_id, $refs, $instance->id);
@@ -91,6 +104,9 @@ final readonly class ServiceFirewall
             exclusionsUrl: "{$ref->href}/firewall/exclusions",
             investigateUrl: "{$ref->href}/investigate",
             canInvestigate: $gate->allows('create', [SecurityInvestigation::class, $instance]),
+            rateLimited: Cast::id($rate->limited ?? null),
+            rateDetected: Cast::id($rate->detected ?? null),
+            rateLimitedDomains: $instance->domains()->whereNotNull('rate_limit')->count(),
         );
     }
 }

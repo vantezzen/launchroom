@@ -54,7 +54,8 @@ server's **Settings → Placement**.
 
 An edge receives traffic from the internet on ports 80 and 443. At home that only works with a public IP and those
 ports forwarded on your router. Behind CGNAT (many fibre, cable and mobile connections) it doesn't work. Let a public
-server serve traffic. It reaches apps running at home over the private network. A Mac never serves traffic: its
+server serve traffic. It reaches apps running at home over the private network: **Add server → Public server in
+front** sets that up, see [Run launchroom at home](/docs/servers/run-at-home). A Mac never serves traffic: its
 Docker runs in a Linux VM whose ports aren't on your network.
 
 ## Laptops

@@ -4,6 +4,48 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Public entry for servers behind NAT (2026-12-13, D151)
+
+Additive, no feature flag (a report field; older dashboards ignore it).
+
+- `Report.host.publicAddresses.behindNat?`: the detected public IPv4 is on none of the host's own interfaces (virtual interfaces such as Docker bridges and `tailscale0` don't count), so a router or a provider's 1:1 NAT sits in front. A hint for the dashboard's signed reachability check of the server's address on port 80 (the existing `/.well-known/launchroom/check/<nonce>`, with the IPv4 address as the host), never a verdict on its own. Fixture: `report.behind-nat.json`.
+
+### Bucket backing moves (2026-12-13, D150)
+
+Additive. New daemon feature `objectCopyBackings`, announced with `dataTransfer` (and `objectCopy`).
+
+- `ObjectSource.kind` `workload` (`objectCopyBackings`): `{workload, port, path?, region, accessKeyEnv, secretKeyEnv, bucket, prefix?}`, a bucket of a workload of the verified NodeState read on its own container address with the keys of its own env. `s3` and `urls` sources refuse these fields.
+- `ObjectTarget.kind?` `workload` (default when absent) or `s3` (`objectCopyBackings`): `{kind: s3, endpoint, region, bucket, prefix?, pathStyle?, credentials}`, dialed through the remote file rules, keys a TaskEnv sealed to the server and task with exactly `TARGET_ACCESS_KEY_ID` and `TARGET_SECRET_ACCESS_KEY`. The bucket must exist (`createBucket` refused); no local disk check. A workload target refuses `endpoint`, `pathStyle` and `credentials`. `ObjectTarget.workload`, `port`, `accessKeyEnv` and `secretKeyEnv` are now optional in the schema (required for workload targets by validation).
+- vocabulary.json: feature `objectCopyBackings`; value features `ObjectSourceKind.workload`, `ObjectTargetKind.s3`. Fixture: `task-lease.object-copy-backing.json`.
+
+### Static sites served by the edge (2026-12-13, D149)
+
+Additive. New daemon feature `edgeStatic`, announced while the edge's running Caddy shows the static volume (`lr-system-static`, mounted read-only at `/srv/launchroom/static`) that launchroomd writes (`LR_STATIC_DIR`, default `/static`).
+
+- `NodeState.staticSites?` (`edgeStatic`): `[{id, image, root, service}]` (≤ 1024, unique ids). `id` (`staticSiteId`, 64 lowercase hex) is the SHA-256 of `"<image>\n<root>"`, checked by launchroomd; `image` must be an app image of launchroom's registry (`127.0.0.1:5000/apps/…`); `root` a `containerPath`. launchroomd pulls the image, copies `root` out of it through a never-started container (dockerd-guard class `static`, no network, no mounts, no start, no upload), adds `.zst` and `.gz` copies, and deletes a site's files 2 minutes after it left the list.
+- `RouteSpec.static?` and `RoutePath.static?` (`edgeStatic`): `{site, spa?, base?}`: the route (or path) is served by `file_server` from the site (must be listed in `staticSites`) instead of proxied; no upstreams; never with `stopped`, `maintenance`, `redirect` or `clientAuth`. Lookup: path, path + `.html`, path's `index.html`; a miss is `/index.html` (200) with `spa` except under hashed asset folders, else the site's `/404.html` (404), else the edge's 404 page. `base` is stripped first. Hashed assets get `Cache-Control: public, max-age=31536000, immutable`, everything else `no-cache`; both get `X-Content-Type-Options: nosniff`.
+- `Report.staticSites?`: `[{id, state: pending|ready|failed, files?, bytes?, failure?: image|no_root|too_large|too_many_files|disk|internal, message?}]` for the listed sites. Limits: 1 GiB and 100,000 files per site; a copy stops below 512 MiB of free disk.
+- `BuildSummary.static?` `{root, spa?, base?}` (a static build the edge can serve) and `.staticKept?` (`own-caddyfile`, `workspace`, `start-command`, `turned-off`, `unknown-server`: why a static site keeps its container); never both. Decision `edge-static` in the `static-spa` preset (version 2) and the new `static-files` preset (Railpack's staticfile provider); in `disabledDecisions` it keeps the container.
+- vocabulary.json: feature `edgeStatic`; field features `NodeState.staticSites`, `RouteSpec.static`, `RoutePath.static`; build recipe `static-spa2 static-files1`. Fixtures: `node-state.static-site.json`, `report.static-sites.json`.
+
+### Cloudflare in front and rate limits at the edge (2026-12-13, D147)
+
+Additive. New daemon features `cloudflareTrust` (announced unless `LR_CLOUDFLARE_IPS=off`) and `rateLimit` (announced while the running launchroom-caddy carries the label `io.vantezzen.launchroom.ratelimit=1`).
+
+- `RouteSpec.rateLimit?` (`rateLimit`): `{mode: block|log, rules: [{prefix?, requests 1-100000, windowSeconds 1-3600}] (1-8, unique), except?: [RoutePathPrefix] (≤ 16, unique)}`. Never on redirect, stopped, maintenance or client-certificate routes.
+- `RequestMetricSample.rateLimited?` and `.rateDetected?`: requests over a rate limit in the minute (block: answered 429; log only: would have been), both within `requests`.
+- `Report.host.features` may list up to 128 features (was 64).
+- vocabulary.json: features `cloudflareTrust`, `rateLimit`; field feature `RouteSpec.rateLimit`; limits `rateLimitRules`, `rateLimitExcept`, `rateLimitRequests`, `rateLimitWindowSeconds`; `cloudflareRanges` (the ranges pinned in this release). Fixture: `node-state.rate-limit.json`.
+- No protocol change, behaviour: edges trust `CF-Connecting-IP` from Cloudflare's ranges only, match allow-lists on the resolved client address and send apps and forward auth a single `X-Forwarded-For` plus this edge's `X-Forwarded-Proto` and `X-Forwarded-Host`.
+
+### Major database upgrades (2026-12-13, D148)
+
+Additive. New daemon feature `dbUpgrade`, announced with `dataTransfer`.
+
+- `DbImportSource.kind` `workload` (`dbUpgrade`) with `workload` (a `WorkloadID`): another database workload of this server's verified NodeState on the target's environment network, read with the credentials of its own sealed env. Imports only; engines `postgres`, `mysql`, `mariadb`; not the target itself; no `targetDatabase`, no `profile`; `parallel` allowed (Postgres). launchroomd copies every database the source holds (its own first; Postgres' `postgres` database only when it holds anything; names outside `databaseIdent` refuse the copy) with the target image's client tools in the import throwaway, then counts every table's rows exactly on both sides and fails on any difference. The source is only read.
+- `DataImportResult.databases?` (how many databases were copied) and `.verified?` (true after a matching count); `tables` and `rows` are then exact.
+- vocabulary.json: feature `dbUpgrade`; value feature `ImportSourceKind.workload`; field feature `DbImportSource.workload`. Fixture: `task-lease.db-upgrade.json`.
+
 ### The final copy of an import (2026-12-07, D145, imports phase 3)
 
 Additive. New daemon feature `finalCopy` (always announced).

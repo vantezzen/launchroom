@@ -13,7 +13,8 @@ use Spatie\LaravelData\Data;
  * file, a connection URL, a dump file at an https URL (`remote_file`,
  * D134) with a size cap, or a database container of another platform on
  * the same server (`same_host`, D142: the URL carries only its login and
- * database; launchroomd finds the container by name). Every URL is sealed
+ * database; launchroomd finds the container by name), or another database
+ * workload of the same server (`workload`, D148). Every URL is sealed
  * to the server (a TaskEnv holding exactly SOURCE_URL,
  * App\Support\Crypto\TaskSealer).
  */
@@ -23,7 +24,7 @@ final class DbImportSource extends Data
     public const int MAX_REMOTE_BYTES = 1 << 40;
 
     /**
-     * @param  'file'|'url'|'remote_file'|'same_host'  $kind
+     * @param  'file'|'url'|'remote_file'|'same_host'|'workload'  $kind
      */
     public function __construct(
         public string $kind,
@@ -31,7 +32,17 @@ final class DbImportSource extends Data
         public ?Sealed $url = null,
         public ?int $maxBytes = null,
         public ?SameHostSource $sameHost = null,
+        /** `workload`: another database workload of the same server and environment, every database copied and verified (D148). */
+        public ?string $workload = null,
     ) {}
+
+    /**
+     * The old major version's workload of an upgrade (D148).
+     */
+    public static function workload(string $workloadId): self
+    {
+        return new self('workload', workload: $workloadId);
+    }
 
     public static function file(TransferRef $file): self
     {

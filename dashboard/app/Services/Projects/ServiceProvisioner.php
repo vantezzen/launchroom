@@ -26,6 +26,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Models\Volume;
+use App\Services\Buckets\BucketBackings;
 use App\Services\Domains\GeneratedDomains;
 use App\Services\Variables\VariableStore;
 
@@ -35,7 +36,9 @@ use App\Services\Variables\VariableStore;
  * the engine's volume and per-environment generated credentials for
  * databases (docs/06 §3.1: generated once per environment), and a generated
  * domain for app services and image services with a port (docs/05 §5), and
- * the firewall exceptions a template brought (D137). Callers own the
+ * the firewall exceptions a template brought (D137). A Bucket service's
+ * files live on the server unless a preview's base opted in to sharing
+ * its provider (D150). Callers own the
  * transaction and authorization.
  */
 final readonly class ServiceProvisioner
@@ -45,6 +48,7 @@ final readonly class ServiceProvisioner
         private StorageEngines $storage,
         private VariableStore $variables,
         private GeneratedDomains $domains,
+        private BucketBackings $backings,
     ) {}
 
     public function provision(Service $service, Environment $environment, ?ServiceInstance $template = null, ?DeploySettings $deploy = null, ?User $actor = null): ServiceInstance
@@ -102,6 +106,12 @@ final readonly class ServiceProvisioner
                     $this->variables->create($project, $service, $variable->key, $variable->value, $variable->type, $target, actor: $actor);
                 }
             });
+        }
+
+        // A preview of an environment whose files live at a provider gets its
+        // own bucket on the server, unless previews opted in (D150).
+        if ($storage instanceof StorageEngineDriver && $template instanceof ServiceInstance) {
+            $this->backings->inherit($template, $instance, $environment, $actor);
         }
 
         // Firewall exceptions a template brought (D137) belong to the service:

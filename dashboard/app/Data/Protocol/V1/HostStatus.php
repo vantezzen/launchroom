@@ -150,7 +150,7 @@ final class HostStatus extends Data
             'links.*.error' => ['sometimes', 'string', 'max:256'],
             'links.*.throughputMbps' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:400000', 'required_with:links.*.throughputAt'],
             'links.*.throughputAt' => ['sometimes', 'nullable', 'required_with:links.*.throughputMbps', ...$time],
-            'features' => ['sometimes', 'nullable', 'array', 'max:64'],
+            'features' => ['sometimes', 'nullable', 'array', 'max:128'],
             'features.*' => ['string', 'regex:'.Grammar::DAEMON_FEATURE],
             // Which dashboard URL launchroomd uses (docs/05 §4.1), stored by RecordReport.
             // required_array_keys, not required_with: nested rules see the report's root keys (Report.controlPlane).
@@ -190,6 +190,7 @@ final class HostStatus extends Data
             'publicAddresses.ipv4' => ['sometimes', 'string', 'ipv4'],
             'publicAddresses.ipv6' => ['sometimes', 'string', 'ipv6'],
             'publicAddresses.detectedAt' => ['required_with:publicAddresses', ...$time],
+            'publicAddresses.behindNat' => ['sometimes', 'boolean'],
             'docker' => ['sometimes', 'nullable', 'array', 'required_array_keys:reachable,checkedAt'],
             'docker.reachable' => ['sometimes', 'boolean'],
             'docker.checkedAt' => ['sometimes', ...$time],

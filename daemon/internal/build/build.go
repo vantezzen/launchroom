@@ -626,10 +626,28 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 			LaravelStart: preset != nil && presetApplied(preset, presets.LaravelStartScriptDecision),
 		}, s, sink)
 	}
-	if rp.info.Provider == "node" && rp.info.Metadata["nodeIsSPA"] == "true" && ws == nil {
+	spa := rp.info.Provider == "node" && rp.info.Metadata["nodeIsSPA"] == "true"
+	if spa || rp.info.Provider == "staticfile" {
 		_, ownCaddy := root.Lstat(phpCaddyfileAsset)
 		_, ownTemplate := root.Lstat("Caddyfile.template")
-		adjustStaticPlan(rp.result.Plan, ownCaddy == nil || ownTemplate == nil, multiPageSite(facts), viteBase(root.FS()), bs, s, sink)
+		own := ownCaddy == nil || ownTemplate == nil
+		base := ""
+		if spa {
+			base = viteBase(root.FS())
+			if ws == nil {
+				adjustStaticPlan(rp.result.Plan, own, multiPageSite(facts), base, bs, s, sink)
+			}
+			if slices.Contains(bs.DisabledDecisions, state.Slug(staticBaseDecision)) {
+				base = ""
+			}
+		}
+		// After the container's adjustments: the edge serves what the
+		// container would (D149).
+		s.Static, s.StaticKept = staticSite(rp.result.Plan, staticSiteInput{
+			Provider: rp.info.Provider, OwnCaddyfile: own, Workspace: ws != nil, StartCommand: bs.StartCommand,
+			Off: slices.Contains(bs.DisabledDecisions, state.Slug(state.EdgeStaticDecision)), Base: base,
+		})
+		sink.Line("plan", state.StreamStdout, describeStatic(s.Static, s.StaticKept))
 	}
 	if preset != nil && preset.Framework != "" {
 		s.Framework = ident(preset.Framework)

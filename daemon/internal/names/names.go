@@ -57,7 +57,10 @@ const (
 	// containers that may join ImportNetwork.
 	HelperImport      = "import"
 	HelperImportCheck = "import-check"
-	RoleUpdater       = "updater"
+	// HelperStatic marks the never-started helper a static site's files
+	// are read from (an app image, D149).
+	HelperStatic = "static"
+	RoleUpdater  = "updater"
 )
 
 // System components: NodeState.system keys and LabelSystem values.
@@ -84,6 +87,7 @@ const (
 	VolumeHelperPrefix = "lr-vol-"
 	AccessHelperPrefix = "lr-acc-"
 	ForeignReadPrefix  = "lr-xvol-"
+	StaticHelperPrefix = "lr-stat-"
 	UpdaterPrefix      = SystemPrefix + "update-"
 	// LocalImagePrefix is the repository prefix of images launchroomd
 	// imports itself (the volume helper).
@@ -119,6 +123,11 @@ const (
 	VolumeHelperImage = LocalImagePrefix + "volume-helper:1"
 	// HelperMount is where volume and access helpers mount their volume.
 	HelperMount = "/data"
+	// StaticVolume holds the static sites the edge serves (D149): the
+	// install's compose file creates it and mounts it in launchroomd's
+	// container; Caddy mounts it read-only at CaddyStaticMount.
+	StaticVolume     = SystemPrefix + "static"
+	CaddyStaticMount = "/srv/launchroom/static"
 )
 
 // The self-update supervisor runs launchroomd's own binary with this
@@ -135,6 +144,7 @@ var (
 	ReVolumeHelper = regexp.MustCompile(`^` + VolumeHelperPrefix + `[a-f0-9]{12}$`)
 	ReAccessHelper = regexp.MustCompile(`^` + AccessHelperPrefix + `[a-f0-9]{12}$`)
 	ReForeignRead  = regexp.MustCompile(`^` + ForeignReadPrefix + `[a-f0-9]{12}$`)
+	ReStaticHelper = regexp.MustCompile(`^` + StaticHelperPrefix + `[a-f0-9]{12}$`)
 	ReUpdater      = regexp.MustCompile(`^` + UpdaterPrefix + `[a-z0-9]{26}$`)
 )
 
@@ -163,6 +173,9 @@ func VolumeHelper() string { return VolumeHelperPrefix + randomHex(6) }
 
 // ForeignReadHelper returns a fresh foreign-read helper container name.
 func ForeignReadHelper() string { return ForeignReadPrefix + randomHex(6) }
+
+// StaticHelper returns a fresh static-site helper container name.
+func StaticHelper() string { return StaticHelperPrefix + randomHex(6) }
 
 // AccessHelper returns a fresh access helper container name.
 func AccessHelper() string { return AccessHelperPrefix + randomHex(6) }

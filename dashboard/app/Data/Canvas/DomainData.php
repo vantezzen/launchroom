@@ -8,6 +8,7 @@ use App\Data\Domains\CertificateData;
 use App\Data\Domains\DnsCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
+use App\Data\Domains\DomainRateLimitData;
 use App\Data\Domains\DomainRedirectData;
 use App\Enums\DomainKind;
 use App\Enums\Domains\DnsProvider;
@@ -64,5 +65,9 @@ final class DomainData extends Data
         public ?string $zone = null,
         /** Where the zone's DNS is managed, from its nameservers (null: unknown). */
         public ?DnsProvider $dnsProvider = null,
+        /** Requests per visitor at the edge (D147); null: no limit. */
+        public ?DomainRateLimitData $rateLimit = null,
+        /** The latest DNS check found Cloudflare's proxy in front (D147). */
+        public bool $throughCloudflare = false,
     ) {}
 }

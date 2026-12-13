@@ -7,6 +7,7 @@ use App\Enums\ServicePanelTab;
 use App\Enums\ServiceSettingsSection;
 use App\Http\Controllers\AppUpdates\AppUpdateController;
 use App\Http\Controllers\AppUpdates\AppUpdateListController;
+use App\Http\Controllers\Buckets\BucketStorageController;
 use App\Http\Controllers\Logs\LogDownloadController;
 use App\Http\Controllers\Projects\CanvasController;
 use App\Http\Controllers\Projects\ConfigFileController;
@@ -181,6 +182,16 @@ Route::middleware(['web', 'auth', 'verified'])
             ->name('projects.services.volume-mounts.destroy');
         Route::patch('p/{project}/{environment}/s/{service}/image', [ServiceSettingsController::class, 'changeImage'])->name('projects.services.image');
         Route::patch('p/{project}/{environment}/s/{service}/buckets', [ServiceSettingsController::class, 'changeBuckets'])->name('projects.services.buckets');
+        // Where a Bucket service's files live, per environment (D150).
+        Route::post('p/{project}/{environment}/s/{service}/storage', [BucketStorageController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('projects.services.storage.store');
+        Route::patch('p/{project}/{environment}/s/{service}/storage', [BucketStorageController::class, 'update'])
+            ->middleware('throttle:20,1')
+            ->name('projects.services.storage.update');
+        Route::delete('p/{project}/{environment}/s/{service}/storage', [BucketStorageController::class, 'destroy'])->name('projects.services.storage.destroy');
+        Route::post('p/{project}/{environment}/s/{service}/storage/retry', [BucketStorageController::class, 'retry'])->name('projects.services.storage.retry');
+        Route::post('p/{project}/{environment}/s/{service}/storage/cancel', [BucketStorageController::class, 'cancel'])->name('projects.services.storage.cancel');
         // App updates (D106, docs/04 §14): the team's list on Projects, then one service's.
         Route::get('-/app-updates', [AppUpdateListController::class, 'index'])
             ->middleware('throttle:120,1')

@@ -87,7 +87,7 @@ final class MetricSamples
      * Counts that don't add up (status classes or latency buckets above
      * `requests`) drop the item; a malformed histogram drops only the histogram.
      *
-     * @return list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null}>
+     * @return list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null, rate_limited: int, rate_detected: int}>
      */
     public static function requests(mixed $metrics, CarbonImmutable $now): array
     {
@@ -117,6 +117,14 @@ final class MetricSamples
                 continue;
             }
 
+            // Requests over a rate limit (D147), within the minute's requests.
+            $limited = self::int($item['rateLimited'] ?? 0, PHP_INT_MAX) ?? 0;
+            $detected = self::int($item['rateDetected'] ?? 0, PHP_INT_MAX) ?? 0;
+
+            if ($limited + $detected > $requests) {
+                $limited = $detected = 0;
+            }
+
             $rows[$route.'@'.$at->getTimestamp()] = [
                 'route_id' => $route,
                 'at' => $at,
@@ -128,6 +136,8 @@ final class MetricSamples
                 'bytes_in' => self::int($item['bytesIn'] ?? 0, PHP_INT_MAX) ?? 0,
                 'bytes_out' => self::int($item['bytesOut'] ?? 0, PHP_INT_MAX) ?? 0,
                 'latency' => self::histogram($item['latencyMs'] ?? null, $requests),
+                'rate_limited' => $limited,
+                'rate_detected' => $detected,
             ];
         }
 

@@ -52,3 +52,13 @@ func TestReportPublicAddressesValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestReportBehindNat(t *testing.T) {
+	r, err := Decode[Report]([]byte(readFixture(t, "report.behind-nat.json")))
+	if err != nil {
+		t.Fatalf("fixture refused: %v", err)
+	}
+	if r.Host == nil || r.Host.PublicAddresses == nil || !r.Host.PublicAddresses.BehindNat {
+		t.Fatalf("behindNat not decoded: %+v", r.Host)
+	}
+}

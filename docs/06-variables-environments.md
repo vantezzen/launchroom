@@ -256,6 +256,10 @@ Envelope encryption ([09](09-security.md)):
   - in Compare & promote: "copy value" between production and a preview is blocked.
 - Turning the policy on is refused while secrets violate it. Every message names the key and service.
 
+### 3.8 Bucket files at a provider (D150)
+
+A Bucket service's backing variables (`S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`) are per-environment rows like any driver-created variable. When the environment's files move to a provider ([14](14-backup-and-restore.md) §16), launchroom replaces those rows of that environment with the provider's values (the keys as secrets); moving back writes the storage engine's values again (its root keys stay where they were). `S3_BUCKET` is a system variable and follows the backing (the bucket at the provider). Connections reference the service's variables, so apps keep the same names in every environment. The rows are never promoted, and a preview gets the engine's values (its own bucket on the server) unless the backing opted in to previews using the provider.
+
 ## 4. Staged changes
 
 Staged changes work without draft tables:

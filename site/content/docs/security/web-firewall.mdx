@@ -49,9 +49,21 @@ A page that says the request was blocked by the web firewall, with a reference. 
 
 ## Proxies
 
-Behind a proxy or a load balancer (Cloudflare, for example), the client network the firewall sees is the proxy's. Requests from different visitors can then share one network.
+Behind Cloudflare's proxy the firewall sees each visitor's own address: the edge takes it from Cloudflare's `CF-Connecting-IP` header, but only on connections from Cloudflare's published addresses. See [Using Cloudflare](/docs/projects/using-cloudflare). Behind another proxy or a load balancer, the client network the firewall sees is the proxy's, and requests from different visitors can share one network.
 
-Your app gets the visitor's address in `X-Forwarded-For` and `X-Real-IP`. The edge sets both on every request and overwrites what the client sent, so a visitor can't pretend to be someone else.
+Your app gets the visitor's address in `X-Forwarded-For` and `X-Real-IP`, always one address. The edge sets both on every request and overwrites what the client sent, so a visitor can't pretend to be someone else.
+
+## Rate limits
+
+Next to the firewall, each custom domain can limit how many requests one visitor sends. Set it in the domain's **Routing** section:
+
+- **Off**, **Log only** (requests over the limit are counted and still reach your app) or **Block** (they get a "Too many requests" page, HTTP 429, with `Retry-After` in seconds).
+- Up to 8 rules. A rule covers a path such as `/login` (and everything below it, in any letter case) or the whole domain, with a limit: **Sign-in and forms** 10 per minute, **API** 300 per minute, **Whole site** 600 per minute, or a custom number of requests per 10 seconds, minute, 10 minutes or hour.
+- Up to 16 excluded paths that never count, such as `/health` or a webhook.
+
+One visitor is one IPv4 address or one IPv6 /64 network. A visitor can send a burst up to the limit at once, then requests spread evenly over the window: with 10 per minute, 10 at once and then one every 6 seconds. Offices and mobile networks put many people behind one address, so start with **Log only** to see whether a limit would hit them.
+
+Rate limits run before the firewall, so a limited request costs your server almost nothing. Each server that receives traffic counts on its own: with two of them, a visitor can reach up to twice the limit. The service's **Settings → Web firewall** page shows how many requests the rate limits answered in the last 7 days, and the **Security** page shows the total for all your services in the range you pick.
 
 ## Performance
 

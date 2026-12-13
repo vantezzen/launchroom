@@ -3,7 +3,7 @@ title: JavaScript frameworks
 description: Nuxt, SvelteKit, Astro, React Router, Remix, TanStack Start, Angular SSR, Gatsby and Node servers on launchroom.
 ---
 
-Every JavaScript app that runs a server gets a preset. Apps that build to static files (Vite, Create React App, static Astro, Angular without server rendering) are served as [static sites](#static-sites). Next.js has its [own guide](/docs/builds/frameworks/nextjs).
+Every JavaScript app that runs a server gets a preset. Apps that build to static files (Vite, Create React App, static Astro, Angular without server rendering) are served as [static sites](/docs/builds/static-sites) without a container. Next.js has its [own guide](/docs/builds/frameworks/nextjs).
 
 ## Shared by every JavaScript server
 
@@ -61,13 +61,14 @@ Express, Fastify, Hono, Koa and Nest apps, and any other app with a `package.jso
 
 ## Static sites
 
-Vite, Create React App, Angular and static Astro or Next.js exports build to files that Caddy serves on port 8080:
+Vite, Create React App, Angular and static Astro or Next.js exports build to files. launchroom serves them from your
+edge servers without a container: see [static sites](/docs/builds/static-sites).
 
 - Hashed assets (`/assets/`, `/_astro/`, `/_next/static/`, `/static/js|css|media/`) are cached for a year. Everything else is revalidated on each visit.
 - Single-page apps fall back to `index.html`. Multi-page sites (Astro, Next.js export, Gatsby) answer unknown paths with their `404.html` and a 404 status.
 - A Vite `base` such as `/app/` is served under that path.
 
-Set `RAILPACK_NO_SPA=1` as a build variable to turn off the static-site handling, or `RAILPACK_SPA_OUTPUT_DIR` to change the output folder.
+Set `RAILPACK_NO_SPA=1` as a build variable to build a server instead, or `RAILPACK_SPA_OUTPUT_DIR` to change the output folder.
 
 ## What you might still do
 

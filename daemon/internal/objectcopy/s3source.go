@@ -11,22 +11,37 @@ import (
 	"sync/atomic"
 
 	"github.com/vantezzen/launchroom/daemon/internal/s3"
+	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
-// sourceClient connects to an s3 source through the remote file rules.
-func sourceClient(o Options, src *state.ObjectSource, creds credentials) (*s3.Client, error) {
-	u, err := url.Parse(string(src.Endpoint))
+// openSource connects to the source bucket: an s3 endpoint through the
+// remote file rules with the keys sealed to this server and task, or
+// (kind workload, D150) a workload's own S3 API on its container address.
+func openSource(ctx context.Context, o Options, task state.TaskID, src *state.ObjectSource) (*s3.Client, error) {
+	if src.Kind == state.ObjectSourceWorkload {
+		return dialWorkload(ctx, o, src.Workload, src.Port, src.Path, src.Region, src.AccessKeyEnv, src.SecretKeyEnv, "source")
+	}
+	creds, err := openCredentials(o, task, src.Credentials)
 	if err != nil {
-		return nil, errors.New("object copy: the source endpoint isn't a URL")
+		return nil, err
+	}
+	return remoteClient(o, string(src.Endpoint), string(src.Path), string(src.Region), src.Bucket, src.PathStyle, creds.access, creds.secretKey, creds.token, "source")
+}
+
+// remoteClient connects to an S3 endpoint through the remote file rules.
+func remoteClient(o Options, endpoint, path, region string, bucket state.ObjectBucket, pathStyle bool, access, secretKey, token secret.Secret, role string) (*s3.Client, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("object copy: the %s endpoint isn't a URL", role)
 	}
 	if u.Scheme == "http" && !o.Remote.AllowsHTTP() {
 		return nil, errors.New("plain http is only allowed to addresses in LR_FIREWALL_ALLOW_PRIVATE; use an https:// endpoint")
 	}
 	return s3.New(s3.Config{
-		Endpoint: string(src.Endpoint), Path: string(src.Path), Region: string(src.Region),
-		PathStyle: src.PathStyle || src.Path != "" || !src.Bucket.DNSSafe() || isIP(u.Hostname()),
-		Access:    creds.access, Secret: creds.secretKey, SessionToken: creds.token,
+		Endpoint: endpoint, Path: path, Region: region,
+		PathStyle: pathStyle || path != "" || !bucket.DNSSafe() || isIP(u.Hostname()),
+		Access:    access, Secret: secretKey, SessionToken: token,
 		Transport: o.Remote.Transport(u.Scheme),
 	})
 }
@@ -87,12 +102,8 @@ func listPageRetry(ctx context.Context, o Options, c *s3.Client, src *state.Obje
 	return page, nil
 }
 
-func copyS3(ctx context.Context, o Options, spec *state.ObjectCopySpec, creds credentials, p *progress) (*state.ObjectCopyResult, error) {
+func copyS3(ctx context.Context, o Options, task state.TaskID, spec *state.ObjectCopySpec, c *s3.Client, p *progress) (*state.ObjectCopyResult, error) {
 	src := spec.Source
-	c, err := sourceClient(o, src, creds)
-	if err != nil {
-		return nil, err
-	}
 	l, err := count(ctx, o, c, src, spec.MaxBytes, spec.ObjectLimit(), p)
 	if err != nil {
 		return nil, err
@@ -101,7 +112,7 @@ func copyS3(ctx context.Context, o Options, spec *state.ObjectCopySpec, creds cr
 	if spec.Mode == state.ObjectInspect {
 		res.SampleKeys, res.OverLimit = l.sample, l.over
 		if spec.Target != nil && !l.over {
-			if err := inspectTarget(ctx, o, spec, c, res, p); err != nil {
+			if err := inspectTarget(ctx, o, task, spec, c, res, p); err != nil {
 				return nil, err
 			}
 		}
@@ -113,17 +124,18 @@ func copyS3(ctx context.Context, o Options, spec *state.ObjectCopySpec, creds cr
 		}
 		return nil, fmt.Errorf("the bucket holds more than the %s you allowed", humanBytes(spec.MaxBytes))
 	}
-	if err := checkDisk(o, l.bytes+l.bytes/10+diskMargin, "the copy needs "+humanBytes(l.bytes)); err != nil {
+	dk := diskOptions(o, spec.Target)
+	if err := checkDisk(dk, l.bytes+l.bytes/10+diskMargin, "the copy needs "+humanBytes(l.bytes)); err != nil {
 		return nil, err
 	}
-	tg, err := openTarget(ctx, o, spec.Target)
+	tg, err := openTarget(ctx, o, task, spec.Target)
 	if err != nil {
 		return nil, err
 	}
 	p.set(PhaseCopying, l.objects, l.bytes)
 	var present, copied, copiedBytes atomic.Int64
 	var fails failures
-	disk := &diskWatch{o: o}
+	disk := &diskWatch{o: dk}
 	work := func(obj s3.Object) error {
 		if err := validKey(obj.Key); err != nil {
 			fails.add(obj.Key, err)
@@ -243,11 +255,10 @@ func copyObject(ctx context.Context, o Options, c *s3.Client, bucket string, obj
 }
 
 // inspectTarget counts the objects the target holds already.
-func inspectTarget(ctx context.Context, o Options, spec *state.ObjectCopySpec, c *s3.Client, res *state.ObjectCopyResult, p *progress) error {
-	tg, err := openTarget(ctx, o, &state.ObjectTarget{
-		Workload: spec.Target.Workload, Port: spec.Target.Port, Path: spec.Target.Path, Region: spec.Target.Region,
-		AccessKeyEnv: spec.Target.AccessKeyEnv, SecretKeyEnv: spec.Target.SecretKeyEnv, Bucket: spec.Target.Bucket, Prefix: spec.Target.Prefix,
-	})
+func inspectTarget(ctx context.Context, o Options, task state.TaskID, spec *state.ObjectCopySpec, c *s3.Client, res *state.ObjectCopyResult, p *progress) error {
+	t := *spec.Target
+	t.CreateBucket = false // an inspection never writes
+	tg, err := openTarget(ctx, o, task, &t)
 	if err != nil {
 		// A target bucket that doesn't exist yet holds nothing.
 		if s3.IsNotFound(errors.Unwrap(err)) || s3.IsNotFound(err) {

@@ -134,6 +134,16 @@ Rootless Docker can't set negative values; there the guard and launchroomd get 0
 ```
 The build box dials out to the dashboard's public URL, enrolls, gets a Headscale pre-auth key, joins the mesh, leases build tasks and pushes to Zot over the mesh. It needs zero inbound ports.
 
+### 4.2a Home server behind a public server (D151)
+
+```
+ Internet ─▶ VPS (public, ~1 GB)                 Home (NAT or CGNAT, no inbound)
+            daemon (edge only), caddy   ═══WG═══▶ home server: daemon (runtime, build), apps, data
+            domains, certificates,                 and the control plane, if it runs here
+            static sites                           (it keeps its edge role for the dashboard)
+```
+The VPS joins with Add server → Public server in front. Once the dashboard's check reaches it from the internet, the edge role of the team's servers behind NAT moves to it and DNS records point at it ([05](05-networking-ingress.md) §4.4). The dashboard itself must still be reachable on 443 for the VPS to join.
+
 ### 4.3 Many servers with HA ingress
 
 ```
@@ -156,6 +166,7 @@ The build box dials out to the dashboard's public URL, enrolls, gets a Headscale
 | **Single edge** = the first server | One DNS record, no LB to manage | If that server dies, all public traffic is down | Tick "edge" on 2–3 public servers and point DNS at all of them (health-checked DNS or a provider floating IP). The UI shows a calm "All public traffic enters through server-1" row (Servers, a service's Domains, Settings → Network; never a badge in the project bar, D119) while only one edge exists and another server could take traffic too (a public address and allowed to run apps; a build box at home doesn't count); a single-server install (the default) gets a gentle "add a second server" hint instead. |
 | **Control plane on one server** | Simple install and backup | No deploys, builds, dashboard or new enrollments while it's down | **Apps keep running and serving** (daemons reconcile cached state, Caddy routes and certs are cached locally, on-demand TLS `ask` is answered by the local daemon). There is no HA control plane; restore it from backup instead ([14](14-backup-and-restore.md)). |
 | **Control plane = edge = registry** | Everything on one box | That box is the hot spot | The edge role can move to other servers. The control plane can run on a non-edge server. |
+| **Home server behind NAT** | Builds and apps at home, no port forwarding | The internet can't reach a home edge | A small public VPS in front with only Serve traffic (D151); apps keep running at home when it is down but aren't public until it is back. |
 | **Headscale embedded** | No Tailscale account needed | Headscale and DERP must be publicly reachable on 443 + UDP 3478. If every server is behind NAT, users need one public box (a $3 VPS) or their own Tailscale. | "Bring your own Tailscale tailnet" option. |
 | **Stateful services pinned** | No split-brain, simple volumes | A server with a DB dies, so the DB is down until restored | Backups to S3 with one-click "restore to another server". |
 | **sslip.io auto-domains** | Works with no DNS setup | Shared Let's Encrypt rate limits and third-party DNS | Onboarding pushes for a wildcard domain early; DNS-01 wildcard certs with a DNS provider token. |

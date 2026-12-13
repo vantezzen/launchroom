@@ -87,6 +87,8 @@ final readonly class RequestTraceView
         }
 
         $upstream = $this->upstreamServer($team, $trace, $edge);
+        // Served by the edge from its files (D149): no app, no server logs.
+        $static = $instance?->activeDeployment?->static_site !== null;
         $ref = $instance instanceof ServiceInstance ? SecurityServiceRefs::ref($instance) : null;
         $firewall = $this->firewall($trace);
         $receivedAt = CarbonImmutable::createFromTimestampMsUTC($trace->receivedAtMs);
@@ -113,8 +115,8 @@ final readonly class RequestTraceView
             dashboard: $dashboard,
             endsAt: $this->endsAt($trace),
             requestClass: $this->requestClass($trace),
-            summary: $this->summary($trace, $ref?->name, $dashboard),
-            logsHref: $instance instanceof ServiceInstance
+            summary: $this->summary($trace, $ref?->name, $dashboard, $static),
+            logsHref: $instance instanceof ServiceInstance && ! $static
                 ? Links::logs($instance->environment, $instance, $trace->requestId, $receivedAt->subSeconds(self::LOG_WINDOW_SECONDS), $receivedAt->addSeconds(self::LOG_WINDOW_SECONDS))
                 : null,
             firewallHref: $instance instanceof ServiceInstance && $firewall instanceof TraceFirewallData ? Links::serviceSettings($instance, 'firewall') : null,
@@ -239,7 +241,7 @@ final readonly class RequestTraceView
      * One sentence of what happened, naming the service (or the dashboard
      * for its own routes) where the app is the subject.
      */
-    private function summary(DecodedTrace $trace, ?string $service, bool $dashboard): string
+    private function summary(DecodedTrace $trace, ?string $service, bool $dashboard, bool $static = false): string
     {
         // Subject at the start of a sentence, object inside one.
         [$subject, $object] = match (true) {
@@ -266,7 +268,12 @@ final readonly class RequestTraceView
             TraceOrigin::Redirect => 'The edge redirected this request.',
             TraceOrigin::NoRoute => 'No domain on this server matched the address.',
             TraceOrigin::AccessRefused => 'Sign-in protection refused this request.',
-            TraceOrigin::Edge => 'The edge answered this request itself.',
+            // The edge answers 429 itself only for a domain's rate limit (D147).
+            TraceOrigin::Edge => match (true) {
+                $trace->status === 429 => 'The domain’s rate limit answered this request: the visitor sent more requests than it allows.',
+                $static => 'Served by the edge from the deployment’s files.',
+                default => 'The edge answered this request itself.',
+            },
             TraceOrigin::Hibernating => match ($trace->wake) {
                 TraceWake::WakeScreen => ($service ?? 'The service').' was hibernating, so the edge showed the wake screen while it woke up.',
                 TraceWake::Refused => ($service ?? 'The service').' was hibernating and its server was short on memory, so it didn’t wake.',

@@ -23,6 +23,16 @@ final class ServiceInstancePolicy
         return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects);
     }
 
+    /**
+     * Where a Bucket service's files live (D150): writes the provider's keys
+     * into the environment's variables, so it needs both permissions.
+     */
+    public function manageStorage(User $user, ServiceInstance $instance): bool
+    {
+        return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects)
+            && $user->hasTeamPermission($instance->team_id, Permission::WriteVariables);
+    }
+
     public function delete(User $user, ServiceInstance $instance): bool
     {
         return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects);

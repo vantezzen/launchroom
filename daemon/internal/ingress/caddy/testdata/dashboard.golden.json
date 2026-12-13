@@ -259,6 +259,18 @@
           ],
           "routes": [
             {
+              "handle": [
+                {
+                  "handler": "headers",
+                  "request": {
+                    "delete": [
+                      "CF-Connecting-IP"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "@id": "lr-route-rt_0000000000000000000000DASH",
               "handle": [
                 {
@@ -287,6 +299,15 @@
                           "headers": {
                             "request": {
                               "set": {
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
+                                ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
                                 ]
@@ -350,6 +371,15 @@
                           "headers": {
                             "request": {
                               "set": {
+                                "X-Forwarded-For": [
+                                  "{http.vars.client_ip}"
+                                ],
+                                "X-Forwarded-Host": [
+                                  "{http.request.hostport}"
+                                ],
+                                "X-Forwarded-Proto": [
+                                  "{http.request.scheme}"
+                                ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
                                 ]

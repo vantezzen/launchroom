@@ -2320,6 +2320,11 @@ final class ImportPlanner
                 $question = $asked->id;
             }
 
+            // An S3 bucket may stay where it is (D150): production uses it from
+            // there, previews get their own bucket on the server.
+            $atProvider = $bucket->kind === SourceBucketKind::S3 && self::providerEndpoint($bucket) !== null
+                && $this->ask(NeedsYouType::BucketHome, $bucket->ref, "Where the files of {$bucket->name} live", project: $state->project, detail: 'Copy them to your server, or keep them where they are and use them from there in production. Previews get their own bucket on your server either way.')->choice() === NeedsYouChoice::UseAtProvider;
+
             if ($bucket->kind === SourceBucketKind::Supabase) {
                 $owner = $bucket->usedBy[0] ?? '';
                 $target = $state->templateServices[$owner]['storage'] ?? null;
@@ -2351,7 +2356,8 @@ final class ImportPlanner
             }
 
             $storageKey ??= $state->freeKey('storage');
-            $name = EnvBuckets::targetName($bucket->bucket ?? $bucket->name);
+            // At the provider the bucket keeps its name, so apps that name it work in previews too.
+            $name = $atProvider ? (string) $bucket->bucket : EnvBuckets::targetName($bucket->bucket ?? $bucket->name);
 
             for ($i = 2; array_any($targets, static fn (BucketSettings $taken): bool => $taken->name === $name); $i++) {
                 $name = EnvBuckets::targetName(substr($name, 0, 58).'-'.$i);
@@ -2375,10 +2381,13 @@ final class ImportPlanner
                 publicUrl: $bucket->publicUrl,
                 public: $bucket->public,
                 publicVia: $storageKey,
+                atProvider: $atProvider,
             );
-            $state->notes[] = new BlueprintNote(Note::Translated, $bucket->kind === SourceBucketKind::Urls
-                ? "The public {$bucket->name} files the database links to are copied into the bucket {$name} after the data. Private ones stay at {$label}."
-                : "The files of {$bucket->name}{$size} are copied into the bucket {$name} once the project runs. Nothing at {$label} is deleted.");
+            $state->notes[] = new BlueprintNote(Note::Translated, match (true) {
+                $atProvider => "The files of {$bucket->name}{$size} stay where they are: production’s Bucket service {$storageKey} uses them from there, and previews get their own bucket on your server.",
+                $bucket->kind === SourceBucketKind::Urls => "The public {$bucket->name} files the database links to are copied into the bucket {$name} after the data. Private ones stay at {$label}.",
+                default => "The files of {$bucket->name}{$size} are copied into the bucket {$name} once the project runs. Nothing at {$label} is deleted.",
+            });
 
             foreach ($roles as $consumer => $byKey) {
                 $prefix = $bucket->prefix === null ? '' : '/'.rtrim($bucket->prefix, '/');
@@ -3129,5 +3138,21 @@ final class ImportPlanner
             1 => $items[0],
             default => implode(', ', array_slice($items, 0, -1)).' and '.$items[count($items) - 1],
         };
+    }
+
+    /**
+     * Where an S3 bucket the import found is reached, when its files may
+     * stay there (D150): its endpoint (plain AWS: the region's), and only
+     * for a bucket whose name works as a Bucket service bucket.
+     */
+    public static function providerEndpoint(SourceBucket $bucket): ?string
+    {
+        $endpoint = $bucket->endpoint ?? ($bucket->region === null ? null : "https://s3.{$bucket->region}.amazonaws.com");
+
+        if ($endpoint === null || $bucket->bucket === null || $bucket->prefix !== null || ! str_starts_with($endpoint, 'https://') || $bucket->path !== null) {
+            return null;
+        }
+
+        return EnvBuckets::targetName($bucket->bucket) === $bucket->bucket ? rtrim($endpoint, '/') : null;
     }
 }

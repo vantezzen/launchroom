@@ -13,6 +13,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -232,4 +234,47 @@ func (c *Collector) inotify() *state.InotifyLimits {
 		v[i] = x
 	}
 	return &state.InotifyLimits{MaxUserWatches: v[0], MaxUserInstances: v[1], MaxQueuedEvents: v[2]}
+}
+
+// BehindNAT reports whether the public IPv4 the echo services saw is missing
+// from every interface of the host's own network (D151): a home router or a
+// cloud provider's 1:1 NAT sits in front. It is a hint, not a verdict: only
+// the dashboard's signed check from outside says whether ports 80 and 443
+// are reachable. False for an invalid or IPv6 address.
+func BehindNAT(public netip.Addr) bool {
+	if !public.IsValid() || !public.Unmap().Is4() {
+		return false
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	var local []netip.Addr
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || VirtualInterface(ifc.Name) {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				local = append(local, p.Addr())
+			}
+		}
+	}
+	return behindNAT(public, local)
+}
+
+// behindNAT is BehindNAT's pure part: public is behind NAT when no local
+// address equals it. Without any local address nothing can be said.
+func behindNAT(public netip.Addr, local []netip.Addr) bool {
+	if len(local) == 0 {
+		return false
+	}
+	public = public.Unmap()
+	for _, a := range local {
+		if a.Unmap() == public {
+			return false
+		}
+	}
+	return true
 }

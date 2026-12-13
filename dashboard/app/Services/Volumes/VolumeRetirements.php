@@ -15,6 +15,7 @@ use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Models\VolumeRetirement;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -48,8 +49,9 @@ final readonly class VolumeRetirements
      * @param  array<int, string>  $finalBackups  volume id => final backup snapshot id
      * @param  bool  $overridden  "delete without final backup" was chosen (by $overriddenBy, null: the system)
      * @param  list<int>|null  $only  just these volumes (null: every placed volume of the instances)
+     * @param  CarbonInterface|null  $retainUntil  instead of the configured retention (a database upgrade's own window, D148)
      */
-    public function retire(Collection $instances, string $reason, array $finalBackups = [], bool $overridden = false, ?int $overriddenBy = null, ?array $only = null): void
+    public function retire(Collection $instances, string $reason, array $finalBackups = [], bool $overridden = false, ?int $overriddenBy = null, ?array $only = null, ?CarbonInterface $retainUntil = null): void
     {
         if ($instances->isEmpty()) {
             return;
@@ -88,7 +90,7 @@ final readonly class VolumeRetirements
                 'label' => mb_substr("{$instance->service->name} in {$environment->project->name} / {$environment->name}", 0, 255),
                 'reason' => $preview && $reason === 'environment_deleted' ? 'preview_destroyed' : $reason,
                 'mount_path' => $volume->mount_path,
-                'retain_until' => now()->addHours(max(0, $hours)),
+                'retain_until' => $retainUntil ?? now()->addHours(max(0, $hours)),
                 'backups_configured' => $backups,
                 'final_backup_snapshot' => $backups ? ($finalBackups[$volume->id] ?? null) : null,
                 'confirmed_at' => $backups && $overridden ? now() : null,

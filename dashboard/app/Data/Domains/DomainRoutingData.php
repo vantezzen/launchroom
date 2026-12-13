@@ -11,7 +11,7 @@ use Spatie\LaravelData\Data;
 /**
  * The routing editor of one domain (D127): its second port, response
  * headers, IP allow-list and path rules, plus the target of a redirect
- * domain. The shape is checked here; the grammar and the deny-list by
+ * domain, and its rate limit (D147; null: off). The shape is checked here; the grammar and the deny-list by
  * App\Support\Ingress\RouteRules in App\Actions\Domains\UpdateDomainRouting.
  */
 #[MergeValidationRules]
@@ -30,6 +30,7 @@ final class DomainRoutingData extends Data
         #[DataCollectionOf(DomainPathData::class)]
         public array $paths = [],
         public ?DomainRedirectData $redirect = null,
+        public ?DomainRateLimitData $rateLimit = null,
     ) {}
 
     /**
@@ -67,6 +68,14 @@ final class DomainRoutingData extends Data
             'redirect.url' => ['required_with:redirect', 'string', 'max:2048'],
             'redirect.status' => ['integer', 'in:301,308'],
             'redirect.keepPath' => ['boolean'],
+            'rateLimit' => ['nullable', 'array'],
+            'rateLimit.mode' => ['required_with:rateLimit', 'string', 'in:log,block'],
+            'rateLimit.rules' => ['required_with:rateLimit', 'array', 'list'],
+            'rateLimit.rules.*.prefix' => ['nullable', 'string', 'max:128'],
+            'rateLimit.rules.*.requests' => ['required', 'integer'],
+            'rateLimit.rules.*.windowSeconds' => ['required', 'integer'],
+            'rateLimit.except' => ['sometimes', 'array', 'list'],
+            'rateLimit.except.*' => ['required', 'string', 'max:128'],
         ];
     }
 }

@@ -26,6 +26,7 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  list<VolumeDeletion>  $deleteVolumes
      * @param  list<HibernationGroupSpec>  $hibernation
      * @param  list<CronRequestSpec>  $cronRequests
+     * @param  list<StaticSiteSpec>  $staticSites
      */
     public function __construct(
         public string $serverId,
@@ -44,6 +45,8 @@ final class NodeState extends Data implements ProtocolDocument
         public array $hibernation = [],
         /** Request-path crons (D139; feature cronRequest, rendered only for servers that have it). */
         public array $cronRequests = [],
+        /** Static sites this edge keeps on disk (D149; feature edgeStatic, App\Services\NodeStates\StaticSites). */
+        public array $staticSites = [],
     ) {}
 
     public function toProtocol(): array
@@ -125,6 +128,11 @@ final class NodeState extends Data implements ProtocolDocument
         // Only when a request-path cron runs here (feature cronRequest, D139).
         if ($cronRequests !== []) {
             $body['cronRequests'] = $cronRequests;
+        }
+
+        // Edges only, and only when a static site is served or kept (feature edgeStatic, D149).
+        if ($this->staticSites !== []) {
+            $body['staticSites'] = array_map(static fn (StaticSiteSpec $site): array => $site->toProtocol(), $this->staticSites);
         }
 
         // Edge servers only, and only when there is something to configure (docs/05 §5).

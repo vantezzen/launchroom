@@ -42,4 +42,6 @@ enum NeedsYouChoice: string
     case ProvideKeys = 'provide_keys';
     /** volume_data: copy the old platform's volume on the same server (D142); NeedsYouAnswer::$text is its name, typed to confirm. */
     case CopyFromServer = 'copy_from_server';
+    /** bucket_home: keep the files at the provider; the Bucket service uses them from there in production (D150). */
+    case UseAtProvider = 'use_at_provider';
 }

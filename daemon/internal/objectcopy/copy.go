@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/vantezzen/launchroom/daemon/internal/s3"
+	"github.com/vantezzen/launchroom/daemon/internal/sealed"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -32,25 +33,21 @@ type target struct {
 	prefix string
 }
 
-// openTarget connects to the target workload's S3 API on its own container
-// address with the keys from its own sealed env.
-func openTarget(ctx context.Context, o Options, t *state.ObjectTarget) (*target, error) {
-	if o.Runtime == nil || o.WorkloadEnv == nil {
-		return nil, errors.New("object copy: this server can't reach workloads")
+// Names in an s3 target's sealed credentials (D150).
+const (
+	EnvTargetAccessKey = "TARGET_ACCESS_KEY_ID"
+	EnvTargetSecretKey = "TARGET_SECRET_ACCESS_KEY"
+)
+
+// openTarget connects to the target: a workload's S3 API on its own
+// container address with the keys from its own sealed env, or (kind s3) a
+// bucket at an S3 endpoint through the remote file rules with the keys
+// sealed to this server and task. An s3 target's bucket must exist.
+func openTarget(ctx context.Context, o Options, task state.TaskID, t *state.ObjectTarget) (*target, error) {
+	if t.IsS3() {
+		return openS3Target(ctx, o, task, t)
 	}
-	env, err := o.WorkloadEnv(t.Workload)
-	if err != nil {
-		return nil, fmt.Errorf("object copy: the target's environment: %w", err)
-	}
-	access, secretKey := env[string(t.AccessKeyEnv)], env[string(t.SecretKeyEnv)]
-	if access.IsZero() || secretKey.IsZero() {
-		return nil, fmt.Errorf("object copy: the target has no %s or %s", t.AccessKeyEnv, t.SecretKeyEnv)
-	}
-	_, ip, err := o.Runtime.WorkloadAddress(ctx, t.Workload)
-	if err != nil {
-		return nil, fmt.Errorf("object copy: the target isn't running: %w", err)
-	}
-	c, err := workloadClient(netip.AddrPortFrom(ip, uint16(t.Port)), string(t.Path), string(t.Region), access, secretKey) //nolint:gosec // validated 1-65535
+	c, err := dialWorkload(ctx, o, t.Workload, t.Port, t.Path, t.Region, t.AccessKeyEnv, t.SecretKeyEnv, "target")
 	if err != nil {
 		return nil, err
 	}
@@ -66,10 +63,64 @@ func openTarget(ctx context.Context, o Options, t *state.ObjectTarget) (*target,
 	return tg, nil
 }
 
+func openS3Target(ctx context.Context, o Options, task state.TaskID, t *state.ObjectTarget) (*target, error) {
+	if t.Credentials == nil {
+		return nil, errors.New("object copy: an s3 target needs credentials")
+	}
+	env, err := sealed.OpenTaskEnv(*t.Credentials, o.SealingKey, o.ServerID, task)
+	if err != nil {
+		return nil, fmt.Errorf("target credentials: %w", err)
+	}
+	if len(env) != 2 || env[EnvTargetAccessKey].IsZero() || env[EnvTargetSecretKey].IsZero() {
+		return nil, fmt.Errorf("target credentials: the sealed env must hold exactly %s and %s", EnvTargetAccessKey, EnvTargetSecretKey)
+	}
+	c, err := remoteClient(o, string(t.Endpoint), "", string(t.Region), t.Bucket, t.PathStyle, env[EnvTargetAccessKey], env[EnvTargetSecretKey], "", "target")
+	if err != nil {
+		return nil, err
+	}
+	tg := &target{c: c, bucket: string(t.Bucket), prefix: string(t.Prefix)}
+	if err := c.HeadBucket(ctx, tg.bucket); err != nil {
+		return nil, fmt.Errorf("object copy: the target bucket %s: %w", tg.bucket, err)
+	}
+	return tg, nil
+}
+
+// dialWorkload is an S3 client for a workload's own S3 API on its
+// container address, signed with the keys its own sealed env holds.
+func dialWorkload(ctx context.Context, o Options, wl state.WorkloadID, port state.Port, path state.S3Path, region state.Region, accessEnv, secretEnv state.EnvName, role string) (*s3.Client, error) {
+	if o.Runtime == nil || o.WorkloadEnv == nil {
+		return nil, errors.New("object copy: this server can't reach workloads")
+	}
+	env, err := o.WorkloadEnv(wl)
+	if err != nil {
+		return nil, fmt.Errorf("object copy: the %s's environment: %w", role, err)
+	}
+	access, secretKey := env[string(accessEnv)], env[string(secretEnv)]
+	if access.IsZero() || secretKey.IsZero() {
+		return nil, fmt.Errorf("object copy: the %s has no %s or %s", role, accessEnv, secretEnv)
+	}
+	_, ip, err := o.Runtime.WorkloadAddress(ctx, wl)
+	if err != nil {
+		return nil, fmt.Errorf("object copy: the %s isn't running: %w", role, err)
+	}
+	return workloadClient(netip.AddrPortFrom(ip, uint16(port)), string(path), string(region), access, secretKey) //nolint:gosec // validated 1-65535
+}
+
 // workloadClient is an S3 client that only ever dials ap (a workload's own
 // container address): plain http on the environment network.
 func workloadClient(ap netip.AddrPort, path, region string, access, secretKey secret.Secret) (*s3.Client, error) {
 	return s3.New(s3.Config{Endpoint: "http://" + ap.String(), Path: path, Region: region, PathStyle: true, Access: access, Secret: secretKey, Transport: s3.WorkloadTransport(ap)})
+}
+
+// localTarget reports whether a copy writes to this server's disk.
+func localTarget(t *state.ObjectTarget) bool { return t == nil || !t.IsS3() }
+
+// diskOptions are o for a copy's disk checks: none when the target is s3.
+func diskOptions(o Options, t *state.ObjectTarget) Options {
+	if !localTarget(t) {
+		o.Free = nil
+	}
+	return o
 }
 
 // present reports whether the target holds key with the source's size and

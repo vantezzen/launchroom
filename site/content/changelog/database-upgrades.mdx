@@ -1,0 +1,42 @@
+---
+title: Upgrade a database to a new major version
+date: 2026-12-13
+summary: Move PostgreSQL, MySQL or MariaDB to a newer major version from its settings. launchroom copies and checks every table, stops your apps only for the copy and keeps the old version for 7 days, so you can go back.
+screenshot: database-upgrade-review
+tags: [Data]
+---
+
+A new major version of a database brings features, speed and years of security fixes, but moving to it used to mean
+a dump, a new database and a careful switch by hand. A managed PostgreSQL, MySQL or MariaDB database now offers it
+under **Settings → Source**: "PostgreSQL 18 is available", with **Upgrade to PostgreSQL 18**.
+
+## What you see first
+
+The review shows the size of the data, which apps stop and for about how long, and every step before anything
+happens. You confirm by typing the database's name. Only owners and admins can upgrade a database.
+
+PostgreSQL and MariaDB can skip versions, such as 16 straight to 18. MySQL goes one long-term release at a time, as
+its own upgrade path asks: 8.4 to 9.7. MySQL 9.7 is also the new default for new MySQL databases.
+
+## What happens
+
+1. A safety backup of the database, when the team has backup storage.
+2. The new version starts next to the old one, on its own volume. Your apps keep using the old one.
+3. The apps that use the database stop, and their domains show a maintenance page.
+4. launchroom copies every database with the new version's own tools, then counts the rows of every table on both
+   sides. If a single number differs, the upgrade stops and nothing has changed.
+5. The database switches to the new version, and the apps start again with the same address and credentials.
+
+On our test setup, PostgreSQL 16 with 51,234 rows moved to 18 with the apps stopped for about 44 seconds. Extensions
+such as pgvector come along and are created again in the new version.
+
+## A way back for 7 days
+
+The old version and its volume stay for 7 days. **Roll back to PostgreSQL 16** brings it back with its data from the
+moment of the upgrade. **Keep PostgreSQL 18** frees its disk space early. Each environment keeps its own version, so
+upgrade staging first and production once your app works with it.
+
+## Learn more
+
+- [Upgrade a database](/docs/databases/upgrades)
+- [Managed databases](/docs/databases/managed-databases)

@@ -182,6 +182,13 @@ type BuildSummary struct {
 	// BuildInputs.securityPatches (D140): applied (checked after the
 	// install) or skipped with a reason.
 	SecurityPatches []SecurityPatchResult `json:"securityPatches,omitzero" jsonschema:"nullable,maxItems=64"`
+	// Static says the image is a static site the edge can serve without a
+	// container (D149, docs/04 §3.3): where its files are and how to serve
+	// them. Omitted: the app needs its container.
+	Static *StaticOutput `json:"static,omitzero" jsonschema:"nullable"`
+	// StaticKept says why a static site keeps its container (the edge
+	// can't do what it needs, or "Run as a container" is set).
+	StaticKept StaticKept `json:"staticKept,omitzero"`
 }
 
 // Limits of NextBuildInfo.
@@ -269,6 +276,15 @@ func (s *BuildSummary) validate(e *errs, p string) {
 		e.addf(p+".builder", "must be dockerfile or railpack")
 	}
 	e.check(p+".builderReason", s.BuilderReason)
+	if s.Static != nil {
+		s.Static.validate(e, p+".static")
+		if s.StaticKept != "" {
+			e.addf(p+".staticKept", "a static site served by the edge keeps no container")
+		}
+	}
+	if s.StaticKept != "" {
+		e.check(p+".staticKept", s.StaticKept)
+	}
 	if s.DockerfilePath != "" {
 		e.check(p+".dockerfilePath", s.DockerfilePath)
 	}

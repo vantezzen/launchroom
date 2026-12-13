@@ -200,3 +200,27 @@ func TestServeRefusesNonLoopbackAddress(t *testing.T) {
 		t.Fatal("non-loopback address accepted")
 	}
 }
+
+func TestRateLimitedRequestsAreCounted(t *testing.T) {
+	c, clk, _ := newCollector(t)
+	rl := func(host string, status int, mark string) []byte {
+		return fmt.Appendf(nil, `{"request":{"host":%q},"status":%d,"duration":0.001,"lr_rl":%q}`+"\n", host, status, mark)
+	}
+	c.Observe(rl("shop.com", 429, RateLimited))
+	c.Observe(rl("shop.com", 429, RateLimited))
+	c.Observe(rl("api.shop.com", 200, RateDetected))
+	c.Observe(rl("api.shop.com", 200, ""))
+	c.Observe(rl("api.shop.com", 200, "something else"))
+	clk.set(clk.now().Add(time.Minute))
+	c.Roll()
+	byRoute := map[state.RouteID]state.RequestMetricSample{}
+	for _, s := range c.Pending() {
+		byRoute[s.Route] = s
+	}
+	if w := byRoute[routeWeb]; w.RateLimited != 2 || w.RateDetected != 0 || w.Status4xx != 2 {
+		t.Fatalf("web = %+v", w)
+	}
+	if a := byRoute[routeAPI]; a.RateLimited != 0 || a.RateDetected != 1 || a.Requests != 3 {
+		t.Fatalf("api = %+v", a)
+	}
+}

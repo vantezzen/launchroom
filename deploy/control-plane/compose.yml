@@ -332,6 +332,7 @@ services:
     volumes:
       - ./data/daemon:/data
       - docker-fs:/run/docker-fs:ro
+      - static-sites:/static
     # Healthcheck (`launchroomd healthcheck`): from daemon-compose.yml.
 
 networks:
@@ -346,4 +347,9 @@ volumes:
   # Empty, read-only: lives on Docker's own filesystem, so launchroomd can
   # measure the disk Docker writes images and volumes to.
   docker-fs:
+    labels: *labels
+  # Static sites the edge serves without a container (D149); the fixed name
+  # is the one Caddy mounts read-only.
+  static-sites:
+    name: lr-system-static
     labels: *labels

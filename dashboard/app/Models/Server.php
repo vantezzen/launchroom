@@ -17,10 +17,12 @@ use App\Data\Servers\RenderErrorData;
 use App\Data\Servers\RequestRejectionData;
 use App\Data\Servers\ServerRuntimeData;
 use App\Data\Servers\StateRejectionData;
+use App\Data\Servers\StaticSitesReportData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\DaemonFeature;
 use App\Enums\DeviceKind;
 use App\Enums\ServerRole;
+use App\Enums\Servers\PublicEntryStatus;
 use App\Enums\ServerStatus;
 use App\Events\ServerStatusChanged;
 use App\Exceptions\DomainRuleViolation;
@@ -100,6 +102,13 @@ use Illuminate\Support\Collection;
  * @property RequestRejectionData|null $last_rejection the last correctly signed request the dashboard still refused (clock skew, revoked key, certificate)
  * @property DaemonExitData|null $last_daemon_exit launchroomd's last unclean exit or host reboot (Report.host.daemon)
  * @property ControlPlaneHealthData|null $control_plane_health the control-plane server's Report.controlPlane (watchdog)
+ * @property StaticSitesReportData|null $static_sites an edge's latest Report.staticSites by site id (D149); null until it reported one
+ * @property bool|null $behind_nat its public IPv4 is on none of its interfaces (Report.host.publicAddresses.behindNat, D151); null until reported
+ * @property bool|null $public_reachable the dashboard's signed check of its public IPv4 on port 80 (D151); null until checked
+ * @property Carbon|null $public_reach_checked_at
+ * @property string|null $public_reach_error why the last check failed (secret-free)
+ * @property PublicEntryStatus|null $public_entry added with "Put a public server in front" (D151)
+ * @property Carbon|null $public_entry_moved_at when the edge role of the team's servers behind NAT moved here
  * @property-read Server|null $replacedBy
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -174,6 +183,35 @@ final class Server extends Model
      * feature (Report.host.features). Decoding is strict, so optional
      * NodeState fields go only to servers that understand them.
      */
+    /**
+     * Behind a router and not reached from the internet on port 80 (D151):
+     * visitors and certificates can't get to it. Both facts must hold: a
+     * cloud server behind 1:1 NAT that answers the check is fine, and a
+     * public server that never reported NAT isn't checked.
+     */
+    public function isHiddenFromInternet(): bool
+    {
+        return $this->behind_nat === true && $this->public_reachable === false;
+    }
+
+    /**
+     * The single transition method of `public_entry` (docs/10 §2.2 rule 3).
+     */
+    public function transitionPublicEntry(PublicEntryStatus $to): void
+    {
+        $from = $this->public_entry;
+
+        if (! $from instanceof PublicEntryStatus) {
+            throw DomainRuleViolation::on('public_entry', 'This server was not added as a public server in front.');
+        }
+
+        $from->assertCanTransitionTo($to);
+        $this->forceFill([
+            'public_entry' => $to,
+            'public_entry_moved_at' => $to === PublicEntryStatus::Moved ? now() : $this->public_entry_moved_at,
+        ])->save();
+    }
+
     public function supportsDaemonFeature(DaemonFeature $feature): bool
     {
         return in_array($feature->value, $this->daemon_features ?? [], true);
@@ -453,6 +491,12 @@ final class Server extends Model
             'last_rejection' => RequestRejectionData::class,
             'last_daemon_exit' => DaemonExitData::class,
             'control_plane_health' => ControlPlaneHealthData::class,
+            'static_sites' => StaticSitesReportData::class,
+            'behind_nat' => 'boolean',
+            'public_reachable' => 'boolean',
+            'public_reach_checked_at' => 'datetime',
+            'public_entry' => PublicEntryStatus::class,
+            'public_entry_moved_at' => 'datetime',
         ];
     }
 }

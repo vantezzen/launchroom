@@ -101,6 +101,9 @@ services:
       # echo services unless LR_PUBLIC_IP_DETECT=off; LR_PUBLIC_IPS sets it.
       LR_PUBLIC_IP_DETECT: ${LR_PUBLIC_IP_DETECT:-on}
       LR_PUBLIC_IPS: ${LR_PUBLIC_IPS:-}
+      # Cloudflare's ranges whose CF-Connecting-IP names the visitor (D147):
+      # empty = the list pinned in launchroomd, "off" = trust no proxy.
+      LR_CLOUDFLARE_IPS: ${LR_CLOUDFLARE_IPS:-}
       # On a Mac (D53), what the installer saw outside the engine's Linux VM:
       # LR_HOST_OS=darwin and the model (system_profiler). Display and roles only.
       LR_HOST_OS: ${LR_HOST_OS:-}
@@ -131,6 +134,9 @@ services:
       # (and `docker compose run --rm launchroomd doctor`) can measure the
       # disk Docker writes images and volumes to.
       - docker-fs:/run/docker-fs:ro
+      # Static sites the edge serves without a container (D149): launchroomd
+      # copies build output here, Caddy mounts the same volume read-only.
+      - static-sites:/static
 
 volumes:
   # dockerd-guard's socket for launchroomd.
@@ -138,5 +144,10 @@ volumes:
     labels:
       launchroom.managed: "true"
   docker-fs:
+    labels:
+      launchroom.managed: "true"
+  # Static sites (D149). The fixed name is the one Caddy mounts.
+  static-sites:
+    name: lr-system-static
     labels:
       launchroom.managed: "true"

@@ -362,3 +362,83 @@ func TestURLCopy(t *testing.T) {
 		t.Fatalf("second url copy %+v %v", res, err)
 	}
 }
+
+// workloadToS3 copies the Bucket workload's bucket "uploads" (r.tgt) to the
+// external bucket "dst" at r.src (D150).
+func (r *rig) workloadToS3(t *testing.T, mode state.ObjectCopyMode) *state.ObjectCopySpec {
+	return &state.ObjectCopySpec{
+		Mode: mode,
+		Source: &state.ObjectSource{Kind: state.ObjectSourceWorkload, Workload: targetWL, Port: state.Port(r.port), Region: "us-east-1",
+			AccessKeyEnv: "ROOT_ACCESS_KEY", SecretKeyEnv: "ROOT_SECRET_KEY", Bucket: "uploads"},
+		Target: &state.ObjectTarget{Kind: state.ObjectTargetS3, Endpoint: state.S3Endpoint(r.srcURL), Region: "auto", Bucket: "dst",
+			Credentials: r.creds(t, testTask, map[string]secret.Secret{EnvTargetAccessKey: "SRCKEY", EnvTargetSecretKey: "src-secret"})},
+		MaxBytes: 1 << 30,
+	}
+}
+
+func TestWorkloadToExternalCopyResumes(t *testing.T) {
+	r := newRig(t)
+	for i := range 12 {
+		r.tgt.Put("uploads", fmt.Sprintf("a/%02d.txt", i), []byte(strings.Repeat("y", i+1)), http.Header{"Content-Type": {"text/plain"}})
+	}
+	r.tgt.Put("uploads", "big.bin", bytes.Repeat([]byte("z"), 3<<20), nil)
+	spec := r.workloadToS3(t, state.ObjectCopy)
+	if _, err := Run(context.Background(), r.o, testTask, spec, nil); err == nil || !strings.Contains(err.Error(), "dst") {
+		t.Fatalf("missing external bucket: %v", err)
+	}
+	r.src.CreateBucket("dst")
+	// The server's disk doesn't matter: nothing lands on it.
+	r.o.Free = func() (int64, bool) { return 1, true }
+	res, err := Run(context.Background(), r.o, testTask, spec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Objects != 13 || res.Copied != 13 {
+		t.Fatalf("first run %+v", res)
+	}
+	obj, ok := r.src.Get("dst", "a/03.txt")
+	if !ok || string(obj.Body) != "yyyy" || obj.Header.Get("X-Amz-Meta-Lr-Source-Etag") == "" || obj.Header.Get("Content-Type") != "text/plain" {
+		t.Fatalf("copied object %v %+v", ok, obj)
+	}
+	res, err = Run(context.Background(), r.o, testTask, r.workloadToS3(t, state.ObjectCopy), nil)
+	if err != nil || res.Copied != 0 || res.Present != 13 {
+		t.Fatalf("second run %+v %v", res, err)
+	}
+	in, err := Run(context.Background(), r.o, testTask, r.workloadToS3(t, state.ObjectInspect), nil)
+	if err != nil || in.Objects != 13 || in.Present != 13 {
+		t.Fatalf("inspect %+v %v", in, err)
+	}
+}
+
+func TestExternalTargetRules(t *testing.T) {
+	r := newRig(t)
+	r.tgt.Put("uploads", "x", []byte("x"), nil)
+	r.src.CreateBucket("dst")
+	spec := r.workloadToS3(t, state.ObjectCopy)
+	spec.Target.Credentials = r.creds(t, "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Q9", map[string]secret.Secret{EnvTargetAccessKey: "SRCKEY", EnvTargetSecretKey: "src-secret"})
+	if _, err := Run(context.Background(), r.o, testTask, spec, nil); err == nil || !strings.Contains(err.Error(), "target credentials") {
+		t.Fatalf("other task's credentials: %v", err)
+	}
+	spec.Target.Credentials = r.creds(t, testTask, map[string]secret.Secret{EnvAccessKey: "SRCKEY", EnvSecretKey: "src-secret"})
+	if _, err := Run(context.Background(), r.o, testTask, spec, nil); err == nil || !strings.Contains(err.Error(), "exactly") {
+		t.Fatalf("source names in a target: %v", err)
+	}
+	spec = r.workloadToS3(t, state.ObjectCopy)
+	r.o.Remote = backup.RemoteOptions{}
+	if _, err := Run(context.Background(), r.o, testTask, spec, nil); err == nil || !strings.Contains(err.Error(), "plain http") {
+		t.Fatalf("http target without allow-list: %v", err)
+	}
+	if len(r.src.Keys("dst")) != 0 {
+		t.Fatal("a refused copy wrote")
+	}
+}
+
+func TestExternalToWorkloadCopy(t *testing.T) {
+	r := newRig(t)
+	seed(r, 5)
+	spec := r.s3Spec(t, state.ObjectCopy)
+	res, err := Run(context.Background(), r.o, testTask, spec, nil)
+	if err != nil || res.Copied != 6 {
+		t.Fatalf("back to the server %+v %v", res, err)
+	}
+}

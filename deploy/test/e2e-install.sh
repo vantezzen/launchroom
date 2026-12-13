@@ -237,6 +237,13 @@ done
 [ "$(in_lr docker compose exec -T dashboard php artisan tinker --execute='echo config("launchroom.daemon.system_images.caddy"), " ", var_export(config("launchroom.ingress.caddy_modules"), true);')" = "$CADDY_REF true" ] ||
 	fail "the dashboard does not use $CADDY_REF with its modules"
 ok "edge Caddy is the pinned launchroom-caddy ($caddy_digest) with storage and DNS modules; the dashboard knows it"
+# Static sites (D149): the compose file's lr-system-static volume, read-only
+# in Caddy, and launchroomd announces edgeStatic once it read its token there.
+[ "$(in_vps docker inspect lr-system-caddy --format '{{range .Mounts}}{{if eq .Destination "/srv/launchroom/static"}}{{.Name}} {{.RW}}{{end}}{{end}}')" = "lr-system-static false" ] ||
+	fail "the edge Caddy does not mount lr-system-static read-only: $(in_vps docker inspect lr-system-caddy --format '{{json .Mounts}}')"
+retry 120 sh -c "docker exec -w $LR $VPS docker compose exec -T postgres psql -U launchroom -d launchroom -tAc \"SELECT (daemon_features::jsonb ? 'edgeStatic')::text FROM servers WHERE is_control_plane\" | grep -qx true" ||
+	fail "launchroomd does not announce edgeStatic"
+ok "static sites: lr-system-static mounted read-only in Caddy, edgeStatic announced"
 # Mesh (docs/05 §2): Headscale's control endpoints are reachable through
 # the dashboard's origin, its REST API is not; the dashboard holds a key.
 key="$(vps_curl -fs "https://$DOMAIN/key?v=130")" || fail "Headscale /key is not reachable through the dashboard origin"

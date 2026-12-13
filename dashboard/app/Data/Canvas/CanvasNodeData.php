@@ -6,6 +6,7 @@ namespace App\Data\Canvas;
 
 use App\Data\Alerts\OpenAlertData;
 use App\Data\Backups\ServiceBackupStatusData;
+use App\Data\Buckets\BucketStorageData;
 use App\Enums\AnalyticsView;
 use App\Enums\ChangeEffect;
 use App\Enums\ServiceKind;
@@ -74,5 +75,9 @@ final class CanvasNodeData extends Data
         public ?CarbonInterface $restoreTestedAt = null,
         /** The first deploy while it runs: steps and the newest log line (U30). */
         public ?FirstDeployData $firstDeploy = null,
+        /** Served by the edge from its build's files, without a container (D149): no memory, nothing to place. */
+        public bool $servedByEdge = false,
+        /** Bucket services: where the files live here, a provider or this server (D150). */
+        public ?BucketStorageData $storage = null,
     ) {}
 }

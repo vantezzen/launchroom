@@ -68,7 +68,7 @@ func urlKey(value string, prefixes []state.URLPrefix) (string, error) {
 	return "", errors.New("the link starts with none of the prefixes")
 }
 
-func copyURLs(ctx context.Context, o Options, spec *state.ObjectCopySpec, p *progress) (*state.ObjectCopyResult, error) {
+func copyURLs(ctx context.Context, o Options, task state.TaskID, spec *state.ObjectCopySpec, p *progress) (*state.ObjectCopyResult, error) {
 	src := spec.Source
 	s, err := openScan(ctx, o, *src.Database)
 	if err != nil {
@@ -101,17 +101,18 @@ func copyURLs(ctx context.Context, o Options, spec *state.ObjectCopySpec, p *pro
 		}
 		return res, nil
 	}
-	if err := checkDisk(o, diskMargin, "the copy needs room"); err != nil {
+	dk := diskOptions(o, spec.Target)
+	if err := checkDisk(dk, diskMargin, "the copy needs room"); err != nil {
 		return nil, err
 	}
-	tg, err := openTarget(ctx, o, spec.Target)
+	tg, err := openTarget(ctx, o, task, spec.Target)
 	if err != nil {
 		return nil, err
 	}
 	p.set(PhaseCopying, int64(len(values)), 0)
 	var present, copied, copiedBytes, failed, total atomic.Int64
 	var fails failures
-	disk := &diskWatch{o: o}
+	disk := &diskWatch{o: dk}
 	jobs := make(chan string)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

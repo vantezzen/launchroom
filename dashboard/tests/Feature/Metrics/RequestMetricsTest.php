@@ -12,6 +12,7 @@ use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Server;
 use App\Models\Team;
+use App\Queries\Security\ServiceFirewall;
 use App\Support\Ingress\RouteId;
 use App\Support\Metrics\RequestStats;
 use Carbon\CarbonImmutable;
@@ -284,4 +285,47 @@ test('the former Metrics page redirects to Resources with its range and service'
     $this->actingAs(memberOf(Team::factory()->create(), TeamRole::Owner))
         ->get("{$base}/metrics")
         ->assertNotFound();
+});
+
+test('requests over a rate limit are stored, rolled up and counted on the firewall page (D147)', function (): void {
+    $body = requestsReport($this->server, [
+        [...routeMinute($this->route, '2026-10-20T11:58:00Z'), 'rateLimited' => 7, 'rateDetected' => 2],
+        // Counts above the minute's requests are dropped, the minute kept.
+        [...routeMinute($this->route, '2026-10-20T11:59:00Z', 10, 0), 'rateLimited' => 11],
+    ]);
+    expect(ProtocolSchemas::errors('report', (string) json_encode([...$body, 'metrics' => [...$body['metrics'], 'requests' => [$body['metrics']['requests'][0]]]])))->toBe([]);
+
+    $this->daemon->send($this, 'POST', '/daemon/v1/reports', $body)->assertNoContent();
+
+    $rows = DB::table('request_metric_samples')->where('resolution', 1)->orderBy('at')->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0]->rate_limited)->toBe(7)
+        ->and($rows[0]->rate_detected)->toBe(2)
+        ->and($rows[1]->rate_limited)->toBe(0);
+
+    // Older minutes reach the week through the 10-minute rollup.
+    $old = CarbonImmutable::parse('2026-10-20 10:00:00');
+
+    foreach (range(0, 2) as $i) {
+        DB::table('request_metric_samples')->insert([
+            'server_id' => $this->server->id, 'route_id' => $this->route, 'resolution' => 1, 'at' => $old->addMinutes($i)->toIso8601String(),
+            'service_instance_id' => $this->instance->id, 'project_id' => $this->project->id, 'requests' => 50, 'rate_limited' => 5, 'rate_detected' => 1,
+        ]);
+    }
+
+    resolve(RollupMetrics::class)->handle(CarbonImmutable::parse('2026-10-20 12:00:30'));
+    $ten = DB::table('request_metric_samples')->where('resolution', 10)->where('at', $old->toIso8601String())->sole();
+    expect($ten->rate_limited)->toBe(15)
+        ->and($ten->rate_detected)->toBe(3);
+
+    $owner = memberOf($this->team, TeamRole::Owner);
+    $firewall = resolve(ServiceFirewall::class)->handle($this->instance, $owner);
+    expect($firewall->rateLimited)->toBe(22)
+        ->and($firewall->rateDetected)->toBe(5);
+
+    // The team's Security page counts them too, from the same sum as its requests.
+    $this->actingAs($owner)->getJson('/security/-/data?range=7d')
+        ->assertOk()
+        ->assertJsonPath('summary.rateLimited', 22)
+        ->assertJsonPath('summary.rateDetected', 5);
 });

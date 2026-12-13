@@ -187,6 +187,19 @@ export function HibernationSettingsView({
     }
 
     const eligibility = data.eligibility;
+
+    // Served by the edge from its files (D149): nothing runs, nothing sleeps.
+    if (eligibility.general?.code === 'static_site') {
+        return (
+            <SettingsPage
+                title="Hibernation"
+                description={eligibility.general.text}
+            >
+                {null}
+            </SettingsPage>
+        );
+    }
+
     const on = data.mode !== 'off';
     const setMode = (mode: Mode) => {
         if (saving || mode === data.mode || !data.canManage) {

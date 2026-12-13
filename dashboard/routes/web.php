@@ -18,6 +18,7 @@ use App\Http\Controllers\Logs\TeamLogsController;
 use App\Http\Controllers\Registry\RegistryTokenController;
 use App\Http\Controllers\Servers\IngressController;
 use App\Http\Controllers\Servers\MeshController;
+use App\Http\Controllers\Servers\PublicReachController;
 use App\Http\Controllers\Servers\RetiredVolumeController;
 use App\Http\Controllers\Servers\ServerAppearanceController;
 use App\Http\Controllers\Servers\ServerController;
@@ -198,6 +199,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('servers/-/metrics', [ServerMetricsController::class, 'index'])->name('servers.metrics.index');
     Route::get('servers/{server}/-/metrics', [ServerMetricsController::class, 'show'])->name('servers.metrics.show');
     Route::patch('servers/{server}/appearance', ServerAppearanceController::class)->name('servers.appearance.update');
+    // "Check again": does the internet reach this server on port 80 (D151)?
+    Route::post('servers/{server}/public-reach', PublicReachController::class)
+        ->middleware('throttle:10,1')
+        ->name('servers.public-reach.store');
     // One page with tabs (docs/08 §14): Overview at the bare URL, the others as a segment.
     Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::get('servers/{server}/metrics', [ServerController::class, 'movedMetrics'])->name('servers.metrics.moved');

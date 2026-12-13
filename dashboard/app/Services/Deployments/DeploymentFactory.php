@@ -20,6 +20,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\ServiceKind;
 use App\Events\DeploymentQueued;
+use App\Exceptions\DomainRuleViolation;
 use App\Models\Deployment;
 use App\Models\EnvironmentRevision;
 use App\Models\Project;
@@ -84,6 +85,8 @@ final readonly class DeploymentFactory
         ?string $title = null,
         bool $noCache = false,
     ): Deployment {
+        self::assertRunsSomething($instance, $service);
+
         // Security patches at build time (D140): fixed now, so the build key and the build agree.
         $patches = $service->kind === ServiceKind::App ? $this->securityPatches->for($instance) : [];
         $patchList = array_map(static fn (SecurityPatchCandidate $candidate): array => $candidate->patch->toArray(), $patches);
@@ -112,6 +115,19 @@ final readonly class DeploymentFactory
         event(new DeploymentQueued($deployment->id));
 
         return $deployment;
+    }
+
+    /**
+     * A Bucket service whose files live at a provider runs nothing on a
+     * server (D150): no deployment, whatever asks for one.
+     *
+     * @throws DomainRuleViolation
+     */
+    public static function assertRunsSomething(ServiceInstance $instance, ?ServiceSpec $service = null): void
+    {
+        if ($instance->storedAtProvider() || $service?->runsNothing() === true) {
+            throw DomainRuleViolation::on('service', 'Its files live at '.($instance->storage_provider ?? $service?->backing?->provider)?->label().', so nothing of it runs on a server.');
+        }
     }
 
     /**
@@ -155,6 +171,26 @@ final readonly class DeploymentFactory
     }
 
     /**
+     * Starts the new major version of a database next to the old one, on
+     * the new volume its revision records ({@see DeploymentPurpose::DatabaseUpgrade},
+     * D148): staged, never routed until the upgrade switches.
+     */
+    public function databaseUpgrade(Project $project, ServiceInstance $instance, EnvironmentRevision $revision, ServiceSpec $service, ResolvedEnvironment $env, User $actor): Deployment
+    {
+        $deployment = $this->insert($instance, $revision->id, DeploymentTrigger::Manual, $actor, null, [
+            'image' => $this->knownImage($service),
+            'hold_traffic' => true,
+            'purpose' => DeploymentPurpose::DatabaseUpgrade,
+            'title' => ($source = $service->source()) instanceof DatabaseSource ? 'Upgrade to '.$source->label() : null,
+        ]);
+
+        $this->snapshots->store($project, $deployment, $env->all());
+        event(new DeploymentQueued($deployment->id));
+
+        return $deployment;
+    }
+
+    /**
      * Runs $source's image again as it was (D68): same image, revision, build
      * summary and environment, re-encrypted under the new id. No build and no
      * release command ({@see DeploymentTrigger::rerunsImage()}). Restart,
@@ -164,6 +200,7 @@ final readonly class DeploymentFactory
     {
         $source->loadMissing(['environment.project', 'serviceInstance']);
         $project = $source->environment->project;
+        self::assertRunsSomething($source->serviceInstance);
 
         $deployment = $this->insert($source->serviceInstance, $source->revision_id, $trigger, $actor, DeploymentCommit::of($source), [
             'build_key' => $source->build_key,

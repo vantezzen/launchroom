@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Backups\StartServiceBackup;
 use App\Actions\Connections\CreateConnection;
+use App\Actions\Deployments\AttemptRedeploy;
 use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Moves\AdvanceServerMoves;
 use App\Actions\Moves\PrebuildForPlatform;
@@ -11,6 +12,7 @@ use App\Actions\Moves\StopMoveItem;
 use App\Actions\Servers\RetireServer;
 use App\Actions\Services\StopService;
 use App\Actions\Transfers\AdvanceImports;
+use App\Contracts\DnsResolver;
 use App\Data\Audit\AuditActor;
 use App\Data\Servers\HostFactsData;
 use App\Enums\AuditAction;
@@ -38,6 +40,7 @@ use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\Transfers\DataExportRun;
@@ -47,6 +50,7 @@ use App\Queries\ServicesOnServer;
 use App\Services\Moves\MovePlanner;
 use App\Services\Transfers\ImportTarget;
 use App\Support\Refusal;
+use Illuminate\Support\Facades\Http;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
 use Tests\Support\Transfers;
@@ -555,4 +559,87 @@ test('a leftover row of a container launchroomd already removed doesn’t block 
     expect($retire->handle($this->source, $this->target, AuditActor::system()))->toBeNull()
         ->and(Placement::query()->whereKey($leftover?->id)->exists())->toBeFalse()
         ->and($this->source->refresh()->status)->toBe(ServerStatus::Revoked);
+});
+
+test('a bucket whose files live at a provider moves only the volume it left behind, and nothing is deployed for it (D150)', function (): void {
+    Http::fake(['*' => Http::response('<ListBucketResult/>', 200)]);
+    app()->instance(DnsResolver::class, new class implements DnsResolver
+    {
+        public function resolve(string $hostname): array
+        {
+            return ['93.184.216.34'];
+        }
+    });
+    $features = [DaemonFeature::DataTransfer->value, DaemonFeature::PreparedVolumes->value, DaemonFeature::BucketService->value];
+    $this->source->forceFill(['daemon_features' => $features])->save();
+    $this->target->forceFill(['daemon_features' => $features])->save();
+    $project = $this->web->environment->project;
+    $environment = $this->web->environment;
+    $developer = memberOf($this->team, TeamRole::Developer);
+
+    // On the server first, then at a provider without copying: the deploy
+    // removes its workload and keeps its volume (the files from before).
+    $this->actingAs($developer)->post(route('projects.services.store', [$project, $environment]), ['name' => 'storage', 'kind' => 'bucket', 'buckets' => [['name' => 'uploads']]])->assertRedirect();
+    $storage = Service::query()->where('slug', 'storage')->sole();
+    // Deployed on the source only.
+    $this->target->forceFill(['roles' => [ServerRole::Build->value]])->save();
+    resolve(DeployEnvironment::class)->handle($environment->refresh(), null, AuditActor::system());
+    settleServers([$this->source]);
+    $this->target->forceFill(['roles' => [ServerRole::Runtime->value, ServerRole::Build->value]])->save();
+    $this->target->refresh();
+    $bucket = ServiceInstance::query()->where('service_id', $storage->id)->sole();
+    expect(workloadOn($bucket, $this->source))->not->toBeNull();
+
+    $this->actingAs($developer)->post(route('projects.services.storage.store', [$project, $environment, $storage]), [
+        'provider' => 'r2', 'endpoint' => 'https://acct.r2.cloudflarestorage.com', 'region' => 'auto', 'pathStyle' => true,
+        'accessKeyId' => 'AKIAEXAMPLEKEY1234', 'secretAccessKey' => 'bk-secret-value-never-shown-0123456789',
+        'buckets' => [['name' => 'uploads', 'remote' => 'shop-uploads']], 'copyFiles' => false,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    resolve(DeployEnvironment::class)->handle($environment->refresh(), null, AuditActor::system());
+    settleServers([$this->source], phases: exited($bucket));
+    settleServers([$this->source]);
+    $volume = Volume::query()->where('service_instance_id', $bucket->id)->whereNull('removed_at')->sole();
+    expect($bucket->refresh()->storedAtProvider())->toBeTrue()
+        ->and(collect(Projects::nodeState($this->source)['workloads'] ?? [])->pluck('service')->all())->not->toContain($storage->public_id)
+        ->and($volume->server_id)->toBe($this->source->id)
+        ->and(collect(resolve(MovePlanner::class)->plan($this->source, $this->target)->items)->firstWhere('instanceId', $bucket->public_id)?->kind)->toBe(MoveItemKind::Files)
+        // A redeploy (from a move, a page or the API) refuses instead of throwing.
+        ->and(resolve(AttemptRedeploy::class)->handle($bucket, null, null, AuditActor::system())?->message)->toBe('Its files live at Cloudflare R2, so nothing of it runs on a server.');
+
+    $this->actingAs($this->owner)
+        ->post(route('servers.move.store', $this->source), ['target' => $this->target->public_id, 'backupFirst' => false, 'confirmation' => 'droplet'])
+        ->assertRedirect();
+    $item = ServerMoveItem::query()->where('service_instance_id', $bucket->id)->sole();
+    ServerMoveItem::query()->whereKeyNot($item->id)->get()->each(function (ServerMoveItem $other): void {
+        $other->forceFill(['status' => MoveItemStatus::Skipped->value])->saveQuietly();
+    });
+
+    // Nothing runs to stop; the volume is copied off the source.
+    resolve(AdvanceServerMoves::class)->handle();
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Exporting);
+    $task = VolumeServices::lease($this->source, DaemonTaskType::VolumeExport);
+    $spec = json_decode(json_encode($task->spec, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+    expect($spec['volume'])->toBe($volume->public_id);
+    $tar = str_repeat('t', 4096);
+    Transfers::daemon($this->source)->send($this, 'PUT', "/daemon/v1/transfers/{$spec['transfer']['id']}/chunks/0", $tar, ['Content-Type' => 'application/octet-stream'])->assertNoContent();
+    VolumeServices::finish($this->source, $task, 'succeeded', ['dataExport' => ['format' => 'tar', 'compressed' => true, 'sizeBytes' => 4096, 'chunks' => 1, 'sha256' => Transfers::digest($tar), 'durationMs' => 10]]);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Preparing);
+
+    // The volume is loaded on the target; the bucket still runs nowhere.
+    settleServers([$this->target]);
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Importing);
+    resolve(AdvanceImports::class)->handle();
+    $import = VolumeServices::lease($this->target, DaemonTaskType::VolumeImport);
+    VolumeServices::finish($this->target, $import, 'succeeded', ['dataImport' => ['mode' => 'import', 'empty' => false, 'files' => 2, 'sizeBytes' => 5, 'format' => 'tar', 'durationMs' => 300]]);
+    resolve(AdvanceServerMoves::class)->handle();
+
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Done)
+        ->and($item->message)->toBe('Its files live at Cloudflare R2. The volume it left on droplet is on netcup now.')
+        ->and($item->deployment_id)->toBeNull()
+        ->and($volume->refresh()->server_id)->toBe($this->target->id)
+        ->and(Deployment::query()->where('service_instance_id', $bucket->id)->where('created_at', '>=', $item->created_at)->exists())->toBeFalse()
+        ->and(collect(Projects::nodeState($this->target)['workloads'] ?? [])->pluck('service')->all())->not->toContain($storage->public_id)
+        ->and(collect(ServicesOnServer::blocking($this->source))->pluck('instanceId')->all())->not->toContain($bucket->public_id);
 });

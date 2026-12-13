@@ -6,6 +6,7 @@ use App\Data\Blueprints\BlueprintNote;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Imports\ImportChoices;
 use App\Data\Imports\NeedsYouAnswer;
+use App\Data\Imports\NeedsYouQuestion;
 use App\Data\Imports\PlannedProject;
 use App\Data\Imports\SourceService;
 use App\Enums\Imports\ImportSourceKind;
@@ -91,7 +92,11 @@ test('an app’s S3 bucket is copied into a Bucket service and its variables poi
         ->and($storage?->kind)->toBe(ServiceKind::Bucket)
         ->and(array_map(fn ($bucket): string => $bucket->name, $storage->buckets ?? []))->toBe(['shop-uploads'])
         ->and(BlueprintValidator::errors($project->blueprint))->toBe([])
-        ->and($plan->questions)->toBe([])
+        // Where the files live is a choice with a default: copy them (D150).
+        ->and(array_map(fn (NeedsYouQuestion $question): NeedsYouType => $question->type, $plan->questions))->toBe([NeedsYouType::BucketHome])
+        ->and($plan->questions[0]->choice())->toBe(NeedsYouChoice::Copy)
+        ->and($plan->canStart())->toBeTrue()
+        ->and($plan->buckets[0]->atProvider)->toBeFalse()
         ->and($plan->buckets)->toHaveCount(1)
         ->and($plan->buckets[0]->service)->toBe('storage')
         ->and($plan->buckets[0]->targetBucket)->toBe('shop-uploads')
@@ -159,4 +164,35 @@ test('blob files are copied from the links in the imported database, and stay wi
 
     expect($plan->buckets)->toBe([])
         ->and(array_map(fn (BlueprintNote $note): string => $note->message, $plan->projects[0]->notes))->toContain('The Vercel Blob files stay at Vercel: launchroom copies them from the links in the project’s database, and none is imported with it.');
+});
+
+test('an S3 bucket can stay at its provider: the Bucket service uses it from there in production', function (): void {
+    $source = new ImportInventories;
+    $projects = [ImportInventories::project('prj-shop', 'Shop', services: [
+        $source->app('svc-web', 'web', $source->variables([
+            'S3_BUCKET' => 'shop-uploads', 'S3_ENDPOINT' => 'https://acct.r2.cloudflarestorage.com', 'S3_REGION' => 'auto',
+            'S3_ACCESS_KEY_ID' => 'tid_access', 'S3_SECRET_ACCESS_KEY' => 'tsec_secret',
+        ])),
+    ])];
+    $question = NeedsYouType::BucketHome->value.':'.EnvBuckets::ref('https://acct.r2.cloudflarestorage.com', 'shop-uploads');
+    $result = pbPlan($source, $projects, new ImportChoices(answers: [new NeedsYouAnswer($question, NeedsYouChoice::UseAtProvider)]));
+    $plan = $result->plan;
+
+    expect($plan->question($question)?->choices)->toBe([NeedsYouChoice::Copy, NeedsYouChoice::UseAtProvider])
+        ->and($plan->buckets)->toHaveCount(1)
+        ->and($plan->buckets[0]->atProvider)->toBeTrue()
+        ->and($plan->buckets[0]->targetBucket)->toBe('shop-uploads')
+        ->and(ImportPlanner::providerEndpoint($plan->buckets[0]->from))->toBe('https://acct.r2.cloudflarestorage.com')
+        ->and($plan->projects[0]->blueprint->service('storage')?->kind)->toBe(ServiceKind::Bucket)
+        ->and(pbVariables($result, $plan->projects[0], 'web')['S3_ENDPOINT'])->toBe('${{storage.S3_ENDPOINT}}')
+        ->and(collect($plan->projects[0]->notes)->contains(fn (BlueprintNote $note): bool => str_contains($note->message, 'previews get their own bucket')))->toBeTrue();
+
+    // A bucket under a prefix, or with an S3 API under a path, is copied.
+    $prefixed = new ImportInventories;
+    $plan = pbPlan($prefixed, [ImportInventories::project('prj-shop', 'Shop', services: [
+        $prefixed->app('svc-web', 'web', $prefixed->variables([
+            'BUCKET' => 'shop-uploads/avatars', 'ENDPOINT' => 'https://acct.r2.cloudflarestorage.com', 'ACCESS_KEY_ID' => 'a', 'SECRET_ACCESS_KEY' => 'b',
+        ])),
+    ])])->plan;
+    expect(array_map(fn (NeedsYouQuestion $question): NeedsYouType => $question->type, $plan->questions))->toBe([]);
 });

@@ -14,6 +14,7 @@ use App\Data\Deployments\StepOutcome;
 use App\Data\Holds\Hold;
 use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Protocol\V1\RequiredSecret;
+use App\Data\Protocol\V1\StaticSiteStatus;
 use App\Data\Registry\PrivateImageResult;
 use App\Data\Services\ImageSource;
 use App\Data\Specs\ServiceSpec;
@@ -23,6 +24,8 @@ use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentStepName;
 use App\Enums\DeploymentStepStatus;
 use App\Enums\ShortGapPolicy;
+use App\Enums\StaticSites\StaticSiteFailure;
+use App\Enums\StaticSites\StaticSiteState;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
@@ -49,6 +52,7 @@ use App\Services\Deployments\ReleaseRunner;
 use App\Services\Deployments\RequestCronPlacements;
 use App\Services\Deployments\RetiredWorkloads;
 use App\Services\Deployments\RolloutStatus;
+use App\Services\Deployments\StaticRuntime;
 use App\Services\Holds\Holds;
 use App\Services\Ingress\EdgeServers;
 use App\Services\NodeStates\MeshReadiness;
@@ -117,6 +121,13 @@ use Throwable;
  *   cleaned up like a failure. Ready and routing deployments are left alone.
  * - checks (D111, docs/06 §2.5): a push deployment waiting for its commit's
  *   CI checks stays queued until EvaluateDeploymentChecks settles the gate.
+ * - static sites (D149, StaticRuntime): a static build the edges can serve
+ *   gets no placements (nothing reserved, no memory admission, no short
+ *   gap). rolling_out records the site and renders every edge, so they
+ *   copy the files; health_checking waits until every online edge that
+ *   applied that state reports the site ready (a failed copy fails the
+ *   deployment, `static_timeout_seconds` bounds the wait); routing then
+ *   switches as usual and drains the previous containers.
  *
  * Slow lookups (tag → digest through the registry, branch → head commit
  * through GitHub) run BEFORE the row lock (prefetch()); under the lock the
@@ -167,6 +178,7 @@ final readonly class AdvanceDeployment
         private MirrorPrivateImage $privateImages,
         private ImageRegistry $registry,
         private RequestCronPlacements $requestCrons,
+        private StaticRuntime $staticRuntime,
     ) {}
 
     public function handle(int $deploymentId): void
@@ -662,13 +674,30 @@ final readonly class AdvanceDeployment
             return $this->waitForRollOut($deployment, $spec);
         }
 
+        // Served by the edge from the build's files (D149): no container.
+        $static = $this->staticRuntime->decide($deployment, $spec);
+
+        if ($static->site !== null) {
+            return $this->rollOutStatic($deployment, $static->site);
+        }
+
+        // A static build kept in a container because an edge is outdated says so.
+        $note = $static->note();
+
+        if ($note !== null && ($this->stepMeta($deployment, DeploymentStepName::Rollout)['note'] ?? null) !== $note) {
+            $this->stepMeta($deployment, DeploymentStepName::Rollout, ['note' => $note]);
+        }
+
         if ($this->waitsForStartOrder($deployment)) {
             return false;
         }
 
         // Services with data, and a stateless one allowed a short gap
-        // because its server has room for one copy only (D118).
-        $stopsFirst = $deployment->short_gap || $deployment->serviceInstance->stopsBeforeStart($spec);
+        // because its server has room for one copy only (D118). The new
+        // major version of a database upgrade runs on its own volume next
+        // to the old one, which keeps running until the switch (D148).
+        $stopsFirst = $deployment->purpose !== DeploymentPurpose::DatabaseUpgrade
+            && ($deployment->short_gap || $deployment->serviceInstance->stopsBeforeStart($spec));
 
         if ($stopsFirst) {
             $stopped = $this->previousStopped($deployment, $spec);
@@ -706,6 +735,21 @@ final readonly class AdvanceDeployment
         $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($servers), 'versions' => (object) $versions]);
 
         return $servers === [] && $this->completeRollOut($deployment);
+    }
+
+    /**
+     * A static site (D149): recorded on the deployment and rendered to every
+     * edge, which pulls the image and copies the files; the health check
+     * waits for their reports (checkStatic).
+     */
+    private function rollOutStatic(Deployment $deployment, string $site): bool
+    {
+        $deployment->forceFill(['static_site' => $site])->save();
+        $edges = EdgeServers::ids($deployment->team_id);
+        $versions = $this->render($edges, $deployment);
+        $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($edges), 'versions' => (object) $versions, 'static' => true]);
+
+        return $this->completeRollOut($deployment);
     }
 
     /**
@@ -1063,6 +1107,10 @@ final readonly class AdvanceDeployment
 
     private function checkHealth(Deployment $deployment, ServiceSpec $spec): bool
     {
+        if ($deployment->static_site !== null) {
+            return $this->checkStatic($deployment, $deployment->static_site);
+        }
+
         $placements = $deployment->placements()->get();
 
         if ($placements->isEmpty()) {
@@ -1147,6 +1195,86 @@ final readonly class AdvanceDeployment
         }
 
         return false;
+    }
+
+    /**
+     * A static site is healthy once every online edge that applied the
+     * state listing it reports its files ready (D149). An edge that isn't
+     * online serves the files once it is back; one that failed the copy
+     * fails the deployment with the reason in words.
+     */
+    private function checkStatic(Deployment $deployment, string $site): bool
+    {
+        /** @var array<int|string, int> $versions */
+        $versions = (array) ($this->stepMeta($deployment, DeploymentStepName::Rollout)['versions'] ?? []);
+        $servers = $versions === [] ? [] : Server::query()->whereKey(array_map(intval(...), array_keys($versions)))->online()->orderBy('name')->get();
+        $root = $deployment->plan?->summary?->static->root ?? '/';
+        $ready = null;
+        $waiting = null;
+
+        foreach ($servers as $server) {
+            $status = $server->observed_version >= ($versions[$server->id] ?? $versions[(string) $server->id] ?? 0) ? $server->static_sites?->site($site) : null;
+
+            if ($status?->state === StaticSiteState::Failed) {
+                $failure = $status->failure ?? StaticSiteFailure::Internal;
+                $message = $failure->sentence($server->name, $root, $status->message);
+                $this->finishStep($deployment, DeploymentStepName::Health, DeploymentStepStatus::Failed, ['message' => $message, 'server' => $server->public_id]);
+
+                return $this->fail($deployment, match ($failure) {
+                    StaticSiteFailure::Image => DeploymentFailureClass::Transient,
+                    StaticSiteFailure::NoRoot, StaticSiteFailure::TooLarge, StaticSiteFailure::TooManyFiles => DeploymentFailureClass::BuildError,
+                    StaticSiteFailure::Disk => DeploymentFailureClass::PlacementError,
+                    StaticSiteFailure::Internal => DeploymentFailureClass::RuntimeError,
+                }, $message);
+            }
+
+            if ($status?->state === StaticSiteState::Ready) {
+                $ready ??= $status;
+            } else {
+                $waiting ??= $server;
+            }
+        }
+
+        if ($waiting === null) {
+            $this->finishStep($deployment, DeploymentStepName::Health, DeploymentStepStatus::Succeeded, $this->staticMeta($ready));
+
+            if ($deployment->hold_traffic) {
+                // Staged: its immutable URL serves the files (NodeStateContent).
+                $deployment->transitionTo(DeploymentStatus::Ready);
+                NodeStateInvalidated::edges($deployment->team_id);
+
+                return true;
+            }
+
+            return $this->beginRouting($deployment);
+        }
+
+        $started = $this->findStep($deployment, DeploymentStepName::Health)?->started_at;
+        $timeout = config()->integer('launchroom.deployments.static_timeout_seconds');
+
+        if ($started !== null && $started->copy()->addSeconds($timeout)->isPast()) {
+            $message = "{$waiting->name} didn’t finish copying the build’s files within ".intdiv($timeout, 60).' minutes.';
+            $this->finishStep($deployment, DeploymentStepName::Health, DeploymentStepStatus::Failed, ['message' => $message, 'server' => $waiting->public_id]);
+
+            return $this->fail($deployment, DeploymentFailureClass::HealthTimeout, $message);
+        }
+
+        return false;
+    }
+
+    /**
+     * The files and bytes of a ready site for the step (from the first edge
+     * that reported it ready; every edge copies the same files).
+     *
+     * @return array{files?: int, bytes?: int}
+     */
+    private function staticMeta(?StaticSiteStatus $ready): array
+    {
+        if (! $ready instanceof StaticSiteStatus) {
+            return [];
+        }
+
+        return array_filter(['files' => $ready->files, 'bytes' => $ready->bytes], is_int(...));
     }
 
     private function beginRouting(Deployment $deployment): bool
@@ -1243,6 +1371,11 @@ final readonly class AdvanceDeployment
             if ($previous !== null && $previous->status === DeploymentStatus::Active) {
                 $previous->forceFill(['superseded_by_id' => $deployment->id]);
                 $previous->transitionTo(DeploymentStatus::Superseded);
+
+                // The edges keep the last superseded static sites only (StaticSites::RETAINED).
+                if ($previous->static_site !== null) {
+                    NodeStateInvalidated::edges($deployment->team_id);
+                }
             }
         }
 
@@ -1309,7 +1442,11 @@ final readonly class AdvanceDeployment
             $deployment->transitionTo($to);
         }
 
-        $servers = $this->ids($deployment->placements()->pluck('server_id')->all());
+        $servers = $this->ids([
+            ...$deployment->placements()->pluck('server_id')->all(),
+            // A static site's files leave the edges (D149).
+            ...($deployment->static_site === null ? [] : EdgeServers::ids($deployment->team_id)),
+        ]);
         // Their last events and output lines still arrive (D68).
         RetiredWorkloads::remember($deployment->placements()->get());
         $deployment->placements()->delete();

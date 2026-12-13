@@ -31,6 +31,7 @@ final readonly class ServerRoleHints
         'home' => DeviceKind::Minipc,
         'mac' => DeviceKind::Compact,
         'board' => DeviceKind::Sbc,
+        'entry' => DeviceKind::Cloud,
     ];
 
     /** The roles the wizard offers. */
@@ -48,7 +49,7 @@ final readonly class ServerRoleHints
         $fleet = $this->fleetFacts($this->fleet($server->team, except: $server));
         $specs = ServerSpecsData::fromServer($server);
 
-        return RoleHints::for(new RoleHintContext(
+        $hints = RoleHints::for(new RoleHintContext(
             device: DeviceData::fromServer($server)->kind,
             roles: array_values($server->roles->all()),
             existing: true,
@@ -61,6 +62,12 @@ final readonly class ServerRoleHints
             otherRuntimeArchs: $fleet['otherRuntimeArchs'],
             otherBuildArchs: $fleet['otherBuildArchs'],
         ));
+
+        // A server the internet can't reach has its own note (D151): "all
+        // public traffic enters through this server" would say otherwise.
+        return $server->isHiddenFromInternet()
+            ? array_values(array_filter($hints, static fn (RoleHintData $hint): bool => $hint->id !== 'only-edge'))
+            : $hints;
     }
 
     /**

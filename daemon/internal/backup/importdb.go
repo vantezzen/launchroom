@@ -565,6 +565,9 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if spec.Profile == state.ProfileSupabase {
 		return e.importSupabase(ctx, spec, sourceURL, logf, progress)
 	}
+	if spec.Source != nil && spec.Source.Kind == state.SourceWorkload {
+		return e.importFromWorkload(ctx, spec, logf, progress)
+	}
 	var remote *remoteURL
 	if spec.Source != nil && spec.Source.Kind == state.SourceRemoteFile {
 		var err error

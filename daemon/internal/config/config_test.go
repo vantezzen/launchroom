@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
 const (
@@ -446,5 +448,23 @@ func TestParseStandbyPorts(t *testing.T) {
 	cfg, err := Load(nil, envOf(map[string]string{EnvControlPlaneURL: "https://dash.example.com", EnvIngressStandbyPorts: "19080,19443"}), noFile)
 	if err != nil || cfg.StandbyHTTPPort != 19080 || cfg.StandbyHTTPSPort != 19443 {
 		t.Fatalf("%+v %v", cfg.StandbyHTTPPort, err)
+	}
+}
+
+func TestParseCloudflareIPs(t *testing.T) {
+	def, err := ParseCloudflareIPs("")
+	if err != nil || len(def) != len(state.CloudflareRanges) {
+		t.Fatalf("default = %v, %v", def, err)
+	}
+	if off, err := ParseCloudflareIPs("off"); err != nil || off != nil {
+		t.Fatalf("off = %v, %v", off, err)
+	}
+	if got, err := ParseCloudflareIPs("172.16.0.0/12, 2001:db8::/32"); err != nil || len(got) != 2 {
+		t.Fatalf("replace = %v, %v", got, err)
+	}
+	for _, bad := range []string{"0.0.0.0/0", "10.0.0.0/7", "::/0", "2001::/8", "10.0.0.1/8", "x", "10.0.0.0/8,", "fe80::%eth0/64"} {
+		if _, err := ParseCloudflareIPs(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }

@@ -38,7 +38,7 @@ final readonly class ServiceOrigin
         return match (true) {
             $source instanceof GitSource => $this->repository($instance, $source),
             $source instanceof ImageSource => $this->image($source),
-            $source instanceof DatabaseSource => new ServiceOriginData('database', $source->engine->label().' '.$source->version),
+            $source instanceof DatabaseSource => new ServiceOriginData('database', $source->engine->label().' '.($instance->databaseSource()->version ?? $source->version)),
             default => new ServiceOriginData('process', ServiceGlyph::subtitle($service)),
         };
     }

@@ -32,11 +32,13 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $used_at
  * @property int|null $server_id
  * @property SideBySidePlatform|null $side_by_side the server starts beside this platform's proxy, in standby (D141)
+ * @property bool $public_entry "Put a public server in front" (D151): the server takes the edge role of the team's servers behind NAT once reachable
+ * @property bool $shared_edge an instance owner added it in front of the control plane: admitted to the certificate storage on enrollment (D151)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Server|null $server
  */
-#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'machine', 'is_control_plane', 'created_by', 'expires_at', 'side_by_side'])]
+#[Fillable(['team_id', 'token_hash', 'roles', 'name', 'machine', 'is_control_plane', 'created_by', 'expires_at', 'side_by_side', 'public_entry', 'shared_edge'])]
 #[Hidden(['token_hash'])]
 final class ServerEnrollment extends Model
 {
@@ -71,6 +73,8 @@ final class ServerEnrollment extends Model
             'expires_at' => 'datetime',
             'used_at' => 'datetime',
             'side_by_side' => SideBySidePlatform::class,
+            'public_entry' => 'boolean',
+            'shared_edge' => 'boolean',
         ];
     }
 }

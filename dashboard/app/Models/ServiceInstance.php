@@ -7,15 +7,18 @@ namespace App\Models;
 use App\Data\AppUpdates\UpdateWindowData;
 use App\Data\Canvas\PlacementIssueData;
 use App\Data\Services\BuildSettings;
+use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ServicePlanData;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\AppUpdates\AutoUpdateMode;
+use App\Enums\Buckets\StorageProvider;
 use App\Enums\Hibernation\HibernationMode;
 use App\Enums\PreviewStrategy;
 use App\Enums\Security\WafMode;
 use App\Models\AppUpdates\AppUpdateCheck;
+use App\Models\Buckets\BucketBacking;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -68,6 +71,9 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $hibernation_scheduler_ack the scheduler libraries that were confirmed
  * @property Carbon|null $hibernation_recommendation_dismissed_at
  * @property-read Deployment|null $activeDeployment
+ * @property string|null $database_version the major version this instance's data runs on when it differs from its service's (an upgrade in one environment, D148)
+ * @property StorageProvider|null $storage_provider a Bucket service whose files live at this provider here and runs nothing on a server (D150); null: on this server
+ * @property-read BucketBacking|null $bucketBacking
  */
 #[Fillable(['team_id', 'environment_id', 'service_id', 'enabled', 'branch_override', 'build', 'deploy', 'scaling', 'preview_strategy', 'waf_mode', 'waf_paranoia', 'waf_inspect_body_kib'])]
 final class ServiceInstance extends Model
@@ -164,6 +170,22 @@ final class ServiceInstance extends Model
     }
 
     /**
+     * Where its files live when a provider is involved (Bucket services, D150).
+     *
+     * @return HasOne<BucketBacking, $this>
+     */
+    public function bucketBacking(): HasOne
+    {
+        return $this->hasOne(BucketBacking::class);
+    }
+
+    /** A Bucket service whose files live at a provider here: nothing of it runs on a server (D150). */
+    public function storedAtProvider(): bool
+    {
+        return $this->storage_provider !== null;
+    }
+
+    /**
      * @return BelongsTo<Deployment, $this>
      */
     public function activeDeployment(): BelongsTo
@@ -202,7 +224,26 @@ final class ServiceInstance extends Model
      */
     public function volumes(): HasMany
     {
-        return $this->hasMany(Volume::class)->whereNull('removed_at');
+        // A volume pending for an upgrade's switch isn't the service's yet (D148).
+        return $this->hasMany(Volume::class)->whereNull('removed_at')->whereNull('pending_at');
+    }
+
+    /**
+     * The database this instance runs (D148): its service's engine and
+     * flavour at the instance's own major version when an upgrade in this
+     * environment moved it away from the service's. Null for other services.
+     */
+    public function databaseSource(): ?DatabaseSource
+    {
+        $source = $this->service->source;
+
+        if (! $source instanceof DatabaseSource) {
+            return null;
+        }
+
+        return $this->database_version === null || $this->database_version === $source->version
+            ? $source
+            : new DatabaseSource($source->engine, $this->database_version, $source->flavour);
     }
 
     /**
@@ -307,6 +348,7 @@ final class ServiceInstance extends Model
             'hibernation_scheduler_ack_at' => 'datetime',
             'hibernation_scheduler_ack' => 'array',
             'hibernation_recommendation_dismissed_at' => 'datetime',
+            'storage_provider' => StorageProvider::class,
         ];
     }
 }

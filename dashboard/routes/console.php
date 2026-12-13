@@ -53,6 +53,10 @@ Schedule::command('launchroom:backups:tick')->everyMinute()->withoutOverlapping(
 Schedule::command('launchroom:transfers:tick')->everyMinute()->withoutOverlapping(10);
 Schedule::command('launchroom:transfers:sweep')->everyFiveMinutes()->withoutOverlapping(15);
 
+// Servers behind NAT and new public entries: does the internet reach them
+// on port 80 (D151, docs/05 §4.4)?
+Schedule::command('launchroom:servers:check-public-reach')->everyTenMinutes()->withoutOverlapping(15);
+
 // Live DNS verification of custom domains (docs/05 §5).
 Schedule::command('launchroom:domains:verify')->everyFiveMinutes()->withoutOverlapping(15);
 

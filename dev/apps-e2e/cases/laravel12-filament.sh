@@ -2,6 +2,7 @@
 # shellcheck shell=sh disable=SC2034
 GAPS="G60 G30"
 DATABASE=1
+DB_STYLE=laravel
 
 check_main() {
 	expect G60 "the image has intl and pcntl (deploy green) and /admin/login answers 200" code_is 200 "$APP" /admin/login

@@ -1,0 +1,93 @@
+---
+title: Run launchroom at home
+description: Apps and data on a machine at home, a small public server in front for the traffic. What to rent, how requests flow and what happens when either side is down.
+---
+
+A mini PC, a NAS or an old desktop at home has plenty of CPU, memory and disk for your apps. What it usually lacks is
+a way in: behind a home router, carrier-grade NAT or a provider that blocks port 80, visitors can't reach it. Rent the
+smallest public server you can find and put it in front. It takes the traffic and passes it to your machine at home
+over launchroom's private network. Your apps, databases and builds stay at home.
+
+## How traffic flows
+
+```text
+  Visitors ──HTTPS──▶ Public server (VPS)  ══ private network ══▶  Server at home
+                      Serve traffic only                          Run apps, Build
+                      domains, certificates,                      apps, databases, volumes,
+                      static sites, web firewall                  backups, builds
+```
+
+- Your domains' DNS records point at the public server. It gets the certificates, runs the web firewall and rate
+  limits, and serves static sites straight from its disk.
+- Every other request goes over the private network (WireGuard) to the app at home. The machine at home only connects
+  out, so you don't forward any ports on your router.
+- Behind Cloudflare, the public server trusts Cloudflare's visitor address like any server that serves traffic. See
+  [Cloudflare in front](/docs/projects/using-cloudflare).
+
+## What to rent
+
+The public server only serves traffic, so the smallest plan of any provider works:
+
+| | Enough |
+|---|---|
+| CPU | 1 core |
+| Memory | 1 GB (512 MB works with swap) |
+| Disk | 10 GB, more if you serve large static sites |
+| Network | A public IPv4 address, ports 80 and 443 open |
+| Cost | About 4 to 6 euros a month |
+
+Pick a region close to your visitors, or close to home if they are spread out. Some providers have a firewall in their
+console: allow ports 80 and 443 there.
+
+## Set it up
+
+1. In the dashboard, go to **Servers → Add server** and choose **Public server in front**. It only gets **Serve
+   traffic**: no apps, no builds.
+2. Run the command on the new server, like for any other server.
+3. launchroom checks from the internet that the server answers on port 80. That takes a minute or two after it
+   connects. If the check keeps failing, open ports 80 and 443 in your provider's firewall. launchroom keeps checking.
+4. Once it answers, launchroom moves **Serve traffic** from your servers at home to it. Their apps keep running.
+5. Point your domains' DNS records at the public server. Your domains' pages show the records to set. A domain whose
+   DNS already points there gets its certificate right away.
+
+<Screenshot id="public-entry-add" />
+
+When every server that serves traffic is at home and can't be reached, the server's page and your domains say so and
+offer this step. If one of your servers already has a public address, the note offers turning on **Serve traffic**
+there instead.
+
+### When the dashboard runs at home
+
+The public server connects to your dashboard to join, so the dashboard must be reachable from the internet on HTTPS
+(port 443), for example through a port forward on your router. The dashboard's server keeps **Serve traffic** after
+the move, because it serves the dashboard itself, but it stays out of your domains' DNS records. Both servers share the
+certificates.
+
+## When something is down
+
+| What's down | What happens |
+|---|---|
+| The public server | Your apps keep running at home and answer on your home network, but they can't be reached from the internet until it's back. Domains, certificates and routes come back on their own. |
+| Your home internet | The public server can't reach your apps and answers with an error page. Static sites keep working, because the public server serves them from its own disk. |
+| Your machine at home | Like your home internet. Apps start again when it boots. |
+| The dashboard (at home) | Nothing changes for visitors: servers keep their last state and certificates. You can't deploy until it's back. |
+
+For no single point of failure on the traffic side, add a second public server with **Serve traffic** and point DNS at
+both. See [High-availability ingress](/docs/servers/high-availability-ingress).
+
+## Your home server's own address
+
+After the move your machine at home no longer serves traffic from its own address. Visitors on your home network reach
+your apps through the public server too, like everyone else. You can turn **Serve traffic** back on for that machine;
+launchroom then keeps it out of your DNS records, because the internet can't reach it.
+
+Generated `sslip.io` addresses created before the move contain your home address and only work at home. New ones use
+the public server. For addresses that last, set a platform domain in **Settings → Network** or add your own domains.
+
+## Next steps
+
+<Cards>
+  <Card title="Home machines" href="/docs/servers/home-machines" description="Which roles fit a machine at home, and how it connects." />
+  <Card title="The private network" href="/docs/how-it-works/mesh" description="How servers reach each other behind NAT." />
+  <Card title="Domains and TLS" href="/docs/projects/domains-and-tls" description="DNS records, certificates and checks." />
+</Cards>

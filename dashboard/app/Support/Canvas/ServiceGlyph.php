@@ -134,9 +134,16 @@ final class ServiceGlyph
         };
     }
 
-    public static function subtitle(Service $service, ?string $framework = null): string
+    /**
+     * @param  string|null  $databaseVersion  an instance's own major version after an upgrade (D148)
+     */
+    public static function subtitle(Service $service, ?string $framework = null, ?string $databaseVersion = null): string
     {
         $source = $service->source;
+
+        if ($source instanceof DatabaseSource && $databaseVersion !== null) {
+            $source = new DatabaseSource($source->engine, $databaseVersion, $source->flavour);
+        }
 
         return match (true) {
             $service->kind->requiresParent() => ($service->kind === ServiceKind::Cron ? 'Cron of ' : 'Worker of ').($service->parent->name ?? 'an app'),

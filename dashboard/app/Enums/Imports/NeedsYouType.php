@@ -37,6 +37,8 @@ enum NeedsYouType: string
     case PickRepository = 'pick_repository';
     /** A bucket whose keys the source doesn't hand out (D144): paste them, or keep the files there. */
     case BucketKeys = 'bucket_keys';
+    /** Where an S3 bucket's files live (D150): copied to the server (default), or used from the provider in production. */
+    case BucketHome = 'bucket_home';
 
     /**
      * The answers it offers.
@@ -59,6 +61,7 @@ enum NeedsYouType: string
             self::CronSchedule => [NeedsYouChoice::SetSchedule, NeedsYouChoice::KeepAtSource],
             self::PickRepository => [NeedsYouChoice::PickRepository],
             self::BucketKeys => [NeedsYouChoice::ProvideKeys, NeedsYouChoice::KeepAtSource],
+            self::BucketHome => [NeedsYouChoice::Copy, NeedsYouChoice::UseAtProvider],
         };
     }
 
@@ -69,6 +72,7 @@ enum NeedsYouType: string
             self::NameTaken => NeedsYouChoice::UseSuggestedName,
             self::DomainTaken => NeedsYouChoice::Leave,
             self::RedisData => NeedsYouChoice::StartEmpty,
+            self::BucketHome => NeedsYouChoice::Copy,
             default => null,
         };
     }
@@ -79,7 +83,7 @@ enum NeedsYouType: string
         return match ($this) {
             self::ValueUnknown, self::RegistryCredentials, self::VolumeData => NeedsYouWait::Deploy,
             self::ReachDatabase, self::BucketKeys => NeedsYouWait::Copy,
-            self::NameTaken, self::DomainTaken, self::RedisData => NeedsYouWait::Nothing,
+            self::NameTaken, self::DomainTaken, self::RedisData, self::BucketHome => NeedsYouWait::Nothing,
             self::ChooseServer, self::PersistentRedis, self::UnsupportedExtension, self::CronSchedule, self::PickRepository => NeedsYouWait::Start,
         };
     }

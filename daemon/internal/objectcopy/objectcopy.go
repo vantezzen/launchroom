@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
+	"github.com/vantezzen/launchroom/daemon/internal/s3"
 	"github.com/vantezzen/launchroom/daemon/internal/sealed"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -161,11 +162,11 @@ func Run(ctx context.Context, o Options, task state.TaskID, spec *state.ObjectCo
 	case spec.Mode == state.ObjectScan:
 		res, err = scan(ctx, o, spec.Scan, p)
 	case spec.Source != nil && spec.Source.Kind == state.ObjectSourceURLs:
-		res, err = copyURLs(ctx, o, spec, p)
+		res, err = copyURLs(ctx, o, task, spec, p)
 	case spec.Source != nil:
-		var creds credentials
-		if creds, err = openCredentials(o, task, spec.Source.Credentials); err == nil {
-			res, err = copyS3(ctx, o, spec, creds, p)
+		var c *s3.Client
+		if c, err = openSource(ctx, o, task, spec.Source); err == nil {
+			res, err = copyS3(ctx, o, task, spec, c, p)
 		}
 	default:
 		err = errors.New("object copy: the spec has no source")

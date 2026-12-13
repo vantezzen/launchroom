@@ -19,6 +19,7 @@ use App\Enums\Transfers\TransferPurpose;
 use App\Enums\Transfers\TransferStatus;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\RestoreRun;
+use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Transfers\DataCopyRun;
@@ -221,6 +222,10 @@ final readonly class StartImport
 
         if (DataCopyRun::openInto($instance->id)) {
             throw DomainRuleViolation::conflict('A copy from another environment into this service is running. Import once it has finished.');
+        }
+
+        if (DatabaseUpgradeRun::workingOn($instance->id)) {
+            throw DomainRuleViolation::conflict('This database is being upgraded. Import once the upgrade has finished.');
         }
     }
 }

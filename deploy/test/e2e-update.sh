@@ -35,7 +35,9 @@
 #     self_update task verifies and installs the bundle
 #     (the real install.sh, re-run by the supervisor), migrations run, the
 #     new dashboard and launchroomd come up, and the update is recorded as
-#     succeeded by the new dashboard; data is kept.
+#     succeeded by the new dashboard; data is kept. 1.0.0's compose files
+#     predate static sites (D149): the update adds the lr-system-static
+#     volume, and Caddy mounts it read-only (edgeStatic is announced).
 #   - 1.1.0 → 1.2.0: the installer fails, the supervisor restores files and
 #     database, 1.1.0 comes back, and the update is recorded as rolled back.
 #
@@ -133,11 +135,23 @@ ok "images pushed to $REGISTRY and pinned by digest"
 step "release bundles 1.0.0, 1.1.0, 1.2.0 (build-bundle.sh) signed with a throwaway key"
 rm -rf "$WORK" && mkdir -p "$WORK"
 $COMPOSE build -q go
+# 1.0.0 is an install from before static sites (D149): its compose files
+# declare no lr-system-static volume and launchroomd mounts no /static, so
+# its edge never announces edgeStatic. The update to 1.1.0 must add the
+# volume, launchroomd's mount and Caddy's read-only mount.
+cp -R deploy "$WORK/deploy-1.0.0"
+for f in "$WORK/deploy-1.0.0/daemon/compose.yml" "$WORK/deploy-1.0.0/control-plane/compose.yml"; do
+	# Drop the volume's block (its key and the deeper-indented lines under it) and the mounts.
+	awk 'skip && /^    / { next } { skip = 0 } /^  static-sites:$/ { skip = 1; next } /- static-sites:\/static/ { next } /^ *#.*[Ss]tatic/ { next } { print }' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+	! grep -qi 'static' "$f" || fail "$f still names the static volume"
+done
 for spec in "1.0.0 $d100 $a100 $c100" "1.1.0 $d110 $a110 $c110" "1.2.0 $d120 $a110 $c110"; do
 	# shellcheck disable=SC2086 # four words on purpose
 	set -- $spec
+	deploy=/src/deploy
+	[ "$1" != 1.0.0 ] || deploy=/work/deploy-1.0.0
 	$COMPOSE run --rm --no-deps -T -v "$PWD/$WORK:/work" -e SOURCE_DATE_EPOCH=0 go \
-		sh /src/deploy/release/build-bundle.sh --version "$1" --dashboard-image "$2" --daemon-image "$3" --caddy-image "$4" --out "/work/v$1" >/dev/null
+		sh "$deploy/release/build-bundle.sh" --version "$1" --dashboard-image "$2" --daemon-image "$3" --caddy-image "$4" --out "/work/v$1" >/dev/null
 done
 $COMPOSE run --rm --no-deps -T -v "$PWD/$WORK:/work" -e GOCACHE=/tmp/go-build go \
 	go run ./test/releasesign /work/release.pub /work/v1.0.0/launchroom-deploy.tar.gz /work/v1.1.0/launchroom-deploy.tar.gz /work/v1.2.0/launchroom-deploy.tar.gz
@@ -166,7 +180,13 @@ in_vps sh -c "printf '%s\n' '{\"releaseBase\": \"http://$RELEASES/releases\", \"
 # The guarded update supervisor re-verifies against its own copy outside
 # launchroomd's data folder (docs/09 §6), so the test pin goes there too.
 in_vps cp $LR/data/daemon/trust.json $LR/guard/trust.json
-ok "1.0.0 installed and online, edge Caddy on the 1.0.0 pin; data/daemon/trust.json and guard/trust.json pin the test key and release base"
+# static_mounted: Caddy mounts lr-system-static read-only at /srv/launchroom/static.
+static_mounted() {
+	[ "$(in_vps docker inspect lr-system-caddy --format '{{range .Mounts}}{{if eq .Destination "/srv/launchroom/static"}}{{.Name}} {{.RW}}{{end}}{{end}}' 2>/dev/null)" = "lr-system-static false" ]
+}
+edge_static() { psql "SELECT (daemon_features::jsonb ? 'edgeStatic')::text FROM servers WHERE is_control_plane" | grep -qx true; }
+! edge_static || fail "1.0.0 (no static volume in its compose files) announces edgeStatic"
+ok "1.0.0 installed and online, edge Caddy on the 1.0.0 pin, no static sites yet; data/daemon/trust.json and guard/trust.json pin the test key and release base"
 
 step "owner, recovery passphrase and control-plane backup destination (S3 on $S3_NET)"
 docker rm -f -v "$S3" >/dev/null 2>&1 || true
@@ -334,7 +354,10 @@ in_vps test ! -e "$LR/data/postgres/launchroom-pre-upgrade.dump" || fail "the pr
 retry 60 sh -c "docker exec $VPS docker run --rm --network host --entrypoint curl $d110 -fsk --resolve $DOMAIN:443:127.0.0.1 -o /dev/null https://$DOMAIN/up" ||
 	fail "https://$DOMAIN/up is not served after the update"
 retry 120 edge_caddy "$c110" || fail "the edge Caddy did not move to the 1.1.0 image $c110 (runs $(in_vps docker inspect lr-system-caddy --format '{{.Config.Image}}'))"
-ok "dashboard and launchroomd run 1.1.0, edge Caddy on the 1.1.0 pin, data kept, dump and supervisor cleaned up, audited, served through Caddy"
+in_vps docker volume inspect lr-system-static >/dev/null 2>&1 || fail "the update did not create the lr-system-static volume"
+retry 120 static_mounted || fail "the edge Caddy does not mount lr-system-static read-only after the update ($(in_vps docker inspect lr-system-caddy --format '{{json .Mounts}}'))"
+retry 120 edge_static || fail "launchroomd 1.1.0 does not announce edgeStatic (its token isn't readable through Caddy's mount)"
+ok "dashboard and launchroomd run 1.1.0, edge Caddy on the 1.1.0 pin with the static volume mounted (edgeStatic), data kept, dump and supervisor cleaned up, audited, served through Caddy"
 
 step "update 1.1.0 → 1.2.0 (broken release: rolled back)"
 start=$(date +%s)

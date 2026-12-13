@@ -14,6 +14,7 @@ check_probe() {
 		-X POST -H "Origin: https://$PROBE_HOST:$PORT" -H 'Accept: text/html' --data 'value=hi'
 	expect G53 "getClientAddress() is the visitor (ADDRESS_HEADER)" body_lacks "<p id=\"client\">($(edge_ips | tr ' ' '|' | sed 's/|*$//'))</p>" "$PROBE_HOST" /probe
 	expect G53 "url.href is https" body_matches '<p id="url">https://' "$PROBE_HOST" /probe
+	expect D147 "getClientAddress() takes CF-Connecting-IP only from Cloudflare's ranges, never a forged X-Forwarded-For" cf_visitor client "$PROBE_HOST" /probe
 }
 
 check_preview() {
