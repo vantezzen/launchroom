@@ -1,0 +1,49 @@
+---
+title: Import your projects from other platforms
+date: 2026-12-07
+summary: Bring whole projects into launchroom with an API token, data included. Your old setup keeps serving until you switch each domain.
+screenshot: import-sources
+tags: [Imports, Data]
+---
+
+You can now move whole setups into launchroom from another platform: apps, static sites, databases with their data, variables, domains and cron jobs. launchroom only reads from the old platform. It never changes, stops or deletes anything there, and the old platform keeps serving your domains until you switch their DNS.
+
+## Where you can import from
+
+- Dokploy, Coolify and Portainer, with the panel's address and a token
+- CapRover, with the panel's address and its dashboard password
+- Railway, Heroku, Vercel, Netlify, Render, Supabase and Fly.io, with an API token
+- Containers on one of your servers that run without a platform (`docker compose`, `docker run`), with no token
+
+Open the command palette and choose **Import projects**, or run `launchroom import` in the [CLI](/docs/reference/cli#import-projects-from-another-platform).
+
+## What happens during an import
+
+1. launchroom checks the token with one read and shows the account it belongs to.
+2. It reads every project, environment, app, database, variable and domain the token can see.
+3. You review the plan: the projects launchroom will create, the server each one goes to and whether it fits there. Questions launchroom can't decide on its own are listed under **Needs you**, such as a secret value the platform doesn't hand out.
+4. launchroom creates the projects, copies the data, deploys every app and checks its health. You can close the page and get a notification when it's done.
+
+Apps that share a database land in one launchroom project. A variable that points at something imported with it, such as a database URL, becomes a [reference](/docs/projects/variables#references), so it follows credential changes.
+
+## Your data comes along
+
+PostgreSQL, MySQL, MariaDB and MongoDB become managed databases, and their data is copied. launchroom copies from a connection URL, from the newest backup of a Dokploy or Coolify database, from a dump you upload, or directly from the database's container when the old platform runs on one of your launchroom servers. Files in S3 buckets move into a Bucket service of the project.
+
+Right before you switch a domain, **Copy latest data** copies a database again, so writes that reached the old platform after the import come across too.
+
+## Install on the same server
+
+If your apps run on Dokploy, Coolify, CapRover or Easypanel and you have one server, you can install launchroom beside it:
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --side-by-side --domain launchroom.example.com
+```
+
+The old platform keeps ports 80 and 443 until you switch. The switch moves every domain on the server to launchroom at once, and **Switch back** undoes it for seven days.
+
+## Learn more
+
+- [Import from another platform](/docs/migrate/import-projects)
+- [Platform notes](/docs/migrate/from-another-platform): tokens, panel addresses and database access per platform
+- [Install beside your current platform](/docs/migrate/same-server)

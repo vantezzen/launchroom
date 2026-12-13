@@ -24,6 +24,8 @@ export type Placement =
     | 'footer'
     | 'open-source'
     | 'not-found'
+    // The changelog list and its posts (docs/21 §9).
+    | 'changelog'
     // Search landing pages (docs/21 §8), one placement per family.
     | 'alternatives'
     | 'migrate'
@@ -45,6 +47,8 @@ type Events = {
     'github-click': { placement: Placement };
     /** The walkthrough video's play button. */
     'video-play': { page: string };
+    /** A link to the changelog's RSS feed. */
+    'feed-click': { placement: Placement };
     /** A page that doesn't exist. */
     'not-found': { path: string };
 };

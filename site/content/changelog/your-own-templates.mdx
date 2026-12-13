@@ -1,0 +1,37 @@
+---
+title: Your own templates, and 11 new ones in the catalog
+date: 2026-12-06
+summary: Add a template to your team by upload, paste or URL, in the same format as launchroom's own. The catalog adds Appwrite, Langfuse, Nextcloud, Keycloak and seven more apps.
+screenshot: team-template-add
+tags: [Deploy]
+---
+
+launchroom's template catalog keeps to apps many people run. Anything else can now be a template of your own: a YAML file in exactly the format launchroom uses for its built-in templates. Add it to your team and it shows up under **Your templates** in the template gallery and in **Add → From the catalog** on every canvas.
+
+## Add a template
+
+In the template gallery, choose **Add your own template** and upload a file, paste it, or enter an https address, such as a raw GitHub file or a gist. launchroom checks the file as you type: when it passes, you see the services it creates, the resources they use and the images it runs. When it doesn't, every problem is listed with its line. **Add to your templates** makes it available to everyone in the team who can create projects.
+
+A template of your own goes through the same checks as launchroom's: no host access, no Docker socket, only the allowed capabilities. A template is data, so it can't run code or include other files.
+
+A template from a URL has **Check for updates** on its sheet. It reads the file again and lists what would change, and nothing changes until you choose **Update template**. To share a template, publish the file and share its raw address.
+
+The file's first line can point your editor at launchroom's JSON Schema, so VS Code with the YAML extension completes keys and flags mistakes while you type.
+
+## New in the catalog
+
+Appwrite, Anubis, Appsmith, Elasticsearch, Grafana, Keycloak, Langfuse, Nextcloud, Odoo, Prometheus and RabbitMQ. Each comes with its managed databases, generated secrets and notes on what to plan for.
+
+## More a template can say
+
+These work in launchroom's templates and in your own:
+
+- **Firewall exceptions**: a template can turn off specific web firewall rules below one path, such as the WebDAV rules under `/remote.php/` that Nextcloud's sync needs. The sheet lists what a template turns off before you create a project.
+- **Private ports**: `expose` next to `ports` declares ports other services reach privately, also from another server, such as RabbitMQ's `5672` next to its web UI.
+- **Health checks on another port**, for apps with a separate management port.
+- **Database sizes**: resource limits on a managed database set its size.
+
+## Learn more
+
+- [Write your own template](/docs/projects/write-your-own-template)
+- [Templates and Compose](/docs/projects/templates-and-compose)

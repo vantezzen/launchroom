@@ -1,0 +1,44 @@
+---
+title: Buckets for uploads and files
+date: 2026-12-07
+summary: A Bucket service is S3-compatible storage on your canvas, with the files on your own server. launchroom generates the keys, creates the buckets and gives connected apps the variables S3 libraries read.
+screenshot: bucket-add
+tags: [Data]
+---
+
+Apps that store uploads, avatars or exports usually talk to S3. You can now add that storage to a project as a **Bucket** service. Apps upload and read files with any S3 library, and the files live on the service's volume on your server.
+
+## Add a bucket
+
+On the canvas, choose **Add service → Bucket**, give the service a name (`storage` by default) and list its buckets. A service holds up to 16 buckets, and every environment gets the same buckets with its own files and its own generated keys. The service is created on the next deploy, and launchroom creates the buckets once it runs.
+
+It runs [versitygw](https://github.com/versity/versitygw), pinned by digest. Each file is a plain file on the volume, so backups, exports and volume access see your files as they are.
+
+## Connect an app
+
+Drag an edge from an app to the Bucket service. The app gets these variables as references:
+
+| Variable | Value |
+|---|---|
+| `S3_ENDPOINT` | `http://<service>:7070`, on the private network |
+| `S3_BUCKET` | the first bucket |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | the service's keys |
+| `S3_REGION`, `S3_FORCE_PATH_STYLE` | `us-east-1` and `true` |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the same, under the names the AWS SDKs read by themselves |
+
+Set your S3 client to path-style addressing, for example `forcePathStyle: true` in the AWS SDK for JavaScript.
+
+## Private and public files
+
+Buckets are private: every request needs the keys. Turn on **Public files** for a bucket to let anyone with a file's address read it, for images on a website. Nobody can list, upload or delete files in a public bucket without the keys. To serve public files by URL, add a domain to the service; a file is then at `https://<domain>/<bucket>/<path>`.
+
+Changing the list of buckets is a staged change. Taking a bucket off the list never deletes it or its files.
+
+## Backups and imports
+
+A Bucket service is backed up like any service with a volume, on the schedule you set. Imports from other platforms copy S3 buckets, Supabase Storage and public Vercel Blob files into a Bucket service for you.
+
+## Learn more
+
+- [Buckets](/docs/databases/buckets)
+- [Files in buckets](/docs/migrate/import-projects#files-in-buckets)

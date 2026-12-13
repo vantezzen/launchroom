@@ -1,0 +1,47 @@
+---
+title: Deploy from CI with robot tokens and a GitHub Action
+date: 2026-11-21
+summary: Robot tokens belong to the team instead of a person, a GitHub Action deploys and waits for the result, pushes can wait for your CI checks, and every failed deployment explains itself in the job log.
+screenshot: robot-token
+tags: [CLI, Deploy]
+---
+
+launchroom deploys pushes to your tracked branch by itself. When the deployment belongs at the end of a pipeline, after tests or another build, you can now deploy from CI and fail the job when the deployment fails.
+
+## Robot tokens
+
+A robot token belongs to the team rather than to a person, so it keeps working when the person who set up CI leaves. Owners and admins create, rotate and revoke robot tokens in **Settings → Tokens & CLI**, under **For CI**. A robot token can reach every project, one project or one service, and expires after 7 days, 30 days, 90 days or a year.
+
+Store it as a secret named `LAUNCHROOM_TOKEN` in your CI and give it only the access the job needs, usually **Deploy**.
+
+## A GitHub Action
+
+The launchroom action installs the CLI, checks its signature and checksum, deploys the pushed commit and waits until the deployment is live. It outputs the deployment's id, the service's address and the deployment's page in the dashboard. With `command: preview-wait`, it waits for the pull request's preview instead, so later steps can test against it.
+
+In any other CI, the CLI reads `LAUNCHROOM_URL` and `LAUNCHROOM_TOKEN` from the environment:
+
+```sh
+launchroom deploy --project shop --service web --sha "$COMMIT_SHA"
+```
+
+`deploy` waits until the deployment is live and exits with code 10 when it fails.
+
+## Failures explained in the job log
+
+When a deployment fails, the CLI prints the same explanation as the dashboard: what failed, why, the failing step's last lines with secrets masked, and the fix with the command that applies it. `launchroom fix` shows it again, and `launchroom fix CODE` applies the suggested fix and redeploys.
+
+## Deploy after checks pass
+
+<Screenshot id="deploy-after-checks" />
+
+Turn on **Wait for checks to pass** for an environment and a push there deploys only once the commit's checks have passed on GitHub, GitLab or Gitea. A failed check keeps the version that is live now. **Give up after** sets how long a push waits, 30 minutes by default. **Deploy now** skips the wait, and the audit log records who chose it.
+
+## Full access tokens
+
+Next to **Deploy**, **Read only** and **Custom**, a token can now have **Full access**: everything its holder's role allows, including permissions later launchroom versions add, so it doesn't need re-creating after an update. For CI and agents, a custom or scoped token stays the better choice.
+
+## Learn more
+
+- [Deploy from CI](/docs/projects/deploy-from-ci)
+- [Deploy after checks pass](/docs/projects/deploy-after-checks)
+- [Wait for a preview in CI](/docs/projects/preview-in-ci)

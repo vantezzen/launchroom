@@ -1,0 +1,43 @@
+---
+title: Hibernation for idle apps and previews
+date: 2026-11-21
+summary: Services that get no requests for a while now stop and start again on the next request, so their memory is free in between. Previews hibernate by default; production services opt in per service.
+screenshot: hibernation-settings
+tags: [Deploy, Servers]
+---
+
+A service that gets no requests for a while can now hibernate: launchroom stops its containers and starts them again when the next request arrives at its domain. Its memory is free while it sleeps. Volumes and the container stay, so nothing is lost. The first visitor after a hibernation waits for the app to start, usually under two seconds.
+
+Your server decides on its own when to hibernate and wake a service, so this works while the dashboard is offline.
+
+## Previews hibernate by default
+
+A preview hibernates as a whole after 30 minutes without requests: its apps, workers, cron jobs and databases. The next visit wakes it, databases first. Change the time or turn it off under **Project settings → Previews**. A hibernating preview uses no memory in placement, so more previews fit on one server.
+
+## Turn it on for a service
+
+In production and other lasting environments, open an App or Image service with a domain and go to **Settings → Hibernation**:
+
+- **On, with a wake screen**: browsers see a short "waking up" page, then the app. API clients and bots wait for the app.
+- **On, requests wait**: every request waits until the app is up, at most 30 seconds.
+
+**Hibernate after** takes 5 minutes to 24 hours, 30 minutes by default. The change applies at once, without a deploy. When a service had few requests in the last 7 days, its settings page suggests hibernation with the memory it would free.
+
+<Screenshot id="hibernation-wake-screen" />
+
+## What still works
+
+- Form posts, API calls, webhooks and WebSockets wait for the app instead of seeing the wake screen.
+- launchroom's own health checks never wake a service. The health path answers `200 ok` from the server while the app sleeps, so an uptime monitor pointed at it stays green.
+- A cron job in a hibernating preview still runs: the server wakes what it needs for the run.
+
+The settings page lists what stops a service from hibernating, such as no domain, another service connecting to it over the private network, or a scheduler inside the app's process.
+
+## Where you see it
+
+A hibernating service shows **Hibernating** with a moon icon on the canvas, in its panel, in the command palette and on the project cards. The server page's memory card shows how much memory hibernation frees. **Wake now** in the panel header starts a hibernating service right away, and **Hibernate now** in the panel's actions menu stops one.
+
+## Learn more
+
+- [Hibernation](/docs/projects/hibernation)
+- [Previews](/docs/projects/previews)

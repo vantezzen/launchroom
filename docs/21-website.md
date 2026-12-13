@@ -22,7 +22,8 @@ When a feature changes behaviour users see, update the user docs page in the sam
 - Marketing pages (`site/app/(home)`): landing page and `/features/{deployments,servers,databases,analytics,security}` (`/features/observability`, the old "Logs and metrics" page, redirects permanently to `/features/analytics` in `next.config.mjs`). Visuals are real screenshots (`<Screenshot>`, optionally cut to a `region` in CSS pixels of the captured page) or static recreations of dashboard components (`components/marketing/*`: mini canvas, deployment steps, server cards with the device art, promote diff, architecture diagram, what the edge keeps of a request, the "Action needed" rules). No live demo instance.
 - The demo video slot (`components/marketing/demo-video.tsx`) renders nothing until `demoVideo` in `site/lib/shared.ts` or `NEXT_PUBLIC_LR_DEMO_VIDEO_URL` at build time names a video.
 - The walkthrough on YouTube (`tutorialVideo` in `site/lib/shared.ts`) closes the landing page and sits on the docs start page (`<TutorialVideo />` in MDX). `components/youtube-video.tsx` shows a self-hosted poster (`public/video/tutorial.jpg`) and loads the player from youtube-nocookie.com only on click, so a page view contacts no Google server.
-- SEO: per-page metadata and canonical URLs, a static Open Graph image (`app/og.png`, set in `app/layout.tsx`), `sitemap.xml`, `robots.txt`, favicons (`app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png`), `llms.txt` / per-page Markdown from fumadocs.
+- Changelog (`/changelog`, §9): MDX posts in `site/content/changelog`, an RSS feed at `/changelog/rss.xml`.
+- SEO: per-page metadata and canonical URLs, a static Open Graph image (`app/og.png`, set in `app/layout.tsx`; a changelog post with an `image` uses that instead), `sitemap.xml`, `robots.txt`, favicons (`app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png`), `llms.txt` / per-page Markdown from fumadocs.
 
 ## 3. Files the site serves from the repo
 
@@ -55,12 +56,13 @@ Events (`lib/analytics.ts`, typed; server-rendered links use `eventAttributes()`
 
 | Event | Data | Fired by |
 |---|---|---|
-| `install-copy` | `placement`: hero, closing, feature, or a search page family (alternatives, migrate, deploy, self-host, calculator, questions; §8) | the install command's copy button (`CopyCommand`) |
+| `install-copy` | `placement`: hero, closing, feature, changelog (§9), or a search page family (alternatives, migrate, deploy, self-host, calculator, questions; §8) | the install command's copy button (`CopyCommand`) |
 | `docs-code-copy` | `kind`: install, server-join, cli, other; `page` | a docs code block's copy button (`DocsCopyTracker`; the code itself is never sent) |
 | `cta-click` | `target` (install-guide, get-a-server, docs, or a feature page path); `placement` | buttons and "more" links on the landing page, header and mobile menu |
 | `github-click` | `placement` | links to the repository or the author |
 | `outbound-click` | `target` (link label); `placement` | external footer links |
 | `video-play` | `page` | the walkthrough video's play button |
+| `feed-click` | `placement`: changelog | the RSS feed link on `/changelog` and below each post |
 | `not-found` | `path` | the 404 page, so broken links show up |
 
 The installer itself sends nothing anywhere; `curl …/install` downloads are not counted.
@@ -91,3 +93,32 @@ Rules:
 - `/llms.txt` and `/llms-full.txt` start with the site part (`lib/seo/llms.ts`: overview, questions, every search page, in full in the long file) and continue with the docs.
 - Every install button on these pages uses the family as its `placement` (§6), so umami shows which family converts. Ads link to these pages with `utm_source` and `utm_campaign`.
 
+## 9. Changelog
+
+`/changelog` lists posts about new features, newest first and grouped by month; `/changelog/<slug>` is one post with its date, topics, the previous and next post and the install command (`placement: changelog`). Posts are MDX files in the repo, no CMS. The collection is defined in `site/lib/changelog.ts` (`fumadocs-mdx/macro`, frontmatter validated with zod at build time); the feed (`/changelog/rss.xml`, RSS 2.0, prerendered) and the sitemap read the same list. The header, the mobile menu and the footer link to it, and both pages advertise the feed in their head.
+
+### How to write a changelog post
+
+1. Add `site/content/changelog/<slug>.mdx`. The file name is the URL: `managed-mariadb.mdx` becomes `/changelog/managed-mariadb`. Never rename a published post.
+2. Frontmatter:
+
+   ```yaml
+   ---
+   title: Managed MariaDB            # required, up to 90 characters
+   date: 2026-12-06                  # required, YYYY-MM-DD: the day the feature was merged
+   summary: One or two sentences.    # required, up to 300 characters; list, feed and meta description
+   screenshot: add-database-mariadb  # lead image: an id from site/lib/screenshots.json
+   tags: [Data]                      # optional: Deploy, Data, Security, Imports, Servers, Analytics, CLI
+   # image: /images/changelog/x.webp # instead of screenshot, only when no dashboard capture fits; needs imageAlt
+   author: vantezzen                 # optional
+   ---
+   ```
+
+   A new tag goes into `changelogTags` in `site/lib/changelog.ts`. A typo in a date, tag, screenshot id or image path fails the build.
+3. Images: every post gets a lead screenshot of the part of the dashboard it is about. It shows on the list (cut to 16:9 from the top, so put the important part at the top of the capture), in full above the post with its manifest caption, and as the post's Open Graph image (the light capture). Use `<Screenshot id="…" />` inline where it helps. Screenshots always show the real dashboard, never a mock: take them like the others (§4; light and dark, 2× for new captures) and import them with `scripts/import-screenshots.mjs` (`--scale=1` for 1× captures). The 2026-12 seed posts use cut-outs of earlier 1× dev captures (`dev/screenshots/changelog/crop.mjs`, local); MariaDB has only a light capture. Retake them at 2× with the next screenshot run. A file in `site/public/images/changelog/` (`image` + `imageAlt`) is only for posts without a dashboard view.
+4. Components, on top of the docs' (`Callout`, `Steps`, `Tabs`, `Cards`, code blocks):
+   - `<Comparison title="…" rows={[{ label: 'Peak memory', before: 463, after: 85, unit: 'MB' }]} caption="…" />`: before/after bars per metric, the change in words and as a number, a table for screen readers. Row options: `lowerIsBetter` (default true; set false for throughput), `compact` (36000 as 36K), `decimals` (default 1). Override `beforeLabel`/`afterLabel` for named versions.
+   - `<Stat value="5.4×" label="less memory at peak" />`, several side by side in `<Stats>…</Stats>`.
+   - `<YouTubeVideo id="…" title="…" poster="/video/….jpg" />` (self-hosted poster, loads YouTube on click) and `<TutorialVideo />`.
+5. Content: what changed, what you do with it, and links into the user docs. Short paragraphs, "you", no em dashes, no puffery and no competitor comparisons (the import sources may be named). Every number comes from a measurement in the repo (hand-off notes, decision log, benchmarks), with what was measured and where in the caption; without a measurement, no chart.
+6. Check with `make lint-site` and look at the post in `make site-dev`.

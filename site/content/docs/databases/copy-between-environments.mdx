@@ -13,7 +13,7 @@ Open the service in the environment that should **receive** the data, for exampl
 <Step>
 ### Pick the environment
 
-The list shows every other environment of the project. launchroom matches the same service there for you, so you only pick where the data comes from. An environment that can't be used says why: the service isn't there, it runs an engine version that is newer than the target's, or you don't have the permission.
+The list shows every other environment of the project. launchroom matches the same service there for you, so you only pick where the data comes from. An environment that can't be used says why: the service isn't there, it runs an engine version that is newer than the target's (then [upgrade](/docs/databases/upgrades) the target first), or you don't have the permission.
 </Step>
 <Step>
 ### Pick the data
@@ -62,7 +62,7 @@ Production data is the most sensitive data you have. Once it is copied, everyone
 | MySQL, MariaDB | Yes |
 | MongoDB | Yes |
 | Volumes | Yes, matched by mount path |
-| Redis, Valkey | Not yet. [Restore a backup](/docs/databases/restore-and-disaster-recovery) into the database instead. |
+| Redis, Valkey | Yes: the source's data is exported as an RDB file and loaded into the target, keys and expiry times included. |
 | ClickHouse | Not yet |
 
 A copy is an exact copy. Personal data in production stays personal data in staging; masking it on the way is planned. Previews that start as a **Copy of a database** can run a sanitize command after the restore ([Databases in previews](/docs/projects/previews#databases-in-previews)). To refresh an existing preview, copy into it like into any other environment.

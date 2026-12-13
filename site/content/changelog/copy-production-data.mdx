@@ -1,0 +1,38 @@
+---
+title: Copy production data into staging
+date: 2026-11-21
+summary: Fill staging, another environment or a preview with the data of the same database or volume in production, from a backup or as it is right now. A safety snapshot comes first.
+screenshot: copy-data
+tags: [Data]
+---
+
+Testing a change against real data shows whether it works. launchroom now copies a database or a volume from one environment of a project into another: production into staging, staging into a preview, one test environment into the next.
+
+## Start a copy
+
+Open the service in the environment that should **receive** the data, for example `postgres` in **staging**, and go to **Settings → Backups**. Under **Move data**, choose **Copy from another environment…**. For a service with volumes, each volume has its own **Copy from…**.
+
+1. **Pick the environment.** launchroom matches the same service there, so you only pick where the data comes from.
+2. **Pick the data**: the latest backup (no extra load on the source), a specific backup from the last 20, or **Fresh copy now**, which dumps the data as it is without stopping the source.
+3. **Check what happens.** launchroom looks at the target first and shows whether it holds data, how big the copy is, the versions involved and which apps stop while the data loads, with an estimate. When the target holds data, you type its environment name to confirm.
+
+## During the copy
+
+1. The data is copied from the source. The target keeps running.
+2. A safety snapshot of the target is taken, so you can go back.
+3. The apps that use the data stop, with their workers and crons.
+4. The data is loaded, replacing what was there.
+5. The apps start again, also when loading failed.
+
+Until loading starts, **Cancel copy** leaves the target untouched. If loading fails, **Restore the snapshot from before** puts the target back as it was.
+
+## Who can copy
+
+Copying out of production or into production needs an owner or admin; copying into production also asks you to tick **Replace production's data** and type `production`. Developers can copy between other environments. Previews of pull requests from forks never receive copied data.
+
+Copies work for PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey and volumes. A copy is exact: personal data in production stays personal data in staging.
+
+## Learn more
+
+- [Copy production data to staging](/docs/databases/copy-between-environments)
+- [Backups](/docs/databases/backups)

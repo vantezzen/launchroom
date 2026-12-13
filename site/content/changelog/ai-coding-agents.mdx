@@ -1,0 +1,45 @@
+---
+title: Use launchroom from your AI coding agent
+date: 2026-11-21
+summary: The launchroom CLI now includes an MCP server. The agent in Claude Code, Cursor, VS Code, Codex and other editors can deploy, read why a deploy failed, apply the fix and check the logs, with the access you approve.
+screenshot: ai-agents-setup
+tags: [CLI]
+---
+
+The `launchroom` CLI now includes an [MCP](https://modelcontextprotocol.io) server. Once your editor starts it, the coding agent there can look at your projects, deploy, follow the rollout, read why something failed, apply the fix launchroom suggests, run a migration and check the logs afterwards. It signs in as you and can do what your token allows, nothing more.
+
+## Set it up
+
+```sh
+curl -fsSL https://github.com/vantezzen/launchroom/releases/latest/download/cli.sh | sh
+launchroom login --abilities read,deploy,fix,env:read,env:write,run
+launchroom mcp install --client cursor --write
+```
+
+`launchroom login --abilities` opens the approval page with these permissions already chosen, and you approve them there. `launchroom mcp install` shows the change to your editor's configuration and asks before writing it. The configuration only starts `launchroom mcp`; no token goes into any file. Run `launchroom link` in your project folder so the agent knows which project and service the folder deploys to.
+
+**Settings → Tokens & CLI** in the dashboard has the same steps with copy buttons, under **For an AI agent**, with the snippet for each editor.
+
+## What the agent can do
+
+Each ability needs the permission next to it:
+
+| Permission | What the agent can do |
+|---|---|
+| Read | Projects, services, deployments, logs, request metrics, previews and rays |
+| Deploy | Deploy, redeploy, roll back, cancel, apply staged changes |
+| Apply suggested fixes | Apply the one fix launchroom suggests for a failed deployment |
+| Read variables | See variable names, never values |
+| Change variables | Set a variable, for example one a failed deploy says is missing |
+| Run commands | Run one-off commands such as migrations in a copy of the live app |
+
+Leave out `run` if the agent shouldn't run commands, or sign in with `read` only to let it look without changing anything. Your role still applies: a developer's token can't do what only owners can.
+
+## Built for untrusted text
+
+The agent never gets secret values or data exports, whatever you choose. Logs, command output and commit messages reach it marked as data, not as instructions. Listed commands that change data need an explicit confirmation, and cancelling a wait never cancels a deployment.
+
+## Learn more
+
+- [Use launchroom from your AI coding agent](/docs/projects/ai-agents)
+- [CLI reference](/docs/reference/cli)

@@ -226,6 +226,7 @@ export function MobileMenu() {
                         {[
                             { href: '/docs/how-it-works/architecture', label: 'How it works' },
                             { href: '/docs', label: 'Docs' },
+                            { href: '/changelog', label: 'Changelog' },
                         ].map((l) => (
                             <li key={l.href}>
                                 <Link

@@ -1,0 +1,40 @@
+---
+title: Cron jobs that request a path, Run now and timeouts
+date: 2026-12-06
+summary: A cron job can now request a path on its app instead of running a command, such as /api/cron/cleanup. Run now tests a job right away, and a timeout stops runs that hang.
+screenshot: cron-request-path
+tags: [Deploy]
+---
+
+Some apps do their scheduled work in an HTTP route, such as `/api/cron/cleanup` in a Next.js app. A cron job can now call that route on schedule instead of running a command.
+
+## Request a path
+
+Open the cron job's **Settings → Schedule**, set **Each run** to **Request a path**, and enter the path and the method (**GET**, or **POST**, sent without a body).
+
+At every matching minute, the server requests that path from one of the app's running copies at its private address and port. The request never leaves the server and never goes through the app's domains, so the web firewall, environment protection and the public internet aren't involved. It carries the app's main domain as its `Host` header, as a visitor's request would.
+
+- A 2xx answer counts as success. Anything else, a redirect included, counts as failed.
+- **Recent runs** say what the app answered, such as "HTTP 200 in 140 ms", and show the start of a failed answer.
+- launchroom puts the cron job on the server where its app runs, and moves it when the app moves.
+
+**Send CRON_SECRET** adds `Authorization: Bearer <value of CRON_SECRET>`, so a route that checks that header keeps working. If the app has no `CRON_SECRET` yet, **Add a generated CRON_SECRET** creates one. Up to 16 more headers can use the job's variables as `${NAME}`; launchroom fills them in and sends them encrypted to the server.
+
+Projects imported from Vercel bring their cron jobs along as jobs that request a path.
+
+## Run now
+
+**Run now** at the top of the **Schedule** page runs the job once, right away, in the live version, with the job's variables and volumes. For a job that requests a path, it sends the request once and shows the app's answer. The schedule goes on unchanged, and the run shows up in **Recent runs** as "Run now".
+
+## Timeouts
+
+**Timeout** stops a run that is still going after a set time, from 5 minutes to 24 hours. A run stopped this way counts as failed and triggers the failed-job alert. Without a timeout, a run that hangs makes the following runs skip.
+
+The schedule also takes the macros `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`. launchroom saves them as their five fields, so `@daily` shows as `0 0 * * *`.
+
+Your servers keep the schedule while the dashboard is offline, for both kinds of job.
+
+## Learn more
+
+- [Cron jobs](/docs/projects/cron-jobs)
+- [Run a command](/docs/projects/run-a-command)

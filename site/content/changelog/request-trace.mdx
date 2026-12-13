@@ -1,0 +1,47 @@
+---
+title: Rays show the path of any request
+date: 2026-11-19
+summary: Every response through your edge servers now carries an encrypted X-Launchroom-Ray header. Paste it into launchroom to see which server took the request, what the web firewall decided and how your app answered.
+screenshot: ray-blocked
+tags: [Analytics, Security]
+---
+
+When a request fails, gets blocked or is slow, the response is often all you have. Every response that passes through one of your edge servers now carries a record of what happened in its `X-Launchroom-Ray` header: the ray. Redirects, error pages, firewall blocks and requests for addresses no service uses carry one too.
+
+```http
+X-Launchroom-Ray: lr1.AQAAACq3vN0yM1x2...
+```
+
+The ray is encrypted with a key only your launchroom knows, so visitors see the header but can't read it. It holds no visitor address, no query string, no headers, cookies or bodies, and launchroom stores nothing per request: the ray travels in the response and is read only when you paste it.
+
+## Open a ray
+
+Copy the header from your browser's developer tools (**Network**, then the request's response headers) or from `curl -sI`. Pasting the whole `curl -i` output or a HAR entry works too. Then paste it in one of two places:
+
+- **Logs**: **Paste a ray** in the toolbar of a project's Logs tab or the team's Logs page.
+- **Search ⌘K**: paste it into the search field and choose **Open this ray**.
+
+The ray opens on its own page with an address you can send to a teammate.
+
+## What the page shows
+
+One sentence says what happened, such as "The firewall blocked this request. 2 rules matched." Below it, the request's path from the visitor to the edge server, through the web firewall, to the server the app ran on and the service, with the time each hop took. Steps the request never reached are dimmed. A bar splits the time until the response headers into the edge server's share and the app's.
+
+**Details** lists the request id, the domain, the status, the attempts and the firewall's mode and score, with the rules that matched by name.
+
+From there:
+
+- **Open logs** shows the service's logs from a minute before to a minute after the request, searched for its request id.
+- **Allow requests like this** adds a firewall exception for the rules that matched, for this path.
+- **Open firewall** opens the service's web firewall settings.
+
+## The request id in your app
+
+The edge server sends every request to your app with a new `X-Request-Id` header, and the ray shows the same id. Write it into your log lines and **Open logs** finds them for that request. The docs have snippets for Node.js, Laravel, Rails and Django.
+
+Rays stay readable for at least 90 days. Anyone on your team who can see the service can open its rays.
+
+## Learn more
+
+- [Rays](/docs/observability/request-trace)
+- [Firewall exceptions](/docs/security/firewall-exceptions)

@@ -1,0 +1,47 @@
+---
+title: Updates for the apps you run from an image
+date: 2026-11-21
+summary: launchroom now checks your image services and template apps for newer releases twice a day. Update with one click, with a backup first and an automatic rollback, or let patch updates install themselves.
+screenshot: app-updates
+tags: [Deploy]
+---
+
+Apps you run from a published image, such as Listmonk, Ghost or Uptime Kuma, keep the version you deployed until someone changes it. That's how an app can end up years behind without anyone noticing. launchroom now looks for newer releases twice a day and tells you when one is out.
+
+## What gets checked
+
+Every image service in production or another lasting environment, including every app you created from a template. launchroom compares versions in the same line as your tag:
+
+- `listmonk/listmonk:v6.2.0` is offered `v6.2.4` (patch), `v6.3.0` (minor) and `v7.0.1` (major).
+- `ghost:6.71.0-alpine` is offered only other `-alpine` versions. Variants never mix.
+- A tag that moves, such as `latest`, is offered the newer image it points at now.
+
+When launchroom's template for the app was tested with a newer version, that version is marked "Tested in launchroom's template".
+
+## Where you see it
+
+- **On the service**: "v6.3.0 is available" under its name, with the version you run, when it was published and the release notes.
+- **On the Projects page**: **App updates** lists every app with a newer version. Apps more than a year behind also show up in **Needs you**.
+- **In your notifications**: one message for all your apps, at most once a week.
+
+## How an update runs
+
+1. Click **Update** and pick a version. A major update asks you to read the release notes first.
+2. launchroom backs up the app's connected databases and volumes to your backup storage. If the backup fails, nothing changes.
+3. The exact image launchroom checked goes live.
+4. For ten minutes launchroom watches it and rolls back once if it keeps crashing or fails its health check.
+
+An update starts only when nothing else is staged in the environment, so it goes live alone.
+
+<Screenshot id="app-updates-settings" />
+
+## Automatic updates
+
+Under **Settings → Source → Updates**, **Update automatically** installs patch updates, or patch and minor updates, by itself. Major updates never install automatically. Automatic updates run in the maintenance window you choose, wait until a release is two days old, back up first and never retry a version that failed.
+
+From a terminal, `launchroom updates` lists what has a newer release and `launchroom updates apply listmonk` updates it with the same rules.
+
+## Learn more
+
+- [Keep apps up to date](/docs/projects/keep-apps-up-to-date)
+- [Backups](/docs/databases/backups)

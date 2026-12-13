@@ -1,0 +1,48 @@
+---
+title: Run a command in your live app
+date: 2026-11-21
+summary: Run migrations, a seeder or a cache clear once, from the new Commands tab, the CLI or the API. The command runs in a copy of the live version with the app's variables and volumes.
+screenshot: commands-tab
+tags: [Deploy, CLI]
+---
+
+Some work needs a command run once: migrations, a seeder, a cache clear, a search reindex. Open a service on the canvas and choose the new **Commands** tab. Type the command and press **Run**, or pick one of your framework's commands from the list below it.
+
+launchroom starts a new container from the service's live version on one of your servers. It gets the same variables, private network and volumes as the running app, so the command sees the same database. The output streams into the dashboard while it runs, and the run is kept with its exit code.
+
+<Screenshot id="command-run" />
+
+## Your framework's commands
+
+When launchroom recognises your framework, the tab lists its standard commands: Laravel, Symfony, Rails, Django, Phoenix, Prisma and Drizzle. Commands that change data, such as `migrate --force` or `db:seed --force`, are marked **Changes data** and ask before they run.
+
+Commands your team runs often can get a name in `launchroom.json` under `deploy.commands`. They show up under **Your commands**, and `"danger": true` makes the dashboard ask first.
+
+## What you can type
+
+A command is a program and its arguments, like `php artisan migrate:status`. There is no shell in between, so pipes, redirects, `&&` and `$VARIABLES` don't work; the service's variables are already set in the container. For several steps, put them in a script in your repository and run the script.
+
+A service with a volume runs its commands on the server that holds the volume, with the volume mounted. Migrations of an SQLite app write to the app's own database file.
+
+## Limits
+
+- A command stops after 10 minutes by default. Choose 1, 10, 30 or 60 minutes next to **Run**.
+- Output is kept up to 5 MiB.
+- Three commands run at once per service, five per person.
+- Runs and their output are kept for 30 days.
+
+Running commands needs the **Console** permission. Every run is in the audit log with who ran which command and its exit code, never variable values.
+
+## From the CLI
+
+```sh
+launchroom exec --service web -- php artisan migrate:status
+launchroom exec migrate --yes
+```
+
+`launchroom exec` streams the output and exits with the command's own exit code, so CI can use it. A token needs the **Run commands** permission, which is off by default.
+
+## Learn more
+
+- [Run a command](/docs/projects/run-a-command)
+- [CLI reference](/docs/reference/cli)

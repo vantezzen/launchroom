@@ -9,6 +9,7 @@ import { eventAttributes } from '@/lib/analytics';
 const links = [
     { href: '/docs/how-it-works/architecture', label: 'How it works' },
     { href: '/docs', label: 'Docs' },
+    { href: '/changelog', label: 'Changelog' },
 ];
 
 export function SiteHeader() {

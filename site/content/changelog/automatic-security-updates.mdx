@@ -1,0 +1,63 @@
+---
+title: Automatic security updates
+date: 2026-12-06
+summary: launchroom now patches vulnerable packages and runtimes while your app builds, without touching your repository. The Security page only asks for your attention when nothing fixes a finding on its own.
+screenshot: security-fixed-for-you
+tags: [Security, Deploy]
+---
+
+When a package your app runs has a published vulnerability and a fixed version on the same major version, launchroom now builds your app with the fixed version and deploys it. Your repository stays as it is: no pull request, no commit. The build log tells you which change to make the next time you work on the project.
+
+```text
+Security update: package-lock.json wants nanoid 3.3.6; this build uses 3.3.11 instead. Update your lockfile next time you work on this project.
+```
+
+Security updates are on for every app. Switch them off per service under **Settings → Build → Security updates**.
+
+## What gets updated
+
+- **npm packages** in `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock`, through an override for the affected major version
+- **Composer packages** in `composer.lock`, inside your `composer.json` constraints
+- **Node.js, Python, Ruby and Go**, to the newest release of the same minor version, also when `.nvmrc`, `.python-version`, `engines` or `go.mod` pins the old one
+- **PHP and FrankenPHP**, through a rebuild on the newest image of your PHP minor version
+
+Fixes that need a new major version stay with you. Apps with their own Dockerfile build exactly as the Dockerfile says.
+
+## How an update goes live
+
+1. Within a minute of a new finding, launchroom rebuilds the version that is live, with the same commit and settings. Staged changes stay staged.
+2. The build updates only the lockfile, installs as usual and checks that the fixed version is there.
+3. The new version goes live with the usual health checks. For ten minutes launchroom watches it and rolls back once if it keeps crashing.
+
+<Screenshot id="deployment-security-updates" />
+
+Updates start at most once an hour per service and only on a free build slot, so your own builds go first. An update never fails a build: when it can't be applied, the build installs your lockfile as it is and says why.
+
+## A calmer Security page
+
+Every finding now lands in one of three places:
+
+- **Act now**: an attacker could do real harm and nothing fixes it on its own. Only these send a notification.
+- **Fixed for you**: a security update fixes it. You see the old and new version, the service and the deployment.
+- **Worth knowing**: listed quietly, such as a denial of service in a library nobody can reach.
+
+The weakness type of an advisory decides, not its severity alone. Code execution, authentication bypass, injection that reaches data and data disclosure are urgent. Denial of service, cross-site scripting and open redirects are not, unless the vulnerability is known to be exploited.
+
+## Faster checks for large teams
+
+The hourly check of all findings now reads them in batches instead of loading every finding at once. On a development team with 36,000 findings:
+
+<Comparison
+  title="Hourly evaluation of 36,000 findings"
+  rows={[
+    { label: 'Peak memory', before: 463, after: 85, unit: 'MB', decimals: 0 },
+    { label: 'Database queries', before: 36000, after: 3800, compact: true },
+    { label: 'Duration', before: 68, after: 19, unit: 's', decimals: 0 },
+  ]}
+  caption="One run before and after the change, on launchroom's development setup."
+/>
+
+## Learn more
+
+- [Security updates](/docs/security/security-updates)
+- [Alert levels](/docs/security/alert-levels)

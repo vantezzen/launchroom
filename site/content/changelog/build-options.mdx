@@ -1,0 +1,41 @@
+---
+title: Rebuild without cache, build stages and Python apps that build again
+date: 2026-12-05
+summary: Build a commit again from scratch from a deployment's menu, pick the stage of a multi-stage Dockerfile, and deploy Python apps again, with gunicorn added when a Django or Flask app doesn't list it.
+screenshot: rebuild-without-cache
+tags: [Deploy]
+---
+
+Three changes to how launchroom builds your apps.
+
+## Rebuild without cache
+
+A redeploy of the same commit reuses its image. When a build seems to use something stale, open the deployment's `⋯` menu and choose **Rebuild without cache**. launchroom builds the commit again from scratch, without cached layers or packages, and deploys it.
+
+From a terminal:
+
+```sh
+launchroom redeploy --no-cache
+```
+
+Image services have nothing to rebuild, so they don't offer it. It needs a build server on a launchroom version that supports it; otherwise launchroom says so instead of starting the build.
+
+## Build stage
+
+For a multi-stage Dockerfile, **Build stage** under **Settings → Build** picks the stage to build, such as `FROM … AS production`. The port and start command come from that stage. It defaults to the last stage. A Compose file's `build.target` sets it too, and a stage that doesn't exist in the Dockerfile fails the build as a configuration error.
+
+## Python apps plan again
+
+Python apps without a Dockerfile failed while launchroom planned their build: looking up the Python version needed a tool launchroom's build environment doesn't have. They plan and build again, with a precompiled Python of the planned version.
+
+Along with it:
+
+- Django and Flask apps get a pinned gunicorn when their dependencies don't list one, so a new `startproject` app deploys with no settings.
+- When the version lookup fails, the build says it couldn't look up the Python version and tries once more, instead of reporting that nothing told it which language the app uses.
+- When the folder launchroom builds from has nothing to build but a folder below it looks like an app, the failure card offers **Build from web/ and redeploy**. It sets that folder as the root directory and deploys again.
+
+## Learn more
+
+- [How builds work](/docs/builds/how-builds-work)
+- [Django and Python](/docs/builds/frameworks/django)
+- [Build troubleshooting](/docs/troubleshooting/builds)

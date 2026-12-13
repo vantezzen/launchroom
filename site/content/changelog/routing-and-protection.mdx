@@ -1,0 +1,33 @@
+---
+title: Path rules, response headers and team-only environments
+date: 2026-12-05
+summary: Each custom domain gets a Routing section for path rules, a second port, response headers and an IP allow-list. Any environment can be limited to your team, with paths that skip the sign-in for webhooks.
+screenshot: environment-protection
+tags: [Deploy, Security]
+---
+
+Two additions for the cases that used to need a small proxy app in front of your service.
+
+## Only team members
+
+In **Project settings → Environments**, turn on **Only team members** for an environment such as staging. Visitors are asked to sign in to launchroom, and only members of your team get in. It covers every domain and address of that environment. Previews had this protection already and keep it under **Project settings → Previews**.
+
+Webhooks from services like Stripe or Slack can't sign in. Add their paths under **Paths that skip the sign-in**, for example `/api/webhooks`, and requests under them get through. Only plain paths match: an address with encoded characters such as `%2e` is still checked.
+
+## Routing per domain
+
+Each custom domain now has a **Routing** section. Changes apply right away, without a deploy.
+
+<Screenshot id="domain-routing" />
+
+- **Paths**: send part of the site to another service of the same environment, for example `/api` to your API while everything else goes to the web app. One origin means no CORS setup. The longest matching path wins, and **Remove /api before passing the request on** strips the prefix when the service expects requests without it. Up to 16 rules.
+- **Second port**: point the domain at another port the service declares or its image exposes, such as a MinIO console on `9001` next to its API on `9000`. The generated address stays on the main port.
+- **Response headers**: add headers such as `Cache-Control`, `Content-Security-Policy` or `Access-Control-Allow-Origin`, up to 32. An empty value removes a header, such as `X-Powered-By`. Headers launchroom or the app own, like `Set-Cookie` or `Location`, can't be set here.
+- **Who can open it**: only let in visitors from these addresses or ranges, such as your office or a VPN range, up to 64. Everyone else sees "This site isn't open to your network".
+
+A path rule only reaches services of the same environment, so it can never become a way into another environment.
+
+## Learn more
+
+- [Routing](/docs/projects/domains-and-tls#routing)
+- [Protect an environment](/docs/projects/domains-and-tls#protect-an-environment)

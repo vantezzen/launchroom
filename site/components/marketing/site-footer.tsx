@@ -7,7 +7,13 @@ import { githubUrl, licenseUrl } from '@/lib/shared';
 import { eventAttributes } from '@/lib/analytics';
 
 const columns = [
-    { title: 'Product', links: featurePages.map((f) => ({ href: f.href, label: f.short })) },
+    {
+        title: 'Product',
+        links: [
+            ...featurePages.map((f) => ({ href: f.href, label: f.short })),
+            { href: '/changelog', label: 'Changelog' },
+        ],
+    },
     {
         title: 'Guides',
         links: [

@@ -15,7 +15,7 @@
     }
   },
   "add-database": {
-    "alt": "Add database sheet with engine choices PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB and ClickHouse, a version picker and a service name.",
+    "alt": "Add database sheet with engine choices PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse, a version picker and a service name.",
     "caption": "Six database engines, credentials generated per environment.",
     "scale": 2,
     "light": {
@@ -27,6 +27,21 @@
       "width": 2880,
       "height": 2000,
       "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcb6XKofboagRcJXQAA"
+    }
+  },
+  "add-database-mariadb": {
+    "alt": "Add a database sheet with MariaDB selected (MySQL-compatible) among PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse, version MariaDB 12.3 recommended, service name mariadb and the services it can connect to.",
+    "caption": "MariaDB in the Add a database sheet, with 12.3 as the default.",
+    "scale": 2,
+    "light": {
+      "width": 1120,
+      "height": 1640,
+      "blur": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAABQAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaV9qADcucD7E7AD+8gPz0Eg3JMDLJ71X9cxziwjSk1Uc0O9AKn5j2aE3KAW5+AAAAA=="
+    },
+    "dark": {
+      "width": 1120,
+      "height": 1640,
+      "blur": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAwAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaWM+ADcsNvvIAP7w6eUHz7aK2ztYdAjDUARgO8k4GgAeBHN/iemaf6vnbxVVQAA="
     }
   },
   "add-server": {
@@ -57,6 +72,21 @@
       "width": 2880,
       "height": 1800,
       "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbyczlR3ReSZ8KPKYuRUPxaEoAA"
+    }
+  },
+  "ai-agents-setup": {
+    "alt": "Connect your editor: install the CLI, sign in with the agent's access (launchroom login --abilities read,deploy,fix,env:read,env:write,run) with a Let it run commands switch, and add launchroom to your editor, with tabs for Claude Code, Cursor, VS Code, Codex, Windsurf, Gemini CLI and Claude Desktop.",
+    "caption": "The setup steps with copy buttons, under Settings → Tokens & CLI.",
+    "scale": 2,
+    "light": {
+      "width": 1616,
+      "height": 1810,
+      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAAAwAwCdASoQABIAPtFUo0uoJKMhsAgBABoJaQAAW+qpx1LAAP701ivtPOuyu3Sj6FpEoAAA"
+    },
+    "dark": {
+      "width": 1616,
+      "height": 1810,
+      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAAAwAwCdASoQABIAPtFWo0uoJKMhsAgBABoJaQAAexXko3dQAP7w7QsJkOMp66NJm2qAAAAA"
     }
   },
   "ai-dockerfile": {
@@ -134,6 +164,36 @@
       "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vbybdEVd2JMLBj0/CAA"
     }
   },
+  "app-updates": {
+    "alt": "App updates sheet: 3 apps have newer versions. api v1.11 to v1.12, proxy (nginx) 1.27.0 to 1.31.11 and whoami v1.10.1 to v1.12.0, each a minor update with how old the running version is and an Update button.",
+    "caption": "App updates on the Projects page lists every app with a newer release.",
+    "scale": 2,
+    "light": {
+      "width": 1440,
+      "height": 686,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vcFxSWWi/KzgSWmAAAA"
+    },
+    "dark": {
+      "width": 1440,
+      "height": 686,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vXCxOCkUY10MAAAAA=="
+    }
+  },
+  "app-updates-settings": {
+    "alt": "Updates card in the Source settings of whoami: v1.12.0 is available, a minor update, you run v1.10.1 published 3 years ago, with Release notes, Update, and Update automatically set to Off.",
+    "caption": "Settings → Source → Updates, with the automatic updates.",
+    "scale": 2,
+    "light": {
+      "width": 1568,
+      "height": 504,
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAACQAQCdASoQAAUAAsBMJaQAAudFrAAA/vl3droUHVVMgqYjZkzXDJ8AAAA="
+    },
+    "dark": {
+      "width": 1568,
+      "height": 504,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAUAAsBMJaQAAueFB/gAAP74WKqUqEeu3RzJnbVHFQAA"
+    }
+  },
   "backup-settings": {
     "alt": "Backups settings: two S3 destinations with the size of their latest copy, a list of protected databases with schedules and retention, and a Recovery kit section with passphrase set, kit file downloaded and stored safely.",
     "caption": "One place for backup destinations, what they protect and the kit that brings it all back.",
@@ -147,6 +207,36 @@
       "width": 2880,
       "height": 5232,
       "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAwCdASoQAB0APtFUo0uoJKMhsAgBABoJaQAAW/ChFYLC5jsgAP72jCakaahvDJpDY8wemhGi4vDUmAAAAA=="
+    }
+  },
+  "bucket-add": {
+    "alt": "Add a bucket sheet: service name storage, a bucket named uploads with a Private switch, Add bucket, and notes that public files can be read by anyone with their URL and that keys are generated per environment.",
+    "caption": "Add a Bucket service from the canvas.",
+    "scale": 2,
+    "light": {
+      "width": 1120,
+      "height": 980,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAA4AAsBMJaQAAu18uEH3AAD++XkSXbG9cThxH6OEKZM+OvXYV3wY72AAAA=="
+    },
+    "dark": {
+      "width": 1120,
+      "height": 980,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQAA4AAsBMJaQAAudGtgJ6AAD++Frp86PR3jvctxx7egmoOIvefGIAAAA="
+    }
+  },
+  "bucket-where-files-live": {
+    "alt": "Where the files live, in production: Cloudflare R2 with its endpoint and bucket, 'Cloudflare R2 keeps these files. launchroom doesn't back them up.', the access key's last four characters and Move to this server, and a switch Previews use the provider too, off.",
+    "caption": "Per environment, the files live on your server or at a provider.",
+    "scale": 2,
+    "light": {
+      "width": 1568,
+      "height": 540,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAYAAsBMJaQAA3AA/vcH8OlZKhgfAAA="
+    },
+    "dark": {
+      "width": 1568,
+      "height": 540,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAYAAsBMJaQAA3AA/vXHNafW0BGgAAA="
     }
   },
   "canvas": {
@@ -224,6 +314,36 @@
       "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAoAAsBMJaQAA3AA/veJGyNz9J09DxylAAAA"
     }
   },
+  "command-run": {
+    "alt": "A finished command run: php artisan about succeeded in 1 second on control plane, with Run again and the output listing the Laravel and PHP versions, the environment and the caches.",
+    "caption": "A run keeps its output, its exit code and who started it.",
+    "scale": 2,
+    "light": {
+      "width": 1324,
+      "height": 1200,
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAACwAQCdASoQAA8AAsBMJaQAAudlBdvAAP76Fu9hQZlZ23kAxFgtqxIYAAA="
+    },
+    "dark": {
+      "width": 1324,
+      "height": 1200,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAACwAQCdASoQAA8AAsBMJaQAAudF8muAAP75FMcUlpbhYL5x+IfgAA=="
+    }
+  },
+  "commands-tab": {
+    "alt": "Commands tab of a Laravel app: a command bar with php artisan about and Run, the note that it runs in a new container from the live version with the service's variables and volumes, Stops after 10 minutes, and Laravel commands such as Show app details, Show migration status, Run migrations and Seed the database, the last two marked Changes data.",
+    "caption": "The Commands tab with the commands launchroom found for a Laravel app.",
+    "scale": 2,
+    "light": {
+      "width": 1324,
+      "height": 1440,
+      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAwCdASoQABEAPtFUo0uoJKMhsAgBABoJaQAAerZb0WAA/vHM2BlYE4iSyp3ITQakkE8Nt7gv4AAA"
+    },
+    "dark": {
+      "width": 1324,
+      "height": 1440,
+      "blur": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAABwAwCdASoQABEAPtFUo0uoJKMhsAgBABoJaQAAW+jCvaVXdsAA/vQiLnC7sehNCAb5YLezdwAAAA=="
+    }
+  },
   "compose-import": {
     "alt": "Import a Compose file: a pasted compose.yml for Umami and Postgres, a preview of the resulting project, and a line-by-line explanation of what launchroom does with each part, with Postgres turned into a managed database.",
     "caption": "Paste a Compose file and see what it becomes, line by line, before anything is created.",
@@ -294,6 +414,21 @@
       "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaV2AAGIAAD+9nvR22VjU3YghOrpeUqNCg9AAAA="
     }
   },
+  "copy-data": {
+    "alt": "Copy data into postgres sheet: from production (PostgreSQL 18, live data) into PR #1, Fresh copy now, the target's size and versions, and the steps: copy production's data without stopping it, take a safety snapshot, stop laravel13-react for about 2 minutes, replace the data and start the app again.",
+    "caption": "Copying production into a preview: the sheet says what happens before anything does.",
+    "scale": 2,
+    "light": {
+      "width": 1440,
+      "height": 1952,
+      "blur": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAABQAwCdASoQABYAPtFUpEuoJKOhsAgBABoJaQAAesB+PpTpAAD+8hct++XOKEzEbRa3zb1KvGAAAA=="
+    },
+    "dark": {
+      "width": 1440,
+      "height": 1952,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAwAwCdASoQABYAPtFUpEuoJKOhsAgBABoJaQAAeta/XO0AAP7w/4VelB6JGrDycuEhuZtaAAA="
+    }
+  },
   "cron": {
     "alt": "Schedule settings for a Nightly report job: runs on a schedule, every weekday at 03:30 America/New York, preset chips, the cron expression 30 3 * * 1-5 broken into fields, and a time zone picker.",
     "caption": "Schedules in plain words, with the cron expression and time zone beside them.",
@@ -307,6 +442,21 @@
       "width": 2880,
       "height": 1800,
       "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAoAAsBMJaQAAu19yWx88AD++vCVVzd0PZ8aqdfH5Gw8mMT9NFRsK3AAAA=="
+    }
+  },
+  "cron-request-path": {
+    "alt": "Schedule settings of the cron job health-check of node-hello: recent runs with HTTP 200 answers, a Run now card, Runs on a schedule, Each run set to Request a path, and the request GET /health.",
+    "caption": "A cron job that requests a path on its app, with the answers in Recent runs.",
+    "scale": 2,
+    "light": {
+      "width": 2300,
+      "height": 1580,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcEoZWz3EAA"
+    },
+    "dark": {
+      "width": 2300,
+      "height": 1580,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vWO3Pvb1kgA"
     }
   },
   "dashboard-domain": {
@@ -369,6 +519,36 @@
       "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAsAAsBMJaWHgAGIAAD+9qSPVnZL+4uvtEoIywAAAA=="
     }
   },
+  "database-upgrade-review": {
+    "alt": "Upgrade orders sheet from PostgreSQL 16: PostgreSQL 18 selected over 17, facts (16 to 18, 2.2 MB, stops api for about 2 minutes, 16 kept 7 days), the steps from the safety backup to the switch, and a field to type orders to confirm.",
+    "caption": "The review says what stops, for how long, and how to go back.",
+    "scale": 2,
+    "light": {
+      "width": 1440,
+      "height": 1952,
+      "blur": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAABQAwCdASoQABYAPtFWpEuoJKOhsAgBABoJaVnyADdLKrshQAD+8YcbxbNuaw720Uh4w4cFxg4GFmKs+WVr/LNq5YAQyAAA"
+    },
+    "dark": {
+      "width": 1440,
+      "height": 1952,
+      "blur": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAwCdASoQABYAPtFWpEuoJKOhsAgBABoJaQAAUqGQgH9DZzQzQAD+8r2VkgurbTPEnPMbcBk1BpC1xiR1YORBOC+IYAAA"
+    }
+  },
+  "deploy-after-checks": {
+    "alt": "Edit production dialog: branch main, tags v*, and Wait for checks to pass switched on: a push deploys once its CI checks on GitHub, GitLab or Gitea passed, a failed check keeps the current version, give up after 30 minutes.",
+    "caption": "Wait for checks to pass, per environment.",
+    "scale": 2,
+    "light": {
+      "width": 1024,
+      "height": 1120,
+      "blur": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAwAwCdASoQABIAPtFWo0uoJKMhsAgBABoJaV/2ADdKOMlgAP7xzWqc6MzoUpoZGk+lTnMjKj8B20S9QKI7cv04+Ol89LoCgAAAAA=="
+    },
+    "dark": {
+      "width": 1024,
+      "height": 1120,
+      "blur": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAwAwCdASoQABIAPtFWpEuoJKOhsAgBABoJaQAAer8JWxQAAP7xXUmHqF9ymgW/zpDyqOm5Gi0x8SpCxSqoc7/rAM1/5KcWr9akcDsYAAA="
+    }
+  },
   "deployment": {
     "alt": "Deployment 'fix: order totals with discounts' of the web service in production: Live, 1m 51s, built on control plane, with the steps Plan, Build, Roll out, Health check and Switch traffic all done.",
     "caption": "Every step of a deployment, with its duration and logs.",
@@ -397,6 +577,66 @@
       "width": 2880,
       "height": 3112,
       "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACQAwCdASoQABEAPtFUo0uoJKMhsAgBABoJaQAAXK+587Ir4l/gAP72lQTCYC9rjrgfGA19IlIAAAAA"
+    }
+  },
+  "deployment-security-updates": {
+    "alt": "Security updates on a deployment page: lodash, nanoid and postcss each updated to a fixed version, with the lockfile change to make.",
+    "caption": "The deployment page lists each update and the lockfile change to make.",
+    "scale": 2,
+    "light": {
+      "width": 2300,
+      "height": 596,
+      "blur": "data:image/webp;base64,UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoQAAQABABMJaQAA3AA/vcHA1AAAA=="
+    },
+    "dark": {
+      "width": 2300,
+      "height": 596,
+      "blur": "data:image/webp;base64,UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoQAAQAAsBMJaQAA3AA/vXvd0AAAA=="
+    }
+  },
+  "domain-rate-limit": {
+    "alt": "Rate limit section of a domain's routing: Block, a rule for /login at Sign-in and forms, 10 per minute, a rule for the whole domain at 600 per minute, /health excluded, with Add rule and Exclude a path.",
+    "caption": "Rate limits per domain and path, in the domain's Routing section.",
+    "scale": 2,
+    "light": {
+      "width": 1344,
+      "height": 952,
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACwAQCdASoQAAsAAsBMJaQAAudFwiZAAP76G4sbcvsWUdS9onZHvWLpe7fkAAAA"
+    },
+    "dark": {
+      "width": 1344,
+      "height": 952,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQAAsAAsBMJaQAAudGpkycAAD++RXoSOggGFByAwvz696QRTfZjlBAAAA="
+    }
+  },
+  "domain-routing": {
+    "alt": "Routing for shop.example.com: main port, a path rule sending /api to the api service with Remove /api before passing the request on, a Cache-Control header of public, max-age=3600, and two networks under Who can open it.",
+    "caption": "Paths, headers and an IP allow-list per domain.",
+    "scale": 2,
+    "light": {
+      "width": 1344,
+      "height": 1924,
+      "blur": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAABQAwCdASoQABcAPtFWo0uoJKMhsAgBABoJaV2AADdODBohAAD+8c7KjblRF7G6QPWcsofmMVhDSOBEgMCfHAAA"
+    },
+    "dark": {
+      "width": 1344,
+      "height": 1924,
+      "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAABwAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaV/2ADdOX8pySAAA/vFcn5qtzSPabBazrWHjZlyVmskHvQAAAA=="
+    }
+  },
+  "domain-through-cloudflare": {
+    "alt": "Domain card for shop.example.com marked Through Cloudflare and Live: DNS reached through a proxy, certificate issued, served by control plane, and a note that visitors connect to Cloudflare, with SSL/TLS set to Full (strict) and each visitor's own address reaching allow-lists, rate limits, the web firewall and the app.",
+    "caption": "launchroom notices Cloudflare in front and uses each visitor's own address.",
+    "scale": 2,
+    "light": {
+      "width": 1568,
+      "height": 850,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vcGEZJetPpFuz8X434wAAA="
+    },
+    "dark": {
+      "width": 1568,
+      "height": 850,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vXDhT21oJeACQoozrVuAAA="
     }
   },
   "domains": {
@@ -444,6 +684,21 @@
       "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbxJQ+z0GZN3ZE/QAAA"
     }
   },
+  "environment-protection": {
+    "alt": "Environments settings: the production environment card, deploys on push to main, with the switch Only team members can open it, off: anyone with the address can open production.",
+    "caption": "Only team members, per environment in Project settings → Environments.",
+    "scale": 2,
+    "light": {
+      "width": 824,
+      "height": 444,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vcuJRADbLCNx9Kraw+TUAAAAA=="
+    },
+    "dark": {
+      "width": 824,
+      "height": 444,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vZ2Fudy32WsslAhmf5ACYAAAA=="
+    }
+  },
   "git-providers": {
     "alt": "Git settings: connected Forgejo, GitLab and a second Forgejo, plus two plain git servers, and a Connect another place section for GitHub, GitLab, Gitea or Forgejo, and any git server.",
     "caption": "Connect GitHub, GitLab, Gitea, Forgejo or any git server.",
@@ -472,6 +727,51 @@
       "width": 2880,
       "height": 2000,
       "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAsAAsBMJaQAAudQJfkAAP76ZgJWoMo8IyvaHX/P/YK7t36wYy6MAAA="
+    }
+  },
+  "hibernation-settings": {
+    "alt": "Hibernation settings of the node-hello service: stop node-hello while nobody uses it and start it again on the next request, with the choices Off, On with a wake screen (selected) and On, requests wait, and Hibernate after 30 min.",
+    "caption": "Hibernation is a setting per service: off, with a wake screen, or with requests that wait.",
+    "scale": 2,
+    "light": {
+      "width": 1552,
+      "height": 1220,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAA0AAsBMJaV9qAGIAAD+9t+/33ZZdVaJHN3a0gAAAA=="
+    },
+    "dark": {
+      "width": 1552,
+      "height": 1220,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAA0AAsBMJaVkgAGIAAD+9ZR0rZQ09sz8Qt14+eU6AAAA"
+    }
+  },
+  "hibernation-wake-screen": {
+    "alt": "Wake screen: 'This app is waking up. It was hibernating while nobody used it. The page opens by itself in a few seconds.', the address the visitor opened and a progress bar.",
+    "caption": "What a browser shows while a hibernating app starts.",
+    "scale": 2,
+    "light": {
+      "width": 1344,
+      "height": 658,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vdSLMTwP61qOcOJJDovH2MxwAAA"
+    },
+    "dark": {
+      "width": 1344,
+      "height": 658,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vbHeEHq2Xv/2dXbdKTJ0wAAAA=="
+    }
+  },
+  "import-sources": {
+    "alt": "Import from another platform, step Source of five: under Self-hosted panels, cards for Dokploy, Coolify, CapRover and Portainer, each saying what comes across.",
+    "caption": "Pick the platform you move from. Each card says what comes across.",
+    "scale": 2,
+    "light": {
+      "width": 1616,
+      "height": 956,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbeUk38ag+Y39IbQPZkyq2WXgAA"
+    },
+    "dark": {
+      "width": 1616,
+      "height": 956,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vXDBpfuqUpiU7maCwpU0ehQAA=="
     }
   },
   "logs": {
@@ -609,6 +909,51 @@
       "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAACwAQCdASoQAAoAAsBMJaQAAu054zAAAP76Zg30Z0PSCzQmnbSXVUgQAAA="
     }
   },
+  "public-entry-add": {
+    "alt": "Add server, Public server in front: Serve traffic is the only role, Run apps and Build are off with the reason, a flow from visitors through the public server and the private network to the home server, what to rent and what happens once it connects.",
+    "caption": "A small public server takes the traffic and passes it to your machine at home.",
+    "scale": 2,
+    "light": {
+      "width": 1532,
+      "height": 1396,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAQCdASoQAA8AAsBMJaQAAxec4601NcAA/vl43MERzpRD/GeAggwsN5fYuQzkHwAAAA=="
+    },
+    "dark": {
+      "width": 1532,
+      "height": 1396,
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAAAwAQCdASoQAA8AAsBMJaQAA3AA/vVjqZMeFI1XyLRMiVJjXiNxS6NEAAA="
+    }
+  },
+  "ray-blocked": {
+    "alt": "Ray page for a blocked request: 403 Forbidden on POST /api/search, 'The firewall blocked this request. 8 rules matched.', the path from the visitor through the edge server to the firewall, marked Blocked with mode Block and score 45, the app marked Not reached, and the time to first byte.",
+    "caption": "A ray of a request the web firewall blocked.",
+    "scale": 2,
+    "light": {
+      "width": 2300,
+      "height": 1360,
+      "blur": "data:image/webp;base64,UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbTOHUAAA=="
+    },
+    "dark": {
+      "width": 2300,
+      "height": 1360,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAkAAsBMJaQAA3AA/vYamogeiJxAAAA="
+    }
+  },
+  "rebuild-without-cache": {
+    "alt": "Deployment page 'Live on control plane' with the more menu open on Rebuild without cache, next to Runtime logs and Redeploy, above the deployment's status, duration, environment and source.",
+    "caption": "Rebuild without cache in a deployment's menu.",
+    "scale": 2,
+    "light": {
+      "width": 2300,
+      "height": 960,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vbWAHyyhJecJh2gAA=="
+    },
+    "dark": {
+      "width": 2300,
+      "height": 960,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vZFhIWB9GzUjgAAAA=="
+    }
+  },
   "restore-dialog": {
     "alt": "Confirmation dialog 'Restore as a new service?' explaining that a new database is added next to orders-db and nothing existing changes, with Cancel and Restore as new service buttons.",
     "caption": "Restores land next to your database first, so you can check before swapping in.",
@@ -622,6 +967,21 @@
       "width": 2880,
       "height": 2000,
       "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAADQAQCdASoQAAsAAsBMJaQAAudVmeXAAAD++2qGTONTQ2s5AAA="
+    }
+  },
+  "robot-token": {
+    "alt": "Create robot token dialog: name GitHub Actions; reaches All projects, One project or One service; expires after 7 days, 30 days, 90 days (selected) or 1 year; access Deploy (selected), Read only, Full access or Custom.",
+    "caption": "A robot token belongs to the team and can be limited to one project or service.",
+    "scale": 2,
+    "light": {
+      "width": 1024,
+      "height": 1224,
+      "blur": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAABwAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaVefADczuEG/ZAAA/vGHwNi30z3Z5Q3xIkcHzlcVUsDm8QW+BLERfR+3Gsbs+xs5NQcavqKf4AAA"
+    },
+    "dark": {
+      "width": 1024,
+      "height": 1224,
+      "blur": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAABQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaVefADamRy/TQAD+8Q+lSEG2o8RJPJ3U00z/mHkL/T2+h5+bpbFylf6hXj1+jm9fO3NHdH4VuRliC4ggAA=="
     }
   },
   "scaling": {
@@ -682,6 +1042,21 @@
       "width": 2880,
       "height": 2000,
       "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vYiZvnLKXP4j552RpvS0Q8TmsiDAAA="
+    }
+  },
+  "security-fixed-for-you": {
+    "alt": "Security page section Fixed for you: 12 vulnerabilities in the last 30 days, with python, laravel/framework and nesbot/carbon moving to fixed versions, and lines for lockfiles that still ask for the old version.",
+    "caption": "Fixed for you lists every update with the old and new version.",
+    "scale": 2,
+    "light": {
+      "width": 2332,
+      "height": 1238,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAgAAsBMJaQAA3AA/va4nuD8NFS16gAAAA=="
+    },
+    "dark": {
+      "width": 2332,
+      "height": 1238,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vYhtW3QjT1XbbxzQAAA"
     }
   },
   "security-inventory": {
@@ -864,6 +1239,21 @@
       "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vb08zHSXBJwleoAAA=="
     }
   },
+  "static-site-node": {
+    "alt": "Canvas node vite-spa, Vite, marked Static and Live, with its address, 0 MB and Served by the edge.",
+    "caption": "A static site on the canvas: no container, 0 MB.",
+    "scale": 2,
+    "light": {
+      "width": 1520,
+      "height": 856,
+      "blur": "data:image/webp;base64,UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vdsWLAAAA=="
+    },
+    "dark": {
+      "width": 1520,
+      "height": 856,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbrKk6ZTH8kgAA="
+    }
+  },
   "team-invite": {
     "alt": "Members page with the Invite people sheet open: email addresses and role cards Owner, Admin, Developer and Viewer, Developer selected.",
     "caption": "Invite people with the role they need: owner, admin, developer or viewer.",
@@ -877,6 +1267,21 @@
       "width": 2880,
       "height": 1800,
       "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAADQAQCdASoQAAoAAsBMJaQAAuddTMv+AAD++2sTEUFaUJD2RwIQAAAA"
+    }
+  },
+  "team-template-add": {
+    "alt": "Add your own template sheet, Paste tab: a whoami template, What it creates (Whoami, 1 service, 1 CPU, 512 MB, one public service) and the image it runs.",
+    "caption": "Add a template by upload, paste or URL. launchroom checks it before it saves.",
+    "scale": 2,
+    "light": {
+      "width": 1440,
+      "height": 1958,
+      "blur": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAgCdASoQABYALplotFoiqCgoCACYS0gAB3SAgXegAP73CBy1T9jthHPCXg1pXKy8FfEk6gAAAA=="
+    },
+    "dark": {
+      "width": 1440,
+      "height": 1958,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAwAwCdASoQABYAPtFapkuoJaOhsAgBABoJaQAAexJaQxUgAP7w/6GoUwrJak7v2x+NjTu4AAA="
     }
   },
   "template-detail": {

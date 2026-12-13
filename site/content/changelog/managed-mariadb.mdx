@@ -1,0 +1,39 @@
+---
+title: Managed MariaDB
+date: 2026-12-06
+summary: MariaDB is now a managed database engine of its own, with backups, verification, the Data tab and imports. Pick 12.3, 11.8 or 11.4.
+screenshot: add-database-mariadb
+tags: [Data]
+---
+
+MariaDB is now its own managed engine next to PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse. Until now, a MariaDB database became a managed MySQL database. MariaDB 11 dumps use collations MySQL doesn't have, such as `utf8mb4_uca1400_ai_ci`, so MariaDB data could fail to import into MySQL.
+
+## Versions
+
+launchroom offers the current long-term support releases of the official image, pinned by digest for amd64 and arm64:
+
+| Version | Community support until |
+|---|---|
+| 12.3 (default) | June 2029 |
+| 11.8 | June 2028 |
+| 11.4 | May 2029 |
+
+Data from MariaDB 10.11 imports into 11.4 or newer. When you change a database's version, MariaDB updates its system tables by itself on the next start.
+
+## Connecting your apps
+
+Connect an app to the database on the canvas. MariaDB exports `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_DATABASE` and a `DATABASE_URL`. The URL uses the `mysql://` scheme, because MySQL client libraries and Prisma read it. Laravel apps get `DB_CONNECTION=mysql`, which every Laravel version has.
+
+## Backups, imports and templates
+
+- Backups, backup verification, the Data tab and data imports work as for the other engines. Import a `mariadb-dump` file or copy from a connection URL.
+- A Compose file with a `mariadb` image (official, Bitnami, linuxserver or Alpine) becomes a managed MariaDB of the image tag's version.
+- Projects imported from another platform keep MariaDB as MariaDB, at its version.
+- The WordPress template runs on managed MariaDB.
+
+Data doesn't cross engines: launchroom refuses MySQL data for a MariaDB database with a sentence that says why. Existing MySQL databases stay as they are.
+
+## Learn more
+
+- [Managed databases](/docs/databases/managed-databases)
+- [Import and export](/docs/databases/import-and-export)
