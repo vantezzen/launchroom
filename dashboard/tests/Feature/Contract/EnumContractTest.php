@@ -37,6 +37,7 @@ use App\Enums\Servers\CapabilityReason;
 use App\Enums\Servers\CapabilityState;
 use App\Enums\Servers\DockerEngine;
 use App\Enums\Servers\DockerMode;
+use App\Enums\Servers\HardeningState;
 use App\Enums\Servers\HostOs;
 use App\Enums\Servers\RuntimeCapability;
 use App\Enums\Servers\Virtualization;
@@ -130,6 +131,8 @@ test('mirror enums have the schema\'s values', function (string $enum, string $p
     'DockerMode' => [DockerMode::class, 'report.json#/$defs/HostRuntime/properties/docker'],
     'DockerEngine' => [DockerEngine::class, 'report.json#/$defs/HostRuntime/properties/engine'],
     'HostOs' => [HostOs::class, 'report.json#/$defs/HostRuntime/properties/hostOs'],
+    'HardeningState (security updates)' => [HardeningState::class, 'report.json#/$defs/HostHardening/properties/securityUpdates'],
+    'HardeningState (fail2ban)' => [HardeningState::class, 'report.json#/$defs/HostHardening/properties/fail2ban'],
     'MeshPath' => [MeshPath::class, 'report.json#/$defs/MeshPeer/properties/connection'],
     'DnsProvider' => [DnsProvider::class, 'node-state.json#/$defs/DNSChallengeSpec/properties/provider'],
     'ProbeState' => [ProbeState::class, 'report.json#/$defs/ProbeStatus/properties/state'],

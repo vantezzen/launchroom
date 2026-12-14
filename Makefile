@@ -374,7 +374,7 @@ BUSYBOX_IMAGE ?= $(LR_BUSYBOX_IMAGE)
 SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/install/cli.sh deploy/install/splice.sh deploy/actions/launchroom/run.sh \
 	deploy/install/lib/release.sh deploy/control-plane/launchroom \
 	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
-	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh \
+	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh deploy/test/hardening-real.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
 	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
 	dev/cli-e2e.sh dev/git-e2e.sh dev/go/fetch-restic.sh \

@@ -18,6 +18,10 @@ finish() {
 	if [ -f "$HOST_ROOT$APPARMOR_PROFILE" ]; then
 		ui_hint "the AppArmor profile $APPARMOR_PROFILE stays after an uninstall (it applies to nothing else); to remove it: apparmor_parser -R $APPARMOR_PROFILE && rm $APPARMOR_PROFILE"
 	fi
+	if [ -n "$(hardening_undo_lines)" ]; then
+		ui_hint "basic hardening stays after an uninstall. To undo it:"
+		hardening_undo_lines | while IFS= read -r _f_line; do ui_link "$_f_line"; done
+	fi
 	if [ -f "$HOST_ROOT$SWAP_FILE" ]; then
 		ui_hint "the swap file $SWAP_FILE stays after an uninstall; to remove it: swapoff $SWAP_FILE && rm $SWAP_FILE, then delete its line in /etc/fstab and $SWAP_SYSCTL"
 	fi

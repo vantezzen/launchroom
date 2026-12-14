@@ -38,6 +38,13 @@
 #   --create-swap          on servers with less than 4 GB of memory and no swap,
 #                          create a 2 GB swap file without asking (also
 #                          LR_CREATE_SWAP=1), see below
+#   --harden               turn on basic hardening without asking (also
+#                          LR_HARDEN=1): automatic security updates and
+#                          fail2ban for SSH on Debian and Ubuntu, see below.
+#                          --harden=updates or --harden=fail2ban turns on one.
+#                          Without a terminal and without this flag the
+#                          installer changes nothing and says how to add it.
+#   --no-harden            never offer basic hardening (also LR_HARDEN=0)
 #   --skip-port-check      install even though 80/443 are taken (the dashboard is
 #                          then only reachable on 127.0.0.1:8000)
 #   --side-by-side         install beside another platform whose proxy holds 80
@@ -86,7 +93,7 @@
 # launchroomd's update supervisor (docs/11 §4.4): it backs up the managed
 # files and the database first and goes back to them if anything fails.
 #
-# Nothing is written outside the install folder, with four exceptions the
+# Nothing is written outside the install folder, with five exceptions the
 # installer asks about first (or that a flag allows):
 #   - Docker itself, when it is missing (Docker's official script).
 #   - /etc/sysctl.d/60-launchroom-inotify.conf, when the kernel's inotify limits
@@ -104,6 +111,14 @@
 #     /etc/sysctl.d/60-launchroom-swap.conf with vm.swappiness = 10. Needs
 #     root. Undo: swapoff /swapfile-launchroom && rm /swapfile-launchroom,
 #     then delete its /etc/fstab line and the sysctl file.
+#   - Basic hardening on a new install on Debian or Ubuntu (one question:
+#     Enter turns on both, c chooses each, n skips; measures already on are
+#     not asked about): the unattended-upgrades package with
+#     /etc/apt/apt.conf.d/52launchroom-security-updates (security updates
+#     only, daily, no automatic restart), and the fail2ban package with
+#     /etc/fail2ban/jail.d/launchroom-sshd.local (the SSH jail). They stay
+#     after an uninstall. Undo: delete the file (and restart fail2ban);
+#     apt-get remove removes the packages too.
 # Outside it, launchroom only creates Docker objects (containers, networks,
 # images, volumes) labelled launchroom.managed=true.
 set -eu
@@ -143,10 +158,14 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# Basic hardening (D164): "" = ask on a new install, none = never, or the
+# measures to turn on without asking ("updates fail2ban"); --harden or LR_HARDEN.
+HARDEN=""
 
 # Test seams (deploy/test/install-sh-test.sh): the terminal prompts are read
 # from, and a folder standing in for / (for /proc/sys, /proc/meminfo,
-# /sys/module, /etc/sysctl.d, /etc/apparmor.d, /etc/fstab and the swap file).
+# /sys/module, /etc/sysctl.d, /etc/apparmor.d, /etc/fstab, the swap file,
+# /etc/os-release, /run/systemd and the hardening files).
 TTY="${LR_TEST_TTY:-/dev/tty}"
 HOST_ROOT="${LR_TEST_ROOT:-}"
 
@@ -161,6 +180,7 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/inotify.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
+#include lib/hardening.sh
 #include lib/health.sh
 #include lib/install/args.sh
 #include lib/install/checks.sh
@@ -174,19 +194,20 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/install/update.sh
 #include lib/install/finish.sh
 
-# plan_steps: the steps this run shows (an update through launchroomd's
-# supervisor has 3, a move 6, a restore 7).
+# plan_steps [TITLE…]: the steps after the current one, TITLEs first (an
+# update through launchroomd's supervisor has 3, a move 6, a restore 7;
+# "Basic hardening" joins them when hardening_check found work).
 plan_steps() {
 	if [ "$MOVE" = 1 ]; then
-		ui_plan "Checking this server" "Downloading launchroom" "Preparing the install folder" \
+		ui_plan "$@" "Downloading launchroom" "Preparing the install folder" \
 			"Starting the database" "Moving launchroom here" "Connecting this server"
 	elif [ "$RESTORE" = 1 ]; then
-		ui_plan "Checking this server" "Downloading launchroom" "Preparing the install folder" \
+		ui_plan "$@" "Downloading launchroom" "Preparing the install folder" \
 			"Starting the database" "Restoring from your backup" "Starting launchroom" "Connecting this server"
 	elif [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] && is_update; then
-		ui_plan "Checking this server" "Downloading launchroom" "Updating launchroom"
+		ui_plan "$@" "Downloading launchroom" "Updating launchroom"
 	else
-		ui_plan "Checking this server" "Downloading launchroom" "Preparing the install folder" \
+		ui_plan "$@" "Downloading launchroom" "Preparing the install folder" \
 			"Starting launchroom" "Connecting this server"
 	fi
 }
@@ -197,12 +218,14 @@ main() {
 	ui_init "launchroom installer"
 	check_root
 	ui_start
-	plan_steps
+	plan_steps "Checking this server"
 	step "Checking this server"
 	check_prerequisites
 	check_inotify
 	check_buildkit_apparmor
 	check_swap
+	if is_update; then hardening_check 0; else hardening_check 1; fi
+	[ -z "$HARDEN_TODO" ] || plan_steps "Basic hardening"
 	check_host_health "$DIR"
 	dir_shown="${DIR%/}"
 	mkdir -p "$DIR"
@@ -210,6 +233,10 @@ main() {
 	ui_log_to "$DIR/install.log" "$dir_shown/install.log"
 	[ "$MOVE" = 0 ] || check_move_target
 	step_done "Checked this server"
+	if [ -n "$HARDEN_TODO" ]; then
+		step "Basic hardening"
+		harden_step
+	fi
 	step "Downloading launchroom"
 	fetch_bundle
 	[ "$MOVE" = 0 ] || move_record
@@ -220,7 +247,7 @@ main() {
 		return 0
 	fi
 	# An older launchroomd couldn't take the update: the installer goes on by itself.
-	[ "$UI_STEPS" != 3 ] || ui_plan "Preparing the install folder" "Starting launchroom" "Connecting this server"
+	[ "$((UI_STEPS - UI_STEP))" != 1 ] || ui_plan "Preparing the install folder" "Starting launchroom" "Connecting this server"
 	step "Preparing the install folder"
 	prepare_folder
 	step_done "Prepared the install folder"

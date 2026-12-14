@@ -1304,6 +1304,8 @@ func (rt *daemonRuntime) collectHealth(ctx context.Context) *state.HostHealth {
 	h.Cleanup = rt.cleaner.Last()
 	h.Disk = rt.disk.Load()
 	h.Firewall = rt.firewall.Status()
+	// Read-only, from the host's process list (D164).
+	h.Hardening = hostinfo.Hardening(ctx, hostinfo.HardeningOptions{Engine: rt.docker.Info, Mac: rt.cfg.HostOS == state.HostDarwin})
 	if err := (&state.Report{TypeMeta: state.NewTypeMeta(state.KindReport), ServerID: rt.serverID, ObservedAt: h.CollectedAt, Seq: 1,
 		Host: &state.HostStatus{CPUs: 1, DaemonVersion: state.Semver(version), Health: h}}).Validate(); err != nil {
 		rt.log.Warn("host health snapshot is invalid; not reporting it", "err", err)

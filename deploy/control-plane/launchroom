@@ -314,6 +314,7 @@ cmd_uninstall() {
 		inotify_note
 		apparmor_note
 		swap_note
+		hardening_note
 		return
 	fi
 	volumes="$(docker volume ls -q --filter label=launchroom.managed=true)"
@@ -331,6 +332,7 @@ cmd_uninstall() {
 	inotify_note
 	apparmor_note
 	swap_note
+	hardening_note
 }
 
 # inotify_note: the installer may have raised the kernel's inotify limits
@@ -360,6 +362,18 @@ swap_note() {
 	[ -f /swapfile-launchroom ] || return 0
 	say "the installer created the swap file /swapfile-launchroom. It stays."
 	say "to remove it, as root: swapoff /swapfile-launchroom && rm /swapfile-launchroom, then delete its line in /etc/fstab and /etc/sysctl.d/60-launchroom-swap.conf"
+}
+
+# hardening_note: the installer may have turned on basic hardening (D164).
+# It stays: uninstall doesn't run as root, and it protects the server with
+# or without launchroom.
+hardening_note() {
+	updates=/etc/apt/apt.conf.d/52launchroom-security-updates
+	jail=/etc/fail2ban/jail.d/launchroom-sshd.local
+	[ -f "$updates" ] || [ -f "$jail" ] || return 0
+	say "basic hardening stays on (automatic security updates, fail2ban for SSH)."
+	[ ! -f "$updates" ] || say "to turn off the automatic security updates, as root: rm $updates"
+	[ ! -f "$jail" ] || say "to turn off fail2ban's SSH jail, as root: rm $jail && systemctl restart fail2ban"
 }
 
 main() {

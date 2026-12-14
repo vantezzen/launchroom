@@ -1,0 +1,125 @@
+---
+title: Basic hardening
+description: Automatic security updates and fail2ban for SSH. What each one does, how the installer sets them up, how to add them later and how to undo them.
+---
+
+On Debian and Ubuntu, the installer offers two measures that protect a server on the internet:
+
+- **Automatic security updates**: unattended-upgrades installs security fixes every day. It only installs from your
+  distribution's security archive and never restarts the server by itself.
+- **fail2ban for SSH**: fail2ban blocks addresses that keep failing to log in over SSH for a while.
+
+The server page shows whether both run, under **At a glance → Basic hardening**.
+
+## During the install
+
+On a new server, the installer adds a **Basic hardening** step after checking the server. It lists what's missing and
+asks once:
+
+```text
+ ◐ Basic hardening
+   Automatic security updates install security fixes every day and never restart the server.
+   fail2ban blocks addresses that keep failing to log in over SSH.
+   ? Turn on both? Press c to choose each. [Y/c/n]
+```
+
+- Enter or `y` turns on both.
+- `c` asks about each one.
+- `n` skips both.
+
+A measure that is already on is not asked about. Ubuntu ships with automatic updates on, so there the installer only
+asks about fail2ban. When both are on, the step doesn't show.
+
+On other distributions, or without systemd, the installer says in one line that it skipped basic hardening.
+
+### Without a terminal
+
+Without a terminal (cloud-init, CI, other automation), the installer changes nothing and prints how to add it. Pass a
+flag to turn it on:
+
+| Option | Environment variable | What it does |
+|---|---|---|
+| `--harden` | `LR_HARDEN=1` | Turn on both without asking |
+| `--harden=updates` | `LR_HARDEN=updates` | Only automatic security updates |
+| `--harden=fail2ban` | `LR_HARDEN=fail2ban` | Only fail2ban for SSH |
+| `--no-harden` | `LR_HARDEN=0` | Never offer it, not even on a terminal |
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --harden
+```
+
+The server installer (Add server) takes the same flags:
+
+```sh title="On the server"
+curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=lr_jt_… LR_HARDEN=1 sh
+```
+
+Running the installer again on an existing install doesn't ask. Pass `--harden` to add what's missing.
+
+## What changes on the server
+
+| Measure | Package | File |
+|---|---|---|
+| Automatic security updates | `unattended-upgrades` | `/etc/apt/apt.conf.d/52launchroom-security-updates` |
+| fail2ban for SSH | `fail2ban`, `python3-systemd` | `/etc/fail2ban/jail.d/launchroom-sshd.local` |
+
+The updates file turns on apt's daily run, limits unattended-upgrades to the security archives of Debian and Ubuntu and
+sets `Automatic-Reboot "false"`. Some fixes, such as a new kernel, only take effect after a restart. Restart the server
+when it suits you; Ubuntu's login message says when one is pending.
+
+The fail2ban file turns on the `sshd` jail and reads SSH's log from the systemd journal. Debian 12 and later don't
+write `/var/log/auth.log`, where fail2ban looks by default.
+
+The installer doesn't offer SSH key-only login or a host firewall. Both can lock you out of a server you can't reach
+any other way. launchroom isolates your apps from each other on its own.
+
+## Add it later
+
+Run the installer again with `--harden`, or run these as root on Debian or Ubuntu:
+
+```sh title="Automatic security updates"
+apt-get update && apt-get install -y unattended-upgrades
+dpkg-reconfigure -plow unattended-upgrades
+```
+
+This uses your distribution's default origins, which on Debian include stable point releases besides security fixes.
+
+```sh title="fail2ban for SSH"
+printf '[sshd]\nenabled = true\nbackend = systemd\n' > /etc/fail2ban/jail.d/launchroom-sshd.local
+apt-get update && apt-get install -y fail2ban python3-systemd
+systemctl restart fail2ban
+```
+
+Check fail2ban with `fail2ban-client status sshd`.
+
+## Undo
+
+Uninstalling launchroom leaves both on, and `./launchroom uninstall` prints these commands. Run them as root:
+
+```sh title="Turn off automatic security updates"
+rm /etc/apt/apt.conf.d/52launchroom-security-updates
+```
+
+```sh title="Turn off fail2ban's SSH jail"
+rm /etc/fail2ban/jail.d/launchroom-sshd.local && systemctl restart fail2ban
+```
+
+To remove the packages too: `apt-get remove fail2ban unattended-upgrades`. Ubuntu installs unattended-upgrades itself,
+so keep it there unless you update the server another way.
+
+## What the server page shows
+
+launchroom checks every 5 minutes whether the services run on the server:
+
+| Shown | Meaning |
+|---|---|
+| Security updates and fail2ban on | Both run. |
+| Security updates on, fail2ban off | One of them runs. |
+| Not set up | Neither runs. |
+| Fail2ban on (security updates only checked on Debian and Ubuntu) | Another distribution: launchroom can't see its update mechanism. |
+| Unknown: update launchroom on this server | The server runs an older version of launchroom. |
+| Unknown: launchroom can't see this server's services | The server is a container, or launchroom can't see the host's processes. |
+
+launchroom only looks at which services run. It doesn't read the server's files, so if you turned apt's daily run off
+by hand but left unattended-upgrades installed, the page still shows security updates as on. Mac servers don't show
+this line.

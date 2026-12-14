@@ -1,1 +1,1 @@
-{ "title": "Servers", "pages": ["add-a-server", "home-machines", "run-at-home", "macos", "rootless-docker", "roles-and-placement", "high-availability-ingress", "replace-a-server"] }
+{ "title": "Servers", "pages": ["add-a-server", "home-machines", "run-at-home", "macos", "rootless-docker", "basic-hardening", "roles-and-placement", "high-availability-ingress", "replace-a-server"] }

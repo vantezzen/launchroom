@@ -39,6 +39,44 @@ type HostHealth struct {
 	// Disk is what takes the disk (volumes, WAL backlog, registry),
 	// measured every 30 minutes and repeated until the next measurement.
 	Disk *DiskBreakdown `json:"disk,omitzero" jsonschema:"nullable"`
+	// Hardening is whether the host's basic hardening runs (D164, daemon
+	// feature "hardeningStatus"); omitted when launchroomd can't see the
+	// host's services (no host PID namespace, no systemd, a Mac).
+	Hardening *HostHardening `json:"hardening,omitzero" jsonschema:"nullable"`
+}
+
+// HardeningState is what launchroomd sees of one hardening measure.
+type HardeningState string
+
+// Hardening states.
+const (
+	// HardeningOn: the measure's service runs on the host.
+	HardeningOn HardeningState = "on"
+	// HardeningOff: launchroomd sees the host's services and this one isn't among them.
+	HardeningOff HardeningState = "off"
+	// HardeningUnknown: launchroomd can't tell.
+	HardeningUnknown HardeningState = "unknown"
+)
+
+var hardeningStates = []string{string(HardeningOn), string(HardeningOff), string(HardeningUnknown)}
+
+// ProtocolSchema implements SchemaDescriber.
+func (HardeningState) ProtocolSchema() ScalarSchema { return enumSchema(hardeningStates) }
+
+// Validate checks the value.
+func (v HardeningState) Validate() error {
+	return checkEnum("hardening state", string(v), hardeningStates)
+}
+
+// HostHardening is the basic hardening the installer offers (D164), as
+// launchroomd sees it from the host's process list (read-only, /proc of
+// the host PID namespace it shares; it never runs anything on the host).
+type HostHardening struct {
+	// SecurityUpdates: unattended-upgrades' service runs (Debian, Ubuntu).
+	SecurityUpdates HardeningState `json:"securityUpdates"`
+	// Fail2ban: fail2ban's server runs (its Debian and Ubuntu packages
+	// enable the SSH jail; the installer's jail file does too).
+	Fail2ban HardeningState `json:"fail2ban"`
 }
 
 // FirewallMode is the state of the nftables isolation.
@@ -206,6 +244,10 @@ func (h *HostHealth) validate(e *errs, p string) {
 	}
 	if h.Disk != nil {
 		h.Disk.validate(e, p+".disk")
+	}
+	if hd := h.Hardening; hd != nil {
+		e.check(p+".hardening.securityUpdates", hd.SecurityUpdates)
+		e.check(p+".hardening.fail2ban", hd.Fail2ban)
 	}
 }
 

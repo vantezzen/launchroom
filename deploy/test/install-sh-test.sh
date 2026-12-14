@@ -113,6 +113,40 @@ cat >"$STUBS/df" <<'EOF'
 #!/bin/sh
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/vda1 60000000 1000 %s 1%% /\n' "${STUB_DF_KB:-50000000}"
 EOF
+# Basic hardening stubs (D164): apt-get "installs" unattended-upgrades (its
+# binary under the fake root) and fail2ban (a marker); STUB_APT_FAIL=1 makes
+# installs fail. apt-config reports apt's daily run on when launchroom's file
+# exists or STUB_UU=1; fail2ban-client's SSH jail runs once systemctl started
+# it, or with STUB_F2B=1 (STUB_F2B_FAIL=1: it never starts).
+cat >"$STUBS/apt-get" <<'EOF'
+#!/bin/sh
+printf 'apt-get %s\n' "$*" >>"$STUB_LOG"
+[ "$1" = update ] && exit 0
+[ "${STUB_APT_FAIL:-}" != 1 ] || { printf 'E: Unable to locate package\n' >&2; exit 100; }
+for a; do
+	case "$a" in
+	unattended-upgrades) mkdir -p "$LR_TEST_ROOT/usr/bin" && printf '#!/bin/sh\n' >"$LR_TEST_ROOT/usr/bin/unattended-upgrade" && chmod +x "$LR_TEST_ROOT/usr/bin/unattended-upgrade" ;;
+	fail2ban) : >"$LR_TEST_ROOT/fail2ban-installed" ;;
+	esac
+done
+EOF
+cat >"$STUBS/apt-config" <<'EOF'
+#!/bin/sh
+on=0
+{ [ "${STUB_UU:-}" = 1 ] || [ -f "$LR_TEST_ROOT/etc/apt/apt.conf.d/52launchroom-security-updates" ]; } && on=1
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "%s";\n' "$on"
+EOF
+cat >"$STUBS/fail2ban-client" <<'EOF'
+#!/bin/sh
+[ "$*" = "status sshd" ] || exit 1
+[ "${STUB_F2B:-}" = 1 ] || [ -f "$LR_TEST_ROOT/fail2ban-running" ]
+EOF
+cat >"$STUBS/systemctl" <<'EOF'
+#!/bin/sh
+printf 'systemctl %s\n' "$*" >>"$STUB_LOG"
+[ "$*" = "restart fail2ban" ] && [ -f "$LR_TEST_ROOT/fail2ban-installed" ] && [ "${STUB_F2B_FAIL:-}" != 1 ] && : >"$LR_TEST_ROOT/fail2ban-running"
+exit 0
+EOF
 chmod +x "$STUBS"/*
 # sudo exists only where a test says so (STUB_SUDO=1); it is never run.
 mkdir -p "$WORK/sudo-bin"
@@ -120,6 +154,25 @@ mkdir -p "$WORK/sudo-bin"
 printf '#!/bin/sh\nprintf "sudo %%s\\n" "$*" >>"$STUB_LOG"\nexit 1\n' >"$WORK/sudo-bin/sudo"
 chmod +x "$WORK/sudo-bin/sudo"
 for tool in curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp "$STUBS/$tool" "$WORK/nodocker/"; done
+
+# harden_root ROOT: /etc/os-release and /run/systemd for the hardening step.
+harden_root() {
+	[ -n "${STUB_OS:-}" ] || return 0
+	case "$STUB_OS" in
+	debian) pretty='Debian GNU/Linux 12 (bookworm)' ;;
+	ubuntu) pretty='Ubuntu 24.04.1 LTS' ;;
+	*) pretty='Alpine Linux v3.21' ;;
+	esac
+	mkdir -p "$1/etc"
+	printf 'PRETTY_NAME="%s"
+NAME="x"
+ID=%s
+' "$pretty" "$STUB_OS" >"$1/etc/os-release"
+	[ "${STUB_SYSTEMD:-1}" = 0 ] || mkdir -p "$1/run/systemd/system"
+	if [ "${STUB_UU:-}" = 1 ]; then
+		mkdir -p "$1/usr/bin" && printf '#!/bin/sh\n' >"$1/usr/bin/unattended-upgrade" && chmod +x "$1/usr/bin/unattended-upgrade"
+	fi
+}
 
 # run NAME [args…]: runs install.sh in $WORK/NAME. Output in $WORK/NAME.out,
 # docker/sysctl calls in $WORK/NAME/log, exit status in $STATUS.
@@ -137,6 +190,10 @@ for tool in curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp 
 #                  write (a re-run of an install made from the docker group)
 #   STUB_SUDO      1 = sudo is installed
 #   STUB_DOMAIN    the --domain value (default test.example.com; empty: no --domain)
+#   STUB_OS        /etc/os-release's ID (debian, ubuntu, alpine; unset: no file)
+#   STUB_SYSTEMD   0 = no /run/systemd/system (default: there when STUB_OS is set)
+#   STUB_UU, STUB_F2B  1 = unattended-upgrades / fail2ban are already on
+#   STUB_APT_FAIL, STUB_F2B_FAIL  1 = apt-get install fails / fail2ban never starts
 #   STUB_PORTS     "PORT:NAME:PID …": programs listening on ports, in a fake
 #                  /proc/net/tcp with their /proc/PID/comm and socket fd; set,
 #                  the port check runs (else --skip-port-check is passed)
@@ -158,6 +215,7 @@ run() {
 }" >"$case/root/proc/swaps"
 	fi
 	[ "${STUB_OWNED:-}" != 1 ] || { mkdir -p "$case/lr" && : >"$case/lr/.env"; }
+	harden_root "$case/root"
 	skip=--skip-port-check
 	if [ -n "${STUB_PORTS:-}" ]; then
 		skip=""
@@ -932,6 +990,110 @@ STUB_PSQL_FAIL=1 helper status-db-down status
 has "$WORK/status-db-down.out" "launchroomd: unknown (the database isn't answering"
 helper status-ok status
 has "$WORK/status-ok.out" 'launchroomd: srv_01 online'
+
+# --- basic hardening (D164) ------------------------------------------------
+UU_FILE=/etc/apt/apt.conf.d/52launchroom-security-updates
+JAIL_FILE=/etc/fail2ban/jail.d/launchroom-sshd.local
+BOTH_Q='Turn on both? Press c to choose each. \[Y/c/n\]'
+hardened() {
+	has "$WORK/$1/root$UU_FILE" '^APT::Periodic::Unattended-Upgrade "1";$'
+	has "$WORK/$1/root$UU_FILE" '^#clear Unattended-Upgrade::Origins-Pattern;$'
+	# shellcheck disable=SC2016 # unattended-upgrades' own variable, literally
+	has "$WORK/$1/root$UU_FILE" 'origin=Debian,codename=${distro_codename}-security,label=Debian-Security'
+	has "$WORK/$1/root$UU_FILE" '^Unattended-Upgrade::Automatic-Reboot "false";$'
+	has "$WORK/$1/root$JAIL_FILE" '^\[sshd\]$'
+	has "$WORK/$1/root$JAIL_FILE" '^backend = systemd$'
+	has "$WORK/$1/log" '^apt-get install -y unattended-upgrades$'
+	has "$WORK/$1/log" '^apt-get install -y fail2ban python3-systemd$'
+	has "$WORK/$1/log" '^systemctl restart fail2ban$'
+	has "$WORK/$1.out" 'turned on automatic security updates (security fixes only, no automatic restart)'
+	has "$WORK/$1.out" 'turned on fail2ban for SSH'
+	has "$WORK/$1.out" '\[2/6\] Basic hardening'
+}
+not_hardened() {
+	[ ! -e "$WORK/$1/root$UU_FILE" ] || fail "$1 wrote $UU_FILE"
+	[ ! -e "$WORK/$1/root$JAIL_FILE" ] || fail "$1 wrote $JAIL_FILE"
+	lacks "$WORK/$1/log" 'apt-get install'
+}
+
+# Enter accepts both; one apt-get update for both packages.
+STUB_OS=debian STUB_TTY='' run harden-enter --bundle /missing
+checked harden-enter
+asked harden-enter "$BOTH_Q"
+has "$WORK/harden-enter.out" 'Automatic security updates install security fixes every day and never restart the server.'
+has "$WORK/harden-enter.out" 'fail2ban blocks addresses that keep failing to log in over SSH.'
+hardened harden-enter
+[ "$(grep -c '^apt-get update' "$WORK/harden-enter/log")" = 1 ] || fail "harden-enter ran apt-get update more than once"
+
+# n skips; c asks about each (the stub terminal answers c again: no to both).
+STUB_OS=debian STUB_TTY=n run harden-no --bundle /missing
+checked harden-no
+not_hardened harden-no
+has "$WORK/harden-no.out" 'skipped basic hardening. To add it later, see https://launchroom.vantezzen.io/docs/servers/basic-hardening'
+STUB_OS=debian STUB_TTY=c run harden-choose --bundle /missing
+checked harden-choose
+asked harden-choose 'Turn on automatic security updates? \[Y/n\]'
+asked harden-choose 'Turn on fail2ban for SSH? \[Y/n\]'
+not_hardened harden-choose
+
+# What is on already isn't asked about (Ubuntu ships unattended-upgrades on).
+STUB_OS=ubuntu STUB_UU=1 STUB_TTY='' run harden-partial --bundle /missing
+checked harden-partial
+asked harden-partial 'Turn on fail2ban for SSH? \[Y/n\]'
+lacks "$WORK/harden-partial/tty" 'Turn on both'
+has "$WORK/harden-partial.out" 'automatic security updates are already on.'
+lacks "$WORK/harden-partial/log" 'apt-get install -y unattended-upgrades'
+has "$WORK/harden-partial/log" '^apt-get install -y fail2ban python3-systemd$'
+STUB_OS=ubuntu STUB_UU=1 STUB_F2B=1 STUB_TTY='' run harden-on --bundle /missing
+checked harden-on
+not_asked harden-on
+lacks "$WORK/harden-on/tty" 'Turn on'
+lacks "$WORK/harden-on.out" 'Basic hardening'
+has "$WORK/harden-on.out" 'basic hardening is already on: automatic security updates and fail2ban.'
+not_hardened harden-on
+
+# Without a terminal nothing changes; --harden / LR_HARDEN turn it on.
+STUB_OS=debian run harden-no-tty --bundle /missing
+checked harden-no-tty
+not_hardened harden-no-tty
+has "$WORK/harden-no-tty.out" "basic hardening isn't set up (automatic security updates, fail2ban for SSH). Run this again with --harden to add it"
+lacks "$WORK/harden-no-tty.out" 'Basic hardening'
+STUB_OS=debian run harden-flag --harden --bundle /missing
+checked harden-flag
+hardened harden-flag
+STUB_OS=debian run harden-one --harden=fail2ban --bundle /missing
+checked harden-one
+[ ! -e "$WORK/harden-one/root$UU_FILE" ] || fail "harden-one turned on security updates"
+has "$WORK/harden-one/root$JAIL_FILE" '^enabled = true$'
+STUB_OS=debian LR_HARDEN=updates run harden-env --bundle /missing
+checked harden-env
+has "$WORK/harden-env/root$UU_FILE" 'Automatic-Reboot "false"'
+[ ! -e "$WORK/harden-env/root$JAIL_FILE" ] || fail "harden-env turned on fail2ban"
+# The flag wins over LR_HARDEN; --no-harden never asks.
+STUB_OS=debian STUB_TTY='' LR_HARDEN=1 run harden-never --no-harden --bundle /missing
+checked harden-never
+not_asked harden-never
+lacks "$WORK/harden-never/tty" 'Turn on'
+lacks "$WORK/harden-never.out" 'hardening'
+not_hardened harden-never
+run harden-bad --harden=firewall --bundle /missing
+refused harden-bad '--harden takes updates, fail2ban or both (--harden=updates,fail2ban), not "firewall"'
+
+# Not offered elsewhere: one line, nothing asked.
+STUB_OS=alpine STUB_TTY='' run harden-alpine --bundle /missing
+checked harden-alpine
+has "$WORK/harden-alpine.out" 'skipped basic hardening: it is offered on Debian and Ubuntu, and this server runs Alpine Linux v3.21.'
+lacks "$WORK/harden-alpine/tty" 'Turn on'
+STUB_OS=debian STUB_SYSTEMD=0 STUB_TTY='' run harden-no-systemd --bundle /missing
+checked harden-no-systemd
+has "$WORK/harden-no-systemd.out" "skipped basic hardening: it needs systemd and apt"
+not_hardened harden-no-systemd
+
+# A failed install warns and the install goes on.
+STUB_OS=debian STUB_APT_FAIL=1 run harden-apt-fail --harden --bundle /missing
+checked harden-apt-fail
+has "$WORK/harden-apt-fail.out" "could not install unattended-upgrades (the log has apt's output); automatic security updates stay off."
+has "$WORK/harden-apt-fail.out" "could not install fail2ban (the log has apt's output); it stays off."
 
 rm -rf "$WORK"
 if [ "$FAILED" != 0 ]; then

@@ -95,7 +95,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureSecurityPatches, FeatureRedisImports, FeatureSupabaseImports, FeatureHostInspection,
 	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
 	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
-	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch,
+	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch, FeatureHardeningStatus,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;

@@ -1,6 +1,13 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight, Clock, Network } from 'lucide-react';
+import {
+    ArrowUpRight,
+    ChevronRight,
+    Clock,
+    Network,
+    ShieldCheck,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useDocsUrl } from '@/components/patterns/learn-more';
 import { Section } from '@/components/patterns/section';
 import { TimeAgo } from '@/components/time-ago';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,43 +22,72 @@ function Fact({
     icon,
     label,
     href,
+    external = false,
     children,
     detail,
 }: {
     icon: ReactNode;
     label: string;
     href: string;
+    /** A docs page: opens in a new tab. */
+    external?: boolean;
     children: ReactNode;
     detail?: ReactNode;
 }) {
-    return (
-        <li className="min-w-0">
-            <Link
-                href={href}
-                className="group -m-3 flex items-start gap-3.5 rounded-lg p-3 transition-colors duration-fast hover:bg-hover focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+    const className =
+        'group -m-3 flex items-start gap-3.5 rounded-lg p-3 transition-colors duration-fast hover:bg-hover focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none';
+    const body = (
+        <>
+            <span
+                aria-hidden="true"
+                className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-recessed text-muted-foreground"
             >
-                <span
-                    aria-hidden="true"
-                    className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-recessed text-muted-foreground"
-                >
-                    {icon}
+                {icon}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="type-small text-muted-foreground">
+                    {label}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className="type-body">{children}</span>
+                {detail && (
                     <span className="type-small text-muted-foreground">
-                        {label}
+                        {detail}
                     </span>
-                    <span className="type-body">{children}</span>
-                    {detail && (
-                        <span className="type-small text-muted-foreground">
-                            {detail}
-                        </span>
-                    )}
-                </span>
+                )}
+            </span>
+            {external ? (
+                <>
+                    <ArrowUpRight
+                        aria-hidden="true"
+                        className="mt-1 size-4 shrink-0 text-faint opacity-0 transition-opacity duration-fast group-hover:opacity-100"
+                    />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                </>
+            ) : (
                 <ChevronRight
                     aria-hidden="true"
                     className="mt-1 size-4 shrink-0 text-faint opacity-0 transition-opacity duration-fast group-hover:opacity-100"
                 />
-            </Link>
+            )}
+        </>
+    );
+
+    return (
+        <li className="min-w-0">
+            {external ? (
+                <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={className}
+                >
+                    {body}
+                </a>
+            ) : (
+                <Link href={href} className={className}>
+                    {body}
+                </Link>
+            )}
         </li>
     );
 }
@@ -82,9 +118,10 @@ function median(values: number[]): number | null {
 }
 
 /**
- * Overview → At a glance (docs/08 §14): four quiet facts that each open the
+ * Overview → At a glance (docs/08 §14): quiet facts that each open the
  * tab with the details: what it does, public traffic, the private network
- * (naming the servers it can't reach yet) and the last report. What needs
+ * (naming the servers it can't reach yet), the last report and, except on
+ * a Mac, the basic hardening (D164, opens its docs page). What needs
  * the owner sits at the top of the page (ServerAttention). An offline
  * server's facts are as of its last report and say so.
  */
@@ -94,6 +131,7 @@ export function ServerGlance({
     mesh,
     peers,
     unconnected,
+    hardening = null,
     asOf = null,
 }: {
     server: Server;
@@ -103,6 +141,8 @@ export function ServerGlance({
     peers: App.Data.Servers.MeshPeerData[] | undefined;
     /** Deferred with `peers`: the team's servers it has no link to yet. */
     unconnected: string[] | undefined;
+    /** Automatic security updates and fail2ban; null on a Mac. */
+    hardening?: App.Data.Servers.ServerHardeningData | null;
     /** Offline: when these facts were last true. */
     asOf?: string | null;
 }) {
@@ -116,6 +156,7 @@ export function ServerGlance({
             .filter((ms): ms is number => ms !== null),
     );
     const missing = unconnected ?? [];
+    const docs = useDocsUrl();
 
     let privateNetwork: ReactNode;
     let privateDetail: ReactNode = null;
@@ -147,7 +188,10 @@ export function ServerGlance({
         >
             <ul
                 className={cn(
-                    'grid gap-x-8 gap-y-6 rounded-xl border bg-card p-6 shadow-card sm:grid-cols-2 xl:grid-cols-4',
+                    'grid gap-x-8 gap-y-6 rounded-xl border bg-card p-6 shadow-card sm:grid-cols-2',
+                    hardening
+                        ? 'lg:grid-cols-3 2xl:grid-cols-5'
+                        : 'xl:grid-cols-4',
                     asOf && 'opacity-60',
                 )}
             >
@@ -208,6 +252,17 @@ export function ServerGlance({
                 >
                     <TimeAgo value={server.lastSeenAt} fallback="Never" />
                 </Fact>
+                {hardening && (
+                    <Fact
+                        icon={<ShieldCheck className="size-3.5" />}
+                        label="Basic hardening"
+                        href={docs('servers/basic-hardening')}
+                        external
+                        detail={hardening.detail}
+                    >
+                        {hardening.value}
+                    </Fact>
+                )}
             </ul>
         </Section>
     );

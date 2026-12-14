@@ -73,6 +73,8 @@ type Props = {
     disk?: App.Data.Servers.ServerDiskData | null;
     /** Overview: memory freed by hibernation (docs/24 §13.5). */
     hibernation?: App.Data.Hibernation.ServerHibernationData | null;
+    /** Overview, At a glance: automatic security updates and fail2ban (D164); null on a Mac. */
+    hardening?: App.Data.Servers.ServerHardeningData | null;
     /** Overview: "Switch this server", installed beside another proxy (D141). */
     ingressSwitch?: App.Data.Servers.IngressSwitchViewData | null;
     /** Overview, Settings. */
@@ -394,6 +396,7 @@ export default function ShowServer({
     disk = null,
     hibernation = null,
     ingressSwitch = null,
+    hardening = null,
     retiredVolumes,
     canConfirmVolumeDeletion,
     mesh,
@@ -581,6 +584,7 @@ export default function ShowServer({
                             mesh={mesh}
                             peers={meshPeers}
                             unconnected={meshUnconnected}
+                            hardening={hardening}
                             asOf={asOf}
                         />
                     </>

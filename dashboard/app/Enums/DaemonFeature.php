@@ -143,4 +143,6 @@ enum DaemonFeature: string
     case BucketMirror = 'bucketMirror';
     /** The `meilisearch` engine in backup, restore, verify_restore, db_import and db_export tasks, and `WorkloadSpec.meilisearch`: launchroomd creates the service's API keys once it runs (D161). */
     case Meilisearch = 'meilisearch';
+    /** `Report.host.health.hardening`: whether the host's automatic security updates and fail2ban run, read from the host's process list (D164). */
+    case HardeningStatus = 'hardeningStatus';
 }

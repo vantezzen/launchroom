@@ -29,6 +29,7 @@ final class HostHealthData extends Data
         public ?int $clockSkewMs = null,
         public ?DiskCleanupData $cleanup = null,
         public ?DiskBreakdownData $disk = null,
+        public ?HostHardeningData $hardening = null,
     ) {}
 
     /**
@@ -60,6 +61,7 @@ final class HostHealthData extends Data
                 error: is_string($cleanup['error'] ?? null) ? mb_substr($cleanup['error'], 0, 1024) : null,
             ) : null,
             disk: self::breakdown($health['disk'] ?? null),
+            hardening: HostHardeningData::fromProtocol($health['hardening'] ?? null),
         );
     }
 

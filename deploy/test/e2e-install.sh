@@ -136,12 +136,17 @@ grep -Eq 'port 80: nc \(process [0-9]+\)' "$TMP/port.log" || { cat "$TMP/port.lo
 in_vps test ! -e /root/launchroom || fail "the refused run created a folder"
 ok "port 80: nc named, nothing changed"
 
-step "sudo install.sh --dir $LR --bundle /opt/bundle --domain $DOMAIN --no-public-ip-detect (as lrtest)"
+step "sudo install.sh --dir $LR --bundle /opt/bundle --domain $DOMAIN --no-public-ip-detect --harden (as lrtest)"
 docker exec -u lrtest -w /home/lrtest "$VPS" sudo -n env LR_DASHBOARD_IMAGE="$DASHBOARD_IMAGE" LR_DAEMON_IMAGE="$DAEMON_IMAGE" LR_CADDY_IMAGE="$CADDY_REF" \
-	sh /opt/bundle/install/install.sh --dir "$LR" --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect >"$TMP/install.log" 2>&1 ||
+	sh /opt/bundle/install/install.sh --dir "$LR" --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect --harden >"$TMP/install.log" 2>&1 ||
 	{ cat "$TMP/install.log"; fail "install.sh failed"; }
 cat "$TMP/install.log"
 grep -q '^launchroom: \[5/5\] Connecting this server$' "$TMP/install.log" || fail "no numbered steps"
+# Basic hardening (D164): the VPS is Alpine, so --harden says so in one line
+# and adds no step (the real thing runs on Debian and Ubuntu further down).
+grep -q '^launchroom: skipped basic hardening: it is offered on Debian and Ubuntu, and this server runs Alpine Linux' "$TMP/install.log" ||
+	fail "--harden on Alpine didn't say it skipped basic hardening"
+if grep -q 'Basic hardening' "$TMP/install.log"; then fail "a Basic hardening step on Alpine"; fi
 grep -q "Manage this install: sudo $LR/launchroom status" "$TMP/install.log" || fail "the helper line lacks sudo"
 # Warnings may name internals (they say what to fix); progress and the finish don't.
 if grep -v 'warning:' "$TMP/install.log" | grep -E 'mesh key|control plane|launchroomd'; then fail "internal words in the install output (above)"; fi
@@ -493,9 +498,11 @@ start=$(date +%s)
 docker exec -w /root -e LR_DASHBOARD_IMAGE="$DASHBOARD_IMAGE" -e LR_DAEMON_IMAGE="$DAEMON_IMAGE" -e LR_CADDY_IMAGE="$CADDY_REF" \
 	-e LR_RECOVERY_PASSPHRASE="$PASSPHRASE" "$VPS" \
 	sh /opt/bundle/install/install.sh --bundle /opt/bundle --domain "$DOMAIN" --no-public-ip-detect \
-	--recovery-kit /root/recovery-kit.txt --restore-allow-http >"$TMP/restore.log" 2>&1 ||
+	--recovery-kit /root/recovery-kit.txt --restore-allow-http --no-harden >"$TMP/restore.log" 2>&1 ||
 	{ cat "$TMP/restore.log"; fail "install.sh --restore failed"; }
 cat "$TMP/restore.log"
+# --no-harden: not even the line about Alpine.
+if grep -qi 'hardening' "$TMP/restore.log"; then fail "install.sh --no-harden talked about basic hardening"; fi
 ok "restored in $(($(date +%s) - start)) s"
 grep -q "https://$DOMAIN/recovery" "$TMP/restore.log" || fail "no recovery checklist link printed"
 grep -q 'Setup is already complete' "$TMP/restore.log" || fail "the restored instance asks for setup again"
@@ -539,9 +546,17 @@ retry 60 sh -c "docker exec -w $LR $VPS docker compose exec -T dashboard php art
 	fail "a control-plane backup after the restore failed"
 ok "control-plane backup after the restore succeeded"
 
+step "basic hardening on Debian 12 and Ubuntu 24.04 (Enter turns on both; real packages)"
+for image in "$LR_E2E_DEBIAN_IMAGE" "$LR_E2E_UBUNTU_IMAGE"; do
+	in_vps docker run --rm --label launchroom.dev=true -v /opt/bundle:/opt/bundle:ro "$image" \
+		sh /opt/bundle/test/hardening-real.sh >"$TMP/harden.log" 2>&1 || { cat "$TMP/harden.log"; fail "basic hardening failed in $image"; }
+	ok "$(grep '^hardening on' "$TMP/harden.log")"
+done
+rm -f "$TMP/harden.log"
+
 step "launchroom uninstall"
 uninstall_and_check
 docker rm -f -v "$S3" >/dev/null 2>&1 || true
 docker network rm "$S3_NET" >/dev/null 2>&1 || true
 
-printf '\nPASS: fresh install, routing, enrollment, re-run, dashboard domain, backup, wipe, install --restore and uninstall\n'
+printf '\nPASS: fresh install, routing, enrollment, re-run, dashboard domain, backup, wipe, install --restore, basic hardening and uninstall\n'

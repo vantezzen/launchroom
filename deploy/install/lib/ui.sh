@@ -19,7 +19,7 @@
 #   ui_init TITLE / ui_start / ui_log_to FILE SHOWN / ui_plan TITLE…
 #   step TITLE / step_done TEXT / step_skip TITLE
 #   say / say_plain / warn / code LINE / detail / die
-#   ask QUESTION / has_tty / ui_tty_question / ui_live
+#   ask QUESTION / ask_choice QUESTION / has_tty / ui_tty_question / ui_live
 #   run CMD… (output to the log) / relay CMD… (stderr shown as notes)
 #   run_forward CMD… (an installer inside: its messages shown)
 #   passthrough CMD… (the terminal, for interactive commands)
@@ -158,6 +158,13 @@ step() {
 # step_done TEXT: what the step's line says once it is done ("Downloaded
 # launchroom 0.5.0 (signature verified)"); without it the title stays.
 step_done() { eval "UI_D_$UI_STEP=\$1"; }
+
+# step_skipped: the running step turned out to do nothing (– in the view).
+step_skipped() {
+	eval "UI_S_$UI_STEP=skipped"
+	ui_log "### (skipped)"
+	ui_sync
+}
 
 # step_skip TITLE: the next step doesn't apply to this run.
 step_skip() {
@@ -303,32 +310,51 @@ has_tty() { (: <"$TTY") 2>/dev/null; }
 # the recommended answer: the questions are about kernel and OS settings
 # most people can't judge, and the defaults are right.
 ask() {
-	if ui_live; then
-		if [ "$UI_ASKED" = 0 ]; then
-			UI_ASKED=1
-			ui_note d "The installer asks before it changes anything outside its folder. Enter accepts the recommended choice."
-		fi
-		ui_tty_question "$1" "[Y/n]" 0 yesno || UI_REPLY=n
-		answer="$UI_REPLY"
-	else
-		if [ "$UI_ASKED" = 0 ]; then
-			UI_ASKED=1
-			printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
-		fi
-		printf 'launchroom: %s [Y/n] ' "$1" >>"$TTY"
-		IFS= read -r answer <"$TTY" || answer=n
-		ui_log "? $1 [Y/n] $answer"
-	fi
+	ui_question "$1" "[Y/n]" yesno
 	case "$answer" in
 	"" | [Yy] | [Yy][Ee][Ss]) return 0 ;;
 	*) return 1 ;;
 	esac
 }
 
+# ask_choice QUESTION: like ask, with a third answer for questions about
+# several changes at once: Enter, y or yes is yes (all of them), c chooses
+# each, anything else (or end of input) is no. Sets UI_CHOICE to yes,
+# choose or no.
+ask_choice() {
+	ui_question "$1" "[Y/c/n]" choice
+	case "$answer" in
+	"" | [Yy] | [Yy][Ee][Ss]) UI_CHOICE=yes ;;
+	[Cc] | [Cc][Hh][Oo][Oo][Ss][Ee]) UI_CHOICE=choose ;;
+	*) UI_CHOICE=no ;;
+	esac
+}
+
+# ui_question QUESTION SUFFIX SHOW: asks on the terminal (the progress
+# view's question line, or a plain prompt) and sets answer.
+ui_question() {
+	if ui_live; then
+		if [ "$UI_ASKED" = 0 ]; then
+			UI_ASKED=1
+			ui_note d "The installer asks before it changes anything outside its folder. Enter accepts the recommended choice."
+		fi
+		ui_tty_question "$1" "$2" 0 "$3" || UI_REPLY=n
+		answer="$UI_REPLY"
+	else
+		if [ "$UI_ASKED" = 0 ]; then
+			UI_ASKED=1
+			printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
+		fi
+		printf 'launchroom: %s %s ' "$1" "$2" >>"$TTY"
+		IFS= read -r answer <"$TTY" || answer=n
+		ui_log "? $1 $2 $answer"
+	fi
+}
+
 # ui_tty_question TEXT SUFFIX SECRET SHOW: the renderer draws the question as
 # the last line and waits; the answer is read from the terminal into
 # UI_REPLY (SECRET=1: not echoed) and stays under the step as SHOW says
-# (yesno, or hidden). Returns 1 at the end of input.
+# (yesno, choice for [Y/c/n], or hidden). Returns 1 at the end of input.
 ui_tty_question() {
 	printf '%s\n%s\n' "$1" "$2" >"$UI_DIR/ask"
 	rm -f "$UI_DIR/askack"
@@ -344,7 +370,11 @@ ui_tty_question() {
 		_uq_a="(entered)"
 		[ -n "$UI_REPLY" ] || _uq_a="(none)"
 	else
-		case "$UI_REPLY" in "" | [Yy] | [Yy][Ee][Ss]) _uq_a=yes ;; *) _uq_a=no ;; esac
+		case "$UI_REPLY" in
+		"" | [Yy] | [Yy][Ee][Ss]) _uq_a=yes ;;
+		[Cc] | [Cc][Hh][Oo][Oo][Ss][Ee]) _uq_a=no; [ "$4" != choice ] || _uq_a="choose each" ;;
+		*) _uq_a=no ;;
+		esac
 		[ "$_uq_rc" = 0 ] || _uq_a=no
 	fi
 	ui_log "? $1 $2 $_uq_a"

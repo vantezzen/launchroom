@@ -153,6 +153,7 @@
     "foreignVolumeCopy",
     "generatedDockerfile",
     "gitProviders",
+    "hardeningStatus",
     "hibernation",
     "hostInspection",
     "importRelay",

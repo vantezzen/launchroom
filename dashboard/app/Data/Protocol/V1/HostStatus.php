@@ -130,6 +130,10 @@ final class HostStatus extends Data
             'health.disk.volumes.*.retired' => ['sometimes', 'boolean'],
             'health.disk.walBacklogMb' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'health.disk.registryMb' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            // Basic hardening as launchroomd sees it (D164).
+            'health.hardening' => ['sometimes', 'nullable', 'array', 'required_array_keys:securityUpdates,fail2ban'],
+            'health.hardening.securityUpdates' => ['sometimes', 'in:on,off,unknown'],
+            'health.hardening.fail2ban' => ['sometimes', 'in:on,off,unknown'],
             'mesh' => ['nullable', 'array'],
             'mesh.state' => ['required_with:mesh', 'in:starting,needs_login,connected,error'],
             'mesh.ipv4' => ['sometimes', 'ipv4'],

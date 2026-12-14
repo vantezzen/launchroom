@@ -6,6 +6,7 @@ import {
     RevokedNote,
     ServerAttention,
 } from '@/features/servers/server-attention';
+import { ServerGlance } from '@/features/servers/server-glance';
 import { ServerHealth } from '@/features/servers/server-health';
 import { ServerRuntime } from '@/features/servers/server-runtime';
 
@@ -15,7 +16,8 @@ import { ServerRuntime } from '@/features/servers/server-runtime';
  * Replace), the revoked note, "Needs a look", Health as one line (all
  * pass, problems, out of date), capabilities as a summary (all work, one
  * too broad), offline fleet cards by age and the Servers page's calm
- * traffic line with one network issue. Sample data; buttons post nowhere.
+ * traffic line with one network issue, and At a glance with the basic
+ * hardening (D164). Sample data; buttons post nowhere.
  */
 
 export const title = 'Servers: offline, health, capabilities, attention';
@@ -236,6 +238,48 @@ const edgeOverview: App.Data.Ingress.EdgeOverviewData = {
     guideUrl: '#',
 };
 
+const serverMesh: App.Data.Servers.ServerMeshData = {
+    state: 'connected',
+    ip: '100.64.0.4',
+    pathToControlPlane: 'direct',
+    message: null,
+    checkedAt: ago(60),
+};
+
+const hardening: Record<string, App.Data.Servers.ServerHardeningData> = {
+    on: {
+        securityUpdates: 'on',
+        fail2ban: 'on',
+        value: 'Security updates and fail2ban on',
+        detail: null,
+    },
+    partial: {
+        securityUpdates: 'on',
+        fail2ban: 'off',
+        value: 'Security updates on, fail2ban off',
+        detail: null,
+    },
+    old: {
+        securityUpdates: null,
+        fail2ban: null,
+        value: 'Unknown',
+        detail: 'Update launchroom on this server to see it',
+    },
+};
+
+function Glance({ state }: { state: keyof typeof hardening }) {
+    return (
+        <ServerGlance
+            server={detail({ status: 'online', lastSeenAt: ago(20) })}
+            edge={null}
+            mesh={serverMesh}
+            peers={[]}
+            unconnected={[]}
+            hardening={hardening[state]}
+        />
+    );
+}
+
 function State({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -289,6 +333,15 @@ export default function W8ServersStates() {
                     <ServerHealth health={stale} serverDown />
                 </State>
             </div>
+            <State label="At a glance: basic hardening on">
+                <Glance state="on" />
+            </State>
+            <State label="At a glance: fail2ban off">
+                <Glance state="partial" />
+            </State>
+            <State label="At a glance: an older launchroom on the server">
+                <Glance state="old" />
+            </State>
             <div className="grid gap-8 lg:grid-cols-2">
                 <State label="Capabilities: one too broad, with its fix">
                     <ServerRuntime

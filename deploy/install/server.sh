@@ -53,6 +53,12 @@
 #   LR_CREATE_SWAP         1 = with less than 4 GB of memory and no swap (Linux),
 #                          create a 2 GB swap file without asking; also
 #                          --create-swap
+#   LR_HARDEN              1 = turn on basic hardening (Debian and Ubuntu:
+#                          automatic security updates and fail2ban for SSH)
+#                          without asking; also --harden. updates or fail2ban
+#                          turns on one (--harden=updates), 0 never offers it
+#                          (--no-harden). Without a terminal and without it
+#                          nothing changes and the script says how to add it.
 #   LR_JOIN_TOKEN          single-use join token from "Add server" (required;
 #                          from the environment or typed at the prompt, never
 #                          as an argument, so it does not show up in `ps`)
@@ -96,7 +102,14 @@
 # /swapfile-launchroom (2 GB, in /etc/fstab, plus vm.swappiness = 10 in
 # /etc/sysctl.d/60-launchroom-swap.conf) when the server has less than 4 GB
 # of memory and no swap (undo: swapoff and delete the file, its fstab line
-# and the sysctl file). Docker objects carry the label
+# and the sysctl file), and basic hardening on a new server (Debian and
+# Ubuntu, one question: Enter turns on both, c chooses each, n skips;
+# measures already on are not asked about): unattended-upgrades with
+# /etc/apt/apt.conf.d/52launchroom-security-updates (security updates only,
+# no automatic restart) and fail2ban with
+# /etc/fail2ban/jail.d/launchroom-sshd.local (the SSH jail); they stay
+# after an uninstall (undo: delete the file and restart fail2ban; apt-get
+# remove removes the packages). Docker objects carry the label
 # launchroom.managed=true. Re-running it with a new token re-enrolls only
 # when launchroomd has not enrolled yet.
 set -eu
@@ -124,6 +137,9 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# Basic hardening (D164): "" = ask on a new server, none = never, or the
+# measures to turn on without asking; --harden or LR_HARDEN.
+HARDEN=""
 # Test seams (deploy/test/server-sh-test.sh): the terminal prompts are read
 # from, and a folder standing in for / (for /proc/sys, /proc/meminfo,
 # /sys/module, /etc/sysctl.d, /etc/apparmor.d, /etc/fstab and the swap file).
@@ -187,7 +203,7 @@ style_init() {
 #   ui_init TITLE / ui_start / ui_log_to FILE SHOWN / ui_plan TITLE…
 #   step TITLE / step_done TEXT / step_skip TITLE
 #   say / say_plain / warn / code LINE / detail / die
-#   ask QUESTION / has_tty / ui_tty_question / ui_live
+#   ask QUESTION / ask_choice QUESTION / has_tty / ui_tty_question / ui_live
 #   run CMD… (output to the log) / relay CMD… (stderr shown as notes)
 #   run_forward CMD… (an installer inside: its messages shown)
 #   passthrough CMD… (the terminal, for interactive commands)
@@ -326,6 +342,13 @@ step() {
 # step_done TEXT: what the step's line says once it is done ("Downloaded
 # launchroom 0.5.0 (signature verified)"); without it the title stays.
 step_done() { eval "UI_D_$UI_STEP=\$1"; }
+
+# step_skipped: the running step turned out to do nothing (– in the view).
+step_skipped() {
+	eval "UI_S_$UI_STEP=skipped"
+	ui_log "### (skipped)"
+	ui_sync
+}
 
 # step_skip TITLE: the next step doesn't apply to this run.
 step_skip() {
@@ -471,32 +494,51 @@ has_tty() { (: <"$TTY") 2>/dev/null; }
 # the recommended answer: the questions are about kernel and OS settings
 # most people can't judge, and the defaults are right.
 ask() {
-	if ui_live; then
-		if [ "$UI_ASKED" = 0 ]; then
-			UI_ASKED=1
-			ui_note d "The installer asks before it changes anything outside its folder. Enter accepts the recommended choice."
-		fi
-		ui_tty_question "$1" "[Y/n]" 0 yesno || UI_REPLY=n
-		answer="$UI_REPLY"
-	else
-		if [ "$UI_ASKED" = 0 ]; then
-			UI_ASKED=1
-			printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
-		fi
-		printf 'launchroom: %s [Y/n] ' "$1" >>"$TTY"
-		IFS= read -r answer <"$TTY" || answer=n
-		ui_log "? $1 [Y/n] $answer"
-	fi
+	ui_question "$1" "[Y/n]" yesno
 	case "$answer" in
 	"" | [Yy] | [Yy][Ee][Ss]) return 0 ;;
 	*) return 1 ;;
 	esac
 }
 
+# ask_choice QUESTION: like ask, with a third answer for questions about
+# several changes at once: Enter, y or yes is yes (all of them), c chooses
+# each, anything else (or end of input) is no. Sets UI_CHOICE to yes,
+# choose or no.
+ask_choice() {
+	ui_question "$1" "[Y/c/n]" choice
+	case "$answer" in
+	"" | [Yy] | [Yy][Ee][Ss]) UI_CHOICE=yes ;;
+	[Cc] | [Cc][Hh][Oo][Oo][Ss][Ee]) UI_CHOICE=choose ;;
+	*) UI_CHOICE=no ;;
+	esac
+}
+
+# ui_question QUESTION SUFFIX SHOW: asks on the terminal (the progress
+# view's question line, or a plain prompt) and sets answer.
+ui_question() {
+	if ui_live; then
+		if [ "$UI_ASKED" = 0 ]; then
+			UI_ASKED=1
+			ui_note d "The installer asks before it changes anything outside its folder. Enter accepts the recommended choice."
+		fi
+		ui_tty_question "$1" "$2" 0 "$3" || UI_REPLY=n
+		answer="$UI_REPLY"
+	else
+		if [ "$UI_ASKED" = 0 ]; then
+			UI_ASKED=1
+			printf 'launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.\n' >>"$TTY"
+		fi
+		printf 'launchroom: %s %s ' "$1" "$2" >>"$TTY"
+		IFS= read -r answer <"$TTY" || answer=n
+		ui_log "? $1 $2 $answer"
+	fi
+}
+
 # ui_tty_question TEXT SUFFIX SECRET SHOW: the renderer draws the question as
 # the last line and waits; the answer is read from the terminal into
 # UI_REPLY (SECRET=1: not echoed) and stays under the step as SHOW says
-# (yesno, or hidden). Returns 1 at the end of input.
+# (yesno, choice for [Y/c/n], or hidden). Returns 1 at the end of input.
 ui_tty_question() {
 	printf '%s\n%s\n' "$1" "$2" >"$UI_DIR/ask"
 	rm -f "$UI_DIR/askack"
@@ -512,7 +554,11 @@ ui_tty_question() {
 		_uq_a="(entered)"
 		[ -n "$UI_REPLY" ] || _uq_a="(none)"
 	else
-		case "$UI_REPLY" in "" | [Yy] | [Yy][Ee][Ss]) _uq_a=yes ;; *) _uq_a=no ;; esac
+		case "$UI_REPLY" in
+		"" | [Yy] | [Yy][Ee][Ss]) _uq_a=yes ;;
+		[Cc] | [Cc][Hh][Oo][Oo][Ss][Ee]) _uq_a=no; [ "$4" != choice ] || _uq_a="choose each" ;;
+		*) _uq_a=no ;;
+		esac
 		[ "$_uq_rc" = 0 ] || _uq_a=no
 	fi
 	ui_log "? $1 $2 $_uq_a"
@@ -1502,6 +1548,265 @@ swap_manual() {
 	code "    ${1}sysctl -w vm.swappiness=10"
 }
 # <<< lib/swap.sh
+# >>> lib/hardening.sh
+# Basic hardening (docs/11 §2.1f, D164): automatic security updates
+# (unattended-upgrades, security fixes only, never an automatic restart) and
+# fail2ban for SSH, on Debian and Ubuntu with systemd. A measure already in
+# place is left alone and never asked about again. Not offered: SSH key-only
+# login and a host firewall (both lock people out too easily).
+#
+# hardening_check runs inside "Checking this server" and decides what the
+# "Basic hardening" step does (HARDEN_TODO); the step only shows when there
+# is something to ask or turn on. Unsupported systems, measures already on
+# and runs without a terminal get one line under "Checking this server".
+#
+# Without a terminal and without --harden nothing changes: installing
+# packages and changing how the server updates itself is a change outside
+# the install folder, and the installer asks before those (cloud-init and
+# CI pass --harden). A re-run (an update) never asks; --harden still works.
+#
+# Undo, documented and printed on uninstall (both stay, like the inotify file):
+#   rm /etc/apt/apt.conf.d/52launchroom-security-updates
+#   rm /etc/fail2ban/jail.d/launchroom-sshd.local && systemctl restart fail2ban
+#   (apt-get remove fail2ban / unattended-upgrades removes the packages too)
+#
+# Expects HARDEN ("" = ask, none, or "updates fail2ban" or one of them) and
+# HOST_ROOT (test seam) from the including script.
+HARDEN_UPDATES_FILE=/etc/apt/apt.conf.d/52launchroom-security-updates
+HARDEN_JAIL_FILE=/etc/fail2ban/jail.d/launchroom-sshd.local
+HARDEN_DOCS=https://launchroom.vantezzen.io/docs/servers/basic-hardening
+HARDEN_TODO=""
+HARDEN_ASK=0
+
+# harden_option VALUE: --harden[=VALUE] or LR_HARDEN. 1/all: both measures,
+# 0/none: neither (and no question), else a comma-separated list.
+harden_option() {
+	case "$1" in
+	1 | all | yes | on) HARDEN="updates fail2ban" ;;
+	0 | none | no | off) HARDEN=none ;;
+	*)
+		HARDEN=""
+		for _ho_m in $(printf '%s' "$1" | tr ',' ' '); do
+			case "$_ho_m" in
+			updates | fail2ban) HARDEN="$HARDEN $_ho_m" ;;
+			*) die "--harden takes updates, fail2ban or both (--harden=updates,fail2ban), not \"$_ho_m\"" ;;
+			esac
+		done
+		HARDEN="${HARDEN# }"
+		[ -n "$HARDEN" ] || die "--harden= needs updates, fail2ban or both (--harden=updates,fail2ban)"
+		;;
+	esac
+}
+
+# harden_os_field KEY: a value of /etc/os-release, without quotes.
+harden_os_field() {
+	sed -n "s/^$1=//p" "$HOST_ROOT/etc/os-release" 2>/dev/null | head -n 1 | tr -d "\"'"
+}
+
+# harden_updates_on: unattended-upgrades is installed and apt runs it daily.
+harden_updates_on() {
+	[ -x "$HOST_ROOT/usr/bin/unattended-upgrade" ] || return 1
+	apt-config dump 2>/dev/null | grep -Eq '^APT::Periodic::Unattended-Upgrade "[1-9]'
+}
+
+# harden_fail2ban_on: fail2ban runs with its SSH jail.
+harden_fail2ban_on() {
+	command -v fail2ban-client >/dev/null 2>&1 || return 1
+	fail2ban-client status sshd >/dev/null 2>&1
+}
+
+# hardening_check FRESH: FRESH=1 on a new install (the only run that asks).
+hardening_check() {
+	HARDEN_TODO="" HARDEN_ASK=0
+	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] || return 0
+	[ "$HARDEN" != none ] || return 0
+	[ "$1" = 1 ] || [ -n "$HARDEN" ] || return 0
+	_hc_id="$(harden_os_field ID)"
+	case "$_hc_id" in
+	debian | ubuntu) ;;
+	*)
+		_hc_name="$(harden_os_field PRETTY_NAME)"
+		say "skipped basic hardening: it is offered on Debian and Ubuntu, and this server runs ${_hc_name:-${_hc_id:-another system}}."
+		return 0
+		;;
+	esac
+	if [ ! -d "$HOST_ROOT/run/systemd/system" ] || ! command -v apt-get >/dev/null 2>&1; then
+		say "skipped basic hardening: it needs systemd and apt, which this server doesn't run."
+		return 0
+	fi
+	if [ "$(id -u)" != 0 ]; then
+		say "skipped basic hardening: it needs root. To add it later, see $HARDEN_DOCS"
+		return 0
+	fi
+	_hc_missing=""
+	harden_updates_on || _hc_missing="updates"
+	harden_fail2ban_on || _hc_missing="$_hc_missing fail2ban"
+	_hc_missing="${_hc_missing# }"
+	if [ -z "$_hc_missing" ]; then
+		say "basic hardening is already on: automatic security updates and fail2ban."
+		return 0
+	fi
+	if [ -n "$HARDEN" ]; then
+		for _hc_m in $_hc_missing; do
+			case " $HARDEN " in *" $_hc_m "*) HARDEN_TODO="$HARDEN_TODO $_hc_m" ;; esac
+		done
+		HARDEN_TODO="${HARDEN_TODO# }"
+		[ -n "$HARDEN_TODO" ] || say "basic hardening: what --harden names is already on."
+		return 0
+	fi
+	if ! has_tty; then
+		say "basic hardening isn't set up (automatic security updates, fail2ban for SSH). Run this again with --harden to add it, or see $HARDEN_DOCS"
+		return 0
+	fi
+	HARDEN_TODO="$_hc_missing" HARDEN_ASK=1
+}
+
+# harden_name MEASURE / harden_what MEASURE: its name, and one line about it.
+harden_name() {
+	case "$1" in
+	updates) printf 'automatic security updates' ;;
+	fail2ban) printf 'fail2ban for SSH' ;;
+	esac
+}
+harden_what() {
+	case "$1" in
+	updates) printf 'Automatic security updates install security fixes every day and never restart the server.' ;;
+	fail2ban) printf 'fail2ban blocks addresses that keep failing to log in over SSH.' ;;
+	esac
+}
+
+# harden_step: the "Basic hardening" step (only when HARDEN_TODO is set).
+harden_step() {
+	_hs_want="$HARDEN_TODO"
+	if [ "$HARDEN_ASK" = 1 ]; then
+		_hs_want=""
+		case " $HARDEN_TODO " in *" updates "*) ;; *) say "automatic security updates are already on." ;; esac
+		case " $HARDEN_TODO " in *" fail2ban "*) ;; *) say "fail2ban is already on." ;; esac
+		for _hs_m in $HARDEN_TODO; do say "$(harden_what "$_hs_m")"; done
+		if [ "$HARDEN_TODO" = "updates fail2ban" ]; then
+			ask_choice "Turn on both? Press c to choose each."
+			case "$UI_CHOICE" in
+			yes) _hs_want="$HARDEN_TODO" ;;
+			choose)
+				for _hs_m in $HARDEN_TODO; do
+					! ask "Turn on $(harden_name "$_hs_m")?" || _hs_want="$_hs_want $_hs_m"
+				done
+				;;
+			esac
+		elif ask "Turn on $(harden_name "$HARDEN_TODO")?"; then
+			_hs_want="$HARDEN_TODO"
+		fi
+	fi
+	if [ -z "${_hs_want# }" ]; then
+		say "skipped basic hardening. To add it later, see $HARDEN_DOCS"
+		step_skipped
+		return 0
+	fi
+	_hs_done="" HARDEN_APT_UPDATED=0
+	for _hs_m in $_hs_want; do
+		case "$_hs_m" in
+		updates) ! harden_updates || _hs_done="automatic security updates" ;;
+		fail2ban) ! harden_fail2ban || _hs_done="${_hs_done:+$_hs_done and }fail2ban" ;;
+		esac
+	done
+	if [ -n "$_hs_done" ]; then
+		step_done "Turned on $_hs_done"
+	else
+		step_done "Basic hardening not set up"
+	fi
+}
+
+# harden_apt PACKAGE…: installs packages without questions (apt-get update
+# once per run first: a fresh server's package lists may be old or empty).
+harden_apt() {
+	if [ "$HARDEN_APT_UPDATED" = 0 ]; then
+		detail "apt-get update"
+		run env DEBIAN_FRONTEND=noninteractive apt-get update || return 1
+		HARDEN_APT_UPDATED=1
+	fi
+	detail "apt-get install $*"
+	run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+}
+
+# harden_updates: unattended-upgrades with launchroom's settings file, which
+# comes after Debian's and Ubuntu's own (50unattended-upgrades) and replaces
+# their origins with the distribution's security archive only.
+harden_updates() {
+	harden_apt unattended-upgrades || {
+		warn "could not install unattended-upgrades (the log has apt's output); automatic security updates stay off."
+		return 1
+	}
+	_hu_file="$HOST_ROOT$HARDEN_UPDATES_FILE"
+	# shellcheck disable=SC2016 # ${distro_codename} is unattended-upgrades' own variable
+	(umask 022 && mkdir -p "${_hu_file%/*}" && {
+		printf '// Written by the launchroom installer: security updates only, every day, no automatic restart.\n'
+		printf '// Undo: delete this file (apt-get remove unattended-upgrades removes the package too).\n'
+		printf '// %s\n' "$HARDEN_DOCS"
+		printf 'APT::Periodic::Update-Package-Lists "1";\n'
+		printf 'APT::Periodic::Unattended-Upgrade "1";\n'
+		printf '#clear Unattended-Upgrade::Allowed-Origins;\n'
+		printf '#clear Unattended-Upgrade::Origins-Pattern;\n'
+		printf 'Unattended-Upgrade::Origins-Pattern {\n'
+		printf '        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";\n'
+		printf '        "origin=Debian,codename=${distro_codename},label=Debian-Security";\n'
+		printf '        "origin=Ubuntu,archive=${distro_codename}-security";\n'
+		printf '        "origin=UbuntuESM,archive=${distro_codename}-infra-security";\n'
+		printf '        "origin=UbuntuESMApps,archive=${distro_codename}-apps-security";\n'
+		printf '};\n'
+		printf 'Unattended-Upgrade::Automatic-Reboot "false";\n'
+	} >"$_hu_file") || {
+		warn "could not write $HARDEN_UPDATES_FILE; automatic security updates stay off."
+		return 1
+	}
+	harden_updates_on || {
+		warn "unattended-upgrades is installed, but apt doesn't run it yet (the log has the details)."
+		return 1
+	}
+	say_plain "turned on automatic security updates (security fixes only, no automatic restart)."
+}
+
+# harden_fail2ban: the SSH jail file first, so the package starts with it.
+# The systemd backend reads sshd's log from the journal: Debian 12 and
+# later have no /var/log/auth.log, where fail2ban looks by default.
+harden_fail2ban() {
+	_hf_file="$HOST_ROOT$HARDEN_JAIL_FILE"
+	(umask 022 && mkdir -p "${_hf_file%/*}" && {
+		printf '# Written by the launchroom installer: bans addresses that keep failing SSH logins.\n'
+		printf '# Undo: delete this file and run systemctl restart fail2ban (or apt-get remove fail2ban).\n'
+		printf '# %s\n' "$HARDEN_DOCS"
+		printf '[sshd]\n'
+		printf 'enabled = true\n'
+		printf 'backend = systemd\n'
+	} >"$_hf_file") || {
+		warn "could not write $HARDEN_JAIL_FILE; fail2ban stays off."
+		return 1
+	}
+	harden_apt fail2ban python3-systemd || {
+		warn "could not install fail2ban (the log has apt's output); it stays off."
+		return 1
+	}
+	run systemctl enable fail2ban || :
+	run systemctl restart fail2ban || :
+	# fail2ban takes a few seconds to open its socket.
+	_hf_n=0
+	until harden_fail2ban_on; do
+		_hf_n=$((_hf_n + 1))
+		if [ "$_hf_n" -ge 15 ]; then
+			warn "fail2ban is installed but its SSH jail didn't start (the log has the details). Check it with: ${SUDO}fail2ban-client status sshd"
+			return 1
+		fi
+		sleep 1
+	done
+	say_plain "turned on fail2ban for SSH."
+}
+
+# hardening_undo_lines: the undo commands for what this server has, for the
+# last screen and the uninstall notes.
+hardening_undo_lines() {
+	[ ! -f "$HOST_ROOT$HARDEN_UPDATES_FILE" ] || printf 'automatic security updates: %srm %s\n' "$SUDO" "$HARDEN_UPDATES_FILE"
+	[ ! -f "$HOST_ROOT$HARDEN_JAIL_FILE" ] || printf 'fail2ban: %srm %s && %ssystemctl restart fail2ban\n' "$SUDO" "$HARDEN_JAIL_FILE" "$SUDO"
+}
+# <<< lib/hardening.sh
 # >>> lib/health.sh
 # check_host_health DIR: warns (never stops) when the disk that will hold
 # DIR is nearly full, or when the clock isn't synchronised: launchroom's
@@ -1542,12 +1847,17 @@ parse_args() {
 		--raise-inotify) RAISE_INOTIFY=1 ;;
 		--allow-buildkit-userns) ALLOW_BUILDKIT_USERNS=1 ;;
 		--create-swap) CREATE_SWAP=1 ;;
+		--harden) harden_option all ;;
+		--harden=*) harden_option "${1#--harden=}" ;;
+		--no-harden) harden_option none ;;
 		--verbose) VERBOSE=1 ;;
 		-h | --help) sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 		esac
 		shift
 	done
+	# A flag wins over LR_HARDEN.
+	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
 }
 
 # check_root: on Linux the installer runs as root (D116), except for
@@ -2062,6 +2372,10 @@ finish() {
 	if [ -f "$HOST_ROOT$APPARMOR_PROFILE" ]; then
 		ui_hint "the AppArmor profile $APPARMOR_PROFILE stays after an uninstall (it applies to nothing else); to remove it: apparmor_parser -R $APPARMOR_PROFILE && rm $APPARMOR_PROFILE"
 	fi
+	if [ -n "$(hardening_undo_lines)" ]; then
+		ui_hint "basic hardening stays after an uninstall. To undo it:"
+		hardening_undo_lines | while IFS= read -r _f_line; do ui_link "$_f_line"; done
+	fi
 	if [ -f "$HOST_ROOT$SWAP_FILE" ]; then
 		ui_hint "the swap file $SWAP_FILE stays after an uninstall; to remove it: swapoff $SWAP_FILE && rm $SWAP_FILE, then delete its line in /etc/fstab and $SWAP_SYSCTL"
 	fi
@@ -2088,10 +2402,18 @@ main() {
 
 	migrate_legacy_dir
 	check_existing
+	if [ "$OS" = Linux ]; then
+		if [ "$ENROLLED" = 1 ]; then hardening_check 0; else hardening_check 1; fi
+		[ -z "$HARDEN_TODO" ] || ui_plan "Basic hardening" "Downloading launchroom" "Connecting this server"
+	fi
 	umask 077
 	mkdir -p "$DIR/data"
 	ui_log_to "$DIR/install.log" "${DIR%/}/install.log"
 	step_done "Checked this server"
+	if [ -n "$HARDEN_TODO" ]; then
+		step "Basic hardening"
+		harden_step
+	fi
 	step "Downloading launchroom"
 	fetch_bundle
 	write_trust "$DIR/data/trust.json"

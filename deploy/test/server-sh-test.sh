@@ -113,6 +113,40 @@ cat >"$STUBS/df" <<'EOF'
 #!/bin/sh
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/vda1 60000000 1000 %s 1%% /\n' "${STUB_DF_KB:-50000000}"
 EOF
+# Basic hardening stubs (D164): apt-get "installs" unattended-upgrades (its
+# binary under the fake root) and fail2ban (a marker); STUB_APT_FAIL=1 makes
+# installs fail. apt-config reports apt's daily run on when launchroom's file
+# exists or STUB_UU=1; fail2ban-client's SSH jail runs once systemctl started
+# it, or with STUB_F2B=1 (STUB_F2B_FAIL=1: it never starts).
+cat >"$STUBS/apt-get" <<'EOF'
+#!/bin/sh
+printf 'apt-get %s\n' "$*" >>"$STUB_LOG"
+[ "$1" = update ] && exit 0
+[ "${STUB_APT_FAIL:-}" != 1 ] || { printf 'E: Unable to locate package\n' >&2; exit 100; }
+for a; do
+	case "$a" in
+	unattended-upgrades) mkdir -p "$LR_TEST_ROOT/usr/bin" && printf '#!/bin/sh\n' >"$LR_TEST_ROOT/usr/bin/unattended-upgrade" && chmod +x "$LR_TEST_ROOT/usr/bin/unattended-upgrade" ;;
+	fail2ban) : >"$LR_TEST_ROOT/fail2ban-installed" ;;
+	esac
+done
+EOF
+cat >"$STUBS/apt-config" <<'EOF'
+#!/bin/sh
+on=0
+{ [ "${STUB_UU:-}" = 1 ] || [ -f "$LR_TEST_ROOT/etc/apt/apt.conf.d/52launchroom-security-updates" ]; } && on=1
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "%s";\n' "$on"
+EOF
+cat >"$STUBS/fail2ban-client" <<'EOF'
+#!/bin/sh
+[ "$*" = "status sshd" ] || exit 1
+[ "${STUB_F2B:-}" = 1 ] || [ -f "$LR_TEST_ROOT/fail2ban-running" ]
+EOF
+cat >"$STUBS/systemctl" <<'EOF'
+#!/bin/sh
+printf 'systemctl %s\n' "$*" >>"$STUB_LOG"
+[ "$*" = "restart fail2ban" ] && [ -f "$LR_TEST_ROOT/fail2ban-installed" ] && [ "${STUB_F2B_FAIL:-}" != 1 ] && : >"$LR_TEST_ROOT/fail2ban-running"
+exit 0
+EOF
 chmod +x "$STUBS"/*
 mkdir -p "$WORK/nodocker-linux"
 for tool in uname curl sysctl id apparmor_parser mkswap swapon fallocate dd df; do cp "$STUBS/$tool" "$WORK/nodocker-linux/"; done
@@ -159,6 +193,10 @@ run() {
 	[ -z "${STUB_USERNS:-}" ] || printf '%s\n' "$STUB_USERNS" >"$WORK/$name/root/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
 	printf '%s\n' "${STUB_APPARMOR:-Y}" >"$WORK/$name/root/sys/module/apparmor/parameters/enabled"
 	[ "${STUB_OWNED:-}" != 1 ] || { mkdir -p "$HOME/launchroomd" && : >"$HOME/launchroomd/.env"; }
+	if [ -n "${STUB_OS:-}" ]; then
+		printf 'PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nID=%s\n' "$STUB_OS" >"$WORK/$name/root/etc/os-release"
+		mkdir -p "$WORK/$name/root/run/systemd/system"
+	fi
 	if [ -n "${STUB_PORTS:-}" ]; then
 		mkdir -p "$WORK/$name/root/proc/net"
 		printf '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n' >"$WORK/$name/root/proc/net/tcp"
@@ -647,6 +685,24 @@ has "$WORK/again.out" 'already enrolled'
 STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_EXISTING="launchroomd|$WORK/again/home/launchroomd" run again
 ok again
 lacks "$WORK/again.out" 'join token'
+
+# --- basic hardening (D164) ------------------------------------------------
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Debian GNU/Linux 12 (bookworm)|vps-1' STUB_OS=debian STUB_TTY='' run harden-server
+ok harden-server
+has "$WORK/harden-server/tty" 'Turn on both? Press c to choose each. \[Y/c/n\]'
+has "$WORK/harden-server/root/etc/fail2ban/jail.d/launchroom-sshd.local" '^backend = systemd$'
+has "$WORK/harden-server/root/etc/apt/apt.conf.d/52launchroom-security-updates" 'Automatic-Reboot "false"'
+has "$WORK/harden-server.out" 'basic hardening stays after an uninstall. To undo it:'
+has "$WORK/harden-server.out" 'fail2ban: rm /etc/fail2ban/jail.d/launchroom-sshd.local && systemctl restart fail2ban'
+# A self-update (in a container) never touches it; nor does a Mac.
+STUB_UNAME=Linux STUB_INFO='Debian GNU/Linux 12 (bookworm)|vps-1' STUB_OS=debian STUB_TTY='' run harden-self-update --harden
+ok harden-self-update
+lacks "$WORK/harden-self-update/docker.log" 'apt-get'
+lacks "$WORK/harden-self-update.out" 'hardening'
+STUB_VERIFIED='' STUB_OS=debian STUB_TTY='' run harden-mac --harden
+ok harden-mac
+lacks "$WORK/harden-mac/docker.log" 'apt-get'
+lacks "$WORK/harden-mac.out" 'hardening'
 
 rm -rf "$WORK"
 if [ "$FAILED" != 0 ]; then

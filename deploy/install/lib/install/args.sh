@@ -24,6 +24,9 @@ parse_args() {
 		--raise-inotify) RAISE_INOTIFY=1 ;;
 		--allow-buildkit-userns) ALLOW_BUILDKIT_USERNS=1 ;;
 		--create-swap) CREATE_SWAP=1 ;;
+		--harden) harden_option all ;;
+		--harden=*) harden_option "${1#--harden=}" ;;
+		--no-harden) harden_option none ;;
 		--bundle) BUNDLE="${2:?--bundle needs a value}"; shift ;;
 		--no-public-ip-detect) DETECT_IP=0 ;;
 		--no-hibernation) NO_HIBERNATION=1 ;;
@@ -42,6 +45,8 @@ parse_args() {
 		esac
 		shift
 	done
+	# A flag wins over LR_HARDEN.
+	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
 	if [ "$UNSTABLE" = 1 ] && [ "$VERSION" != "latest" ]; then
 		die "--unstable picks the newest release itself; use either --unstable or --version"
 	fi

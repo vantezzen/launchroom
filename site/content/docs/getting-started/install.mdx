@@ -146,7 +146,7 @@ steps.
 ## What the installer may ask
 
 The installer creates no systemd units and never edits Docker's `daemon.json`. Outside its folder it only creates Docker
-objects labelled `launchroom.managed=true`, with four exceptions. It asks before each one, and only when the server
+objects labelled `launchroom.managed=true`, with five exceptions. It asks before each one, and only when the server
 needs it:
 
 | Change | Asked when | Without a terminal |
@@ -155,6 +155,7 @@ needs it:
 | [Raise the inotify limits](#inotify-limits) in `/etc/sysctl.d/60-launchroom-inotify.conf` | The limits are below the minimum | `--raise-inotify` |
 | [Create a 2 GB swap file](#swap-on-small-servers) at `/swapfile-launchroom` | Less than 4 GB of memory and no swap | `--create-swap` |
 | [Load the AppArmor build profile](#user-namespaces-for-builds) `/etc/apparmor.d/launchroom-buildkit` | AppArmor restricts user namespaces (Ubuntu 23.10 and later) | `--allow-buildkit-userns` |
+| [Basic hardening](/docs/servers/basic-hardening): automatic security updates and fail2ban for SSH | A new install on Debian or Ubuntu where one of them is off | `--harden`, or `--no-harden` to never offer it |
 
 The questions are asked on the terminal, so they work with `curl … | sudo sh`. Without a terminal (cloud-init, CI,
 other automation), the installer changes nothing on its own: it stops when Docker is missing and prints the commands

@@ -28,6 +28,8 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/la
 | `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |
 | `--allow-buildkit-userns` | On hosts that restrict user namespaces, load launchroom's AppArmor profile for builds without asking. Also `LR_BUILDKIT_APPARMOR=1`. |
 | `--create-swap` | On servers with less than 4 GB of memory and no swap, create a 2 GB swap file without asking. Also `LR_CREATE_SWAP=1`. |
+| `--harden` | On Debian and Ubuntu, turn on automatic security updates and fail2ban for SSH without asking. `--harden=updates` or `--harden=fail2ban` turns on one. Also `LR_HARDEN=1`. See [Basic hardening](/docs/servers/basic-hardening). |
+| `--no-harden` | Never offer basic hardening. Also `LR_HARDEN=0`. |
 | `--skip-port-check` | Install even though 80 or 443 are taken. The dashboard is then only reachable on `127.0.0.1:8000`, for example through an SSH tunnel. |
 | `--side-by-side` | Install beside another platform whose proxy holds 80 and 443 (Dokploy, Coolify, CapRover, Easypanel). launchroom waits on local ports until you switch on the server page, and you open the dashboard through an SSH tunnel. Needs `--domain`. See [Install beside your current platform](/docs/migrate/same-server). |
 | `--verbose` | Print plain lines instead of the progress view, with what happens inside each step and the full output of every command. Also `LR_VERBOSE=1`. |

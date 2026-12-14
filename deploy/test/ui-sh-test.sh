@@ -116,6 +116,22 @@ frame live | grep -q 'Preparing the install folder' || fail "the short frame los
 # The final frame (drawn once, below everything) keeps every note.
 [ "$(frame final | grep -c 'Warning number')" = 8 ] || fail "the final frame lost notes"
 
+# --- ask_choice (plain): Enter is all, c chooses each, anything else no ----
+choice() {
+	(
+		UI_MODE=plain UI_LOG="" UI_ASKED=1 TTY="$UI_DIR/choice-tty"
+		if [ "$1" = eof ]; then : >"$TTY"; else printf '%s\n' "$1" >"$TTY"; fi
+		ask_choice "Turn on both?"
+		printf '%s' "$UI_CHOICE"
+	)
+}
+[ "$(choice '')" = yes ] || fail "Enter is not yes"
+[ "$(choice c)" = choose ] || fail "c doesn't choose each"
+[ "$(choice Choose)" = choose ] || fail "choose doesn't choose each"
+[ "$(choice n)" = no ] || fail "n is not no"
+[ "$(choice eof)" = no ] || fail "the end of input is not no"
+grep -q 'Turn on both? \[Y/c/n\]' "$UI_DIR/choice-tty" || fail "ask_choice doesn't show [Y/c/n]"
+
 rm -rf "$UI_DIR" "$WANT"
 if [ "$FAILED" != 0 ]; then
 	exit 1

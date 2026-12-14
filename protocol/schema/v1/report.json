@@ -1134,6 +1134,35 @@
       ],
       "description": "HostCapability is one row of the capability matrix."
     },
+    "HostHardening": {
+      "properties": {
+        "securityUpdates": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "unknown"
+          ],
+          "description": "SecurityUpdates: unattended-upgrades' service runs (Debian, Ubuntu)."
+        },
+        "fail2ban": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "unknown"
+          ],
+          "description": "Fail2ban: fail2ban's server runs (its Debian and Ubuntu packages\nenable the SSH jail; the installer's jail file does too)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "securityUpdates",
+        "fail2ban"
+      ],
+      "description": "HostHardening is the basic hardening the installer offers (D164), as launchroomd sees it from the host's process list (read-only, /proc of the host PID namespace it shares; it never runs anything on the host)."
+    },
     "HostHealth": {
       "properties": {
         "collectedAt": {
@@ -1266,6 +1295,17 @@
             {
               "$ref": "#/$defs/DiskBreakdown",
               "description": "Disk is what takes the disk (volumes, WAL backlog, registry),\nmeasured every 30 minutes and repeated until the next measurement."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hardening": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HostHardening",
+              "description": "Hardening is whether the host's basic hardening runs (D164, daemon\nfeature \"hardeningStatus\"); omitted when launchroomd can't see the\nhost's services (no host PID namespace, no systemd, a Mac)."
             },
             {
               "type": "null"

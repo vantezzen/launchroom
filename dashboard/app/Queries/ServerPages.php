@@ -42,6 +42,7 @@ final readonly class ServerPages
         private HibernationSummary $hibernation,
         private ServerIngressSwitchView $ingressSwitch,
         private PublicEntryOverview $publicEntry,
+        private ServerHardening $hardening,
     ) {}
 
     /**
@@ -153,6 +154,8 @@ final readonly class ServerPages
             $props['disk'] = $server->status === ServerStatus::Revoked ? null : $this->disk->for($server, $gate->allows('update', $server));
             // Memory freed by hibernation, and a service that could hibernate (docs/24 §13.5).
             $props['hibernation'] = $this->hibernation->forServer($server);
+            // Automatic security updates and fail2ban, in At a glance (D164).
+            $props['hardening'] = $this->hardening->for($server);
         }
 
         if ($overview || $settings) {

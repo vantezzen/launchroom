@@ -50,6 +50,12 @@
 #   LR_CREATE_SWAP         1 = with less than 4 GB of memory and no swap (Linux),
 #                          create a 2 GB swap file without asking; also
 #                          --create-swap
+#   LR_HARDEN              1 = turn on basic hardening (Debian and Ubuntu:
+#                          automatic security updates and fail2ban for SSH)
+#                          without asking; also --harden. updates or fail2ban
+#                          turns on one (--harden=updates), 0 never offers it
+#                          (--no-harden). Without a terminal and without it
+#                          nothing changes and the script says how to add it.
 #   LR_JOIN_TOKEN          single-use join token from "Add server" (required;
 #                          from the environment or typed at the prompt, never
 #                          as an argument, so it does not show up in `ps`)
@@ -93,7 +99,14 @@
 # /swapfile-launchroom (2 GB, in /etc/fstab, plus vm.swappiness = 10 in
 # /etc/sysctl.d/60-launchroom-swap.conf) when the server has less than 4 GB
 # of memory and no swap (undo: swapoff and delete the file, its fstab line
-# and the sysctl file). Docker objects carry the label
+# and the sysctl file), and basic hardening on a new server (Debian and
+# Ubuntu, one question: Enter turns on both, c chooses each, n skips;
+# measures already on are not asked about): unattended-upgrades with
+# /etc/apt/apt.conf.d/52launchroom-security-updates (security updates only,
+# no automatic restart) and fail2ban with
+# /etc/fail2ban/jail.d/launchroom-sshd.local (the SSH jail); they stay
+# after an uninstall (undo: delete the file and restart fail2ban; apt-get
+# remove removes the packages). Docker objects carry the label
 # launchroom.managed=true. Re-running it with a new token re-enrolls only
 # when launchroomd has not enrolled yet.
 set -eu
@@ -121,6 +134,9 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# Basic hardening (D164): "" = ask on a new server, none = never, or the
+# measures to turn on without asking; --harden or LR_HARDEN.
+HARDEN=""
 # Test seams (deploy/test/server-sh-test.sh): the terminal prompts are read
 # from, and a folder standing in for / (for /proc/sys, /proc/meminfo,
 # /sys/module, /etc/sysctl.d, /etc/apparmor.d, /etc/fstab and the swap file).
@@ -140,6 +156,7 @@ MAC_ENGINE=""
 #include lib/inotify.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
+#include lib/hardening.sh
 #include lib/health.sh
 #include lib/server/args.sh
 #include lib/server/checks.sh
@@ -170,10 +187,18 @@ main() {
 
 	migrate_legacy_dir
 	check_existing
+	if [ "$OS" = Linux ]; then
+		if [ "$ENROLLED" = 1 ]; then hardening_check 0; else hardening_check 1; fi
+		[ -z "$HARDEN_TODO" ] || ui_plan "Basic hardening" "Downloading launchroom" "Connecting this server"
+	fi
 	umask 077
 	mkdir -p "$DIR/data"
 	ui_log_to "$DIR/install.log" "${DIR%/}/install.log"
 	step_done "Checked this server"
+	if [ -n "$HARDEN_TODO" ]; then
+		step "Basic hardening"
+		harden_step
+	fi
 	step "Downloading launchroom"
 	fetch_bundle
 	write_trust "$DIR/data/trust.json"

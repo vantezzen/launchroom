@@ -8686,6 +8686,12 @@ cleanupTask: App.Data.Servers.CleanupTaskData | null,
 canFreeSpace: boolean,
 freeSpaceUnavailable: string | null,
 };
+export type ServerHardeningData = {
+securityUpdates: App.Enums.Servers.HardeningState | null,
+fail2ban: App.Enums.Servers.HardeningState | null,
+value: string,
+detail: string | null,
+};
 export type ServerHealthData = {
 state: App.Enums.HealthCheckState,
 collectedAt: string | null,
@@ -8845,6 +8851,10 @@ imagesMb: number,
 imagesReclaimableMb: number,
 containersMb: number,
 };
+export type HostHardeningData = {
+securityUpdates: App.Enums.Servers.HardeningState,
+fail2ban: App.Enums.Servers.HardeningState,
+};
 export type HostHealthData = {
 collectedAt: string | null,
 dataDisk: App.Data.Servers.Host.DiskUsageData | null,
@@ -8858,6 +8868,7 @@ buildCacheMb: number | null,
 clockSkewMs: number | null,
 cleanup: App.Data.Servers.Host.DiskCleanupData | null,
 disk: App.Data.Servers.Host.DiskBreakdownData | null,
+hardening: App.Data.Servers.Host.HostHardeningData | null,
 };
 export type HostStatusData = {
 cpus: number,
@@ -10199,7 +10210,7 @@ export type ClientCertificateMode = 'off' | 'verify' | 'require';
 export type ConnectionMode = 'private' | 'public';
 export type ConnectionStyle = 'url' | 'laravel' | 'parts' | 'next-cache' | 'api' | 'smtp';
 export type CronRequestMethod = 'GET' | 'POST';
-export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'projectImports' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions' | 'probePort' | 'meshExtraPorts' | 'cronRequest' | 'securityPatches' | 'redisImports' | 'supabaseImports' | 'bucketService' | 'objectCopy' | 'hostInspection' | 'ingressStandby' | 'importRelay' | 'foreignVolumeCopy' | 'finalCopy' | 'rateLimit' | 'cloudflareTrust' | 'dbUpgrade' | 'edgeStatic' | 'objectCopyBackings' | 'botCheck' | 'bucketMirror' | 'meilisearch';
+export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'projectImports' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions' | 'probePort' | 'meshExtraPorts' | 'cronRequest' | 'securityPatches' | 'redisImports' | 'supabaseImports' | 'bucketService' | 'objectCopy' | 'hostInspection' | 'ingressStandby' | 'importRelay' | 'foreignVolumeCopy' | 'finalCopy' | 'rateLimit' | 'cloudflareTrust' | 'dbUpgrade' | 'edgeStatic' | 'objectCopyBackings' | 'botCheck' | 'bucketMirror' | 'meilisearch' | 'hardeningStatus';
 export type DaemonNudge = 'state.changed' | 'task.available' | 'logs.requested' | 'task.cancelled';
 export type DaemonTaskPurpose = 'release' | 'seed' | 'sanitize' | 'dockerfile_check' | 'command' | 'cp_update' | 'fleet_update' | 'console' | 'data' | 'recovery' | 'access_ssh' | 'access_database' | 'access_volume' | 'log_tail' | 'database_upgrade';
 export type DaemonTaskStatus = 'pending' | 'leased' | 'succeeded' | 'failed' | 'cancelled';
@@ -10498,6 +10509,7 @@ export type CleanupTrigger = 'schedule' | 'disk_pressure' | 'manual';
 export type DaemonExitKind = 'crash' | 'stalled' | 'reboot' | 'unexpected';
 export type DockerEngine = 'docker-engine' | 'docker-desktop' | 'orbstack' | 'colima';
 export type DockerMode = 'rootful' | 'rootless';
+export type HardeningState = 'on' | 'off' | 'unknown';
 export type HostOs = 'linux' | 'darwin';
 export type PublicEntryStatus = 'checking' | 'unreachable' | 'moved';
 export type RequestRejection = 'clock_skew' | 'revoked' | 'certificate' | 'certificate_required';

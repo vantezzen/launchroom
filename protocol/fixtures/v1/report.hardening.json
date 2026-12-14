@@ -1,0 +1,32 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-10-17T12:00:05Z",
+  "seq": 19,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [],
+  "host": {
+    "cpus": 4,
+    "memoryMb": 7940,
+    "diskTotalMb": 76800,
+    "diskFreeMb": 51200,
+    "dockerVersion": "29.0.1",
+    "daemonVersion": "0.4.0",
+    "health": {
+      "collectedAt": "2026-10-17T12:00:00Z",
+      "memory": {
+        "totalMb": 7940,
+        "availableMb": 5120
+      },
+      "hardening": {
+        "securityUpdates": "on",
+        "fail2ban": "off"
+      }
+    },
+    "features": [
+      "hardeningStatus"
+    ]
+  }
+}

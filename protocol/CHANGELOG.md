@@ -4,6 +4,13 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Basic hardening status (2026-12-14, D164)
+
+Additive. New daemon feature `hardeningStatus`, always announced.
+
+- `HostHealth.hardening?`: `{securityUpdates, fail2ban}`, each `HardeningState` `on`, `off` or `unknown`. Read from the host's process list (`unattended-upgrade-shutdown`, `fail2ban-server` in `/proc/<pid>/cmdline` of the host PID namespace); omitted when launchroomd can't see the host's services (PID 1 not systemd, launchroomd PID 1, a Mac). `securityUpdates` is `unknown` outside Debian and Ubuntu. A server without the feature shows "Unknown" with a hint to update.
+- Fixture: `report.hardening.json`.
+
 ### Meilisearch (2026-12-13, D161)
 
 Additive. New daemon feature `meilisearch`, always announced.
