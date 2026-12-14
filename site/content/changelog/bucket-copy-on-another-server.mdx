@@ -1,0 +1,38 @@
+---
+title: A copy of your Bucket on a second server
+date: 2026-12-13
+summary: A Bucket service can keep a standby copy of its files on another server, synced every minute. If the bucket's server goes offline, switch to the copy and your apps keep working.
+screenshot: bucket-copy-on-another-server
+tags: [Data]
+---
+
+A Bucket service keeps its files on one server. If that server goes offline, uploads and downloads stop until it is
+back or a backup is restored. With a second server, you can now keep a copy there.
+
+## Keep a copy on another server
+
+Open the Bucket service's **Settings → Source** and choose **Keep a copy on another server**. Pick the server, and
+launchroom checks it has room for the files. The copy runs there with its own volume and no domain, and only the
+bucket's server can reach it.
+
+launchroomd copies new and changed files every minute, also while the dashboard is down. The canvas node names the
+copy's server, the settings page shows how far behind the copy is, and you get an alert when it falls more than 30 minutes behind.
+
+## Deletions, with a safety stop
+
+Files deleted on the bucket are deleted on the copy too. If a sync would delete more than a tenth of the copy's
+files, it deletes nothing and shows how many files are held back. Confirm with **Delete them on the copy too**. If
+the deletion was a mistake, the copy still holds the files, and so do your backups.
+
+## Switching to the copy
+
+While the bucket's server is offline, **Use the copy** makes the copy the bucket. The confirmation says which files may be
+missing, usually those written in the last minute before the server went away. Apps keep their variables and reach
+the bucket on the other server without a deploy. launchroom never switches by itself.
+
+When the old server is back, it becomes the copy. Files it got after the last sync are copied over first, so
+nothing written there is lost.
+
+## Learn more
+
+- [A copy on another server](/docs/databases/buckets#a-copy-on-another-server)

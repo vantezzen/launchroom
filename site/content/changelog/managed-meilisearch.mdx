@@ -1,0 +1,40 @@
+---
+title: Managed Meilisearch
+date: 2026-12-13
+summary: Meilisearch is now a managed engine, with generated keys, backups as dumps, imports, copies between environments and guided upgrades.
+screenshot: add-database-meilisearch
+tags: [Data]
+---
+
+Meilisearch is now a managed engine next to the databases. Add it from **Add database**, connect an app on the canvas, and launchroom takes care of its keys, backups and upgrades.
+
+## Versions
+
+launchroom pins the official image for amd64 and arm64: Meilisearch 1.60 (the default) and 1.59. Every minor release of Meilisearch changes its database format, so a newer release is an upgrade on the service's Source settings: the current version keeps running while the new one starts next to it, gets a dump of the data and takes over once it holds the same indexes and documents. The old data stays 7 days for a roll back.
+
+## Keys
+
+Each environment gets its own master key and two API keys made from it:
+
+- a **search key**, which may be seen in a browser;
+- an **admin key**, for indexing and settings.
+
+A connection injects `MEILI_HOST`, `MEILI_API_KEY` (admin) and `MEILI_SEARCH_KEY`, plus the same values under the `MEILISEARCH_*` names. Laravel apps get `SCOUT_DRIVER=meilisearch`, `MEILISEARCH_HOST` and `MEILISEARCH_KEY`, which is what Scout reads. The master key stays with the service. If you change it by hand, the search and admin keys follow. A server whose launchroom is too old to create the keys refuses to run Meilisearch and says to update it, instead of running it without them.
+
+## Backups, imports and copies
+
+- Backups are Meilisearch dumps. A dump loads into the same or any newer release, so backups from before an upgrade still restore.
+- Restores, imports of a `.dump` file, copies between environments and server moves load the dump the way Meilisearch does it: the service stops for the load and starts again with the new data. If the load fails, the old data is still there.
+- Backup verification imports each backup into a throwaway Meilisearch and counts its indexes and documents.
+
+## Imports and templates
+
+- A Compose file with a `getmeili/meilisearch` image becomes a managed Meilisearch of its version.
+- Projects imported from another platform get a managed Meilisearch that starts empty; import a dump or let your app index again.
+- The Meilisearch template runs the managed engine.
+
+## Learn more
+
+- [Managed databases](/docs/databases/managed-databases)
+- [Import and export](/docs/databases/import-and-export)
+- [Upgrade a database](/docs/databases/upgrades)

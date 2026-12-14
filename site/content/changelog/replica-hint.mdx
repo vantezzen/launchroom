@@ -1,0 +1,38 @@
+---
+title: A hint when a service needs another replica
+date: 2026-12-13
+summary: When a service keeps its CPU busy and its slow requests get slower as traffic rises, launchroom says so on the service and offers to add a replica, with the numbers behind it.
+screenshot: replica-hint
+tags: [Analytics, Deploy]
+---
+
+A service that is short on CPU gets slower as more people use it. launchroom already keeps the numbers that show it,
+and now it reads them for you.
+
+## When it shows
+
+Every 10 minutes, launchroom looks at the last hour of each running app and image service. It suggests another
+replica only when all of these hold:
+
+- the replicas used at least 85% of their CPU for most of the hour, and memory wasn't the limit
+- slow requests (p95) got at least a quarter slower in the busier half of the hour than in the quieter half
+- another replica fits on one of your servers, with CPU to spare
+
+Databases, services with a volume and SQLite apps never get the hint, because more copies of them don't help or
+aren't safe.
+
+## Where it shows
+
+The service panel and **Analytics → Resources** show a card with what launchroom saw, for example "Its replica used
+96% of its CPU over the last hour, and slow requests went from 97 ms to 486 ms as traffic rose. Another replica fits on
+fra-1." Once the hint has held for a whole day, it also appears under **Needs you**. One quieter check doesn't reset
+that day.
+
+- **Add a replica** stages one more replica. Review & apply as usual.
+- **Dismiss** hides it for 30 days.
+
+The public API includes it on the service as `replicaHint`, and `launchroom status` prints it under the services.
+
+## Learn more
+
+- [When launchroom suggests another replica](/docs/projects/scaling#when-launchroom-suggests-another-replica)

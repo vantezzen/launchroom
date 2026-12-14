@@ -1,0 +1,36 @@
+---
+title: Cron jobs for image services
+date: 2026-12-13
+summary: A cron job can now run the image of an image service, not only of an app built from your repository. It moves to the new version whenever the image does.
+screenshot: image-cron
+tags: [Deploy]
+---
+
+Many images ship with commands meant to run on a schedule: a wiki's cleanup script, a backup command, a queue sweep.
+Until now a cron job could only run the image of an app launchroom built from your repository. Now it can run the
+image of an image service too.
+
+## Add one
+
+Choose **Add → Cron** and pick the image service under **Runs the image of**, or right-click the service on the canvas
+and choose **Add a cron…**. Enter the command and set when it runs under **Settings → Schedule**. It starts in a new
+container of the exact image version the service runs, after the image's entrypoint, like `command:` in a Compose
+file.
+
+The job follows its image. Change the image, update it from **Updates**, or deploy again to pull what `latest` points
+to now, and its cron jobs move to the same version in the same deploy. In a preview, the cron runs the preview's image.
+
+## Templates and imports
+
+- A template process with `x-launchroom: { parent, schedule }` becomes a cron job of the image it names.
+- Projects imported from another platform keep the scheduled jobs of their image apps as cron jobs, instead of
+  leaving them out.
+
+## Runs that finish quickly
+
+A run that finished before the server's next check showed as "still running", and later runs were matched with the
+wrong start. Every run now shows once, with its start, its end and how it went.
+
+## Learn more
+
+- [Crons of an image](/docs/projects/cron-jobs#crons-of-an-image)

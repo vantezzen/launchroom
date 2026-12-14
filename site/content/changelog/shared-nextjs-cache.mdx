@@ -1,0 +1,45 @@
+---
+title: A shared cache for Next.js apps with more than one replica
+date: 2026-12-13
+summary: When a Next.js app runs more than one replica, launchroom adds a small Valkey cache next to it. Its replicas share ISR pages, fetch results and 'use cache' entries, and revalidateTag on one replica reaches all of them.
+screenshot: next-cache-canvas
+tags: [Deploy]
+---
+
+Each replica of a Next.js app used to keep its own cache. A page regenerated on one replica stayed old on the others,
+and `revalidateTag` only reached the replica that handled the request.
+
+## What launchroom adds
+
+Set **Replicas** to 2 or more on a Next.js app and the same staged change gets two more rows:
+
+- a new node, "web cache": Valkey with 64 MB (32 MB in a preview), least recently used keys evicted first, nothing
+  written to disk and nothing to back up
+- a connection from the app to it, shown on the canvas as **Next.js cache**
+
+Review & apply says why each row is there. Applying starts the cache and builds the app once more with the shared
+cache handler. Changing the replica count after that is a restart, as before.
+
+<Screenshot id="next-cache-review" />
+
+## What the app gets
+
+launchroom's deployment adapter sets both Next.js cache APIs, `cacheHandler` and `cacheHandlers`, to its own handler.
+Your code and `next.config` stay as they are.
+
+- ISR pages, route handler responses, the fetch cache and `'use cache'` entries are shared between replicas.
+- `revalidateTag` and `revalidatePath` on any replica take effect on every replica.
+- Each deployment has its own keys, so a new version never serves pages that point at the previous version's assets.
+- If the cache node is down, every read is a miss and the app keeps serving from memory.
+
+A `cacheHandler` you set in `next.config` stays in use, and launchroom adds no cache.
+
+## Already running more than one replica
+
+Settings → Scaling shows **Add a shared cache** for a Next.js app that runs more than one replica without one. Going
+back to one replica keeps the cache; remove the node if you don't need it.
+
+## Learn more
+
+- [Next.js](/docs/builds/frameworks/nextjs#more-than-one-replica)
+- [Scaling](/docs/projects/scaling)

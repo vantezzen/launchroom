@@ -1,0 +1,54 @@
+---
+title: Bot protection for your domains
+date: 2026-12-13
+summary: Turn on Bot protection in a domain's Routing and the edge shows browsers that haven't passed yet a short check page before your site loads. Search engines, API clients and real visitors get through; mass scrapers pay for every network they scrape from.
+screenshot: bot-protection-challenge
+tags: [Security]
+---
+
+Scrapers that pretend to be browsers can load every page of a site thousands of times a day. Until now, keeping them
+out meant running a separate service such as Anubis in front of your app. Now it is a setting on the domain.
+
+## Turn it on
+
+Open a custom domain's **Routing** section and set **Bot protection** to **Log only** or **On**:
+
+- **Log only** shows nobody the check and counts who would have seen it. Start here for a day or two.
+- **On** shows browsers that haven't passed yet a short check page. Their browser solves a small puzzle by itself,
+  in about a second, and opens the page.
+
+Up to 16 excluded paths never show the check, such as `/webhooks`. Changes apply within seconds, without a deploy.
+
+<Screenshot id="domain-bot-protection" />
+
+## Who gets through without the check
+
+- Visitors who passed in the last 7 days, on that browser and network
+- API clients, `fetch` calls, form posts, webhooks and WebSockets
+- `robots.txt`, sitemaps, `/.well-known/` and `/api`
+- Google, Bing, Apple and DuckDuckGo crawlers, when both their user agent and the addresses they publish for their
+  crawlers match. Anyone can claim to be Googlebot, so a claim from any other address sees the check.
+
+## The check page
+
+The page names your domain, explains the check in one sentence and works with screen readers. It loads nothing from
+other sites, doesn't animate with reduced motion turned on, and tells visitors without JavaScript what to do. Search
+engines never index it.
+
+It runs on the edge after rate limits and before the web firewall, so a scraper that sees the check costs your app
+nothing and doesn't wake a hibernating service. Static sites served from the edge are covered too. With several
+servers receiving traffic, a visitor who passed on one passes on all of them.
+
+The service's **Settings → Web firewall** page and the **Security** page show how many visitors saw the check, passed
+it and failed it, and how many search engine visits went through.
+
+## Good to know
+
+Bot protection makes scraping slow and costly. It doesn't stop a crawler that runs real browsers on many networks, and
+it isn't a login. Servers update to the new edge with this release; until a server has it, it serves your domain
+without the check and the domain's settings say which one to update. The Anubis template stays in the catalog.
+
+## Learn more
+
+- [Bot protection](/docs/security/bot-protection)
+- [Web firewall and rate limits](/docs/security/web-firewall)

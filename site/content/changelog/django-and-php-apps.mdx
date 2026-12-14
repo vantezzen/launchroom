@@ -1,0 +1,35 @@
+---
+title: Stock Django and older Laravel apps deploy as they are
+date: 2026-12-13
+summary: A fresh Django project gets working admin styles and a migrated SQLite database, apps on gunicorn older than 25 start again, and PHP apps build on the newest PHP their composer.json allows.
+tags: [Deploy]
+---
+
+A few apps that should have deployed without changes didn't. This release fixes them at the build.
+
+## Django
+
+- **A fresh `startproject`**: the admin had no styles and sign-in failed, because the stock settings have no
+  `STATIC_ROOT` and the SQLite file had no tables. launchroom now sets a static folder when your settings have none,
+  collects static files at build time, serves them with whitenoise, and runs `migrate` when the container starts for
+  apps on SQLite.
+- **gunicorn before 25** crashed at start, because it can't read the network ranges launchroom passes as trusted
+  proxies. Apps that pin an older gunicorn or uvicorn now get the proxy's plain addresses instead.
+- **Settings that read runtime values**, such as a required `DJANGO_SECRET_KEY`, no longer break `collectstatic` at
+  build time.
+
+## PHP
+
+PHP apps now build on the newest PHP launchroom supports that `require.php` in `composer.json` allows, and that your
+locked packages allow too. A Laravel 10 app with `^8.1` used to fail, because there is no FrankenPHP image for PHP
+8.1; it now builds on PHP 8.5. The build log says which version it chose and why.
+
+## SvelteKit
+
+New SvelteKit deployments sometimes failed their health check because the first container was replaced right after it
+started. They now start once.
+
+## Learn more
+
+- [Django](/docs/builds/frameworks/django)
+- [Symfony and PHP](/docs/builds/frameworks/php)

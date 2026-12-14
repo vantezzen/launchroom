@@ -1,0 +1,34 @@
+---
+title: Set up DNS with Cloudflare
+date: 2026-12-13
+summary: Connect Cloudflare with a token that can only change DNS, and each custom domain gets a Set up DNS button. launchroom shows every record it would change and writes nothing until you apply.
+screenshot: set-up-dns
+tags: [Deploy]
+---
+
+Adding a custom domain meant copying records into your DNS provider by hand. When your domain's DNS is at Cloudflare,
+launchroom can now create them for you, and you see each change first.
+
+## Connect once
+
+An owner or admin opens **Settings → DNS** and presses **Create token in Cloudflare**. Cloudflare's token form opens
+with two permissions filled in: reading zones, so launchroom can find the domain, and editing DNS, the only thing the
+token can change. Pick the zones, create the token and paste it. launchroom checks it with a read-only call and stores
+it encrypted for your team.
+
+## Set up DNS
+
+Each custom domain in a zone the token reaches gets **Set up DNS**. It lists every record launchroom would add,
+replace or remove, for example a CNAME for `www` and A and AAAA records at the apex, and the records that stay as they
+are. **Apply** writes exactly that list in one batch per zone, then checks the domain again. If the records changed
+while you were looking, launchroom asks you to review again instead of writing.
+
+- Only A, AAAA and CNAME records of your team's own domains. Mail and other records are never touched.
+- A name whose mail points at it, or a record Cloudflare marks read-only, is refused with the reason.
+- **Through Cloudflare** turns the orange cloud on or off for the records.
+
+Domains you add during an import's cutover can be set up the same way, several at once.
+
+## Learn more
+
+- [Set up DNS with Cloudflare](/docs/projects/set-up-dns-with-cloudflare)

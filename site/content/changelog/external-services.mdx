@@ -1,0 +1,68 @@
+---
+title: External services on the canvas, found in your variables
+date: 2026-12-13
+summary: Stripe, Sentry, an email provider, an AI API or a database at a provider can now be a node on the canvas, with values per environment and the names your framework reads. launchroom finds the ones already in your variables and moves them there in one click.
+screenshot: outside-services
+tags: [Deploy]
+---
+
+Your app talks to more than your own servers: a payment provider, an email service, an AI API, error tracking, a
+database at a provider. Each one used to be a few loose variables on each app. Now it can be an **external service**:
+a node next to the apps that use it, with its own values in each environment. Nothing of it runs on your servers.
+
+## Found in your variables
+
+When your apps' variables name an outside service, the canvas says so: **Found 3 outside services in your variables**.
+launchroom recognizes a provider by names only it uses, such as `STRIPE_SECRET_KEY`, by its key format, such as
+`sk_live_…`, or by its address, such as a database at `neon.tech` or a Sentry DSN. Databases on your private network
+are never suggested.
+
+**Review** lists each one with the apps and variable names that use it. **Put on the canvas** adds it as an external
+service, moves the values into it in every environment where they're complete and connects the apps. Your apps keep
+reading the same names, now pointing at the node. It's a staged change, so you review and apply it like any other. The
+values are matched on the server and never reach the page.
+
+Creating a project from a repository offers the outside services its `.env.example` names, next to the databases.
+Imports from other platforms put every outside service they recognize on the canvas with production's values.
+
+## 44 providers
+
+**Add → External service** lists providers by category, with a search: Stripe, Paddle, Lemon Squeezy and Mollie;
+OpenAI, Anthropic, Google Gemini, Mistral AI, OpenRouter and Groq; Sentry, PostHog, Axiom and Better Stack; Clerk,
+Auth0 and WorkOS; Neon, Supabase, Turso, PlanetScale, MongoDB Atlas and Upstash; Postmark, Resend, Amazon SES,
+SendGrid, Mailgun, Brevo and any SMTP server; Twilio, Pusher, Ably and Slack webhooks; Sanity, Contentful and Algolia;
+a Postgres, MySQL, MongoDB or Redis URL; or your own keys. Each provider is one small file in launchroom's repository,
+so adding one is a short pull request.
+
+<Screenshot id="external-services-connection" />
+
+## The names your framework reads
+
+Connect an app and pick which names it gets:
+
+- **Provider names**, such as `STRIPE_SECRET_KEY`, `POSTMARK_API_TOKEN` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, plus
+  the names django-anymail and Auth.js read.
+- **Laravel names**, such as Cashier's `STRIPE_SECRET`, and for email `MAIL_*` over SMTP plus the key names of Laravel
+  10 to 12.
+- **SMTP**: `SMTP_*`, Django's `EMAIL_URL`, Nodemailer's `EMAIL_SERVER`.
+- **Databases** connect like a managed database: `DATABASE_URL`, Laravel's `DB_*` or separate parts.
+
+An optional value you leave empty, such as a webhook secret, isn't set on the app at all, so your framework's own
+default still applies.
+
+## Checked when you save
+
+Where the provider has a read-only call, launchroom checks the key when you save, without creating or changing
+anything: Stripe, Postmark, Resend, Amazon SES, OpenAI, Anthropic and others. Email providers are checked by an SMTP
+login that sends nothing. The node shows **At Stripe** when the values work, or what the provider answered when they
+don't. Databases aren't checked from the dashboard.
+
+## Previews and environments
+
+Previews get your staging environment's values by default. Choose **Leave out** to give them nothing, or production's
+values when your project allows it. Values never copy into a new environment or through Compare & promote. Secrets are
+stored encrypted, like every secret variable.
+
+## Learn more
+
+- [External services](/docs/projects/external-services)

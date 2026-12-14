@@ -1,0 +1,32 @@
+---
+title: A clearer installer
+date: 2026-12-13
+summary: The installers now show a progress bar with one line per step and keep everything the commands print in install.log, so an error comes with the lines that explain it.
+screenshot: installer
+tags: [Servers]
+---
+
+Installing launchroom or adding a server printed a long stream of Docker and download output. Now the installer shows
+what it is doing and keeps the rest in a log.
+
+## In a terminal
+
+A progress bar, one line per step with a check mark when it's done, and under the running step the last line of the
+command it runs, in gray. Questions appear under their step. After 10 seconds a step shows how long it has been
+running. `NO_COLOR` is respected, and narrow terminals and the Linux console get a simpler view.
+
+<Screenshot id="installer-done" />
+
+## The log
+
+Everything the commands print goes to `install.log` in the install folder (`launchroomd/install.log` for a server),
+appended on every run and readable only by root. When a step fails, the installer shows that step's last 20 lines,
+then the error. Secrets, join tokens and the setup link never reach the log.
+
+Without a terminal, in cloud-init, CI or with `| tee`, the installer prints the same plain lines as before, so
+scripts that read them keep working. Options, environment variables and exit codes are unchanged.
+
+## Learn more
+
+- [Install launchroom](/docs/getting-started/install)
+- [Installer reference](/docs/reference/installer#output-and-the-log)
