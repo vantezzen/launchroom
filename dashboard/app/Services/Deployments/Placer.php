@@ -8,6 +8,7 @@ use App\Data\Services\CronRequest;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ScalingSettings;
 use App\Data\Specs\ServiceSpec;
+use App\Enums\DatabaseEngine;
 use App\Enums\EnvironmentKind;
 use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
@@ -103,6 +104,13 @@ final class Placer
 
         if ($plan->serverIds !== [] && MountedVolumes::shared($instance)->isNotEmpty() && ($first = Server::query()->whereKey($plan->serverIds[0])->first()) instanceof Server && ! FeatureGate::accepts($first, NodeStateField::SharedVolume)) {
             throw new PlacementFailed('This service mounts a volume of another service, and its server runs an older version of launchroom that can\'t share volumes. Update launchroom on the server, then deploy again.');
+        }
+
+        // Meilisearch (D161): an older launchroomd would run it without launchroom's search and admin keys, so refuse instead.
+        $source = $spec->kind === ServiceKind::Database ? $spec->source() : null;
+        if ($source instanceof DatabaseSource && $source->engine === DatabaseEngine::Meilisearch
+            && $plan->serverIds !== [] && ($first = Server::query()->whereKey($plan->serverIds[0])->first()) instanceof Server && ! FeatureGate::accepts($first, NodeStateField::WorkloadMeilisearch)) {
+            throw new PlacementFailed("Meilisearch needs a newer version of launchroom on {$first->name}. Update launchroom on the server, then deploy again.");
         }
 
         // Services with volumes (databases, apps with uploads) are pinned to their volume's server.

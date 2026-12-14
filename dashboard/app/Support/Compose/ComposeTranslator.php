@@ -17,6 +17,7 @@ use App\Data\Blueprints\SkippedServiceData;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\HealthcheckSettings;
+use App\Data\Services\ScheduleSettings;
 use App\Data\Services\TmpfsMount;
 use App\Drivers\DatabaseEngines\ConnectionPart;
 use App\Drivers\DatabaseEngines\DatabaseEngineDriver;
@@ -33,6 +34,7 @@ use App\Enums\WorkloadCapability;
 use App\Support\Blueprints\BlueprintValidator;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Connections\ProvidedVariables;
+use App\Support\Cron\CronGrammar;
 use App\Support\Images\ImageReference;
 use App\Support\Images\RegistryLayout;
 use App\Support\Protocol\Grammar;
@@ -478,10 +480,20 @@ final class ComposeTranslator
         }
 
         if (is_string($extension['parent'] ?? null) && isset($this->drafts[$extension['parent']])) {
-            // A process of another service of the template (same build, own command).
-            $draft->kind = ServiceKind::Worker;
+            // A process of another service of the template (same build or
+            // image, own command); with a schedule it is a cron (D152).
+            $draft->schedule = $this->templateSchedule($extension['schedule'] ?? null);
+            $problems = $draft->schedule instanceof ScheduleSettings ? BlueprintValidator::scheduleProblems($draft->schedule) : [];
+
+            if ($problems !== []) {
+                $this->skip($draft, 'Its schedule is not valid: '.lcfirst($problems[0]), "{$base}.x-launchroom.schedule");
+
+                return;
+            }
+
+            $draft->kind = $draft->schedule instanceof ScheduleSettings ? ServiceKind::Cron : ServiceKind::Worker;
             $draft->parent = $this->drafts[$extension['parent']]->key;
-            $draft->logo = 'worker';
+            $draft->logo = $draft->kind === ServiceKind::Cron ? 'cron' : 'worker';
 
             return;
         }
@@ -617,6 +629,7 @@ final class ComposeTranslator
             'valkey/valkey', 'bitnami/valkey' => 'valkey',
             'library/mongo', 'bitnami/mongodb', 'mongodb/mongodb-community-server' => 'mongodb',
             'clickhouse/clickhouse-server', 'yandex/clickhouse-server', 'bitnami/clickhouse' => 'clickhouse',
+            'getmeili/meilisearch' => 'meilisearch',
             default => null,
         };
     }
@@ -1107,6 +1120,28 @@ final class ComposeTranslator
             str_starts_with($mode, 'service:'), str_starts_with($mode, 'container:') => $draft->note(Note::Refused, "network_mode: {$mode} is refused: each service has its own network identity.", $path, $line),
             default => $draft->note(Note::Ignored, 'network_mode is ignored: the service joins its environment’s network.', $path, $line),
         };
+    }
+
+    /**
+     * `x-launchroom.schedule` of a template process: a cron expression or
+     * macro (UTC), or `{cron, timeZone?, timeoutSeconds?}`; a bad one skips
+     * the service (classify).
+     */
+    private function templateSchedule(mixed $schedule): ?ScheduleSettings
+    {
+        if (is_string($schedule) && trim($schedule) !== '') {
+            return new ScheduleSettings(CronGrammar::expand(trim($schedule)));
+        }
+
+        if (! is_array($schedule) || ! is_string($schedule['cron'] ?? null)) {
+            return null;
+        }
+
+        return new ScheduleSettings(
+            cron: CronGrammar::expand(trim($schedule['cron'])),
+            timeZone: is_string($schedule['timeZone'] ?? null) ? $schedule['timeZone'] : 'UTC',
+            timeoutSeconds: is_int($schedule['timeoutSeconds'] ?? null) ? $schedule['timeoutSeconds'] : null,
+        );
     }
 
     /**

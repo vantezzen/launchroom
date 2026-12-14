@@ -68,6 +68,15 @@ final readonly class ChangeServiceImage
 
             $service->forceFill(['source' => new ImageSource($image)])->save();
 
+            // Its crons run the same image (D152): they follow in the same
+            // deploy, also an app update's, and Discard puts both back.
+            Service::query()
+                ->where('parent_service_id', $service->id)
+                ->where('kind', ServiceKind::Cron->value)
+                ->lockForUpdate()
+                ->get()
+                ->each(static fn (Service $cron): bool => $cron->forceFill(['source' => new ImageSource($image)])->save());
+
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::ServiceImageChanged,
                 actor: $actor,

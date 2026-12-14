@@ -31,6 +31,9 @@ type tlsPlan struct {
 	// trace is the request trace with the edge's opened key (nil: no
 	// usable key); rendered only when the running Caddy has the module.
 	trace *TraceOptions
+	// botCheck is the bot check with the team's opened keys (nil: no
+	// usable key); rendered only when the running Caddy has the module.
+	botCheck *BotCheckOptions
 }
 
 // fingerprint identifies the file contents (in memory only, never logged
@@ -58,6 +61,7 @@ func (m *Manager) plan(ctx context.Context, spec *state.IngressSpec) *tlsPlan {
 		p.files[path.Join(SecretsDir, n)] = "" // stale secrets are overwritten with nothing
 	}
 	p.files[TraceKeyFile] = ""
+	p.files[BotCheckKeyFile], p.files[BotCheckPreviousKeyFile] = "", ""
 	if spec == nil {
 		spec = &state.IngressSpec{}
 	}
@@ -72,6 +76,24 @@ func (m *Manager) plan(ctx context.Context, spec *state.IngressSpec) *tlsPlan {
 		} else {
 			p.files[TraceKeyFile] = vals["key"] // the module decodes it
 			p.trace = &TraceOptions{Edge: state.ServerID(m.o.ServerID), KeyID: key.ID, KeyFile: TraceKeyFile}
+		}
+	}
+	if spec.BotCheck != nil {
+		vals, err := m.openSecret(*spec.BotCheck, state.IngressSecretBotCheck)
+		var key state.BotCheckKey
+		if err == nil {
+			key, err = state.BotCheckKeyOf(vals)
+		}
+		if err != nil {
+			p.notes = append(p.notes, "bot check key unusable, routes are served without bot protection: "+err.Error())
+		} else {
+			// The module decodes the base64 values itself.
+			p.files[BotCheckKeyFile] = vals["key"]
+			p.botCheck = &BotCheckOptions{KeyID: key.ID}
+			if key.PreviousID != 0 {
+				p.files[BotCheckPreviousKeyFile] = vals["previousKey"]
+				p.botCheck.PreviousKeyID = key.PreviousID
+			}
 		}
 	}
 	if d := spec.DNS; d != nil {

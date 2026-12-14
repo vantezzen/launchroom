@@ -16,8 +16,8 @@ final readonly class DumpImport
 {
     /**
      * @param  list<string>  $formats  protocol DataFormat values
-     * @param  list<string>  $urlSchemes  the first is the one named in errors
-     * @param  'tables'|'collections'|'keys'  $objects  what the inspection counts
+     * @param  list<string>  $urlSchemes  the first is the one named in errors (none: only dump files, Meilisearch)
+     * @param  'tables'|'collections'|'keys'|'indexes'  $objects  what the inspection counts
      * @param  string|null  $dumpTool  a dump tool whose own version must not be newer than the target
      * @param  int|null  $singleNumberMajorsFrom  first major version numbered without a minor (Postgres 10)
      * @param  string|null  $sqlFormat  the format SQL without a dump tool's header is imported as (null: refused)

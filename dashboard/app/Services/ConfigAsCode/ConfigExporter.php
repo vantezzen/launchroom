@@ -9,6 +9,8 @@ use App\Data\Services\BucketSource;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
+use App\Data\Services\ExternalKey;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ImageSource;
@@ -21,6 +23,7 @@ use App\Drivers\DatabaseEngines\DriverVariable;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\DomainKind;
+use App\Enums\External\ExternalPreviewValues;
 use App\Enums\ServiceKind;
 use App\Enums\VariableLayer;
 use App\Enums\VariableType;
@@ -120,6 +123,14 @@ final readonly class ConfigExporter
             $out['buckets'] = array_map(static fn (BucketSettings $bucket): array => $bucket->public ? ['name' => $bucket->name, 'public' => true] : ['name' => $bucket->name], $source->buckets);
         }
 
+        if ($source instanceof ExternalSource) {
+            $out['external'] = array_filter([
+                'preset' => $source->preset,
+                'previews' => $source->previews === ExternalPreviewValues::Staging ? null : $source->previews->value,
+                'keys' => $source->keys === [] ? null : array_map(static fn (ExternalKey $key): array => $key->secret ? ['key' => $key->key] : ['key' => $key->key, 'secret' => false], $source->keys),
+            ], static fn (mixed $value): bool => $value !== null);
+        }
+
         if ($service->kind->requiresParent() && $service->parentId !== null && isset($slugs[$service->parentId])) {
             $out['of'] = $slugs[$service->parentId];
         }
@@ -148,13 +159,14 @@ final readonly class ConfigExporter
             }
         }
 
-        $scaling = SettingsMap::scalingToFile($service->scaling);
+        // An external service runs nothing and its values stay in the dashboard (D159).
+        $scaling = $service->kind->runsNothing() ? [] : SettingsMap::scalingToFile($service->scaling);
 
         if ($scaling !== []) {
             $out['scaling'] = $scaling;
         }
 
-        $variables = $this->variables($project, $service, $generators);
+        $variables = $service->kind->runsNothing() ? [] : $this->variables($project, $service, $generators);
 
         if ($variables !== []) {
             $out['variables'] = $variables;

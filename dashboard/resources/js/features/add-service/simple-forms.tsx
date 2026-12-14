@@ -365,7 +365,8 @@ export function DatabaseForm({
 }
 
 /**
- * A worker or cron: the image of an app service with its own command.
+ * A worker or cron: the image of an app service with its own command. A cron
+ * may also run the image of an image service (D152).
  */
 export function ProcessForm({
     kind,
@@ -373,22 +374,30 @@ export function ProcessForm({
     processing,
     errors,
     parents,
+    defaultParent = null,
 }: FormProps & {
     kind: 'worker' | 'cron';
-    parents: { id: string; name: string }[];
+    parents: { id: string; name: string; kind: 'app' | 'image' }[];
+    defaultParent?: string | null;
 }) {
-    const [parent, setParent] = useState(parents[0]?.id ?? '');
+    const [parent, setParent] = useState(
+        parents.find((item) => item.id === defaultParent)?.id ??
+            parents[0]?.id ??
+            '',
+    );
     const [name, setName] = useState(
         kind === 'worker' ? 'worker' : 'scheduler',
     );
     const [command, setCommand] = useState('');
     const [commandError, setCommandError] = useState<string | null>(null);
+    const chosen = parents.find((item) => item.id === parent);
 
     if (parents.length === 0) {
         return (
             <p className="max-w-[60ch] type-body text-muted-foreground">
-                {kind === 'worker' ? 'Workers' : 'Crons'} run the image of an
-                app built from a repository. Add a GitHub repository first.
+                {kind === 'worker'
+                    ? 'Workers run the image of an app built from a repository. Add a GitHub repository first.'
+                    : 'A cron runs the image of an app or image service with its own command. Add one first.'}
             </p>
         );
     }
@@ -416,7 +425,7 @@ export function ProcessForm({
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field
                     id="add-process-parent"
-                    label="App"
+                    label={kind === 'worker' ? 'App' : 'Runs the image of'}
                     error={errors.parentServiceId}
                 >
                     <Select value={parent} onValueChange={setParent}>
@@ -455,7 +464,9 @@ export function ProcessForm({
                 helper={
                     kind === 'worker'
                         ? 'Runs without a shell, e.g. php artisan queue:work --tries=3.'
-                        : 'Runs without a shell, e.g. php artisan schedule:run. Set when it runs under Settings → Schedule. Without a schedule, the command runs continuously.'
+                        : chosen?.kind === 'image'
+                          ? 'Runs without a shell in a new container of the image, after its entrypoint, like a Compose command. Set when it runs under Settings → Schedule. Without a schedule, the command runs continuously.'
+                          : 'Runs without a shell, e.g. php artisan schedule:run. Set when it runs under Settings → Schedule. Without a schedule, the command runs continuously.'
                 }
                 error={commandError ?? errors.startCommand}
             >

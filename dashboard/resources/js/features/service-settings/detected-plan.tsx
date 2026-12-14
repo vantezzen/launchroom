@@ -52,7 +52,10 @@ export function nextHeadline(
             (next.middlewareRuntime === 'edge'
                 ? 'middleware (edge)'
                 : 'middleware'),
-        next.cacheHandler && 'shared cache handler',
+        next.cacheHandler &&
+            (next.cacheHandlerSource === 'launchroom'
+                ? 'shared cache'
+                : 'own cache handler'),
     ].filter((part): part is string => Boolean(part));
 }
 

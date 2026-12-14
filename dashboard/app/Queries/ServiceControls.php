@@ -10,7 +10,6 @@ use App\Data\Specs\EnvironmentSpec;
 use App\Enums\EnvironmentKind;
 use App\Enums\Hibernation\HibernationHold;
 use App\Enums\Hibernation\HibernationState;
-use App\Enums\ServiceKind;
 use App\Models\Connection;
 use App\Models\Deployment;
 use App\Models\Hibernation\HibernationGroup;
@@ -45,7 +44,7 @@ final readonly class ServiceControls
             versioned: $service->kind->deploysNewVersions(),
             staged: $this->staged->has($instance, $current),
             deploying: Deployment::query()->where('service_instance_id', $instance->id)->unfinished()->exists(),
-            processes: $service->kind === ServiceKind::App ? ServiceProcesses::of($instance)->count() : 0,
+            processes: $service->kind->deploysNewVersions() ? ServiceProcesses::of($instance)->count() : 0,
             dependents: Connection::query()->where('to_service_id', $service->id)->count(),
             hibernation: $this->hibernation($instance),
         );

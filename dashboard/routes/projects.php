@@ -7,7 +7,10 @@ use App\Enums\ServicePanelTab;
 use App\Enums\ServiceSettingsSection;
 use App\Http\Controllers\AppUpdates\AppUpdateController;
 use App\Http\Controllers\AppUpdates\AppUpdateListController;
+use App\Http\Controllers\Buckets\BucketCopyController;
 use App\Http\Controllers\Buckets\BucketStorageController;
+use App\Http\Controllers\External\ExternalServiceController;
+use App\Http\Controllers\External\ExternalSuggestionController;
 use App\Http\Controllers\Logs\LogDownloadController;
 use App\Http\Controllers\Projects\CanvasController;
 use App\Http\Controllers\Projects\ConfigFileController;
@@ -31,6 +34,8 @@ use App\Http\Controllers\Projects\ServiceController;
 use App\Http\Controllers\Projects\ServiceSettingsController;
 use App\Http\Controllers\Projects\TeamWelcomeController;
 use App\Http\Controllers\Projects\VolumeMountController;
+use App\Http\Controllers\Scaling\NextCacheController;
+use App\Http\Controllers\Scaling\ReplicaHintController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -164,6 +169,17 @@ Route::middleware(['web', 'auth', 'verified'])
             ->whereIn('section', ServiceSettingsSection::cases())
             ->name('projects.services.section');
         Route::patch('p/{project}/{environment}/s/{service}/settings', [ServiceSettingsController::class, 'update'])->name('projects.services.settings');
+        // The CPU-bound insight (D153): stage one more replica, or dismiss it.
+        Route::post('p/{project}/{environment}/s/{service}/replica-hint', [ReplicaHintController::class, 'stage'])
+            ->middleware('throttle:30,1')
+            ->name('projects.services.replica-hint.stage');
+        Route::post('p/{project}/{environment}/s/{service}/replica-hint/dismiss', [ReplicaHintController::class, 'dismiss'])
+            ->middleware('throttle:30,1')
+            ->name('projects.services.replica-hint.dismiss');
+        // The shared Next.js cache (D155) for an app already above one replica.
+        Route::post('p/{project}/{environment}/s/{service}/next-cache', [NextCacheController::class, 'stage'])
+            ->middleware('throttle:30,1')
+            ->name('projects.services.next-cache.stage');
         Route::post('p/{project}/{environment}/s/{service}/scaling/preview', [ServiceSettingsController::class, 'previewScaling'])
             ->middleware('throttle:120,1')
             ->name('projects.services.scaling-preview');
@@ -192,6 +208,26 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::delete('p/{project}/{environment}/s/{service}/storage', [BucketStorageController::class, 'destroy'])->name('projects.services.storage.destroy');
         Route::post('p/{project}/{environment}/s/{service}/storage/retry', [BucketStorageController::class, 'retry'])->name('projects.services.storage.retry');
         Route::post('p/{project}/{environment}/s/{service}/storage/cancel', [BucketStorageController::class, 'cancel'])->name('projects.services.storage.cancel');
+        // A Bucket service's standby copy on another server (D160).
+        Route::post('p/{project}/{environment}/s/{service}/copy', [BucketCopyController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('projects.services.copy.store');
+        Route::delete('p/{project}/{environment}/s/{service}/copy', [BucketCopyController::class, 'destroy'])->name('projects.services.copy.destroy');
+        Route::post('p/{project}/{environment}/s/{service}/copy/deletes', [BucketCopyController::class, 'approveDeletes'])->name('projects.services.copy.deletes');
+        Route::post('p/{project}/{environment}/s/{service}/copy/use', [BucketCopyController::class, 'failover'])->name('projects.services.copy.use');
+        // An external service's values per environment, its check and previews choice (D159).
+        Route::put('p/{project}/{environment}/s/{service}/external', [ExternalServiceController::class, 'update'])
+            ->middleware('throttle:20,1')
+            ->name('projects.services.external.update');
+        Route::post('p/{project}/{environment}/s/{service}/external/check', [ExternalServiceController::class, 'check'])
+            ->middleware('throttle:20,1')
+            ->name('projects.services.external.check');
+        Route::patch('p/{project}/{environment}/s/{service}/external/previews', [ExternalServiceController::class, 'previews'])->name('projects.services.external.previews');
+        // Outside services found in the apps' variables (D162): put one on the canvas, or dismiss it.
+        Route::post('p/{project}/{environment}/external-suggestions/move', [ExternalSuggestionController::class, 'move'])
+            ->middleware('throttle:20,1')
+            ->name('projects.external-suggestions.move');
+        Route::post('p/{project}/{environment}/external-suggestions/dismiss', [ExternalSuggestionController::class, 'dismiss'])->name('projects.external-suggestions.dismiss');
         // App updates (D106, docs/04 §14): the team's list on Projects, then one service's.
         Route::get('-/app-updates', [AppUpdateListController::class, 'index'])
             ->middleware('throttle:120,1')

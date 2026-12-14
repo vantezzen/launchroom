@@ -138,7 +138,7 @@ A key a worker or cron sets itself, as a variable or through its own connection,
 - `${{ secret(n) }}`: n alphanumeric characters (URL-safe).
 - `${{ secret(n, "base64"|"base64url"|"hex") }}`: n random bytes in that encoding.
 - `${{ uuid() }}`: UUID v4.
-- `${{ jwt("anon", JWT_SECRET) }}` (D65): an HS256 JWT `{"role": "anon", "iss": "supabase", "iat", "exp": iat + 10 years}` signed with the plaintext of `JWT_SECRET`, the row of the same key and service (or shared, without a service) that applies to every target of the new row. The role is a Postgres role name; the signing value has at least 32 characters; a `jwt()` is the whole value, never part of a longer one. Without its signing variable the save fails ("create JWT_SECRET … first"), it never stores an unsigned value. These are Supabase's `anon` and `service_role` API keys.
+- `${{ jwt("anon", JWT_SECRET) }}` (D65): an HS256 JWT `{"role": "anon", "iss": "supabase", "iat", "exp": iat + 10 years}` signed with the plaintext of `JWT_SECRET`, the row of the same key and service (or shared, without a service) that applies to every target of the new row. The role is a Postgres role name; the signing value has at least 32 characters; a `jwt()` is the whole value, never part of a longer one. Without its signing variable the save fails ("create JWT_SECRET … first"), it never stores an unsigned value. These are Supabase's `anon` and `service_role` API keys. `meilisearch_key("search"|"admin", MEILI_MASTER_KEY)` (D161) works the same way. A signed row keeps its generator, so when the signing variable's value changes, the signed rows it covers are evaluated again in the same write (`VariableStore::regenerateSigned`); a signed row whose value was replaced by hand has no generator and stays.
 - n is 8–1024. The resolver treats a leftover function as a broken expression.
 - **Secrets a framework needs** (D86): when a build's preset declares one (`summary.generatedSecrets`: Laravel `APP_KEY`, Django `SECRET_KEY`, Rails and Phoenix `SECRET_KEY_BASE`, Symfony `APP_SECRET`, Auth.js `AUTH_SECRET`/`NEXTAUTH_SECRET`) and the service has none in the deployment's environment, the deployment creates it as a secret service variable `${{ secret(n) }}` targeted at that environment, applied at once and audited ([04](04-build-and-deploy.md) §13 "Generated secrets"). Workers and crons inherit the app's (§3.2). A variable the user set wins; a deleted one is generated again on the next deploy unless the preset decision is removed. Build-scoped keys (`scope: build`, Next.js `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) are created for the next build and, with `shared: service`, hold one value per service across its non-fork environments, stored as a literal so copies keep it ([04](04-build-and-deploy.md) §13).
 - `variables.generator` keeps the generator of a value that was exactly one generator expression; copies into another environment re-evaluate it, so generated values are fresh per environment. Rows without a recorded generator are copied as they are. Generators signed with another variable are evaluated after it: environment copies order them last, blueprints create them after the service's other variables, and Compare & promote makes such an item depend on its signing variable and applies it after it. A copy without secrets (fork previews) gets an empty value for them, like the secret they are signed with.
@@ -156,13 +156,14 @@ A key a worker or cron sets itself, as a variable or through its own connection,
   | `DOMAIN`, `PUBLIC_URL`, `DOMAINS`, `PUBLIC_URLS`, `PORT` | as above |
   | `ALLOWED_HOSTS_LIST` | the domains, the service name and `localhost`, comma-separated |
   | `TRUSTED_PROXY_CIDRS` | the environment network's gateway (`.1/32`) and `100.64.0.0/10`, comma-separated without spaces |
+  | `TRUSTED_PROXY_ADDRESSES` | the same proxies as single addresses (D154): the environment network's gateway (`.1`) and the mesh IP of every approved edge server of the team, comma-separated without spaces; for servers that can't read CIDRs (gunicorn below 25). Resolved at deploy, so an edge added later counts from the next deploy |
 
   | Preset | Aliases |
   |---|---|
   | Laravel | `APP_URL ← PUBLIC_URL` |
   | Symfony | `DEFAULT_URI ← PUBLIC_URL`; `SYMFONY_TRUSTED_PROXIES`, `TRUSTED_PROXIES ← TRUSTED_PROXY_CIDRS` |
-  | Django | `<the hosts variable the settings read> ← ALLOWED_HOSTS_LIST`, `<the CSRF variable> ← PUBLIC_URLS`, or with the settings shim `LAUNCHROOM_ALLOWED_HOSTS ← ALLOWED_HOSTS_LIST`, `LAUNCHROOM_CSRF_TRUSTED_ORIGINS ← PUBLIC_URLS`; `FORWARDED_ALLOW_IPS ← TRUSTED_PROXY_CIDRS` |
-  | FastAPI / Flask / Litestar | `FORWARDED_ALLOW_IPS ← TRUSTED_PROXY_CIDRS` |
+  | Django | `<the hosts variable the settings read> ← ALLOWED_HOSTS_LIST`, `<the CSRF variable> ← PUBLIC_URLS`, or with the settings shim `LAUNCHROOM_ALLOWED_HOSTS ← ALLOWED_HOSTS_LIST`, `LAUNCHROOM_CSRF_TRUSTED_ORIGINS ← PUBLIC_URLS`; `FORWARDED_ALLOW_IPS ← TRUSTED_PROXY_CIDRS` (`TRUSTED_PROXY_ADDRESSES` with gunicorn below 25 or uvicorn below 0.30) |
+  | FastAPI / Flask / Litestar | `FORWARDED_ALLOW_IPS ← TRUSTED_PROXY_CIDRS` (`TRUSTED_PROXY_ADDRESSES` with gunicorn below 25 or uvicorn below 0.30) |
   | Phoenix | `PHX_HOST ← DOMAIN` |
   | NextAuth 4 | `NEXTAUTH_URL ← PUBLIC_URL` |
   | Rocket | `ROCKET_PORT ← PORT` |
@@ -181,6 +182,7 @@ Dragging an edge from `api` to `postgres` opens a **Connect** popover that previ
 - Prisma/Node: `DATABASE_URL`
 - Django: `DATABASE_URL` (dj-database-url)
 - Redis: `REDIS_URL` or `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`
+- Next.js shared cache (style `next-cache`, Valkey and Redis targets only, D155): `LAUNCHROOM_NEXT_CACHE=redis` (build and runtime) and `LAUNCHROOM_NEXT_CACHE_URL` (the target's `REDIS_URL`). launchroom adds it itself when a Next.js app goes above one replica ([04](04-build-and-deploy.md) §12.1); it is the default style from a Next.js app to a cache node. The canvas labels the edge "Next.js cache".
 
 A service can say itself what a connection to it injects (`services.connection_variables`, D65): a list of `{key, value}` whose values reference its own variables (`${{PUBLIC_URL}}`, `${{ANON_KEY}}`), stored on the consumer as references to it (`${{supabase.ANON_KEY}}`). Templates set them (`x-launchroom.provides`, [17](17-templates-and-compose.md) §3.1); Supabase's gateway provides `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. The popover then offers only these (no private/public choice). At most 16, references only to the provider, no generators.
 
@@ -207,6 +209,7 @@ Each variable has an effective **exposure**: `runtime` (default), `build`, or `b
   - framework-inlined prefixes: `NEXT_PUBLIC_*`, `VITE_*`, `PUBLIC_*` (SvelteKit/Astro), `REACT_APP_*`, `EXPO_PUBLIC_*`, `GATSBY_*`
   - build tooling: `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT`, `NODE_OPTIONS`, `NPM_TOKEN`/`NPM_CONFIG_*`, `COMPOSER_AUTH`, `PIP_INDEX_URL`/`UV_INDEX_URL`, `BUNDLE_*`
   - the Next.js server-actions key (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`; generated once per service, D86)
+  - `LAUNCHROOM_NEXT_CACHE` (turns on the adapter's shared cache handlers, D155)
 - `AUTH_SECRET` and `NEXTAUTH_SECRET` are runtime-only (D86 amended), so the per-environment generated value doesn't put them into the build key and every environment doesn't build its own image. An app that reads one while building fails with the `missing_variable` explanation, which offers to make it available at build time. Rows that were build+runtime before show one staged exposure change.
 - `NUXT_PUBLIC_*` stays runtime (Nitro reads it at runtime).
 - Inlined-prefix variables get a 🏗 badge: "baked into the browser bundle at build time, visible to anyone. Changing it requires a rebuild." They **cannot** be type `secret`.
@@ -259,6 +262,42 @@ Envelope encryption ([09](09-security.md)):
 ### 3.8 Bucket files at a provider (D150)
 
 A Bucket service's backing variables (`S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`) are per-environment rows like any driver-created variable. When the environment's files move to a provider ([14](14-backup-and-restore.md) §16), launchroom replaces those rows of that environment with the provider's values (the keys as secrets); moving back writes the storage engine's values again (its root keys stay where they were). `S3_BUCKET` is a system variable and follows the backing (the bucket at the provider). Connections reference the service's variables, so apps keep the same names in every environment. The rows are never promoted, and a preview gets the engine's values (its own bucket on the server) unless the backing opted in to previews using the provider.
+
+### 3.9 External services (D159, D162)
+
+**Presets are data files** (D162): `dashboard/resources/external-services/<id>.yaml`, one per provider, read by `ExternalCatalog` and checked against `resources/schema/launchroom.external-service.v1.json` and the catalog's rules by its test. A file names the provider, its category and logo, the variables people fill (secret, required, placeholder, hint, an optional save-time `pattern`, `choices`, `aliases` for the Provider names style and `laravel` names), for email an `smtp` template (literals and `{VARIABLE}`s, or `builtin: ses`), an optional read-only check and the detection signals. The table below is the D159 set; the catalog has 44 (payments, AI, monitoring, sign-in, databases at a provider, messaging, content and search). For an `api` preset the Provider names style injects each key plus its aliases and the Laravel style (offered when a variable has `laravel` names) injects those names, or the key. `ExternalSource.preset` stores the id.
+
+An external service ([04](04-build-and-deploy.md) §1) holds its values as ordinary variables of the service, one set per environment: production's token is not staging's. `ExternalPresetVariables` turns the preset's fields into the rows the service holds, so connections only reference its own rows and stay environment-relative:
+
+| Preset | Fields (secret in bold) | Rows the service holds |
+|---|---|---|
+| Postmark | **server API token**, from address | `POSTMARK_API_TOKEN`, `MAIL_FROM_ADDRESS`, SMTP rows (`smtp.postmarkapp.com:587`, the token as login) |
+| Resend | **API key**, from address | `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, SMTP rows (`smtp.resend.com:587`, user `resend`) |
+| Amazon SES | region, **access key id**, **secret access key**, from address | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `MAIL_FROM_ADDRESS`, SMTP rows (`email-smtp.<region>.amazonaws.com:587`, the SMTP password converted from the secret key) |
+| SMTP | host, port, username, **password**, from address | SMTP rows, `MAIL_FROM_ADDRESS` |
+| Postgres, MySQL, MongoDB, Redis | **connection URL** | what a managed database of that engine holds: `DATABASE_URL` (`MONGO_URL`, `REDIS_URL`) and the engine's part names (`PGHOST`, `MYSQLHOST`, …) |
+| Keys and values | 1 to 16 keys, each secret or not | the keys as written |
+
+SMTP rows: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURE` (`true` on 465, Nodemailer's `secure`), `SMTP_URL` (`smtp://` or `smtps://`, credentials URL-encoded) and `EMAIL_URL` (django-environ: `smtp+tls://`, or `smtp+ssl://` on 465). Port 465 speaks TLS from the start; other ports use STARTTLS.
+
+**Connection styles** (the Connect popover; the default follows the app's framework like database connections: Laravel names for Laravel, SMTP for Django, else the first):
+- **Provider names** (`api`, email providers): the provider's documented name plus what libraries read: `POSTMARK_API_TOKEN`, `POSTMARK_SERVER_TOKEN` (django-anymail), `AUTH_POSTMARK_KEY` (Auth.js); `RESEND_API_KEY`, `AUTH_RESEND_KEY`; `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_DEFAULT_REGION`; plus `MAIL_FROM_ADDRESS` and `EMAIL_FROM`. For keys and values: the keys.
+- **Laravel names**: `MAIL_MAILER=smtp`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, plus the config/services.php names of Laravel 12 (`POSTMARK_API_KEY`, `RESEND_API_KEY`, `AWS_*` with `AWS_DEFAULT_REGION`) and 10/11 (`POSTMARK_TOKEN`, `RESEND_KEY`). SMTP because Laravel's Postmark, Resend and SES transports need Composer packages the app may not have; an app that sets `MAIL_MAILER=postmark` itself keeps it (its own variable wins) and finds the token under both names.
+- **SMTP**: the SMTP rows under their names, `EMAIL_URL` (Django with django-environ), `EMAIL_SERVER` and `EMAIL_FROM` (Auth.js, Nodemailer), `DEFAULT_FROM_EMAIL` (Django) and `MAIL_FROM_ADDRESS`.
+- **Databases**: the engine's styles (one URL, Laravel names, separate parts), so a remote Postgres connects exactly like a managed one, and PHP builds get the engine's PDO driver (§3.1 of [04](04-build-and-deploy.md), D71).
+
+**Absent, not broken.** When the service has no values in an environment, its connections inject nothing there (`CurrentEnvironmentSpec`): a preview it is left out of deploys without them, and the canvas draws the edge dotted with "No values here". A row people wrote that references it (`${{mail.SMTP_HOST}}`) still fails the deploy like any broken reference.
+
+**Previews** (`ExternalSource.previews`, Settings → Connection → In previews): rows targeted at all previews, rewritten whenever a lasting environment's values are saved (`ExternalValues::syncPreviews`):
+- **Use staging's values** (default): the oldest persistent environment with values; without one previews get nothing. Under "production secrets must differ from preview" (§3.7), a staging secret equal to production's keeps previews without values.
+- **Leave out**: nothing in previews.
+- **Use production's values**: refused while §3.7 is on, like D150's previews opt-in.
+
+Values never travel: environment copies and new previews skip the service's rows (`CopyEnvironmentIntent`), and Compare & promote marks them `never`. A new lasting environment starts with "Missing values".
+
+**Found in variables** (D162). `ExternalMatcher` finds outside services in one app's literal variables: a provider needs a signal of its own (a name only it uses, a documented value prefix like `sk_live_` under a name no other provider uses, a URL at its host such as a database at `neon.tech` or a Sentry DSN, or an SMTP host variable naming its server); then every variable known by one of its names fills a field. Branded presets go before generic ones; private, loopback and dev hosts never match. `ExternalSuggestions` runs it per app and lasting environment and groups per provider across apps (two accounts in one environment: one suggestion per app). The canvas shows "Found 3 outside services in your variables" (a deferred prop, names only, for projects.manage plus variables.write) and a review sheet: **Put on the canvas** (`MoveVariablesToExternalService`, `POST …/external-suggestions/move` with the suggestion id only) creates the node in every lasting environment with the found values where they are complete, connects each app (the style covering most of the names it reads) and replaces the apps' rows in those environments with config rows referencing the node (`${{stripe.STRIPE_SECRET_KEY}}`, the names stay); a row shared with an environment that doesn't move keeps its value there, previews follow when the node's previews get values. One transaction, so it is reviewed and applied like any staged change. **Not now** stores the suggestion id in `projects.settings.dismissedExternalSuggestions`. Imports ([25](25-imports.md) §4.7) and **New project** (the `.env.example` names; kept services become nodes holding the values filled in on the page) use the same matcher.
+
+**Saving** (`SaveExternalValues`, `PUT …/s/{service}/external`, `projects.manage` and `variables.write`): fields are validated per preset (an email address, a port, a URL of the engine's scheme, no `${{`, no line breaks), a secret left empty keeps its stored value, the rows are replaced for the environment (staged), and the read-only check runs ([04](04-build-and-deploy.md) §1, [09](09-security.md) R60). A failed check doesn't refuse the save: the node says "Check failed" with the provider's answer. The settings page never receives a secret, only whether it is set.
 
 ## 4. Staged changes
 

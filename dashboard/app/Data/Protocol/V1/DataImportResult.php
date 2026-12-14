@@ -16,7 +16,7 @@ use Spatie\LaravelData\Optional;
  */
 final class DataImportResult extends Data
 {
-    public const array FORMATS = ['postgres_custom', 'postgres_sql', 'mysql_sql', 'mongodb_archive', 'clickhouse_backup', 'redis_rdb', 'tar', 'zip'];
+    public const array FORMATS = ['postgres_custom', 'postgres_sql', 'mysql_sql', 'mongodb_archive', 'clickhouse_backup', 'redis_rdb', 'meilisearch_dump', 'tar', 'zip'];
 
     /**
      * @param  'inspect'|'import'  $mode

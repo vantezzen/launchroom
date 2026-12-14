@@ -30,7 +30,7 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/la
 | `--create-swap` | On servers with less than 4 GB of memory and no swap, create a 2 GB swap file without asking. Also `LR_CREATE_SWAP=1`. |
 | `--skip-port-check` | Install even though 80 or 443 are taken. The dashboard is then only reachable on `127.0.0.1:8000`, for example through an SSH tunnel. |
 | `--side-by-side` | Install beside another platform whose proxy holds 80 and 443 (Dokploy, Coolify, CapRover, Easypanel). launchroom waits on local ports until you switch on the server page, and you open the dashboard through an SSH tunnel. Needs `--domain`. See [Install beside your current platform](/docs/migrate/same-server). |
-| `--verbose` | Also print what happens inside each step, and the output of `docker compose`. |
+| `--verbose` | Print plain lines instead of the progress view, with what happens inside each step and the full output of every command. Also `LR_VERBOSE=1`. |
 | `--allow-unsigned` | Accept a downloaded bundle without a signature (development builds only). A signature that is present but does not verify is always refused. |
 | `--restore` | Rebuild the control plane from a backup. See [Restore and disaster recovery](/docs/databases/restore-and-disaster-recovery). |
 | `--recovery-kit FILE` | The recovery kit for `--restore` (implies `--restore`). |
@@ -38,6 +38,32 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/la
 | `--move TOKEN` | Move launchroom here from another server, with the one-time token from **Settings → Move launchroom** there. See [Move to a new server](/docs/migrate/move-to-a-new-server). |
 | `--move-url URL` | For `--move`: reach the old dashboard at this address instead of the one in the token, for example over a private network. |
 | `--move-continue` | Continue a move in `--dir` from wherever it stopped. `./launchroom move continue` runs this. |
+
+## Output and the log
+
+In a terminal, the installer shows a progress bar, one line per step and, under the running step, the last line of the
+command it runs, in gray. Questions appear under their step and are read from the terminal, so they also work with
+`curl … | sudo sh`. Without a terminal (cloud-init, CI, `| tee`, `> file`), it prints one plain line per step and
+message instead:
+
+```text
+launchroom: [1/5] Checking this server
+launchroom: [2/5] Downloading launchroom
+launchroom: download verified: launchroom 0.2.0, signed by its release on GitHub
+launchroom: [3/5] Preparing the install folder
+launchroom: [4/5] Starting launchroom (2 to 5 minutes the first time)
+launchroom: [5/5] Connecting this server
+```
+
+What the commands print (Docker's install script, image downloads, container starts) goes to `install.log` in the
+install folder, appended on every run. Before the folder exists, it goes to a temporary file, and an error names it.
+When a step fails, the installer shows the last 20 lines of that step's output, then the error. The log never contains
+your secrets or the setup link.
+
+`NO_COLOR=1` turns colours off; the symbols (✓ done, ✗ failed, ! warning) stay. A terminal narrower than 40 columns
+gets the plain lines.
+
+The server installer (Add server) shows the same view, with its log in `launchroomd/install.log`.
 
 ## The `./launchroom` helper
 
@@ -69,6 +95,7 @@ launchroom/
 ├── compose.override.yml     yours: optional overrides (ports, resource limits)
 ├── .env                     generated secrets, settings and image pins (0600)
 ├── launchroom               helper script
+├── install.log              what the installer's commands printed, every run
 ├── guard/                   the pinned release identity for updates
 └── data/
     ├── keys/                encryption and signing keys

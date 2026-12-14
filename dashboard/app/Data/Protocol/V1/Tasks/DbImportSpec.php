@@ -50,6 +50,10 @@ final class DbImportSpec extends TaskSpec
             $features[] = DaemonFeature::RedisImports;
         }
 
+        if ($this->engine === 'meilisearch') {
+            $features[] = DaemonFeature::Meilisearch;
+        }
+
         if ($this->profile !== null) {
             $features[] = DaemonFeature::SupabaseImports;
         }

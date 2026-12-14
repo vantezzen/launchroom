@@ -23,7 +23,7 @@ const SourceWorkload ImportSourceKind = "workload"
 
 // upgradeEngines are the engines a workload source copies (dump and
 // restore with a logical dump that loads into a newer major).
-var upgradeEngines = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB}
+var upgradeEngines = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMeilisearch}
 
 func upgradeEngine(engine DatabaseEngine) bool {
 	for _, ok := range upgradeEngines {
@@ -42,7 +42,7 @@ func (s *DbImportSpec) validateWorkloadSource(e *errs) {
 		e.addf("source", "a workload source is only valid for imports")
 	}
 	if s.Engine.Validate() == nil && !upgradeEngine(s.Engine) {
-		e.addf("source", "a workload source copies postgres, mysql and mariadb")
+		e.addf("source", "a workload source copies postgres, mysql, mariadb and meilisearch")
 	}
 	if s.TargetDatabase != "" {
 		e.addf("targetDatabase", "isn't valid with a workload source: every database is copied")

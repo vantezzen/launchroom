@@ -79,6 +79,55 @@
       ],
       "description": "BackupDestination is a restic repository location."
     },
+    "BucketMirrorSpec": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sin_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "ID is the Bucket service's instance (one copy per instance)."
+        },
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Workload is the primary: a serving workload of this NodeState with\n`buckets` (its container address is read; never another host's)."
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|\\[[0-9a-f:.]{2,45}\\]):[0-9]{1,5}$",
+          "description": "Target is the copy's S3 port, published on the other server's mesh\naddress (100.64.0.0/10, port 31000-32999); launchroomd dials nothing\nelse for this mirror."
+        },
+        "targetServer": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "TargetServer is the server that holds the copy (logs and reports)."
+        },
+        "interval": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,5}(?:ms|s|m|h)$",
+          "description": "Interval is the pause between two passes (30s to 1h)."
+        },
+        "reclaim": {
+          "type": "boolean",
+          "description": "Reclaim: before the first pass, copy the objects only the copy holds\nto the primary (never overwriting, never deleting). Set after a\nfailover, while the old primary rejoins as the copy, so files written\nthere just before it went away are not lost."
+        },
+        "approvedDeletes": {
+          "type": "integer",
+          "maximum": 10000000,
+          "minimum": 0,
+          "description": "ApprovedDeletes lets a pass delete up to this many objects on the copy\nalthough that is more than the guard allows (the user confirmed the\ndeletions the last report counted). 0: the guard applies."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "workload",
+        "target",
+        "targetServer",
+        "interval"
+      ],
+      "description": "BucketMirrorSpec is one standby copy this server keeps in sync."
+    },
     "BucketSpec": {
       "properties": {
         "name": {
@@ -693,6 +742,17 @@
               "type": "null"
             }
           ]
+        },
+        "botCheck": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Sealed",
+              "description": "BotCheck is the team's bot check key (D158): a sealed IngressSecret\n(purpose \"bot_check\") with \"key\" (32 random bytes, standard base64)\nand \"keyId\" (decimal 1–4294967295), plus \"previousKey\" and\n\"previousKeyId\" for 7 days after a rotation. Every edge of the team\ngets the same key, so a pass cookie works on all of them. Omitted:\nroutes' bot checks aren't rendered (daemon feature botCheck)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -748,6 +808,60 @@
       "additionalProperties": false,
       "type": "object",
       "description": "LinkProbeSpec is NodeState.system.linkProbe: measure latency and throughput to these peers over the mesh and answer their probes."
+    },
+    "MeilisearchKey": {
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "search",
+            "admin"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "uid",
+        "access"
+      ],
+      "description": "MeilisearchKey is one API key of a Meilisearch service."
+    },
+    "MeilisearchSpec": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1,
+          "description": "Port is the HTTP port inside the container (7700)."
+        },
+        "masterKeyEnv": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,255}$",
+          "description": "MasterKeyEnv names the workload env variable holding the master key\n(MEILI_MASTER_KEY)."
+        },
+        "keys": {
+          "items": {
+            "$ref": "#/$defs/MeilisearchKey"
+          },
+          "type": "array",
+          "maxItems": 4,
+          "minItems": 1,
+          "description": "Keys are created when missing and recreated when their access differs\n(1..4, unique uids)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "masterKeyEnv",
+        "keys"
+      ],
+      "description": "MeilisearchSpec makes launchroomd create a Meilisearch service's API keys through the keys API on the container's own address once it runs (and again after every start: a restored dump may lack them)."
     },
     "MeshAllowRule": {
       "properties": {
@@ -977,6 +1091,35 @@
         "pids"
       ],
       "description": "Resources are container limits."
+    },
+    "RouteBotCheck": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "on",
+            "log"
+          ],
+          "description": "Mode on serves the challenge; log only counts who would get it."
+        },
+        "except": {
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "description": "Except are path prefixes never checked (webhook landing pages,\nembeds). Like RateLimit.except, only a request target that is\nalready canonical under a prefix is excepted."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode"
+      ],
+      "description": "RouteBotCheck shows browser-looking visitors that haven't passed yet a short proof-of-work page before the route serves them."
     },
     "RouteClientAuth": {
       "properties": {
@@ -1295,6 +1438,17 @@
             {
               "$ref": "#/$defs/RouteRateLimit",
               "description": "RateLimit limits requests per visitor (D147, daemon feature\nrateLimit). Omitted: no limit. Never on redirect, stopped, maintenance\nor client-certificate routes."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "botCheck": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteBotCheck",
+              "description": "BotCheck shows browser-looking visitors a proof-of-work page before\nthe route serves them (D158, daemon feature botCheck). Omitted: off.\nNever on redirect, stopped, maintenance, protected or\nclient-certificate routes."
             },
             {
               "type": "null"
@@ -2177,6 +2331,17 @@
               "type": "null"
             }
           ]
+        },
+        "meilisearch": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MeilisearchSpec",
+              "description": "Meilisearch makes launchroomd create a Meilisearch service's API keys\nthrough the keys API on the container's own address once it runs\n(D161; daemon feature meilisearch)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -2329,6 +2494,21 @@
           "type": "array",
           "maxItems": 1024,
           "description": "StaticSites are the static builds this edge keeps on disk and serves\nfrom routes' static (D149, daemon feature \"edgeStatic\"); a site that\nleaves the list is deleted. Omitted: none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bucketMirrors": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/BucketMirrorSpec"
+          },
+          "type": "array",
+          "maxItems": 256,
+          "description": "BucketMirrors are the standby copies of Bucket services whose primary\nruns here, kept in sync by launchroomd's own loop (D160, daemon\nfeature \"bucketMirror\"). Omitted: none."
         },
         {
           "type": "null"

@@ -56,7 +56,6 @@ Not implemented. Grouped by area; order within a group is not a priority.
 - Mirror infrastructure images into Zot.
 
 ### Builds and deploys
-- Shared Redis cache handler for Next.js ISR and `'use cache'` (`LAUNCHROOM_NEXT_CACHE=redis` is reserved; today each replica has its own cache).
 - Eject to Dockerfile (a plan → Dockerfile transpiler). Commit `railpack.json` through the git provider instead of downloading it.
 - Parallel image pulls: one long pull blocks the reconcile loop today.
 - Multi-platform builds (one build per platform, merged into a manifest list).

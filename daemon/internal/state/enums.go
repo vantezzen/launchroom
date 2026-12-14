@@ -291,9 +291,14 @@ const (
 	EngineValkey   DatabaseEngine = "valkey"
 	// EngineClickHouse: daemon feature "mongoClickhouse" (D47), like EngineMongoDB.
 	EngineClickHouse DatabaseEngine = "clickhouse"
+	// EngineMeilisearch: daemon feature "meilisearch" (D161). Backups are
+	// Meilisearch dumps; every load (restore, import, upgrade copy) imports
+	// a dump at the start of a throwaway Meilisearch on the workload's
+	// volume while the workload is held stopped.
+	EngineMeilisearch DatabaseEngine = "meilisearch"
 )
 
-var databaseEngines = []string{string(EnginePostgres), string(EngineMySQL), string(EngineMariaDB), string(EngineRedis), string(EngineMongoDB), string(EngineValkey), string(EngineClickHouse)}
+var databaseEngines = []string{string(EnginePostgres), string(EngineMySQL), string(EngineMariaDB), string(EngineRedis), string(EngineMongoDB), string(EngineValkey), string(EngineClickHouse), string(EngineMeilisearch)}
 
 // ProtocolSchema implements SchemaDescriber.
 func (DatabaseEngine) ProtocolSchema() ScalarSchema { return enumSchema(databaseEngines) }

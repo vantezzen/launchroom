@@ -361,6 +361,19 @@ func TestParseNextSummary(t *testing.T) {
 		info.ServerEntry != "" || info.MiddlewareRuntime != "" {
 		t.Fatalf("invalid optional fields must be dropped: %+v", info)
 	}
+	// Adapter 0.3.0: whose cache handler; ignored without one or when unknown.
+	if info := parseNextSummary(`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":true,"cacheHandlerSource":"launchroom"}`); info == nil ||
+		info.CacheHandlerSource != state.NextCacheHandlerLaunchroom {
+		t.Fatalf("cache handler source: %+v", info)
+	}
+	for _, odd := range []string{
+		`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":false,"cacheHandlerSource":"own"}`,
+		`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":true,"cacheHandlerSource":"someone"}`,
+	} {
+		if info := parseNextSummary(odd); info == nil || info.CacheHandlerSource != "" {
+			t.Errorf("%s: %+v", odd, info)
+		}
+	}
 	stderr := &nextCapture{sink: sinkFunc(func(string, state.LogStream, string) {})}
 	stderr.Line("build", state.StreamStderr, line)
 	if stderr.result() != nil {

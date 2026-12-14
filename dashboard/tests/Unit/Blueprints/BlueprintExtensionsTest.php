@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Data\Blueprints\BlueprintBuild;
+use App\Data\Blueprints\BlueprintDatabase;
 use App\Data\Blueprints\BlueprintDomain;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
+use App\Data\Services\CronRequest;
 use App\Data\Services\ScheduleSettings;
+use App\Enums\DatabaseEngine;
 use App\Enums\ServiceKind;
 use App\Support\Blueprints\BlueprintValidator;
 
@@ -24,14 +27,28 @@ function beCron(?ScheduleSettings $schedule, ?string $parent = 'web', ?array $co
     return new BlueprintService(key: 'nightly', name: 'nightly', kind: ServiceKind::Cron, parent: $parent, startCommand: $command, schedule: $schedule);
 }
 
-test('a cron needs an app as its parent, a command or a path, and a valid schedule', function (): void {
+test('a cron needs an app or image as its parent, a command or a path, and a valid schedule', function (): void {
     expect(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', 'Europe/Berlin', 900)))))->toBe([])
-        ->and(BlueprintValidator::errors(beProject(beCron(null))))->toBe(['nightly: a cron service needs an app as its parent, a schedule and a start command or a path to request.'])
+        ->and(BlueprintValidator::errors(beProject(beCron(null))))->toBe(['nightly: a cron service needs an app or image service as its parent, a schedule and a start command or a path to request.'])
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * *')))))->toContain('nightly: Use five fields separated by single spaces: minute hour day month weekday, for example "0 3 * * *".')
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', 'Mars/Olympus')))))->toHaveCount(1)
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *', timeoutSeconds: 10)))))->toBe(['nightly: a run timeout is between 60 seconds and 24 hours.'])
         ->and(BlueprintValidator::errors(beProject(beCron(new ScheduleSettings('0 3 * * *'), parent: null))))->toHaveCount(1)
         ->and(BlueprintValidator::errors(beProject(new BlueprintService(key: 'queue', name: 'queue', kind: ServiceKind::Worker, parent: 'web', startCommand: ['php', 'artisan', 'queue:work'], schedule: new ScheduleSettings('* * * * *')))))
+        ->toBe(['queue: a worker service needs an app as its parent and a start command, and no schedule.']);
+});
+
+test('a cron may run the image of an image service, a worker may not, and neither one of a database (D152)', function (): void {
+    $blueprint = static fn (BlueprintService $process): ProjectBlueprint => new ProjectBlueprint('wiki', [
+        new BlueprintService(key: 'wiki', name: 'wiki', kind: ServiceKind::Image, image: 'ghcr.io/acme/wiki:2.4', port: 3000),
+        new BlueprintService(key: 'db', name: 'db', kind: ServiceKind::Database, database: new BlueprintDatabase(DatabaseEngine::Postgres, '18')),
+        $process,
+    ]);
+
+    expect(BlueprintValidator::errors($blueprint(beCron(new ScheduleSettings('*/5 * * * *'), parent: 'wiki', command: ['node', 'jobs/cleanup.js']))))->toBe([])
+        ->and(BlueprintValidator::errors($blueprint(beCron(new ScheduleSettings('0 * * * *', request: new CronRequest('/cron')), parent: 'wiki', command: null))))->toBe([])
+        ->and(BlueprintValidator::errors($blueprint(beCron(new ScheduleSettings('0 3 * * *'), parent: 'db'))))->toHaveCount(1)
+        ->and(BlueprintValidator::errors($blueprint(new BlueprintService(key: 'queue', name: 'queue', kind: ServiceKind::Worker, parent: 'wiki', startCommand: ['node', 'worker.js']))))
         ->toBe(['queue: a worker service needs an app as its parent and a start command, and no schedule.']);
 });
 

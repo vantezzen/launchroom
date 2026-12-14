@@ -62,11 +62,15 @@ const (
 	// ReasonTimedOut: launchroomd stopped a scheduled run that was still
 	// going after ScheduleSpec.timeoutSeconds (stopped events; D131).
 	ReasonTimedOut WorkloadEventReason = "timed_out"
+	// ReasonDataLoad: launchroomd stopped it to load data into it (a
+	// Meilisearch restore, import or upgrade copy, D161); it starts again
+	// when the load ends (stopped events).
+	ReasonDataLoad WorkloadEventReason = "data_load"
 )
 
 var workloadEventReasons = []string{
 	string(ReasonDrained), string(ReasonNotDesired), string(ReasonSpecChanged), string(ReasonDuplicate), string(ReasonPortNotBound),
-	string(ReasonHealth), string(ReasonHibernated), string(ReasonTimedOut),
+	string(ReasonHealth), string(ReasonHibernated), string(ReasonTimedOut), string(ReasonDataLoad),
 }
 
 // ProtocolSchema implements SchemaDescriber.
@@ -192,7 +196,7 @@ const (
 	IssueUnresponsive WorkloadIssueKind = "unresponsive"
 )
 
-var workloadIssueKinds = []string{string(IssueCrashLoop), string(IssueLoopbackOnly), string(IssueWrongPort), string(IssueUnresponsive), string(IssueBucketSetup)}
+var workloadIssueKinds = []string{string(IssueCrashLoop), string(IssueLoopbackOnly), string(IssueWrongPort), string(IssueUnresponsive), string(IssueBucketSetup), string(IssueSearchKeys)}
 
 // ProtocolSchema implements SchemaDescriber.
 func (WorkloadIssueKind) ProtocolSchema() ScalarSchema { return enumSchema(workloadIssueKinds) }

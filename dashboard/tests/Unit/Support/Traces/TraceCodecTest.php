@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
@@ -67,6 +68,7 @@ function traceFixtureFields(DecodedTrace $trace): array
             'outcome' => $byte(array_combine(range(1, 5), TraceWake::cases()), $trace->wake),
             'ms' => $trace->wakeMs,
         ] : null,
+        'bot' => $byte(array_combine(range(1, 6), TraceBot::cases()), $trace->bot),
     ], static fn (mixed $value): bool => $value !== null);
 }
 

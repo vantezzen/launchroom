@@ -1,0 +1,26 @@
+schema: launchroom.external-service/v1
+id: mollie
+name: Mollie
+category: payments
+logo: mollie
+service_name: payments
+docs: https://docs.mollie.com/reference/authentication
+keywords: [cashier, ideal]
+kind: api
+variables:
+    - key: MOLLIE_API_KEY
+      label: API key
+      placeholder: live_…
+      hint: Mollie → Developers → API keys.
+      # mollie/laravel-mollie and laravel/cashier-mollie.
+      laravel: [MOLLIE_KEY]
+check:
+    url: https://api.mollie.com/v2/methods
+    headers:
+        Authorization: 'Bearer {MOLLIE_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'Mollie accepted the key.' }
+        - { status: [401], result: failed, message: 'Mollie refused the key.' }
+# No value pattern: live_/test_ is also Paddle's client-side token prefix.
+detect:
+    keys: [MOLLIE_API_KEY, MOLLIE_KEY]

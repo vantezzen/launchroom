@@ -16,7 +16,7 @@ final class ImportFormatData extends Data
     public function __construct(
         public string $formats,
         public string $urlExample,
-        /** `tables`, `collections` or `keys`. */
+        /** `tables`, `collections`, `keys` or `indexes` (Meilisearch). An empty urlExample: no URL source. */
         public string $objects,
     ) {}
 

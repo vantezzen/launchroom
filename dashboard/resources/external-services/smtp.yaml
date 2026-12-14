@@ -1,0 +1,32 @@
+schema: launchroom.external-service/v1
+id: smtp
+name: SMTP server
+category: email
+logo: email
+service_name: mail
+kind: email
+provider: false
+smtp:
+    host: '{SMTP_HOST}'
+    port: '{SMTP_PORT}'
+    username: '{SMTP_USERNAME}'
+    password: '{SMTP_PASSWORD}'
+variables:
+    - key: SMTP_HOST
+      label: Host
+      secret: false
+      placeholder: smtp.example.com
+    - key: SMTP_PORT
+      label: Port
+      secret: false
+      placeholder: '587'
+      hint: 465 uses TLS from the start; other ports switch to TLS when the server offers it.
+    - key: SMTP_USERNAME
+      label: Username
+      secret: false
+      required: false
+    - key: SMTP_PASSWORD
+      label: Password
+      required: false
+check:
+    builtin: smtp

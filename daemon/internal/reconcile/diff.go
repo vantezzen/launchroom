@@ -105,6 +105,9 @@ type DesiredWorkload struct {
 	// Hibernating: a member of a hibernation group that sleeps; its
 	// container is created stopped and never started here (docs/24 §4.6).
 	Hibernating bool
+	// Held: a task keeps the workload stopped (hold.go, D161); like
+	// Hibernating for the container, without the hibernation controller.
+	Held bool
 }
 
 // Desired is the converge target derived from a NodeState.
@@ -214,7 +217,7 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 	for _, w := range workloads {
 		s := w.Spec
 		mode := modeOf(&s)
-		if w.Hibernating {
+		if w.Hibernating || w.Held {
 			mode = asleepMode{mode}
 		}
 		desiredIDs[s.ID] = true

@@ -78,13 +78,14 @@ type dumpFacts struct {
 }
 
 var dumps = map[state.DatabaseEngine]dumpFacts{
-	state.EnginePostgres:   {family: familyPostgres, format: state.FormatPostgresSQL, export: state.FormatPostgresCustom},
-	state.EngineMySQL:      {family: familyMySQL, format: state.FormatMySQLSQL, export: state.FormatMySQLSQL, exportGzip: true},
-	state.EngineMariaDB:    {family: familyMariaDB, format: state.FormatMySQLSQL, export: state.FormatMySQLSQL, exportGzip: true},
-	state.EngineMongoDB:    {family: familyMongoDB, format: state.FormatMongoArchive, export: state.FormatMongoArchive},
-	state.EngineClickHouse: {export: state.FormatClickHouseBackup},
-	state.EngineRedis:      {export: state.FormatRedisRDB},
-	state.EngineValkey:     {export: state.FormatRedisRDB},
+	state.EnginePostgres:    {family: familyPostgres, format: state.FormatPostgresSQL, export: state.FormatPostgresCustom},
+	state.EngineMySQL:       {family: familyMySQL, format: state.FormatMySQLSQL, export: state.FormatMySQLSQL, exportGzip: true},
+	state.EngineMariaDB:     {family: familyMariaDB, format: state.FormatMySQLSQL, export: state.FormatMySQLSQL, exportGzip: true},
+	state.EngineMongoDB:     {family: familyMongoDB, format: state.FormatMongoArchive, export: state.FormatMongoArchive},
+	state.EngineClickHouse:  {export: state.FormatClickHouseBackup},
+	state.EngineRedis:       {export: state.FormatRedisRDB},
+	state.EngineValkey:      {export: state.FormatRedisRDB},
+	state.EngineMeilisearch: {family: familyMeili, format: state.FormatMeilisearchDump, export: state.FormatMeilisearchDump},
 }
 
 func dumpsOf(e state.DatabaseEngine) dumpFacts { return dumps[e] }
@@ -114,6 +115,8 @@ func engineFor(e state.DatabaseEngine) (*engine, error) {
 		return &mongo, nil
 	case state.EngineClickHouse:
 		return &clickhouse, nil
+	case state.EngineMeilisearch:
+		return &meilisearch, nil
 	default:
 		return nil, fmt.Errorf("backup: engine %q: %w", e, ErrUnsupported)
 	}
@@ -277,6 +280,16 @@ func mongoConn(env map[string]secret.Secret) (user, db, pw string, err error) {
 // which launchroomd then streams out; see clickhouse.go. dump/restore are
 // unused for it.
 var clickhouse = engine{file: ClickHouseFile}
+
+// Meilisearch (D161) is backed up with its own dumps and loaded by a
+// throwaway at start; see meilisearch.go. dump/restore are unused for it.
+var meilisearch = engine{file: MeilisearchFile}
+
+// native: the engine is dumped and restored by launchroomd's own code, not
+// by a client tool's argv.
+func native(e state.DatabaseEngine) bool {
+	return e == state.EngineClickHouse || e == state.EngineMeilisearch
+}
 
 // crossEngineSnapshot explains a MySQL snapshot restored into MariaDB or
 // the other way round (D135: different engines, the dumps don't convert).

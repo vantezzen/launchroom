@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { ArrowRight, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { TimeRangeSelect } from '@/components/charts/time-range-select';
 import InputError from '@/components/input-error';
 import { LearnMore } from '@/components/patterns/learn-more';
 import { Button } from '@/components/ui/button';
@@ -54,6 +55,11 @@ export type RoutingDraft = {
         rules: RateLimitRuleDraft[];
         except: string[];
     } | null;
+    /** Null: no bot protection (D158). */
+    botCheck: {
+        mode: App.Enums.Domains.BotCheckMode;
+        except: string[];
+    } | null;
 };
 
 export function draftOf(domain: Domain): RoutingDraft {
@@ -75,6 +81,12 @@ export function draftOf(domain: Domain): RoutingDraft {
                       windowSeconds: rule.windowSeconds,
                   })),
                   except: [...domain.rateLimit.except],
+              }
+            : null,
+        botCheck: domain.botCheck
+            ? {
+                  mode: domain.botCheck.mode,
+                  except: [...domain.botCheck.except],
               }
             : null,
     };
@@ -170,6 +182,22 @@ export function draftProblems(
         });
     }
 
+    if (draft.botCheck && !draft.redirect) {
+        const excepted = new Set<string>();
+
+        draft.botCheck.except.forEach((path, index) => {
+            add(
+                `botCheck.except.${index}`,
+                pathPrefixProblem(path) ??
+                    (excepted.has(path.trim())
+                        ? 'This path is in the list twice.'
+                        : null),
+                path,
+            );
+            excepted.add(path.trim());
+        });
+    }
+
     if (draft.redirect) {
         add(
             'redirect.url',
@@ -222,6 +250,14 @@ export function routingFacts(
             rules.length === 1
                 ? `${rules[0].prefix ?? 'Every path'}: ${rateText(rules[0])}${log}`
                 : `${rules.length} rate limits${log}`,
+        );
+    }
+
+    if (domain.botCheck) {
+        facts.push(
+            domain.botCheck.mode === 'log'
+                ? 'Bot protection (log only)'
+                : 'Bot protection',
         );
     }
 
@@ -292,7 +328,7 @@ function Group({
     return (
         <section className="flex flex-col gap-3 border-t pt-5 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
                     <h3 className="type-label">{title}</h3>
                     <p className="type-small text-muted-foreground">
                         {description}
@@ -639,6 +675,15 @@ export function RoutingFields({
                 limits={limits}
                 update={options.rateLimitUpdate}
             />
+            <BotCheckGroup
+                domain={domain}
+                draft={draft}
+                set={set}
+                errors={errors}
+                limit={limits.botCheckExcept}
+                update={options.botCheckUpdate}
+                signIn={options.protection?.enabled === true}
+            />
         </div>
     );
 }
@@ -917,6 +962,15 @@ export function RoutingDialog({
                                       : rule.prefix.trim(),
                           })),
                           except: data.rateLimit.except.map((path) =>
+                              path.trim(),
+                          ),
+                      },
+            botCheck:
+                data.redirect || !data.botCheck
+                    ? null
+                    : {
+                          mode: data.botCheck.mode,
+                          except: data.botCheck.except.map((path) =>
                               path.trim(),
                           ),
                       },
@@ -1388,6 +1442,165 @@ function RateLimitGroup({
                             errors['rateLimit.except']
                         }
                     />
+                </>
+            )}
+        </Group>
+    );
+}
+
+/**
+ * Bot protection (D158): Off, Log only or On, and paths that never show
+ * the check. The edge shows browser-looking visitors a short proof-of-work
+ * page until they pass; search engines and API clients go straight through.
+ */
+function BotCheckGroup({
+    domain,
+    draft,
+    set,
+    errors,
+    limit,
+    update,
+    signIn,
+}: GroupProps & {
+    domain: Domain;
+    update: string[];
+    /** Sign-in protection answers first, so the check never shows. */
+    signIn: boolean;
+}) {
+    const check = draft.botCheck;
+    const setCheck = (patch: Partial<NonNullable<RoutingDraft['botCheck']>>) =>
+        check && set({ botCheck: { ...check, ...patch } });
+
+    return (
+        <Group
+            title="Bot protection"
+            description="Visitors whose browser hasn’t passed yet see a short check page before your site loads. It runs by itself in about a second. Search engines, API clients, robots.txt and sitemaps go straight through."
+            action={
+                <TimeRangeSelect
+                    label="Bot protection"
+                    value={check?.mode ?? OFF}
+                    onChange={(mode) =>
+                        set({
+                            botCheck:
+                                mode === OFF
+                                    ? null
+                                    : {
+                                          mode: mode as App.Enums.Domains.BotCheckMode,
+                                          except: check?.except ?? [],
+                                      },
+                        })
+                    }
+                    options={[
+                        { value: OFF, label: 'Off' },
+                        { value: 'log', label: 'Log only' },
+                        { value: 'on', label: 'On' },
+                    ]}
+                />
+            }
+        >
+            {check && (
+                <>
+                    {check.mode === 'log' && (
+                        <p className="type-small text-muted-foreground">
+                            Counts who would see the check, without showing it.
+                            The counts show on the Web firewall page.
+                        </p>
+                    )}
+                    {check.except.length > 0 && (
+                        <ul className="flex flex-col gap-2">
+                            {check.except.map((path, index) => (
+                                <li
+                                    key={index}
+                                    className="flex items-start gap-2"
+                                >
+                                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                        <Input
+                                            aria-label={`Path without the check ${index + 1}`}
+                                            value={path}
+                                            placeholder="/webhooks"
+                                            spellCheck={false}
+                                            autoComplete="off"
+                                            className="font-mono"
+                                            aria-invalid={Boolean(
+                                                errors[
+                                                    `botCheck.except.${index}`
+                                                ],
+                                            )}
+                                            onChange={(event) =>
+                                                setCheck({
+                                                    except: check.except.map(
+                                                        (item, i) =>
+                                                            i === index
+                                                                ? event.target
+                                                                      .value
+                                                                : item,
+                                                    ),
+                                                })
+                                            }
+                                        />
+                                        <InputError
+                                            message={
+                                                errors[
+                                                    `botCheck.except.${index}`
+                                                ]
+                                            }
+                                        />
+                                    </div>
+                                    <RemoveButton
+                                        label={`Remove path without the check ${path || index + 1}`}
+                                        onClick={() =>
+                                            setCheck({
+                                                except: check.except.filter(
+                                                    (_, i) => i !== index,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <AddButton
+                            limit={limit}
+                            disabled={check.except.length >= limit}
+                            onClick={() =>
+                                setCheck({ except: [...check.except, ''] })
+                            }
+                        >
+                            Exclude a path
+                        </AddButton>
+                        <span className="type-small text-muted-foreground">
+                            Pages under these paths never show the check, such
+                            as /webhooks.
+                        </span>
+                    </div>
+                    <p className="type-small text-muted-foreground">
+                        This slows down mass scrapers. A determined crawler with
+                        a real browser can still get through.
+                    </p>
+                    {domain.throughCloudflare && (
+                        <p className="type-small text-muted-foreground">
+                            Cloudflare’s Bot Fight Mode can do this before
+                            requests reach your server. Both can be on.
+                        </p>
+                    )}
+                    {signIn && (
+                        <p className="type-small text-muted-foreground">
+                            Sign-in protection is on for this environment, so
+                            visitors don’t see the check while it stays on.
+                        </p>
+                    )}
+                    {update.length > 0 && (
+                        <p className="type-small text-muted-foreground">
+                            Update {update.join(', ')} so{' '}
+                            {update.length === 1 ? 'it shows' : 'they show'} the
+                            check. Until then{' '}
+                            {update.length === 1 ? 'it serves' : 'they serve'}{' '}
+                            this domain without it.
+                        </p>
+                    )}
+                    <InputError message={errors['botCheck.except']} />
                 </>
             )}
         </Group>

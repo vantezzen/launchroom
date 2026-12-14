@@ -56,6 +56,10 @@ final class FileSniffer
             return new SniffResult('mongodb_archive', $compressed, 'mongodb', $this->mongoServerVersion($bytes));
         }
 
+        if (strlen($bytes) >= 512 && substr($bytes, 257, 5) === 'ustar') {
+            return $this->meilisearchDump($bytes, $compressed);
+        }
+
         $text = substr($bytes, 0, self::TEXT_LIMIT);
 
         if (str_contains($text, "\0") || ! mb_check_encoding($this->trimTornRune($text), 'UTF-8')) {
@@ -137,7 +141,7 @@ final class FileSniffer
         }
 
         if ($result->format === null) {
-            return 'launchroom couldn’t recognise this file. Supported: pg_dump -Fc or plain SQL (.sql, .sql.gz), mysqldump SQL, mongodump --archive, Redis or Valkey RDB files.';
+            return 'launchroom couldn’t recognise this file. Supported: pg_dump -Fc or plain SQL (.sql, .sql.gz), mysqldump SQL, mongodump --archive, Redis or Valkey RDB files, Meilisearch dumps.';
         }
 
         if (! in_array($result->format, $import->formats, true)) {
@@ -431,6 +435,33 @@ final class FileSniffer
         }
 
         return null;
+    }
+
+    /**
+     * A Meilisearch dump (D161): a gzipped tar whose first entries are the
+     * dump's own files. Its version is in metadata.json, usually the last
+     * entry, so it is only read when it is within the inflated start;
+     * launchroomd reads the whole file and checks it.
+     */
+    private function meilisearchDump(string $bytes, bool $compressed): SniffResult
+    {
+        [$entries] = $this->tarEntries($bytes);
+        $names = array_map(static fn (string $name): string => (string) preg_replace('~^\./~', '', $name), $entries);
+        $own = ['metadata.json', 'keys.jsonl', 'instance_uid.uuid', 'experimental-features.json', 'network.json', 'webhooks.json', 'tasks/queue.jsonl', 'batches/queue.jsonl'];
+        $isDump = array_any($names, static fn (string $name): bool => in_array($name, $own, true) || str_starts_with($name, 'indexes/'));
+
+        if (! $isDump) {
+            return SniffResult::unrecognised();
+        }
+
+        $version = null;
+        $at = strpos($bytes, '{"dumpVersion"');
+
+        if ($at !== false && preg_match('/"dbVersion"\s*:\s*"([0-9]+\.[0-9]+(?:\.[0-9]+)?)"/', substr($bytes, $at, 512), $m) === 1) {
+            $version = $m[1];
+        }
+
+        return new SniffResult('meilisearch_dump', $compressed, 'meilisearch', $version);
     }
 
     /**

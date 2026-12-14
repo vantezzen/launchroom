@@ -140,6 +140,8 @@ final readonly class MongoDb implements DatabaseEngineDriver
                 'MONGOPASSWORD' => "\${{{$slug}.MONGOPASSWORD}}",
                 'MONGODATABASE' => "\${{{$slug}.MONGODATABASE}}",
             ],
+            // Only Valkey and Redis hold a Next.js cache (D155).
+            ConnectionStyle::NextCache, ConnectionStyle::Api, ConnectionStyle::Smtp => [],
         };
     }
 

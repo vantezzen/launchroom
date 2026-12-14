@@ -177,7 +177,7 @@ final readonly class DeployPreview
         foreach ($revision->spec->services as $id => $service) {
             $instance = $instances->get($service->instanceId);
 
-            if (! $service->enabled || $service->kind->isBuilt() || isset($revision->spec->sharedServices[$id]) || ! $instance instanceof ServiceInstance || $instance->active_deployment_id !== null) {
+            if (! $service->enabled || self::fromRepository($revision->spec, $service) || isset($revision->spec->sharedServices[$id]) || ! $instance instanceof ServiceInstance || $instance->active_deployment_id !== null) {
                 continue;
             }
 
@@ -237,13 +237,26 @@ final readonly class DeployPreview
     }
 
     /**
+     * Built from the repository: apps and their workers and crons. A cron of
+     * an image service (D152) starts with the image, like other services.
+     */
+    private static function fromRepository(EnvironmentSpec $spec, ServiceSpec $service): bool
+    {
+        if (! $service->kind->isBuilt()) {
+            return false;
+        }
+
+        return $service->parentId === null || $spec->service($service->parentId)?->kind->isBuilt() === true;
+    }
+
+    /**
      * Built (Git-sourced) services, parents before their workers/crons.
      *
      * @return array<string, ServiceSpec>
      */
     private function appServices(EnvironmentSpec $spec): array
     {
-        $services = array_filter($spec->services, static fn (ServiceSpec $service): bool => $service->enabled && $service->kind->isBuilt());
+        $services = array_filter($spec->services, static fn (ServiceSpec $service): bool => $service->enabled && self::fromRepository($spec, $service));
         uasort($services, static fn (ServiceSpec $a, ServiceSpec $b): int => ($a->parentId === null ? 0 : 1) <=> ($b->parentId === null ? 0 : 1));
 
         return $services;
@@ -267,7 +280,7 @@ final readonly class DeployPreview
             $instance = $instances->get($service->instanceId);
             $workspace = $instance instanceof ServiceInstance ? ($instance->plan->summary ?? $instance->activeDeployment?->plan?->summary)?->workspace : null;
 
-            if ($service->kind->isBuilt() && (! $source instanceof GitSource || WatchPaths::matches(WatchPaths::effective($service->build->watchPaths, $source->rootDirectory, $workspace), $files))) {
+            if (self::fromRepository($spec, $service) && (! $source instanceof GitSource || WatchPaths::matches(WatchPaths::effective($service->build->watchPaths, $source->rootDirectory, $workspace), $files))) {
                 $changed[$id] = true;
             }
         }
@@ -277,7 +290,7 @@ final readonly class DeployPreview
             $slugs = array_map(static fn (string $id): string => $spec->services[$id]->slug, array_keys($changed));
 
             foreach ($spec->services as $id => $service) {
-                if (isset($changed[$id]) || ! $service->kind->isBuilt()) {
+                if (isset($changed[$id]) || ! self::fromRepository($spec, $service)) {
                     continue;
                 }
 

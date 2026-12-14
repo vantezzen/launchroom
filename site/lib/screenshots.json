@@ -44,6 +44,21 @@
       "blur": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAwAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaWM+ADcsNvvIAP7w6eUHz7aK2ztYdAjDUARgO8k4GgAeBHN/iemaf6vnbxVVQAA="
     }
   },
+  "add-database-meilisearch": {
+    "alt": "Add a database sheet with Meilisearch selected (Search) next to PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB and ClickHouse, version Meilisearch 1.60 recommended and service name meilisearch.",
+    "caption": "Meilisearch in the Add a database sheet, with 1.60 as the default.",
+    "scale": 2,
+    "light": {
+      "width": 1120,
+      "height": 1640,
+      "blur": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAABQAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaWHgADbcDKK1wAD+8cwkYeQ0ciZWOF/ZB2Cdst4I9yAly9nTnkcTks2sE6SgAAA="
+    },
+    "dark": {
+      "width": 1120,
+      "height": 1640,
+      "blur": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAwAwCdASoQABcAPtFUo0uoJKMhsAgBABoJaWHgADamNf6AAP7w7PetReHSqEKorx4De7b1kHAvOyl7GjX7Dy5IyMvwRysAAAA="
+    }
+  },
   "add-server": {
     "alt": "Add a server, step Connect: a one-line install command with OS tabs and a Copy button, and a mini PC illustration waiting for the server to connect.",
     "caption": "One command on any Linux machine. It connects out, so there is nothing to open.",
@@ -209,6 +224,21 @@
       "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAwCdASoQAB0APtFUo0uoJKMhsAgBABoJaQAAW/ChFYLC5jsgAP72jCakaahvDJpDY8wemhGi4vDUmAAAAA=="
     }
   },
+  "bot-protection-challenge": {
+    "alt": "The edge's check page for shop.example.com: Checking your browser, one sentence explaining the check, a progress bar and the status line Checking.",
+    "caption": "What a visitor sees for about a second before the site opens.",
+    "scale": 2,
+    "light": {
+      "width": 1760,
+      "height": 1040,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAkAAsBMJaQAA3AA/vd2/PwP6EZJ4AA="
+    },
+    "dark": {
+      "width": 1760,
+      "height": 1040,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbqyjTCOAAA"
+    }
+  },
   "bucket-add": {
     "alt": "Add a bucket sheet: service name storage, a bucket named uploads with a Private switch, Add bucket, and notes that public files can be read by anyone with their URL and that keys are generated per environment.",
     "caption": "Add a Bucket service from the canvas.",
@@ -222,6 +252,21 @@
       "width": 1120,
       "height": 980,
       "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQAA4AAsBMJaQAAudGtgJ6AAD++Frp86PR3jvctxx7egmoOIvefGIAAAA="
+    }
+  },
+  "bucket-copy-on-another-server": {
+    "alt": "Copy on another server: Copy on server-2: in sync, 5,120 files (2.0 GB), last synced 02:04 PM, Deletions held and Stop keeping a copy; a warning that 1,240 files on the copy were deleted here and launchroom stopped mirroring deletions because that's more than a tenth of the files, with Delete them on the copy too.",
+    "caption": "The copy on server-2, with deletions held back by the safety stop.",
+    "scale": 2,
+    "light": {
+      "width": 1536,
+      "height": 674,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vZk63vHB4mHsF5AAA=="
+    },
+    "dark": {
+      "width": 1536,
+      "height": 674,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vXHmlSrItTETAAAAA=="
     }
   },
   "bucket-where-files-live": {
@@ -594,6 +639,21 @@
       "blur": "data:image/webp;base64,UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoQAAQAAsBMJaQAA3AA/vXvd0AAAA=="
     }
   },
+  "domain-bot-protection": {
+    "alt": "Bot protection section of a domain's routing: On, with /webhooks and /embed excluded and the note that a determined crawler with a real browser can still get through.",
+    "caption": "Bot protection per domain, in the domain's Routing section.",
+    "scale": 2,
+    "light": {
+      "width": 1324,
+      "height": 542,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAcAAsBMJaQAA3AA/va1DTYVhbpJj3S7EAAA"
+    },
+    "dark": {
+      "width": 1324,
+      "height": 542,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vViXgidWwqlEiAAAA=="
+    }
+  },
   "domain-rate-limit": {
     "alt": "Rate limit section of a domain's routing: Block, a rule for /login at Sign-in and forms, 10 per minute, a rule for the whole domain at 600 per minute, /health excluded, with Add rule and Exclude a path.",
     "caption": "Rate limits per domain and path, in the domain's Routing section.",
@@ -699,6 +759,21 @@
       "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vZ2Fudy32WsslAhmf5ACYAAAA=="
     }
   },
+  "external-services-connection": {
+    "alt": "The Connection settings of an external Postgres service: where it is, its connection URL set as a secret, and the variable names a connection gives an app.",
+    "caption": "A database at a provider as an external service",
+    "scale": 2,
+    "light": {
+      "width": 2300,
+      "height": 1800,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoQAA0AAsBMJaQAAu19bLCAAP76FbBVHobg035qmC58F8yftfjsspVUpgAAAA=="
+    },
+    "dark": {
+      "width": 2300,
+      "height": 1800,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAA0AAsBMJaQAAu18L7gAAP75HCOGeQLNdEMPo/GU66r5DBapFEe64AA="
+    }
+  },
   "git-providers": {
     "alt": "Git settings: connected Forgejo, GitLab and a second Forgejo, plus two plain git servers, and a Connect another place section for GitHub, GitLab, Gitea or Forgejo, and any git server.",
     "caption": "Connect GitHub, GitLab, Gitea, Forgejo or any git server.",
@@ -759,6 +834,21 @@
       "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vbHeEHq2Xv/2dXbdKTJ0wAAAA=="
     }
   },
+  "image-cron": {
+    "alt": "The Add a cron sheet with nginx's image service web chosen under Runs the image of, a cron named cleanup and its shell command, over a canvas with the web service.",
+    "caption": "A cron that runs the image of an image service.",
+    "scale": 2,
+    "light": {
+      "width": 2880,
+      "height": 2000,
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAADQAQCdASoQAAsAAsBMJaQAAud+N4bwAAD+7f2R9XgujiTw+O4hcgMTAAA="
+    },
+    "dark": {
+      "width": 2880,
+      "height": 2000,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcb6Zm4aW5fNShFmAAA"
+    }
+  },
   "import-sources": {
     "alt": "Import from another platform, step Source of five: under Self-hosted panels, cards for Dokploy, Coolify, CapRover and Portainer, each saying what comes across.",
     "caption": "Pick the platform you move from. Each card says what comes across.",
@@ -772,6 +862,36 @@
       "width": 1616,
       "height": 956,
       "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vXDBpfuqUpiU7maCwpU0ehQAA=="
+    }
+  },
+  "installer": {
+    "alt": "The launchroom installer in a terminal: a progress bar at 4 of 5, three finished steps with check marks, the running step with its elapsed time and the last line of its output in gray, and the pending step below.",
+    "caption": "The installer while it starts launchroom",
+    "scale": 2,
+    "light": {
+      "width": 1972,
+      "height": 658,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAUAAsBMJaQAA3AA/vdTiw23cvA2+teQAA=="
+    },
+    "dark": {
+      "width": 1972,
+      "height": 658,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAUAAsBMJaQAA3AA/vbG/YSixDJ5/i+AAA=="
+    }
+  },
+  "installer-done": {
+    "alt": "The launchroom installer after a fresh install: all five steps checked, then the dashboard address, the one-time setup link, where the keys are and the helper commands.",
+    "caption": "The installer's last screen",
+    "scale": 2,
+    "light": {
+      "width": 1972,
+      "height": 1246,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAADQAQCdASoQAAoAAsBMJaQAAxf9pbkjZAD++L5ZRPWF1moEAAA="
+    },
+    "dark": {
+      "width": 1972,
+      "height": 1246,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAoAAsBMJaWDrAGIAAD+9noL9FVHEjGuAIvSxwAAAA=="
     }
   },
   "logs": {
@@ -819,6 +939,36 @@
       "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaWZAADcn9wAA/vGtZe3UlD6sbJUBiV14GDggAAA="
     }
   },
+  "next-cache-canvas": {
+    "alt": "The canvas: a Next.js app with two replicas connected to its cache node, the edge labelled Next.js cache",
+    "caption": "A Next.js app at two replicas and the cache node launchroom added with them.",
+    "scale": 2,
+    "light": {
+      "width": 1757,
+      "height": 988,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vdw5O3aAAAA"
+    },
+    "dark": {
+      "width": 1757,
+      "height": 988,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbrC5J/CL/CdwAAAA=="
+    }
+  },
+  "next-cache-review": {
+    "alt": "Review and apply: the app rebuilds once and the new cache node, each with one line saying why",
+    "caption": "Review & apply says why the cache node and the rebuild are in the change.",
+    "scale": 2,
+    "light": {
+      "width": 1123,
+      "height": 1087,
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAADwAQCdASoQAA8AAsBMJaQAAxZr7J2mXgAA/vjPMhEeAPzFNas859X8AAA="
+    },
+    "dark": {
+      "width": 1123,
+      "height": 1087,
+      "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAADQAQCdASoQAA8AAsBMJZwAAxZr4T0ZQAD+95D5YkMxxy2yQIql0kbx+AAAAA=="
+    }
+  },
   "onboarding": {
     "alt": "Get started page: 'You're all set', 5 of 5 with the server connected, GitHub skipped, a free address for apps, the first app set up and backups off the server.",
     "caption": "A short checklist from first server to first backup. Nothing here is urgent.",
@@ -832,6 +982,21 @@
       "width": 2880,
       "height": 1800,
       "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAoAAsBMJaQAAueJS9cgAP768IiiXKSeoBnHgXB8YAAA"
+    }
+  },
+  "outside-services": {
+    "alt": "The review sheet of outside services found in a project's variables: Stripe, Sentry and OpenAI, each with the apps and variable names that use it and a button to put it on the canvas.",
+    "caption": "Outside services found in a project's variables",
+    "scale": 2,
+    "light": {
+      "width": 2320,
+      "height": 1520,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADQAQCdASoQAAoAAsBMJaQAAu18tJDgAAD+8ApiZ4kgyoab6TNbp2KpGjapeLwD4JhcYzF4EAA="
+    },
+    "dark": {
+      "width": 2320,
+      "height": 1520,
+      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoQAAoAAsBMJaQAAugxWaCWAAD++u8ST07GDrq3jt4ttBiHXn+bGkYsysoGZAAA"
     }
   },
   "pitr": {
@@ -952,6 +1117,21 @@
       "width": 2300,
       "height": 960,
       "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAcAAsBMJaQAA3AA/vZFhIWB9GzUjgAAAA=="
+    }
+  },
+  "replica-hint": {
+    "alt": "Analytics, Resources tab: a card saying web could use another replica, its replica used 96% of its CPU and slow requests went from 97 ms to 486 ms, with Add a replica and Dismiss, above the CPU, memory, response time and bandwidth cards.",
+    "caption": "The hint, with the numbers behind it.",
+    "scale": 2,
+    "light": {
+      "width": 2880,
+      "height": 2000,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcsXdvneAAA"
+    },
+    "dark": {
+      "width": 2880,
+      "height": 2000,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAACwAQCdASoQAAsAAsBMJaQAAudIBPsAAP76Zg2G/IjpdsfAAAA="
     }
   },
   "restore-dialog": {
@@ -1177,6 +1357,21 @@
       "width": 2880,
       "height": 1920,
       "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoQAAsAAsBMJaQAAltASAAA/vqOyKR0DdfndRtq/1hcWJPjHAAAAA=="
+    }
+  },
+  "set-up-dns": {
+    "alt": "Set up DNS: the changes before applying. For example.com it replaces an A record and adds an AAAA record while mail records stay; for www.example.com it removes an A record and adds a CNAME; shop.other.org is refused because the token can't reach its zone. Buttons Cancel and Apply 4 changes.",
+    "caption": "Every record change, before anything is written.",
+    "scale": 2,
+    "light": {
+      "width": 2220,
+      "height": 1094,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAgAAsBMJaQAAudmbQzwAP75cCGnRDgqt6MIsoR0AAAA"
+    },
+    "dark": {
+      "width": 2220,
+      "height": 1094,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAACwAQCdASoQAAgAAsBMJaQAAud8e1QAAP75FYZcynkbSyZ8MYAAAA=="
     }
   },
   "settings-search": {

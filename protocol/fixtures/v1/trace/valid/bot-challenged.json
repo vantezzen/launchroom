@@ -1,0 +1,21 @@
+{
+  "description": "The bot protection module served its challenge page to a browser that hadn't passed yet (origin 8 edge, status 200, tag 0x13 outcome 1; D158).",
+  "keyId": 42,
+  "nonce": "a0a1a2a3a4a5a6a7a8a9aa21",
+  "payload": "0108000001a1f3ad8e7b02103f1c9a2e8b7d4e6fa5b4c3d2e1f00a1b03100000000000000000000000000007360e0410000000000000000000000000000063410510000000000000000000000000000ced81070347455408012f0901030a0200c80b01080c040000019c130101",
+  "fields": {
+    "receivedAt": 1795089600123,
+    "requestId": "3f1c9a2e-8b7d-4e6f-a5b4-c3d2e1f00a1b",
+    "edge": "srv_0000000000000000000000EDGE",
+    "route": "rt_00000000000000000000000RT1",
+    "service": "sin_0000000000000000000000SVC1",
+    "method": "GET",
+    "path": "/",
+    "protocol": 3,
+    "status": 200,
+    "origin": 8,
+    "edgeTime": 412,
+    "bot": 1
+  },
+  "header": "lr1.AQAAACqgoaKjpKWmp6ipqiH1BGW89PY8JQhI8IqPW0HESAuCo-vwUi_S8opuNGAdgKBqNza3_VRtzpxX2JCM5uNeksplxUEt8IxJwE7S5xZQXEl7vYSvc-F_MH1dsJ-s_BAUxcR3P5vhIXzSFCJo9SdzwTNCNEFSG55qM3zXDjjcubZuehN26Lf_we8L2w"
+}

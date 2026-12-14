@@ -213,10 +213,34 @@ type NextBuildInfo struct {
 	ImageOptimization bool `json:"imageOptimization"`
 	Sharp             bool `json:"sharp"`
 	// CacheHandler says whether a cacheHandler/cacheHandlers is configured (shared ISR cache).
-	CacheHandler bool            `json:"cacheHandler"`
-	Routes       NextRouteCounts `json:"routes"`
+	CacheHandler bool `json:"cacheHandler"`
+	// CacheHandlerSource says whose: the adapter's shared cache
+	// (LAUNCHROOM_NEXT_CACHE=redis, D155) or the app's own. Empty without one,
+	// and from adapters before 0.3.0.
+	CacheHandlerSource NextCacheHandler `json:"cacheHandlerSource,omitzero"`
+	Routes             NextRouteCounts  `json:"routes"`
 	// ISRRoutes are prerendered paths with time-based revalidation (first 32).
 	ISRRoutes []HTTPPath `json:"isrRoutes,omitzero" jsonschema:"nullable,maxItems=32"`
+}
+
+// NextCacheHandler says whose cache handler a Next.js build uses.
+type NextCacheHandler string
+
+const (
+	// NextCacheHandlerLaunchroom is the adapter's shared cache handlers (D155).
+	NextCacheHandlerLaunchroom NextCacheHandler = "launchroom"
+	// NextCacheHandlerOwn is a cacheHandler/cacheHandlers from next.config.
+	NextCacheHandlerOwn NextCacheHandler = "own"
+)
+
+var nextCacheHandlers = []string{string(NextCacheHandlerLaunchroom), string(NextCacheHandlerOwn)}
+
+// ProtocolSchema implements SchemaDescriber.
+func (NextCacheHandler) ProtocolSchema() ScalarSchema { return enumSchema(nextCacheHandlers) }
+
+// Validate checks the value.
+func (v NextCacheHandler) Validate() error {
+	return checkEnum("Next.js cache handler", string(v), nextCacheHandlers)
 }
 
 // NextRouteCounts counts the user-facing outputs of a Next.js build.
@@ -261,6 +285,12 @@ func (n *NextBuildInfo) validate(e *errs, p string) {
 	for _, c := range counts {
 		if c.v < 0 || c.v > maxNextCount {
 			e.addf(p+".routes."+c.name, "must be between 0 and %d", maxNextCount)
+		}
+	}
+	if n.CacheHandlerSource != "" {
+		e.check(p+".cacheHandlerSource", n.CacheHandlerSource)
+		if !n.CacheHandler {
+			e.addf(p+".cacheHandlerSource", "set without a cache handler")
 		}
 	}
 	checkCount(e, p+".isrRoutes", len(n.ISRRoutes), 0, maxNextISRRoutes)

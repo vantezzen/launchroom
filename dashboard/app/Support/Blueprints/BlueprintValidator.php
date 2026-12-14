@@ -15,11 +15,13 @@ use App\Data\Forms\NumberRangeData;
 use App\Data\Services\BucketSource;
 use App\Data\Services\CronRequest;
 use App\Data\Services\DeploySettings;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ScheduleSettings;
 use App\Enums\ServiceKind;
 use App\Enums\WorkloadCapability;
+use App\Exceptions\DomainRuleViolation;
 use App\Support\Connections\ProvidedVariables;
 use App\Support\Cron\CronGrammar;
 use App\Support\Cron\CronRequestRules;
@@ -114,6 +116,17 @@ final class BlueprintValidator
         return array_values(array_unique($errors));
     }
 
+    private static function externalUsable(ExternalSource $source): bool
+    {
+        try {
+            $source->assertUsable();
+        } catch (DomainRuleViolation) {
+            return false;
+        }
+
+        return true;
+    }
+
     public static function isValid(ProjectBlueprint $blueprint): bool
     {
         return self::errors($blueprint) === [];
@@ -141,8 +154,9 @@ final class BlueprintValidator
             ServiceKind::App => $service->build instanceof BlueprintBuild && count($sources) === 1,
             ServiceKind::Database => $service->database instanceof BlueprintDatabase && count($sources) === 1,
             ServiceKind::Bucket => $sources === [] && $service->buckets !== [] && count($service->buckets) <= BucketSource::MAX_BUCKETS,
+            ServiceKind::External => $sources === [] && $service->external instanceof ExternalSource && self::externalUsable($service->external),
             // A request-path cron (D139) requests a path instead of running a command.
-            ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($byKey[$service->parent] ?? null)?->kind === ServiceKind::App
+            ServiceKind::Worker, ServiceKind::Cron => $sources === [] && $service->parent !== null && ($parentKind = ($byKey[$service->parent] ?? null)?->kind) instanceof ServiceKind && $service->kind->acceptsParent($parentKind)
                 && ($service->startCommand !== null || $service->schedule?->request instanceof CronRequest)
                 && ($service->kind === ServiceKind::Cron) === $service->schedule instanceof ScheduleSettings,
         };
@@ -153,8 +167,9 @@ final class BlueprintValidator
                 ServiceKind::App => 'a build and nothing else',
                 ServiceKind::Database => 'a database engine and nothing else',
                 ServiceKind::Bucket => 'one to '.BucketSource::MAX_BUCKETS.' buckets and nothing else',
+                ServiceKind::External => 'a preset and nothing else',
                 ServiceKind::Worker => 'an app as its parent and a start command, and no schedule',
-                ServiceKind::Cron => 'an app as its parent, a schedule and a start command or a path to request',
+                ServiceKind::Cron => 'an app or image service as its parent, a schedule and a start command or a path to request',
             }.'.';
         }
 
@@ -336,7 +351,7 @@ final class BlueprintValidator
                 continue;
             }
 
-            if ($target->kind !== ServiceKind::Database && ! $target->kind->isWeb()) {
+            if ($target->kind !== ServiceKind::Database && $target->kind !== ServiceKind::External && ! $target->kind->isWeb()) {
                 $errors[] = "{$key}: {$connection->to} has no address to connect to.";
             }
 
@@ -351,29 +366,40 @@ final class BlueprintValidator
     }
 
     /**
+     * What is wrong with a cron schedule, without the service's key
+     * (templates name the Compose service instead).
+     *
      * @return list<string>
      */
-    private static function schedule(ScheduleSettings $schedule, string $key): array
+    public static function scheduleProblems(ScheduleSettings $schedule): array
     {
         $errors = [];
 
         if (($problem = CronGrammar::error($schedule->cron)) !== null) {
-            $errors[] = "{$key}: {$problem}";
+            $errors[] = $problem;
         }
 
         if (($problem = CronGrammar::timeZoneError($schedule->timeZone)) !== null) {
-            $errors[] = "{$key}: {$problem}";
+            $errors[] = $problem;
         }
 
         if ($schedule->timeoutSeconds !== null && ($schedule->timeoutSeconds < ScheduleSettings::MIN_TIMEOUT_SECONDS || $schedule->timeoutSeconds > ScheduleSettings::MAX_TIMEOUT_SECONDS)) {
-            $errors[] = "{$key}: a run timeout is between ".ScheduleSettings::MIN_TIMEOUT_SECONDS.' seconds and 24 hours.';
+            $errors[] = 'a run timeout is between '.ScheduleSettings::MIN_TIMEOUT_SECONDS.' seconds and 24 hours.';
         }
 
         foreach ($schedule->request instanceof CronRequest ? CronRequestRules::errors($schedule->request) : [] as $field => $problem) {
-            $errors[] = "{$key}: request {$field}: {$problem}";
+            $errors[] = "request {$field}: {$problem}";
         }
 
         return $errors;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function schedule(ScheduleSettings $schedule, string $key): array
+    {
+        return array_map(static fn (string $problem): string => "{$key}: {$problem}", self::scheduleProblems($schedule));
     }
 
     /**

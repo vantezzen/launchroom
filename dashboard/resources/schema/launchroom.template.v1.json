@@ -392,7 +392,8 @@
                                 "redis",
                                 "valkey",
                                 "mongodb",
-                                "clickhouse"
+                                "clickhouse",
+                                "meilisearch"
                             ]
                         },
                         "version": {

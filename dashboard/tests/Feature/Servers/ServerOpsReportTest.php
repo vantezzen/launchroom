@@ -205,6 +205,21 @@ test('pulled image facts, pull failures, crashes and cron runs are recorded from
     expect($runs)->toHaveCount(2)
         ->and($runs[0]->exit_code)->toBe(2)
         ->and($runs[1]->finished_at)->toBeNull();
+
+    // A run shorter than a report whose exit arrives before its start is one run, not an open one.
+    resolve(RecordReport::class)->handle($server, workloadReport($server, 5, events: [
+        $event(23, 'exited', '2026-11-17T12:02:00Z', ['exitCode' => 0]),
+        $event(25, 'exited', '2026-11-17T12:03:00Z', ['exitCode' => 0]),
+    ]));
+    resolve(RecordReport::class)->handle($server, workloadReport($server, 6, events: [
+        $event(24, 'started', '2026-11-17T12:03:00Z'),
+    ]));
+    $runs = DB::table('cron_runs')->where('service_instance_id', $instance->id)->orderBy('id')->get();
+    expect($runs)->toHaveCount(3)
+        ->and($runs[1]->exit_code)->toBe(0)
+        ->and($runs[2]->started_at)->not->toBeNull()
+        ->and($runs[2]->finished_at)->not->toBeNull()
+        ->and(DB::table('cron_runs')->where('service_instance_id', $instance->id)->whereNull('finished_at')->count())->toBe(0);
 });
 
 test('a failing health check keeps what the answer means and its first bytes', function (): void {

@@ -28,7 +28,11 @@ use Spatie\LaravelData\Data;
  * the `rateLimit` feature, D147): requests per visitor, never on redirect,
  * stopped or maintenance routes. `static` (edges with the `edgeStatic`
  * feature, D149): the route serves a static site's files (no upstreams),
- * and a path's `static` serves that path from one.
+ * and a path's `static` serves that path from one. `botCheck` (edges with
+ * the `botCheck` feature, D158): browser-looking visitors that haven't
+ * passed see a short check page first (`on`), or are only counted
+ * (`log`); never on redirect, stopped, maintenance, protected or
+ * client-certificate routes.
  */
 final class RouteSpec extends Data
 {
@@ -43,6 +47,7 @@ final class RouteSpec extends Data
      * @param  list<array{prefix: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, strip?: bool, service?: string, static?: array{site: string, spa?: true, base?: string, fallback?: list<string>}}>|null  $paths  longest prefix first
      * @param  list<string>|null  $allowFrom  canonical client prefixes ("203.0.113.7/32")
      * @param  array{mode: string, rules: list<array{prefix?: string, requests: int, windowSeconds: int}>, except?: list<string>}|null  $rateLimit
+     * @param  array{mode: string, except?: list<string>}|null  $botCheck
      */
     public function __construct(
         public string $id,
@@ -66,6 +71,7 @@ final class RouteSpec extends Data
         public bool $maintenance = false,
         public ?array $rateLimit = null,
         public ?RouteStatic $static = null,
+        public ?array $botCheck = null,
     ) {}
 
     public static function fromProtocol(object $wire): self
@@ -161,6 +167,17 @@ final class RouteSpec extends Data
             ];
         }
 
+        $botCheck = null;
+        $botCheckWire = Wire::object($wire, 'botCheck');
+
+        if ($botCheckWire !== null) {
+            $except = Wire::strings($botCheckWire, 'except');
+            $botCheck = [
+                'mode' => Wire::string($botCheckWire, 'mode'),
+                ...($except === null || $except === [] ? [] : ['except' => $except]),
+            ];
+        }
+
         $static = Wire::object($wire, 'static');
 
         return new self(
@@ -182,6 +199,7 @@ final class RouteSpec extends Data
             Wire::nullableBool($wire, 'maintenance') ?? false,
             $rateLimit,
             $static === null ? null : RouteStatic::fromProtocol($static),
+            $botCheck,
         );
     }
 
@@ -328,6 +346,10 @@ final class RouteSpec extends Data
 
         if ($this->static instanceof RouteStatic) {
             $wire['static'] = $this->static->toProtocol();
+        }
+
+        if ($this->botCheck !== null) {
+            $wire['botCheck'] = $this->botCheck;
         }
 
         return $wire;

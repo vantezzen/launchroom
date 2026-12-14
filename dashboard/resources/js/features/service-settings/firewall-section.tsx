@@ -25,6 +25,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { botCheckLine } from '@/features/security/bot-check-line';
 import { requestJson } from '@/lib/http';
 import { index as securityRoute } from '@/routes/security';
 import { show as firewallRoute } from '@/routes/security/firewall';
@@ -276,6 +277,12 @@ export function FirewallSection({ context }: { context: SettingsContext }) {
                             data.rateLimited + data.rateDetected > 0) && (
                             <p className="border-t px-5 py-3 type-small text-muted-foreground">
                                 {rateLimitLine(data)}
+                            </p>
+                        )}
+                        {botCheckLine(data.botCheck, 'last 7 days') !==
+                            null && (
+                            <p className="border-t px-5 py-3 type-small text-muted-foreground">
+                                {botCheckLine(data.botCheck, 'last 7 days')}
                             </p>
                         )}
                     </SettingsCard>

@@ -152,6 +152,8 @@ abstract readonly class MySqlCompatible implements DatabaseEngineDriver
                 "{$prefix}_PASSWORD" => "\${{{$slug}.{$k['password']}}}",
                 "{$prefix}_DATABASE" => "\${{{$slug}.{$k['database']}}}",
             ],
+            // Only Valkey and Redis hold a Next.js cache (D155).
+            ConnectionStyle::NextCache, ConnectionStyle::Api, ConnectionStyle::Smtp => [],
         };
     }
 

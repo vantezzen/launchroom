@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Canvas\DetectedPlanData;
 use App\Data\Protocol\V1\BuildSummary;
+use App\Data\Protocol\V1\EnvAlias;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
@@ -18,6 +19,7 @@ use App\Data\Variables\SystemVariableData;
 use App\Data\Variables\VariableRowData;
 use App\Data\Variables\VariableTargetChipData;
 use App\Enums\DeploymentStatus;
+use App\Enums\EnvAliasSource;
 use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
 use App\Enums\VariableExposure;
@@ -274,8 +276,12 @@ final readonly class ServiceVariablesView
         if ($summary instanceof BuildSummary) {
             $framework = $summary->framework === null ? 'the framework' : DetectedPlanData::frameworkLabel($summary->framework);
 
+            $edges = array_any($summary->envAliases ?? [], static fn (EnvAlias $alias): bool => $alias->from === EnvAliasSource::TrustedProxyAddresses)
+                ? SystemVariables::edgeAddresses($environment->team_id)
+                : [];
+
             foreach ($summary->envAliases ?? [] as $alias) {
-                $value = SystemVariables::source($alias->from, $effective, $environment->network_subnet);
+                $value = SystemVariables::source($alias->from, $effective, $environment->network_subnet, $edges);
 
                 if ($value !== null && $value !== '' && ! isset($rows[$alias->name])) {
                     $rows[$alias->name] = new SystemVariableData($alias->name, $value, "Set from {$alias->from->value} for {$framework}", isset($winners[$alias->name]));

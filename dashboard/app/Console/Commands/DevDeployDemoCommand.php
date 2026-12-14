@@ -65,6 +65,7 @@ final class DevDeployDemoCommand extends Command
                 // The dev VM's kernel (7.0.5) is one MongoDB 8.x refuses (SERVER-121912): dev uses 7.0.
                 'mongodb' => '7.0',
                 'clickhouse' => '26.8',
+                'meilisearch' => '1.60',
                 default => '18',
             }],
         ]), $owner, $actor);

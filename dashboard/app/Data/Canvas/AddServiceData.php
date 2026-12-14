@@ -7,6 +7,7 @@ namespace App\Data\Canvas;
 use App\Data\Attributes\PublicIdOf;
 use App\Data\Services\BucketSettings;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalKey;
 use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
@@ -30,6 +31,8 @@ final class AddServiceData extends Data
      * @param  list<string>|null  $startCommand  argv, never a shell string
      * @param  list<string>|null  $connectTo  databases and Bucket services: services to connect to it right away (`svc_…`)
      * @param  list<BucketSettings>|null  $buckets  Bucket services: the buckets to create (D144)
+     * @param  list<ExternalKey>|null  $keys  external services with the key/values preset: the keys (D159)
+     * @param  array<string, string|null>|null  $values  external services: their values in this environment, field key => value (D159)
      */
     public function __construct(
         #[Min(1), Max(63)]
@@ -58,6 +61,12 @@ final class AddServiceData extends Data
         public ?array $connectTo = null,
         #[DataCollectionOf(BucketSettings::class)]
         public ?array $buckets = null,
+        /** External services: a preset id of the catalog (D162). */
+        #[Max(40)]
+        public ?string $preset = null,
+        #[DataCollectionOf(ExternalKey::class)]
+        public ?array $keys = null,
+        public ?array $values = null,
     ) {}
 
     /**
@@ -74,7 +83,11 @@ final class AddServiceData extends Data
             'parentServiceId' => ['required_if:kind,worker,cron'],
             'startCommand' => ['nullable', 'array', 'min:1', 'max:256', 'required_if:kind,worker,cron'],
             'startCommand.*' => ['string', 'max:4096'],
-            'connectTo' => ['nullable', 'array', 'max:20', 'prohibited_unless:kind,database,bucket'],
+            'connectTo' => ['nullable', 'array', 'max:20', 'prohibited_unless:kind,database,bucket,external'],
+            'preset' => ['required_if:kind,external', 'prohibited_unless:kind,external'],
+            'keys' => ['nullable', 'array', 'max:16', 'prohibited_unless:kind,external'],
+            'values' => ['nullable', 'array', 'max:32', 'prohibited_unless:kind,external'],
+            'values.*' => ['nullable', 'string', 'max:4096'],
             'buckets' => ['nullable', 'array', 'min:1', 'max:16', 'required_if:kind,bucket', 'prohibited_unless:kind,bucket'],
             'connectTo.*' => ['string', 'distinct', 'regex:'.PublicId::regex('svc')],
             'branch' => ['nullable', 'string', static function (string $attribute, mixed $value, Closure $fail): void {

@@ -50,6 +50,7 @@ final class ContainerDatabases
         'dragonflydb/dragonfly' => SourceDatabaseEngine::Dragonfly,
         'clickhouse/clickhouse-server' => SourceDatabaseEngine::ClickHouse,
         'yandex/clickhouse-server' => SourceDatabaseEngine::ClickHouse,
+        'getmeili/meilisearch' => SourceDatabaseEngine::Meilisearch,
     ];
 
     /** The engine an image runs, null for anything that isn't a known database image. */
@@ -74,6 +75,7 @@ final class ContainerDatabases
             SourceDatabaseEngine::MySql, SourceDatabaseEngine::MariaDb => 3306,
             SourceDatabaseEngine::MongoDb => 27017,
             SourceDatabaseEngine::ClickHouse => 9000,
+            SourceDatabaseEngine::Meilisearch => 7700,
             default => 6379,
         };
     }
@@ -122,6 +124,7 @@ final class ContainerDatabases
             SourceDatabaseEngine::MariaDb => 'mariadb',
             SourceDatabaseEngine::MongoDb => 'mongodb',
             SourceDatabaseEngine::ClickHouse => 'clickhouse',
+            SourceDatabaseEngine::Meilisearch => 'http',
             default => 'redis',
         };
         $logical = $engine->dumpEngine() === null || $engine === SourceDatabaseEngine::MongoDb ? null : $database;
@@ -178,6 +181,7 @@ final class ContainerDatabases
                 $first('MARIADB_DATABASE', 'MYSQL_DATABASE'),
                 $first('MARIADB_ROOT_PASSWORD', 'MYSQL_ROOT_PASSWORD'),
             ],
+            SourceDatabaseEngine::Meilisearch => [null, $first('MEILI_MASTER_KEY'), null, null],
             SourceDatabaseEngine::MongoDb => [
                 $first('MONGO_INITDB_ROOT_USERNAME', 'MONGODB_ROOT_USER') ?? ($first('MONGODB_ROOT_PASSWORD') === null ? null : 'root'),
                 $first('MONGO_INITDB_ROOT_PASSWORD', 'MONGODB_ROOT_PASSWORD'),

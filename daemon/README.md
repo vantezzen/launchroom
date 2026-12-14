@@ -45,6 +45,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `internal/build/presets` | Framework presets: pure `Propose(facts, railpackInfo)` + `Gather` of static repo facts; table tests over `internal/build/testdata/repos` |
 | `internal/build/nextadapter` | Vendored `@vantezzen/launchroom-next-adapter` build (`make next-adapter` from `packages/next-adapter`), pinned by `SHA256SUMS`; the `nextjs` preset injects it for Next ≥ 16.2 |
 | `internal/build/buildkitd` | The rootless `lr-system-buildkit` container, client over a Docker exec stream (`buildctl dial-stdio`) |
+| `internal/bucketmirror` | Standby copies of Bucket services (D160): one loop per `NodeState.bucketMirrors` entry on the primary's server, passes through `objectcopy.Mirror` (list both sides, copy new and changed objects, mirror deletions under the delete guard), rate-limited, `Report.bucketMirrors` |
 | `internal/backup` | restic (argv only) for database and volume backups, restores, WAL shipping and point-in-time recovery, restore verification ([docs/14](../docs/14-backup-and-restore.md)) |
 | `internal/session` | Interactive console and data sessions relayed through Reverb with per-session MACed frames (D35, [docs/03](../docs/03-daemon-protocol.md) §11) |
 | `internal/cleanup` | Disk cleanup on a schedule and under pressure: images beyond retention, build cache by age |
@@ -78,6 +79,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_REGISTRY_UPSTREAM` | | | `host:port` the `127.0.0.1:5000` forwarder connects to when the NodeState sets no `system.registry.forwardTo` (dev: `zot:5000`) |
 | `LR_BUILD_SLOTS` | | max(1, cores/4) | concurrent builds and plans |
 | `LR_IMPORT_JOBS` | | max(1, min(4, cores - build slots)) | jobs of a parallel Postgres copy (pg_dump/pg_restore `-j`, D145); 1 copies every database in one stream |
+| `LR_BUCKET_MIRROR_RATE` | | 50 | MiB/s that all standby copies of Bucket services on this server send together (1 to 10000, `off`: no cap; D160) |
 | `LR_BUILD_SUBNET` | | `10.232.0.0/24` | build network `lr-system-build` (gateway hosts the build registry forwarder) |
 | `LR_BUILD_INSECURE_GIT_HOSTS` | | | hosts that may be cloned over plain http (dev: `git-fixtures`) |
 | `LR_BUILDKIT_MEMORY_MB` / `LR_BUILDKIT_CPUS` | | 75% of host memory / unlimited | buildkitd container limits |

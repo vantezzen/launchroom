@@ -24,7 +24,7 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --side-by-sid
 When the installer finds a known platform's proxy on ports 80 and 443 and you run it in a terminal, it asks instead:
 
 ```text
-launchroom: Dokploy's proxy holds ports 80 and 443. Install launchroom beside it and switch later? [Y/n]
+? Dokploy's proxy holds ports 80 and 443. Install launchroom beside it and switch later? [Y/n]
 ```
 
 On a server that is part of a Docker swarm (Dokploy, CapRover and Easypanel set one up), launchroom runs beside the
@@ -35,16 +35,17 @@ swarm and never joins or leaves it. The installer warns when the swarm's address
 The installer's last screen looks like this:
 
 ```text
-launchroom: launchroom runs beside Dokploy. Until you switch, its web server waits on this server's loopback
-launchroom: and Dokploy keeps serving ports 80 and 443.
+ ✓ launchroom runs beside Dokploy
+   Until you switch, its web server waits on this server's loopback and Dokploy keeps serving ports
+   80 and 443.
 
-  Open the dashboard through an SSH tunnel. On your computer, run:
+   Open the dashboard through an SSH tunnel. On your computer, run:
 
-    ssh -L 8000:127.0.0.1:8000 root@203.0.113.7
+     ssh -L 8000:127.0.0.1:8000 root@203.0.113.7
 
-  and keep it open. Then create your account with this link. It works once, for 60 minutes:
+   Keep it open, then create your account with this link. It works once, for 60 minutes:
 
-    http://localhost:8000/setup?token=lr_setup_…
+     http://localhost:8000/setup?token=lr_setup_…
 ```
 
 An SSH tunnel forwards a port on your computer to a port on the server over your SSH connection. While the `ssh`

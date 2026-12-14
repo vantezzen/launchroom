@@ -148,6 +148,14 @@ if grep -v 'warning:' "$TMP/install.log" | grep -E 'mesh key|control plane|launc
 token="$(sed -n "s#.*https://$DOMAIN/setup?token=\(lr_setup_[A-Za-z0-9_-]*\).*#\1#p" "$TMP/install.log" | head -n 1)"
 [ -n "$token" ] || fail "no setup token printed"
 ok "setup token printed (lr_setup_…)"
+# The commands' output is in install.log (docs/11 §2.1e), never a secret.
+in_lr test -s install.log || fail "no install.log in the install folder"
+in_lr grep -q '^### \[5/5\] Connecting this server$' install.log || fail "install.log lacks the steps"
+[ "$(in_lr stat -c %a install.log)" = 600 ] || fail "install.log is not 0600"
+if in_lr grep -Fq "$token" install.log || in_lr grep -Eq 'base64:[A-Za-z0-9+/=]{20,}|lr_jt_[A-Za-z0-9_-]{20,}' install.log; then
+	fail "install.log contains a secret"
+fi
+ok "install.log written (0600), with the steps and no secrets"
 if grep -Eq 'lr_jt_[A-Za-z0-9_-]{20,}|base64:[A-Za-z0-9+/=]{20,}|hskey-' "$TMP/install.log"; then fail "install output contains a secret"; fi
 ok "no join token or APP_KEY in the output"
 rm -f "$TMP/install.log"

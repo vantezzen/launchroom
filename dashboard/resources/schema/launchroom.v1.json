@@ -62,14 +62,15 @@
             "required": ["kind"],
             "properties": {
                 "kind": {
-                    "description": "app: built from this repository. image: a prebuilt image. database: a managed engine. bucket: S3-compatible storage with its buckets. worker/cron: a process that runs the image of an app (\"of\"). Can't change once the service exists.",
+                    "description": "app: built from this repository. image: a prebuilt image. database: a managed engine. bucket: S3-compatible storage with its buckets. external: something that runs elsewhere (an email provider, a database at a provider), with its values entered per environment in the dashboard. worker/cron: a process that runs the image of another service (\"of\": an app for a worker, an app or image for a cron). Can't change once the service exists.",
                     "enum": [
                         "app",
                         "image",
                         "database",
                         "worker",
                         "cron",
-                        "bucket"
+                        "bucket",
+                        "external"
                     ]
                 },
                 "name": {
@@ -99,7 +100,8 @@
                         "redis",
                         "valkey",
                         "mongodb",
-                        "clickhouse"
+                        "clickhouse",
+                        "meilisearch"
                     ]
                 },
                 "version": {
@@ -125,6 +127,85 @@
                             "public": {
                                 "description": "Anyone with a file's URL can read that file (never list, upload or delete). Default false.",
                                 "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "external": {
+                    "description": "external: the preset, which values previews get and, for \"values\", its keys. The values themselves are never in this file.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["preset"],
+                    "properties": {
+                        "preset": {
+                            "description": "What it is: a preset of launchroom's catalog (dashboard/resources/external-services).",
+                            "enum": [
+                                "ably",
+                                "algolia",
+                                "anthropic",
+                                "auth0",
+                                "axiom",
+                                "betterstack",
+                                "brevo",
+                                "clerk",
+                                "contentful",
+                                "gemini",
+                                "groq",
+                                "lemon-squeezy",
+                                "mailgun",
+                                "mistral",
+                                "mollie",
+                                "mongodb",
+                                "mongodb-atlas",
+                                "mysql",
+                                "neon",
+                                "openai",
+                                "openrouter",
+                                "paddle",
+                                "planetscale",
+                                "planetscale-postgres",
+                                "postgres",
+                                "posthog",
+                                "postmark",
+                                "pusher",
+                                "redis",
+                                "resend",
+                                "sanity",
+                                "sendgrid",
+                                "sentry",
+                                "ses",
+                                "slack-webhook",
+                                "smtp",
+                                "stripe",
+                                "supabase",
+                                "supabase-api",
+                                "turso",
+                                "twilio",
+                                "upstash",
+                                "values",
+                                "workos"
+                            ]
+                        },
+                        "previews": {
+                            "description": "staging: staging's values (the default). none: connections inject nothing in previews. production: production's values, refused while production secrets must differ from preview.",
+                            "enum": ["staging", "none", "production"]
+                        },
+                        "keys": {
+                            "description": "values: its keys (1 to 16), each a secret unless \"secret\": false.",
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 16,
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["key"],
+                                "properties": {
+                                    "key": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                                    },
+                                    "secret": { "type": "boolean" }
+                                }
                             }
                         }
                     }
@@ -941,8 +1022,15 @@
                             "enum": ["private", "public"]
                         },
                         "style": {
-                            "description": "Names of the injected variables. url: DATABASE_URL / REDIS_URL / API_URL (default). laravel: DB_HOST, DB_PORT, … parts: <NAME>_HOST, _PORT, …",
-                            "enum": ["url", "laravel", "parts"]
+                            "description": "Names of the injected variables. url: DATABASE_URL / REDIS_URL / API_URL (default). laravel: DB_HOST, DB_PORT, … parts: <NAME>_HOST, _PORT, … next-cache: a Next.js app's shared cache (Valkey or Redis). api: an external service's provider names. smtp: an email service's SMTP_* names.",
+                            "enum": [
+                                "url",
+                                "laravel",
+                                "parts",
+                                "next-cache",
+                                "api",
+                                "smtp"
+                            ]
                         }
                     }
                 }

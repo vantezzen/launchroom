@@ -7,18 +7,37 @@ namespace App\Enums;
 use App\Support\ServerPlatform;
 
 /**
- * An engine image with extensions built in (D132): the same driver, the same
- * credentials, volume, backups and point-in-time recovery, from a pinned
- * image of its own (`launchroom.database_engines.<engine>.flavours`).
+ * A variant of an engine with the same driver and credentials. pgvector and
+ * PostGIS (D132) are images with extensions built in, from a pinned image of
+ * their own (`launchroom.database_engines.<engine>.flavours`), with the
+ * engine's volume, backups and point-in-time recovery. Cache (D155) is
+ * Valkey's own image configured as a cache: a memory limit with LRU
+ * eviction, nothing written to disk, nothing to back up.
  */
 enum DatabaseFlavour: string
 {
     case Pgvector = 'pgvector';
     case Postgis = 'postgis';
+    case Cache = 'cache';
 
     public function engine(): DatabaseEngine
     {
-        return DatabaseEngine::Postgres;
+        return match ($this) {
+            self::Pgvector, self::Postgis => DatabaseEngine::Postgres,
+            self::Cache => DatabaseEngine::Valkey,
+        };
+    }
+
+    /** It runs the engine's own image with different settings (no image of its own). */
+    public function usesEngineImage(): bool
+    {
+        return $this === self::Cache;
+    }
+
+    /** Whether it keeps data worth backing up (a cache doesn't). */
+    public function keepsData(): bool
+    {
+        return $this !== self::Cache;
     }
 
     public function label(): string
@@ -26,6 +45,7 @@ enum DatabaseFlavour: string
         return match ($this) {
             self::Pgvector => 'pgvector',
             self::Postgis => 'PostGIS',
+            self::Cache => 'Cache',
         };
     }
 
@@ -35,6 +55,7 @@ enum DatabaseFlavour: string
         return match ($this) {
             self::Pgvector => 'Vector search for AI embeddings',
             self::Postgis => 'Maps and location queries',
+            self::Cache => 'Keeps the most used keys in 64 MB, nothing on disk',
         };
     }
 
@@ -46,17 +67,18 @@ enum DatabaseFlavour: string
     public function onlyPlatform(): ?string
     {
         return match ($this) {
-            self::Pgvector => null,
+            self::Pgvector, self::Cache => null,
             self::Postgis => ServerPlatform::AMD64,
         };
     }
 
-    /** The extension apps turn on, `CREATE EXTENSION <name>`. */
-    public function extension(): string
+    /** The extension apps turn on, `CREATE EXTENSION <name>`, if it has one. */
+    public function extension(): ?string
     {
         return match ($this) {
             self::Pgvector => 'vector',
             self::Postgis => 'postgis',
+            self::Cache => null,
         };
     }
 }

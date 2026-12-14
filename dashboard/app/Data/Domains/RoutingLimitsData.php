@@ -20,5 +20,6 @@ final class RoutingLimitsData extends Data
         public int $rateLimitRules = Limits::RATE_LIMIT_RULES,
         public int $rateLimitExcept = Limits::RATE_LIMIT_EXCEPT,
         public int $rateLimitRequests = Limits::RATE_LIMIT_REQUESTS,
+        public int $botCheckExcept = Limits::BOT_CHECK_EXCEPT,
     ) {}
 }

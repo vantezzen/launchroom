@@ -20,4 +20,12 @@ enum EnvAliasSource: string
     case AllowedHostsList = 'ALLOWED_HOSTS_LIST';
     /** The environment network's gateway and the private network's range. */
     case TrustedProxyCidrs = 'TRUSTED_PROXY_CIDRS';
+    /** The same proxies as single addresses: the gateway and the team's edges' mesh IPs (servers that can't read CIDRs, D154). */
+    case TrustedProxyAddresses = 'TRUSTED_PROXY_ADDRESSES';
+
+    /** Whether resolving needs the environment network's subnet. */
+    public function needsSubnet(): bool
+    {
+        return $this === self::TrustedProxyCidrs || $this === self::TrustedProxyAddresses;
+    }
 }

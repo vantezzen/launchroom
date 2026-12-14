@@ -3,7 +3,7 @@ title: Installation problems
 description: The installer stopped or the dashboard didn't come up. Every installer error explained, with the flag or fix that gets you past it.
 ---
 
-The installer checks everything it needs before it changes anything, and stops with a message that starts with `launchroom: error:` when something is missing. Re-running it after a fix is always safe. This page lists those messages with their causes and fixes.
+The installer checks everything it needs before it changes anything, and stops with an error when something is missing: in a terminal a red line marked ✗ under the failed step, in logs and CI a line that starts with `launchroom: error:`. Above the error it shows the last lines the failing command printed; everything is in `install.log` in the install folder. Re-running it after a fix is always safe. This page lists those messages with their causes and fixes.
 
 ```sh
 curl -fsSL https://launchroom.vantezzen.io/install | sudo sh

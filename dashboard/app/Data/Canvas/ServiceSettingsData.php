@@ -9,6 +9,7 @@ use App\Data\Buckets\BucketStorageSettingsData;
 use App\Data\ConfigAsCode\ManagedByFileData;
 use App\Data\Dockerfiles\DockerfileGenerationPanelData;
 use App\Data\Domains\RoutingOptionsData;
+use App\Data\External\ExternalSettingsData;
 use App\Data\Forms\NumberRangeData;
 use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Servers\PublicEntryData;
@@ -75,5 +76,11 @@ final class ServiceSettingsData extends Data
         public ?BucketStorageSettingsData $storage = null,
         /** The team's edges are all behind NAT, or a public entry is being set up (D151); null otherwise. */
         public ?PublicEntryData $publicEntry = null,
+        /** A Next.js app built with the launchroom adapter gets a shared cache above one replica (D155). */
+        public bool $nextCacheEligible = false,
+        /** The shared Next.js cache node it has in this environment, by name. */
+        public ?string $nextCacheName = null,
+        /** External services: Settings → Connection (D159). */
+        public ?ExternalSettingsData $external = null,
     ) {}
 }

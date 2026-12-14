@@ -19,7 +19,7 @@ final class Traces
         'receivedAt' => 0x01, 'requestId' => 0x02, 'edge' => 0x03, 'route' => 0x04, 'service' => 0x05,
         'upstreamServer' => 0x06, 'method' => 0x07, 'path' => 0x08, 'protocol' => 0x09, 'status' => 0x0A,
         'origin' => 0x0B, 'edgeTime' => 0x0C, 'upstreamTime' => 0x0D, 'upstreamStatus' => 0x0E,
-        'attempts' => 0x0F, 'failure' => 0x10, 'firewall' => 0x11, 'wake' => 0x12,
+        'attempts' => 0x0F, 'failure' => 0x10, 'firewall' => 0x11, 'wake' => 0x12, 'bot' => 0x13,
     ];
 
     public static function dir(): string
@@ -140,7 +140,7 @@ final class Traces
             'requestId' => (string) hex2bin(str_replace('-', '', (string) $value)),
             'edge', 'route', 'service', 'upstreamServer' => Ulid::fromString(substr((string) $value, (int) strpos((string) $value, '_') + 1))->toBinary(),
             'method', 'path' => (string) $value,
-            'protocol', 'origin', 'attempts', 'failure' => chr((int) $value),
+            'protocol', 'origin', 'attempts', 'failure', 'bot' => chr((int) $value),
             'status', 'upstreamStatus' => pack('n', $value),
             'edgeTime', 'upstreamTime' => pack('N', $value),
             'firewall' => self::firewall((array) $value),

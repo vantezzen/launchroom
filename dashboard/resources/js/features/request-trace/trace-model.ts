@@ -335,6 +335,22 @@ function answerNote(trace: RequestTrace, atFirewall: boolean): string | null {
             return 'Refused by sign-in protection';
         case 'hibernating':
             return hibernatingNote(trace, name);
+        case 'edge':
+            return botNote(trace);
+        default:
+            return null;
+    }
+}
+
+/** What the edge's bot protection answered itself (D158). */
+function botNote(trace: RequestTrace): string | null {
+    switch (trace.bot) {
+        case 'challenged':
+            return 'Showed the bot check page';
+        case 'passed':
+            return 'Solved the bot check';
+        case 'failed':
+            return 'Refused a wrong or expired answer';
         default:
             return null;
     }

@@ -68,5 +68,7 @@ final class ServiceBackupsData extends Data
         public array $timeline = [],
         /** "Into <name>" first takes a backup of the data as it is now (pre_restore), so the restore can be undone. */
         public bool $inPlaceTakesSafetyCopy = true,
+        /** Why a service without backups has none, when it isn't the usual "no data" (a cache, D155). */
+        public ?string $unsupportedReason = null,
     ) {}
 }

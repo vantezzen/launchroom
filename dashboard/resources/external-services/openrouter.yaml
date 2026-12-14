@@ -1,0 +1,33 @@
+schema: launchroom.external-service/v1
+id: openrouter
+name: OpenRouter
+category: ai
+logo: openrouter
+service_name: openrouter
+docs: https://openrouter.ai/docs/api-reference/authentication
+keywords: [llm, models]
+kind: api
+variables:
+    - key: OPENROUTER_API_KEY
+      label: API key
+      placeholder: sk-or-v1-…
+      hint: OpenRouter → Settings → Keys.
+check:
+    url: https://openrouter.ai/api/v1/key
+    headers:
+        Authorization: 'Bearer {OPENROUTER_API_KEY}'
+    outcomes:
+        - {
+              status: [2xx],
+              result: passed,
+              message: 'OpenRouter accepted the key.',
+          }
+        - {
+              status: [401],
+              result: failed,
+              message: 'OpenRouter refused the key.',
+          }
+detect:
+    keys: [OPENROUTER_API_KEY]
+    values:
+        - { variable: OPENROUTER_API_KEY, pattern: '^sk-or-v1-[0-9a-f]{32,}$' }

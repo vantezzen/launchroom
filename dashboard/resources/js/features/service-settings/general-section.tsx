@@ -41,6 +41,19 @@ function glances(context: SettingsContext): Glance[] {
     const items: Glance[] = [];
     const web = node.capabilities.web;
 
+    // Runs elsewhere (D159): where it is, nothing to scale or place.
+    if (node.kind === 'external') {
+        return [
+            {
+                section: 'source',
+                label: 'Connection',
+                media: <ServiceGlyph logo={node.logo} size="md" />,
+                value: node.external?.label ?? node.subtitle,
+                detail: node.status.label,
+            },
+        ];
+    }
+
     if (web) {
         const primary =
             settings.domains.find((domain) => domain.kind === 'custom') ??

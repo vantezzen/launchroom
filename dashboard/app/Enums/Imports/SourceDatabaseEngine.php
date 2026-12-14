@@ -22,6 +22,7 @@ enum SourceDatabaseEngine: string
     case KeyDb = 'keydb';
     case Dragonfly = 'dragonfly';
     case ClickHouse = 'clickhouse';
+    case Meilisearch = 'meilisearch';
     case Sqlite = 'sqlite';
     case LibSql = 'libsql';
 
@@ -37,6 +38,7 @@ enum SourceDatabaseEngine: string
             self::KeyDb => 'KeyDB',
             self::Dragonfly => 'Dragonfly',
             self::ClickHouse => 'ClickHouse',
+            self::Meilisearch => 'Meilisearch',
             self::Sqlite => 'SQLite',
             self::LibSql => 'libSQL',
         };
@@ -53,6 +55,7 @@ enum SourceDatabaseEngine: string
             self::Redis => DatabaseEngine::Redis,
             self::Valkey, self::KeyDb, self::Dragonfly => DatabaseEngine::Valkey,
             self::ClickHouse => DatabaseEngine::ClickHouse,
+            self::Meilisearch => DatabaseEngine::Meilisearch,
             self::Sqlite, self::LibSql => null,
         };
     }

@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Data\AppUpdates\UpdateWindowData;
 use App\Data\Canvas\PlacementIssueData;
+use App\Data\External\ExternalCheckData;
+use App\Data\Scaling\ReplicaHintFinding;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
@@ -19,6 +21,7 @@ use App\Enums\PreviewStrategy;
 use App\Enums\Security\WafMode;
 use App\Models\AppUpdates\AppUpdateCheck;
 use App\Models\Buckets\BucketBacking;
+use App\Models\Buckets\BucketStandby;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -70,10 +73,14 @@ use Illuminate\Support\Carbon;
  * @property int|null $hibernation_scheduler_ack_by_id
  * @property list<string>|null $hibernation_scheduler_ack the scheduler libraries that were confirmed
  * @property Carbon|null $hibernation_recommendation_dismissed_at
+ * @property ReplicaHintFinding|null $replica_hint the CPU-bound hint's last finding (D153, EvaluateReplicaHints)
+ * @property Carbon|null $replica_hint_dismissed_at
  * @property-read Deployment|null $activeDeployment
  * @property string|null $database_version the major version this instance's data runs on when it differs from its service's (an upgrade in one environment, D148)
+ * @property ExternalCheckData|null $external_check an external service's last check here (D159)
  * @property StorageProvider|null $storage_provider a Bucket service whose files live at this provider here and runs nothing on a server (D150); null: on this server
  * @property-read BucketBacking|null $bucketBacking
+ * @property-read BucketStandby|null $bucketStandby
  */
 #[Fillable(['team_id', 'environment_id', 'service_id', 'enabled', 'branch_override', 'build', 'deploy', 'scaling', 'preview_strategy', 'waf_mode', 'waf_paranoia', 'waf_inspect_body_kib'])]
 final class ServiceInstance extends Model
@@ -177,6 +184,16 @@ final class ServiceInstance extends Model
     public function bucketBacking(): HasOne
     {
         return $this->hasOne(BucketBacking::class);
+    }
+
+    /**
+     * Its standby copy on another server (Bucket services, D160).
+     *
+     * @return HasOne<BucketStandby, $this>
+     */
+    public function bucketStandby(): HasOne
+    {
+        return $this->hasOne(BucketStandby::class);
     }
 
     /** A Bucket service whose files live at a provider here: nothing of it runs on a server (D150). */
@@ -348,7 +365,10 @@ final class ServiceInstance extends Model
             'hibernation_scheduler_ack_at' => 'datetime',
             'hibernation_scheduler_ack' => 'array',
             'hibernation_recommendation_dismissed_at' => 'datetime',
+            'replica_hint' => ReplicaHintFinding::class,
+            'replica_hint_dismissed_at' => 'datetime',
             'storage_provider' => StorageProvider::class,
+            'external_check' => ExternalCheckData::class,
         ];
     }
 }

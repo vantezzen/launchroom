@@ -6,10 +6,12 @@ namespace App\Data\Canvas;
 
 use App\Data\Domains\CertificateData;
 use App\Data\Domains\DnsCheckData;
+use App\Data\Domains\DomainBotCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
 use App\Data\Domains\DomainRedirectData;
+use App\Enums\Dns\DnsSetupOffer;
 use App\Enums\DomainKind;
 use App\Enums\Domains\DnsProvider;
 use Spatie\LaravelData\Data;
@@ -69,5 +71,9 @@ final class DomainData extends Data
         public ?DomainRateLimitData $rateLimit = null,
         /** The latest DNS check found Cloudflare's proxy in front (D147). */
         public bool $throughCloudflare = false,
+        /** Set up DNS through the team's DNS connection (D156); null: not offered. */
+        public ?DnsSetupOffer $dnsSetup = null,
+        /** Bot protection at the edge (D158); null: off. */
+        public ?DomainBotCheckData $botCheck = null,
     ) {}
 }

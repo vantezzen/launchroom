@@ -1,0 +1,25 @@
+schema: launchroom.external-service/v1
+id: turso
+name: Turso
+category: database
+logo: turso
+service_name: database
+docs: https://docs.turso.tech/sdk/ts/quickstart
+keywords: [libsql, sqlite]
+kind: api
+variables:
+    - key: TURSO_DATABASE_URL
+      label: Database URL
+      secret: false
+      placeholder: libsql://app-example.turso.io
+      hint: turso db show --url <database>.
+    - key: TURSO_AUTH_TOKEN
+      label: Auth token
+      hint: turso db tokens create <database>.
+# Not checked: libSQL isn't HTTP launchroom checks.
+detect:
+    keys: [TURSO_DATABASE_URL, TURSO_AUTH_TOKEN]
+    values:
+        - { variable: TURSO_DATABASE_URL, pattern: '^libsql://' }
+    hosts:
+        - { variable: TURSO_DATABASE_URL, suffix: .turso.io }

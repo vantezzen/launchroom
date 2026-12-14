@@ -38,6 +38,7 @@ sheet lists these kinds:
 | **GitHub repository** (app) | Your code from a connected repository and branch, with an optional root directory for monorepos | Yes, on every push |
 | **Docker image** | A prebuilt image from a registry, such as `ghcr.io/org/app:1.2` | No, the image is pulled and pinned |
 | **Database** | A managed PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse instance with generated credentials, a volume and backups | No |
+| **External service** | Nothing on your servers: an email provider, a database at a provider or your own keys, with values per environment. See [External services](/docs/projects/external-services) | No |
 | **Worker** | A second process of one of your apps, such as a queue worker, with its own start command | Reuses the app's image |
 | **Cron** | A command of one of your apps that runs on a schedule | Reuses the app's image |
 | **From the catalog** | A ready-made app or stack from the [template gallery](/docs/projects/templates-and-compose) | Depends on the template |

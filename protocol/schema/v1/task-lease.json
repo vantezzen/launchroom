@@ -29,7 +29,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ],
           "description": "Engine is the database engine (database only: postgres, redis, valkey)."
         },
@@ -280,7 +281,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ]
         },
         "workload": {
@@ -586,7 +588,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ]
         },
         "workload": {
@@ -702,7 +705,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ],
           "description": "Engine is the target's engine: postgres, mysql, mariadb or mongodb;\nredis and valkey for servers that announced redisImports (an RDB is\nrestored key by key into the running database, docs/14 §12.3)."
         },
@@ -1343,7 +1347,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ]
         }
       },
@@ -2072,7 +2077,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ],
           "description": "Engine is the database engine (data sessions only)."
         },
@@ -2683,7 +2689,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ],
           "description": "Engine is postgres, mysql or mariadb."
         },
@@ -2757,7 +2764,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ],
           "description": "Engine, Image and DataPath (where the engine image keeps its data, the\nmount path of the database's volume) are required for database and base_backup."
         },

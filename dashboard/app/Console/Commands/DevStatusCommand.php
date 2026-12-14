@@ -18,12 +18,13 @@ use Illuminate\Console\Command;
  * Local dev only: a service instance's latest deployments (status, commit,
  * build server) and placements (server, short container id, phase, role) as
  * JSON (plus the team's servers with status and roles), or with `--build-log` the plan/build log of one of its deployments
- * as text. The failover test (dev/failover-test/failover.sh) waits on it and
+ * as text (`--all-steps`: every step, so a rollout or health failure shows
+ * its lifecycle lines). The failover test (dev/failover-test/failover.sh) waits on it and
  * maps the replica that answered a request (the fixture reports its
  * container hostname = short container id) to its server. Refuses outside
  * `local`.
  */
-#[Signature('launchroom:dev:status {instance : Service instance id (sin_…)} {--build-log= : Print the plan/build log of this deployment (dpl_…) instead}')]
+#[Signature('launchroom:dev:status {instance : Service instance id (sin_…)} {--build-log= : Print the plan/build log of this deployment (dpl_…) instead} {--all-steps : With --build-log, print every step (rollout, health, route), not only plan and build}')]
 #[Description('Local dev only: deployments and placements of a service instance as JSON')]
 final class DevStatusCommand extends Command
 {
@@ -56,12 +57,13 @@ final class DevStatusCommand extends Command
             }
 
             $after = 0;
+            $sections = $this->option('all-steps') === true ? null : ['plan', 'build'];
 
             do {
                 $page = $logs->page($deployment, $after);
 
                 foreach ($page->lines as $line) {
-                    if (in_array($line->section, ['plan', 'build'], true)) {
+                    if ($sections === null || in_array($line->section, $sections, true)) {
                         $this->line("[{$line->section}] {$line->text}");
                     }
                 }

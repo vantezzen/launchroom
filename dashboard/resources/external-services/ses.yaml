@@ -1,0 +1,32 @@
+schema: launchroom.external-service/v1
+id: ses
+name: Amazon SES
+category: email
+logo: ses
+service_name: mail
+docs: https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html
+keywords: [aws, amazon]
+kind: email
+# The SMTP host follows the region; the SMTP password is converted from the
+# secret access key (AWS's documented algorithm).
+smtp:
+    builtin: ses
+variables:
+    - key: AWS_REGION
+      label: Region
+      secret: false
+      placeholder: eu-west-1
+      # Older tools read AWS_DEFAULT_REGION.
+      aliases: [AWS_DEFAULT_REGION]
+      laravel: [AWS_DEFAULT_REGION]
+    - key: AWS_ACCESS_KEY_ID
+      label: Access key ID
+      placeholder: AKIA…
+      laravel: [AWS_ACCESS_KEY_ID]
+    - key: AWS_SECRET_ACCESS_KEY
+      label: Secret access key
+      hint: An IAM user allowed to send (ses:SendRawEmail).
+      laravel: [AWS_SECRET_ACCESS_KEY]
+check:
+    builtin: ses
+# Not detected: the AWS names are the same for S3 and every other AWS service.

@@ -7,6 +7,7 @@ use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\Backups\WalArchiveState;
+use App\Enums\Buckets\BucketMirrorState;
 use App\Enums\Builds\BuilderReason;
 use App\Enums\Builds\BuildHintCode;
 use App\Enums\Builds\ChosenBuilder;
@@ -149,6 +150,7 @@ test('mirror enums have the schema\'s values', function (string $enum, string $p
     'DatabaseEngine' => [DatabaseEngine::class, 'task-lease.json#/$defs/AccessSpec/properties/engine'],
     'StaticKept' => [StaticKept::class, 'task-completion.json#/$defs/BuildSummary/properties/staticKept'],
     'StaticSiteState' => [StaticSiteState::class, 'report.json#/$defs/StaticSiteStatus/properties/state'],
+    'BucketMirrorState' => [BucketMirrorState::class, 'report.json#/$defs/BucketMirrorStatus/properties/state'],
     'StaticSiteFailure' => [StaticSiteFailure::class, 'report.json#/$defs/StaticSiteStatus/properties/failure'],
 ]);
 

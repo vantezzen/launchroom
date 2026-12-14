@@ -137,4 +137,10 @@ enum DaemonFeature: string
     case EdgeStatic = 'edgeStatic';
     /** `object_copy` source `workload` and target `s3`: a Bucket service's files copied to or from its external provider (D150). */
     case ObjectCopyBackings = 'objectCopyBackings';
+    /** `RouteSpec.botCheck`, `IngressSpec.botCheck`, `Report.metrics.requests[].bot*` and the trace's `bot` tag: managed bot protection at the edge, announced while the edge's Caddy carries the module (D158). */
+    case BotCheck = 'botCheck';
+    /** `NodeState.bucketMirrors` and `Report.bucketMirrors`: a Bucket service's standby copy on another server, kept in sync by the primary's server (D160). */
+    case BucketMirror = 'bucketMirror';
+    /** The `meilisearch` engine in backup, restore, verify_restore, db_import and db_export tasks, and `WorkloadSpec.meilisearch`: launchroomd creates the service's API keys once it runs (D161). */
+    case Meilisearch = 'meilisearch';
 }

@@ -61,10 +61,13 @@ export function ServiceStagedBar({
     project,
     environment,
     service,
+    external = false,
 }: {
     project: string;
     environment: string;
     service: string;
+    /** An external service runs nothing (D159): connected apps get the change. */
+    external?: boolean;
 }) {
     const { data } = useStagedChanges(project, environment);
     const dirty = useAnyDirty();
@@ -80,8 +83,9 @@ export function ServiceStagedBar({
 
     const name = group.slug ?? group.name;
     const onlyThisService = data.count === group.items.length;
-    const consequence =
-        EFFECTS[group.effect].consequence ?? EFFECTS[group.effect].label;
+    const consequence = external
+        ? 'reaches connected apps when applied'
+        : (EFFECTS[group.effect].consequence ?? EFFECTS[group.effect].label);
 
     return (
         <StagedBar

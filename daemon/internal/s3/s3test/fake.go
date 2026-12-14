@@ -38,6 +38,8 @@ type Server struct {
 	uploads  map[string]map[int][]byte
 	// Puts counts completed PUTs (and multipart completions) per bucket/key.
 	Puts map[string]int
+	// Deletes counts object deletions per bucket/key.
+	Deletes map[string]int
 	// FailGets makes GETs of these keys answer 500 that many times.
 	FailGets map[string]int
 	// Requests counts requests by method.
@@ -47,7 +49,7 @@ type Server struct {
 // New returns an empty server.
 func New(access string) *Server {
 	return &Server{Access: access, buckets: map[string]map[string]*Object{}, policies: map[string]string{}, uploads: map[string]map[int][]byte{},
-		Puts: map[string]int{}, FailGets: map[string]int{}, Requests: map[string]int{}}
+		Puts: map[string]int{}, Deletes: map[string]int{}, FailGets: map[string]int{}, Requests: map[string]int{}}
 }
 
 // Put stores an object directly.
@@ -69,6 +71,13 @@ func (s *Server) Get(bucket, key string) (*Object, bool) {
 	defer s.mu.Unlock()
 	o, ok := s.buckets[bucket][key]
 	return o, ok
+}
+
+// Delete removes an object directly.
+func (s *Server) Delete(bucket, key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.buckets[bucket], key)
 }
 
 // Keys lists a bucket's keys.
@@ -177,6 +186,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, `<CompleteMultipartUploadResult></CompleteMultipartUploadResult>`)
 	case r.Method == http.MethodDelete && q.Has("uploadId"):
 		delete(s.uploads, q.Get("uploadId"))
+		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodDelete:
+		delete(objs, key)
+		s.Deletes[id]++
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut:
 		b, _ := io.ReadAll(r.Body)

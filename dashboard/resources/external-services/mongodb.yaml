@@ -1,0 +1,11 @@
+schema: launchroom.external-service/v1
+id: mongodb
+name: MongoDB
+category: database
+logo: mongodb
+service_name: database
+kind: database
+engine: mongodb
+provider: false
+url:
+    placeholder: 'mongodb+srv://user:password@cluster.example.net/app'

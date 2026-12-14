@@ -1,0 +1,11 @@
+schema: launchroom.external-service/v1
+id: mysql
+name: MySQL
+category: database
+logo: mysql
+service_name: database
+kind: database
+engine: mysql
+provider: false
+url:
+    placeholder: 'mysql://user:password@db.example.com:3306/app'

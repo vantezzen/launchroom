@@ -708,6 +708,7 @@ final class TeamActivity
             AlertRule::CronFailed => 'cron',
             AlertRule::ControlPlaneDegraded, AlertRule::QueueBacklog => 'launchroom',
             AlertRule::UpdateAvailable => 'update',
+            AlertRule::BucketCopy => 'backup',
         };
     }
 

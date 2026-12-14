@@ -7,11 +7,14 @@ namespace App\Services\Projects;
 use App\Contracts\Git\SourceRepository;
 use App\Data\Git\RepositoryRef;
 use App\Data\Projects\InspectedAppData;
+use App\Data\Projects\InspectedExternalData;
 use App\Data\Projects\RepositoryInspectionData;
 use App\Data\Projects\SuggestedDatabaseData;
 use App\Enums\DatabaseEngine;
 use App\Exceptions\Git\RepositoryFileUnavailable;
 use App\Services\Git\GitProviders;
+use App\Support\External\ExternalMatch;
+use App\Support\External\ExternalMatcher;
 use App\Support\Projects\DatabaseSuggestions;
 use App\Support\Projects\RepositoryLayout;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -81,7 +84,15 @@ final readonly class RepositoryInspector
                 }
             }
 
-            $apps[] = new InspectedAppData($app['rootDirectory'], $app['name'], $app['runtime'], $app['selected'], $app['envExample'], array_keys($variables));
+            // Outside services the names give away (D162): example values say nothing.
+            $externals = array_map(static fn (ExternalMatch $match): InspectedExternalData => new InspectedExternalData(
+                $match->preset->id,
+                $match->preset->label(),
+                $match->preset->logo(),
+                array_keys($match->refs),
+            ), ExternalMatcher::match(array_fill_keys(array_map(strval(...), array_keys($variables)), null)));
+
+            $apps[] = new InspectedAppData($app['rootDirectory'], $app['name'], $app['runtime'], $app['selected'], $app['envExample'], array_keys($variables), $externals);
         }
 
         $result = new RepositoryInspectionData(

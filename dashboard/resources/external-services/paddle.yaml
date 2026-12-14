@@ -1,0 +1,44 @@
+schema: launchroom.external-service/v1
+id: paddle
+name: Paddle
+category: payments
+logo: paddle
+service_name: paddle
+docs: https://developer.paddle.com/api-reference/about/api-keys
+keywords: [cashier, billing]
+kind: api
+variables:
+    - key: PADDLE_API_KEY
+      label: API key
+      placeholder: pdl_live_apikey_…
+      hint: Paddle → Developer tools → Authentication.
+    - key: PADDLE_CLIENT_SIDE_TOKEN
+      label: Client-side token
+      secret: false
+      required: false
+      placeholder: live_…
+      # Paddle's Next.js starter kit.
+      aliases: [NEXT_PUBLIC_PADDLE_CLIENT_TOKEN]
+    - key: PADDLE_WEBHOOK_SECRET
+      label: Webhook secret key
+      required: false
+      hint: Paddle → Developer tools → Notifications → your destination.
+      aliases: [PADDLE_NOTIFICATION_WEBHOOK_SECRET]
+    - key: PADDLE_SANDBOX
+      label: Environment
+      secret: false
+      choices:
+          - { value: 'false', label: Live }
+          - { value: 'true', label: Sandbox }
+# Not checked: live and sandbox keys use different API hosts.
+detect:
+    keys:
+        [
+            PADDLE_API_KEY,
+            PADDLE_CLIENT_SIDE_TOKEN,
+            NEXT_PUBLIC_PADDLE_CLIENT_TOKEN,
+            PADDLE_WEBHOOK_SECRET,
+            PADDLE_NOTIFICATION_WEBHOOK_SECRET,
+        ]
+    values:
+        - { variable: PADDLE_API_KEY, pattern: '^pdl_(live|sdbx)_apikey_' }

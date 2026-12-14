@@ -1142,6 +1142,7 @@
             "mongodb_archive",
             "clickhouse_backup",
             "redis_rdb",
+            "meilisearch_dump",
             "tar",
             "zip"
           ]
@@ -1261,6 +1262,7 @@
             "mongodb_archive",
             "clickhouse_backup",
             "redis_rdb",
+            "meilisearch_dump",
             "tar",
             "zip"
           ],
@@ -1328,7 +1330,8 @@
             "PUBLIC_URLS",
             "PORT",
             "ALLOWED_HOSTS_LIST",
-            "TRUSTED_PROXY_CIDRS"
+            "TRUSTED_PROXY_CIDRS",
+            "TRUSTED_PROXY_ADDRESSES"
           ]
         }
       },
@@ -2334,6 +2337,14 @@
           "type": "boolean",
           "description": "CacheHandler says whether a cacheHandler/cacheHandlers is configured (shared ISR cache)."
         },
+        "cacheHandlerSource": {
+          "type": "string",
+          "enum": [
+            "launchroom",
+            "own"
+          ],
+          "description": "CacheHandlerSource says whose: the adapter's shared cache\n(LAUNCHROOM_NEXT_CACHE=redis, D155) or the app's own. Empty without one,\nand from adapters before 0.3.0."
+        },
         "routes": {
           "$ref": "#/$defs/NextRouteCounts"
         },
@@ -2601,7 +2612,8 @@
             "redis",
             "mongodb",
             "valkey",
-            "clickhouse"
+            "clickhouse",
+            "meilisearch"
           ]
         }
       },

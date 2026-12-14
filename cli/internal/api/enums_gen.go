@@ -398,6 +398,16 @@ const (
 // DnsProviderValues lists every DnsProvider value in the API's order.
 var DnsProviderValues = []string{DnsProviderCloudflare, DnsProviderGodaddy, DnsProviderNamecheap, DnsProviderSquarespace, DnsProviderPorkbun, DnsProviderRoute53, DnsProviderAzure, DnsProviderDigitalocean, DnsProviderHetzner, DnsProviderIonos, DnsProviderOvh, DnsProviderGandi, DnsProviderHostinger, DnsProviderStrato, DnsProviderNamecom, DnsProviderDnsimple, DnsProviderNetlify, DnsProviderVercel, DnsProviderBunny, DnsProviderDesec, DnsProviderLinode, DnsProviderVultr, DnsProviderInfomaniak, DnsProviderTransip}
 
+// DnsSetupOffer values (components.schemas.DnsSetupOffer).
+const (
+	DnsSetupOfferReady      = "ready"
+	DnsSetupOfferConnect    = "connect"
+	DnsSetupOfferNotCovered = "not_covered"
+)
+
+// DnsSetupOfferValues lists every DnsSetupOffer value in the API's order.
+var DnsSetupOfferValues = []string{DnsSetupOfferReady, DnsSetupOfferConnect, DnsSetupOfferNotCovered}
+
 // DomainKind values (components.schemas.DomainKind).
 const (
 	DomainKindGenerated  = "generated"
@@ -840,10 +850,11 @@ const (
 	ServiceKindWorker   = "worker"
 	ServiceKindCron     = "cron"
 	ServiceKindBucket   = "bucket"
+	ServiceKindExternal = "external"
 )
 
 // ServiceKindValues lists every ServiceKind value in the API's order.
-var ServiceKindValues = []string{ServiceKindApp, ServiceKindImage, ServiceKindDatabase, ServiceKindWorker, ServiceKindCron, ServiceKindBucket}
+var ServiceKindValues = []string{ServiceKindApp, ServiceKindImage, ServiceKindDatabase, ServiceKindWorker, ServiceKindCron, ServiceKindBucket, ServiceKindExternal}
 
 // Severity values (components.schemas.Severity).
 const (
@@ -859,21 +870,22 @@ var SeverityValues = []string{SeverityCritical, SeverityHigh, SeverityMedium, Se
 
 // SourceDatabaseEngine values (components.schemas.SourceDatabaseEngine).
 const (
-	SourceDatabaseEnginePostgres   = "postgres"
-	SourceDatabaseEngineMysql      = "mysql"
-	SourceDatabaseEngineMariadb    = "mariadb"
-	SourceDatabaseEngineMongodb    = "mongodb"
-	SourceDatabaseEngineRedis      = "redis"
-	SourceDatabaseEngineValkey     = "valkey"
-	SourceDatabaseEngineKeydb      = "keydb"
-	SourceDatabaseEngineDragonfly  = "dragonfly"
-	SourceDatabaseEngineClickhouse = "clickhouse"
-	SourceDatabaseEngineSqlite     = "sqlite"
-	SourceDatabaseEngineLibsql     = "libsql"
+	SourceDatabaseEnginePostgres    = "postgres"
+	SourceDatabaseEngineMysql       = "mysql"
+	SourceDatabaseEngineMariadb     = "mariadb"
+	SourceDatabaseEngineMongodb     = "mongodb"
+	SourceDatabaseEngineRedis       = "redis"
+	SourceDatabaseEngineValkey      = "valkey"
+	SourceDatabaseEngineKeydb       = "keydb"
+	SourceDatabaseEngineDragonfly   = "dragonfly"
+	SourceDatabaseEngineClickhouse  = "clickhouse"
+	SourceDatabaseEngineMeilisearch = "meilisearch"
+	SourceDatabaseEngineSqlite      = "sqlite"
+	SourceDatabaseEngineLibsql      = "libsql"
 )
 
 // SourceDatabaseEngineValues lists every SourceDatabaseEngine value in the API's order.
-var SourceDatabaseEngineValues = []string{SourceDatabaseEnginePostgres, SourceDatabaseEngineMysql, SourceDatabaseEngineMariadb, SourceDatabaseEngineMongodb, SourceDatabaseEngineRedis, SourceDatabaseEngineValkey, SourceDatabaseEngineKeydb, SourceDatabaseEngineDragonfly, SourceDatabaseEngineClickhouse, SourceDatabaseEngineSqlite, SourceDatabaseEngineLibsql}
+var SourceDatabaseEngineValues = []string{SourceDatabaseEnginePostgres, SourceDatabaseEngineMysql, SourceDatabaseEngineMariadb, SourceDatabaseEngineMongodb, SourceDatabaseEngineRedis, SourceDatabaseEngineValkey, SourceDatabaseEngineKeydb, SourceDatabaseEngineDragonfly, SourceDatabaseEngineClickhouse, SourceDatabaseEngineMeilisearch, SourceDatabaseEngineSqlite, SourceDatabaseEngineLibsql}
 
 // SourceFailureReason values (components.schemas.SourceFailureReason).
 const (
@@ -925,6 +937,19 @@ const (
 
 // TeamRoleValues lists every TeamRole value in the API's order.
 var TeamRoleValues = []string{TeamRoleOwner, TeamRoleAdmin, TeamRoleDeveloper, TeamRoleViewer}
+
+// TraceBot values (components.schemas.TraceBot).
+const (
+	TraceBotChallenged = "challenged"
+	TraceBotPassed     = "passed"
+	TraceBotFailed     = "failed"
+	TraceBotCrawler    = "crawler"
+	TraceBotDetected   = "detected"
+	TraceBotPass       = "pass"
+)
+
+// TraceBotValues lists every TraceBot value in the API's order.
+var TraceBotValues = []string{TraceBotChallenged, TraceBotPassed, TraceBotFailed, TraceBotCrawler, TraceBotDetected, TraceBotPass}
 
 // TraceFailure values (components.schemas.TraceFailure).
 const (

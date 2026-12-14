@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Traces;
 
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
@@ -64,7 +65,7 @@ final class TraceCodec
     private const array FIXED = [
         0x01 => 8, 0x02 => 16, 0x03 => 16, 0x04 => 16, 0x05 => 16, 0x06 => 16,
         0x09 => 1, 0x0A => 2, 0x0B => 1, 0x0C => 4, 0x0D => 4, 0x0E => 2, 0x0F => 1, 0x10 => 1,
-        0x12 => 5,
+        0x12 => 5, 0x13 => 1,
     ];
 
     /** receivedAt, requestId, edge, status, origin: every edge writes them. */
@@ -241,6 +242,13 @@ final class TraceCodec
             return null;
         }
 
+        // Bot protection (D158, tag 0x13): outcome 1–6.
+        $bot = isset($values[0x13]) ? TraceBot::fromByte(ord($values[0x13])) : null;
+
+        if (isset($values[0x13]) && ! $bot instanceof TraceBot) {
+            return null;
+        }
+
         return new DecodedTrace(
             receivedAtMs: $receivedAt,
             requestId: self::uuid($values[0x02]),
@@ -264,12 +272,13 @@ final class TraceCodec
             firewallRules: $firewall['rules'] ?? [],
             wake: $wake,
             wakeMs: isset($values[0x12]) ? self::uint(substr($values[0x12], 1, 4)) : null,
+            bot: $bot,
         );
     }
 
     private static function known(int $tag): bool
     {
-        return $tag >= 0x01 && $tag <= 0x12;
+        return $tag >= 0x01 && $tag <= 0x13;
     }
 
     private static function validLength(int $tag, int $length): bool

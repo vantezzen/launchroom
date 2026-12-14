@@ -1,0 +1,35 @@
+schema: launchroom.external-service/v1
+id: openai
+name: OpenAI
+category: ai
+logo: openai
+service_name: openai
+docs: https://platform.openai.com/docs/api-reference/authentication
+keywords: [gpt, chatgpt, llm]
+kind: api
+variables:
+    - key: OPENAI_API_KEY
+      label: API key
+      placeholder: sk-proj-…
+      hint: OpenAI → Settings → API keys.
+    - key: OPENAI_ORG_ID
+      label: Organization ID
+      secret: false
+      required: false
+      placeholder: org-…
+      # openai-php/laravel.
+      laravel: [OPENAI_ORGANIZATION]
+check:
+    url: https://api.openai.com/v1/models
+    headers:
+        Authorization: 'Bearer {OPENAI_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'OpenAI accepted the key.' }
+        - { status: [401], result: failed, message: 'OpenAI refused the key.' }
+detect:
+    keys: [OPENAI_API_KEY]
+    values:
+        - {
+              variable: OPENAI_API_KEY,
+              pattern: '^sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}$',
+          }

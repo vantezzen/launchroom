@@ -34,6 +34,10 @@ final readonly class SourceUrl
         $schemes = $import->urlSchemes;
         $example = $import->urlExample;
 
+        if ($schemes === []) {
+            throw DomainRuleViolation::on('sourceUrl', "{$import->engine->label()} imports take a dump file, not a URL.");
+        }
+
         if ($url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
             throw DomainRuleViolation::on('sourceUrl', "Paste a connection URL like {$example}.");
         }

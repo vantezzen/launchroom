@@ -224,3 +224,30 @@ func TestRateLimitedRequestsAreCounted(t *testing.T) {
 		t.Fatalf("api = %+v", a)
 	}
 }
+
+func TestBotCheckOutcomesAreCounted(t *testing.T) {
+	c, clk, _ := newCollector(t)
+	bot := func(host string, status int, mark string) []byte {
+		return fmt.Appendf(nil, `{"request":{"host":%q},"status":%d,"duration":0.001,"lr_bot":%q}`+"\n", host, status, mark)
+	}
+	c.Observe(bot("shop.com", 200, BotChallenged))
+	c.Observe(bot("shop.com", 200, BotChallenged))
+	c.Observe(bot("shop.com", 303, BotPassed))
+	c.Observe(bot("shop.com", 403, BotFailed))
+	c.Observe(bot("shop.com", 200, BotCrawler))
+	c.Observe(bot("shop.com", 200, "pass"))
+	c.Observe(bot("api.shop.com", 200, BotDetected))
+	c.Observe(bot("api.shop.com", 200, ""))
+	clk.set(clk.now().Add(time.Minute))
+	c.Roll()
+	byRoute := map[state.RouteID]state.RequestMetricSample{}
+	for _, s := range c.Pending() {
+		byRoute[s.Route] = s
+	}
+	if w := byRoute[routeWeb]; w.BotChallenged != 2 || w.BotPassed != 1 || w.BotFailed != 1 || w.BotCrawler != 1 || w.BotDetected != 0 || w.Requests != 6 {
+		t.Fatalf("web = %+v", w)
+	}
+	if a := byRoute[routeAPI]; a.BotDetected != 1 || a.BotChallenged != 0 || a.Requests != 2 {
+		t.Fatalf("api = %+v", a)
+	}
+}

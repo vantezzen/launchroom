@@ -13,11 +13,11 @@ use App\Enums\DatabaseEngine;
 final readonly class SniffResult
 {
     /** Who can make a dump: the importable engines. */
-    public const array FAMILIES = ['postgres', 'mysql', 'mariadb', 'mongodb', 'redis', 'valkey'];
+    public const array FAMILIES = ['postgres', 'mysql', 'mariadb', 'mongodb', 'redis', 'valkey', 'meilisearch'];
 
     /**
      * @param  string|null  $format  protocol DataFormat (null: not recognised)
-     * @param  'postgres'|'mysql'|'mariadb'|'mongodb'|'redis'|'valkey'|null  $family  who made a dump (RDB: the server its aux fields name)
+     * @param  'postgres'|'mysql'|'mariadb'|'mongodb'|'redis'|'valkey'|'meilisearch'|null  $family  who made a dump (RDB: the server its aux fields name)
      * @param  string|null  $serverVersion  the source server's version ("15.8")
      * @param  string|null  $toolVersion  the dump tool's version (pg_dump)
      * @param  list<string>  $entries  first archive entries (volumes)
@@ -81,6 +81,7 @@ final readonly class SniffResult
             'mysql_sql' => ($this->family === 'mariadb' ? 'MariaDB' : 'MySQL').' SQL dump',
             'mongodb_archive' => 'MongoDB archive',
             'redis_rdb' => 'RDB file',
+            'meilisearch_dump' => 'Meilisearch dump',
             'tar' => $this->compressed ? 'tar.gz archive' : 'tar archive',
             'zip' => 'zip archive',
             default => null,
@@ -90,7 +91,7 @@ final readonly class SniffResult
             return null;
         }
 
-        if ($this->compressed && $this->format !== 'tar') {
+        if ($this->compressed && $this->format !== 'tar' && $this->format !== 'meilisearch_dump') {
             $kind = 'Gzipped '.$kind;
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Projects;
 
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
@@ -15,6 +16,7 @@ final class InspectedAppData extends Data
 {
     /**
      * @param  list<string>  $envKeys
+     * @param  list<InspectedExternalData>  $externals  outside services its `.env.example` names (D162)
      */
     public function __construct(
         /** '' = repository root. */
@@ -25,5 +27,7 @@ final class InspectedAppData extends Data
         public bool $selected,
         public ?string $envExample,
         public array $envKeys,
+        #[DataCollectionOf(InspectedExternalData::class)]
+        public array $externals = [],
     ) {}
 }

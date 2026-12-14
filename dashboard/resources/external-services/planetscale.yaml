@@ -1,0 +1,16 @@
+schema: launchroom.external-service/v1
+id: planetscale
+name: PlanetScale
+category: database
+logo: planetscale
+service_name: database
+docs: https://planetscale.com/docs/vitess/connecting/connection-strings
+keywords: [mysql, vitess]
+kind: database
+engine: mysql
+url:
+    placeholder: 'mysql://user:password@aws.connect.psdb.cloud/app?sslaccept=strict'
+    hint: PlanetScale → your database → Connect.
+detect:
+    hosts:
+        - { variable: DATABASE_URL, suffix: .psdb.cloud }

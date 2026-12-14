@@ -6,16 +6,21 @@ namespace App\Support\Canvas;
 
 use App\Data\Canvas\NodeStatusData;
 use App\Data\Deployments\ContainerExitData;
+use App\Data\External\ExternalCheckData;
 use App\Data\Hibernation\HibernationWakeData;
 use App\Data\Holds\Hold;
+use App\Data\Services\ExternalSource;
 use App\Enums\Buckets\StorageProvider;
 use App\Enums\CheckGateState;
 use App\Enums\DeploymentStatus;
+use App\Enums\EnvironmentKind;
+use App\Enums\External\ExternalCheckState;
 use App\Enums\Hibernation\HibernationOutcome;
 use App\Enums\Hibernation\HibernationState;
 use App\Enums\NodeStatusReason;
 use App\Enums\PlacementIssueKind;
 use App\Enums\ServerStatus;
+use App\Enums\ServiceKind;
 use App\Enums\ServiceRemedy;
 use App\Enums\StatusTone;
 use App\Enums\WorkloadFailureCode;
@@ -27,6 +32,7 @@ use App\Models\Hibernation\HibernationGroup;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
 use App\Support\Deployments\ExitMeaning;
+use App\Support\External\ExternalCatalog;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -51,7 +57,7 @@ final class NodeStatus
      * @param  Hold|null  $hold  an import or restore holds it (App\Services\Holds\Holds)
      * @param  HibernationGroup|null  $group  the hibernation group it belongs to on its server (docs/24 §10)
      */
-    public static function for(ServiceInstance $instance, ?Deployment $latest, iterable $placements = [], ?Hold $hold = null, ?HibernationGroup $group = null): NodeStatusData
+    public static function for(ServiceInstance $instance, ?Deployment $latest, iterable $placements = [], ?Hold $hold = null, ?HibernationGroup $group = null, ?bool $externalConfigured = null): NodeStatusData
     {
         if ($instance->removed_at !== null) {
             return self::make(NodeStatusReason::RemovalStaged, $instance->removed_at);
@@ -59,6 +65,11 @@ final class NodeStatus
 
         if (! $instance->enabled) {
             return self::make(NodeStatusReason::Disabled);
+        }
+
+        // Runs elsewhere (D159): values here, and what the last check said.
+        if ($instance->service->kind === ServiceKind::External) {
+            return self::external($instance, $externalConfigured ?? false);
         }
 
         // Files at a provider (D150): nothing runs here, apps reach the provider.
@@ -356,6 +367,39 @@ final class NodeStatus
      * The status line for a reason; `$label` only where the words carry
      * more than the reason (a deployment's step, a count, a hold).
      */
+    /**
+     * An external service (D159): "Missing values" until it has values in
+     * this environment ("Not in previews" when previews leave it out), then
+     * "Check failed" with the provider's answer, or "At Postmark".
+     */
+    private static function external(ServiceInstance $instance, bool $configured): NodeStatusData
+    {
+        $source = $instance->service->source;
+        $check = $instance->external_check;
+
+        if (! $configured) {
+            $instance->loadMissing('environment');
+
+            return $instance->environment->kind === EnvironmentKind::Preview && $source instanceof ExternalSource
+                ? self::make(NodeStatusReason::ExternalLeftOut)
+                : self::make(NodeStatusReason::ExternalMissing);
+        }
+
+        $since = $check instanceof ExternalCheckData ? CarbonImmutable::parse($check->checkedAt) : null;
+
+        if ($check instanceof ExternalCheckData && $check->state === ExternalCheckState::Failed) {
+            return self::make(NodeStatusReason::ExternalCheckFailed, $since, cause: $check->message);
+        }
+
+        $at = match (true) {
+            ! $source instanceof ExternalSource => null,
+            ExternalCatalog::find($source->preset)?->isProvider() === true => $source->label(),
+            default => $check?->host,
+        };
+
+        return self::make(NodeStatusReason::External, $check?->state === ExternalCheckState::Passed ? $since : null, label: $at === null ? null : 'At '.$at, detail: $check?->message);
+    }
+
     private static function make(NodeStatusReason $reason, ?CarbonInterface $since = null, ?string $deploymentId = null, ?string $label = null, ?string $detail = null, ?string $cause = null, ?ServiceRemedy $remedy = null): NodeStatusData
     {
         return new NodeStatusData($reason->tone(), $reason, $label ?? $reason->label(), $since, $deploymentId, $detail, $cause, $remedy);

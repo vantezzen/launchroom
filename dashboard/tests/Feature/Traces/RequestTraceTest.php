@@ -385,3 +385,16 @@ test('a request a static site answered from the edge says so and links no logs (
     expect($trace['summary'])->toBe('Served by the edge from the deployment’s files.')
         ->and($trace['logsHref'])->toBeNull();
 });
+
+test('answers of the bot protection say what the edge did (D158)', function (array $fields, string $sentence): void {
+    $trace = tracePage($this->owner, traceHeader($fields))['trace'];
+
+    expect($trace['summary'])->toBe(str_replace(':name', $this->service->name, $sentence));
+})->with([
+    'challenged' => [['origin' => 8, 'status' => 200, 'upstreamTime' => null, 'bot' => 1], 'The edge’s bot protection showed this visitor its check page. The app didn’t see this request.'],
+    'passed' => [['origin' => 8, 'status' => 303, 'upstreamTime' => null, 'bot' => 2], 'The visitor solved the bot check and got a pass for 7 days.'],
+    'failed' => [['origin' => 8, 'status' => 403, 'upstreamTime' => null, 'bot' => 3], 'The bot check refused a wrong or expired answer.'],
+    'crawler' => [['bot' => 4], ':name answered with 200. A search engine, verified by its address, went past the bot check.'],
+    'detected' => [['bot' => 5], ':name answered with 200. Bot protection (log only) would have shown the check page here.'],
+    'pass' => [['bot' => 6], ':name answered with 200. The visitor had passed the bot check earlier.'],
+]);

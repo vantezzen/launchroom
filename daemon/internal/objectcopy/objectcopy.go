@@ -71,6 +71,9 @@ type Options struct {
 	// Free returns the free bytes where Docker keeps volumes (nil: not checked).
 	Free func() (int64, bool)
 	Now  func() time.Time
+	// Limit caps the bytes per second copies read (nil: unlimited; bucket
+	// mirrors, D160).
+	Limit *Limiter
 	// PartSize, Parallel, Tries and RetryDelay tune the copy (tests).
 	PartSize    int64
 	Parallel    int

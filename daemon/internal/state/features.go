@@ -189,10 +189,15 @@ const FeatureProbePort DaemonFeature = "probePort"
 // container ports of a workload published on the mesh IP (D137).
 const FeatureMeshExtraPorts DaemonFeature = "meshExtraPorts"
 
+// FeatureMeilisearch announces the meilisearch engine in backup, restore,
+// verify_restore, db_import and db_export tasks and WorkloadSpec.meilisearch:
+// launchroomd creates a Meilisearch service's API keys once it runs (D161).
+const FeatureMeilisearch DaemonFeature = "meilisearch"
+
 // SupportedFeatures is what this launchroomd announces in every report;
 // conditional features (sessions, access, data transfer, waf) are added by
 // the components that check their local policy or capability.
-var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy}
+var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy, FeatureMeilisearch}
 
 // maxFeatures bounds Report.host.features (raised from 64 in D147: 58
 // features by then, and every release adds some).

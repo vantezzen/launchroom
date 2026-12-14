@@ -12,6 +12,7 @@ use App\Data\StagedChanges\ShortGapData;
 use App\Data\StagedChanges\StagedChangesData;
 use App\Data\StagedChanges\StagedServiceData;
 use App\Enums\ChangeEffect;
+use App\Enums\ConnectionStyle;
 use App\Enums\ShortGapPolicy;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Environment;
@@ -22,6 +23,7 @@ use App\Services\ConfigAsCode\ManagedPaths;
 use App\Services\Deployments\Placer;
 use App\Services\Variables\SpecVariableResolver;
 use App\Support\Changes\SpecDiff;
+use App\Support\NextCache\NextCache;
 use App\Support\Variables\ReferenceError;
 use Illuminate\Support\Facades\Gate;
 
@@ -67,6 +69,7 @@ final readonly class StagedChangesView
                 slug: $service?->slug,
                 effect: $changes->effectFor($serviceId),
                 items: $items,
+                note: $this->nextCacheNote($base, $current, $serviceId, $changes->effectFor($serviceId)),
             );
         }
 
@@ -195,6 +198,29 @@ final readonly class StagedChangesView
         }
 
         return [];
+    }
+
+    /**
+     * Why a shared Next.js cache (D155) is in the change: the new node, and
+     * the app rebuilding for its new cache connection.
+     */
+    private function nextCacheNote(?EnvironmentSpec $base, EnvironmentSpec $current, string $serviceId, ChangeEffect $effect): ?string
+    {
+        foreach ($current->connections as $id => $connection) {
+            if ($connection->style !== ConnectionStyle::NextCache || isset($base?->connections[$id])) {
+                continue;
+            }
+
+            if ($connection->toServiceId === $serviceId && $effect === ChangeEffect::New) {
+                return NextCache::reason($current->service($connection->fromServiceId)->name ?? 'the app');
+            }
+
+            if ($connection->fromServiceId === $serviceId && $effect === ChangeEffect::Rebuild) {
+                return NextCache::rebuildReason($current->service($connection->toServiceId)->name ?? 'the cache');
+            }
+        }
+
+        return null;
     }
 
     private function serviceIdBySlug(EnvironmentSpec $spec, string $slug): ?string

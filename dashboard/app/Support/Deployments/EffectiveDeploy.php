@@ -121,14 +121,16 @@ final readonly class EffectiveDeploy
             $deployment->plan?->summary,
             $deployment->revision?->spec,
             static fn (): string => $deployment->environment->network_subnet,
+            static fn (): array => SystemVariables::edgeAddresses($deployment->team_id),
         );
     }
 
     /**
      * @param  EnvironmentSpec|null  $environment  the revision $spec belongs to (framework aliases need it)
      * @param  (Closure(): ?string)|null  $subnet  the environment network's CIDR, read only when an alias needs it
+     * @param  (Closure(): list<string>)|null  $edges  the team's edges' mesh IPs, read only when an alias needs them
      */
-    public static function from(ServiceSpec $spec, ?BuildSummary $summary, ?EnvironmentSpec $environment = null, ?Closure $subnet = null): self
+    public static function from(ServiceSpec $spec, ?BuildSummary $summary, ?EnvironmentSpec $environment = null, ?Closure $subnet = null, ?Closure $edges = null): self
     {
         $deploy = $spec->deploy;
         $port = $deploy->port;
@@ -154,7 +156,7 @@ final readonly class EffectiveDeploy
             }
 
             if ($environment instanceof EnvironmentSpec && ($summary->envAliases ?? []) !== []) {
-                $env = [...$env, ...self::aliases($spec, $summary->envAliases ?? [], $environment, $port, $subnet)];
+                $env = [...$env, ...self::aliases($spec, $summary->envAliases ?? [], $environment, $port, $subnet, $edges)];
             }
         }
 
@@ -207,14 +209,21 @@ final readonly class EffectiveDeploy
     /**
      * @param  list<EnvAlias>  $aliases
      * @param  (Closure(): ?string)|null  $subnet
+     * @param  (Closure(): list<string>)|null  $edges
      * @return array<string, string>
      */
-    private static function aliases(ServiceSpec $spec, array $aliases, EnvironmentSpec $environment, ?int $port, ?Closure $subnet): array
+    private static function aliases(ServiceSpec $spec, array $aliases, EnvironmentSpec $environment, ?int $port, ?Closure $subnet, ?Closure $edges): array
     {
         $parent = $spec->parentId === null ? null : $environment->service($spec->parentId);
         $system = SystemVariables::for($environment->environment, $spec, $port, $parent);
-        $needsSubnet = array_any($aliases, static fn (EnvAlias $alias): bool => $alias->from === EnvAliasSource::TrustedProxyCidrs);
+        $needsSubnet = array_any($aliases, static fn (EnvAlias $alias): bool => $alias->from->needsSubnet());
+        $needsEdges = array_any($aliases, static fn (EnvAlias $alias): bool => $alias->from === EnvAliasSource::TrustedProxyAddresses);
 
-        return SystemVariables::aliases($aliases, $system, $needsSubnet && $subnet instanceof Closure ? $subnet() : null);
+        return SystemVariables::aliases(
+            $aliases,
+            $system,
+            $needsSubnet && $subnet instanceof Closure ? $subnet() : null,
+            $needsEdges && $edges instanceof Closure ? $edges() : [],
+        );
     }
 }

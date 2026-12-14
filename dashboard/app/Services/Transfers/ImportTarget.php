@@ -89,13 +89,19 @@ final readonly class ImportTarget
     }
 
     /**
-     * Imports into Redis and Valkey need a launchroomd that announced them.
+     * Imports into Redis, Valkey and Meilisearch need a launchroomd that
+     * announced them.
      */
     private function engineRefusal(Server $server): ?Refusal
     {
         $engine = $this->database?->engine;
+        $feature = match ($engine) {
+            DatabaseEngine::Redis, DatabaseEngine::Valkey => DaemonFeature::RedisImports,
+            DatabaseEngine::Meilisearch => DaemonFeature::Meilisearch,
+            default => null,
+        };
 
-        if (($engine === DatabaseEngine::Redis || $engine === DatabaseEngine::Valkey) && ! $server->supportsDaemonFeature(DaemonFeature::RedisImports)) {
+        if ($engine instanceof DatabaseEngine && $feature instanceof DaemonFeature && ! $server->supportsDaemonFeature($feature)) {
             return Refusal::on('server', "Update {$server->name} in Settings → Updates to import into {$engine->label()}.");
         }
 

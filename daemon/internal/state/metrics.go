@@ -72,6 +72,16 @@ type RequestMetricSample struct {
 	// Requests too (D147, daemon feature rateLimit).
 	RateLimited  int64 `json:"rateLimited,omitzero" jsonschema:"minimum=0"`
 	RateDetected int64 `json:"rateDetected,omitzero" jsonschema:"minimum=0"`
+	// Bot protection (D158, daemon feature botCheck): BotChallenged got
+	// the edge's challenge page, BotPassed solved it (and got a pass
+	// cookie), BotFailed sent a wrong or expired solution, BotCrawler were
+	// search engines verified by user agent and address, BotDetected would
+	// have got the challenge (log only). Each counts in Requests too.
+	BotChallenged int64 `json:"botChallenged,omitzero" jsonschema:"minimum=0"`
+	BotPassed     int64 `json:"botPassed,omitzero" jsonschema:"minimum=0"`
+	BotFailed     int64 `json:"botFailed,omitzero" jsonschema:"minimum=0"`
+	BotCrawler    int64 `json:"botCrawler,omitzero" jsonschema:"minimum=0"`
+	BotDetected   int64 `json:"botDetected,omitzero" jsonschema:"minimum=0"`
 }
 
 // LatencyBucket returns the histogram bucket of a duration in milliseconds.
@@ -195,7 +205,12 @@ func (m *ReportMetrics) validate(e *errs, p string) {
 		checkNonNegative(e, q, map[string]*int64{
 			"status2xx": &s.Status2xx, "status3xx": &s.Status3xx, "status4xx": &s.Status4xx, "status5xx": &s.Status5xx,
 			"bytesIn": &s.BytesIn, "bytesOut": &s.BytesOut, "rateLimited": &s.RateLimited, "rateDetected": &s.RateDetected,
+			"botChallenged": &s.BotChallenged, "botPassed": &s.BotPassed, "botFailed": &s.BotFailed,
+			"botCrawler": &s.BotCrawler, "botDetected": &s.BotDetected,
 		})
+		if s.BotChallenged+s.BotPassed+s.BotFailed+s.BotCrawler+s.BotDetected > s.Requests {
+			e.addf(q, "bot check counts exceed requests")
+		}
 		if s.RateLimited+s.RateDetected > s.Requests {
 			e.addf(q, "rate limit counts exceed requests")
 		}

@@ -34,7 +34,10 @@ info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
 "info --format {{range .Swarm.Cluster.DefaultAddrPool}}"*) printf '%s\n' "${STUB_POOLS:-}" ;;
 "image inspect "*) [ "${STUB_IMAGE:-}" = 1 ] ;;
 "run --rm --network none "*"update-local --probe") [ "${STUB_PROBE:-}" = 1 ] || exit 2 ;;
-"run --rm -i"*" update-local --dir "*) exit "${STUB_UPDATE_EXIT:-0}" ;;
+"run --rm -i"*" update-local --dir "*)
+	# The supervisor's own lines, then the inner installer's.
+	printf 'update-local: backing up\nlaunchroom: helper output (install)\n    launchroom: [3/5] Preparing the install folder\n    launchroom: making https://x the dashboard address again\n'
+	exit "${STUB_UPDATE_EXIT:-0}" ;;
 "run --rm -i"*" doctor --dir "*) ;;
 "compose exec -T postgres psql"*) [ "${STUB_PSQL_FAIL:-}" != 1 ] || exit 1; printf 'srv_01 online\n' ;;
 # A move (install.sh --move): the receiver's answers come from STUB_MOVE_*.
@@ -48,6 +51,9 @@ info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
 *"launchroom:servers:bootstrap-local"*) printf '%s\n' "${STUB_BOOTSTRAP:-}" ;;
 *"cat /data/backups/move/cp-key") printf 'ed25519:c3R1Yg==\n' ;;
 *"cat /data/backups/move/join-token") printf '%s' "${STUB_MOVE_JOIN_TOKEN:-}" ;;
+"compose up -d --wait --wait-timeout 300"*)
+	printf ' Container launchroom-postgres-1 Started\n'
+	[ "${STUB_DB_FAIL:-}" != 1 ] || { printf 'Error response from daemon: pull access denied for postgres\n' >&2; exit 1; } ;;
 "compose"*) ;;
 *) printf 'unexpected: docker %s\n' "$*" >&2; exit 1 ;;
 esac
@@ -800,6 +806,12 @@ has "$WORK/supervised/log" "update-local --dir $WORK/supervised/lr --bundle $BUN
 has "$WORK/supervised/log" "-- --domain test.example.com --no-public-ip-detect"
 has "$WORK/supervised/log" "-v /var/run/docker.sock:/var/run/docker.sock -v $WORK/supervised/lr:$WORK/supervised/lr -v $BUNDLE_DIR:$BUNDLE_DIR:ro"
 has "$WORK/supervised.out" 'backed up first'
+# The inner installer's messages show; its steps and the supervisor's lines go to the log.
+has "$WORK/supervised.out" '^launchroom: making https://x the dashboard address again$'
+lacks "$WORK/supervised.out" 'Preparing the install folder'
+lacks "$WORK/supervised.out" 'update-local: backing up'
+lacks "$WORK/supervised.out" 'helper output'
+has "$WORK/supervised/lr/install.log" '^update-local: backing up$'
 [ ! -e "$WORK/supervised/lr/compose.yml" ] || fail "supervised: the installer wrote the folder itself"
 has "$WORK/supervised/lr/.env" '^APP_KEY=base64:keep$'
 
@@ -822,6 +834,50 @@ lacks "$WORK/inner/log" 'update-local'
 has "$WORK/inner.out" 'updating from the bundle the installer checked'
 has "$WORK/inner/lr/.env" '^LR_PUBLIC_IP_DETECT=off$'
 lacks "$WORK/inner.out" 'launchroom is running at'
+
+# --- output (docs/11 §2.1e) -----------------------------------------------
+# Not a terminal: plain lines, no escape codes; commands' output goes to
+# install.log in the install folder, never the secrets the installer writes.
+ESC="$(printf '\033')"
+run plain --bundle "$BUNDLE_DIR"
+lacks "$WORK/plain.out" "$ESC"
+has "$WORK/plain.out" '^launchroom: \[3/5\] Preparing the install folder$'
+has "$WORK/plain.out" '^launchroom: \[4/5\] Starting launchroom (2 to 5 minutes the first time)$'
+lacks "$WORK/plain.out" 'Container launchroom-postgres-1'
+has "$WORK/plain/lr/install.log" '^==== launchroom installer, '
+has "$WORK/plain/lr/install.log" '^### \[4/5\] Starting launchroom'
+has "$WORK/plain/lr/install.log" '^ Container launchroom-postgres-1 Started$'
+for key in APP_KEY DB_PASSWORD VALKEY_PASSWORD REVERB_APP_SECRET; do
+	value="$(sed -n "s/^$key=//p" "$WORK/plain/lr/.env")"
+	[ -n "$value" ] || fail "plain: no $key in .env"
+	lacks "$WORK/plain/lr/install.log" "$value"
+done
+# A re-run appends to the log.
+run plain --bundle "$BUNDLE_DIR"
+[ "$(grep -c '^==== launchroom installer, ' "$WORK/plain/lr/install.log")" = 2 ] || fail "plain: the second run did not append to install.log"
+
+# An error: the last lines of the failed command's output, then the error,
+# last (an update supervisor reports the last lines of the output).
+STUB_DB_FAIL=1 run db-fail --bundle "$BUNDLE_DIR"
+refused db-fail 'the database did not start (see above)'
+has "$WORK/db-fail.out" "^launchroom: the last lines of its output (full log: $WORK/db-fail/lr/install.log):\$"
+has "$WORK/db-fail.out" '^    Error response from daemon: pull access denied for postgres$'
+has "$WORK/db-fail.out" '^     Container launchroom-postgres-1 Started$'
+tail -n 1 "$WORK/db-fail.out" | grep -q '^launchroom: error: the database did not start' || fail "db-fail: the error is not the last line: $(tail -n 3 "$WORK/db-fail.out")"
+lacks "$WORK/db-fail.out" '^    launchroom: '
+lacks "$WORK/db-fail.out" '### '
+
+# --verbose streams the commands' output and the details.
+STUB_DB_FAIL=1 run verbose --bundle "$BUNDLE_DIR" --verbose
+has "$WORK/verbose.out" '^ Container launchroom-postgres-1 Started$'
+has "$WORK/verbose.out" '^launchroom: starting postgres and valkey$'
+has "$WORK/verbose/lr/install.log" 'pull access denied for postgres'
+
+# A refusal before anything ran names no log and leaves none behind; no
+# run leaves the progress view's state behind.
+lacks "$WORK/port-nginx.out" 'full log'
+[ -z "$(ls -d "${TMPDIR:-/tmp}"/launchroom-ui.* 2>/dev/null)" ] || fail "a run left its UI state behind"
+[ -z "$(ls "${TMPDIR:-/tmp}"/launchroom-install.* 2>/dev/null)" ] || fail "a run left a temporary log behind: $(ls "${TMPDIR:-/tmp}"/launchroom-install.*)"
 
 # --- the helper: ./launchroom doctor and status ---------------------------
 helper() {

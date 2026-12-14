@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Data\Protocol\V1\PhpExtension;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\ServiceSources;
 use App\Data\Specs\BucketBackingSpec;
 use App\Data\Specs\ConnectionSpec;
@@ -117,6 +118,22 @@ final readonly class CurrentEnvironmentSpec
                 }
             } else {
                 $serviceVariables[$variable->service_id][$variable->public_id] = $spec;
+            }
+        }
+
+        // An external service without values here (D159): its connections
+        // inject nothing in this environment (a preview it is left out of),
+        // instead of failing the deploy. Rows people wrote themselves that
+        // reference it still fail loudly.
+        foreach ($connections as $connection) {
+            $target = $byServiceId[$connection->to_service_id] ?? null;
+
+            if ($target !== null && $target->service->kind === ServiceKind::External && ($serviceVariables[$connection->to_service_id] ?? []) === []) {
+                foreach ($connectionVariables[$connection->from_service_id] ?? [] as $id => $spec) {
+                    if ($spec->connectionId === $connection->public_id) {
+                        unset($connectionVariables[$connection->from_service_id][$id]);
+                    }
+                }
             }
         }
 
@@ -262,6 +279,13 @@ final readonly class CurrentEnvironmentSpec
 
             if ($to->service->source instanceof DatabaseSource) {
                 $engines[$app][] = $to->service->source->engine;
+            }
+
+            // A database at a provider needs the same driver (D159).
+            $external = $to->service->source instanceof ExternalSource ? $to->service->source->definition()->engine() : null;
+
+            if ($external instanceof DatabaseEngine) {
+                $engines[$app][] = $external;
             }
 
             if ($connection->style === ConnectionStyle::Laravel) {

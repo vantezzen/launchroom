@@ -1,4 +1,4 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { Database, Plus, Tag, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -737,6 +737,14 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                                     ))}
                                 </ul>
                             )}
+                        {settings.nextCacheEligible && draft.replicas > 1 && (
+                            <NextCacheLine
+                                cacheName={settings.nextCacheName}
+                                savedReplicas={settings.scaling.replicas}
+                                canUpdate={canUpdate}
+                                route={context.route}
+                            />
+                        )}
                     </SettingsCard>
                 )}
 
@@ -948,5 +956,65 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                 )}
             </form>
         </SettingsPage>
+    );
+}
+
+/**
+ * The shared Next.js cache (D155) under Replicas: what saving adds, the cache
+ * the replicas share, or "Add a shared cache" for an app that already ran
+ * several replicas without one.
+ */
+function NextCacheLine({
+    cacheName,
+    savedReplicas,
+    canUpdate,
+    route,
+}: {
+    cacheName: string | null;
+    savedReplicas: number;
+    canUpdate: boolean;
+    route: SettingsContext['route'];
+}) {
+    const [adding, setAdding] = useState(false);
+    const text = cacheName
+        ? `The replicas share cached pages and revalidateTag through ${cacheName}.`
+        : savedReplicas <= 1
+          ? 'Saving also adds a shared cache: a Valkey node the replicas share cached pages and revalidateTag through. The app builds once more to use it.'
+          : 'Each replica keeps its own cache, so revalidateTag reaches only the replica that runs it.';
+
+    return (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-3">
+            <span className="flex min-w-0 flex-1 items-start gap-2.5 type-small text-muted-foreground">
+                <Database
+                    aria-hidden="true"
+                    className="mt-0.5 size-3.5 shrink-0"
+                />
+                <span>{text}</span>
+            </span>
+            {!cacheName && savedReplicas > 1 && canUpdate && (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={adding}
+                    onClick={() =>
+                        router.post(
+                            services.nextCache.stage({
+                                project: route[0],
+                                environment: route[1],
+                                service: route[2],
+                            }).url,
+                            {},
+                            {
+                                preserveScroll: true,
+                                onStart: () => setAdding(true),
+                                onFinish: () => setAdding(false),
+                            },
+                        )
+                    }
+                >
+                    Add a shared cache
+                </Button>
+            )}
+        </div>
     );
 }

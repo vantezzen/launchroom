@@ -31,8 +31,8 @@ var (
 	reTransferID       = idRegexp("dtr")
 	dataImportModes    = []string{string(ImportInspect), string(ImportRun)}
 	importSourceKinds  = []string{string(SourceFile), string(SourceURL), string(SourceRemoteFile), string(SourceSameHost), string(SourceWorkload)}
-	dataFormats        = []string{string(FormatPostgresCustom), string(FormatPostgresSQL), string(FormatMySQLSQL), string(FormatMongoArchive), string(FormatClickHouseBackup), string(FormatRedisRDB), string(FormatTar), string(FormatZip)}
-	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB, EngineRedis, EngineValkey}
+	dataFormats        = []string{string(FormatPostgresCustom), string(FormatPostgresSQL), string(FormatMySQLSQL), string(FormatMongoArchive), string(FormatClickHouseBackup), string(FormatRedisRDB), string(FormatMeilisearchDump), string(FormatTar), string(FormatZip)}
+	importableEngines  = []DatabaseEngine{EnginePostgres, EngineMySQL, EngineMariaDB, EngineMongoDB, EngineRedis, EngineValkey, EngineMeilisearch}
 	reTransferWarnings = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
 )
 
@@ -105,6 +105,9 @@ const (
 	// FormatRedisRDB is a Redis/Valkey RDB file (exports; imports into redis
 	// and valkey with the redisImports feature).
 	FormatRedisRDB DataFormat = "redis_rdb"
+	// FormatMeilisearchDump is a Meilisearch dump (a gzipped tar with
+	// metadata.json; D161), as POST /dumps writes it and --import-dump reads it.
+	FormatMeilisearchDump DataFormat = "meilisearch_dump"
 	// FormatTar is a tar archive (volumes).
 	FormatTar DataFormat = "tar"
 	// FormatZip is a zip archive (volume imports).
@@ -305,9 +308,13 @@ func (s *DbImportSpec) Validate() error {
 	e.check("mode", s.Mode)
 	e.check("engine", s.Engine)
 	if s.Engine.Validate() == nil && !importableEngine(s.Engine) {
-		e.addf("engine", "imports support postgres, mysql, mariadb, mongodb, redis and valkey")
+		e.addf("engine", "imports support postgres, mysql, mariadb, mongodb, redis, valkey and meilisearch")
 	}
-	keyValue := s.Engine == EngineRedis || s.Engine == EngineValkey
+	keyValue := s.Engine == EngineRedis || s.Engine == EngineValkey || s.Engine == EngineMeilisearch
+	if s.Engine == EngineMeilisearch && s.Source != nil && (s.Source.Kind == SourceURL || s.Source.Kind == SourceSameHost) {
+		// A dump loads only at start (D161): files and workloads, no live source.
+		e.addf("source", "meilisearch imports take a dump file or a workload")
+	}
 	e.check("workload", s.Workload)
 	if s.Source != nil {
 		s.Source.validate(&e, "source")

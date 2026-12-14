@@ -329,3 +329,47 @@ test('requests over a rate limit are stored, rolled up and counted on the firewa
         ->assertJsonPath('summary.rateLimited', 22)
         ->assertJsonPath('summary.rateDetected', 5);
 });
+
+test('bot check counts are stored, rolled up and counted on the firewall pages (D158)', function (): void {
+    $this->domain->forceFill(['bot_check' => ['mode' => 'on', 'except' => []]])->save();
+    $body = requestsReport($this->server, [
+        [...routeMinute($this->route, '2026-10-20T11:58:00Z'), 'botChallenged' => 4, 'botPassed' => 3, 'botFailed' => 1, 'botCrawler' => 2, 'botDetected' => 0],
+        // Counts above the minute's requests are dropped, the minute kept.
+        [...routeMinute($this->route, '2026-10-20T11:59:00Z', 10, 0), 'botChallenged' => 11],
+    ]);
+    expect(ProtocolSchemas::errors('report', (string) json_encode([...$body, 'metrics' => [...$body['metrics'], 'requests' => [$body['metrics']['requests'][0]]]])))->toBe([]);
+
+    $this->daemon->send($this, 'POST', '/daemon/v1/reports', $body)->assertNoContent();
+
+    $rows = DB::table('request_metric_samples')->where('resolution', 1)->orderBy('at')->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0]->bot_challenged)->toBe(4)
+        ->and($rows[0]->bot_passed)->toBe(3)
+        ->and($rows[0]->bot_failed)->toBe(1)
+        ->and($rows[0]->bot_crawler)->toBe(2)
+        ->and($rows[1]->bot_challenged)->toBe(0);
+
+    $old = CarbonImmutable::parse('2026-10-20 10:00:00');
+
+    foreach (range(0, 2) as $i) {
+        DB::table('request_metric_samples')->insert([
+            'server_id' => $this->server->id, 'route_id' => $this->route, 'resolution' => 1, 'at' => $old->addMinutes($i)->toIso8601String(),
+            'service_instance_id' => $this->instance->id, 'project_id' => $this->project->id, 'requests' => 50, 'bot_challenged' => 5, 'bot_detected' => 2,
+        ]);
+    }
+
+    resolve(RollupMetrics::class)->handle(CarbonImmutable::parse('2026-10-20 12:00:30'));
+    $ten = DB::table('request_metric_samples')->where('resolution', 10)->where('at', $old->toIso8601String())->sole();
+    expect($ten->bot_challenged)->toBe(15)
+        ->and($ten->bot_detected)->toBe(6);
+
+    $owner = memberOf($this->team, TeamRole::Owner);
+    $firewall = resolve(ServiceFirewall::class)->handle($this->instance, $owner);
+    expect($firewall->botCheck->toArray())->toBe(['challenged' => 19, 'passed' => 3, 'failed' => 1, 'crawler' => 2, 'detected' => 6, 'domains' => 1]);
+
+    $this->actingAs($owner)->getJson('/security/-/data?range=7d')
+        ->assertOk()
+        ->assertJsonPath('summary.botCheck.challenged', 19)
+        ->assertJsonPath('summary.botCheck.detected', 6)
+        ->assertJsonPath('summary.botCheck.domains', 1);
+});

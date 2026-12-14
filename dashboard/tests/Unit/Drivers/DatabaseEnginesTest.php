@@ -19,9 +19,10 @@ test('every engine has digest-pinned images for its versions, a TCP probe and al
     $driver = DatabaseEngines::fromConfig()->for($engine);
 
     expect($driver->defaultVersion())->toBe($driver->versions()[0])
-        ->and($driver->health()->type)->toBe(HealthcheckType::Tcp)
+        // Meilisearch answers /health over HTTP and exits on SIGINT as PID 1 (D161).
+        ->and($driver->health()->type)->toBe($engine === DatabaseEngine::Meilisearch ? HealthcheckType::Http : HealthcheckType::Tcp)
         ->and(array_diff($driver->capabilities(), ['NET_BIND_SERVICE', 'CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE', 'FOWNER']))->toBe([])
-        ->and($driver->stopSignal())->toBe($engine === DatabaseEngine::Postgres ? 'SIGINT' : 'SIGTERM')
+        ->and($driver->stopSignal())->toBe(in_array($engine, [DatabaseEngine::Postgres, DatabaseEngine::Meilisearch], true) ? 'SIGINT' : 'SIGTERM')
         ->and($driver->stopTimeout())->toBe('60s');
 
     foreach ($driver->versions() as $version) {
@@ -47,7 +48,7 @@ test('generated credentials are long, URL-safe secrets, and exported variables r
 
     foreach ($driver->variables() as $variable) {
         expect(VariableReferences::invalid($variable->value))->toBe([]);
-        $value = GeneratedValues::evaluate($variable->value);
+        $value = GeneratedValues::evaluate($variable->value, static fn (string $key): ?string => $values[$key] ?? null);
 
         if ($variable->type === VariableType::Secret) {
             $secrets++;
@@ -137,6 +138,7 @@ test('each engine states what it can do (docs/14 §7, §10, §12; docs/08 §15)'
         'valkey' => ['import' => ['redis_rdb'], 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
         'mongodb' => ['import' => ['mongodb_archive'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'archive', 'php' => 'mongodb'],
         'clickhouse' => ['import' => null, 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'zip', 'php' => null],
+        'meilisearch' => ['import' => ['meilisearch_dump'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'dump', 'php' => null],
     ]);
 });
 
@@ -182,7 +184,20 @@ test('Postgres flavours have digest-pinned images for their versions, offered be
     $option = collect($engines->options())->firstWhere('engine', DatabaseEngine::Postgres);
     expect(collect($option->flavours)->pluck('flavour')->all())->toContain($flavour)
         ->and(collect($engines->options())->firstWhere('engine', DatabaseEngine::MySql)->flavours)->toBe([]);
-})->with(DatabaseFlavour::cases());
+})->with([DatabaseFlavour::Pgvector, DatabaseFlavour::Postgis]);
+
+test('the cache flavour runs Valkey’s own image with cache settings and isn’t offered in Add database (D155)', function (): void {
+    $engines = DatabaseEngines::fromConfig();
+    $source = new DatabaseSource(DatabaseEngine::Valkey, $engines->for(DatabaseEngine::Valkey)->defaultVersion(), DatabaseFlavour::Cache);
+
+    expect($engines->versions(DatabaseEngine::Valkey, DatabaseFlavour::Cache))->toBe($engines->versions(DatabaseEngine::Valkey))
+        ->and($engines->versions(DatabaseEngine::Postgres, DatabaseFlavour::Cache))->toBe([])
+        ->and($engines->image($source)->canonical())->toBe($engines->for(DatabaseEngine::Valkey)->image($source->version)->canonical())
+        ->and(implode(' ', $engines->startCommand($source) ?? []))->toContain('--maxmemory 64mb --maxmemory-policy allkeys-lru --save \'\' --appendonly no')
+        ->and(implode(' ', $engines->startCommand(new DatabaseSource(DatabaseEngine::Valkey, $source->version)) ?? []))->toContain('--appendonly yes')
+        ->and($source->label())->toBe("Valkey {$source->version} cache")
+        ->and(collect($engines->options())->firstWhere('engine', DatabaseEngine::Valkey)->flavours)->toBe([]);
+});
 
 test('a plain database source keeps its stored shape and a flavoured one names its flavour', function (): void {
     expect(new DatabaseSource(DatabaseEngine::Postgres, '17')->toArray())->toBe(['engine' => 'postgres', 'version' => '17'])

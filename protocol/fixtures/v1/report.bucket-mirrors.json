@@ -1,0 +1,57 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-10-17T12:00:05Z",
+  "seq": 18,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "healthy",
+      "observedAt": "2026-10-17T12:00:05Z",
+      "restartCount": 0
+    }
+  ],
+  "bucketMirrors": [
+    {
+      "id": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9N5",
+      "state": "idle",
+      "lastPassAt": "2026-10-17T11:59:52Z",
+      "lastSyncedAt": "2026-10-17T11:59:41Z",
+      "objects": 5120,
+      "bytes": 2147483648,
+      "objectsBehind": 0,
+      "bytesBehind": 0,
+      "pendingDeletes": 0
+    },
+    {
+      "id": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P6",
+      "state": "idle",
+      "lastPassAt": "2026-10-17T11:59:58Z",
+      "lastSyncedAt": "2026-10-17T11:59:30Z",
+      "objects": 900,
+      "bytes": 73400320,
+      "objectsBehind": 0,
+      "bytesBehind": 0,
+      "pendingDeletes": 1240,
+      "guard": true
+    },
+    {
+      "id": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P7",
+      "state": "failing",
+      "lastPassAt": "2026-10-17T12:00:01Z",
+      "lastSyncedAt": "2026-10-17T11:21:00Z",
+      "objects": 310,
+      "bytes": 1048576,
+      "objectsBehind": 12,
+      "bytesBehind": 40960,
+      "pendingDeletes": 0,
+      "reclaimedAt": "2026-10-17T11:20:40Z",
+      "reclaimed": 3,
+      "error": "can't reach the copy on srv_01J9Z8X7W6V5T4S3R2Q1P0N9MZ: connection refused",
+      "errorSince": "2026-10-17T11:22:00Z"
+    }
+  ]
+}

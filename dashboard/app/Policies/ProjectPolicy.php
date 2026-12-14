@@ -31,6 +31,16 @@ final class ProjectPolicy
         return $user->hasTeamPermission($project->team_id, Permission::ManageProjects);
     }
 
+    /**
+     * See and act on outside services found in variables (D162): it moves
+     * variables, so it needs both permissions, like `manageExternal`.
+     */
+    public function moveExternal(User $user, Project $project): bool
+    {
+        return $user->hasTeamPermission($project->team_id, Permission::ManageProjects)
+            && $user->hasTeamPermission($project->team_id, Permission::WriteVariables);
+    }
+
     public function delete(User $user, Project $project): bool
     {
         return $user->hasTeamPermission($project->team_id, Permission::ManageProjects);

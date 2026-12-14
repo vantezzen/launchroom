@@ -1,0 +1,30 @@
+schema: launchroom.external-service/v1
+id: sendgrid
+name: SendGrid
+category: email
+logo: sendgrid
+service_name: mail
+docs: https://www.twilio.com/docs/sendgrid/for-developers/sending-email/integrating-with-the-smtp-api
+keywords: [twilio]
+kind: email
+smtp:
+    host: smtp.sendgrid.net
+    port: 587
+    username: apikey
+    password: '{SENDGRID_API_KEY}'
+variables:
+    - key: SENDGRID_API_KEY
+      label: API key
+      placeholder: SG.…
+      hint: SendGrid → Settings → API Keys. A key with Mail Send access works.
+# The scopes endpoint refuses keys without its own permission, so a
+# sending-only key is checked by an SMTP login instead.
+check:
+    builtin: smtp
+detect:
+    keys: [SENDGRID_API_KEY]
+    values:
+        - {
+              variable: SENDGRID_API_KEY,
+              pattern: "^SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,}$",
+          }

@@ -65,6 +65,10 @@
   "limits": {
     "argLength": 8192,
     "argv": 256,
+    "botCheckExcept": 16,
+    "bucketMirrorMaxSeconds": 3600,
+    "bucketMirrorMinSeconds": 30,
+    "bucketMirrors": 256,
     "certRetryHosts": 100,
     "certStorageMeshPort": 6379,
     "cronRequestHeaderBytes": 4096,
@@ -117,13 +121,15 @@
   },
   "constants": {
     "apiVersion": "launchroom.vantezzen.io/v1",
-    "buildRecipe": "r3 laravel3 symfony1 rails1 phoenix1 django4 python-web3 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
+    "buildRecipe": "r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
     "meshRange": "100.64.0.0/10",
     "networkPrefix": "lr-e_",
     "registryAddress": "127.0.0.1:5000",
     "volumePrefix": "lr-v_"
   },
   "features": [
+    "botCheck",
+    "bucketMirror",
     "bucketService",
     "buildOptions",
     "certificateRetry",
@@ -154,6 +160,7 @@
     "inventory",
     "linkProbe",
     "livenessRestart",
+    "meilisearch",
     "meshExtraPorts",
     "mongoClickhouse",
     "objectCopy",
@@ -187,11 +194,14 @@
     "watchdog"
   ],
   "fieldFeatures": {
+    "NodeState.bucketMirrors": "bucketMirror",
     "NodeState.cronRequests": "cronRequest",
     "NodeState.cronRequests[].schedule.timeoutSeconds": "cronTimeout",
     "NodeState.hibernation": "hibernation",
+    "NodeState.ingress.botCheck": "botCheck",
     "NodeState.ingress.trace": "requestTrace",
     "NodeState.routes[].allowFrom": "routeRules",
+    "NodeState.routes[].botCheck": "botCheck",
     "NodeState.routes[].clientAuth": "clientCertificates",
     "NodeState.routes[].maintenance": "finalCopy",
     "NodeState.routes[].paths": "routeRules",
@@ -217,6 +227,7 @@
     "NodeState.workloads[].health.host": "probeHost",
     "NodeState.workloads[].health.port": "probePort",
     "NodeState.workloads[].health.restartAfter": "livenessRestart",
+    "NodeState.workloads[].meilisearch": "meilisearch",
     "NodeState.workloads[].mounts[].initOwner": "volumeInitOwner",
     "NodeState.workloads[].publishOnMesh.extra": "meshExtraPorts",
     "NodeState.workloads[].schedule": "cronSchedule",
@@ -296,6 +307,7 @@
     },
     "DatabaseEngine": {
       "clickhouse": "mongoClickhouse",
+      "meilisearch": "meilisearch",
       "mongodb": "mongoClickhouse"
     },
     "GitProvider": {

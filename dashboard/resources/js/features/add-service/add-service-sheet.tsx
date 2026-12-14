@@ -11,6 +11,7 @@ import services from '@/routes/projects/services';
 import { CatalogPicker } from '@/features/templates/catalog-picker';
 import { GitHubForm } from './github-form';
 import { BucketForm } from './bucket-form';
+import { ExternalForm } from './external-form';
 import { DatabaseForm, ImageForm, ProcessForm } from './simple-forms';
 import type { AddChoice as Choice } from './store';
 import type { AddServicePayload } from './types';
@@ -43,7 +44,7 @@ export const choices: {
         logo: 'postgres',
         title: 'Database',
         description:
-            'Postgres, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse.',
+            'Postgres, MySQL, MariaDB, Redis, Valkey, MongoDB, ClickHouse or Meilisearch.',
     },
     {
         id: 'bucket',
@@ -51,6 +52,13 @@ export const choices: {
         logo: 's3',
         title: 'Bucket',
         description: 'S3-compatible storage for uploads and files.',
+    },
+    {
+        id: 'external',
+        heading: 'Add an external service',
+        logo: 'cloud',
+        title: 'External service',
+        description: 'Connect your apps to something that runs elsewhere.',
     },
     {
         id: 'image',
@@ -71,13 +79,13 @@ export const choices: {
         heading: 'Add a cron',
         logo: 'cron',
         title: 'Cron',
-        description: 'Runs a command of one of your apps on a schedule.',
+        description: 'Runs a command of an app or image on a schedule.',
     },
 ];
 
 /**
  * "Add a service" (docs/08 §1, U30): a Git repository, the catalog, a
- * database, a bucket, an image, a worker or a cron as two columns of equal rows
+ * database, a bucket, an external service, an image, a worker or a cron as two columns of equal rows
  * (icon, title, one line). The new service is staged and placed in the
  * middle of the visible canvas.
  */
@@ -85,17 +93,25 @@ export function AddServiceSheet({
     project,
     environment,
     engines,
+    externalPresets,
     parents,
     consumers = [],
 }: {
     project: string;
     environment: string;
     engines: App.Data.Canvas.DatabaseEngineOptionData[];
-    parents: { id: string; name: string }[];
+    /** Add a service → External service (D159); without them the choice is hidden. */
+    externalPresets?: App.Data.External.ExternalPresetOptionData[];
+    parents: { id: string; name: string; kind: 'app' | 'image' }[];
     /** Services a new database can connect to right away. */
     consumers?: { id: string; name: string; logo: string }[];
 }) {
-    const { open, position, choice: requested } = useAddService();
+    const {
+        open,
+        position,
+        choice: requested,
+        parent: requestedParent,
+    } = useAddService();
     const flow = useReactFlow();
     const [choice, setChoice] = useState<Choice | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -162,7 +178,11 @@ export function AddServiceSheet({
             onOpenChange={(next) => !next && closeAddService()}
             size="md"
             title={selected?.heading ?? 'Add a service'}
-            description="It starts when you apply your changes."
+            description={
+                choice === 'external'
+                    ? 'Apps get its values when you apply your changes.'
+                    : 'It starts when you apply your changes.'
+            }
             media={
                 selected ? (
                     <Button
@@ -186,29 +206,35 @@ export function AddServiceSheet({
                         aria-label="What to add"
                         className="grid gap-2 sm:grid-cols-2"
                     >
-                        {choices.map((item) => (
-                            <li key={item.id} className="flex">
-                                <button
-                                    type="button"
-                                    onClick={() => setChoice(item.id)}
-                                    className="flex w-full items-start gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors duration-fast hover:border-border-strong hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-14"
-                                >
-                                    <Logo
-                                        kind={item.logo}
-                                        size={32}
-                                        decorative
-                                    />
-                                    <span className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="type-label">
-                                            {item.title}
+                        {choices
+                            .filter(
+                                (item) =>
+                                    item.id !== 'external' ||
+                                    (externalPresets ?? []).length > 0,
+                            )
+                            .map((item) => (
+                                <li key={item.id} className="flex">
+                                    <button
+                                        type="button"
+                                        onClick={() => setChoice(item.id)}
+                                        className="flex w-full items-start gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors duration-fast hover:border-border-strong hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none max-sm:min-h-14"
+                                    >
+                                        <Logo
+                                            kind={item.logo}
+                                            size={32}
+                                            decorative
+                                        />
+                                        <span className="flex min-w-0 flex-col gap-0.5">
+                                            <span className="type-label">
+                                                {item.title}
+                                            </span>
+                                            <span className="type-small text-muted-foreground">
+                                                {item.description}
+                                            </span>
                                         </span>
-                                        <span className="type-small text-muted-foreground">
-                                            {item.description}
-                                        </span>
-                                    </span>
-                                </button>
-                            </li>
-                        ))}
+                                    </button>
+                                </li>
+                            ))}
                     </ul>
                 )}
                 {choice === 'github' && (
@@ -230,11 +256,25 @@ export function AddServiceSheet({
                     />
                 )}
                 {choice === 'bucket' && <BucketForm {...formProps} />}
+                {choice === 'external' && (
+                    <ExternalForm
+                        presets={externalPresets ?? []}
+                        consumers={consumers}
+                        {...formProps}
+                    />
+                )}
                 {(choice === 'worker' || choice === 'cron') && (
                     <ProcessForm
-                        key={choice}
+                        key={`${choice}-${requestedParent ?? ''}`}
                         kind={choice}
-                        parents={parents}
+                        defaultParent={requestedParent}
+                        parents={
+                            choice === 'worker'
+                                ? parents.filter(
+                                      (parent) => parent.kind === 'app',
+                                  )
+                                : parents
+                        }
                         {...formProps}
                     />
                 )}

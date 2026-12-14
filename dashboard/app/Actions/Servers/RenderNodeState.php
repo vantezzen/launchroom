@@ -117,6 +117,7 @@ final readonly class RenderNodeState
                 hibernation: $content['hibernation'],
                 cronRequests: $content['cronRequests'],
                 staticSites: $content['staticSites'],
+                bucketMirrors: $content['bucketMirrors'],
             ), $server);
 
             $latest = NodeStateVersion::query()

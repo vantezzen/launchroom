@@ -7,9 +7,11 @@ namespace App\Actions\Servers;
 use App\Data\Audit\AuditActor;
 use App\Enums\ServerRole;
 use App\Events\NodeStateInvalidated;
+use App\Models\Buckets\BucketStandby;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Queries\ServicesOnServer;
+use App\Services\NodeStates\BucketStandbys;
 use App\Support\Refusal;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -86,6 +88,11 @@ final readonly class RetireServer
         $peers = Placement::query()->where('team_id', $old->team_id)->where('server_id', '!=', $old->id)->distinct()->pluck('server_id')->all();
         // Draining leftovers of earlier deployments.
         Placement::query()->where('server_id', $old->id)->delete();
+        // Standby copies of Bucket services kept there go with it (D160): the
+        // primary's server stops syncing with its next render.
+        $copiesOf = BucketStandby::query()->where('server_id', $old->id)->get();
+        BucketStandby::query()->whereKey($copiesOf->modelKeys())->delete();
+        $peers = [...$peers, ...array_values(array_filter($copiesOf->map(static fn (BucketStandby $standby): ?int => BucketStandbys::primaryPlacement($standby->serviceInstance)?->server_id)->all(), is_int(...)))];
 
         $old->forceFill(['roles' => [], 'labels' => [], 'is_control_plane' => false, 'replaced_by_server_id' => $new->id])->save();
 

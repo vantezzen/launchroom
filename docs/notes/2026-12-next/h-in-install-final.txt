@@ -1,0 +1,26 @@
+launchroom installer
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  5/5
+
+ ✓ Checked this server
+ ✓ Downloaded launchroom 0.2.0 (signature verified)
+ ✓ Prepared the install folder
+ ✓ Started launchroom
+ ✓ Connected this server
+
+ ✓ launchroom is running at https://203-0-113-10.sslip.io
+
+   Create your account with this link. It works once, for 60 minutes:
+
+     https://203-0-113-10.sslip.io/setup?token=lr_setup_3kQ9vX2mPz7RtY4wN8bL…
+
+   If the page shows a certificate warning, wait a minute and reload.
+   Link expired? Run:
+     /root/launchroom/launchroom setup-token
+
+   The keys that decrypt your secrets are in /root/launchroom/.env and /root/launchroom/data/keys/.
+   Get started in the dashboard sets up an off-server backup that covers them.
+
+   Manage this install:
+     /root/launchroom/launchroom status | doctor | logs | update | backup | uninstall
+
+Full log: ./launchroom/install.log

@@ -42,5 +42,7 @@ final class ServiceFirewallData extends Data
         public int $rateDetected = 0,
         /** Domains of the service with a rate limit. */
         public int $rateLimitedDomains = 0,
+        /** What the domains' bot protection did in the last 7 days (D158). */
+        public BotCheckCountsData $botCheck = new BotCheckCountsData,
     ) {}
 }

@@ -20,4 +20,6 @@ enum WorkloadEventReason: string
     case Hibernated = 'hibernated';
     /** A `stopped` event: a scheduled run was still going after ScheduleSpec.timeoutSeconds (D131). */
     case TimedOut = 'timed_out';
+    /** A `stopped` event: launchroomd stopped a Meilisearch to load a dump into it; it starts again after the load (D161). */
+    case DataLoad = 'data_load';
 }

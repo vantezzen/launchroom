@@ -150,6 +150,11 @@ func (a *App) statusCmd() *cobra.Command {
 					rows = append(rows, []string{svc.Name, p.Status(svc.Status), dep, strings.Join(svc.URLs, " ")})
 				}
 				p.Table(w, []string{"service", "status", "deployment", "url"}, rows)
+				for _, svc := range services {
+					if h := svc.ReplicaHint; h != nil {
+						_, _ = fmt.Fprintf(w, "\n%s %s. %s\n  %s\n", p.Warn("!"), h.Title, h.Detail, p.Dim("Add a replica in the dashboard: "+svc.DashboardURL))
+					}
+				}
 			})
 		},
 	}

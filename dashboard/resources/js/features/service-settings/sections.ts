@@ -10,6 +10,7 @@ import {
     Link2,
     Moon,
     Network,
+    Plug,
     Rocket,
     ShieldCheck,
     SlidersHorizontal,
@@ -57,6 +58,31 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
         icon: LucideIcon,
         when = true,
     ): SectionPage[] => (when ? [{ id, label, icon }] : []);
+
+    // An external service runs elsewhere (D159): its name, where it is and
+    // how to remove it.
+    if (kind === 'external') {
+        return [
+            {
+                id: 'general',
+                label: null,
+                pages: [
+                    ...page('general', 'General', SlidersHorizontal),
+                    ...page('source', 'Connection', Plug),
+                ],
+            },
+            {
+                id: 'more',
+                label: null,
+                pages: page(
+                    'danger',
+                    'Danger zone',
+                    TriangleAlert,
+                    canUpdate || canDelete,
+                ),
+            },
+        ];
+    }
 
     const areas: SettingsArea[] = [
         {

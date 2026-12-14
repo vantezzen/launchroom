@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\ConnectionStyle;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DatabaseEngine;
+use App\Enums\ServiceKind;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
 use App\Models\AuditEvent;
@@ -273,6 +274,33 @@ test('.env.example values filled in on import become variables of the app, secre
         ->and($variables['STRIPE_SECRET_KEY']->type)->toBe(VariableType::Secret)
         ->and($variables['NEXT_PUBLIC_STRIPE_KEY']->type)->toBe(VariableType::Config)
         ->and($store->plaintext($web->project, $variables['STRIPE_SECRET_KEY']))->toBe('sk_test_123');
+});
+
+test('outside services the .env.example names become nodes the app references (D162)', function (): void {
+    Queue::fake();
+    Http::fake(['api.stripe.com/*' => Http::response(['object' => 'balance'], 200)]);
+    $live = 'sk_live_51ImportedKeyNeverShown0000000000';
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [['name' => 'web', 'port' => 3000, 'externals' => ['stripe', 'sentry'], 'variables' => [
+            ['key' => 'STRIPE_SECRET_KEY', 'value' => $live, 'secret' => true],
+            ['key' => 'APP_NAME', 'value' => 'Shop', 'secret' => false],
+        ]]],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $web = Service::query()->where('name', 'web')->sole();
+    $stripe = Service::query()->where('kind', ServiceKind::External->value)->where('slug', 'stripe')->sole();
+    $sentry = Service::query()->where('kind', ServiceKind::External->value)->where('slug', 'sentry')->sole();
+    $store = resolve(VariableStore::class);
+    $own = Variable::query()->where('service_id', $web->id)->whereNull('connection_id')->get()->keyBy('key');
+    $nodeKey = Variable::query()->where('service_id', $stripe->id)->where('key', 'STRIPE_SECRET_KEY')->sole();
+
+    expect($store->plaintext($web->project, $own['STRIPE_SECRET_KEY']))->toBe('${{stripe.STRIPE_SECRET_KEY}}')
+        ->and($store->plaintext($web->project, $nodeKey))->toBe($live)
+        // Sentry had no value on the page: an empty node, connected all the same.
+        ->and(Variable::query()->where('service_id', $sentry->id)->exists())->toBeFalse()
+        ->and(Connection::query()->where('from_service_id', $web->id)->whereIn('to_service_id', [$stripe->id, $sentry->id])->count())->toBe(2);
 });
 
 test('the secret switch on import starts where VariableType suggests it', function (): void {

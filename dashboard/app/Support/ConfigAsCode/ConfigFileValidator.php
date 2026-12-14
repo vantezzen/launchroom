@@ -183,10 +183,10 @@ final readonly class ConfigFileValidator
             if (! $service->has($key)) {
                 $errors[] = $problems->at($service->pointer, "{$slug} needs \"{$key}\".", match ($key) {
                     'image' => 'Name the image to run, like "image": "ghcr.io/org/app:1.2".',
-                    'engine' => 'Pick the engine: "engine": "postgres" (or mysql, mariadb, redis, valkey, mongodb, clickhouse).',
+                    'engine' => 'Pick the engine: "engine": "postgres" (or mysql, mariadb, redis, valkey, mongodb, clickhouse, meilisearch).',
                     'version' => 'Pick a major version, like "version": "18".',
                     'buckets' => 'List its buckets, like "buckets": [{"name": "uploads"}].',
-                    default => 'Name the app whose image it runs, like "of": "api".',
+                    default => 'Name the app (or, for a cron, the image service) whose image it runs, like "of": "api".',
                 }, key: true);
             }
         }
@@ -229,8 +229,12 @@ final readonly class ConfigFileValidator
 
             if ($parent === null) {
                 $errors[] = $problems->at($service->pointerFor('of'), "There is no service \"{$of}\".", $this->serviceHint($of, $file, $context));
-            } elseif ($parent !== 'app') {
-                $errors[] = $problems->at($service->pointerFor('of'), "{$of} is a {$parent}: workers and crons run the image of an app.");
+            } elseif (($own = ServiceKind::tryFrom($kind)) instanceof ServiceKind && $own->requiresParent()
+                && (! ($parentKind = ServiceKind::tryFrom($parent)) instanceof ServiceKind || ! $own->acceptsParent($parentKind))) {
+                $article = in_array($parent, ['app', 'image'], true) ? 'an' : 'a';
+                $errors[] = $problems->at($service->pointerFor('of'), $own === ServiceKind::Cron
+                    ? "{$of} is {$article} {$parent}: a cron runs the image of an app or image service."
+                    : "{$of} is {$article} {$parent}: workers run the image of an app.");
             }
         }
     }
@@ -416,7 +420,7 @@ final readonly class ConfigFileValidator
     {
         return match (true) {
             $kind === 'database' && in_array($key, ['deploy', 'domains', 'volumes', 'build', 'connections'], true) => 'Databases are run by their engine driver: launchroom picks the command, port, health check and volume. Connect apps to the database instead.',
-            in_array($kind, ['worker', 'cron'], true) && in_array($key, ['build', 'rootDirectory', 'image'], true) => 'Workers and crons run the image of their app ("of"): set the build there.',
+            in_array($kind, ['worker', 'cron'], true) && in_array($key, ['build', 'rootDirectory', 'image'], true) => 'Workers and crons run the image of their parent ("of"): set the build or image there.',
             in_array($kind, ['worker', 'cron'], true) && $key === 'domains' => 'Workers and crons don\'t serve traffic.',
             $kind === 'image' && in_array($key, ['build', 'rootDirectory', 'branch'], true) => 'Image services run a prebuilt image, so there is nothing to build.',
             default => null,

@@ -1,0 +1,66 @@
+schema: launchroom.external-service/v1
+id: stripe
+name: Stripe
+category: payments
+logo: stripe
+service_name: stripe
+docs: https://docs.stripe.com/keys
+keywords: [cashier, checkout, billing]
+kind: api
+variables:
+    - key: STRIPE_SECRET_KEY
+      label: Secret key
+      placeholder: sk_live_…
+      hint: Stripe → Developers → API keys. A restricted key (rk_live_…) works too.
+      # Laravel Cashier.
+      laravel: [STRIPE_SECRET]
+    - key: STRIPE_PUBLISHABLE_KEY
+      label: Publishable key
+      secret: false
+      required: false
+      placeholder: pk_live_…
+      aliases: [NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY]
+      laravel: [STRIPE_KEY]
+    - key: STRIPE_WEBHOOK_SECRET
+      label: Webhook signing secret
+      required: false
+      placeholder: whsec_…
+      hint: Stripe → Developers → Webhooks → your endpoint.
+check:
+    url: https://api.stripe.com/v1/balance
+    headers:
+        Authorization: 'Bearer {STRIPE_SECRET_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'Stripe accepted the key.' }
+        # A restricted key without "Balance: read" gets a permission error.
+        - {
+              status: [403],
+              result: passed,
+              message: "Stripe accepted the key; it can't read the balance, which your app may not need.",
+          }
+        - { status: [401], result: failed, message: 'Stripe refused the key.' }
+detect:
+    keys:
+        [
+            STRIPE_SECRET_KEY,
+            STRIPE_SECRET,
+            STRIPE_PUBLISHABLE_KEY,
+            NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+            STRIPE_KEY,
+            STRIPE_WEBHOOK_SECRET,
+        ]
+    values:
+        # Clerk and WorkOS secret keys also start with sk_live_/sk_test_: names
+        # decide when both match.
+        - {
+              variable: STRIPE_SECRET_KEY,
+              pattern: '^sk_(live|test)_[0-9A-Za-z]{24,}$',
+          }
+        - {
+              variable: STRIPE_SECRET_KEY,
+              pattern: '^rk_(live|test)_[0-9A-Za-z]{24,}$',
+          }
+        - {
+              variable: STRIPE_WEBHOOK_SECRET,
+              pattern: '^whsec_[0-9A-Za-z]{24,}$',
+          }

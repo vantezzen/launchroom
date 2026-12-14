@@ -1,0 +1,16 @@
+schema: launchroom.external-service/v1
+id: neon
+name: Neon
+category: database
+logo: neon
+service_name: database
+docs: https://neon.com/docs/connect/connect-from-any-app
+keywords: [postgres, serverless]
+kind: database
+engine: postgres
+url:
+    placeholder: 'postgresql://user:password@ep-cool-name-123456.eu-central-1.aws.neon.tech/app?sslmode=require'
+    hint: Neon → your project → Connect.
+detect:
+    hosts:
+        - { variable: DATABASE_URL, suffix: .neon.tech }

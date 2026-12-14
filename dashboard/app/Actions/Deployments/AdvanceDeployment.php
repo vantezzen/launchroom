@@ -576,6 +576,11 @@ final readonly class AdvanceDeployment
 
         $this->carryImageFacts($deployment, $prefetched->imageFacts);
 
+        // Crons of an image service wait for the digest it pinned (D152).
+        foreach (BuildOrchestrator::waitingFor($deployment) as $id) {
+            dispatch(new AdvanceDeploymentJob($id))->afterCommit();
+        }
+
         return $this->releaseOrRollOut($deployment, $spec);
     }
 

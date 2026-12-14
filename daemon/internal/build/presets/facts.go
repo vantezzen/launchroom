@@ -29,6 +29,12 @@ type Facts struct {
 	PythonDeps map[string]bool
 	// PythonExtras maps a dependency to its extras ("fastapi" → {"standard"}).
 	PythonExtras map[string][]string
+	// PythonSpecs maps a dependency to the version specifier its manifest
+	// gives, without spaces ("==23.0.0", ">=22,<25"; poetry's "^23.0").
+	PythonSpecs map[string]string
+	// PythonLocked maps a package to the exact version a lockfile resolved
+	// (uv.lock, poetry.lock, Pipfile.lock's default packages).
+	PythonLocked map[string]string
 	// NextConfig is the content of next.config.{js,mjs,ts} (truncated).
 	NextConfig string
 	// Django facts (settings modules found by a shallow scan).
@@ -98,6 +104,7 @@ func Gather(fsys fs.FS, buildEnv []string) Facts {
 	f := Facts{
 		Files: map[string]bool{}, ComposerRequire: map[string]bool{},
 		PythonDeps: map[string]bool{}, PythonExtras: map[string][]string{},
+		PythonSpecs: map[string]string{}, PythonLocked: map[string]string{},
 		BuildEnv: slices.Clone(buildEnv),
 	}
 	for _, p := range probed {

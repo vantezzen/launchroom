@@ -135,6 +135,9 @@ final readonly class ServiceBackupsView
             },
             timeline: $this->timeline($snapshots),
             inPlaceTakesSafetyCopy: $destination instanceof BackupDestination,
+            unsupportedReason: $source instanceof DatabaseSource && $source->isCache()
+                ? 'A cache keeps nothing worth backing up. If it is emptied, the app fills it again as it renders pages.'
+                : null,
         );
     }
 

@@ -1,6 +1,8 @@
 # `laravel new --react` (Laravel 13, Inertia, Wayfinder) with Postgres (the
 # import preselects it, OD22). The probe branch adds /probe (URL, scheme,
-# client address); duplicate-route can't be route:cached.
+# client address). The uncached fallback is checked on laravel12-filament: here
+# Wayfinder turns two routes with one name into a duplicate TypeScript export,
+# so such an app fails `npm run build` on any machine.
 # shellcheck shell=sh disable=SC2034
 GAPS="G47 G62 G63 G64"
 DATABASE=1
@@ -35,7 +37,6 @@ check_probe() {
 	expect D147 "request()->ip() takes CF-Connecting-IP only from Cloudflare's ranges, never a forged X-Forwarded-For" cf_visitor ip "$PROBE_HOST" /probe
 	expect G62 "the app uses the connected Postgres" json_value_is database pgsql "$PROBE_HOST" /probe
 	expect G64 "routes are cached at start" json_value_is routesCached true "$PROBE_HOST" /probe
-	expect G64 "an app whose routes can't be cached still starts (uncached)" deploy_branch duplicate-route
 }
 
 check_preview() {

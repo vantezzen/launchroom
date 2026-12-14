@@ -63,10 +63,10 @@ final class ServiceSpec extends Data
         public ?BucketBackingSpec $backing = null,
     ) {}
 
-    /** Nothing of it runs on a server: a Bucket service whose files live at a provider (D150). */
+    /** Nothing of it runs on a server: an external service (D159), a Bucket service whose files live at a provider (D150). */
     public function runsNothing(): bool
     {
-        return $this->backing instanceof BucketBackingSpec && $this->backing->runsNothing();
+        return $this->kind->runsNothing() || ($this->backing instanceof BucketBackingSpec && $this->backing->runsNothing());
     }
 
     public function source(): ServiceSource

@@ -115,9 +115,10 @@ test('the service panel runs a fixed number of queries and builds the environmen
     // PostGIS platform check (D132); settings +4 more for the service's deploy hooks (D124) and routing options (D127);
     // +1 for the Copy latest data hold source (D134.3); +1 for the database upgrade hold source (D148);
     // settings -1: the domains' DNS records, the edge list and the rate limit's servers to update
-    // share one query of the team's edges (D147, D151; they were three).
+    // share one query of the team's edges (D147, D151; they were three);
+    // +1: an image service counts its crons for Stop/Restart "Include its crons" (D152).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 80 : 61)
+        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 81 : 62)
         ->and(specBuilds($after))->toBe(1);
 })->with(['deployments', 'logs', 'settings']);
 

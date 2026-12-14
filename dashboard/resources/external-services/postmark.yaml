@@ -1,0 +1,46 @@
+schema: launchroom.external-service/v1
+id: postmark
+name: Postmark
+category: email
+logo: postmark
+service_name: mail
+docs: https://postmarkapp.com/developer/user-guide/send-email-with-smtp
+kind: email
+smtp:
+    host: smtp.postmarkapp.com
+    port: 587
+    username: '{POSTMARK_API_TOKEN}'
+    password: '{POSTMARK_API_TOKEN}'
+variables:
+    - key: POSTMARK_API_TOKEN
+      label: Server API token
+      hint: Postmark → your server → API Tokens.
+      # Postmark's libraries; django-anymail; Auth.js.
+      aliases: [POSTMARK_SERVER_TOKEN, AUTH_POSTMARK_KEY]
+      # config/services.php: Laravel 12 reads POSTMARK_API_KEY, 10 and 11 POSTMARK_TOKEN.
+      laravel: [POSTMARK_API_KEY, POSTMARK_TOKEN]
+check:
+    url: https://api.postmarkapp.com/server
+    headers:
+        Accept: application/json
+        X-Postmark-Server-Token: '{POSTMARK_API_TOKEN}'
+    outcomes:
+        - {
+              status: [2xx],
+              result: passed,
+              message: 'Postmark accepted the token.',
+          }
+        - {
+              status: [401],
+              result: failed,
+              message: 'Postmark refused the token. Use a server API token, not an account token.',
+          }
+detect:
+    keys:
+        [
+            POSTMARK_API_TOKEN,
+            POSTMARK_SERVER_TOKEN,
+            POSTMARK_TOKEN,
+            POSTMARK_API_KEY,
+            AUTH_POSTMARK_KEY,
+        ]

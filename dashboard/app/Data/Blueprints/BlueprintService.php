@@ -6,6 +6,7 @@ namespace App\Data\Blueprints;
 
 use App\Data\Services\BucketSettings;
 use App\Data\Services\ConfigFile;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScheduleSettings;
 use App\Data\Services\TmpfsMount;
@@ -84,6 +85,8 @@ final class BlueprintService extends Data
         public array $firewallExceptions = [],
         #[DataCollectionOf(BucketSettings::class)]
         public array $buckets = [],
+        /** External services: the preset, a key/values preset's keys and the previews choice (D159). Values are `variables`. */
+        public ?ExternalSource $external = null,
     ) {}
 
     /**

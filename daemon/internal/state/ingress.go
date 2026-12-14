@@ -33,6 +33,13 @@ type IngressSpec struct {
 	// X-Launchroom-Ray header of every response with it. Omitted: no trace
 	// header (daemon feature requestTrace).
 	Trace *Sealed `json:"trace,omitzero" jsonschema:"nullable" lr:"feature=requestTrace"`
+	// BotCheck is the team's bot check key (D158): a sealed IngressSecret
+	// (purpose "bot_check") with "key" (32 random bytes, standard base64)
+	// and "keyId" (decimal 1–4294967295), plus "previousKey" and
+	// "previousKeyId" for 7 days after a rotation. Every edge of the team
+	// gets the same key, so a pass cookie works on all of them. Omitted:
+	// routes' bot checks aren't rendered (daemon feature botCheck).
+	BotCheck *Sealed `json:"botCheck,omitzero" jsonschema:"nullable" lr:"feature=botCheck"`
 }
 
 // CertStorageSpec is shared certificate storage (docs/05 §5). launchroomd
@@ -83,6 +90,9 @@ func (s *IngressSpec) validate(e *errs) {
 	}
 	if s.Trace != nil {
 		e.check("ingress.trace", *s.Trace)
+	}
+	if s.BotCheck != nil {
+		e.check("ingress.botCheck", *s.BotCheck)
 	}
 }
 
@@ -269,11 +279,14 @@ const (
 	IngressSecretFallbackChannel IngressSecretPurpose = "fallback_channel"
 	// IngressSecretTrace is ingress.trace: "key" and "keyId" (TraceKeyOf, docs/23 §4).
 	IngressSecretTrace IngressSecretPurpose = "trace"
+	// IngressSecretBotCheck is ingress.botCheck: "key", "keyId" and
+	// optionally "previousKey", "previousKeyId" (BotCheckKeyOf, D158).
+	IngressSecretBotCheck IngressSecretPurpose = "bot_check"
 )
 
 var ingressSecretPurposes = []string{
 	string(IngressSecretDNS), string(IngressSecretCertStorage), string(IngressSecretClientAuth),
-	string(IngressSecretFallbackChannel), string(IngressSecretTrace),
+	string(IngressSecretFallbackChannel), string(IngressSecretTrace), string(IngressSecretBotCheck),
 }
 
 // ProtocolSchema implements SchemaDescriber.
@@ -293,6 +306,7 @@ var ingressSecretKeys = map[IngressSecretPurpose]struct{ required, optional []st
 	// Which ones a channel needs depends on its kind (FallbackChannel.validateSecret).
 	IngressSecretFallbackChannel: {optional: []string{"url", "username", "password"}},
 	IngressSecretTrace:           {required: []string{"key", "keyId"}},
+	IngressSecretBotCheck:        {required: []string{"key", "keyId"}, optional: []string{"previousKey", "previousKeyId"}},
 }
 
 // IngressSecret is the plaintext of NodeState.ingress.*.credentials:
@@ -379,7 +393,22 @@ func (s *IngressSecret) Validate() error {
 			e.addf("values.keyId", "%v", err)
 		}
 	}
+	if s.Purpose == IngressSecretBotCheck {
+		if _, err := BotCheckKeyOf(s.Values); err != nil && !hasEmpty(s.Values) {
+			e.addf("values", "%v", err)
+		}
+	}
 	return e.err()
+}
+
+// hasEmpty reports an empty value (already refused by Validate).
+func hasEmpty(vals map[string]secret.Secret) bool {
+	for _, v := range vals {
+		if v.Reveal() == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // TraceKeyBytes is the size of a request trace key (AES-256, docs/23 §4).

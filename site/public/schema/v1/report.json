@@ -2,6 +2,119 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://launchroom.vantezzen.io/schema/v1/report.json",
   "$defs": {
+    "BucketMirrorStatus": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sin_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "syncing",
+            "idle",
+            "failing"
+          ]
+        },
+        "lastPassAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "LastPassAt is when the last pass ended, whatever its outcome."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastSyncedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "LastSyncedAt is when the last complete pass started: every object the\nprimary held then is on the copy (deletions held back by the guard\naside). The copy is at most now − lastSyncedAt behind."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "objects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Objects and Bytes are what the primary held at the last listing."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "objectsBehind": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ObjectsBehind and BytesBehind are the new or changed objects the copy\ndoesn't hold yet (counted down while a pass copies)."
+        },
+        "bytesBehind": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pendingDeletes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "PendingDeletes are objects on the copy the primary no longer holds\nthat the last pass didn't delete (the guard held them back)."
+        },
+        "guard": {
+          "type": "boolean",
+          "description": "Guard is set while the last pass held deletions back: more than a\ntenth of the copy's objects would have gone (and more than 10)."
+        },
+        "reclaimedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "ReclaimedAt is when the reclaim step of the current spec finished."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reclaimed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Reclaimed is how many objects the reclaim step copied to the primary."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Error is a short, secret-free reason of the last failed pass."
+        },
+        "errorSince": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "ErrorSince is when passes started failing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "objects",
+        "bytes",
+        "objectsBehind",
+        "bytesBehind",
+        "pendingDeletes"
+      ],
+      "description": "BucketMirrorStatus is Report.bucketMirrors[]: the sync state of one copy, reported by the primary's server for every mirror of its NodeState."
+    },
     "CertStorageStatus": {
       "properties": {
         "state": {
@@ -2615,6 +2728,27 @@
         "rateDetected": {
           "type": "integer",
           "minimum": 0
+        },
+        "botChallenged": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bot protection (D158, daemon feature botCheck): BotChallenged got\nthe edge's challenge page, BotPassed solved it (and got a pass\ncookie), BotFailed sent a wrong or expired solution, BotCrawler were\nsearch engines verified by user agent and address, BotDetected would\nhave got the challenge (log only). Each counts in Requests too."
+        },
+        "botPassed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "botFailed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "botCrawler": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "botDetected": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": false,
@@ -3212,7 +3346,8 @@
             "port_not_bound",
             "health",
             "hibernated",
-            "timed_out"
+            "timed_out",
+            "data_load"
           ],
           "description": "Reason is set on stopped and removed events, and on restarted events\nlaunchroomd caused itself (health)."
         },
@@ -3354,7 +3489,8 @@
             "loopback_only",
             "wrong_port",
             "unresponsive",
-            "bucket_setup"
+            "bucket_setup",
+            "search_keys"
           ]
         },
         "since": {
@@ -3792,6 +3928,21 @@
           "type": "array",
           "maxItems": 1024,
           "description": "StaticSites is the state of every static site of the current\nNodeState (D149, docs/05 §4.3); omitted when there is none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bucketMirrors": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/BucketMirrorStatus"
+          },
+          "type": "array",
+          "maxItems": 256,
+          "description": "BucketMirrors is the sync state of every bucket mirror of the current\nNodeState (D160); omitted when there is none."
         },
         {
           "type": "null"

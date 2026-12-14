@@ -4,34 +4,17 @@ name: Meilisearch
 tagline: Fast, typo-tolerant search for your apps.
 description: >-
     A search engine with instant results, filters and facets behind an HTTP
-    API. The master key is generated. Use it to create search keys for your
-    apps.
+    API, run as a managed database: launchroom generates the master key,
+    gives connected apps a search key and an admin key, backs it up as
+    Meilisearch dumps and upgrades it from its Settings.
 category: search
 logo: meilisearch
 website: https://www.meilisearch.com
 license: MIT
 repositories:
     - https://github.com/meilisearch/meilisearch
-inputs:
-    - id: domain
-      label: Domain
-      type: domain
-      optional: true
-      description: Leave empty to use the generated address.
 services:
-    meilisearch:
-        image: docker.io/getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
-        ports: ['7700']
-        environment:
-            MEILI_ENV: production
-            MEILI_NO_ANALYTICS: 'true'
-            MEILI_MASTER_KEY: ${generate:password:32}
-        volumes:
-            - data:/meili_data
-        healthcheck:
-            test: ['CMD', 'curl', '-f', 'http://localhost:7700/health']
+    search:
         x-launchroom:
-            releases: https://github.com/meilisearch/meilisearch/releases
             name: Meilisearch
-            logo: meilisearch
-            domain: ${input.domain}
+            database: { engine: meilisearch, version: '1.60' }

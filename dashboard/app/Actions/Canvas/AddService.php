@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Canvas;
 
 use App\Actions\Connections\CreateConnection;
+use App\Actions\External\SaveExternalValues;
 use App\Actions\Services\CreateService;
 use App\Actions\Services\UpdateServiceSettings;
 use App\Contracts\Git\SourceRepository;
@@ -13,6 +14,7 @@ use App\Data\Canvas\AddServiceData;
 use App\Data\Canvas\CanvasPositionData;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 use App\Data\Services\ServiceSource;
@@ -52,6 +54,7 @@ final readonly class AddService
         private ConnectionPreview $connectionPreview,
         private GitProviders $providers,
         private StorageEngines $storage,
+        private SaveExternalValues $externalValues,
     ) {}
 
     public function handle(Project $project, Environment $environment, AddServiceData $data, User $user, AuditActor $actor): Service
@@ -73,6 +76,11 @@ final readonly class AddService
 
             if ($instance instanceof ServiceInstance && $data->kind === ServiceKind::App && $data->branch !== null && $data->branch !== $environment->triggers->branch) {
                 $this->updateSettings->handle($instance, UpdateServiceSettingsData::from(['branchOverride' => $data->branch]));
+            }
+
+            // An external service's values for this environment, given in the Add sheet (D159).
+            if ($instance instanceof ServiceInstance && $data->kind === ServiceKind::External && array_filter($data->values ?? [], static fn (?string $value): bool => trim((string) $value) !== '') !== []) {
+                $this->externalValues->handle($instance, array_map(static fn (?string $value): string => (string) $value, $data->values ?? []), $user, $actor);
             }
 
             if ($data->position instanceof CanvasPositionData) {
@@ -110,6 +118,7 @@ final readonly class AddService
             ServiceKind::Image => ImageSource::validateAndCreate(['reference' => (string) $data->image]),
             ServiceKind::Database => ! $data->engine instanceof DatabaseEngine || $data->version === null ? null : new DatabaseSource($data->engine, $data->version, $data->flavour),
             ServiceKind::Bucket => $this->storage->source($data->buckets ?? []),
+            ServiceKind::External => $data->preset !== null ? new ExternalSource($data->preset, $data->keys ?? []) : null,
             ServiceKind::Worker, ServiceKind::Cron => null,
         };
     }

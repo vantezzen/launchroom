@@ -258,6 +258,7 @@ var models = map[reflect.Type]string{
 	reflect.TypeFor[Failure]():               "ApiFailureData",
 	reflect.TypeFor[Deployment]():            "DeploymentResource",
 	reflect.TypeFor[Service]():               "ServiceResource",
+	reflect.TypeFor[ReplicaHint]():           "ApiReplicaHintData",
 	reflect.TypeFor[ServiceActionResult]():   "ServiceActionResultData",
 	reflect.TypeFor[DeployResult]():          "DeployEnvironmentResultData",
 	reflect.TypeFor[LogLine]():               "LogLineData",

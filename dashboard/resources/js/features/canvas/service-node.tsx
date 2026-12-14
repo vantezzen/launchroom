@@ -124,8 +124,11 @@ export const ServiceNode = memo(function ServiceNode({
     const placement = placementLine(data);
     const schedule = data.kind === 'cron' ? scheduleLine(data.schedule) : null;
     const cpu = usage?.cpuCores ?? [];
-    // A Bucket service whose files live at a provider runs nothing here (D150).
-    const atProvider = (data.storage?.provider ?? null) !== null;
+    // A Bucket service whose files live at a provider runs nothing here
+    // (D150), and neither does an external service (D159).
+    const atProvider =
+        (data.storage?.provider ?? null) !== null ||
+        (data.external ?? null) !== null;
     const hasCpu =
         !data.servedByEdge &&
         !atProvider &&
@@ -440,8 +443,11 @@ function NodeToolbar({
     const stop = (event: MouseEvent) => event.stopPropagation();
     const button =
         'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-(--hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--signal)';
-    const tabs = TOOLBAR_TABS.filter(
-        ({ tab }) => tab !== 'console' || actions.canConsole,
+    // An external service runs elsewhere (D159): only its settings.
+    const tabs = TOOLBAR_TABS.filter(({ tab }) =>
+        node.kind === 'external'
+            ? tab === 'settings'
+            : tab !== 'console' || actions.canConsole,
     );
 
     return (

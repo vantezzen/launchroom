@@ -509,6 +509,11 @@ export function StagedChangesSheet({
                                     </span>
                                 )}
                             </div>
+                            {group.note && (
+                                <p className="type-small text-muted-foreground">
+                                    {group.note}
+                                </p>
+                            )}
                             {group.items.length === 0 ? (
                                 <p className="type-small text-muted-foreground">
                                     Restarts because a variable it references

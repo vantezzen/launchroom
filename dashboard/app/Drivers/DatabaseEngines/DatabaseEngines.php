@@ -11,6 +11,7 @@ use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
 use App\Support\Databases\FlavourAvailability;
 use App\Support\Images\ImageReference;
+use App\Support\NextCache\NextCache;
 
 /**
  * The typed registry of engine drivers (docs/10 §2.1).
@@ -57,6 +58,22 @@ final readonly class DatabaseEngines
     }
 
     /**
+     * The command a database service starts with: the engine's, or the
+     * cache settings for a Valkey or Redis cache (D155; half the size in a
+     * preview).
+     *
+     * @return list<string>|null
+     */
+    public function startCommand(DatabaseSource $source, bool $preview = false): ?array
+    {
+        $driver = $this->for($source->engine);
+
+        return $source->isCache() && $driver instanceof RedisCompatible
+            ? $driver->cacheArgs($preview ? NextCache::PREVIEW_MEMORY_MB : NextCache::MEMORY_MB)
+            : $driver->args($source->version);
+    }
+
+    /**
      * The versions a database service may run.
      *
      * @return list<string>
@@ -76,6 +93,7 @@ final readonly class DatabaseEngines
             DatabaseEngine::Valkey => new Valkey($this->images),
             DatabaseEngine::MongoDb => new MongoDb($this->images),
             DatabaseEngine::ClickHouse => new ClickHouse($this->images),
+            DatabaseEngine::Meilisearch => new Meilisearch($this->images),
         };
     }
 

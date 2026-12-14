@@ -26,8 +26,9 @@ Add one from the canvas, connect it to an app and deploy.
 | Valkey | 8 | 8 |
 | MongoDB | 8.0, 7.0 | 8.0 |
 | ClickHouse | 26.8, 26.3 (LTS releases) | 26.8 |
+| Meilisearch | 1.60, 1.59 | 1.60 |
 
-Every engine image is pinned by digest and pulled through launchroom's registry mirror, so a redeploy doesn't pick up a different image. A database keeps the major version it was created with; moving PostgreSQL, MySQL or MariaDB to a newer one is a guided step on its Source settings, see [Upgrade a database](/docs/databases/upgrades).
+Every engine image is pinned by digest and pulled through launchroom's registry mirror, so a redeploy doesn't pick up a different image. A database keeps the major version it was created with; moving PostgreSQL, MySQL, MariaDB or Meilisearch to a newer one is a guided step on its Source settings, see [Upgrade a database](/docs/databases/upgrades).
 
 <Callout type="warn" title="MongoDB 8.0 on new kernels">
 MongoDB 8.0 refuses to start on Linux kernels 6.19 and newer. Pick 7.0 for databases on such servers until a fixed 8.0 release is available.
@@ -44,6 +45,8 @@ The database is created on the next deploy. It starts empty. To start with data,
 launchroom generates the credentials when the database is created: a 32-character password and an application user and database. Credentials reach the container only through its sealed environment. They don't appear in a command line, a log or the dashboard's pages unless you reveal a secret variable. Each environment gets its own database instance and credentials, and previews get a new, empty one by default (see [previews](/docs/projects/previews) for cloning).
 
 ClickHouse has no separate application database. Apps use the `default` database or create their own (Plausible does).
+
+Meilisearch gets a generated master key and two API keys made from it: a search key, which may be seen in a browser, and an admin key for indexing and settings. Each environment has its own keys. Connected apps get the host and both API keys; the master key stays with the service.
 
 MariaDB is its own engine, not a flavour of MySQL. Its dumps use collations MySQL doesn't have (such as `utf8mb4_uca1400_ai_ci`), so pick MariaDB when your app or your data comes from MariaDB, and MySQL when it comes from MySQL. When a newer release of its version is pinned, MariaDB updates its system tables by itself on the next start.
 
@@ -67,8 +70,11 @@ Each engine exports these variables for references:
 | Redis, Valkey | `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` |
 | MongoDB | `MONGO_URL` (also as `DATABASE_URL`, with `authSource=admin`), `MONGOHOST`, `MONGOPORT`, `MONGOUSER`, `MONGOPASSWORD`, `MONGODATABASE` |
 | ClickHouse | `CLICKHOUSE_URL` (HTTP, port 8123), `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT`, `CLICKHOUSE_NATIVE_PORT` (9000), `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DATABASE` |
+| Meilisearch | `MEILI_HOST` (`http://…:7700`), `MEILI_PRIVATE_HOST`, `MEILI_PORT`, `MEILI_SEARCH_KEY`, `MEILI_ADMIN_KEY`, `MEILI_MASTER_KEY` |
 
 ClickHouse's native port is reachable from services on the same server. Use the HTTP port across servers.
+
+A connection to Meilisearch adds `MEILI_HOST`, `MEILI_API_KEY` (the admin key) and `MEILI_SEARCH_KEY`, plus the same values as `MEILISEARCH_HOST`, `MEILISEARCH_API_KEY` and `MEILISEARCH_SEARCH_KEY`. Laravel apps get what Scout reads: `SCOUT_DRIVER=meilisearch`, `MEILISEARCH_HOST` and `MEILISEARCH_KEY`. A Next.js server component or route handler searches through the private host with the search key; Meilisearch isn't reachable from browsers, so InstantSearch in the browser goes through your app.
 
 ## Volumes and placement
 
@@ -80,25 +86,25 @@ When you delete an environment, a project or a database, its volume isn't delete
 
 ## Clean stops
 
-Databases stop the way their engines expect, so a redeploy doesn't leave them in crash recovery. launchroom sends PostgreSQL `SIGINT` (a fast, clean shutdown) and the other engines `SIGTERM`, then waits up to 60 seconds before anything is forced. The engine runs as the container's main process, so the signal reaches it directly.
+Databases stop the way their engines expect, so a redeploy doesn't leave them in crash recovery. launchroom sends PostgreSQL and Meilisearch `SIGINT` (a fast, clean shutdown) and the other engines `SIGTERM`, then waits up to 60 seconds before anything is forced. The engine runs as the container's main process, so the signal reaches it directly.
 
 ## Health
 
-launchroomd checks that each database accepts connections on its port, plus an engine-specific readiness check, before the deployment counts as healthy.
+launchroomd checks that each database accepts connections on its port, plus an engine-specific readiness check, before the deployment counts as healthy. Meilisearch is checked on `/health`.
 
 ## The Data tab
 
 <Screenshot id="database-browse" />
 
-In the **Data** tab of a database you can browse tables (or keys, or collections) and run queries in the browser. It is read-only by default, with an opt-in for writes. It uses the engine's own client inside the database container, so no port is opened. See [Console and Data](/docs/observability/console-and-data).
+In the **Data** tab of a database you can browse tables (or keys, or collections) and run queries in the browser. It is read-only by default, with an opt-in for writes. It uses the engine's own client inside the database container, so no port is opened. Meilisearch has no Data tab: use its API through your app. See [Console and Data](/docs/observability/console-and-data).
 
 ## Import and export
 
-Bring data in from your old server or another platform: in the database's **Settings → Backups**, **Import data…** takes a `pg_dump`, `mysqldump`, `mariadb-dump` or `mongodump` file (gzipped too) or copies straight from a connection URL. **Download now** gives you a fresh dump in the engine's own format. See [Import and export](/docs/databases/import-and-export) and the [move an app from another platform](/docs/migrate/from-another-platform).
+Bring data in from your old server or another platform: in the database's **Settings → Backups**, **Import data…** takes a `pg_dump`, `mysqldump`, `mariadb-dump` or `mongodump` file (gzipped too) or copies straight from a connection URL, and a Meilisearch dump (`.dump`) for Meilisearch. Meilisearch backups are dumps too: they load into the same or a newer release, so restores keep working after an upgrade. **Download now** gives you a fresh dump in the engine's own format. See [Import and export](/docs/databases/import-and-export) and the [move an app from another platform](/docs/migrate/from-another-platform).
 
 ## Keeping a Compose database as a container
 
-When you [import a Compose file](/docs/projects/templates-and-compose), well-known database images (`postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongo`, `clickhouse/clickhouse-server` and their Bitnami and Alpine variants) become managed databases, and the passwords other services repeat become references. For each one, choose:
+When you [import a Compose file](/docs/projects/templates-and-compose), well-known database images (`postgres`, `mysql`, `mariadb`, `redis`, `valkey`, `mongo`, `clickhouse/clickhouse-server`, `getmeili/meilisearch` and their Bitnami and Alpine variants) become managed databases, and the passwords other services repeat become references. For each one, choose:
 
 - **Managed** (recommended): generated credentials, backups, clean stops and the Data tab.
 - **Keep as a container**: the image runs as a private service with a volume and a TCP health check, as the file describes it. Its data is protected by [volume backups](/docs/databases/backups#volume-backups), which copy files rather than using the engine's own dump tool, so choose "pause while reading" for it.

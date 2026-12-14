@@ -9,6 +9,7 @@ use App\Enums\ConnectionStyle;
 use App\Enums\RemoteAccess\RemoteAccessProtocol;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
+use App\Support\NextCache\NextCache;
 
 /**
  * Redis and Valkey share everything but the image and binary names.
@@ -115,6 +116,13 @@ abstract readonly class RedisCompatible implements DatabaseEngineDriver
                 'REDIS_PORT' => "\${{{$slug}.REDIS_PORT}}",
                 'REDIS_PASSWORD' => "\${{{$slug}.REDIS_PASSWORD}}",
             ],
+            // The launchroom Next.js adapter's shared cache (D155): turned on
+            // at build, the URL read at runtime.
+            ConnectionStyle::NextCache => [
+                NextCache::BUILD_VARIABLE => NextCache::BUILD_VALUE,
+                NextCache::URL_VARIABLE => "\${{{$slug}.REDIS_URL}}",
+            ],
+            ConnectionStyle::Api, ConnectionStyle::Smtp => [],
         };
     }
 
@@ -149,6 +157,20 @@ abstract readonly class RedisCompatible implements DatabaseEngineDriver
         $binary = $this->binary();
 
         return ['sh', '-c', "exec docker-entrypoint.sh {$binary} - --appendonly yes <<EOF\nrequirepass \$REDIS_PASSWORD\nEOF\n"];
+    }
+
+    /**
+     * The cache flavour (D155): the same password handling, a memory limit
+     * with LRU eviction over every key, and nothing written to disk (no RDB
+     * snapshots, no AOF). Fixed values, no user input.
+     *
+     * @return list<string>
+     */
+    public function cacheArgs(int $maxMemoryMb): array
+    {
+        $binary = $this->binary();
+
+        return ['sh', '-c', "exec docker-entrypoint.sh {$binary} - --maxmemory {$maxMemoryMb}mb --maxmemory-policy allkeys-lru --save '' --appendonly no <<EOF\nrequirepass \$REDIS_PASSWORD\nEOF\n"];
     }
 
     public function client(): ?string

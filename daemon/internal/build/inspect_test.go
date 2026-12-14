@@ -150,7 +150,7 @@ func TestUnplannableSiteFixture(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
-	rp, err := planWithRailpack(dir, map[string]string{}, func(string, string) {})
+	rp, err := planWithRailpack(dir, map[string]string{}, nil, func(string, string) {})
 	if err == nil && rp != nil {
 		t.Fatal("Railpack planned the unplannable-site fixture; change its layout")
 	}

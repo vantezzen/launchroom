@@ -1,0 +1,33 @@
+schema: launchroom.external-service/v1
+id: auth0
+name: Auth0
+category: auth
+logo: auth0
+service_name: auth
+docs: https://auth0.com/docs/quickstart/webapp/nextjs
+keywords: [okta, sign-in, login, oidc]
+kind: api
+variables:
+    - key: AUTH0_DOMAIN
+      label: Domain
+      secret: false
+      placeholder: example.us.auth0.com
+      hint: Auth0 → Applications → your application → Settings.
+    - key: AUTH0_CLIENT_ID
+      label: Client ID
+      secret: false
+      # Auth.js.
+      aliases: [AUTH_AUTH0_ID]
+    - key: AUTH0_CLIENT_SECRET
+      label: Client secret
+      aliases: [AUTH_AUTH0_SECRET]
+# Not checked: the API host is the tenant's own domain.
+detect:
+    keys:
+        [
+            AUTH0_DOMAIN,
+            AUTH0_CLIENT_ID,
+            AUTH0_CLIENT_SECRET,
+            AUTH_AUTH0_ID,
+            AUTH_AUTH0_SECRET,
+        ]

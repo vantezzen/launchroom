@@ -13,7 +13,8 @@ use App\Models\Volume;
 /**
  * What protects a service's data (docs/14 §1–2): databases are dumped
  * (never file-copied while running), every other service with volumes gets
- * volume snapshots, everything else holds no data worth backing up.
+ * volume snapshots, everything else (caches included) holds no data worth
+ * backing up.
  */
 final class BackupSubjects
 {
@@ -22,7 +23,10 @@ final class BackupSubjects
         $instance->loadMissing(['service', 'volumes']);
 
         if ($instance->service->kind === ServiceKind::Database) {
-            return $instance->service->source instanceof DatabaseSource ? BackupSubject::Database : null;
+            $source = $instance->service->source;
+
+            // A cache (D155) keeps nothing worth backing up.
+            return $source instanceof DatabaseSource && ! $source->isCache() ? BackupSubject::Database : null;
         }
 
         return $instance->volumes->isNotEmpty() ? BackupSubject::Volume : null;

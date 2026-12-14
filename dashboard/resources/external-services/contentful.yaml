@@ -1,0 +1,32 @@
+schema: launchroom.external-service/v1
+id: contentful
+name: Contentful
+category: cms
+logo: contentful
+service_name: cms
+docs: https://www.contentful.com/developers/docs/references/authentication/
+keywords: [headless cms, content]
+kind: api
+variables:
+    - key: CONTENTFUL_SPACE_ID
+      label: Space ID
+      secret: false
+      hint: Contentful → Settings → API keys.
+    - key: CONTENTFUL_ACCESS_TOKEN
+      label: Content Delivery API token
+    - key: CONTENTFUL_PREVIEW_ACCESS_TOKEN
+      label: Content Preview API token
+      required: false
+    - key: CONTENTFUL_ENVIRONMENT
+      label: Environment
+      secret: false
+      required: false
+      placeholder: master
+# Not checked: the API path carries the space ID.
+detect:
+    keys:
+        [
+            CONTENTFUL_SPACE_ID,
+            CONTENTFUL_ACCESS_TOKEN,
+            CONTENTFUL_PREVIEW_ACCESS_TOKEN,
+        ]

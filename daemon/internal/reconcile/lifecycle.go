@@ -205,19 +205,26 @@ func (r *Reconciler) trackLocked(id state.WorkloadID, deployment state.Deploymen
 		m.noteExit(c)
 	}
 	if c.StartedAt.After(prev.startedAt) {
-		switch {
-		case m.selfRestart && c.RestartCount == prev.restarts:
-			m.selfRestart = false // reported as restarted (reason health)
-		case c.RestartCount > prev.restarts:
-			r.emitLocked(state.WorkloadEvent{Workload: id, Deployment: m.deployment, At: c.StartedAt, Kind: state.EventRestarted, Restarts: c.RestartCount})
-		default:
-			r.emitLocked(state.WorkloadEvent{Workload: id, Deployment: m.deployment, At: c.StartedAt, Kind: state.EventStarted})
-		}
-		m.passedAt = time.Time{}
+		r.startLocked(id, &m, prev.restarts, c)
 	}
 	m.startedAt, m.finishedAt, m.restarts = c.StartedAt, c.FinishedAt, c.RestartCount
 	r.marks[id] = m
 	return exits
+}
+
+// startLocked reports a new run of a container the pass already tracks:
+// started, restarted (Docker's restart policy) or nothing for launchroomd's
+// own health restart, which is reported as restarted already (r.mu held).
+func (r *Reconciler) startLocked(id state.WorkloadID, m *mark, prevRestarts int, c docker.Container) {
+	switch {
+	case m.selfRestart && c.RestartCount == prevRestarts:
+		m.selfRestart = false // reported as restarted (reason health)
+	case c.RestartCount > prevRestarts:
+		r.emitLocked(state.WorkloadEvent{Workload: id, Deployment: m.deployment, At: c.StartedAt, Kind: state.EventRestarted, Restarts: c.RestartCount})
+	default:
+		r.emitLocked(state.WorkloadEvent{Workload: id, Deployment: m.deployment, At: c.StartedAt, Kind: state.EventStarted})
+	}
+	m.passedAt = time.Time{}
 }
 
 // exitLocked builds an exit event; its output is read afterwards. The exit
@@ -570,14 +577,18 @@ func (r *Reconciler) Watch(ctx context.Context) bool {
 		}
 		r.mu.Lock()
 		prev, had := r.observed[t.spec.ID]
-		if had {
-			o.ip = prev.ip
+		if !had || prev.c.ID != t.id {
+			// Replaced or forgotten meanwhile (replacing): the next pass
+			// observes the new container.
+			r.mu.Unlock()
+			continue
 		}
+		o.ip = prev.ip
 		exits = append(exits, r.trackLocked(t.spec.ID, t.spec.Deployment, c)...)
 		probe := r.probeLocked(t.spec)
 		r.probeEventsLocked(t.spec, probe, c.Running())
 		o.issue = r.issueLocked(t.spec, o, probe)
-		if !had || prev.c.State != c.State || prev.c.RestartCount != c.RestartCount || !prev.c.StartedAt.Equal(c.StartedAt) ||
+		if prev.c.State != c.State || prev.c.RestartCount != c.RestartCount || !prev.c.StartedAt.Equal(c.StartedAt) ||
 			(prev.issue == nil) != (o.issue == nil) || !slices.Equal(health.Ports(prev.ports), health.Ports(o.ports)) {
 			changed = true
 		}

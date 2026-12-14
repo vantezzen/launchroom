@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries\Backups;
 
 use App\Data\Backups\ServiceBackupStatusData;
+use App\Data\Services\DatabaseSource;
 use App\Enums\Backups\BackupHealth;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
@@ -36,7 +37,9 @@ final class BackupStatuses
                 ->whereHas('service', static fn (Builder $service): Builder => $service->where('kind', ServiceKind::Database->value))
                 ->orWhereHas('volumes'))
             ->with('service')
-            ->get();
+            ->get()
+            // A cache (D155) has nothing to back up, so no backup status.
+            ->reject(static fn (ServiceInstance $instance): bool => $instance->service->source instanceof DatabaseSource && $instance->service->source->isCache());
 
         $statuses = $this->forInstances(array_values($instances->all()), $environment->team_id);
         $out = [];

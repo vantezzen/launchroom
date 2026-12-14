@@ -163,6 +163,10 @@ type Manager struct {
 	// rateLimitSupport: the running Caddy carries the rate limit module
 	// (D147); routes' rate limits are rendered into every config then.
 	rateLimitSupport bool
+	// botCheckSupport: the running Caddy carries the bot check module
+	// (D158); routes' bot checks are rendered into every config while the
+	// team's key is usable too.
+	botCheckSupport bool
 
 	// staticContainer is the Caddy container whose mount of the static
 	// volume showed the volume's token (D149; "": not checked or not
@@ -355,6 +359,9 @@ func (m *Manager) Features() []state.DaemonFeature {
 	if m.RateLimitSupport() {
 		out = append(out, state.FeatureRateLimit)
 	}
+	if m.BotCheckSupport() {
+		out = append(out, state.FeatureBotCheck)
+	}
 	if m.StaticReady() {
 		out = append(out, state.FeatureEdgeStatic)
 	}
@@ -454,6 +461,15 @@ func (m *Manager) RateLimitSupport() bool {
 	return m.rateLimitSupport
 }
 
+// BotCheckSupport reports whether the running Caddy carries the bot check
+// module (D158). The feature is announced without a key: the dashboard
+// sends the team's key only to edges that announce it.
+func (m *Manager) BotCheckSupport() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.botCheckSupport
+}
+
 // WafSupport is the firewall module of the running Caddy (zero: none, or
 // Caddy isn't running yet). launchroomd announces the daemon feature "waf"
 // only while it is available.
@@ -543,7 +559,7 @@ func (m *Manager) sync(ctx context.Context, sys state.CaddySpec, routes []Route)
 		m.wafSupport, m.wafRoutes, m.wafErr, m.wafFailed, m.wafWanted = WafSupport{}, 0, "", "", 0
 		m.traceSupport, m.traceFailed = false, ""
 		m.wakeSupport, m.wakeFailed, m.wakeOn = false, "", false
-		m.rateLimitSupport, m.staticContainer = false, ""
+		m.rateLimitSupport, m.botCheckSupport, m.staticContainer = false, false, ""
 		m.unreachableSince, m.unreachableErr, m.failure, m.appliedCfg = time.Time{}, "", nil, nil
 		m.mode, m.httpsPort = "", 0
 		m.mu.Unlock()
@@ -592,15 +608,20 @@ func (m *Manager) sync(ctx context.Context, sys state.CaddySpec, routes []Route)
 	}
 	// Rate limits are typed and grammar-checked like every route field, so
 	// they are part of every config while the module is there (D147).
+	// The bot check likewise (D158), while the team's key is usable.
 	rateLimit := RateLimitSupported(c.Labels)
+	botCheck := BotCheckSupported(c.Labels)
 	m.mu.Lock()
-	m.rateLimitSupport = rateLimit
+	m.rateLimitSupport, m.botCheckSupport = rateLimit, botCheck
 	m.mu.Unlock()
 	static := m.checkStatic(ctx, c)
 	if static && hasStatic(routes) {
 		routes = m.staticRoots(routes, true)
 	}
-	if rateLimit || static && hasStatic(routes) {
+	if botCheck && plan.botCheck != nil {
+		render.BotCheck = plan.botCheck
+	}
+	if rateLimit || render.BotCheck != nil || static && hasStatic(routes) {
 		render.RateLimit = rateLimit
 		if cfg, err = RenderTLS(routes, plan.tls, render); err != nil {
 			return fail("%v", err)

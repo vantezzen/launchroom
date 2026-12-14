@@ -1,0 +1,50 @@
+schema: launchroom.external-service/v1
+id: lemon-squeezy
+name: Lemon Squeezy
+category: payments
+logo: lemonsqueezy
+service_name: payments
+docs: https://docs.lemonsqueezy.com/api/getting-started/requests
+keywords: [billing, checkout]
+kind: api
+variables:
+    - key: LEMONSQUEEZY_API_KEY
+      label: API key
+      hint: Lemon Squeezy → Settings → API.
+      # lmsqueezy/laravel.
+      laravel: [LEMON_SQUEEZY_API_KEY]
+    - key: LEMONSQUEEZY_STORE_ID
+      label: Store ID
+      secret: false
+      required: false
+      laravel: [LEMON_SQUEEZY_STORE]
+    - key: LEMONSQUEEZY_WEBHOOK_SECRET
+      label: Webhook signing secret
+      required: false
+      laravel: [LEMON_SQUEEZY_SIGNING_SECRET]
+check:
+    url: https://api.lemonsqueezy.com/v1/users/me
+    headers:
+        Accept: application/vnd.api+json
+        Authorization: 'Bearer {LEMONSQUEEZY_API_KEY}'
+    outcomes:
+        - {
+              status: [2xx],
+              result: passed,
+              message: 'Lemon Squeezy accepted the key.',
+          }
+        - {
+              status: [401],
+              result: failed,
+              message: 'Lemon Squeezy refused the key.',
+          }
+detect:
+    keys:
+        [
+            LEMONSQUEEZY_API_KEY,
+            LEMON_SQUEEZY_API_KEY,
+            LEMONSQUEEZY_STORE_ID,
+            LEMON_SQUEEZY_STORE,
+            LEMONSQUEEZY_WEBHOOK_SECRET,
+            LEMON_SQUEEZY_SIGNING_SECRET,
+        ]

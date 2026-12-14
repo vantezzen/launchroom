@@ -42,6 +42,7 @@ var railpackMu sync.Mutex
 type railpackPlan struct {
 	result *rpcore.BuildResult
 	info   presets.Info
+	php    *phpMinor // the PHP version launchroom chose, planning again keeps it
 }
 
 // limitNodeBuild leaves explicit settings alone and changes only the build
@@ -111,9 +112,24 @@ func dropConfigSecrets(p *rpplan.BuildPlan, buildEnv []string) {
 
 // planWithRailpack runs Railpack's planner in-process. A nil plan with a
 // nil error means Railpack could not plan the app (plan_error, see logs).
-func planWithRailpack(dir string, env map[string]string, logf func(level, msg string)) (*railpackPlan, error) {
+//
+// php, when set, is the PHP version launchroom chose (choosePhp): Railpack
+// reads it from composer.json only, so composer.json says it while planning.
+func planWithRailpack(dir string, env map[string]string, php *phpMinor, logf func(level, msg string)) (*railpackPlan, error) {
 	railpackMu.Lock()
 	defer railpackMu.Unlock()
+	if php != nil {
+		restore, err := presentComposerPhp(dir, *php)
+		if err != nil {
+			logf("warn", "launchroom could not choose the PHP version: "+err.Error())
+		} else {
+			defer func() {
+				if err := restore(); err != nil {
+					logf("error", "launchroom could not restore composer.json: "+err.Error())
+				}
+			}()
+		}
+	}
 	if err := defaultMiseSetup().prepare(); err != nil && !errors.Is(err, errNoMiseShim) {
 		// Planning goes on with Railpack's own mise: only Python needs the shim.
 		logf("warn", "launchroom could not prepare mise: "+err.Error())
@@ -136,7 +152,7 @@ func planWithRailpack(dir string, env map[string]string, logf func(level, msg st
 	if res == nil || !res.Success || res.Plan == nil {
 		return nil, nil
 	}
-	p := &railpackPlan{result: res, info: presets.Info{Metadata: res.Metadata, Packages: map[string]string{}}}
+	p := &railpackPlan{result: res, info: presets.Info{Metadata: res.Metadata, Packages: map[string]string{}}, php: php}
 	if len(res.DetectedProviders) > 0 {
 		p.info.Provider = res.DetectedProviders[0]
 	}
@@ -375,6 +391,12 @@ func railpackSummary(s *state.BuildSummary, rp *railpackPlan) {
 	res := rp.result
 	s.Builder = state.BuilderRailpack
 	s.RailpackVersion = state.Semver(RailpackVersion)
+	// Railpack's image config sets no user and exposes no port, so its
+	// facts are known before a server pulls the image. Without them the
+	// dashboard learnt them from the first report and re-rendered the
+	// workload (root images get the capability allow-list), which replaced
+	// the container while its rollout was being checked (D154).
+	s.Image = &state.ImageFacts{}
 	s.Provider = ident(rp.info.Provider)
 	md := res.Metadata
 	for _, k := range []string{"nodePackageManager", "pythonPackageManager", "javaPackageManager"} {

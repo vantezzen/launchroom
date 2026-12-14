@@ -45,6 +45,14 @@ enum NodeStatusReason: string
     case Running = 'running';
     /** A Bucket service whose files live at a provider here: nothing runs, apps reach the provider (D150). */
     case AtProvider = 'at_provider';
+    /** An external service with values here; its check passed or there is nothing to check (D159). */
+    case External = 'external';
+    /** An external service without values in this environment (D159). */
+    case ExternalMissing = 'external_missing';
+    /** An external service whose last check failed (D159); `cause` says what the provider answered. */
+    case ExternalCheckFailed = 'external_check_failed';
+    /** An external service previews are left out of (D159): connections inject nothing here. */
+    case ExternalLeftOut = 'external_left_out';
     /** Environment summaries (NodeStatus::aggregate). */
     case NoServices = 'no_services';
     case ServicesFailed = 'services_failed';
@@ -76,6 +84,10 @@ enum NodeStatusReason: string
             self::Live => 'Live',
             self::Running => 'Running',
             self::AtProvider => 'At the provider',
+            self::External => 'Configured',
+            self::ExternalMissing => 'Missing values',
+            self::ExternalCheckFailed => 'Check failed',
+            self::ExternalLeftOut => 'Not in previews',
             self::NoServices => 'No services',
             self::ServicesFailed => 'Services failed',
             self::ServicesNeedAttention => 'Services need attention',
@@ -86,11 +98,11 @@ enum NodeStatusReason: string
     public function tone(): StatusTone
     {
         return match ($this) {
-            self::RemovalStaged, self::Disabled, self::Stopped, self::Queued, self::NotDeployed, self::NoServices, self::Hibernating => StatusTone::Idle,
-            self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
+            self::RemovalStaged, self::Disabled, self::Stopped, self::Queued, self::NotDeployed, self::NoServices, self::Hibernating, self::ExternalLeftOut => StatusTone::Idle,
+            self::ExternalMissing, self::ExternalCheckFailed, self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
             self::Deploying, self::Starting, self::Waking => StatusTone::Progress,
             self::DeployFailed, self::ServerDown, self::Crashed, self::ServicesFailed => StatusTone::Failed,
-            self::Live, self::Running, self::PartlyRunning, self::AtProvider => StatusTone::Active,
+            self::Live, self::Running, self::PartlyRunning, self::AtProvider, self::External => StatusTone::Active,
         };
     }
 

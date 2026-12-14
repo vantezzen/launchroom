@@ -576,3 +576,15 @@ func TestPathServiceOverride(t *testing.T) {
 		})
 	}
 }
+
+func TestBotOutcomeFromTheBotCheckVar(t *testing.T) {
+	for mark, want := range map[string]uint8{
+		"challenged": format.BotChallenged, "passed": format.BotPassed, "failed": format.BotFailed,
+		"crawler": format.BotCrawler, "detected": format.BotDetected, "pass": format.BotPass, "": 0, "other": 0,
+	} {
+		r := httptest.NewRequestWithContext(context.WithValue(context.Background(), caddyhttp.VarsCtxKey, map[string]any{varBot: mark}), http.MethodGet, "/", nil)
+		if got := botOf(r); got != want {
+			t.Errorf("%q: got %d, want %d", mark, got, want)
+		}
+	}
+}

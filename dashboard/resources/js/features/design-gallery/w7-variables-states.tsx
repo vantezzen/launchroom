@@ -357,6 +357,7 @@ export default function W7VariablesStates() {
                                     slug: 'web',
                                     effect: 'restart',
                                     items: [],
+                                    note: null,
                                 },
                                 {
                                     serviceId: 'svc_api',
@@ -364,6 +365,7 @@ export default function W7VariablesStates() {
                                     slug: 'api',
                                     effect: 'rebuild',
                                     items: [],
+                                    note: null,
                                 },
                             ],
                             blockers: [

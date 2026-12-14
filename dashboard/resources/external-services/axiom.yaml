@@ -1,0 +1,31 @@
+schema: launchroom.external-service/v1
+id: axiom
+name: Axiom
+category: monitoring
+logo: axiom
+service_name: axiom
+docs: https://axiom.co/docs/reference/tokens
+keywords: [logs, observability]
+kind: api
+variables:
+    - key: AXIOM_TOKEN
+      label: API token
+      placeholder: xaat-…
+      hint: Axiom → Settings → API tokens. Ingest access is enough.
+      # next-axiom.
+      aliases: [NEXT_PUBLIC_AXIOM_TOKEN]
+    - key: AXIOM_DATASET
+      label: Dataset
+      secret: false
+      aliases: [NEXT_PUBLIC_AXIOM_DATASET]
+# Not checked: an ingest-only token can't read anything to check with.
+detect:
+    keys:
+        [
+            AXIOM_TOKEN,
+            NEXT_PUBLIC_AXIOM_TOKEN,
+            AXIOM_DATASET,
+            NEXT_PUBLIC_AXIOM_DATASET,
+        ]
+    values:
+        - { variable: AXIOM_TOKEN, pattern: '^xaat-[0-9a-f-]{20,}$' }

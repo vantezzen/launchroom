@@ -6,6 +6,7 @@ namespace App\Data\Traces;
 
 use App\Data\Security\SecurityServiceRefData;
 use App\Data\Security\WafExclusionDraftData;
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceOrigin;
 use App\Enums\Traces\TraceStop;
@@ -65,5 +66,7 @@ final class RequestTraceData extends Data
         public ?WafExclusionDraftData $allow,
         /** The service was hibernating: what the edge did and how long the request waited (docs/24 §6.4). */
         public ?TraceWakeData $wake = null,
+        /** What the edge's bot protection did (D158); null when it didn't look at the request. */
+        public ?TraceBot $bot = null,
     ) {}
 }

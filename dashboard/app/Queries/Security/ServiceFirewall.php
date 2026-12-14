@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries\Security;
 
+use App\Data\Security\BotCheckCountsData;
 use App\Data\Security\ServiceFirewallData;
 use App\Data\Security\WafExclusionData;
 use App\Enums\Security\WafExclusionOrigin;
@@ -55,7 +56,7 @@ final readonly class ServiceFirewall
             $detected += Cast::id($row->detected ?? null);
         }
 
-        // Rate limits (D147): requests over a domain's limit, from the
+        // Rate limits (D147) and bot protection (D158): from the
         // request metrics: 10-minute rollups for the week up to an hour ago,
         // minute rows since (the rollup runs every 10 minutes).
         $boundary = CarbonImmutable::createFromTimestampUTC(intdiv($now->getTimestamp() - 3600, 600) * 600)->toIso8601String();
@@ -64,7 +65,7 @@ final readonly class ServiceFirewall
             ->where(static fn (Builder $q): Builder => $q
                 ->where(static fn (Builder $q): Builder => $q->where('resolution', 10)->where('at', '>=', $start->toIso8601String())->where('at', '<', $boundary))
                 ->orWhere(static fn (Builder $q): Builder => $q->where('resolution', 1)->where('at', '>=', $boundary)))
-            ->selectRaw('coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected')
+            ->selectRaw('coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected, '.BotCheckCountsData::SUM_SQL)
             ->first();
         $gate = Gate::forUser($user);
         $networks = $gate->allows('viewClientNetworks', [SecurityFinding::class, $instance->team]);
@@ -107,6 +108,7 @@ final readonly class ServiceFirewall
             rateLimited: Cast::id($rate->limited ?? null),
             rateDetected: Cast::id($rate->detected ?? null),
             rateLimitedDomains: $instance->domains()->whereNotNull('rate_limit')->count(),
+            botCheck: BotCheckCountsData::fromRow($rate, $instance->domains()->whereNotNull('bot_check')->count()),
         );
     }
 }

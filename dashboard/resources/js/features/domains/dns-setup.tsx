@@ -18,6 +18,7 @@ import {
 } from './dns-providers';
 import { DnsRecordTable, recordFound } from './dns-record-table';
 import { guessZone, lookupSentence, relativeName } from './domain-format';
+import { SetUpDnsOffer } from './set-up-dns';
 import { BACKGROUND_CHECK_MINUTES } from './use-dns-check';
 
 type Domain = App.Data.Canvas.DomainData;
@@ -516,6 +517,12 @@ export function DnsSetup({
                     </Button>
                 )}
             </div>
+            <SetUpDnsOffer
+                domainId={domain.id}
+                hostname={domain.hostname}
+                zone={domainZone(domain)}
+                offer={domain.dnsSetup}
+            />
             {provider.help && !changing ? (
                 <ProviderHelp
                     help={provider.help}

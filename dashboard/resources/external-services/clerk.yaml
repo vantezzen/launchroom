@@ -1,0 +1,43 @@
+schema: launchroom.external-service/v1
+id: clerk
+name: Clerk
+category: auth
+logo: clerk
+service_name: auth
+docs: https://clerk.com/docs/guides/development/clerk-environment-variables
+keywords: [sign-in, login, users]
+kind: api
+variables:
+    - key: CLERK_SECRET_KEY
+      label: Secret key
+      placeholder: sk_live_…
+      hint: Clerk → Configure → API keys.
+    - key: CLERK_PUBLISHABLE_KEY
+      label: Publishable key
+      secret: false
+      placeholder: pk_live_…
+      aliases: [NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, VITE_CLERK_PUBLISHABLE_KEY]
+check:
+    url: https://api.clerk.com/v1/jwks
+    headers:
+        Authorization: 'Bearer {CLERK_SECRET_KEY}'
+    outcomes:
+        - {
+              status: [2xx],
+              result: passed,
+              message: 'Clerk accepted the secret key.',
+          }
+        - {
+              status: [401, 403],
+              result: failed,
+              message: 'Clerk refused the secret key.',
+          }
+# No value patterns: Clerk's sk_/pk_ prefixes are Stripe's too.
+detect:
+    keys:
+        [
+            CLERK_SECRET_KEY,
+            CLERK_PUBLISHABLE_KEY,
+            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+            VITE_CLERK_PUBLISHABLE_KEY,
+        ]

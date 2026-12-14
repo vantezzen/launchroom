@@ -522,6 +522,13 @@ return [
             '26.8' => 'docker.io/clickhouse/clickhouse-server@sha256:81d3a40da04638ce3db09772fa9f98dca34289863c0d0b8a668b33d5b8bf45a6', // 26.8.31.2-alpine
             '26.3' => 'docker.io/clickhouse/clickhouse-server@sha256:813a5f7edfec0a8bfcfc1810b34f944428565232d5242de72aa1891c50c89ff9', // 26.3.56.2-alpine
         ]],
+        // D161. Every minor release changes the database format, so each
+        // minor is a version here: a newer one is an upgrade through a dump
+        // (D148). The current release and the one before it.
+        'meilisearch' => ['images' => [
+            '1.60' => 'docker.io/getmeili/meilisearch@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3', // v1.60.1
+            '1.59' => 'docker.io/getmeili/meilisearch@sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5', // v1.59.0
+        ]],
     ],
 
     /*

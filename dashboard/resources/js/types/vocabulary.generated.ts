@@ -29,6 +29,8 @@ export const vocabulary = {
             unhealthy: { label: 'Unhealthy' },
             restarting: { label: 'Restarting' },
             rolled_back: { label: 'Rolled back' },
+            copy_behind: { label: 'Behind' },
+            deletions_held: { label: 'Deletions held' },
         },
         AlertRule: {
             deploy_failed: { label: 'A deploy fails or is rolled back' },
@@ -49,6 +51,7 @@ export const vocabulary = {
             control_plane_degraded: { label: 'launchroom itself has trouble' },
             queue_backlog: { label: 'Background work falls behind' },
             update_available: { label: 'A newer version of an app is out' },
+            bucket_copy: { label: 'A bucket’s copy falls behind' },
         },
         AlertSeverity: {
             warning: { label: 'Warning' },
@@ -158,6 +161,11 @@ export const vocabulary = {
             returning: { label: 'Copying files back', isTerminal: false },
             return_failed: { label: 'Copy back stopped', isTerminal: false },
         },
+        BucketStandbyStatus: {
+            copying: { label: 'Copying the files', isTerminal: false },
+            active: { label: 'Kept in sync', isTerminal: false },
+            rejoining: { label: 'Waiting for the old server', isTerminal: false },
+        },
         StorageProvider: {
             r2: { label: 'Cloudflare R2' },
             s3: { label: 'Amazon S3' },
@@ -236,10 +244,12 @@ export const vocabulary = {
         valkey: { label: 'Valkey' },
         mongodb: { label: 'MongoDB' },
         clickhouse: { label: 'ClickHouse' },
+        meilisearch: { label: 'Meilisearch' },
     },
     DatabaseFlavour: {
         pgvector: { label: 'pgvector' },
         postgis: { label: 'PostGIS' },
+        cache: { label: 'Cache' },
     },
     Databases: {
         DatabaseUpgradeStatus: {
@@ -321,6 +331,10 @@ export const vocabulary = {
         },
     },
     Domains: {
+        BotCheckMode: {
+            log: { label: 'Log only' },
+            on: { label: 'On' },
+        },
         DnsCheckStatus: {
             ok: { label: 'DNS verified', tone: 'active' },
             proxied: { label: 'Behind a proxy, not confirmed', tone: 'warning' },
@@ -364,6 +378,13 @@ export const vocabulary = {
         production: { label: 'Production' },
         persistent: { label: 'Persistent' },
         preview: { label: 'Preview' },
+    },
+    External: {
+        ExternalPreviewValues: {
+            staging: { label: 'Use staging’s values' },
+            none: { label: 'Leave out' },
+            production: { label: 'Use production’s values' },
+        },
     },
     FailureFixAction: {
         set_port: { label: 'Set the port and redeploy' },
@@ -533,6 +554,7 @@ export const vocabulary = {
             keydb: { label: 'KeyDB' },
             dragonfly: { label: 'Dragonfly' },
             clickhouse: { label: 'ClickHouse' },
+            meilisearch: { label: 'Meilisearch' },
             sqlite: { label: 'SQLite' },
             libsql: { label: 'libSQL' },
         },
@@ -604,6 +626,10 @@ export const vocabulary = {
         live: { label: 'Live', tone: 'active', isNotServing: false },
         running: { label: 'Running', tone: 'active', isNotServing: false },
         at_provider: { label: 'At the provider', tone: 'active', isNotServing: false },
+        external: { label: 'Configured', tone: 'active', isNotServing: false },
+        external_missing: { label: 'Missing values', tone: 'warning', isNotServing: false },
+        external_check_failed: { label: 'Check failed', tone: 'warning', isNotServing: false },
+        external_left_out: { label: 'Not in previews', tone: 'idle', isNotServing: false },
         no_services: { label: 'No services', tone: 'idle', isNotServing: false },
         services_failed: { label: 'Services failed', tone: 'failed', isNotServing: false },
         services_need_attention: { label: 'Services need attention', tone: 'warning', isNotServing: false },
@@ -805,6 +831,7 @@ export const vocabulary = {
         worker: { label: 'Worker' },
         cron: { label: 'Cron' },
         bucket: { label: 'Bucket' },
+        external: { label: 'External service' },
     },
     ServiceRemedy: {
         start: { label: 'Start' },

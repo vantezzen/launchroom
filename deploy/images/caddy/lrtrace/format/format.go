@@ -62,6 +62,7 @@ const (
 	tagFailure        = 0x10
 	tagFirewall       = 0x11
 	tagWake           = 0x12
+	tagBot            = 0x13
 )
 
 // Protocols (tag 0x09).
@@ -115,6 +116,17 @@ const (
 	WakeHealth  = 5 // the health path, answered by the edge
 )
 
+// Bot check outcomes (tag 0x13, D158): what the bot protection module
+// (lr_bot_check) did with a request.
+const (
+	BotChallenged = 1 // got the challenge page
+	BotPassed     = 2 // solved the challenge now (pass cookie set)
+	BotFailed     = 3 // a wrong or expired solution
+	BotCrawler    = 4 // a search engine verified by user agent and address
+	BotDetected   = 5 // would have got the challenge (log only)
+	BotPass       = 6 // carried a valid pass cookie
+)
+
 // Wake is what the hibernation module did with a request.
 type Wake struct {
 	Outcome uint8  `json:"outcome"`
@@ -151,6 +163,7 @@ type Fields struct {
 	Failure        uint8     `json:"failure,omitempty"`
 	Firewall       *Firewall `json:"firewall,omitempty"`
 	Wake           *Wake     `json:"wake,omitempty"`
+	Bot            uint8     `json:"bot,omitempty"`
 }
 
 // ErrUnreadable is the one answer for anything that isn't a readable trace:
@@ -248,6 +261,12 @@ func Encode(f Fields) ([]byte, error) {
 		}
 		put(tagWake, binary.BigEndian.AppendUint32([]byte{wk.Outcome}, wk.Ms))
 	}
+	if f.Bot != 0 {
+		if f.Bot > BotPass {
+			return nil, errField
+		}
+		put(tagBot, []byte{f.Bot})
+	}
 	return b, nil
 }
 
@@ -263,7 +282,7 @@ func Decode(p []byte) (Fields, error) {
 		}
 		tag, v := p[0], p[2:2+int(p[1])]
 		p = p[2+len(v):]
-		if tag > tagWake || tag == 0 {
+		if tag > tagBot || tag == 0 {
 			continue
 		}
 		if seen[tag] {
@@ -383,6 +402,11 @@ func (f *Fields) set(tag byte, v []byte) error {
 			return errField
 		}
 		f.Wake = &Wake{Outcome: v[0], Ms: binary.BigEndian.Uint32(v[1:])}
+	case tagBot:
+		if err := fixed(1); err != nil || v[0] < BotChallenged || v[0] > BotPass {
+			return errField
+		}
+		f.Bot = v[0]
 	}
 	return nil
 }

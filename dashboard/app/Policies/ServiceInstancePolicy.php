@@ -33,6 +33,16 @@ final class ServiceInstancePolicy
             && $user->hasTeamPermission($instance->team_id, Permission::WriteVariables);
     }
 
+    /**
+     * An external service's values, check and previews choice (D159): its
+     * values are variables, so writing them needs variable access too.
+     */
+    public function manageExternal(User $user, ServiceInstance $instance): bool
+    {
+        return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects)
+            && $user->hasTeamPermission($instance->team_id, Permission::WriteVariables);
+    }
+
     public function delete(User $user, ServiceInstance $instance): bool
     {
         return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects);

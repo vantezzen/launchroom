@@ -7,6 +7,7 @@ namespace App\Services\Variables;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
+use App\Enums\ServiceKind;
 use App\Enums\VariableType;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Environment;
@@ -131,13 +132,17 @@ final readonly class SpecVariableResolver
 
             foreach ($spec->variablesInPrecedence($service) as $variable) {
                 // A worker or cron takes its app's variable as the app resolves it.
-                $values[$variable->key] = $parent instanceof ServiceSpec && $spec->isInheritedVariable($service, $variable)
+                $inherited = $parent instanceof ServiceSpec && $spec->isInheritedVariable($service, $variable);
+                $values[$variable->key] = $inherited
                     ? ['value' => '${{'.$parent->slug.'.'.$variable->key.'}}', 'secret' => $variable->type === VariableType::Secret]
                     : $annotate($variable);
+                $injected[$service->slug][$variable->key] = $inherited || $variable->connectionId !== null;
             }
 
             $scopes[$service->slug] = $values;
         }
+
+        $scopes = $this->withoutBlankExternalValues($spec, $scopes, $injected ?? []);
 
         foreach ($this->sharedServices($project, $spec) as $serviceId => $baseEnvironmentId) {
             $shared = $spec->service($serviceId);
@@ -147,6 +152,51 @@ final readonly class SpecVariableResolver
             if ($shared instanceof ServiceSpec && $base !== null && isset($base[$shared->slug])) {
                 $scopes[$shared->slug] = $base[$shared->slug];
             }
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * An external service's optional value left blank (D159: a webhook
+     * secret, a Sentry auth token) reaches no app: the connection's variable
+     * for it, and a worker's or cron's inherited copy, are left out instead
+     * of setting an empty variable, which would override the app's own
+     * default (Laravel's `env('X', $default)` returns ""). Rows people wrote
+     * themselves stay.
+     *
+     * @param  array<string, array<string, array{value: string, secret: bool}>>  $scopes
+     * @param  array<string, array<string, bool>>  $injected  slug => key => set by a connection or inherited
+     * @return array<string, array<string, array{value: string, secret: bool}>>
+     */
+    private function withoutBlankExternalValues(EnvironmentSpec $spec, array $scopes, array $injected): array
+    {
+        $blank = [];
+
+        foreach ($spec->services as $service) {
+            if ($service->kind === ServiceKind::External) {
+                foreach ($scopes[$service->slug] ?? [] as $key => $entry) {
+                    if ($entry['value'] === '') {
+                        $blank[$service->slug][$key] = true;
+                    }
+                }
+            }
+        }
+
+        // Twice: an app's connection variable, then its processes' copies of it.
+        for ($pass = 0; $pass < 2 && $blank !== []; $pass++) {
+            $dropped = [];
+
+            foreach ($injected as $slug => $keys) {
+                foreach ($keys as $key => $isInjected) {
+                    if ($isInjected && isset($scopes[$slug][$key]) && preg_match('/^\$\{\{\s*([a-z0-9-]+)\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/', $scopes[$slug][$key]['value'], $m) === 1 && isset($blank[$m[1]][$m[2]])) {
+                        unset($scopes[$slug][$key]);
+                        $dropped[$slug][$key] = true;
+                    }
+                }
+            }
+
+            $blank = $dropped;
         }
 
         return $scopes;

@@ -1,0 +1,9 @@
+schema: launchroom.external-service/v1
+id: values
+name: Keys and values
+category: other
+logo: cloud
+service_name: external
+keywords: [api, keys, custom]
+kind: values
+provider: false

@@ -92,7 +92,8 @@ echo "LR:ok\n";' | grep -qx ok
 # deployment is active. Sets PREVIEW (host).
 open_preview() {
 	art launchroom:dev:pr open --project="$2" --number=1 --branch="$3" >"$WORK/pr.out" 2>&1 || { DETAIL="$(cat "$WORK/pr.out")"; return 1; }
-	PREVIEW="$(printf '%s' "$HOST" | sed 's/-production\./-pr-1./')"
+	# From APP: a check_main that deploys a branch (deploy_branch) changes HOST.
+	PREVIEW="$(printf '%s' "$APP" | sed 's/-production\./-pr-1./')"
 	deadline=$(($(date +%s) + TIMEOUT))
 	while [ "$(date +%s)" -lt "$deadline" ]; do
 		st="$(art launchroom:dev:git-provider status --name="$1" 2>/dev/null)"
@@ -100,13 +101,29 @@ open_preview() {
 		preview="$(printf '%s' "$st" | tr '{' '\n' | grep '"number":1,' | json_field status)"
 		case "$(printf '%s' "$pr" | json_field status)" in
 			active) return 0 ;;
-			failed | cancelled) DETAIL="preview deployment: $pr"; return 1 ;;
+			failed | cancelled)
+				DETAIL="preview deployment: $pr"
+				preview_log "$2"
+				return 1
+				;;
 		esac
 		case "$preview" in failed | skipped | closed) DETAIL="preview $preview: $(cat "$WORK/pr.out")"; return 1 ;; esac
 		sleep 5
 	done
 	DETAIL="preview not running after ${TIMEOUT}s: $st"
 	return 1
+}
+
+# preview_log PROJECT: the last lines of every step of the project's newest
+# pull request deployment, printed under the failure (what stopped it).
+preview_log() {
+	ids="$(tinker '$p = App\Models\Project::query()->where("public_id", "'"$1"'")->sole();
+$d = App\Models\Deployment::query()->whereIn("environment_id", $p->environments()->select("id"))->where("trigger", "pr")->latest("id")->first();
+if ($d) { echo "LR:".$d->serviceInstance->public_id." ".$d->public_id."\n"; }')"
+	[ -n "$ids" ] || return 0
+	# shellcheck disable=SC2086 # two words: instance and deployment
+	set -- $ids
+	art launchroom:dev:status "$1" --build-log="$2" --all-steps 2>&1 | grep -v '^\[\(plan\|build\)\]' | tail -n 25 | sed 's/^/        | /'
 }
 
 # deploy_branch BRANCH: another project from the fixture's BRANCH, deployed

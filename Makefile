@@ -42,9 +42,9 @@ IN_DASHBOARD = if [ -n "$$($(COMPOSE) ps -q --status running dashboard 2>/dev/nu
 	then $(COMPOSE) exec dashboard $(1); else $(COMPOSE) run --rm dashboard $(1); fi
 
 .DEFAULT_GOAL := help
-.PHONY: go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
+.PHONY: test-next-cache go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
 	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
-	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin \
+	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin update-crawler-ranges \
 	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo test-git-e2e \
 	test-apps fixture-gen dev-status dev-clean down-dev-extras
 
@@ -249,14 +249,25 @@ lint-cli: dev/.env ## CLI: golangci-lint run (cli/)
 	$(COMPOSE) run --rm --no-deps -w /src/cli golangci-lint golangci-lint run ./...
 
 # launchroom-caddy's own modules: the request trace (deploy/images/caddy/lrtrace,
-# docs/23 §3), hibernation (deploy/images/caddy/lrwake, docs/24 §6) and rate
-# limits (deploy/images/caddy/lrratelimit, D147). Each is
+# docs/23 §3), hibernation (deploy/images/caddy/lrwake, docs/24 §6), rate
+# limits (deploy/images/caddy/lrratelimit, D147) and bot protection
+# (deploy/images/caddy/lrbotcheck, D158). Each is
 # its own Go module, tested in the same Go tools container.
-CADDY_MODULES := lrtrace lrwake lrratelimit
-test-caddy-module: dev/.env go-image ## launchroom-caddy modules: go test -race ./... (deploy/images/caddy/lrtrace, lrwake, lrratelimit)
+CADDY_MODULES := lrtrace lrwake lrratelimit lrbotcheck
+test-caddy-module: dev/.env go-image ## launchroom-caddy modules: go test -race ./... (deploy/images/caddy/lrtrace, lrwake, lrratelimit, lrbotcheck)
 	@set -e; for m in $(CADDY_MODULES); do echo "== $$m"; $(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/$$m go go test -race ./...; done
 
-lint-caddy-module: dev/.env ## launchroom-caddy modules: golangci-lint run (deploy/images/caddy/lrtrace, lrwake, lrratelimit)
+# The search engines' published address ranges the bot check trusts (D158),
+# pinned in the module like the Cloudflare ranges in launchroomd: refresh
+# before a release, review the diff, run make test-caddy-module.
+CRAWLER_RANGES := googlebot=https://developers.google.com/static/search/apis/ipranges/googlebot.json \
+	bingbot=https://www.bing.com/toolbox/bingbot.json \
+	applebot=https://search.developer.apple.com/applebot.json \
+	duckduckbot=https://duckduckgo.com/duckduckbot.json
+update-crawler-ranges: dev/.env go-image ## Download the search engines' address ranges into deploy/images/caddy/lrbotcheck/crawlers
+	@$(COMPOSE) run --rm --no-deps -v "$(CURDIR)/deploy/images/caddy/lrbotcheck/crawlers:/crawlers" go sh -c 'set -e; for e in $(CRAWLER_RANGES); do n=$${e%%=*}; u=$${e#*=}; curl -fsSL --max-time 30 -o /crawlers/$$n.json.new "$$u"; mv /crawlers/$$n.json.new /crawlers/$$n.json; echo "$$n: $$(grep -c Prefix /crawlers/$$n.json) ranges"; done'
+
+lint-caddy-module: dev/.env ## launchroom-caddy modules: golangci-lint run (deploy/images/caddy/lrtrace, lrwake, lrratelimit, lrbotcheck)
 	@set -e; for m in $(CADDY_MODULES); do echo "== $$m"; $(COMPOSE) run --rm --no-deps -w /src/deploy/images/caddy/$$m golangci-lint golangci-lint run --config /src/daemon/.golangci.yml ./...; done
 
 # CLI_OS/CLI_ARCH default to this machine (cross-compiled in Linux, CGO off).
@@ -361,22 +372,22 @@ SHELLCHECK_IMAGE ?= $(LR_SHELLCHECK_IMAGE)
 BUSYBOX_IMAGE ?= $(LR_BUSYBOX_IMAGE)
 
 SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/install/cli.sh deploy/install/splice.sh deploy/actions/launchroom/run.sh \
-	deploy/install/lib/host.sh deploy/install/lib/release.sh deploy/control-plane/launchroom \
+	deploy/install/lib/release.sh deploy/control-plane/launchroom \
 	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
-	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh \
+	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
 	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
 	dev/cli-e2e.sh dev/git-e2e.sh dev/go/fetch-restic.sh \
 	dev/apps-e2e.sh dev/apps-e2e/fixture-gen.sh dev/apps-e2e/lib.sh $(wildcard dev/apps-e2e/gen/*.sh dev/apps-e2e/cases/*.sh)
 
-lint-deploy: ## Install bundle and tooling: shellcheck, installer lib splice, pin copies, digest-pinned release Dockerfiles
+lint-deploy: ## Install bundle and tooling: shellcheck, generated installers up to date, pin copies, digest-pinned release Dockerfiles
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR):/repo:ro" -w /repo $(SHELLCHECK_IMAGE) -s sh -x $(SHELL_SCRIPTS)
-	@# The installers' shared regions match deploy/install/lib (make gen-installers).
+	@# install.sh, server.sh and cli.sh match deploy/install/src + lib (make gen-installers).
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/install/splice.sh --check
 	@# Pins: copies match images.env / pins.env; release Dockerfiles pull by digest only (docs/09 R31).
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR):/repo:ro" -w /repo $(BUSYBOX_IMAGE) sh -c 'sh deploy/release/check-pins.sh && sh deploy/release/check-pinned-images.sh'
 
-gen-installers: ## Install bundle: copy deploy/install/lib into the installers' shared regions
+gen-installers: ## Install bundle: build install.sh, server.sh and cli.sh from deploy/install/src and lib (docs/11 §2.1e)
 	docker run --rm --label launchroom.dev=true --user $(LR_DEV_UID):$(LR_DEV_GID) -v "$(CURDIR)/deploy:/mnt" $(BUSYBOX_IMAGE) sh /mnt/install/splice.sh
 
 # server.sh's platform branches (macOS engines, refused setups, Linux layout)
@@ -385,9 +396,11 @@ test-server-sh: ## Install bundle: unit tests of server.sh's macOS/Linux branche
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/test/server-sh-test.sh
 
 # install.sh's host preparation (Docker and inotify prompts, update channel)
-# with stubbed docker/curl/sysctl, a file as terminal and a fake /proc/sys.
-test-install-sh: ## Install bundle: unit tests of install.sh's Docker/inotify prompts and update channel (stubs, busybox)
+# and plain output with stubbed docker/curl/sysctl, a file as terminal and a
+# fake /proc/sys; then the progress view (lib/ui.sh) with a pseudo-terminal.
+test-install-sh: ## Install bundle: unit tests of install.sh's prompts, update channel and output, and of the progress view (stubs, busybox)
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/test/install-sh-test.sh
+	docker run --rm -t --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/test/ui-sh-test.sh
 
 # cli.sh's signature verification: refuses to install without a verified
 # signature unless --allow-unsigned (stubbed curl/cosign, busybox).
@@ -457,7 +470,7 @@ test-next-adapter: ## Next.js adapter package: npm ci, tsc build, node:test unit
 # never fetch the adapter from npm. SHA256SUMS pins the exact bytes.
 next-adapter: test-next-adapter ## Next.js adapter: build, test and vendor dist/ into launchroomd (updates SHA256SUMS)
 	$(NODE_RUN) -v "$(CURDIR)/daemon/internal/build/nextadapter:/vendor" $(NODE_IMAGE) sh -c '\
-		rm -rf /vendor/assets && mkdir -p /vendor/assets/dist && cp dist/*.js /vendor/assets/dist/ && \
+		rm -rf /vendor/assets && mkdir -p /vendor/assets/dist/cache && cp dist/*.js /vendor/assets/dist/ && cp dist/cache/*.mjs /vendor/assets/dist/cache/ && \
 		node -e "const p=require(\"./package.json\");process.stdout.write(JSON.stringify({name:p.name,version:p.version,type:\"module\",main:\"./dist/index.js\",license:p.license},null,2)+\"\\n\")" > /vendor/assets/package.json && \
 		cd /vendor/assets && find . -type f | sed "s|^\./||" | LC_ALL=C sort | xargs sha256sum > /vendor/SHA256SUMS && \
 		chown -R $(LR_DEV_UID):$(LR_DEV_GID) /vendor/assets /vendor/SHA256SUMS'
@@ -565,6 +578,9 @@ fixtures: dev/.env ## List fixture apps with their git-fixtures clone URLs and S
 fixture-gen: ## Generate a pristine sample app with its framework's generator into dev/fixtures/NAME (NAME=all: every recipe in dev/apps-e2e/gen; pinned in deploy/pins.env)
 	@test -n "$(NAME)" || { echo "usage: make fixture-gen NAME=<name>|all" >&2; exit 2; }
 	sh dev/apps-e2e/fixture-gen.sh $(NAME)
+
+test-next-cache: dev/.env ## Shared Next.js cache e2e (D155): e2e-next-cache at two replicas, revalidateTag on one reaches the other (make up + dev-daemon; KEEP=1 keeps the project)
+	sh dev/next-cache-e2e.sh
 
 test-apps: dev/.env ## Sample apps end to end: import each fixture with no settings, deploy, assert from outside, pr-1 preview (APPS="next16-stock …"|all; make up + dev-daemon)
 	@test -n "$(APPS)" || { echo "usage: make test-apps APPS=\"<fixture> …\"|all" >&2; exit 2; }

@@ -1,0 +1,42 @@
+schema: launchroom.external-service/v1
+id: mailgun
+name: Mailgun
+category: email
+logo: mailgun
+service_name: mail
+docs: https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-smtp
+kind: email
+smtp:
+    host: '{SMTP_HOST}'
+    port: 587
+    username: '{SMTP_USERNAME}'
+    password: '{SMTP_PASSWORD}'
+variables:
+    - key: SMTP_HOST
+      label: Region
+      secret: false
+      choices:
+          - { value: smtp.mailgun.org, label: US }
+          - { value: smtp.eu.mailgun.org, label: EU }
+    - key: SMTP_USERNAME
+      label: SMTP login
+      secret: false
+      placeholder: postmaster@mg.example.com
+      hint: Mailgun → Sending → Domain settings → SMTP credentials.
+    - key: SMTP_PASSWORD
+      label: SMTP password
+    - key: MAILGUN_API_KEY
+      label: API key
+      required: false
+      hint: Only for apps that send through Mailgun's API.
+      # config/services.php reads MAILGUN_SECRET.
+      laravel: [MAILGUN_SECRET]
+    - key: MAILGUN_DOMAIN
+      label: Sending domain
+      secret: false
+      required: false
+      placeholder: mg.example.com
+check:
+    builtin: smtp
+detect:
+    keys: [MAILGUN_API_KEY, MAILGUN_SECRET, MAILGUN_DOMAIN]

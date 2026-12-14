@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Traces;
 
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
@@ -45,5 +46,7 @@ final readonly class DecodedTrace
         /** What the hibernation module did (tag 0x12), and how long it held the request. */
         public ?TraceWake $wake = null,
         public ?int $wakeMs = null,
+        /** What the bot protection did (tag 0x13, D158). */
+        public ?TraceBot $bot = null,
     ) {}
 }

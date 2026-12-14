@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries\Security;
 
+use App\Data\Security\BotCheckCountsData;
 use App\Data\Security\FeedStateData;
 use App\Data\Security\FindingCardData;
 use App\Data\Security\FindingInvestigationData;
@@ -25,6 +26,7 @@ use App\Enums\Security\InventoryStatus;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\Severity;
 use App\Enums\Security\WafMode;
+use App\Models\Domain;
 use App\Models\Security\AdvisoryFeedState;
 use App\Models\Security\SecurityFinding;
 use App\Models\Security\SecurityInvestigation;
@@ -130,6 +132,7 @@ final readonly class SecurityOverview
             requests: $traffic['requests'],
             rateLimited: $traffic['limited'],
             rateDetected: $traffic['detected'],
+            botCheck: $traffic['botCheck'],
         );
 
         // Dismissed and recently fixed findings stay findable (docs/22 §9.2).
@@ -222,9 +225,10 @@ final readonly class SecurityOverview
     /**
      * Requests the team's (or scope's) services served in the range, so the
      * hero can say what share the firewall blocked (null without traffic),
-     * and what the domains' rate limits answered (D147), from one sum.
+     * and what the domains' rate limits answered (D147) and bot protection
+     * did (D158), from one sum.
      *
-     * @return array{requests: int|null, limited: int, detected: int}
+     * @return array{requests: int|null, limited: int, detected: int, botCheck: BotCheckCountsData}
      */
     private function requests(Team $team, AnalyticsRange $range, CarbonImmutable $now, ?SecurityScope $scope): array
     {
@@ -234,7 +238,7 @@ final readonly class SecurityOverview
             ->whereIn('project_id', DB::table('projects')->select('id')->where('team_id', $team->id))
             ->when($scope instanceof SecurityScope, static fn (Builder $q) => $q->whereIn('service_instance_id', $scoped));
         $row = AnalyticsTiers::apply($query, $range, $now, $window['from'], null, AnalyticsTiers::REQUESTS)
-            ->selectRaw('coalesce(sum(requests), 0) as requests, coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected')
+            ->selectRaw('coalesce(sum(requests), 0) as requests, coalesce(sum(rate_limited), 0) as limited, coalesce(sum(rate_detected), 0) as detected, '.BotCheckCountsData::SUM_SQL)
             ->first();
         $requests = Cast::id($row->requests ?? null);
 
@@ -242,6 +246,11 @@ final readonly class SecurityOverview
             'requests' => $requests > 0 ? $requests : null,
             'limited' => Cast::id($row->limited ?? null),
             'detected' => Cast::id($row->detected ?? null),
+            'botCheck' => BotCheckCountsData::fromRow($row, Domain::query()
+                ->where('team_id', $team->id)
+                ->whereNotNull('bot_check')
+                ->when($scope instanceof SecurityScope, static fn ($q) => $q->whereIn('service_instance_id', $scoped))
+                ->count()),
         ];
     }
 

@@ -39,6 +39,8 @@ enum AlertRule: string
     case QueueBacklog = 'queue_backlog';
     /** Newer releases of image services (D106): one digest per team. */
     case UpdateAvailable = 'update_available';
+    /** A Bucket service's copy on another server falls behind, or its guard holds deletions back (D160). */
+    case BucketCopy = 'bucket_copy';
 
     /** Minutes a resolved alert can reopen without a new notification (flap guard). */
     public const int COOLDOWN_MINUTES = 10;
@@ -64,6 +66,7 @@ enum AlertRule: string
             self::ControlPlaneDegraded => 'launchroom itself has trouble',
             self::QueueBacklog => 'Background work falls behind',
             self::UpdateAvailable => 'A newer version of an app is out',
+            self::BucketCopy => 'A bucket’s copy falls behind',
         };
     }
 
@@ -92,6 +95,7 @@ enum AlertRule: string
             self::ControlPlaneDegraded => 'The dashboard stopped answering, or one of launchroom’s services was restarted or stayed down for 5 minutes. Goes to the team of the dashboard’s server.',
             self::QueueBacklog => 'The oldest waiting background job is older than 5 minutes. Goes to the team of the dashboard’s server.',
             self::UpdateAvailable => 'Image services and apps from templates. One message lists them all, at most once a week.',
+            self::BucketCopy => 'The copy on another server hasn’t caught up for 30 minutes, or many files were deleted and the copy keeps them until you confirm.',
         };
     }
 
@@ -102,7 +106,7 @@ enum AlertRule: string
             self::DeployFailed, self::ServiceUnhealthy, self::ErrorRateHigh, self::ServiceCrashed, self::CronFailed, self::UpdateAvailable => 'services',
             self::ServerOffline, self::CpuHigh, self::MemoryHigh, self::DiskFull, self::IngressDown,
             self::ControlPlaneDegraded, self::QueueBacklog => 'servers',
-            self::CertificateExpiring, self::BackupFailed, self::CertificateFailed => 'data',
+            self::CertificateExpiring, self::BackupFailed, self::CertificateFailed, self::BucketCopy => 'data',
             self::Vulnerability, self::WafUnavailable => 'security',
         };
     }

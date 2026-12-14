@@ -77,11 +77,13 @@ export function usePanelNavigation({
 
     const openService = useCallback(
         (serviceId: string, tab?: string) => {
-            if (!nodes.some((item) => item.id === serviceId)) {
+            const node = nodes.find((item) => item.id === serviceId);
+
+            if (!node) {
                 return;
             }
 
-            const target = targetFor(tab);
+            const target = targetFor(tab, node.kind);
             prefetchList(serviceId, target);
 
             const visit = ++visits.current;
@@ -137,7 +139,7 @@ export function usePanelNavigation({
 
             hoverTimer.current = window.setTimeout(() => {
                 hoverTimer.current = null;
-                const target = targetFor();
+                const target = targetFor(undefined, node.kind);
                 prefetchList(node.id, target);
                 router.prefetch(
                     panelUrl(node.id, target),

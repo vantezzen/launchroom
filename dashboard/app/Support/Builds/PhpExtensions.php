@@ -22,7 +22,7 @@ final class PhpExtensions
     public const array NAMES = ['pdo_pgsql', 'pgsql', 'pdo_mysql', 'mysqli', 'redis', 'mongodb'];
 
     /** Engines an extension may be "for" (protocol DatabaseEngine). */
-    public const array ENGINES = ['postgres', 'mysql', 'mariadb', 'redis', 'valkey', 'mongodb', 'clickhouse'];
+    public const array ENGINES = ['postgres', 'mysql', 'mariadb', 'redis', 'valkey', 'mongodb', 'clickhouse', 'meilisearch'];
 
     /**
      * The extensions for a set of connected engines: unique, sorted by name,

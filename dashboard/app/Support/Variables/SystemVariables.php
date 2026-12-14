@@ -12,6 +12,8 @@ use App\Data\Specs\ServiceSpec;
 use App\Enums\DomainKind;
 use App\Enums\EnvAliasSource;
 use App\Enums\ServiceKind;
+use App\Models\Server;
+use App\Support\Network\Mesh;
 
 /**
  * Variables launchroom injects into every service (docs/06 §3.1, lowest
@@ -84,15 +86,16 @@ final class SystemVariables
      *
      * @param  list<EnvAlias>  $aliases
      * @param  array<string, string>  $system
-     * @param  string|null  $subnet  the environment network's CIDR (TRUSTED_PROXY_CIDRS)
+     * @param  string|null  $subnet  the environment network's CIDR (TRUSTED_PROXY_CIDRS, TRUSTED_PROXY_ADDRESSES)
+     * @param  list<string>  $edges  the team's edges' mesh IPs (TRUSTED_PROXY_ADDRESSES, edgeAddresses())
      * @return array<string, string>
      */
-    public static function aliases(array $aliases, array $system, ?string $subnet = null): array
+    public static function aliases(array $aliases, array $system, ?string $subnet = null, array $edges = []): array
     {
         $resolved = [];
 
         foreach ($aliases as $alias) {
-            $value = self::source($alias->from, $system, $subnet);
+            $value = self::source($alias->from, $system, $subnet, $edges);
 
             if ($value !== null && $value !== '' && ! isset($system[$alias->name])) {
                 $resolved[$alias->name] = $value;
@@ -106,8 +109,9 @@ final class SystemVariables
      * The value an alias source stands for, null when it has none.
      *
      * @param  array<string, string>  $system
+     * @param  list<string>  $edges
      */
-    public static function source(EnvAliasSource $from, array $system, ?string $subnet = null): ?string
+    public static function source(EnvAliasSource $from, array $system, ?string $subnet = null, array $edges = []): ?string
     {
         return match ($from) {
             EnvAliasSource::Domain, EnvAliasSource::Domains, EnvAliasSource::PublicUrl, EnvAliasSource::PublicUrls, EnvAliasSource::Port => $system[$from->value] ?? null,
@@ -118,7 +122,36 @@ final class SystemVariables
                 'localhost',
             ], static fn (?string $host): bool => $host !== null && $host !== '')))),
             EnvAliasSource::TrustedProxyCidrs => implode(',', array_filter([self::gateway($subnet), self::MESH_CIDR])),
+            // Where the edge's requests come from, one address each: the local
+            // edge through the environment network's gateway, edges on other
+            // servers from their mesh IP (docs/05 §1, §3).
+            EnvAliasSource::TrustedProxyAddresses => implode(',', array_values(array_unique(array_filter([
+                self::gatewayAddress($subnet),
+                ...array_map(Mesh::ip(...), $edges),
+            ], static fn (?string $address): bool => $address !== null)))),
         };
+    }
+
+    /**
+     * The mesh IPs of a team's approved edges (TRUSTED_PROXY_ADDRESSES), sorted.
+     *
+     * @return list<string>
+     */
+    public static function edgeAddresses(int $teamId): array
+    {
+        $ips = [];
+
+        foreach (Server::query()->where('team_id', $teamId)->edges()->pluck('mesh_ip')->all() as $ip) {
+            $ip = Mesh::ip(is_string($ip) ? $ip : null);
+
+            if ($ip !== null) {
+                $ips[] = $ip;
+            }
+        }
+
+        sort($ips);
+
+        return array_values(array_unique($ips));
     }
 
     /**
@@ -163,6 +196,16 @@ final class SystemVariables
      */
     private static function gateway(?string $subnet): ?string
     {
+        $address = self::gatewayAddress($subnet);
+
+        return $address === null ? null : $address.'/32';
+    }
+
+    /**
+     * Docker's gateway of an IPv4 network: its first address.
+     */
+    private static function gatewayAddress(?string $subnet): ?string
+    {
         if ($subnet === null || preg_match('#^(\d{1,3}(?:\.\d{1,3}){3})/(\d{1,2})$#D', $subnet, $m) !== 1 || (int) $m[2] > 30) {
             return null;
         }
@@ -175,6 +218,6 @@ final class SystemVariables
 
         $mask = (int) $m[2] === 0 ? 0 : (~0 << (32 - (int) $m[2])) & 0xFFFFFFFF;
 
-        return long2ip((($network & $mask) + 1) & 0xFFFFFFFF).'/32';
+        return long2ip((($network & $mask) + 1) & 0xFFFFFFFF);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\NodeStates;
 
 use App\Data\Protocol\V1\AmbassadorSpec;
+use App\Data\Protocol\V1\BucketMirrorSpec;
 use App\Data\Protocol\V1\CronRequestSpec;
 use App\Data\Protocol\V1\HealthSpec;
 use App\Data\Protocol\V1\HibernationGroupSpec;
@@ -30,9 +31,11 @@ use App\Data\Services\TmpfsMount;
 use App\Data\Specs\DomainSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Drivers\DatabaseEngines\Meilisearch;
 use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskType;
+use App\Enums\DatabaseEngine;
 use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
@@ -116,10 +119,11 @@ final readonly class NodeStateContent
         private WafRoutes $waf,
         private HibernationGroups $hibernation,
         private StaticSites $staticSites,
+        private BucketStandbys $standbys,
     ) {}
 
     /**
-     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>, staticSites: list<StaticSiteSpec>}
+     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>, staticSites: list<StaticSiteSpec>, bucketMirrors: list<BucketMirrorSpec>}
      */
     public function for(Server $server): array
     {
@@ -202,6 +206,32 @@ final readonly class NodeStateContent
             }
         }
 
+        // Standby copies of Bucket services kept here (D160): a second
+        // workload of the instance on its own copy of the bucket's volume,
+        // reachable only from the primary's server over the mesh.
+        $served = $workloads;
+        $copyAllow = [];
+
+        foreach ($this->standbys->copiesOn($server, $held) as $copy) {
+            $placement = $copy['placement'];
+            $workload = $this->workload($server, $placement, $previews, $copy['meshPort'], standby: true);
+
+            if (! $workload instanceof WorkloadSpec) {
+                continue;
+            }
+
+            $workloads[] = $workload;
+            $copyAllow[] = $copy['allow'];
+            $environment = $placement->deployment->environment;
+            $networks[$environment->networkId()] ??= NetworkSpec::of($environment);
+
+            foreach ($placement->serviceInstance->allVolumes as $volume) {
+                if (in_array($volume->public_id, array_column($workload->mounts ?? [], 'volume'), true)) {
+                    $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->dockerName());
+                }
+            }
+        }
+
         // A release command mounts the service's volumes (G62): declared here
         // while it waits or runs, also before the service's first workload.
         foreach ($this->releaseVolumes($server) as $volume) {
@@ -223,7 +253,7 @@ final readonly class NodeStateContent
         $edge = $server->hasRole(ServerRole::Edge);
         // Static deployments whose files the edges keep (D149).
         $static = $edge ? $this->staticSites->deployments($server->team_id) : [];
-        $routes = $edge ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $workloads, $previews, $static, $held), $server), $server) : [];
+        $routes = $edge ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $served, $previews, $static, $held), $server), $server) : [];
 
         return [
             'networks' => array_values($networks),
@@ -233,11 +263,13 @@ final readonly class NodeStateContent
             // Only listeners on networks this state declares (a workload that
             // can't be rendered yet doesn't declare its network).
             'ambassadors' => array_values(array_filter($links['ambassadors'], static fn (AmbassadorSpec $ambassador): bool => isset($networks[$ambassador->network]))),
-            'meshAllow' => $links['meshAllow'],
-            // What may hibernate here (docs/24 §4.1).
-            'hibernation' => $this->hibernation->for($server, $placements, $workloads, $routes),
+            'meshAllow' => [...$links['meshAllow'], ...$copyAllow],
+            // What may hibernate here (docs/24 §4.1); a standby copy never does.
+            'hibernation' => $this->hibernation->for($server, $placements, $served, $routes),
             'cronRequests' => $cronRequests,
             'staticSites' => $this->staticSites->specs($static),
+            // Copies this server keeps in sync (D160).
+            'bucketMirrors' => $this->standbys->mirrorsFrom($server, $served),
         ];
     }
 
@@ -319,8 +351,12 @@ final readonly class NodeStateContent
     /**
      * @param  array<string, Volume>  $shared  volumes of other services, by public id ({@see sharedVolumes})
      * @param  list<array{target: int, port: int}>  $meshExtra  its private ports' mesh ports (D137)
+     * @param  bool  $standby  a Bucket service's standby copy (D160, BucketStandbys): it mounts
+     *                         the bucket's volumes on this server although they live elsewhere,
+     *                         joins its environment network without an alias and is published
+     *                         on the mesh only
      */
-    private function workload(Server $server, Placement $placement, PreviewRoutes $previews, ?int $meshPort, array $shared = [], array $meshExtra = []): ?WorkloadSpec
+    private function workload(Server $server, Placement $placement, PreviewRoutes $previews, ?int $meshPort, array $shared = [], array $meshExtra = [], bool $standby = false): ?WorkloadSpec
     {
         $deployment = $placement->deployment;
         $instance = $placement->serviceInstance;
@@ -350,7 +386,7 @@ final readonly class NodeStateContent
         foreach ($instance->allVolumes as $volume) {
             $recorded = $spec->volumes[$volume->public_id] ?? null;
 
-            if ($volume->server_id !== $server->id || ($recorded === null && ($volume->removed_at !== null || $volume->pending_at !== null || $source instanceof DatabaseSource))) {
+            if (($volume->server_id !== $server->id && ! $standby) || ($recorded === null && ($volume->removed_at !== null || $volume->pending_at !== null || $source instanceof DatabaseSource))) {
                 continue;
             }
 
@@ -371,6 +407,10 @@ final readonly class NodeStateContent
         foreach ($spec->volumes as $id => $recorded) {
             if ($recorded->sharedFrom === null) {
                 continue;
+            }
+
+            if ($standby) {
+                return null;
             }
 
             $volume = $shared[(string) $id] ?? null;
@@ -428,10 +468,13 @@ final readonly class NodeStateContent
             cpus: $spec->scaling->cpus,
             memoryMb: $spec->scaling->memoryMb,
             pids: $spec->scaling->pids(),
-            networks: [
-                ['network' => $environment->networkId(), 'aliases' => [$spec->slug]],
-                ...array_map(static fn (array $shared): array => ['network' => $shared['network']->id, 'aliases' => $shared['aliases']], $previews->sharedNetworks($deployment->revision->spec)),
-            ],
+            networks: $standby
+                // Apps on this server never reach the copy by the service's name.
+                ? [['network' => $environment->networkId(), 'aliases' => []]]
+                : [
+                    ['network' => $environment->networkId(), 'aliases' => [$spec->slug]],
+                    ...array_map(static fn (array $shared): array => ['network' => $shared['network']->id, 'aliases' => $shared['aliases']], $previews->sharedNetworks($deployment->revision->spec)),
+                ],
             role: $placement->role->value,
             command: $argv['command'],
             args: $wal['args'] ?? $argv['args'],
@@ -448,7 +491,7 @@ final readonly class NodeStateContent
                 ? $placement->drain_until->toImmutable()->utc()->format('Y-m-d\TH:i:s\Z')
                 : null,
             publishOnMesh: $port === null ? null : $meshPort,
-            shipLogs: $environment->retainsRuntimeLogs(),
+            shipLogs: ! $standby && $environment->retainsRuntimeLogs(),
             walArchive: $wal['spec'] ?? null,
             walArchiveFingerprint: $wal['fingerprint'] ?? null,
             stop: $stop,
@@ -458,8 +501,13 @@ final readonly class NodeStateContent
             shmSizeMb: $spec->deploy->shmSizeMb,
             tmpfs: $source instanceof DatabaseSource || $spec->deploy->tmpfs === [] ? null : array_map(static fn (TmpfsMount $tmpfs): array => ['target' => $tmpfs->target, 'sizeMb' => $tmpfs->sizeMb], $spec->deploy->tmpfs),
             user: $source instanceof DatabaseSource ? null : $spec->deploy->user,
-            publishOnMeshExtra: $port === null || $meshPort === null || $meshExtra === [] ? null : $meshExtra,
+            publishOnMeshExtra: $standby || $port === null || $meshPort === null || $meshExtra === [] ? null : $meshExtra,
             buckets: $source instanceof BucketSource ? $this->buckets($source) : null,
+            meilisearch: $source instanceof DatabaseSource && $source->engine === DatabaseEngine::Meilisearch ? [
+                'port' => $this->engines->for($source->engine)->port(),
+                'masterKeyEnv' => 'MEILI_MASTER_KEY',
+                'keys' => Meilisearch::keys(),
+            ] : null,
         );
     }
 

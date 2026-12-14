@@ -31,6 +31,7 @@ import { accountSettingsIndex } from './settings-index';
 import { edit as editAppearance } from '@/routes/appearance';
 import { index as editBackups } from '@/routes/backups';
 import { edit as editDashboardDomain } from '@/routes/dashboard-domain';
+import { edit as editDns } from '@/routes/dns-settings';
 import { edit as editDockerfileGeneration } from '@/routes/dockerfile-generation';
 import { edit as editGit } from '@/routes/git';
 import { edit as editInstanceSecurity } from '@/routes/instance-security';
@@ -57,6 +58,7 @@ const routes = {
     backups: editBackups,
     git: editGit,
     registries: editRegistryCredentials,
+    dns: editDns,
     notifications: editNotifications,
     'dockerfile-generation': editDockerfileGeneration,
     system: showSystem,
@@ -82,6 +84,7 @@ const descriptions: Partial<Record<AccountPage, string>> = {
     team: 'Who is in this team and what they may do.',
     git: 'Where your repositories come from.',
     registries: 'Sign-in details for registries that hold your private images.',
+    dns: 'Let launchroom set the DNS records of your domains at Cloudflare.',
     notifications: 'Where launchroom tells you when something needs you.',
     'dockerfile-generation':
         'Suggest a Dockerfile when launchroom can’t detect how to build an app.',
@@ -211,6 +214,20 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         'docker hub',
                         'ghcr',
                         'credentials',
+                    ],
+                },
+                // D156: a Cloudflare token for Set up DNS.
+                {
+                    id: 'dns',
+                    label: 'DNS',
+                    icon: Globe,
+                    summary: 'Set up DNS through Cloudflare',
+                    keywords: [
+                        'cloudflare',
+                        'dns',
+                        'records',
+                        'domain',
+                        'token',
                     ],
                 },
                 {

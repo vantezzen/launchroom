@@ -1,0 +1,33 @@
+schema: launchroom.external-service/v1
+id: sentry
+name: Sentry
+category: monitoring
+logo: sentry
+service_name: sentry
+docs: https://docs.sentry.io/concepts/key-terms/dsn-explainer/
+keywords: [errors, tracing]
+kind: api
+variables:
+    - key: SENTRY_DSN
+      label: DSN
+      secret: false
+      placeholder: https://abc123@o123456.ingest.us.sentry.io/4567
+      hint: Sentry → Project settings → Client Keys (DSN).
+      pattern: "^https?://[^@\\s/]+@[^/\\s]+/(.+/)?[0-9]+$"
+      pattern_message: A DSN looks like https://<key>@o123.ingest.sentry.io/456.
+      aliases: [NEXT_PUBLIC_SENTRY_DSN]
+      laravel: [SENTRY_LARAVEL_DSN]
+    - key: SENTRY_AUTH_TOKEN
+      label: Auth token
+      required: false
+      placeholder: sntrys_…
+      hint: For uploading source maps at build time.
+# Not checked: a DSN is only accepted by sending an event.
+detect:
+    keys: [SENTRY_DSN, NEXT_PUBLIC_SENTRY_DSN, SENTRY_LARAVEL_DSN]
+    values:
+        - { variable: SENTRY_AUTH_TOKEN, pattern: '^sntrys_' }
+    hosts:
+        - { variable: SENTRY_DSN, suffix: .ingest.sentry.io }
+        - { variable: SENTRY_DSN, suffix: .ingest.us.sentry.io }
+        - { variable: SENTRY_DSN, suffix: .ingest.de.sentry.io }

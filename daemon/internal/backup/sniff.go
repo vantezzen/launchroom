@@ -34,7 +34,7 @@ const (
 )
 
 // ErrUnrecognised is a file launchroom can't import.
-var ErrUnrecognised = errors.New("launchroom couldn't recognise this file. Supported: pg_dump -Fc, plain SQL (.sql, .sql.gz), mysqldump or mariadb-dump SQL, mongodump --archive, a Redis or Valkey RDB file")
+var ErrUnrecognised = errors.New("launchroom couldn't recognise this file. Supported: pg_dump -Fc, plain SQL (.sql, .sql.gz), mysqldump or mariadb-dump SQL, mongodump --archive, a Redis or Valkey RDB file, a Meilisearch dump")
 
 // Version is an engine version as a dump names it.
 type Version struct {
@@ -145,6 +145,9 @@ func sniffHead(head []byte) (Sniffed, error) {
 		return sniffMongoArchive(head)
 	case bytes.HasPrefix(head, []byte(rdbMagicRedis)) || bytes.HasPrefix(head, []byte(rdbMagicValkey)):
 		return sniffRDB(head)
+	}
+	if s, ok := sniffMeiliTar(head); ok {
+		return s, nil
 	}
 	text := head
 	if i := bytes.IndexByte(text, 0); i >= 0 {
@@ -516,6 +519,11 @@ func checkCompatible(s Sniffed, engine state.DatabaseEngine, targetVersion Versi
 			return nil, fmt.Errorf("this is a %s file, but %s is %s; use its RDB file (dump.rdb)", describeFormat(s), target, redisFamily(engine))
 		}
 		return nil, nil
+	case state.EngineMeilisearch:
+		if s.Format != state.FormatMeilisearchDump {
+			return nil, errNotMeiliDump
+		}
+		return nil, meiliCompatible(s.Server, targetVersion, target)
 	default:
 		return nil, fmt.Errorf("imports into %s: %w", engine, ErrUnsupported)
 	}
@@ -573,6 +581,8 @@ func describeFormat(s Sniffed) string {
 		return "mongodump archive"
 	case state.FormatRedisRDB:
 		return "Redis RDB"
+	case state.FormatMeilisearchDump:
+		return "Meilisearch dump"
 	}
 	return "SQL"
 }

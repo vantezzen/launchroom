@@ -17,6 +17,8 @@ enum WorkloadIssueKind: string
     case Unresponsive = 'unresponsive';
     /** launchroomd couldn't create a Bucket service's buckets or set their access yet (WorkloadSpec.buckets, D144); it keeps trying. */
     case BucketSetup = 'bucket_setup';
+    /** launchroomd couldn't create a Meilisearch service's API keys yet (WorkloadSpec.meilisearch, D161); it keeps trying. */
+    case SearchKeys = 'search_keys';
 
     public function portHint(): ?PortHint
     {

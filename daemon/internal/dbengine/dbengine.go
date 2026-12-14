@@ -58,6 +58,8 @@ var facts = map[state.DatabaseEngine]Facts{
 		user: []string{"CLICKHOUSE_USER"}, defaultUser: "default", db: []string{"CLICKHOUSE_DATABASE", "CLICKHOUSE_DB"}, defaultDB: "default",
 		password: []string{"CLICKHOUSE_PASSWORD"}, passwordOptional: true,
 	}},
+	// D161: no users; the master key manages everything.
+	state.EngineMeilisearch: {Port: 7700, login: login{password: []string{"MEILI_MASTER_KEY"}}},
 }
 
 var mysqlLogin = login{

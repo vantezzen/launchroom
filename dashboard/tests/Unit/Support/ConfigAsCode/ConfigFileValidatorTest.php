@@ -80,7 +80,7 @@ test('schema problems are explained in plain words', function (array $file, stri
     'missing version' => [['services' => []], 'The file needs "version". | Add "version": 1.'],
     'future version' => [['version' => 2, 'services' => []], 'version: This dashboard reads version 1'],
     'missing kind' => [['version' => 1, 'services' => ['web' => new stdClass]], 'services.web needs "kind".'],
-    'bad kind' => [['version' => 1, 'services' => ['web' => ['kind' => 'ap']]], '"kind" must be one of: app, image, database, worker, cron, bucket. | Did you mean "app"?'],
+    'bad kind' => [['version' => 1, 'services' => ['web' => ['kind' => 'ap']]], '"kind" must be one of: app, image, database, worker, cron, bucket, external. | Did you mean "app"?'],
     'string command' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['startCommand' => 'npm run start']]]], 'Commands are lists of arguments (never run through a shell): ["npm", "run", "start"]'],
     'quoted port' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['port' => '3000']]]], '"port" should be a whole number. | Remove the quotes: 3000.'],
     'port out of range' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['port' => 70000]]]], '"port" should be at most 65535.'],
@@ -99,7 +99,9 @@ test('rules the schema cannot express', function (array $file, string $expected,
     'deploy on a database' => [['version' => 1, 'services' => ['db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18', 'deploy' => ['port' => 1]]]], 'Databases are run by their engine driver'],
     'two database replicas' => [['version' => 1, 'services' => ['db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18', 'scaling' => ['replicas' => 2]]]], 'Databases run a single replica.'],
     'worker of nothing' => [['version' => 1, 'services' => ['queue' => ['kind' => 'worker', 'of' => 'api']]], 'There is no service "api".'],
-    'worker of a database' => [['version' => 1, 'services' => ['db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18'], 'queue' => ['kind' => 'worker', 'of' => 'db']]], 'db is a database: workers and crons run the image of an app.'],
+    'worker of a database' => [['version' => 1, 'services' => ['db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18'], 'queue' => ['kind' => 'worker', 'of' => 'db']]], 'db is a database: workers run the image of an app.'],
+    'cron of a database' => [['version' => 1, 'services' => ['db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18'], 'nightly' => ['kind' => 'cron', 'of' => 'db', 'deploy' => ['startCommand' => ['true'], 'schedule' => ['cron' => '0 3 * * *']]]]], 'db is a database: a cron runs the image of an app or image service.'],
+    'worker of an image' => [['version' => 1, 'services' => ['wiki' => ['kind' => 'image', 'image' => 'ghcr.io/acme/wiki:2.4'], 'queue' => ['kind' => 'worker', 'of' => 'wiki', 'deploy' => ['startCommand' => ['node', 'worker.js']]]]], 'wiki is an image: workers run the image of an app.'],
     'connection typo' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'connections' => ['postgress']], 'postgres' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18']]], 'Did you mean "postgres"?'],
     'public database' => [['version' => 1, 'services' => ['web' => ['kind' => 'app', 'connections' => [['to' => 'db', 'mode' => 'public']]], 'db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18']]], 'Databases are only reachable on the private network.'],
     'unknown environment' => [['version' => 1, 'services' => ['web' => ['kind' => 'app']], 'environments' => ['stagin' => ['services' => ['web' => ['enabled' => false]]]]], 'There is no environment "stagin" in this project. | Did you mean "staging"?'],
@@ -126,6 +128,15 @@ test('schedules, entrypoints and capabilities are valid deploy settings', functi
 
     expect($check->errors)->toBe([])
         ->and(cfvMessages(['version' => 1, 'services' => ['web' => ['kind' => 'app', 'deploy' => ['capabilities' => ['SYS_ADMIN']]]]]))->not->toBe([]);
+});
+
+test('a cron may run the image of an image service (D152)', function (): void {
+    $check = cfvCheck(['version' => 1, 'services' => [
+        'wiki' => ['kind' => 'image', 'image' => 'ghcr.io/acme/wiki:2.4', 'deploy' => ['port' => 3000]],
+        'cleanup' => ['kind' => 'cron', 'of' => 'wiki', 'deploy' => ['startCommand' => ['node', 'jobs/cleanup.js'], 'schedule' => ['cron' => '*/15 * * * *']]],
+    ]]);
+
+    expect($check->errors)->toBe([]);
 });
 
 test('a cron may request a path on its app instead of running a command (D139)', function (): void {

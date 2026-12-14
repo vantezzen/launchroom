@@ -122,7 +122,7 @@ test('service validation: kinds need matching sources, workers need an app paren
 
     expect(fn () => $create(['name' => 'x', 'kind' => ServiceKind::Database, 'source' => ['type' => 'image', 'reference' => 'nginx:1']]))->toThrow(DomainRuleViolation::class)
         ->and(fn () => $create(['name' => 'x', 'kind' => ServiceKind::Database, 'source' => ['type' => 'database', 'engine' => 'postgres', 'version' => '9']]))->toThrow(DomainRuleViolation::class, 'not available')
-        ->and(fn () => $create(['name' => 'q', 'kind' => ServiceKind::Worker]))->toThrow(DomainRuleViolation::class, 'Workers and crons')
+        ->and(fn () => $create(['name' => 'q', 'kind' => ServiceKind::Worker]))->toThrow(DomainRuleViolation::class, 'Workers run the image of an app service')
         ->and(fn () => $create(['name' => 'x', 'kind' => ServiceKind::Image, 'source' => ['type' => 'image', 'reference' => 'NOT VALID']]))->toThrow(ValidationException::class);
 
     Projects::image($project, 'web');

@@ -29,6 +29,8 @@ use App\Data\Services\BucketSettings;
 use App\Data\Services\BuildSettings;
 use App\Data\Services\ConnectionVariableData;
 use App\Data\Services\DeploySettings;
+use App\Data\Services\ExternalKey;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\UpdateServiceSettingsData;
 use App\Data\Variables\VariableInput;
@@ -110,7 +112,7 @@ final readonly class ApplyBlueprint
         return $this->variables->write($project, function () use ($project, $environment, $blueprint, $repository, $branch, $user, $actor): array {
             $positions = $this->positions($environment, $blueprint);
             $services = [];
-            $order = [ServiceKind::Database, ServiceKind::Bucket, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker, ServiceKind::Cron];
+            $order = [ServiceKind::Database, ServiceKind::Bucket, ServiceKind::External, ServiceKind::App, ServiceKind::Image, ServiceKind::Worker, ServiceKind::Cron];
 
             foreach ($order as $kind) {
                 foreach ($blueprint->services as $service) {
@@ -175,6 +177,8 @@ final readonly class ApplyBlueprint
                 'position' => $position,
                 'connectTo' => null,
                 'buckets' => $service->kind === ServiceKind::Bucket ? array_map(static fn (BucketSettings $bucket): array => $bucket->toArray(), $service->buckets) : null,
+                'preset' => $service->external?->preset,
+                'keys' => $service->external instanceof ExternalSource && $service->external->keys !== [] ? array_map(static fn (ExternalKey $key): array => $key->toArray(), $service->external->keys) : null,
             ]), $user, $actor);
         } catch (DomainRuleViolation $e) {
             throw DomainRuleViolation::on('services.'.$service->key, "{$service->name}: {$e->getMessage()}");
@@ -206,6 +210,15 @@ final readonly class ApplyBlueprint
             ->firstOrFail();
 
         if ($service->kind === ServiceKind::Bucket) {
+            return;
+        }
+
+        // An external service runs nothing (D159); previews follow its setting.
+        if ($service->kind === ServiceKind::External) {
+            if ($service->external instanceof ExternalSource && $model->source instanceof ExternalSource && $service->external->previews !== $model->source->previews) {
+                $model->forceFill(['source' => new ExternalSource($model->source->preset, $model->source->keys, $service->external->previews)])->save();
+            }
+
             return;
         }
 

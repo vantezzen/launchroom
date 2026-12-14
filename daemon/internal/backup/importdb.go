@@ -565,6 +565,22 @@ func (e *Engine) ImportDatabase(ctx context.Context, task state.TaskID, spec *st
 	if spec.Profile == state.ProfileSupabase {
 		return e.importSupabase(ctx, spec, sourceURL, logf, progress)
 	}
+	if spec.Engine == state.EngineMeilisearch {
+		var remote *remoteURL
+		if spec.Source != nil && spec.Source.Kind == state.SourceRemoteFile {
+			var err error
+			if remote, err = parseRemoteURL(sourceURL.Reveal(), e.o.Remote); err != nil {
+				return nil, err
+			}
+		}
+		res, err := e.importMeili(ctx, task, spec, remote, logf, progress)
+		if err != nil && remote != nil {
+			if masked := secret.NewMasker(remote.secrets()...).Mask(err.Error()); masked != err.Error() {
+				err = errors.New(masked)
+			}
+		}
+		return res, err
+	}
 	if spec.Source != nil && spec.Source.Kind == state.SourceWorkload {
 		return e.importFromWorkload(ctx, spec, logf, progress)
 	}

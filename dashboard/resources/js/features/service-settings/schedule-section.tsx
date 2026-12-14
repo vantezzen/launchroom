@@ -258,7 +258,9 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                             description={
                                 data.action === 'request'
                                     ? `Requests a path on ${context.settings.cronApp?.name ?? 'the app'} at its private address, never through the internet. A 2xx answer counts as success.`
-                                    : 'Starts the command in a new container of the app’s image.'
+                                    : context.settings.cronApp
+                                      ? `Starts the command in a new container of the image ${context.settings.cronApp.name} runs.`
+                                      : 'Starts the command in a new container of the app’s image.'
                             }
                         >
                             <TimeRangeSelect<Action>

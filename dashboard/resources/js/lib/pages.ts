@@ -53,6 +53,7 @@ export const PAGE_NAMES = [
     'settings/appearance',
     'settings/backups',
     'settings/dashboard-domain',
+    'settings/dns',
     'settings/dockerfile-generation',
     'settings/git',
     'settings/instance-security',

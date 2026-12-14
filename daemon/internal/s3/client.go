@@ -491,6 +491,15 @@ func (c *Client) AbortMultipart(ctx context.Context, bucket, key, uploadID strin
 	return err
 }
 
+// DeleteObject removes an object; one that is gone already is fine.
+func (c *Client) DeleteObject(ctx context.Context, bucket, key string) error {
+	err := c.call(ctx, request{op: "delete object", method: http.MethodDelete, bucket: bucket, key: key})
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
 func xmlText(s string) string {
 	var b bytes.Buffer
 	_ = xml.EscapeText(&b, []byte(s))

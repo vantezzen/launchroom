@@ -1,0 +1,122 @@
+---
+title: External services
+description: Put Stripe, an email provider, an AI API, a database at a provider or any set of keys on the canvas, with values per environment, and connect your apps to it.
+---
+
+An external service is something your apps use that runs elsewhere: a payment provider, an email provider, an AI API, error tracking, a sign-in provider, a database at a provider, or any set of API keys. It sits on the canvas next to the apps that use it. Nothing of it runs on your servers, so it uses no memory and has no deployments or logs.
+
+Its values are kept per environment and stored like secret variables. When you connect an app to it, the app gets the values under the names its framework reads.
+
+## Add one
+
+<Steps>
+<Step>
+### Pick a preset
+
+On the canvas, choose **Add → External service** and pick what it is. Providers are grouped by category, and the search finds them by name or by a variable name such as `SENTRY_DSN`.
+</Step>
+<Step>
+### Name it and fill the values
+
+The values you enter here are for the current environment. You can leave them empty and fill them later under **Settings → Connection**. For **Keys and values**, add up to 16 keys and mark each one secret or not.
+</Step>
+<Step>
+### Connect apps
+
+Pick the apps that use it under **Connect it to…**, or drag an edge from an app to it on the canvas later.
+</Step>
+</Steps>
+
+Saving values stages them like any variable change. Apps get them with their next deploy.
+
+## Found in your variables
+
+Most projects already talk to outside services through variables nobody sees on the canvas. launchroom looks at your apps' variables and says so above the canvas: **Found 3 outside services in your variables**. It recognizes a provider by names only it uses (`STRIPE_SECRET_KEY`), by its documented key format (`sk_live_…`, `SG.…`), by a URL at its host (a database at `neon.tech`, a Sentry DSN) or by an SMTP host such as `smtp.sendgrid.net`. Databases and mail servers on your private network or `localhost` are never suggested.
+
+Choose **Review** to see each one with the apps and variables that use it, then:
+
+- **Put on the canvas**: launchroom adds the external service in every environment where its values are complete, moves the values into it, connects the apps and turns their variables into references to it. Your apps keep reading the same names. It is a staged change, so you review and apply it like any other.
+- **Not now**: the suggestion goes away for this project.
+
+The values are matched on the server and never leave it. The suggestion shows names only.
+
+The same detection runs when you import a project from another platform and when you create a project from a repository: variables named in `.env.example`, like `STRIPE_SECRET_KEY` or `SENTRY_DSN`, are offered as outside services next to the databases.
+
+## Providers
+
+| Category | Providers | Checked on save |
+|---|---|---|
+| Email | Postmark, Resend, Amazon SES, SendGrid, Mailgun, Brevo, any SMTP server | All, by an API call or an SMTP login that sends nothing |
+| Payments | Stripe, Paddle, Lemon Squeezy, Mollie | Stripe, Lemon Squeezy, Mollie |
+| AI | OpenAI, Anthropic, Google Gemini, Mistral AI, OpenRouter, Groq | All (their model or key endpoints) |
+| Monitoring and analytics | Sentry, PostHog, Axiom, Better Stack | Not checked (a Sentry DSN is checked for its format) |
+| Sign-in | Clerk, Auth0, WorkOS | Clerk, WorkOS |
+| Databases at a provider | Neon, Supabase, Turso, PlanetScale, MongoDB Atlas, Upstash, and any Postgres, MySQL, MongoDB or Redis URL | Not checked |
+| Messaging and realtime | Twilio, Pusher, Ably, Slack webhook | Not checked |
+| Content and search | Sanity, Contentful, Algolia | Not checked |
+| Anything else | Keys and values | Not checked |
+
+Each provider is one small file in launchroom's repository (`dashboard/resources/external-services`), with the variable names checked against the provider's documentation and the names frameworks read, such as Laravel Cashier's `STRIPE_SECRET` or Next.js's `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. A provider that's missing is a pull request away.
+
+## Presets and what they hold
+
+| Preset | You enter | The service holds |
+|---|---|---|
+| Postmark | Server API token, from address | `POSTMARK_API_TOKEN`, `MAIL_FROM_ADDRESS` and SMTP settings for `smtp.postmarkapp.com` |
+| Resend | API key, from address | `RESEND_API_KEY`, `MAIL_FROM_ADDRESS` and SMTP settings for `smtp.resend.com` |
+| Amazon SES | Region, access key ID, secret access key, from address | The AWS names, `MAIL_FROM_ADDRESS` and SMTP settings for SES in that region |
+| SMTP server | Host, port, username, password, from address | SMTP settings and `MAIL_FROM_ADDRESS` |
+| Postgres, MySQL, MongoDB, Redis | Connection URL | The URL and its parts, under the same names a managed database of that engine uses |
+| Payments, AI, monitoring, sign-in, messaging, content | The provider's keys | The keys under the provider's names |
+| Neon, Supabase, PlanetScale, MongoDB Atlas, Upstash | Connection URL | Like Postgres, MySQL, MongoDB or Redis above |
+| Keys and values | Your keys | Your keys as written |
+
+The SMTP settings are `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURE`, `SMTP_URL` and `EMAIL_URL`. Port 465 uses TLS from the start. Other ports switch to TLS with STARTTLS.
+
+## What a connection gives an app
+
+When you connect an app, pick the names it gets. launchroom suggests one by framework: Laravel names for Laravel apps, SMTP for Django, provider names for the rest.
+
+- **Provider names**: the provider's own name for its key plus the names common libraries read, such as `POSTMARK_API_TOKEN`, `POSTMARK_SERVER_TOKEN` (django-anymail), `AUTH_RESEND_KEY` (Auth.js), and `MAIL_FROM_ADDRESS` and `EMAIL_FROM`.
+- **Laravel names**: `MAIL_MAILER=smtp`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, plus the key names `config/services.php` reads in Laravel 12 (`POSTMARK_API_KEY`, `RESEND_API_KEY`) and Laravel 10 and 11 (`POSTMARK_TOKEN`, `RESEND_KEY`). SMTP works without extra Composer packages. To use Laravel's Postmark or Resend transport, set `MAIL_MAILER` on the app yourself.
+- **SMTP**: the SMTP settings, `EMAIL_URL` for Django with django-environ, `EMAIL_SERVER` and `EMAIL_FROM` for Auth.js and Nodemailer, `DEFAULT_FROM_EMAIL` for Django.
+- **Other providers**: the provider's names plus common aliases, such as `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SENTRY_DSN`. Providers with Laravel packages also offer **Laravel names** (Cashier's `STRIPE_KEY` and `STRIPE_SECRET`, `SENTRY_LARAVEL_DSN`).
+- **Databases** connect like a managed database: one URL (`DATABASE_URL`), Laravel names (`DB_HOST`, `DB_PASSWORD`, …) or separate parts. PHP apps get the database driver in their build.
+
+## Checks and status
+
+When you save, launchroom checks the values without changing anything at the provider:
+
+- **Providers with a read-only endpoint** (see the table above): one call that reads and changes nothing, such as Stripe's balance or OpenAI's model list, always to the provider's own address. A restricted key that may not read that endpoint still counts as working.
+- **SMTP server**: launchroom connects, starts TLS and logs in, then disconnects. It sends no email and never sends a password without TLS. Only servers on the public internet are checked.
+- **Everything else** is not checked: databases (launchroom doesn't log in to your database from the dashboard), providers without a safe read-only endpoint, and keys and values.
+
+The node shows where the service is, such as **At Postmark** or **At db.example.com**, or **Missing values** or **Check failed** with the provider's answer. A failed check doesn't stop the save. Use **Check again** under **Settings → Connection** after fixing the values at the provider. launchroom never checks on a schedule.
+
+## Environments and previews
+
+Each environment has its own values: production's token is not staging's. Values never copy to a new environment or through Compare & promote. A new environment shows **Missing values** until you fill them.
+
+For previews, choose under **Settings → Connection → In previews**:
+
+- **Use staging's values** (default): previews get a copy of your staging environment's values, updated when you save them there. Without a staging environment with values, previews get nothing.
+- **Leave out**: previews get nothing.
+- **Use production's values**: previews use your production account. Not available while **Production secrets must differ from previews** is on.
+
+When the service has no values in an environment, its connections add nothing there and the edge is drawn dotted. The app deploys without those variables. A variable you wrote yourself that references the service, such as `${{mail.SMTP_HOST}}`, still stops the deploy until the service has values.
+
+## In launchroom.json
+
+A config file can create an external service and set its previews choice. Values are never in the file:
+
+```json
+{
+  "services": {
+    "mail": { "kind": "external", "external": { "preset": "postmark", "previews": "none" } }
+  }
+}
+```
+
+## Imports
+
+When you import a project, every outside service launchroom recognizes in a service's variables, such as a database at Neon, Stripe keys or an email provider with a from address, becomes an external service with production's values. The apps that used them connect to them, and previews leave them out until you give them preview values.

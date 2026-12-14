@@ -95,10 +95,16 @@ Schedule::command('launchroom:ingress:cert-storage-user')->cron($sweep)->without
 // Request trace keys: one per edge, rotated every 30 days, readable 90 days (docs/23 §4).
 Schedule::command('launchroom:traces:keys')->hourlyAt(13)->withoutOverlapping(60);
 
+// Bot check keys: one per team with bot protection, rotated every 30 days, the previous one kept 7 days (D158).
+Schedule::command('launchroom:bot-check:keys')->hourlyAt(17)->withoutOverlapping(60);
+
 // Usage metrics: 10-minute and daily rollups, retention 48 h / 30 days / 1 year (docs/07);
 // request analytics: hourly and daily rollups, retention 48 h / 7 days / 90 days (docs/15 §5.3);
 // web firewall: hourly rollups, retention 7 / 90 days, events 7 days (docs/22 §6.5).
 Schedule::command('launchroom:metrics:rollup')->everyTenMinutes()->withoutOverlapping(30);
+
+// The CPU-bound hint (D153, docs/15 §2.4): every 10 minutes over the last hour of metrics.
+Schedule::command('launchroom:scaling:replica-hints')->everyTenMinutes()->withoutOverlapping(30);
 
 // Runtime logs past their retention period or size cap; live-tail lines after 24 h (docs/08 §12).
 Schedule::command('launchroom:logs:prune')->everyFifteenMinutes()->withoutOverlapping(30);

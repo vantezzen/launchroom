@@ -201,8 +201,9 @@ final readonly class PromotionSnapshots
             type: $type,
             fingerprint: hash('sha256', CanonicalJson::encode([$variable->type->value, $variable->exposure->value, $valueFingerprint])),
             label: ($type === PromotionEntryType::SharedVariable ? 'shared variable ' : 'variable ').$variable->key,
-            // Where a Bucket service's files are is per environment (D150).
-            promotion: $secret || ($service?->kind === ServiceKind::Bucket && BackingVariables::managed($variable->key)) ? PromotionClass::Never : PromotionClass::Structural,
+            // Where a Bucket service's files are is per environment (D150), and so
+            // are an external service's values (D159).
+            promotion: $secret || $service?->kind === ServiceKind::External || ($service?->kind === ServiceKind::Bucket && BackingVariables::managed($variable->key)) ? PromotionClass::Never : PromotionClass::Structural,
             effect: $service instanceof ServiceSpec ? $effect->forKind($service->kind) : $effect->forKind(ServiceKind::App),
             serviceId: $service?->id,
             key: $variable->key,

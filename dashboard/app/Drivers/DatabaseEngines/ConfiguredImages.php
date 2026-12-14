@@ -11,7 +11,8 @@ use InvalidArgumentException;
 
 /**
  * Digest-pinned engine images from config (`launchroom.database_engines`),
- * plain and per flavour (D132).
+ * plain and per flavour (D132). A flavour that uses the engine's image
+ * (Cache, D155) has the engine's versions.
  */
 final readonly class ConfiguredImages
 {
@@ -26,6 +27,10 @@ final readonly class ConfiguredImages
 
     public function for(DatabaseEngine $engine, string $version, ?DatabaseFlavour $flavour = null): ImageReference
     {
+        if ($flavour instanceof DatabaseFlavour && $flavour->usesEngineImage() && $flavour->engine() === $engine) {
+            $flavour = null;
+        }
+
         $reference = $flavour instanceof DatabaseFlavour
             ? ($flavour->engine() === $engine ? $this->flavours[$flavour->value][$version] ?? null : null)
             : $this->images[$engine->value][$version] ?? null;
@@ -54,6 +59,10 @@ final readonly class ConfiguredImages
      */
     public function versions(DatabaseEngine $engine, ?DatabaseFlavour $flavour = null): array
     {
+        if ($flavour instanceof DatabaseFlavour && $flavour->usesEngineImage()) {
+            return $flavour->engine() === $engine ? $this->versions($engine) : [];
+        }
+
         $images = $flavour instanceof DatabaseFlavour
             ? ($flavour->engine() === $engine ? $this->flavours[$flavour->value] ?? [] : [])
             : $this->images[$engine->value] ?? [];
@@ -62,12 +71,14 @@ final readonly class ConfiguredImages
     }
 
     /**
-     * The flavours of $engine with at least one configured version.
+     * The flavours of $engine with an image of their own and at least one
+     * configured version: what Add database offers. The cache (D155) is
+     * added with a Next.js app's replicas, not picked there.
      *
      * @return list<DatabaseFlavour>
      */
     public function flavours(DatabaseEngine $engine): array
     {
-        return array_values(array_filter(DatabaseFlavour::cases(), fn (DatabaseFlavour $flavour): bool => $this->versions($engine, $flavour) !== []));
+        return array_values(array_filter(DatabaseFlavour::cases(), fn (DatabaseFlavour $flavour): bool => ! $flavour->usesEngineImage() && $this->versions($engine, $flavour) !== []));
     }
 }

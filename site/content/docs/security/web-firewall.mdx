@@ -65,6 +65,10 @@ One visitor is one IPv4 address or one IPv6 /64 network. A visitor can send a bu
 
 Rate limits run before the firewall, so a limited request costs your server almost nothing. Each server that receives traffic counts on its own: with two of them, a visitor can reach up to twice the limit. The service's **Settings → Web firewall** page shows how many requests the rate limits answered in the last 7 days, and the **Security** page shows the total for all your services in the range you pick.
 
+## Bot protection
+
+Each custom domain can also show browsers that haven't passed yet a short check page before your site loads, after the rate limits and before the firewall. Search engines, API clients and visitors who passed go straight through. See [Bot protection](/docs/security/bot-protection).
+
 ## Performance
 
 Most requests take a few milliseconds longer. Requests with large or many-field bodies take longer, up to the limits under [Advanced settings](#advanced-settings). Uploads cost about as much as a small form, because file contents aren't checked.

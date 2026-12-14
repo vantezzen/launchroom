@@ -1,0 +1,29 @@
+schema: launchroom.external-service/v1
+id: gemini
+name: Google Gemini
+category: ai
+logo: googlegemini
+service_name: gemini
+docs: https://aistudio.google.com/docs/api-key
+keywords: [google, llm, ai studio]
+kind: api
+variables:
+    - key: GEMINI_API_KEY
+      label: API key
+      hint: Google AI Studio → Get API key.
+      # The Vercel AI SDK's Google provider.
+      aliases: [GOOGLE_GENERATIVE_AI_API_KEY]
+check:
+    url: https://generativelanguage.googleapis.com/v1beta/models
+    headers:
+        x-goog-api-key: '{GEMINI_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'Google accepted the key.' }
+        - {
+              status: [400, 401, 403],
+              result: failed,
+              message: "Google refused the key, or the Gemini API isn't enabled for it.",
+          }
+# GOOGLE_API_KEY isn't a signal: Maps and Firebase use the same name and key format.
+detect:
+    keys: [GEMINI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY]

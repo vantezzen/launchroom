@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Imports;
 
+use App\Data\Blueprints\BlueprintConnection;
 use App\Data\Blueprints\BlueprintNote;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Imports\PlannedLiteral;
@@ -42,6 +43,12 @@ final class ProjectState
 
     /** @var array<string, list<BlueprintVariable>> service ref => variables added for its Bucket service (an endpoint plain AWS didn't need) */
     public array $bucketExtras = [];
+
+    /** @var array<string, array<string, string>> service ref => variable key => the reference to its external service (D159) */
+    public array $externalVariables = [];
+
+    /** @var array<string, array<string, BlueprintConnection>> service ref => external service key => its connection (D159) */
+    public array $externalConnections = [];
 
     /** @var array<string, true> */
     private array $taken = [];

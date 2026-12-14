@@ -26,14 +26,17 @@ use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
+use App\Queries\ReplicaHints;
 
 /**
  * Maps models to the public API's resource Data (docs/16 §2.2). Callers
  * load models through team-scoped bindings or queries; this only shapes
  * them (whitelisted fields, never secrets, docs/09 R12).
  */
-final class ApiResources
+final readonly class ApiResources
 {
+    public function __construct(private ReplicaHints $replicaHints) {}
+
     public function project(Project $project): ProjectResource
     {
         $project->loadMissing('environments');
@@ -108,6 +111,7 @@ final class ApiResources
             dashboardUrl: route('projects.services.show', [$environment->project->public_id, $environment->public_id, $instance->service->public_id]),
             volumes: array_values($instance->volumes->sortBy('mount_path')->map(static fn (Volume $volume): TransferVolumeData => new TransferVolumeData($volume->public_id, $volume->mount_path))->all()),
             stoppedAt: $instance->stopped_at?->toIso8601String(),
+            replicaHint: $this->replicaHints->forApi($instance),
         );
     }
 

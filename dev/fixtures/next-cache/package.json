@@ -1,0 +1,16 @@
+{
+  "name": "next-cache",
+  "version": "1.0.0",
+  "private": true,
+  "description": "launchroom dev fixture: a Next.js 16 app whose replicas share 'use cache', unstable_cache and a prerendered page through the adapter's shared cache (LAUNCHROOM_NEXT_CACHE=redis)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "16.4.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -69,6 +69,8 @@ use App\Queries\Api\DeployHooks;
 use App\Queries\Backups\LiveVolumeSizes;
 use App\Queries\Buckets\BucketStorageView;
 use App\Queries\ConfigAsCode\ConfigFileLinks;
+use App\Queries\Dns\DnsSetupOffers;
+use App\Queries\External\ExternalServiceSettings;
 use App\Queries\Metrics\LatestSample;
 use App\Scheduling\PlacementFailed;
 use App\Scheduling\PlacementRequest;
@@ -135,6 +137,7 @@ final readonly class ServiceSettings
             $detected->frameworkVersion ??= $detected->next?->nextVersion;
         }
 
+        $nextCacheEligible = $service->kind === ServiceKind::App && NextCacheCandidates::eligibleWith($instance, $latestPlanned?->plan?->summary);
         $applied = $environment->lastAppliedRevision?->spec->service($service->public_id);
         $appliedHosts = $applied === null ? [] : array_keys($applied->domains);
         // The team's approved edges, loaded once: the domains' DNS records and
@@ -151,6 +154,7 @@ final readonly class ServiceSettings
             ->values();
         $records = EdgeAddresses::recordsOf($teamEdges);
         $gate = Gate::forUser($user);
+        $dnsSetup = DnsSetupOffers::for($instance->team_id, $user);
         $visible = $instance->domains->filter(static fn (Domain $domain): bool => $domain->kind !== DomainKind::Deployment);
         $hostnames = $visible->pluck('hostname')->all();
         $appsDomain = InstanceSettings::current()->apps_domain;
@@ -161,7 +165,7 @@ final readonly class ServiceSettings
         $domains = array_values($visible
             // Custom domains first, then generated ones; by hostname within each.
             ->sortBy(static fn (Domain $domain): string => ($domain->kind === DomainKind::Custom ? '0' : '1').$domain->hostname)
-            ->map(static function (Domain $domain) use ($records, $appliedHosts, $gate, $hostnames, $cnameTarget): DomainData {
+            ->map(static function (Domain $domain) use ($records, $appliedHosts, $gate, $hostnames, $cnameTarget, $dnsSetup): DomainData {
                 $custom = $domain->kind === DomainKind::Custom;
                 $zone = $custom ? ($domain->verification->zone ?? self::guessZone($domain->hostname)) : null;
                 $spec = DomainSpec::fromDomain($domain);
@@ -195,6 +199,8 @@ final readonly class ServiceSettings
                     dnsProvider: $custom ? $domain->verification?->provider : null,
                     rateLimit: $spec->rateLimit,
                     throughCloudflare: $custom && $domain->verification?->proxy === 'Cloudflare',
+                    dnsSetup: $dnsSetup->offer($domain),
+                    botCheck: $spec->botCheck,
                 );
             })
             ->all());
@@ -238,7 +244,7 @@ final readonly class ServiceSettings
             edges: $this->edges($teamEdges),
             configFile: $this->configFile($environment, $service),
             dockerfileGeneration: $service->kind === ServiceKind::App ? $this->dockerfiles->panel($instance, $user) : null,
-            replicaWarnings: $serviceSpec instanceof ServiceSpec ? $this->replicaWarnings->for($service->project, $current, $serviceSpec, $summary) : [],
+            replicaWarnings: $serviceSpec instanceof ServiceSpec ? $this->replicaWarnings->for($service->project, $current, $serviceSpec, $summary, $nextCacheEligible) : [],
             routing: $this->routing($instance, $environment, $approvedEdges),
             deployHooks: $this->hooks->forInstance($instance, Gate::forUser($user)->allows('manageRobotTokens', $instance->team)),
             cronApp: $service->kind === ServiceKind::Cron && $service->parent !== null
@@ -249,6 +255,9 @@ final readonly class ServiceSettings
             staticRuntime: $service->kind === ServiceKind::App ? StaticRuntimeSettingData::of($latestPlanned?->plan?->summary, $instance->deploy->startCommand) : null,
             storage: $service->kind === ServiceKind::Bucket ? $this->storage->for($instance, $user) : null,
             publicEntry: $this->publicEntry($instance, $user, $teamEdges),
+            nextCacheEligible: $nextCacheEligible,
+            nextCacheName: $service->kind === ServiceKind::App ? NextCacheCandidates::cacheNameHere($instance) : null,
+            external: $service->kind === ServiceKind::External ? resolve(ExternalServiceSettings::class)->for($instance, $user) : null,
         );
     }
 
@@ -292,6 +301,11 @@ final readonly class ServiceSettings
             rateLimitUpdate: array_values($approvedEdges
                 ->sortBy('name')
                 ->reject(static fn (Server $server): bool => $server->supportsDaemonFeature(DaemonFeature::RateLimit))
+                ->map(static fn (Server $server): string => $server->name)
+                ->all()),
+            botCheckUpdate: array_values($approvedEdges
+                ->sortBy('name')
+                ->reject(static fn (Server $server): bool => $server->supportsDaemonFeature(DaemonFeature::BotCheck))
                 ->map(static fn (Server $server): string => $server->name)
                 ->all()),
         );

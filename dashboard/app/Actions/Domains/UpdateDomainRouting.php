@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Actions\Domains;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Security\ProvisionBotCheckKeys;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
+use App\Data\Domains\DomainBotCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
@@ -29,7 +31,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Saves a custom domain's typed routing (D126-D128, docs/05 §5): a second
  * port, response headers, the IP allow-list, path rules to other services
- * of the environment, the rate limit (D147), or a redirect domain's target. Everything is checked
+ * of the environment, the rate limit (D147), bot protection (D158), or a
+ * redirect domain's target. Everything is checked
  * by grammar here (App\Support\Ingress\RouteRules) and again by launchroomd
  * (rule 5). Applies at once, like any domain change (ApplyDomainRoutes).
  */
@@ -38,6 +41,7 @@ final readonly class UpdateDomainRouting
     public function __construct(
         private RecordAuditEvent $audit,
         private ApplyDomainRoutes $routes,
+        private ProvisionBotCheckKeys $botCheckKeys,
     ) {}
 
     public function handle(Domain $domain, DomainRoutingData $data, AuditActor $actor): Domain
@@ -49,8 +53,8 @@ final readonly class UpdateDomainRouting
         $instance = ServiceInstance::query()->whereKey($domain->service_instance_id)->firstOrFail();
         $redirect = $this->redirect($domain, $data);
 
-        if ($redirect instanceof DomainRedirectData && ($data->targetPort !== null || $data->paths !== [] || $data->rateLimit instanceof DomainRateLimitData)) {
-            throw DomainRuleViolation::on('general', 'A redirect domain sends every request to its URL: it has no port, path rules or rate limit.');
+        if ($redirect instanceof DomainRedirectData && ($data->targetPort !== null || $data->paths !== [] || $data->rateLimit instanceof DomainRateLimitData || $data->botCheck instanceof DomainBotCheckData)) {
+            throw DomainRuleViolation::on('general', 'A redirect domain sends every request to its URL: it has no port, path rules, rate limit or bot protection.');
         }
 
         $values = [
@@ -60,11 +64,17 @@ final readonly class UpdateDomainRouting
             'allow_from' => $this->allowFrom($data->allowFrom),
             'paths' => $this->paths($instance, $data->paths),
             'rate_limit' => $this->rateLimit($data->rateLimit),
+            'bot_check' => $this->botCheck($data->botCheck),
         ];
 
         return DB::transaction(function () use ($domain, $instance, $values, $actor): Domain {
             $locked = Domain::query()->whereKey($domain->id)->lockForUpdate()->firstOrFail();
             $locked->forceFill($values)->save();
+
+            // The team's bot check key exists before the first render that shows the check.
+            if ($values['bot_check'] instanceof DomainBotCheckData) {
+                $this->botCheckKeys->handle($domain->team_id);
+            }
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::DomainRoutingChanged,
@@ -83,6 +93,8 @@ final readonly class UpdateDomainRouting
                     'rateLimit' => $values['rate_limit']?->mode->value,
                     'rateLimitRules' => count($values['rate_limit']->rules ?? []),
                     'rateLimitExcept' => count($values['rate_limit']->except ?? []),
+                    'botCheck' => $values['bot_check']?->mode->value,
+                    'botCheckExcept' => count($values['bot_check']->except ?? []),
                 ],
             ));
 
@@ -302,5 +314,38 @@ final readonly class UpdateDomainRouting
         }
 
         return new DomainRateLimitData($limit->mode, $rules, $except);
+    }
+
+    /**
+     * Bot protection (D158): a mode and up to 16 excluded path prefixes,
+     * each at most once.
+     */
+    private function botCheck(?DomainBotCheckData $check): ?DomainBotCheckData
+    {
+        if (! $check instanceof DomainBotCheckData) {
+            return null;
+        }
+
+        if (count($check->except) > Limits::BOT_CHECK_EXCEPT) {
+            throw DomainRuleViolation::on('botCheck.except', 'At most '.Limits::BOT_CHECK_EXCEPT.' excluded paths.');
+        }
+
+        $except = [];
+
+        foreach ($check->except as $i => $path) {
+            $prefix = RouteRules::pathPrefix($path);
+
+            if ($prefix === null) {
+                throw DomainRuleViolation::on("botCheck.except.{$i}", 'Start with / and use letters, digits, dots, dashes, underscores and tildes, such as /webhooks.');
+            }
+
+            if (in_array($prefix, $except, true)) {
+                throw DomainRuleViolation::on("botCheck.except.{$i}", "{$prefix} is in the list twice.");
+            }
+
+            $except[] = $prefix;
+        }
+
+        return new DomainBotCheckData($check->mode, $except);
     }
 }

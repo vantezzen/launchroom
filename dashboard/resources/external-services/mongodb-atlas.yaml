@@ -1,0 +1,16 @@
+schema: launchroom.external-service/v1
+id: mongodb-atlas
+name: MongoDB Atlas
+category: database
+logo: mongodb
+service_name: database
+docs: https://www.mongodb.com/docs/atlas/connect-to-database-deployment/
+keywords: [mongo]
+kind: database
+engine: mongodb
+url:
+    placeholder: 'mongodb+srv://user:password@cluster0.abcde.mongodb.net/app'
+    hint: Atlas → your cluster → Connect → Drivers.
+detect:
+    hosts:
+        - { variable: MONGO_URL, suffix: .mongodb.net }

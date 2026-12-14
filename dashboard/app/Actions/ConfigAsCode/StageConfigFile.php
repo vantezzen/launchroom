@@ -28,6 +28,8 @@ use App\Data\Services\ChangeBucketsData;
 use App\Data\Services\ChangeImageData;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DeploySettings;
+use App\Data\Services\ExternalKey;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 use App\Data\Services\RenameServiceData;
@@ -41,6 +43,7 @@ use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
+use App\Enums\External\ExternalPreviewValues;
 use App\Enums\ServiceKind;
 use App\Enums\ServiceSourceType;
 use App\Enums\VariableType;
@@ -54,6 +57,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Variable;
 use App\Services\Environments\EnvironmentIntentCopier;
+use App\Services\External\ExternalValues;
 use App\Services\Projects\ServiceProvisioner;
 use App\Services\Variables\VariableStore;
 use App\Support\CanonicalJson;
@@ -62,6 +66,7 @@ use App\Support\ConfigAsCode\ConfigFile;
 use App\Support\ConfigAsCode\EffectiveService;
 use App\Support\ConfigAsCode\Problems;
 use App\Support\ConfigAsCode\SettingsMap;
+use App\Support\External\ExternalCatalog;
 use App\Support\Hostname;
 use App\Support\Previews\PreviewLimits;
 use App\Support\Variables\GeneratedValues;
@@ -110,6 +115,7 @@ final class StageConfigFile
         private readonly CreateConnection $connect,
         private readonly StorageEngines $storageEngines,
         private readonly ChangeServiceBuckets $changeBuckets,
+        private readonly ExternalValues $externalValues,
     ) {}
 
     /**
@@ -257,6 +263,11 @@ final class StageConfigFile
             $fields[] = 'buckets';
         }
 
+        if ($kind === ServiceKind::External && array_key_exists('external', $config)) {
+            $this->applyExternal($service, $effective, $config);
+            $fields[] = 'external';
+        }
+
         foreach (['volumes', 'connections'] as $key) {
             if (array_key_exists($key, $config)) {
                 $fields[] = $key;
@@ -301,6 +312,7 @@ final class StageConfigFile
             ServiceKind::Image => ServiceSources::validated(['type' => ServiceSourceType::Image->value, 'reference' => Arrays::str($config['image'] ?? null)]),
             ServiceKind::Database => ServiceSources::validated(['type' => ServiceSourceType::Database->value, 'engine' => Arrays::str($config['engine'] ?? null), 'version' => Arrays::str($config['version'] ?? null)]),
             ServiceKind::Bucket => $this->storageEngines->source($this->buckets($config)),
+            ServiceKind::External => $this->external($config) ?? throw DomainRuleViolation::on('external', 'name its preset, like "external": {"preset": "postmark"}.'),
             default => null,
         };
         $parentId = null;
@@ -664,6 +676,57 @@ final class StageConfigFile
             $this->changeBuckets->handle($service, new ChangeBucketsData([...$next, ...array_values($wanted)]), $actor);
         } catch (DomainRuleViolation $e) {
             $this->errors[] = $this->problems->at($effective->pointerFor('buckets'), "{$effective->slug}: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * An external service's shape as the file names it (D159): preset,
+     * previews and keys. Values never come from the file.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function external(array $config): ?ExternalSource
+    {
+        $external = is_array($config['external'] ?? null) ? $config['external'] : null;
+        $preset = $external === null ? null : ExternalCatalog::find(Arrays::str($external['preset'] ?? null))?->id;
+
+        if ($preset === null) {
+            return null;
+        }
+
+        $keys = [];
+
+        foreach (is_array($external['keys'] ?? null) ? $external['keys'] : [] as $key) {
+            if (is_array($key) && is_string($key['key'] ?? null)) {
+                $keys[] = new ExternalKey($key['key'], ($key['secret'] ?? true) !== false);
+            }
+        }
+
+        return new ExternalSource($preset, $keys, ExternalPreviewValues::tryFrom(Arrays::str($external['previews'] ?? null)) ?? ExternalPreviewValues::Staging);
+    }
+
+    /**
+     * The previews choice of an existing external service follows the file;
+     * its preset and keys can't change there (they shape its values).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function applyExternal(Service $service, EffectiveService $effective, array $config): void
+    {
+        $wanted = $this->external($config);
+        $source = $service->source;
+
+        if (! $wanted instanceof ExternalSource || ! $source instanceof ExternalSource) {
+            return;
+        }
+
+        if ($wanted->preset !== $source->preset || $wanted->keyNames() !== $source->keyNames()) {
+            $this->ignored[] = $this->problems->at($effective->pointerFor('external'), "{$effective->slug}: its preset and keys stay as they are. Change them in the dashboard.");
+        }
+
+        if ($wanted->previews !== $source->previews) {
+            $service->forceFill(['source' => new ExternalSource($source->preset, $source->keys, $wanted->previews)])->save();
+            $this->externalValues->syncPreviews($service);
         }
     }
 

@@ -85,7 +85,7 @@ The dashboard parses the file with its own small position-tracking parser (`App\
 | `image` | image, required | Image reference (`ghcr.io/org/app:1.2`, `…@sha256:…`). Identity |
 | `engine`, `version` | database, required | `postgres` · `mysql` · `mariadb` · `redis` · `valkey` · `mongodb` · `clickhouse` (D47, D135) and a supported major version. Must match an existing database (engine changes and upgrades stay in the dashboard) |
 | `buckets` | bucket, required for a new one | 1 to 16 `{name, public?}` (S3 names, `public` lets anyone read a file by its URL). New buckets are created and `public` follows the file; a bucket the file leaves out stays with a note, because launchroom never deletes a bucket (`StageConfigFile::applyBuckets`). The exporter writes them |
-| `of` | worker, cron, required | The app whose image it runs |
+| `of` | worker, cron, required | The service whose image it runs: an app for a worker, an app or image service for a cron (D152) |
 | `branch` | app, worker, cron | Branch override for this service (environment-specific) |
 | `enabled` | all | `false` keeps the service out of this environment |
 | `build` | app | `builder` (`auto` · `dockerfile` · `railpack` · `static`), `dockerfilePath`, `installCommand`, `buildCommand`, `railpackVersion`, `watchPaths` |
@@ -94,7 +94,7 @@ The dashboard parses the file with its own small position-tracking parser (`App\
 | `variables` | all | `KEY: "value"` (config, stored verbatim, `${{ }}` references and `${{ secret(32) }}`-style generators allowed) or `KEY: { "secret": true }` (a **required secret**: must exist in the environment; its value is set in the dashboard or CLI) |
 | `domains` | app, image | Custom domains: `"host"` or `{ "hostname", "redirectTo" }` |
 | `volumes` | app, image | Mount paths (`"/data"`) |
-| `connections` | all | `"postgres"` or `{ "to", "mode" (private · public), "style" (url · laravel · parts) }`, like a canvas edge ([06](06-variables-environments.md) §3.2) |
+| `connections` | all | `"postgres"` or `{ "to", "mode" (private · public), "style" (url · laravel · parts · next-cache · api · smtp) }`, like a canvas edge ([06](06-variables-environments.md) §3.2, §3.9) |
 
 Field names and limits are those of the settings Data classes (so the file, the UI and the API say the same thing). A `field` inside `build`/`deploy`/`scaling`/`healthcheck` is managed on its own: `"healthcheck": { "path": "/health" }` manages the path and leaves the timeouts to the dashboard.
 

@@ -1,0 +1,18 @@
+schema: launchroom.external-service/v1
+id: ably
+name: Ably
+category: messaging
+logo: ably
+service_name: ably
+docs: https://ably.com/docs/getting-started/node
+keywords: [realtime, websockets, broadcasting]
+kind: api
+variables:
+    - key: ABLY_API_KEY
+      label: API key
+      hint: Ably → your app → API Keys.
+      # ably/laravel-broadcaster.
+      laravel: [ABLY_KEY]
+# Not checked.
+detect:
+    keys: [ABLY_API_KEY, ABLY_KEY]

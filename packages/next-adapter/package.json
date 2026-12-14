@@ -1,7 +1,7 @@
 {
   "name": "@vantezzen/launchroom-next-adapter",
-  "version": "0.2.0",
-  "description": "Next.js deployment adapter for launchroom: standalone output, deploymentId, static assets and a build manifest.",
+  "version": "0.3.0",
+  "description": "Next.js deployment adapter for launchroom: standalone output, deploymentId, static assets, a build manifest and a shared cache handler.",
   "license": "MIT",
   "author": "vantezzen",
   "homepage": "https://launchroom.vantezzen.io",
@@ -15,7 +15,8 @@
     "next-adapter",
     "deployment-adapter",
     "launchroom",
-    "self-hosted"
+    "self-hosted",
+    "cache-handler"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -28,6 +29,14 @@
     "./finalize": {
       "types": "./dist/finalize.d.ts",
       "default": "./dist/finalize.js"
+    },
+    "./cache-handler": {
+      "types": "./dist/cache/cache-handler.d.mts",
+      "default": "./dist/cache/cache-handler.mjs"
+    },
+    "./use-cache-handler": {
+      "types": "./dist/cache/use-cache-handler.d.mts",
+      "default": "./dist/cache/use-cache-handler.mjs"
     },
     "./package.json": "./package.json"
   },

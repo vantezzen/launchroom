@@ -44,10 +44,20 @@ final class DatabaseSource extends Data implements ServiceSource
         return $array;
     }
 
-    /** `PostgreSQL 17`, `PostgreSQL 17 with pgvector`. */
+    /** `PostgreSQL 17`, `PostgreSQL 17 with pgvector`, `Valkey 8.1 cache`. */
     public function label(): string
     {
-        return $this->engine->label().' '.$this->version.($this->flavour instanceof DatabaseFlavour ? ' with '.$this->flavour->label() : '');
+        return $this->engine->label().' '.$this->version.match (true) {
+            $this->flavour === DatabaseFlavour::Cache => ' cache',
+            $this->flavour instanceof DatabaseFlavour => ' with '.$this->flavour->label(),
+            default => '',
+        };
+    }
+
+    /** A cache (D155): nothing on disk, nothing to back up. */
+    public function isCache(): bool
+    {
+        return $this->flavour === DatabaseFlavour::Cache;
     }
 
     public function type(): ServiceSourceType

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Queries\Buckets;
 
 use App\Data\Buckets\BucketBackingData;
+use App\Data\Buckets\BucketCopySettingsData;
+use App\Data\Buckets\BucketCopyStatusData;
 use App\Data\Buckets\BucketStorageData;
 use App\Data\Buckets\BucketStorageSettingsData;
 use App\Data\Buckets\CopyTotalsData;
@@ -13,12 +15,16 @@ use App\Data\Buckets\RemoteBucketData;
 use App\Data\Services\BucketSource;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
+use App\Enums\ServerStatus;
 use App\Models\Buckets\BucketBacking;
+use App\Models\Buckets\BucketStandby;
 use App\Models\DaemonTask;
 use App\Models\Domain;
+use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Buckets\BackingCopyTasks;
+use App\Services\Buckets\BucketCopyEligibility;
 use App\Services\Variables\ProductionSecretPolicy;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -32,6 +38,7 @@ final readonly class BucketStorageView
 {
     public function __construct(
         private ProductionSecretPolicy $secretPolicy,
+        private BucketCopyEligibility $copies,
     ) {}
 
     public function for(ServiceInstance $instance, User $user): ?BucketStorageSettingsData
@@ -71,6 +78,46 @@ final readonly class BucketStorageView
             canManage: Gate::forUser($user)->allows('manageStorage', $instance),
             canAllowPrivateNetwork: $user->is_instance_owner,
             previewsLocked: $this->secretPolicy->enabled($environment->project),
+            copy: $environment->kind === EnvironmentKind::Preview ? null : $this->copy($instance, $user),
+        );
+    }
+
+    /**
+     * "Copy on another server" (D160): the copy's sync state, or why none
+     * can be set up and the servers one could live on.
+     */
+    private function copy(ServiceInstance $instance, User $user): BucketCopySettingsData
+    {
+        $standby = BucketCopyEligibility::standby($instance);
+        $primary = $this->copies->primaryServer($instance);
+
+        return new BucketCopySettingsData(
+            copy: $standby instanceof BucketStandby ? new BucketCopyStatusData(
+                server: $standby->server->name,
+                serverOnline: $standby->server->status === ServerStatus::Online,
+                status: $standby->status,
+                lastSyncedAt: $standby->last_synced_at,
+                lastPassAt: $standby->last_pass_at,
+                objects: $standby->objects,
+                bytes: $standby->bytes,
+                objectsBehind: $standby->objects_behind,
+                bytesBehind: $standby->bytes_behind,
+                pendingDeletes: $standby->pending_deletes,
+                guardSince: $standby->guard_since,
+                approvedDeletes: $standby->approved_deletes,
+                error: $standby->error,
+                errorSince: $standby->error_since,
+                failedOverAt: $standby->failed_over_at,
+                failedOverFrom: $standby->failedOverFrom?->name,
+                createdAt: $standby->created_at ?? now(),
+            ) : null,
+            unavailable: $standby instanceof BucketStandby ? null : $this->copies->instanceReason($instance),
+            servers: $standby instanceof BucketStandby ? [] : $this->copies->servers($instance),
+            primary: $primary?->name,
+            primaryOnline: $primary?->status === ServerStatus::Online,
+            primaryLastSeenAt: $primary?->last_seen_at,
+            sizeMb: $primary instanceof Server ? $this->copies->sizeMb($instance, $primary) : null,
+            canManage: Gate::forUser($user)->allows('update', $instance),
         );
     }
 

@@ -12,6 +12,9 @@ const styleLabels: Record<App.Enums.ConnectionStyle, string> = {
     url: 'One URL',
     laravel: 'Laravel names',
     parts: 'Separate parts',
+    'next-cache': 'Next.js cache',
+    api: 'Provider names',
+    smtp: 'SMTP',
 };
 
 const modeLabels: Record<App.Enums.ConnectionMode, string> = {

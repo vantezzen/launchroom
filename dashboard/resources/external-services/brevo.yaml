@@ -1,0 +1,35 @@
+schema: launchroom.external-service/v1
+id: brevo
+name: Brevo
+category: email
+logo: brevo
+service_name: mail
+docs: https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP
+keywords: [sendinblue]
+kind: email
+smtp:
+    host: smtp-relay.brevo.com
+    port: 587
+    username: '{SMTP_USERNAME}'
+    password: '{SMTP_PASSWORD}'
+variables:
+    - key: SMTP_USERNAME
+      label: SMTP login
+      secret: false
+      placeholder: 8a1b2c001@smtp-brevo.com
+      hint: Brevo → Settings → SMTP & API → SMTP.
+    - key: SMTP_PASSWORD
+      label: SMTP key
+      placeholder: xsmtpsib-…
+    - key: BREVO_API_KEY
+      label: API key
+      required: false
+      placeholder: xkeysib-…
+      hint: Only for apps that send through Brevo's API.
+check:
+    builtin: smtp
+detect:
+    keys: [BREVO_API_KEY]
+    values:
+        - { variable: BREVO_API_KEY, pattern: '^xkeysib-[0-9a-f]{20,}' }
+        - { variable: SMTP_PASSWORD, pattern: '^xsmtpsib-[0-9a-f]{20,}' }

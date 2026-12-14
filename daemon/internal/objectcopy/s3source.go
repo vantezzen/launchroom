@@ -251,7 +251,7 @@ func copyObject(ctx context.Context, o Options, c *s3.Client, bucket string, obj
 	if etag == "" {
 		etag = obj.ETag
 	}
-	return tg.upload(ctx, key, &countReader{r: body, want: size}, size, o.PartSize, keptInfo(in, etag, size))
+	return tg.upload(ctx, key, &countReader{r: o.Limit.Reader(ctx, body), want: size}, size, o.PartSize, keptInfo(in, etag, size))
 }
 
 // inspectTarget counts the objects the target holds already.

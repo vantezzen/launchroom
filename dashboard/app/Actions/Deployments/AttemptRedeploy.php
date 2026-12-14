@@ -62,6 +62,10 @@ final readonly class AttemptRedeploy
                 return Refusal::on('service', 'This service is not part of the last deployed configuration. Deploy the staged changes instead.');
             }
 
+            if ($service->kind->runsNothing()) {
+                return Refusal::on('service', 'An external service runs elsewhere: nothing of it is deployed.');
+            }
+
             // A Bucket service whose files live at a provider runs nothing (D150).
             if ($instance->storedAtProvider() || $service->runsNothing()) {
                 return Refusal::on('service', 'Its files live at '.($instance->storage_provider ?? $service->backing?->provider)?->label().', so nothing of it runs on a server.');

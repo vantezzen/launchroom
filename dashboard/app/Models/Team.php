@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Data\Teams\TeamSettingsData;
 use App\Enums\TeamRole;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Dns\DnsConnection;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportSource;
 use Database\Factories\TeamFactory;
@@ -92,6 +93,16 @@ final class Team extends Model
     public function importSources(): HasMany
     {
         return $this->hasMany(ImportSource::class);
+    }
+
+    /**
+     * DNS provider tokens for Set up DNS (D156).
+     *
+     * @return HasMany<DnsConnection, $this>
+     */
+    public function dnsConnections(): HasMany
+    {
+        return $this->hasMany(DnsConnection::class);
     }
 
     /**

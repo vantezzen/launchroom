@@ -30,5 +30,7 @@ final class CanvasEdgeData extends Data
         public bool $staged = false,
         /** Inherited edges: the app whose connection this is. */
         public ?string $via = null,
+        /** Its target is an external service without values here (D159): it injects nothing in this environment. */
+        public bool $absent = false,
     ) {}
 }

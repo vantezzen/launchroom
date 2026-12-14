@@ -8,11 +8,13 @@ use App\Data\Audit\AuditActor;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 use App\Enums\DeploymentTrigger;
+use App\Enums\ServiceKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Deployment;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Queries\StagedForService;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The service panel's Deploy (D68): a new version of the running
@@ -34,6 +36,7 @@ final readonly class DeployLatest
     public function __construct(
         private DeployRef $deployRef,
         private RedeployService $redeploy,
+        private AttemptRedeploy $attempt,
         private StagedForService $staged,
     ) {}
 
@@ -62,8 +65,32 @@ final readonly class DeployLatest
 
         return match (true) {
             $service->source instanceof GitSource => $this->deployRef->handle($instance, null, null, $user, $actor, DeploymentTrigger::Manual),
-            $service->source instanceof ImageSource => $this->redeploy->handle($instance, null, $user, $actor),
+            $service->source instanceof ImageSource => $this->image($instance, $user, $actor),
             default => throw DomainRuleViolation::on('service', 'This service has no source to deploy.'),
         };
+    }
+
+    /**
+     * Resolves the tag again; its running crons follow onto what it points
+     * to now (D152: they run the image its deployment pins). A cron that
+     * can't be redeployed keeps its image.
+     */
+    private function image(ServiceInstance $instance, User $user, AuditActor $actor): Deployment
+    {
+        $deployment = $this->redeploy->handle($instance, null, $user, $actor);
+
+        $crons = ServiceInstance::query()
+            ->current()
+            ->where('environment_id', $instance->environment_id)
+            ->whereNull('stopped_at')
+            ->whereNotNull('active_deployment_id')
+            ->whereHas('service', static fn (Builder $query): Builder => $query->where('parent_service_id', $instance->service_id)->where('kind', ServiceKind::Cron->value))
+            ->get();
+
+        foreach ($crons as $cron) {
+            $this->attempt->handle($cron, null, $user, $actor);
+        }
+
+        return $deployment;
     }
 }

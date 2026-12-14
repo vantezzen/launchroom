@@ -145,6 +145,12 @@
     animation: none;
 }
 
+/* A connection to an external service without values here (D159): it adds nothing. */
+.launchroom-canvas .react-flow__edge.absent .react-flow__edge-path {
+    stroke: var(--canvas-edge-muted);
+    stroke-dasharray: 2 5;
+}
+
 /* A preview sharing a base database: red dashed + the chip on the label. */
 .launchroom-canvas .react-flow__edge.shared .react-flow__edge-path {
     stroke: var(--status-error);

@@ -4,6 +4,48 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Meilisearch (2026-12-13, D161)
+
+Additive. New daemon feature `meilisearch`, always announced.
+
+- `DatabaseEngine` value `meilisearch` (value feature `meilisearch`) in backup, restore, verify_restore, db_import and db_export tasks; `DataFormat` value `meilisearch_dump`. `db_import` into meilisearch takes `file`, `remote_file` and `workload` sources (no `url`, `same_host` or `targetDatabase`); every load stops the workload while a throwaway imports the dump (docs/14 §18).
+- `WorkloadSpec.meilisearch?` (`meilisearch`): `{port, masterKeyEnv, keys: [{uid, access: search|admin}] (1 to 4, unique uid)}`; launchroomd creates the keys under these uids through the keys API after every start.
+- `WorkloadIssue.kind` `search_keys`; `WorkloadEvent.reason` `data_load` (a stop for a load).
+- Fixtures: `node-state.meilisearch.json`; sniff vector `meilisearch-dump-1.60`.
+
+### Standby copies of Bucket services (2026-12-13, D160)
+
+Additive. New daemon feature `bucketMirror`, announced when launchroomd can reach workload containers (exec and volume support; not gated by `LR_DATA_TRANSFERS`).
+
+- `NodeState.bucketMirrors?` (`bucketMirror`): `[{id, workload, target, targetServer, interval, reclaim?, approvedDeletes?}]` (≤ 256, unique `id`). `id` is the Bucket service's instance (`sin_`); `workload` a serving workload of the same NodeState with `buckets` (its buckets, port, region and key variable names are used; nothing secret is in the entry); `target` the copy's S3 port published on another server's mesh address (launchroomd's policy floor: 100.64.0.0/10, port 31000 to 32999, nothing else is dialed); `targetServer` must differ from `serverId`; `interval` 30s to 1h; `reclaim` copies objects only the copy holds to the primary before the first pass (never overwriting); `approvedDeletes` (0 to 10,000,000) lets a pass delete that many objects although the delete guard would hold them back.
+- Delete guard: a pass deletes nothing when the deletions are more than a tenth of the copy's objects and more than 10, and reports `guard`.
+- `Report.bucketMirrors?`: `[{id, state: syncing|idle|failing, lastPassAt?, lastSyncedAt?, objects, bytes, objectsBehind, bytesBehind, pendingDeletes, guard?, reclaimedAt?, reclaimed?, error?, errorSince?}]`; `lastSyncedAt` is when the last complete pass started; `error` is required while failing.
+- vocabulary.json: feature `bucketMirror`; field feature `NodeState.bucketMirrors`; limits `bucketMirrors` (256), `bucketMirrorMinSeconds` (30), `bucketMirrorMaxSeconds` (3600). Fixtures: `node-state.bucket-mirror.json` (primary side), `node-state.bucket-standby.json` (the copy's workload: no network aliases, mesh-published, allowed from the primary's mesh address), `report.bucket-mirrors.json`, `invalid/node-state.bucket-mirror-invalid.json`.
+
+### Bot protection at the edge (2026-12-13, D158)
+
+Additive. New daemon feature `botCheck`, announced while the edge's running Caddy carries the bot check module (label `io.vantezzen.launchroom.botcheck=1`).
+
+- `RouteSpec.botCheck?` (`botCheck`): `{mode: on|log, except?: [routePathPrefix ≤ 16]}`; refused on redirect, stopped, maintenance, client-certificate and protected routes.
+- `IngressSpec.botCheck?` (`botCheck`): sealed IngressSecret, new purpose `bot_check` with `key`, `keyId` and optionally `previousKey` + `previousKeyId`; the team's key, the same on every edge of the team.
+- `RequestMetricSample.botChallenged?`, `botPassed?`, `botFailed?`, `botCrawler?`, `botDetected?` (each ≤ `requests`, their sum too).
+- Request trace: payload tag `0x13` bot (1 byte, 1 to 6); decoders skip unknown tags, fixtures `trace/valid/bot-challenged.json`, `bot-crawler.json`, `invalid/bad-bot-outcome.json`.
+- vocabulary.json: feature `botCheck`, limit `botCheckExcept` (16), ingress secret purpose `bot_check`. Fixture: `node-state.bot-check.json`.
+
+### Shared Next.js cache (2026-12-13, D155)
+
+Additive, no feature flag (a `BuildSummary` field; older dashboards ignore it).
+
+- `NextBuildInfo.cacheHandlerSource?` (`launchroom`, `own`): whose cache handler the build uses, the adapter's shared cache (`LAUNCHROOM_NEXT_CACHE=redis`, adapter 0.3.0) or a `cacheHandler`/`cacheHandlers` from `next.config`. Only with `cacheHandler: true`. The `nextjs` preset leaves out `isr-cache-warning` when `LAUNCHROOM_NEXT_CACHE` is a build variable and the adapter applies.
+
+### Proxy addresses for older Python servers (2026-12-13, D154)
+
+Additive, no feature flag (a `BuildSummary` field value; the dashboard updates before its servers).
+
+- `EnvAliasSource` `TRUSTED_PROXY_ADDRESSES`: the environment network's gateway and the mesh IPs of the team's approved edges, single addresses without CIDRs. The Django and python-web presets alias `FORWARDED_ALLOW_IPS` to it instead of `TRUSTED_PROXY_CIDRS` when the app pins gunicorn below 25 or uvicorn below 0.30.
+- `BuildSummary.image` is now `{}` for Railpack builds (no user, no exposed port), so the dashboard's first render of a built workload is final. A workload launchroomd replaces itself reports `phase: pending` (message "replacing the container: its settings changed") until the new container is observed, never the old one's exit.
+- vocabulary.json: build recipe `django5 python-web4` (SQLite apps migrate at start, `STATIC_ROOT` and WhiteNoise through the settings shim).
+
 ### Public entry for servers behind NAT (2026-12-13, D151)
 
 Additive, no feature flag (a report field; older dashboards ignore it).

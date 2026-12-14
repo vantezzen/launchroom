@@ -150,6 +150,8 @@ export function ImportSheet({
     const isVolume = data.subject === 'volume';
     // Redis and Valkey: an RDB file or a live copy, counted in keys.
     const keyValue = data.importFormat?.objects === 'keys';
+    // Meilisearch takes dump files only (D161): no URL source to offer.
+    const urlSources = (data.importFormat?.urlExample ?? '') !== '';
     const [sourceKind, setSourceKind] = useState<'file' | 'url'>('file');
     const [upload, setUpload] = useState<Upload>({ state: 'idle' });
     const [url, setUrl] = useState('');
@@ -570,7 +572,7 @@ export function ImportSheet({
                         : undefined
                 }
             >
-                {!isVolume && (
+                {!isVolume && urlSources && (
                     <OptionCards
                         label="Where the data comes from"
                         value={sourceKind}

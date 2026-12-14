@@ -14,6 +14,7 @@ import {
 } from '@/features/analytics/analytics-header';
 import { delta, deployMarkers, points } from '@/features/metrics/format';
 import { MetricCard } from '@/features/metrics/metric-card';
+import { ReplicaHint } from '@/features/scaling/replica-hint';
 import type { MetricCardRow } from '@/features/metrics/metric-card';
 import { requestJson } from '@/lib/http';
 import { useObserveScope } from '@/hooks/use-observe-scope';
@@ -87,12 +88,15 @@ export function ProjectResources({
     environmentName,
     services,
     initialService,
+    replicaHints = [],
 }: {
     project: string;
     environment: string;
     environmentName: string;
     services: Service[];
     initialService: string | null;
+    /** Services that could use another replica (D153). */
+    replicaHints?: App.Data.Scaling.ReplicaHintData[];
 }) {
     // The observe scope (lib/observe-scope.ts): range and service live in
     // the URL, shared with Traffic and Logs.
@@ -384,6 +388,10 @@ export function ProjectResources({
         }
     };
 
+    // Filtered to one service: only its insight.
+    const hints = focus
+        ? replicaHints.filter((hint) => hint.serviceId === focus.id)
+        : replicaHints;
     const active = cards.find((c) => c.key === selected) ?? cards[0];
     const big = chart();
 
@@ -422,6 +430,19 @@ export function ProjectResources({
                 </div>
             ) : (
                 <>
+                    {hints.length > 0 && (
+                        <div className="flex flex-col gap-3">
+                            {hints.map((hint) => (
+                                <ReplicaHint
+                                    key={hint.serviceId}
+                                    hint={hint}
+                                    project={project}
+                                    environment={environment}
+                                    framed
+                                />
+                            ))}
+                        </div>
+                    )}
                     <div
                         className={
                             cards.length > 2

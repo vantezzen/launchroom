@@ -6,14 +6,17 @@ namespace App\Support\Connections;
 
 use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalSource;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
+use App\Enums\DatabaseEngine;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Connection;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Support\External\ExternalPresetVariables;
 
 /**
  * What a connection from → to injects (docs/06 §3.2): framework-aware names
@@ -27,6 +30,7 @@ final readonly class ConnectionVariables
     public function __construct(
         private DatabaseEngines $engines,
         private StorageEngines $storage,
+        private ExternalPresetVariables $external,
     ) {}
 
     /**
@@ -46,6 +50,28 @@ final readonly class ConnectionVariables
 
         $source = $to->source;
 
+        if ($from->source instanceof ExternalSource) {
+            throw DomainRuleViolation::on('from', 'An external service runs elsewhere: connect your apps to it instead.');
+        }
+
+        if ($source instanceof ExternalSource) {
+            if ($mode === ConnectionMode::Public) {
+                throw DomainRuleViolation::on('mode', 'An external service is reached at its own address.');
+            }
+
+            if (Connection::query()->where('from_service_id', $from->id)->where('to_service_id', $to->id)->exists()) {
+                throw DomainRuleViolation::conflict("{$from->name} is already connected to {$to->name}.");
+            }
+
+            $variables = $this->external->connectionVariables($source, $style, $to->slug);
+
+            if ($variables === []) {
+                throw DomainRuleViolation::on('style', "{$source->label()} doesn’t offer these names.");
+            }
+
+            return $variables;
+        }
+
         if (! $source instanceof DatabaseSource && ! $to->kind->isWeb()) {
             throw DomainRuleViolation::on('to', 'Workers and crons have no address to connect to.');
         }
@@ -63,7 +89,13 @@ final readonly class ConnectionVariables
         }
 
         if ($source instanceof DatabaseSource) {
-            return $this->engines->for($source->engine)->connectionVariables($style, $to->slug);
+            $variables = $this->engines->for($source->engine)->connectionVariables($style, $to->slug);
+
+            if ($variables === []) {
+                throw DomainRuleViolation::on('style', 'A Next.js cache connects to Valkey or Redis.');
+            }
+
+            return $variables;
         }
 
         if ($source instanceof BucketSource) {
@@ -91,7 +123,7 @@ final readonly class ConnectionVariables
      */
     public static function modes(Service $to): array
     {
-        return $to->source instanceof DatabaseSource || $to->source instanceof BucketSource || ProvidedVariables::of($to) !== null
+        return $to->source instanceof DatabaseSource || $to->source instanceof BucketSource || $to->source instanceof ExternalSource || ProvidedVariables::of($to) !== null
             ? [ConnectionMode::Private]
             : [ConnectionMode::Private, ConnectionMode::Public];
     }
@@ -101,7 +133,20 @@ final readonly class ConnectionVariables
      */
     public static function styles(Service $to): array
     {
-        return $to->source instanceof DatabaseSource ? ConnectionStyle::cases() : [ConnectionStyle::Url];
+        $source = $to->source;
+
+        if ($source instanceof ExternalSource) {
+            return ExternalPresetVariables::styles($source);
+        }
+
+        if (! $source instanceof DatabaseSource) {
+            return [ConnectionStyle::Url];
+        }
+
+        // The Next.js cache style (D155) only for Valkey and Redis.
+        return in_array($source->engine, [DatabaseEngine::Valkey, DatabaseEngine::Redis], true)
+            ? ConnectionStyle::cases()
+            : [ConnectionStyle::Url, ConnectionStyle::Laravel, ConnectionStyle::Parts];
     }
 
     /**
@@ -117,6 +162,21 @@ final readonly class ConnectionVariables
         $framework = $app->instances()->get(['id', 'plan'])
             ->map(static fn (ServiceInstance $instance): ?string => $instance->plan?->summary?->framework)
             ->first(static fn (?string $framework): bool => $framework !== null);
+
+        // An external service picks by framework too (D159): Laravel names, SMTP for Django.
+        if ($to->source instanceof ExternalSource) {
+            return ExternalPresetVariables::defaultStyle($to->source, $framework ?? match ($app->icon) {
+                'laravel', 'django' => $app->icon,
+                default => null,
+            });
+        }
+
+        // A Next.js app connecting to a cache gets the shared cache (D155).
+        if ($to->source instanceof DatabaseSource && $to->source->isCache() && $from->parent_service_id === null
+            && ($framework !== null ? $framework === 'next' : $from->icon === 'nextjs')) {
+            return ConnectionStyle::NextCache;
+        }
+
         $laravel = $framework !== null ? $framework === 'laravel' : $app->icon === 'laravel' || $from->icon === 'laravel';
 
         return $laravel && in_array(ConnectionStyle::Laravel, $styles, true) ? ConnectionStyle::Laravel : ConnectionStyle::Url;

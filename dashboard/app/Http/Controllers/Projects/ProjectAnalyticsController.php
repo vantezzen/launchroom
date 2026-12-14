@@ -14,7 +14,9 @@ use App\Http\Routing\RouteScope;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Service;
+use App\Models\User;
 use App\Queries\ProjectShell;
+use App\Queries\ReplicaHints;
 use App\Queries\RequestAnalytics;
 use App\Queries\TrafficReadiness;
 use App\Support\Canvas\ServiceGlyph;
@@ -79,6 +81,10 @@ final class ProjectAnalyticsController extends Controller
             'initialService' => $initial?->id,
             // Why there would be no requests (D109): the empty Traffic view names it.
             'readiness' => fn (): TrafficReadinessData => resolve(TrafficReadiness::class)->in([$environment->setRelation('project', $project)]),
+            // Services that could use another replica (D153), on Resources.
+            'replicaHints' => fn (): array => $view === AnalyticsView::Resources && $request->user() instanceof User
+                ? resolve(ReplicaHints::class)->inEnvironment($environment, $request->user())
+                : [],
         ]);
     }
 }

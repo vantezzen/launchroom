@@ -28,6 +28,7 @@ import { DatabasePicker } from '@/features/new-project/database-picker';
 import { DetectedPort } from '@/features/new-project/detected-port';
 import { fillableKeys } from '@/features/new-project/env-example';
 import { EnvExampleInputs } from '@/features/new-project/env-example-inputs';
+import { OutsideServices } from '@/features/new-project/outside-services';
 import type { EnvValue } from '@/features/new-project/env-example-inputs';
 import { ImageImport } from '@/features/new-project/image-import';
 import {
@@ -90,6 +91,8 @@ type AppChoice = {
     variables?: Record<string, EnvValue>;
     /** The port typed over the detected one; null: use the detected port. */
     port?: string | null;
+    /** Outside services of its `.env.example` kept as nodes it connects to (D162). */
+    externals?: string[];
 };
 
 /** What the import step reads first for each runtime, for the waiting line. */
@@ -440,6 +443,14 @@ function AppCard({
                 />
             )}
 
+            {choice.selected && app.externals.length > 0 && (
+                <OutsideServices
+                    found={app.externals}
+                    kept={choice.externals ?? []}
+                    onChange={(externals) => onChange({ ...choice, externals })}
+                />
+            )}
+
             {choice.selected && processes.length > 0 && (
                 <div className="flex flex-col gap-2 border-t pt-4">
                     <span className="type-label text-muted-foreground">
@@ -592,6 +603,7 @@ export default function ImportRepository({
                 rootDirectory: app.rootDirectory,
                 name: slugFrom(app.name),
                 selected: app.selected,
+                externals: app.externals.map((external) => external.preset),
             })),
         );
         setDatabases(
@@ -700,6 +712,7 @@ export default function ImportRepository({
                         rootDirectory: app.rootDirectory || null,
                         port: appPort(app, plan),
                         framework: plan?.framework ?? null,
+                        externals: app.externals ?? [],
                         variables: Object.entries(app.variables ?? {})
                             .filter(([, entry]) => entry.value !== '')
                             .map(([key, entry]) => ({

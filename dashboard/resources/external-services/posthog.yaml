@@ -1,0 +1,39 @@
+schema: launchroom.external-service/v1
+id: posthog
+name: PostHog
+category: monitoring
+logo: posthog
+service_name: posthog
+docs: https://posthog.com/docs/libraries/next-js
+keywords: [analytics, product analytics, feature flags]
+kind: api
+variables:
+    - key: POSTHOG_API_KEY
+      label: Project token
+      secret: false
+      placeholder: phc_…
+      hint: PostHog → Project settings. It is public by design.
+      aliases:
+          [
+              NEXT_PUBLIC_POSTHOG_KEY,
+              NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
+              VITE_PUBLIC_POSTHOG_KEY,
+          ]
+    - key: POSTHOG_HOST
+      label: Region
+      secret: false
+      choices:
+          - { value: 'https://us.i.posthog.com', label: US Cloud }
+          - { value: 'https://eu.i.posthog.com', label: EU Cloud }
+      aliases: [NEXT_PUBLIC_POSTHOG_HOST, VITE_PUBLIC_POSTHOG_HOST]
+# Not checked: the project token is public and only ingests events.
+detect:
+    keys:
+        [
+            POSTHOG_API_KEY,
+            NEXT_PUBLIC_POSTHOG_KEY,
+            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
+            VITE_PUBLIC_POSTHOG_KEY,
+        ]
+    values:
+        - { variable: POSTHOG_API_KEY, pattern: '^phc_[A-Za-z0-9]{30,}$' }

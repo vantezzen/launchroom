@@ -129,6 +129,9 @@ import StStaticStates, {
 import NdPublicEntryStates, {
     title as ndPublicEntryTitle,
 } from '@/features/design-gallery/nd-public-entry-states';
+import BsBucketCopyStates, {
+    title as bsBucketCopyTitle,
+} from '@/features/design-gallery/bs-bucket-copy-states';
 import W12DatabaseFlavourStates, {
     title as w12DatabaseFlavourTitle,
 } from '@/features/design-gallery/w12-database-flavour-states';
@@ -809,6 +812,10 @@ export default function DesignSheet() {
 
                 <Section title={ndPublicEntryTitle} id="nd-public-entry">
                     <NdPublicEntryStates />
+                </Section>
+
+                <Section title={bsBucketCopyTitle} id="bs-bucket-copy">
+                    <BsBucketCopyStates />
                 </Section>
 
                 <Section

@@ -1,6 +1,6 @@
 ---
 title: Buckets
-description: S3-compatible storage for uploads and files on your own servers, with generated keys, private and public buckets, connections and volume backups, or at Cloudflare R2, Amazon S3 or Backblaze B2 per environment.
+description: S3-compatible storage for uploads and files on your own servers, with generated keys, private and public buckets, connections, volume backups and a copy on a second server, or at Cloudflare R2, Amazon S3 or Backblaze B2 per environment.
 ---
 
 A Bucket service is S3-compatible storage on your canvas. Apps upload and read files with any S3 library, and the files live on the service's volume on your server. launchroom handles the rest:
@@ -70,6 +70,26 @@ While the files are at a provider:
 
 Previews get their own empty bucket on your server, even when production's files are at a provider. Turn on **Previews use the provider too** if previews should read and write the real buckets instead. It stays off while [production secrets must differ from preview](/docs/projects/variables) is on, because previews would share production's keys.
 
+## A copy on another server
+
+With a second server, each lasting environment can keep a standby copy of a Bucket service's files there. If the bucket's server goes offline, you switch to the copy and your apps keep working.
+
+Open the Bucket service's **Settings → Source** in the environment and choose **Keep a copy on another server**. Pick the server: it needs the Run apps role, enough free disk for the files and an up-to-date launchroom version. The copy runs on that server with its own volume. Apps never reach it while the bucket's own server is up, and it has no domain.
+
+launchroomd copies new and changed files every minute, also while the dashboard is down. Files deleted on the bucket are deleted on the copy too, with one safety stop: if a sync would delete more than a tenth of the copy's files (and more than 10), it deletes nothing and the settings page says how many files are held back. Choose **Delete them on the copy too** if the deletion was on purpose. If it wasn't, the copy still has the files, and so do your backups.
+
+The canvas node names the copy's server, and the settings page shows how far the copy is behind, for example "Copy on server-2: 2 minutes behind". You get an alert when the copy is more than 30 minutes behind or when deletions are held back.
+
+### Switching to the copy
+
+While the bucket's server is offline, **Use the copy** makes the copy the bucket. The dialog says which files may be missing: those written after the last sync, usually the last minute before the server went offline. Apps keep their variables and reach the bucket on the other server right away, without a deploy.
+
+launchroom never switches by itself. With two servers, a network split could otherwise leave two buckets taking writes.
+
+When the old server comes back, it becomes the copy. Files it got after the last sync are copied to the bucket first, without overwriting newer files, and then it is kept in sync like before.
+
+The copy is not a backup: deletions reach it after a minute. Keep [volume backups](/docs/databases/backups#volume-backups) on. A Bucket service whose files are at a provider has no copy, since the provider keeps the files.
+
 ## Moving files in
 
 Imports from other platforms copy S3 buckets, Supabase Storage and public Vercel Blob files into a Bucket service for you, see [Files in buckets](/docs/migrate/import-projects#files-in-buckets). For an S3 bucket you can choose in Review to keep the files at the provider instead: production uses them from there and previews get their own bucket on your server.
@@ -78,6 +98,6 @@ Imports from other platforms copy S3 buckets, Supabase Storage and public Vercel
 
 - One pair of keys per environment, shared by every app connected to it. Keys per app come later.
 - On your server, path-style addressing only: bucket subdomains such as `uploads.storage` don't resolve.
-- One replica on the server that holds its volume.
+- One replica on the server that holds its volume, plus an optional [copy on another server](#a-copy-on-another-server).
 - Versioning, object locks and lifecycle rules aren't offered.
 - To run S3 storage you configure yourself, add the S3 storage (versitygw) template from the catalog instead.

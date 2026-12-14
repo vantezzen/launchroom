@@ -606,6 +606,9 @@ test('a bucket whose files live at a provider moves only the volume it left behi
         // A redeploy (from a move, a page or the API) refuses instead of throwing.
         ->and(resolve(AttemptRedeploy::class)->handle($bucket, null, null, AuditActor::system())?->message)->toBe('Its files live at Cloudflare R2, so nothing of it runs on a server.');
 
+    // By id, not created_at: timestamps are second-granular and the deploy above may share the move's second.
+    $lastDeploymentId = (int) Deployment::query()->where('service_instance_id', $bucket->id)->max('id');
+
     $this->actingAs($this->owner)
         ->post(route('servers.move.store', $this->source), ['target' => $this->target->public_id, 'backupFirst' => false, 'confirmation' => 'droplet'])
         ->assertRedirect();
@@ -639,7 +642,7 @@ test('a bucket whose files live at a provider moves only the volume it left behi
         ->and($item->message)->toBe('Its files live at Cloudflare R2. The volume it left on droplet is on netcup now.')
         ->and($item->deployment_id)->toBeNull()
         ->and($volume->refresh()->server_id)->toBe($this->target->id)
-        ->and(Deployment::query()->where('service_instance_id', $bucket->id)->where('created_at', '>=', $item->created_at)->exists())->toBeFalse()
+        ->and(Deployment::query()->where('service_instance_id', $bucket->id)->where('id', '>', $lastDeploymentId)->exists())->toBeFalse()
         ->and(collect(Projects::nodeState($this->target)['workloads'] ?? [])->pluck('service')->all())->not->toContain($storage->public_id)
         ->and(collect(ServicesOnServer::blocking($this->source))->pluck('instanceId')->all())->not->toContain($bucket->public_id);
 });

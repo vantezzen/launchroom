@@ -14,6 +14,7 @@ use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\HealthcheckSettings;
+use App\Data\Services\ScheduleSettings;
 use App\Data\Services\TmpfsMount;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\BlueprintNoteKind;
@@ -43,6 +44,9 @@ final class ServiceDraft
     public bool $managed = false;
 
     public ?string $parent = null;
+
+    /** A template process with `x-launchroom.schedule` is a cron (D152). */
+    public ?ScheduleSettings $schedule = null;
 
     public ?int $port = null;
 
@@ -160,7 +164,7 @@ final class ServiceDraft
             image: $this->kind === ServiceKind::Image ? $this->image : null,
             build: $this->kind === ServiceKind::App ? $this->build : null,
             database: $this->kind === ServiceKind::Database ? $this->database : null,
-            parent: $this->kind === ServiceKind::Worker ? $this->parent : null,
+            parent: $this->kind->requiresParent() ? $this->parent : null,
             port: $this->kind->isWeb() ? $this->port : null,
             public: $this->kind->isWeb() && ($this->publicOverride ?? $this->public),
             domain: $this->domain,
@@ -193,6 +197,7 @@ final class ServiceDraft
             shmSizeMb: $this->kind === ServiceKind::Database ? null : $this->shmSizeMb,
             tmpfs: $this->kind === ServiceKind::Database ? [] : $this->tmpfs,
             user: $this->kind === ServiceKind::Database ? null : $this->user,
+            schedule: $this->kind === ServiceKind::Cron ? $this->schedule : null,
             privatePorts: $this->kind->isWeb() ? array_values(array_diff($this->privatePorts, [$this->port])) : [],
             firewallExceptions: $this->kind->isWeb() ? $this->firewallExceptions : [],
         );

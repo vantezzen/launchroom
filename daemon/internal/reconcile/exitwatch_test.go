@@ -157,6 +157,59 @@ func TestExitSeenAfterRestart(t *testing.T) {
 	}
 }
 
+// A run that starts and ends between two passes (a scheduled cron run of a
+// second, started by launchroomd's minute loop) is reported start first, so
+// the dashboard pairs the exit with this run; the next pass repeats neither.
+func TestShortRunReportsStartBeforeExit(t *testing.T) {
+	ctx := t.Context()
+	h, clk, _ := opsHarness(t, func(o *Options) { o.Docker = plainDocker{o.Docker} })
+	h.d.AddImage(string(imgA))
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 1, h.workload(t, wlA, nil))); err != nil {
+		t.Fatal(err)
+	}
+	c := containerOf(t, h, wlA)
+	clk.advance(time.Minute)
+	h.d.Exit(c.ID, 0, false, false)
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 1, h.workload(t, wlA, nil))); err != nil {
+		t.Fatal(err)
+	}
+	h.r.AckEvents(h.r.PendingEvents())
+
+	clk.advance(5 * time.Minute)
+	if err := h.d.StartContainer(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	started := containerOf(t, h, wlA).StartedAt
+	clk.advance(800 * time.Millisecond)
+	h.d.Exit(c.ID, 0, false, false)
+	h.r.exitSeen(ctx, wlA, c.ID, docker.ExitResult{Code: 0})
+
+	var kinds []state.WorkloadEventKind
+	for _, ev := range h.r.PendingEvents() {
+		kinds = append(kinds, ev.Kind)
+	}
+	if !slices.Equal(kinds, []state.WorkloadEventKind{state.EventStarted, state.EventExited}) {
+		t.Fatalf("events %v", kinds)
+	}
+	if ev := findEvents(h.r, state.EventStarted)[0]; !ev.At.Equal(started) {
+		t.Fatalf("started at %v, want %v", ev.At, started)
+	}
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 1, h.workload(t, wlA, nil))); err != nil {
+		t.Fatal(err)
+	}
+	// The pass reports neither this run's start nor its exit again (it may
+	// start this unscheduled test workload again, a later run).
+	same := 0
+	for _, ev := range h.r.PendingEvents() {
+		if ev.Kind == state.EventExited || ev.At.Equal(started) {
+			same++
+		}
+	}
+	if same != 2 {
+		t.Fatalf("%d events of the run after the pass: %+v", same, h.r.PendingEvents())
+	}
+}
+
 // G8: a removed container's last lines travel with the removed event; the
 // exit launchroomd caused is marked byLaunchroom and carries none.
 func TestRemovalCarriesTailAndIsByLaunchroom(t *testing.T) {

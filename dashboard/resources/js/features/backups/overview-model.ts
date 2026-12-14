@@ -154,6 +154,7 @@ const engines: Record<string, string> = {
     valkey: 'Valkey',
     mongodb: 'MongoDB',
     clickhouse: 'ClickHouse',
+    meilisearch: 'Meilisearch',
 };
 
 /** The row's second line: "Postgres 17, production", "/app/storage on api, production". */

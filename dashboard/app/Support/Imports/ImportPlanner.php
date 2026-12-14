@@ -52,14 +52,17 @@ use App\Data\Imports\SourceVolume;
 use App\Data\Services\BucketSettings;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\CronRequest;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ScalingSettings;
 use App\Data\Services\ScheduleSettings;
 use App\Drivers\DatabaseEngines\ConnectionPart;
 use App\Drivers\DatabaseEngines\DatabaseEngineDriver;
 use App\Enums\BlueprintNoteKind as Note;
+use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
+use App\Enums\External\ExternalPreviewValues;
 use App\Enums\Imports\DataPath;
 use App\Enums\Imports\DataUnlock;
 use App\Enums\Imports\ImportSourceKind;
@@ -75,6 +78,7 @@ use App\Enums\Imports\SourceVolumeKind;
 use App\Enums\Imports\UnsupportedFeature;
 use App\Enums\ServiceKind;
 use App\Enums\VariableType;
+use App\Exceptions\DomainRuleViolation;
 use App\Support\Blueprints\BlueprintValidator;
 use App\Support\Compose\CommandLine;
 use App\Support\Compose\ComposeRejected;
@@ -83,6 +87,9 @@ use App\Support\Compose\ComposeTranslator;
 use App\Support\Compose\TranslationOptions;
 use App\Support\Cron\CronGrammar;
 use App\Support\Cron\CronRequestRules;
+use App\Support\External\ExternalMatcher;
+use App\Support\External\ExternalPresetDefinition;
+use App\Support\External\ExternalPresetVariables;
 use App\Support\Git\GitRef;
 use App\Support\Hostname;
 use App\Support\Images\ImageReference;
@@ -626,10 +633,12 @@ final class ImportPlanner
             $services[] = $storage;
         }
 
+        array_push($services, ...$this->externalServices($members, $state));
+
         // Variables and connections once every service exists, so a reference can point at any of them.
         foreach ($translated as [$item, $blueprint]) {
             $blueprint->variables = $this->variables($item, $blueprint->key, $state);
-            $blueprint->connections = $this->connections($item->ref, $state);
+            $blueprint->connections = [...$this->connections($item->ref, $state), ...array_values($state->externalConnections[$item->ref] ?? [])];
         }
 
         if ($services === []) {
@@ -1098,6 +1107,10 @@ final class ImportPlanner
             $notes[] = new BlueprintNote(Note::Warning, 'Its data isn’t copied yet: it starts empty.');
         }
 
+        if ($engine === DatabaseEngine::Meilisearch) {
+            $notes[] = new BlueprintNote(Note::Warning, 'Its indexes aren’t copied: it starts empty. Import a dump on its Backups page, or let your app index again.');
+        }
+
         $version = $this->version($database, $engine, $flavour, $notes);
 
         if (count($database->users) > 1) {
@@ -1404,7 +1417,9 @@ final class ImportPlanner
     /**
      * What each service becomes: an app, an image, a compose stack, or a
      * worker or cron of an app of the same project built from the same code
-     * (one build, D101), else its own app.
+     * (one build, D101), else its own app; a cron with its own command that
+     * runs the image of an image service of the project becomes its cron
+     * (D152).
      *
      * @param  list<string>  $members
      * @return array<string, array{form: string, parent: string|null}>
@@ -1413,6 +1428,7 @@ final class ImportPlanner
     {
         $forms = [];
         $apps = [];
+        $images = [];
 
         foreach ($members as $ref) {
             $item = $this->items[$ref]['item'];
@@ -1435,10 +1451,32 @@ final class ImportPlanner
             if ($forms[$ref]['form'] === 'app') {
                 $apps[$ref] = $this->buildSignature($item);
             }
+
+            if ($forms[$ref]['form'] === 'image' && $item->kind !== SourceServiceKind::Cron && $item->image instanceof SourceImage) {
+                $images[$ref] = $item->image->reference;
+            }
+        }
+
+        // A cron running the image of an image service of the project, with
+        // a command of its own, becomes that service's cron (D152).
+        foreach ($forms as $ref => $form) {
+            $item = $this->items[$ref]['item'];
+
+            if ($form['form'] !== 'image' || ! $item instanceof SourceService || $item->kind !== SourceServiceKind::Cron || ! $item->image instanceof SourceImage
+                || $item->start === null || trim($item->start) === '' || $this->customDomains($item) !== []
+                || ! array_all($item->volumes, static fn (SourceVolume $volume): bool => $volume->kind === SourceVolumeKind::File)) {
+                continue;
+            }
+
+            $parent = array_search($item->image->reference, $images, true);
+
+            if ($parent !== false) {
+                $forms[$ref] = ['form' => 'child', 'parent' => $state->keys[$parent]];
+            }
         }
 
         foreach ($forms as $ref => $form) {
-            if ($form['form'] !== 'child') {
+            if ($form['form'] !== 'child' || $form['parent'] !== null) {
                 continue;
             }
 
@@ -1505,7 +1543,7 @@ final class ImportPlanner
         $parent = $form['parent'];
         $startCommand = $this->argv($service->start, 'start command', $notes);
         $kind = match (true) {
-            $form['form'] === 'image' => ServiceKind::Image,
+            $form['form'] === 'image', ! $service->git instanceof SourceGit && $startCommand === null => ServiceKind::Image,
             $parent !== null && $startCommand !== null => $service->kind === SourceServiceKind::Cron ? ServiceKind::Cron : ServiceKind::Worker,
             default => ServiceKind::App,
         };
@@ -1525,7 +1563,7 @@ final class ImportPlanner
                 return [];
             }
         } elseif ($service->kind === SourceServiceKind::Cron) {
-            $notes[] = new BlueprintNote(Note::Warning, "It runs on a schedule on {$this->inventory->source->label()}. Here it runs all the time: crons belong to an app built from a repository.");
+            $notes[] = new BlueprintNote(Note::Warning, "It runs on a schedule on {$this->inventory->source->label()}. Here it runs all the time: a cron runs the image of an app or image service, and none of this project runs the same code.");
         }
 
         $image = null;
@@ -1594,7 +1632,7 @@ final class ImportPlanner
             origin: $this->origin($service->ref, $service->ref),
         );
 
-        return [$blueprint, ...$this->tasks($service, $kind === ServiceKind::App ? $key : null, $service->tasks, $state)];
+        return [$blueprint, ...$this->tasks($service, $kind === ServiceKind::App || $kind === ServiceKind::Image ? $key : null, $service->tasks, $state)];
     }
 
     /**
@@ -1828,7 +1866,8 @@ final class ImportPlanner
     }
 
     /**
-     * Scheduled commands of an app become its crons; an image can't have any.
+     * Scheduled commands of an app or image service become its crons (D152:
+     * a cron of an image runs the same pinned image); a database's can't.
      *
      * @param  list<SourceSchedule>  $tasks
      * @return list<BlueprintService>
@@ -1847,7 +1886,7 @@ final class ImportPlanner
             }
 
             if ($parent === null) {
-                $state->notes[] = new BlueprintNote(Note::Refused, "{$task->name} of {$service->name}: scheduled jobs run as crons of an app built from a repository.");
+                $state->notes[] = new BlueprintNote(Note::Refused, "{$task->name} of {$service->name}: scheduled jobs run as crons of an app or image service.");
 
                 continue;
             }
@@ -2081,7 +2120,7 @@ final class ImportPlanner
             $services[] = $copy;
 
             $tasks = array_values(array_filter($service->tasks, static fn (SourceSchedule $task): bool => ($task->composeService === null ? $index === 0 : Slug::from($task->composeService) === $translated->key)));
-            array_push($services, ...$this->tasks($service, $copy->kind === ServiceKind::App ? $key : null, $tasks, $state));
+            array_push($services, ...$this->tasks($service, $copy->kind === ServiceKind::App || $copy->kind === ServiceKind::Image ? $key : null, $tasks, $state));
         }
 
         foreach ($translation->skipped as $skipped) {
@@ -2426,6 +2465,117 @@ final class ImportPlanner
     }
 
     /**
+     * Things the project keeps using where they are (D159, D162): what
+     * ExternalMatcher finds in a service's variables, complete: a database
+     * URL at an address nothing of the import serves (a managed database
+     * at a provider, or a source database left behind), email providers
+     * with a from address, Stripe, Sentry and the other presets. Each becomes an external service holding
+     * production's values; the apps' variables reference it and connect
+     * to it. Previews leave it out: the importer can't make safe preview
+     * values.
+     *
+     * @param  list<string>  $members
+     * @return list<BlueprintService>
+     */
+    private function externalServices(array $members, ProjectState $state): array
+    {
+        $presets = new ExternalPresetVariables($this->context->engines);
+        /** @var array<string, array{key: string, preset: ExternalPresetDefinition, rows: array<string, array{string, VariableType}>, host: ?string}> $nodes */
+        $nodes = [];
+
+        foreach ($members as $ref) {
+            $item = $this->items[$ref]['item'];
+
+            if (! $item instanceof SourceService || ! $this->status[$ref]->isImported()) {
+                continue;
+            }
+
+            /** @var array<string, string> $plain production's readable literal values, by key */
+            $plain = [];
+
+            foreach ($item->variables as $variable) {
+                if (! $variable->preview && $variable->readable && $variable->references === [] && $variable->value !== null) {
+                    $plain[$variable->key] = (string) $this->values->reveal($variable->value);
+                }
+            }
+
+            foreach (ExternalMatcher::match($plain) as $match) {
+                $preset = $match->preset;
+                $source = new ExternalSource($preset->id);
+
+                // Pointing at something imported with it: a reference to that instead.
+                if (! $match->complete() || array_any(array_keys($match->refs), fn (string $key): bool => $this->importedTarget($ref, $key, $state))) {
+                    continue;
+                }
+
+                try {
+                    $rows = $presets->rows($source, $match->fields);
+                } catch (DomainRuleViolation) {
+                    continue;
+                }
+
+                $fields = $match->fields;
+                ksort($fields);
+                $fingerprint = $preset->id.'|'.hash('sha256', serialize($fields));
+
+                $nodes[$fingerprint] ??= [
+                    'key' => $state->freeKey($preset->defaultName()),
+                    'preset' => $preset,
+                    'rows' => $rows,
+                    'host' => ExternalPresetVariables::host($source, array_map(static fn (array $row): string => $row[0], $rows)),
+                ];
+
+                $node = $nodes[$fingerprint];
+
+                foreach ($match->refs as $key => $row) {
+                    $state->externalVariables[$ref][$key] = '${{'.$node['key'].'.'.$row.'}}';
+                }
+
+                $style = match (true) {
+                    $preset->sendsEmail() => isset($plain['MAIL_MAILER']) ? ConnectionStyle::Laravel : ConnectionStyle::Api,
+                    $preset->engine() instanceof DatabaseEngine => isset($plain['DB_CONNECTION']) ? ConnectionStyle::Laravel : ConnectionStyle::Url,
+                    default => ExternalPresetVariables::styles($source)[0],
+                };
+                $state->externalConnections[$ref][$node['key']] ??= new BlueprintConnection($node['key'], $style);
+            }
+        }
+
+        $services = [];
+
+        foreach ($nodes as $node) {
+            $variables = [];
+
+            foreach ($node['rows'] as $rowKey => [$value, $type]) {
+                $variables[] = new BlueprintVariable($rowKey, '', $type === VariableType::Secret);
+                $state->literal($node['key'], PlannedLiteral::VARIABLE, $rowKey, $this->values->seal($value));
+            }
+
+            $state->emit($node['key']);
+            $where = $node['host'] ?? $node['preset']->label();
+            $state->notes[] = new BlueprintNote(Note::Translated, "{$node['key']} stays at {$where}: an external service holds production’s values, and the apps that used it connect to it. Previews leave it out until you give it preview values in its settings.");
+            $services[] = new BlueprintService(
+                key: $node['key'],
+                name: $node['key'],
+                kind: ServiceKind::External,
+                logo: $node['preset']->logo(),
+                variables: $variables,
+                external: new ExternalSource($node['preset']->id, [], ExternalPreviewValues::None),
+            );
+        }
+
+        return $services;
+    }
+
+    /** Whether this variable points at something imported with it (then it becomes a reference to that). */
+    private function importedTarget(string $ref, string $key, ProjectState $state): bool
+    {
+        $link = $this->rewrites[$ref.'|'.$key.'|0'] ?? null;
+        $target = $link?->target === null ? null : ($state->keys[$link->target] ?? null);
+
+        return $target !== null && $state->emitted($target);
+    }
+
+    /**
      * The data of a template's database: a restore with the template's
      * profile (db_import `profile`) from the source's connection URL, after
      * the project's first deploy. Without a URL that reaches it: a
@@ -2511,7 +2661,7 @@ final class ImportPlanner
         $variables = [];
 
         foreach ($service->variables as $variable) {
-            $pointed = $variable->preview ? null : ($state->bucketVariables[$service->ref][$variable->key] ?? null);
+            $pointed = $variable->preview ? null : ($state->bucketVariables[$service->ref][$variable->key] ?? $state->externalVariables[$service->ref][$variable->key] ?? null);
 
             if ($pointed !== null) {
                 $variables[] = new BlueprintVariable($variable->key, $pointed, false);
@@ -2818,6 +2968,7 @@ final class ImportPlanner
             DatabaseEngine::MongoDb => 'mongodb',
             DatabaseEngine::Redis, DatabaseEngine::Valkey => 'redis',
             DatabaseEngine::ClickHouse => 'clickhouse',
+            DatabaseEngine::Meilisearch => 'http',
         };
     }
 

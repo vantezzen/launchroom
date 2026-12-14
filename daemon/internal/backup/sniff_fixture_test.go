@@ -38,7 +38,7 @@ type sniffVectors struct {
 	} `json:"compatibility"`
 }
 
-var familyIDs = map[string]string{familyPostgres: "postgres", familyMySQL: "mysql", familyMariaDB: "mariadb", familyMongoDB: "mongodb", familyRedis: "redis", familyValkey: "valkey"}
+var familyIDs = map[string]string{familyPostgres: "postgres", familyMySQL: "mysql", familyMariaDB: "mariadb", familyMongoDB: "mongodb", familyRedis: "redis", familyValkey: "valkey", familyMeili: "meilisearch"}
 
 func TestSharedSniffVectors(t *testing.T) {
 	data, err := os.ReadFile("../../../protocol/fixtures/sniff/databases.json")

@@ -87,7 +87,7 @@ final class MetricSamples
      * Counts that don't add up (status classes or latency buckets above
      * `requests`) drop the item; a malformed histogram drops only the histogram.
      *
-     * @return list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null, rate_limited: int, rate_detected: int}>
+     * @return list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null, rate_limited: int, rate_detected: int, bot_challenged: int, bot_passed: int, bot_failed: int, bot_crawler: int, bot_detected: int}>
      */
     public static function requests(mixed $metrics, CarbonImmutable $now): array
     {
@@ -125,6 +125,17 @@ final class MetricSamples
                 $limited = $detected = 0;
             }
 
+            // Bot check outcomes (D158), within the minute's requests.
+            $bot = [];
+
+            foreach (['challenged' => 'botChallenged', 'passed' => 'botPassed', 'failed' => 'botFailed', 'crawler' => 'botCrawler', 'detected' => 'botDetected'] as $column => $field) {
+                $bot[$column] = self::int($item[$field] ?? 0, PHP_INT_MAX) ?? 0;
+            }
+
+            if (array_sum($bot) > $requests) {
+                $bot = array_map(static fn (int $count): int => 0, $bot);
+            }
+
             $rows[$route.'@'.$at->getTimestamp()] = [
                 'route_id' => $route,
                 'at' => $at,
@@ -138,6 +149,11 @@ final class MetricSamples
                 'latency' => self::histogram($item['latencyMs'] ?? null, $requests),
                 'rate_limited' => $limited,
                 'rate_detected' => $detected,
+                'bot_challenged' => $bot['challenged'],
+                'bot_passed' => $bot['passed'],
+                'bot_failed' => $bot['failed'],
+                'bot_crawler' => $bot['crawler'],
+                'bot_detected' => $bot['detected'],
             ];
         }
 

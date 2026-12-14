@@ -1,0 +1,25 @@
+schema: launchroom.external-service/v1
+id: groq
+name: Groq
+category: ai
+logo: groq
+service_name: groq
+docs: https://console.groq.com/docs/quickstart
+keywords: [llm, inference]
+kind: api
+variables:
+    - key: GROQ_API_KEY
+      label: API key
+      placeholder: gsk_…
+      hint: GroqCloud → API Keys.
+check:
+    url: https://api.groq.com/openai/v1/models
+    headers:
+        Authorization: 'Bearer {GROQ_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'Groq accepted the key.' }
+        - { status: [401], result: failed, message: 'Groq refused the key.' }
+detect:
+    keys: [GROQ_API_KEY]
+    values:
+        - { variable: GROQ_API_KEY, pattern: '^gsk_[A-Za-z0-9]{40,}$' }

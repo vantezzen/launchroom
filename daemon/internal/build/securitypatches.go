@@ -290,7 +290,7 @@ func (b *Builder) patchRuntimes(rpp **railpackPlan, job *Job, rpEnv map[string]s
 			moves = append(moves, pkg+" "+strings.TrimPrefix(string(plan.want[pkg]), "go"))
 		}
 		sink.Line("plan", state.StreamStdout, "Planning again for security updates: "+strings.Join(moves, ", "))
-		rp, err := planWithRailpack(planDir, env, func(level, msg string) {
+		rp, err := planWithRailpack(planDir, env, (*rpp).php, func(level, msg string) {
 			if level == "error" {
 				sink.Line("plan", state.StreamStderr, msg)
 			}

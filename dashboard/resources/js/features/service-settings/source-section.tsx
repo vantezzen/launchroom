@@ -24,6 +24,7 @@ import {
     submitterApplies,
 } from './section';
 import { BucketsSource } from './buckets-source';
+import { ExternalSource } from './external-source';
 import type { SettingsContext } from './settings-context';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
@@ -269,6 +270,10 @@ export function SourceSection({ context }: { context: SettingsContext }) {
 
     if (source.type === 'bucket') {
         return <BucketsSource context={context} />;
+    }
+
+    if (source.type === 'external') {
+        return <ExternalSource context={context} />;
     }
 
     if (source.type === 'database') {

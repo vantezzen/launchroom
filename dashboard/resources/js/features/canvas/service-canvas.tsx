@@ -132,7 +132,11 @@ type ServiceCanvasProps = {
      * Opens the add sheet (toolbar "Add", or a choice of the canvas' right
      * click menu with where the click was); absent without the permission.
      */
-    onAdd?: (request?: { choice?: AddChoice; position?: XY }) => void;
+    onAdd?: (request?: {
+        choice?: AddChoice;
+        position?: XY;
+        parent?: string;
+    }) => void;
     /** Previews: badges on edges into shared/cloned databases. */
     edgeBadges?: App.Data.Previews.PreviewEdgeBadgeData[];
     /** App volumes as nodes, shared between services (D73). */
@@ -514,6 +518,7 @@ export function ServiceCanvas({
                 className: [
                     edge.type,
                     edge.staged ? 'staged' : '',
+                    edge.absent ? 'absent' : '',
                     edgeBadges?.some(
                         (badge) =>
                             badge.serviceId === edge.target &&
@@ -965,12 +970,28 @@ export function ServiceCanvas({
                         });
                     }
                     break;
+                case 'add-worker':
+                case 'add-cron':
+                    onAdd?.({
+                        choice: action === 'add-worker' ? 'worker' : 'cron',
+                        parent: node.id,
+                    });
+                    break;
                 case 'delete':
                     setRemoving(node.id);
                     break;
             }
         },
-        [menu, byId, onOpenService, onRedeploy, copy, project, environment],
+        [
+            menu,
+            byId,
+            onOpenService,
+            onRedeploy,
+            copy,
+            project,
+            environment,
+            onAdd,
+        ],
     );
 
     const pendingFrom = pendingConnection

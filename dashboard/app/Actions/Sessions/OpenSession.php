@@ -204,6 +204,10 @@ final readonly class OpenSession
                 throw DomainRuleViolation::on('service', 'Only databases have a Data tab.');
             }
 
+            if ($source->engine->dataDialect() === null) {
+                throw DomainRuleViolation::on('service', "{$source->engine->label()} has no Data tab.");
+            }
+
             $placement = DatabaseWorkloads::servingPlacement($instance);
 
             if (! $placement instanceof Placement || ! $this->targets->replica($instance, $placement->workload_id, $kind) instanceof Placement) {

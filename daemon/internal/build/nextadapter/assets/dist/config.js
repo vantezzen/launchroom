@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { cacheHandlerPaths } from './cache-install.js';
 /** launchroom deployment ids (and anything else Next embeds as `?dpl=`): URL-safe, bounded. */
 const DEPLOYMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /**
@@ -66,22 +67,32 @@ export function applyLaunchroomConfig(input, ctx, env) {
             changes.push({ id: 'tracing-root', message: `outputFileTracingRoot: ${repoRoot}` });
         }
     }
-    // 4. LAUNCHROOM_NEXT_CACHE is reserved for a shared ISR / revalidateTag cache;
-    //    the adapter ships no handler (README), so only the app's own is kept.
+    // 4. Shared cache (LAUNCHROOM_NEXT_CACHE=redis): the adapter's handlers for
+    //    both cache APIs, reading LAUNCHROOM_NEXT_CACHE_URL at runtime. Next 15
+    //    ignores the top-level cacheHandlers (it read experimental.cacheHandlers),
+    //    so setting it is harmless there. The app's own handler always wins.
+    let cacheInstall;
     const cache = env.LAUNCHROOM_NEXT_CACHE?.trim();
     if (cache && cache !== 'local') {
         const hasHandler = Boolean(config.cacheHandler) || Object.values(config.cacheHandlers ?? {}).some(Boolean);
         if (hasHandler) {
             changes.push({ id: 'cache-handler-kept', message: 'Using the cache handler from next.config.' });
         }
-        else {
+        else if (cache !== 'redis') {
             warnings.push({
-                id: 'cache-handler-missing',
-                message: `LAUNCHROOM_NEXT_CACHE=${cache} is not supported by this adapter version yet; ISR and revalidateTag stay per replica. Configure cacheHandler/cacheHandlers in next.config.`,
+                id: 'cache-mode-unknown',
+                message: `LAUNCHROOM_NEXT_CACHE=${cache} is not a cache this adapter knows (use redis or local); ISR and revalidateTag stay per replica.`,
             });
         }
+        else {
+            const paths = cacheHandlerPaths(ctx.projectDir);
+            config.cacheHandler = paths.handler;
+            config.cacheHandlers = { ...(config.cacheHandlers ?? {}), default: paths.useCache, remote: paths.useCache };
+            cacheInstall = { projectDir: ctx.projectDir, deploymentId: config.deploymentId || null };
+            changes.push({ id: 'cache-handler', message: 'Shared cache: cacheHandler and cacheHandlers use LAUNCHROOM_NEXT_CACHE_URL at runtime.' });
+        }
     }
-    return { config, changes, warnings };
+    return cacheInstall ? { config, changes, warnings, cacheInstall } : { config, changes, warnings };
 }
 export function logConfigResult(result, log) {
     for (const c of result.changes)

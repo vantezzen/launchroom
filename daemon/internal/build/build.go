@@ -516,7 +516,19 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		r.contextDir = planDir
 		sink.Line("plan", state.StreamStdout, ws.describe())
 	}
-	rp, perr := planWithRailpack(planDir, rpEnv, func(level, msg string) {
+	// PHP (owner decision 2026-12-13): the newest supported version composer.json allows.
+	var php *phpMinor
+	if facts.Files["composer.json"] && planDir == dir {
+		choice, ok, err := choosePhp(root.FS())
+		if err != nil {
+			return nil, fail(state.FailureConfig, "plan", err)
+		}
+		if ok {
+			php = &choice.Version
+			sink.Line("plan", state.StreamStdout, choice.describe())
+		}
+	}
+	rp, perr := planWithRailpack(planDir, rpEnv, php, func(level, msg string) {
 		stream := state.StreamStdout
 		if level == "error" || level == "warn" {
 			stream = state.StreamStderr

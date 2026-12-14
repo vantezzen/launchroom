@@ -186,7 +186,8 @@ func TestDjangoHosts(t *testing.T) {
 	py := Info{Provider: "python"}
 	t.Run("hosts from a variable", func(t *testing.T) {
 		r := mustResolve(t, Gather(djangoFS(`ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_ORIGINS", default=[])`), nil), py, "django")
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_ORIGINS", default=[])
+MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware"]`, "whitenoise"), nil), py, "django")
 		if alias(r, "DJANGO_ALLOWED_HOSTS") != state.AliasAllowedHostsList || alias(r, "CSRF_ORIGINS") != state.AliasPublicURLs {
 			t.Fatalf("aliases = %+v", r.EnvAliases)
 		}
@@ -196,7 +197,7 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_ORIGINS", default=[])`), nil), py, "django
 		if r.Plan.DeployFiles != nil || r.RuntimeEnv["DJANGO_SETTINGS_MODULE"] != "" {
 			t.Fatalf("no shim when the settings read the hosts: %+v %v", r.Plan.DeployFiles, r.RuntimeEnv)
 		}
-		if r.Applied.Version != 4 {
+		if r.Applied.Version != 5 {
 			t.Fatalf("django version %d", r.Applied.Version)
 		}
 	})
@@ -223,7 +224,7 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_ORIGINS", default=[])`), nil), py, "django
 		if !strings.Contains(djangoShim, `_os.environ["LAUNCHROOM_DJANGO_SETTINGS"]`) || strings.Contains(djangoShim, "\t") {
 			t.Fatal("the shim reads the original module from the environment and is indented with spaces")
 		}
-		r, _ = Resolve(Gather(fsys, nil), py, "", []string{"allowed-hosts"})
+		r, _ = Resolve(Gather(fsys, nil), py, "", []string{"allowed-hosts", "whitenoise"})
 		if r.Plan.DeployFiles != nil || r.RuntimeEnv["DJANGO_SETTINGS_MODULE"] != "" {
 			t.Fatalf("removing the decision removes the shim: %+v", r.RuntimeEnv)
 		}
@@ -249,8 +250,12 @@ MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware"]`, "whitenoise"), nil
 			t.Fatalf("already configured: %v %v", decisionIDs(r), warningCodes(r))
 		}
 		r = mustResolve(t, Gather(djangoFS(`ALLOWED_HOSTS = ['*']`), nil), py, "django")
-		if !slices.Contains(warningCodes(r), "static-files-unserved") {
-			t.Fatalf("warnings = %v", warningCodes(r))
+		if slices.Contains(warningCodes(r), "static-files-unserved") || !slices.Contains(r.Plan.AppendBuildCommands, installWhiteNoise) {
+			t.Fatalf("whitenoise not listed is installed: %v %q", warningCodes(r), r.Plan.AppendBuildCommands)
+		}
+		rt, _ := ResolveRuntime(Gather(djangoFS(`ALLOWED_HOSTS = ['*']`), nil), "", nil)
+		if !slices.Contains(warningCodes(rt), "static-files-unserved") {
+			t.Fatalf("Dockerfile build warnings = %v", warningCodes(rt))
 		}
 	})
 	t.Run("sqlite", func(t *testing.T) {
@@ -274,7 +279,7 @@ MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware"]`, "whitenoise"), nil
 	})
 	t.Run("python-web trusts the proxy", func(t *testing.T) {
 		r := mustResolve(t, repo(t, "fastapi"), py, "python-web")
-		if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyCIDRs || r.Applied.Version != 3 {
+		if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyCIDRs || r.Applied.Version != 4 {
 			t.Fatalf("aliases = %+v", r.EnvAliases)
 		}
 	})
@@ -453,5 +458,166 @@ func TestResolveRuntimeKeepsOnlyRuntimeDecisions(t *testing.T) {
 	}
 	if r, _ := ResolveRuntime(repo(t, "dockerfile-app"), "", nil); r != nil {
 		t.Fatalf("a bare Dockerfile app gets no preset, got %s", r.Applied.Name)
+	}
+}
+
+// stockDjango is what `django-admin startproject mysite .` writes, reduced to
+// the lines the facts read: SQLite in the app root, no STATIC_ROOT, hosts
+// hard-coded.
+func stockDjango(requirements string, extra map[string]string) fstest.MapFS {
+	fsys := fstest.MapFS{
+		"manage.py":      {Data: []byte(`os.environ.setdefault("DJANGO_SETTINGS_MODULE", "mysite.settings")`)},
+		"mysite/wsgi.py": {Data: []byte(`os.environ.setdefault("DJANGO_SETTINGS_MODULE", "mysite.settings")`)},
+		"mysite/settings.py": {Data: []byte(`ALLOWED_HOSTS = []
+WSGI_APPLICATION = "mysite.wsgi.application"
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+STATIC_URL = "static/"
+`)},
+		"requirements.txt": {Data: []byte(requirements)},
+	}
+	for name, data := range extra {
+		fsys[name] = &fstest.MapFile{Data: []byte(data)}
+	}
+	return fsys
+}
+
+func TestDjangoStockProject(t *testing.T) {
+	py := Info{Provider: "python"}
+	r := mustResolve(t, Gather(stockDjango("Django==6.1.3\nasgiref==3.13.0\n", nil), nil), py, "django")
+	t.Run("sqlite migrates at start and in the release", func(t *testing.T) {
+		want := "python manage.py migrate --noinput && exec gunicorn --bind 0.0.0.0:${PORT:-8000} mysite.wsgi:application"
+		if r.Plan.StartCommand != want {
+			t.Fatalf("start = %q", r.Plan.StartCommand)
+		}
+		if !slices.Equal(r.ReleaseCommand, []string{"python", "manage.py", "migrate", "--noinput"}) {
+			t.Fatalf("release = %v", r.ReleaseCommand)
+		}
+		r2, _ := Resolve(Gather(stockDjango("Django\n", nil), nil), py, "", []string{"start-migrations"})
+		if strings.Contains(r2.Plan.StartCommand, "migrate") {
+			t.Fatalf("removing start-migrations keeps the plain start: %q", r2.Plan.StartCommand)
+		}
+		pg := mustResolve(t, Gather(djangoFS(`DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql"}}`), nil), py, "django")
+		if strings.Contains(pg.Plan.StartCommand, "migrate") || slices.Contains(decisionIDs(pg), "start-migrations") || pg.ReleaseCommand == nil {
+			t.Fatalf("Postgres keeps release migrations only: %q %v", pg.Plan.StartCommand, pg.ReleaseCommand)
+		}
+	})
+	t.Run("static root and whitenoise through the shim", func(t *testing.T) {
+		ids := decisionIDs(r)
+		if !slices.Contains(ids, "static-root") || !slices.Contains(ids, "whitenoise") || slices.Contains(ids, "collectstatic") {
+			t.Fatalf("decisions = %v", ids)
+		}
+		if slices.Contains(warningCodes(r), "static-root-missing") || slices.Contains(warningCodes(r), "static-files-unserved") {
+			t.Fatalf("warnings = %v", warningCodes(r))
+		}
+		if r.RuntimeEnv["LAUNCHROOM_STATIC_ROOT"] != DjangoStaticRoot || r.RuntimeEnv["LAUNCHROOM_WHITENOISE"] != "1" ||
+			r.RuntimeEnv["DJANGO_SETTINGS_MODULE"] != "launchroom_django" || r.RuntimeEnv["LAUNCHROOM_DJANGO_SETTINGS"] != "mysite.settings" {
+			t.Fatalf("runtime env = %v", r.RuntimeEnv)
+		}
+		if r.Plan.BuildFiles[DjangoShimPath] != djangoShim || r.Plan.DeployFiles[DjangoShimPath] != djangoShim {
+			t.Fatalf("the shim is in the build and the image: %v %v", r.Plan.BuildFiles, r.Plan.DeployFiles)
+		}
+		cmds := r.Plan.AppendBuildCommands
+		wantCollect := "DJANGO_SETTINGS_MODULE=launchroom_django LAUNCHROOM_DJANGO_SETTINGS=mysite.settings LAUNCHROOM_STATIC_ROOT=/app/.launchroom/static " +
+			"PYTHONPATH=/opt/launchroom/python${PYTHONPATH:+:$PYTHONPATH} python manage.py collectstatic --noinput"
+		if !slices.Equal(cmds, []string{installGunicorn, installWhiteNoise, wantCollect}) {
+			t.Fatalf("build commands = %q", cmds)
+		}
+		for _, c := range cmds {
+			if strings.ContainsRune(c, '\'') {
+				t.Fatalf("single quote in %q", c)
+			}
+		}
+		if !strings.Contains(djangoShim, `if _static_root and not globals().get("STATIC_ROOT"):`) {
+			t.Fatal("the shim sets STATIC_ROOT only when the settings have none")
+		}
+		// whitenoise listed: no install, middleware still added.
+		listed := mustResolve(t, Gather(stockDjango("Django\nwhitenoise==6.9.0\ngunicorn\n", nil), nil), py, "django")
+		if slices.Contains(listed.Plan.AppendBuildCommands, installWhiteNoise) || listed.RuntimeEnv["LAUNCHROOM_WHITENOISE"] != "1" {
+			t.Fatalf("listed whitenoise: %q %v", listed.Plan.AppendBuildCommands, listed.RuntimeEnv)
+		}
+		// Dockerfile builds keep their image: no shim, warnings only.
+		rt, _ := ResolveRuntime(Gather(stockDjango("Django\n", nil), nil), "", nil)
+		if rt.RuntimeEnv["LAUNCHROOM_STATIC_ROOT"] != "" || rt.RuntimeEnv["DJANGO_SETTINGS_MODULE"] != "" || slices.Contains(decisionIDs(rt), "static-root") {
+			t.Fatalf("Dockerfile build: %v %v", rt.RuntimeEnv, decisionIDs(rt))
+		}
+		// STATIC_ROOT set, whitenoise missing: collectstatic plus an installed whitenoise.
+		set := mustResolve(t, Gather(djangoFS(`ALLOWED_HOSTS = ['*']`), nil), py, "django")
+		if !slices.Contains(decisionIDs(set), "collectstatic") || !slices.Contains(set.Plan.AppendBuildCommands, installWhiteNoise) || set.RuntimeEnv["LAUNCHROOM_STATIC_ROOT"] != "" {
+			t.Fatalf("STATIC_ROOT set: %v %q %v", decisionIDs(set), set.Plan.AppendBuildCommands, set.RuntimeEnv)
+		}
+	})
+	t.Run("gunicorn installed by launchroom reads CIDRs", func(t *testing.T) {
+		if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyCIDRs {
+			t.Fatalf("aliases = %+v", r.EnvAliases)
+		}
+		if r.Applied.Version != 5 {
+			t.Fatalf("django version %d", r.Applied.Version)
+		}
+	})
+}
+
+func TestCollectstaticPlaceholders(t *testing.T) {
+	// django-environ settings that need the secret key and the database URL
+	// to import: the build has neither, so collectstatic gets placeholders.
+	r := mustResolve(t, Gather(djangoFS(`SECRET_KEY = env("DJANGO_SECRET_KEY")
+DATABASES = {"default": env.db("DATABASE_URL")}
+CACHES = {"default": env.cache("CACHE_URL", default="locmem://")}`), nil), Info{Provider: "python"}, "django")
+	want := "DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-launchroom-build-placeholder} DATABASE_URL=${DATABASE_URL:-sqlite://:memory:} python manage.py collectstatic --noinput"
+	if !slices.Contains(r.Plan.AppendBuildCommands, want) {
+		t.Fatalf("build commands = %q", r.Plan.AppendBuildCommands)
+	}
+	// A database URL with a default imports without one.
+	if f := Gather(djangoFS(`DATABASES = {"default": env.db("DATABASE_URL", default="sqlite:///db.sqlite3")}`), nil); f.Django.DatabaseURLEnv != "" {
+		t.Fatalf("database env = %q", f.Django.DatabaseURLEnv)
+	}
+}
+
+func TestTrustProxyAddressesForOldServers(t *testing.T) {
+	py := Info{Provider: "python"}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  state.EnvAliasSource
+	}{
+		"requirements pin 23.0.0":      {map[string]string{"requirements.txt": "Django\ngunicorn==23.0.0\n"}, state.AliasTrustedProxyAddresses},
+		"pip-compile with hashes":      {map[string]string{"requirements.txt": "gunicorn==24.1.1 \\\n    --hash=sha256:abc\ndjango==5.2\n"}, state.AliasTrustedProxyAddresses},
+		"upper bound below 25":         {map[string]string{"requirements.txt": "django\ngunicorn>=22,<25\n"}, state.AliasTrustedProxyAddresses},
+		"compatible release 24.1":      {map[string]string{"requirements.txt": "django\ngunicorn~=24.1\n"}, state.AliasTrustedProxyAddresses},
+		"lower bound only":             {map[string]string{"requirements.txt": "django\ngunicorn>=22\n"}, state.AliasTrustedProxyCIDRs},
+		"unpinned":                     {map[string]string{"requirements.txt": "django\ngunicorn\n"}, state.AliasTrustedProxyCIDRs},
+		"pinned 25.0.0":                {map[string]string{"requirements.txt": "django\ngunicorn==25.0.0\n"}, state.AliasTrustedProxyCIDRs},
+		"compatible release 24.0.1":    {map[string]string{"requirements.txt": "django\ngunicorn~=24.0.1\n"}, state.AliasTrustedProxyAddresses},
+		"wildcard 23.*":                {map[string]string{"requirements.txt": "django\ngunicorn==23.*\n"}, state.AliasTrustedProxyAddresses},
+		"poetry caret":                 {map[string]string{"pyproject.toml": "[tool.poetry.dependencies]\npython = \"^3.12\"\ndjango = \"^5.2\"\ngunicorn = \"^23.0\"\n"}, state.AliasTrustedProxyAddresses},
+		"poetry table":                 {map[string]string{"pyproject.toml": "[tool.poetry.dependencies]\ndjango = \"^5.2\"\ngunicorn = {version = \"23.0.0\", extras = [\"gevent\"]}\n"}, state.AliasTrustedProxyAddresses},
+		"PEP 621":                      {map[string]string{"pyproject.toml": "[project]\ndependencies = [\n  \"django>=5\",\n  \"gunicorn[gthread]==23.0.0\",\n]\n"}, state.AliasTrustedProxyAddresses},
+		"Pipfile":                      {map[string]string{"Pipfile": "[packages]\ndjango = \"*\"\ngunicorn = \"==23.0.0\"\n"}, state.AliasTrustedProxyAddresses},
+		"Pipfile.lock wins":            {map[string]string{"Pipfile": "[packages]\ndjango = \"*\"\ngunicorn = \"*\"\n", "Pipfile.lock": `{"default": {"gunicorn": {"version": "==23.0.0"}, "django": {"version": "==5.2"}}}`}, state.AliasTrustedProxyAddresses},
+		"uv.lock":                      {map[string]string{"pyproject.toml": "[project]\ndependencies = [\"django\", \"gunicorn\"]\n", "uv.lock": "version = 1\n\n[[package]]\nname = \"gunicorn\"\nversion = \"23.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n"}, state.AliasTrustedProxyAddresses},
+		"poetry.lock newer than a pin": {map[string]string{"pyproject.toml": "[tool.poetry.dependencies]\ndjango = \"*\"\ngunicorn = \">=20\"\n", "poetry.lock": "[[package]]\nname = \"gunicorn\"\nversion = \"25.1.0\"\n"}, state.AliasTrustedProxyCIDRs},
+	} {
+		fsys := fstest.MapFS{
+			"manage.py":        {Data: []byte(`os.environ.setdefault("DJANGO_SETTINGS_MODULE", "site.settings")`)},
+			"site/settings.py": {Data: []byte("WSGI_APPLICATION = \"site.wsgi.application\"\n")},
+		}
+		for n, data := range c.files {
+			fsys[n] = &fstest.MapFile{Data: []byte(data)}
+		}
+		r := mustResolve(t, Gather(fsys, nil), py, "django")
+		if got := alias(r, "FORWARDED_ALLOW_IPS"); got != c.want {
+			t.Errorf("%s: FORWARDED_ALLOW_IPS from %s, want %s (specs %v, locked %v)", name, got, c.want, Gather(fsys, nil).PythonSpecs, Gather(fsys, nil).PythonLocked)
+		}
+	}
+	// uvicorn below 0.30 matches no CIDR: FastAPI gets addresses too.
+	r := mustResolve(t, Gather(fstest.MapFS{
+		"main.py":          {Data: []byte("app = FastAPI()\n")},
+		"requirements.txt": {Data: []byte("fastapi==0.110.0\nuvicorn==0.29.0\n")},
+	}, nil), py, "python-web")
+	if alias(r, "FORWARDED_ALLOW_IPS") != state.AliasTrustedProxyAddresses || r.Applied.Version != 4 {
+		t.Fatalf("old uvicorn: %+v", r.EnvAliases)
 	}
 }

@@ -6,6 +6,7 @@ namespace App\Enums;
 
 use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
 
@@ -20,9 +21,11 @@ enum ServiceSourceType: string
     case Database = 'database';
     /** A Bucket service's storage engine and buckets (D144). */
     case Bucket = 'bucket';
+    /** An external service's preset (D159). */
+    case External = 'external';
 
     /**
-     * @return class-string<GitSource|ImageSource|DatabaseSource|BucketSource>
+     * @return class-string<GitSource|ImageSource|DatabaseSource|BucketSource|ExternalSource>
      */
     public function sourceClass(): string
     {
@@ -31,6 +34,7 @@ enum ServiceSourceType: string
             self::Image => ImageSource::class,
             self::Database => DatabaseSource::class,
             self::Bucket => BucketSource::class,
+            self::External => ExternalSource::class,
         };
     }
 }

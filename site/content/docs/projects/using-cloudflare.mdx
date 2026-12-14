@@ -8,7 +8,7 @@ Cloudflare's proxy (the orange cloud) works in front of launchroom with nothing 
 ## Set up the domain
 
 1. Add the domain to your service in launchroom (see [Domains and TLS](/docs/projects/domains-and-tls#add-a-custom-domain)).
-2. In Cloudflare, create the record launchroom shows and turn the proxy on.
+2. In Cloudflare, create the record launchroom shows and turn the proxy on. Or let launchroom create it with [Set up DNS](/docs/projects/set-up-dns-with-cloudflare) and turn on **Through Cloudflare** there.
 3. In Cloudflare, set **SSL/TLS** to **Full (strict)**. With Flexible, requests loop between HTTP and HTTPS.
 
 The DNS check then says **Reached through a proxy (Cloudflare)** and the domain shows **Through Cloudflare**.

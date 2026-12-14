@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Data\Domains\DnsCheckData;
+use App\Data\Domains\DomainBotCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
@@ -48,11 +49,12 @@ use Spatie\LaravelData\DataCollection;
  * @property list<string>|null $allow_from client ranges allowed in; null or empty: everyone (D128)
  * @property DataCollection<int, DomainPathData>|null $paths path rules to other services of the environment (D127)
  * @property DomainRateLimitData|null $rate_limit requests per visitor at the edge; null: no limit (D147)
+ * @property DomainBotCheckData|null $bot_check bot protection at the edge; null: off (D158)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceInstance $serviceInstance
  */
-#[Fillable(['team_id', 'service_instance_id', 'hostname', 'kind', 'redirect_to', 'redirect', 'target_port', 'headers', 'allow_from', 'paths', 'rate_limit'])]
+#[Fillable(['team_id', 'service_instance_id', 'hostname', 'kind', 'redirect_to', 'redirect', 'target_port', 'headers', 'allow_from', 'paths', 'rate_limit', 'bot_check'])]
 final class Domain extends Model
 {
     use BelongsToTeam, HasPublicId;
@@ -101,6 +103,7 @@ final class Domain extends Model
             'allow_from' => 'array',
             'paths' => DataCollection::class.':'.DomainPathData::class,
             'rate_limit' => DomainRateLimitData::class,
+            'bot_check' => DomainBotCheckData::class,
         ];
     }
 }

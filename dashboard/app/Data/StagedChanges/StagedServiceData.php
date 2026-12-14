@@ -23,5 +23,7 @@ final class StagedServiceData extends Data
         public ?string $slug,
         public ChangeEffect $effect,
         public array $items,
+        /** One line saying why launchroom staged it (a Next.js cache added with the replicas, D155). */
+        public ?string $note = null,
     ) {}
 }

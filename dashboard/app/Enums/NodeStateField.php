@@ -53,6 +53,10 @@ enum NodeStateField: string
     case StaticSites = 'staticSites';
     case RouteStatic = 'routes[].static';
     case RoutePathStatic = 'routes[].paths[].static';
+    case RouteBotCheck = 'routes[].botCheck';
+    case IngressBotCheck = 'ingress.botCheck';
+    case BucketMirrors = 'bucketMirrors';
+    case WorkloadMeilisearch = 'workloads[].meilisearch';
 
     public function feature(): DaemonFeature
     {
@@ -89,6 +93,9 @@ enum NodeStateField: string
             self::RouteMaintenance => DaemonFeature::FinalCopy,
             self::RouteRateLimit => DaemonFeature::RateLimit,
             self::StaticSites, self::RouteStatic, self::RoutePathStatic => DaemonFeature::EdgeStatic,
+            self::RouteBotCheck, self::IngressBotCheck => DaemonFeature::BotCheck,
+            self::BucketMirrors => DaemonFeature::BucketMirror,
+            self::WorkloadMeilisearch => DaemonFeature::Meilisearch,
         };
     }
 
@@ -117,7 +124,13 @@ enum NodeStateField: string
      * like the firewall, unlike the allow-list); an edge keeps no static
      * site's files, and a route or path that serves one is left out (D149:
      * a deployment only becomes static when every edge has the feature, so
-     * this is an edge that joined or was downgraded since).
+     * this is an edge that joined or was downgraded since); a domain's bot
+     * protection and the team's bot check key are left out, so visitors
+     * reach the app without the check (D158: fail open like the rate limit);
+     * a Bucket service's standby copy is neither run nor synced (D160: only
+     * offered when both servers have the feature); a Meilisearch runs
+     * without launchroom's API keys, so only its master key works (D161:
+     * Add database says to update the server first).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -127,11 +140,12 @@ enum NodeStateField: string
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
-            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites => FeatureDowngrade::DropField,
+            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites,
+            self::RouteBotCheck, self::IngressBotCheck, self::WorkloadMeilisearch => FeatureDowngrade::DropField,
             self::PreparedVolume, self::RouteStatic, self::RoutePathStatic => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
-            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance => FeatureDowngrade::RenderWithout,
+            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance, self::BucketMirrors => FeatureDowngrade::RenderWithout,
         };
     }
 }

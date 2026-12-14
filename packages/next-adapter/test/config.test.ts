@@ -63,8 +63,10 @@ describe('applyLaunchroomConfig', () => {
     assert.deepEqual(ids(applyLaunchroomConfig({}, build, { LAUNCHROOM_REPO_ROOT: 'relative' }).warnings), ['repo-root-invalid']);
   });
 
-  it('reports the missing shared cache handler', () => {
-    assert.deepEqual(ids(applyLaunchroomConfig({}, build, { LAUNCHROOM_NEXT_CACHE: 'redis' }).warnings), ['cache-handler-missing']);
+  it('sets the shared cache handler and keeps the app’s own', () => {
+    const shared = applyLaunchroomConfig({}, build, { LAUNCHROOM_NEXT_CACHE: 'redis' });
+    assert.deepEqual(shared.warnings, []);
+    assert.ok(ids(shared.changes).includes('cache-handler'));
     const own = applyLaunchroomConfig({ cacheHandlers: { default: '/app/cache.js' } }, build, { LAUNCHROOM_NEXT_CACHE: 'redis' });
     assert.deepEqual(own.warnings, []);
     assert.ok(ids(own.changes).includes('cache-handler-kept'));

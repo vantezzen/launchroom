@@ -7,13 +7,17 @@ namespace App\Support\Canvas;
 use App\Data\Canvas\DetectedPlanData;
 use App\Data\Services\BucketSource;
 use App\Data\Services\DatabaseSource;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
+use App\Enums\DatabaseEngine;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\ServiceKind;
 use App\Models\Deployment;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Support\External\ExternalCatalog;
+use App\Support\External\ExternalPresetDefinition;
 use App\Support\Images\ImageReference;
 
 /**
@@ -34,6 +38,8 @@ final class ServiceGlyph
         'wordpress', 'grafana', 'nextcloud', 'mongodb', 'supabase', 'listmonk',
         'appwrite', 'appsmith', 'elasticsearch', 'kibana', 'keycloak', 'odoo', 'prometheus',
         'rabbitmq', 'langfuse', 'anubis',
+        // External services (D159).
+        'postmark', 'resend', 'ses', 'email', 'cloud',
         // Parts of a stack without a mark of their own (Supabase, D65).
         'auth', 'api', 'realtime', 'storage',
     ];
@@ -127,6 +133,7 @@ final class ServiceGlyph
         return match ($service->kind) {
             ServiceKind::Database => $source instanceof DatabaseSource ? $source->engine->value : 'postgres',
             ServiceKind::Bucket => 's3',
+            ServiceKind::External => $source instanceof ExternalSource ? (ExternalCatalog::find($source->preset)?->logo() ?? 'cloud') : 'cloud',
             ServiceKind::Worker => 'worker',
             ServiceKind::Cron => 'cron',
             ServiceKind::Image => $source instanceof ImageSource ? self::imageGlyph($source->reference) : 'docker',
@@ -147,11 +154,24 @@ final class ServiceGlyph
 
         return match (true) {
             $service->kind->requiresParent() => ($service->kind === ServiceKind::Cron ? 'Cron of ' : 'Worker of ').($service->parent->name ?? 'an app'),
-            $source instanceof DatabaseSource => $source->engine->label().' '.$source->version,
+            $source instanceof DatabaseSource => $source->isCache() ? 'Next.js cache, '.$source->engine->label().' '.$source->version : $source->engine->label().' '.$source->version,
             $source instanceof ImageSource => self::imageName($source->reference),
             $source instanceof BucketSource => count($source->buckets) === 1 ? 'Bucket '.$source->buckets[0]->name : count($source->buckets).' buckets',
             $source instanceof GitSource => $framework ?? $source->fullName,
+            $source instanceof ExternalSource => self::externalName(ExternalCatalog::find($source->preset)),
             default => $service->kind->label(),
+        };
+    }
+
+    /** What an external service is, under its name ("Email", "Payments", "Neon database"). */
+    private static function externalName(?ExternalPresetDefinition $preset): string
+    {
+        return match (true) {
+            ! $preset instanceof ExternalPresetDefinition, $preset->isValues() => 'Keys and values',
+            $preset->id === 'smtp' => 'Email over SMTP',
+            $preset->sendsEmail() => 'Email',
+            $preset->engine() instanceof DatabaseEngine => $preset->label().' database',
+            default => $preset->categoryNoun(),
         };
     }
 

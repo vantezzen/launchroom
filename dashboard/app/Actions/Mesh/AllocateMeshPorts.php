@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Mesh;
 
 use App\Enums\AdvisoryLock;
+use App\Models\Buckets\BucketStandby;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Services\NodeStates\MeshLinks;
@@ -55,8 +56,89 @@ final readonly class AllocateMeshPorts
         }
 
         $missing = $this->missing(array_keys($teams));
+        $changed = $missing === [] ? [] : $this->allocate($missing);
 
-        return $missing === [] ? [] : $this->allocate($missing);
+        return array_values(array_unique([...$changed, ...$this->allocateStandbys(array_keys($teams))]));
+    }
+
+    /**
+     * Standby copies of Bucket services (D160) are always reached across
+     * servers: each gets a port on its server from the same range, under
+     * the same lock. A copy that moves to another server (failover) gets a
+     * new one.
+     *
+     * @param  list<int>  $teamIds
+     * @return list<int> the servers whose copy got a port
+     */
+    private function allocateStandbys(array $teamIds): array
+    {
+        $missing = BucketStandby::query()
+            ->whereIn('team_id', $teamIds)
+            ->whereNull('mesh_port')
+            ->whereIn('server_id', Server::query()->select('id')->approved()->whereNotNull('mesh_ip'))
+            ->orderBy('id')
+            ->get(['id', 'server_id']);
+
+        if ($missing->isEmpty()) {
+            return [];
+        }
+
+        return DB::transaction(static function () use ($missing): array {
+            AdvisoryLock::MeshPorts->holdForTransaction();
+
+            $servers = array_values(array_unique(array_map(static fn (BucketStandby $standby): int => $standby->server_id, $missing->all())));
+            $used = self::usedPorts($servers);
+            $changed = [];
+
+            foreach ($missing as $standby) {
+                $port = Mesh::FIRST_PORT;
+
+                while ($port <= Mesh::LAST_PORT && isset($used[$standby->server_id][$port])) {
+                    $port++;
+                }
+
+                if ($port > Mesh::LAST_PORT) {
+                    Log::error('No free mesh-published port left on the server for a bucket copy.', ['server' => $standby->server_id, 'standby' => $standby->id]);
+
+                    continue;
+                }
+
+                if (BucketStandby::query()->whereKey($standby->id)->whereNull('mesh_port')->where('server_id', $standby->server_id)->update(['mesh_port' => $port]) === 0) {
+                    continue;
+                }
+
+                $used[$standby->server_id][$port] = true;
+                $changed[$standby->server_id] = true;
+            }
+
+            return array_keys($changed);
+        });
+    }
+
+    /**
+     * Mesh ports taken on the servers: placements' main and private ports
+     * and standby copies' ports.
+     *
+     * @param  list<int>  $servers
+     * @return array<int, array<int, true>>
+     */
+    private static function usedPorts(array $servers): array
+    {
+        $used = [];
+
+        foreach (Placement::query()->whereIn('server_id', $servers)->whereNotNull('mesh_port')->get(['server_id', 'mesh_port', 'mesh_extra_ports']) as $row) {
+            $used[$row->server_id][(int) $row->mesh_port] = true;
+
+            foreach ($row->mesh_extra_ports ?? [] as $extra) {
+                $used[$row->server_id][(int) $extra] = true;
+            }
+        }
+
+        foreach (BucketStandby::query()->whereIn('server_id', $servers)->whereNotNull('mesh_port')->get(['server_id', 'mesh_port']) as $row) {
+            $used[$row->server_id][(int) $row->mesh_port] = true;
+        }
+
+        return $used;
     }
 
     /**
@@ -122,15 +204,7 @@ final readonly class AllocateMeshPorts
             AdvisoryLock::MeshPorts->holdForTransaction();
 
             $servers = array_values(array_unique(array_map(static fn (Placement $placement): int => $placement->server_id, $missing)));
-            $used = [];
-
-            foreach (Placement::query()->whereIn('server_id', $servers)->whereNotNull('mesh_port')->get(['server_id', 'mesh_port', 'mesh_extra_ports']) as $row) {
-                $used[$row->server_id][(int) $row->mesh_port] = true;
-
-                foreach ($row->mesh_extra_ports ?? [] as $extra) {
-                    $used[$row->server_id][(int) $extra] = true;
-                }
-            }
+            $used = self::usedPorts($servers);
 
             $changed = [];
 

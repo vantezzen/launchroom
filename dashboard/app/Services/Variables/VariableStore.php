@@ -207,6 +207,41 @@ final class VariableStore
             'references' => VariableReferences::names($value),
             'updated_by' => $actor?->id,
         ])->save();
+
+        $this->regenerateSigned($project, $variable, $targets, $actor);
+    }
+
+    /**
+     * Values signed with $signing (`jwt("anon", JWT_SECRET)`,
+     * `meilisearch_key("search", MEILI_MASTER_KEY)`) in the environments it
+     * covers are evaluated again from their generator once its value
+     * changes, so a master key changed by hand keeps the derived keys in
+     * step (D161). A derived row whose value was replaced by hand has no
+     * generator and stays as it is.
+     *
+     * @param  list<VariableTargetRow>  $targets  $signing's targets
+     */
+    private function regenerateSigned(Project $project, Variable $signing, array $targets, ?User $actor): void
+    {
+        if ($signing->connection_id !== null || $targets === []) {
+            return;
+        }
+
+        $signed = Variable::query()
+            ->where('project_id', $project->id)
+            ->where('service_id', $signing->service_id)
+            ->whereNull('connection_id')
+            ->whereNotNull('generator')
+            ->whereKeyNot($signing->id)
+            ->with('targets')
+            ->get()
+            ->filter(static fn (Variable $row): bool => GeneratedValues::signingKey($row->generator) === $signing->key
+                && $row->targets->isNotEmpty()
+                && $row->targets->every(static fn (VariableTarget $own): bool => array_any($targets, static fn (VariableTargetRow $target): bool => $target->sameAs(VariableTargetRow::of($own)))));
+
+        foreach ($signed as $row) {
+            $this->updateValue($project, $row, '${{ '.$row->generator.' }}', $actor);
+        }
     }
 
     /**
@@ -335,6 +370,10 @@ final class VariableStore
         // A JWT is regenerated per environment from its generator, so it is the whole value.
         if (preg_match('/\$\{\{\s*jwt\(/', $value) === 1 && GeneratedValues::signingKey(GeneratedValues::sole($value)) === null) {
             throw DomainRuleViolation::on('value', 'A jwt() expression must be the whole value, like ${{ jwt("anon", JWT_SECRET) }}.');
+        }
+
+        if (preg_match('/\$\{\{\s*meilisearch_key\(/', $value) === 1 && GeneratedValues::signingKey(GeneratedValues::sole($value)) === null) {
+            throw DomainRuleViolation::on('value', 'A meilisearch_key() expression must be the whole value, like ${{ meilisearch_key("search", MEILI_MASTER_KEY) }}.');
         }
 
         $invalid = VariableReferences::invalid($value);

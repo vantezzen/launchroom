@@ -78,7 +78,7 @@ final readonly class RecordMetrics
      * the server's team. Routes seen before keep their attribution; unknown
      * ones (the dashboard's own route) are dropped.
      *
-     * @param  list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null, rate_limited: int, rate_detected: int}>  $rows
+     * @param  list<array{route_id: string, at: CarbonImmutable, requests: int, status_2xx: int, status_3xx: int, status_4xx: int, status_5xx: int, bytes_in: int, bytes_out: int, latency: list<int>|null, rate_limited: int, rate_detected: int, bot_challenged: int, bot_passed: int, bot_failed: int, bot_crawler: int, bot_detected: int}>  $rows
      */
     private function recordRequests(Server $server, array $rows): void
     {
@@ -110,6 +110,11 @@ final readonly class RecordMetrics
                 'latency' => RequestStats::literal($row['latency']),
                 'rate_limited' => $row['rate_limited'],
                 'rate_detected' => $row['rate_detected'],
+                'bot_challenged' => $row['bot_challenged'],
+                'bot_passed' => $row['bot_passed'],
+                'bot_failed' => $row['bot_failed'],
+                'bot_crawler' => $row['bot_crawler'],
+                'bot_detected' => $row['bot_detected'],
             ];
         }
 
@@ -117,7 +122,8 @@ final readonly class RecordMetrics
             DB::table('request_metric_samples')->upsert(
                 $chunk,
                 ['server_id', 'route_id', 'resolution', 'at'],
-                ['requests', 'status_2xx', 'status_3xx', 'status_4xx', 'status_5xx', 'bytes_in', 'bytes_out', 'latency', 'rate_limited', 'rate_detected'],
+                ['requests', 'status_2xx', 'status_3xx', 'status_4xx', 'status_5xx', 'bytes_in', 'bytes_out', 'latency', 'rate_limited', 'rate_detected',
+                    'bot_challenged', 'bot_passed', 'bot_failed', 'bot_crawler', 'bot_detected'],
             );
         }
     }

@@ -49,7 +49,9 @@ type nextSummary struct {
 	ImageOptimization bool    `json:"imageOptimization"`
 	Sharp             bool    `json:"sharp"`
 	CacheHandler      bool    `json:"cacheHandler"`
-	Routes            struct {
+	// CacheHandlerSource is "launchroom", "own" or null (adapter 0.3.0 on).
+	CacheHandlerSource *string `json:"cacheHandlerSource"`
+	Routes             struct {
 		AppPages    int `json:"appPages"`
 		AppRoutes   int `json:"appRoutes"`
 		Pages       int `json:"pages"`
@@ -86,6 +88,11 @@ func parseNextSummary(raw string) *state.NextBuildInfo {
 	}
 	if s.ServerEntry != nil && state.RelPath(*s.ServerEntry).Validate() == nil {
 		info.ServerEntry = state.RelPath(*s.ServerEntry)
+	}
+	if s.CacheHandlerSource != nil && s.CacheHandler {
+		if src := state.NextCacheHandler(*s.CacheHandlerSource); src.Validate() == nil {
+			info.CacheHandlerSource = src
+		}
 	}
 	if s.MiddlewareRuntime != nil {
 		info.MiddlewareRuntime = ident(*s.MiddlewareRuntime)

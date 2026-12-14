@@ -1,0 +1,16 @@
+schema: launchroom.external-service/v1
+id: upstash
+name: Upstash
+category: database
+logo: upstash
+service_name: redis
+docs: https://upstash.com/docs/redis/overall/getstarted
+keywords: [redis, valkey, serverless]
+kind: database
+engine: redis
+url:
+    placeholder: 'rediss://default:password@eu1-example-12345.upstash.io:6379'
+    hint: Upstash → your database → Connect → the redis:// URL with TLS.
+detect:
+    hosts:
+        - { variable: REDIS_URL, suffix: .upstash.io }

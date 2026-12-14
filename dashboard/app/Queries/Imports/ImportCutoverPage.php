@@ -24,6 +24,7 @@ use App\Models\Domain;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\User;
+use App\Queries\Dns\DnsSetupOffers;
 use App\Services\Dns\EdgeAddresses;
 use App\Support\Imports\CopyEstimate;
 use App\Support\Imports\SourceGuide;
@@ -36,7 +37,7 @@ use Illuminate\Support\Facades\Gate;
  * serves it now (from its latest DNS check, the domains page's own), the
  * launchroom address to open first, the records to set; and the databases
  * whose copy can run again before the switch. launchroom never changes
- * DNS records.
+ * DNS records by itself: Set up DNS (D156) writes them after a confirm.
  */
 final readonly class ImportCutoverPage
 {
@@ -52,6 +53,7 @@ final readonly class ImportCutoverPage
         $domains = Domain::query()->whereKey($items->pluck('domain_id')->filter()->values()->all())->with('serviceInstance.service', 'serviceInstance.environment.project')->get()->keyBy('id');
         $records = $this->edges->records($run->team_id);
         $canUpdate = Gate::forUser($user)->allows('update', $run);
+        $dnsSetup = DnsSetupOffers::for($run->team_id, $user);
         $rows = [];
 
         foreach ($items->where('kind', ImportItemKind::Domain) as $item) {
@@ -78,6 +80,8 @@ final readonly class ImportCutoverPage
                 records: array_map(static fn (array $record): DnsRecordData => new DnsRecordData($record[0], $planned->hostname, $record[1]), $records),
                 check: $check,
                 sourceRecords: $planned->dnsAtSource ? $this->addressRecords($planned->sourceRecords) : [],
+                domainId: $domain?->public_id,
+                dnsSetup: $domain instanceof Domain ? $dnsSetup->offer($domain) : null,
             );
         }
 

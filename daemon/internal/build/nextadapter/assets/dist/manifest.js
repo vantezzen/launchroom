@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { isLaunchroomHandler } from './cache-install.js';
 import { ADAPTER_NAME, VERSION } from './version.js';
 export const MANIFEST_FILE = 'launchroom-next-manifest.json';
 /** Prefix of the one-line build summary the finalize CLI prints for launchroomd. */
@@ -89,7 +90,9 @@ export function buildManifest(ctx) {
         .slice(0, MAX_MATCHERS);
     const images = config.images ?? {};
     const loader = typeof images.loader === 'string' ? images.loader : 'default';
-    const cacheHandler = Boolean(config.cacheHandler) || Object.values(config.cacheHandlers ?? {}).some(Boolean);
+    const handlers = [config.cacheHandler, ...Object.values(config.cacheHandlers ?? {})].filter((h) => Boolean(h));
+    const cacheHandler = handlers.length > 0;
+    const cacheHandlerSource = !cacheHandler ? null : handlers.every(isLaunchroomHandler) ? 'launchroom' : 'own';
     if (isr.length > 0 && !cacheHandler) {
         warnings.push('ISR routes without a shared cache handler: with more than one replica each keeps its own cache, so revalidation is per replica.');
     }
@@ -114,6 +117,7 @@ export function buildManifest(ctx) {
             remotePatterns: (images.remotePatterns?.length ?? 0) + (images.domains?.length ?? 0),
         },
         cacheHandler,
+        cacheHandlerSource,
         routes: {
             ...count,
             staticFiles: (outputs.staticFiles ?? []).length,
@@ -136,6 +140,7 @@ export function summarize(m) {
         imageOptimization: m.imageOptimization.enabled,
         sharp: m.imageOptimization.sharp,
         cacheHandler: m.cacheHandler,
+        cacheHandlerSource: m.cacheHandlerSource ?? null,
         routes: {
             appPages: m.routes.appPages,
             appRoutes: m.routes.appRoutes,

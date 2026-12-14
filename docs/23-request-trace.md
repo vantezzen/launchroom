@@ -47,7 +47,7 @@ without saying which (one "not a ray we can read" answer).
 **Payload**: a sequence of fields `tag (1 byte) | length (1 byte) | value`, in any order. Integers are big-endian unsigned.
 Decoders skip unknown tags (newer edges can add fields) and refuse a length that runs past the end, a known tag with a wrong
 fixed length, a known tag twice, a value outside its range (protocol 1–4, origin 1–9, failure 1–5, firewall mode 1–2 and
-outcome 0–2, method 1–16 printable ASCII bytes, path 1–128 bytes starting with `/`, at most 8 firewall rules) and a
+outcome 0–2, bot 1–6, method 1–16 printable ASCII bytes, path 1–128 bytes starting with `/`, at most 8 firewall rules) and a
 payload without `receivedAt`, `requestId`, `edge`, `status` or `origin`. Absent fields are omitted. Ids are the 16 bytes of
 the ULID behind the public id; the tag fixes the prefix. The UUID is written lowercase with hyphens.
 
@@ -71,6 +71,7 @@ the ULID behind the public id; the tag fixes the prefix. The UUID is written low
 | `0x10` | failure | 1 byte, why the upstream failed (§2.3) |
 | `0x11` | firewall | 1 byte mode (1 log only, 2 block), 1 byte outcome (0 clean, 1 detected, 2 blocked), 1 byte inbound anomaly score (capped at 255), then 0–8 rule ids of 4 bytes each |
 | `0x12` | wake | 1 byte outcome (1 held and woke, 2 wake screen, 3 refused, 4 timed out, 5 health answer), 4 bytes milliseconds held (uint32); written when the hibernation module acted (D115, [24](24-hibernation.md) §6.4) |
+| `0x13` | bot | 1 byte outcome (1 challenged: the challenge page, 2 passed: solved now, 3 failed: a wrong or expired answer, 4 crawler: a search engine verified by address, 5 detected: log only would have challenged, 6 pass: carried a valid pass); written when the bot check looked at the request (D158, [22](22-security-center.md) §6.9) |
 
 A typical value is 200–290 characters.
 
@@ -98,6 +99,8 @@ UTF-8 boundary. The Caddy module keeps a copy of the function (`lrtrace/pathnorm
 
 Tag `0x12` wake (D115): 1 byte outcome (1 held and woke, 2 wake screen, 3 refused, 4 timed out, 5 health answer) and 4
 bytes milliseconds held. Decoders accept origin 1–9 from the release that adds it.
+
+Tag `0x13` bot (D158): the challenge page and the solve endpoint's answers are origin 8 (edge) with status 200, 303 or 403; the tag says which. A request the bot check let through keeps the app's origin with the tag (crawler, pass, detected). Older decoders skip it.
 
 ### 2.3 Failure
 

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Projects;
 use App\Actions\Canvas\AddService;
 use App\Actions\Services\RemoveService;
 use App\Data\Canvas\AddServiceData;
+use App\Enums\ServiceKind;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
 use App\Http\Toast;
@@ -15,6 +16,7 @@ use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\User;
+use App\Models\Variable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,11 +36,18 @@ final class ServiceController extends Controller
             Gate::authorize('create', [Connection::class, $project]);
         }
 
+        // An external service's values are variables (D159).
+        if (($data->values ?? []) !== []) {
+            Gate::authorize('writeAny', [Variable::class, $project->team_id]);
+        }
+
         $service = $addService->handle($project, $environment, $data, $user, $this->auditActor($request, $user));
 
-        Toast::success(($data->connectTo ?? []) === []
+        Toast::success($data->kind === ServiceKind::External
+            ? "{$service->name} added. Connected apps get its values with their next deploy."
+            : (($data->connectTo ?? []) === []
             ? "{$service->name} added. Deploy to start it."
-            : "{$service->name} added and connected. Deploy to start it.");
+            : "{$service->name} added and connected. Deploy to start it."));
 
         return to_route('projects.services.show', [$project, $environment, $service, 'settings']);
     }

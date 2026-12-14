@@ -63,6 +63,8 @@ To restore a backup outside launchroom, or into another launchroom, [download it
 
 Go to **Servers**, open the unreachable server and choose **Replace server**. Pick a replacement: an existing server or a new one you add. launchroom moves the failed server's roles and labels to it, restores each database and volume that lived there from its latest backup, then places the remaining services. Stateless services have usually moved on their own by then. See [replace a server](/docs/servers/replace-a-server).
 
+A Bucket service that keeps a [copy on another server](/docs/databases/buckets#a-copy-on-another-server) doesn't need a restore: choose **Use the copy** on its settings page before replacing the server, and only the files of the last minute or so may be missing.
+
 ## When the main server is gone
 
 The main server runs the dashboard. Apps on your other servers, such as a machine at home, keep running and serving without it. To bring the dashboard back you need:

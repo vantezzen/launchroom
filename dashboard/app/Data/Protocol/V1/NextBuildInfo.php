@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1;
 
 use App\Support\Protocol\Grammar;
+use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
@@ -38,6 +39,9 @@ final class NextBuildInfo extends Data
         #[Max(64)]
         public ?string $middlewareRuntime = null,
         public ?array $isrRoutes = null,
+        /** Whose cache handler: "launchroom" (the adapter's shared cache, D155) or "own"; null without one. */
+        #[In(['launchroom', 'own'])]
+        public ?string $cacheHandlerSource = null,
     ) {}
 
     /**

@@ -16,6 +16,7 @@ Each one must honour `$PORT` and answer quickly on a health path.
 | `vite-spa` | Static build output served by Railpack's Caddy, SPA fallback, `VITE_*` build-time variable (static-spa preset) |
 | `next-standalone` | Next.js with `output: 'standalone'`: the nextjs preset copies static assets and starts `node .next/standalone/server.js` |
 | `next-adapter` | Next.js 16.4 (≥ 16.2) without `output` in next.config: the nextjs preset injects `@vantezzen/launchroom-next-adapter` (standalone, `deploymentId`, static assets, manifest). App Router, ISR page `/isr` (60 s), `proxy.js` (adds `x-launchroom-proxy: 1`), `public/launchroom.txt`, health `/api/health`. Integration copy: `daemon/test/integration/testdata/build/next-adapter` |
+| `next-cache` | Next.js 16.4 through the adapter with the shared cache (D155): `use cache`, `unstable_cache` and a prerendered page (`/stamped`) that print when they rendered, and `POST /api/revalidate` (`revalidateTag`). At two replicas with the cache node, both serve the same values and a revalidation on one reaches the other (`make test-next-cache`, `dev/next-cache-e2e.sh`, project `e2e-next-cache`) |
 | `vercel-storefront` | The Vercel import fixture's storefront (`dashboard/tests/Fixtures/imports/vercel`): a monorepo with Next.js 16.4 in `apps/web`, pnpm (`packageManager`, `pnpm-lock.yaml`, Vercel's `pnpm install`), health `/api/health`, and `/api/cron/<name>`, which answers 200 only with `Authorization: Bearer $CRON_SECRET` (401 otherwise) and logs each request: the request-path cron end to end of imports phase 2 (`dev/screenshots/imports-p2-int/`) |
 | `dockerfile-hello` | Repository Dockerfile wins over Railpack; declared `ARG` as build arg, `BUILD_SECRET` as a BuildKit secret, `EXPOSE` as port |
 | `uvicorn-dockerfile` | FastAPI behind its own Dockerfile: exec-form `CMD` uvicorn on `0.0.0.0:8000`, no `EXPOSE` (the port comes from `--port`). `FIXTURE_MODE=crash` raises while importing, `slow` waits 90 s before it listens; a start command with `--host 127.0.0.1` binds loopback only. The rollout failure cases of D68 (docs/04 §8.1) |
@@ -48,11 +49,12 @@ names the gaps it covers.
 | `next15-stock` | `create-next-app@15.5` (App Router, TS, Turbopack) | |
 | `next-authjs` | next16 + `next-auth@5` with the Credentials provider from Auth.js's guide (hand-added `auth.ts` and route), no `AUTH_SECRET` | |
 | `turbo-pnpm` | `create-turbo` with pnpm (`apps/web`, `apps/docs`, `packages/ui`) | |
-| `laravel13-react` | `laravel new --react` today: the React starter kit (Laravel 13, Inertia, Wayfinder) at a pinned commit, install and post-create scripts | `probe`: `/probe` (app URL, storage URL, scheme, client IP, route cache); `duplicate-route`: two routes with one name |
-| `laravel12-filament` | `laravel/laravel` 12 + Filament v4 panel (`filament:install --panels`) + Horizon | |
+| `laravel13-react` | `laravel new --react` today: the React starter kit (Laravel 13, Inertia, Wayfinder) at a pinned commit, install and post-create scripts | `probe`: `/probe` (app URL, storage URL, scheme, client IP, route cache) |
+| `laravel12-filament` | `laravel/laravel` 12 + Filament v4 panel (`filament:install --panels`) + Horizon | `duplicate-route`: two routes with one name (`route:cache` refuses it; not on laravel13-react, where Wayfinder makes it a duplicate TypeScript export and `npm run build` fails) |
 | `laravel10-stock` | `laravel/laravel` 10 (no `/up`) | |
 | `symfony-webapp` | what `symfony new --webapp` runs (skeleton + `webapp` pack) | |
 | `django-startproject` | `django-admin startproject mysite .` + `pip freeze` | `probe`: `/probe/` (`is_secure`, host) |
+| `django-gunicorn23` | `django-admin startproject mysite .` + `pip freeze` after `pip install Django gunicorn==23.0.0` (`LR_FIXTURE_GUNICORN_OLD`): gunicorn below 25 gets the proxy's plain addresses in `FORWARDED_ALLOW_IPS` (D154) | `probe`: `/probe/` (`is_secure`, gunicorn's `wsgi.url_scheme`) |
 | `django-env-settings` | startproject + a hand-written django-environ settings block (allowed hosts, secret, `DATABASE_URL`, proxy header), gunicorn, psycopg | `probe`: `/probe/` |
 | `fastapi-noroot` | FastAPI's first example without `/` (hand-written, frozen requirements) | `probe`: `/probe` (`request.url`) |
 | `rails8-new` | `rails new` (SQLite, Dockerfile, Kamal; `master.key` not committed) | |

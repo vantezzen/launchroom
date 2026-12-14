@@ -327,3 +327,33 @@ func TestStuckPullDoesNotBlockThePass(t *testing.T) {
 		t.Fatalf("not created after the pull: %q", h.d.Calls())
 	}
 }
+
+// A container launchroomd replaces itself (its spec changed) is reported as
+// pending, never as the old one's exit, also when Watch inspects the old
+// container meanwhile: a rollout failed on that (h-dj, SvelteKit exit 143).
+func TestReplacementIsNotAnExit(t *testing.T) {
+	ctx := t.Context()
+	h, _, _ := lifecycleHarness(t)
+	w := h.workload(t, wlA, nil)
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 1, w)); err != nil {
+		t.Fatal(err)
+	}
+	old := containerOf(t, h, wlA)
+	// The replacement starts: the old container is being stopped.
+	h.r.replacing(wlA, old.ID)
+	h.d.Update(old.ID, func(c *docker.Container) { c.State, c.ExitCode = "exited", 143 })
+	h.r.Watch(ctx)
+	if st := phaseOf(h.r, wlA); st.Phase != state.PhasePending || st.ExitCode != nil {
+		t.Fatalf("status while replacing = %+v", st)
+	}
+	// A replacement for another container leaves the observation alone.
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 2, w)); err != nil {
+		t.Fatal(err)
+	}
+	cur := containerOf(t, h, wlA)
+	h.r.replacing(wlA, "0000000000000000000000000000000000000000000000000000000000000000")
+	h.r.clearNote(wlA)
+	if st := phaseOf(h.r, wlA); st.ContainerID != cur.ID {
+		t.Fatalf("status = %+v", st)
+	}
+}

@@ -1,0 +1,16 @@
+schema: launchroom.external-service/v1
+id: planetscale-postgres
+name: PlanetScale Postgres
+category: database
+logo: planetscale
+service_name: database
+docs: https://planetscale.com/docs/postgres/connecting
+keywords: [postgres]
+kind: database
+engine: postgres
+url:
+    placeholder: 'postgresql://user:password@abc-useast1-1.horizon.psdb.cloud:5432/postgres?sslmode=verify-full'
+    hint: PlanetScale → your database → Connect.
+detect:
+    hosts:
+        - { variable: DATABASE_URL, suffix: .horizon.psdb.cloud }

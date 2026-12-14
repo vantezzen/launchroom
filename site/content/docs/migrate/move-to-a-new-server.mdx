@@ -43,8 +43,11 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --move lrmv1.
 
 Run the command on the new machine. It installs launchroom, connects to your current dashboard and prints a code:
 
-```
-launchroom: This server’s code is K7QM-3XRT.
+```text
+ ◐ Moving launchroom here
+   Connecting to the old dashboard
+   This server’s code is K7QM-3XRT.
+   Confirm it in the old dashboard: Settings → Move launchroom (https://launchroom.example.com).
 ```
 
 The dashboard shows the new machine's name, architecture and address. Type the code from the terminal into the dashboard to confirm. The dashboard never shows the code itself: it only accepts the code of the machine that claimed the move. If the terminal shows an error instead of a code, or the dashboard refuses your code, someone else used the token: cancel the move and start again.

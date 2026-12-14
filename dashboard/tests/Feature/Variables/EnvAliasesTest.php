@@ -6,6 +6,9 @@ use App\Data\Canvas\CommonVariableData;
 use App\Data\Canvas\DetectedPlanData;
 use App\Data\Protocol\V1\BuildSummary;
 use App\Data\Specs\EnvironmentSpec;
+use App\Enums\ServerRole;
+use App\Models\Server;
+use App\Models\Team;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Variables\SystemVariables;
 
@@ -103,6 +106,33 @@ test('lists, allowed hosts and trusted proxies', function (): void {
         'FORWARDED_ALLOW_IPS' => '10.210.4.1/32,100.64.0.0/10',
         'HOSTS' => 'shop.example.com,web-production.apps.example.com',
     ]);
+});
+
+test('trusted proxy addresses are single addresses: the gateway and the team’s edges’ mesh IPs (D154)', function (): void {
+    $spec = eaSpec(eaDomains('shop.example.com'));
+    $summary = eaSummary([['name' => 'FORWARDED_ALLOW_IPS', 'from' => 'TRUSTED_PROXY_ADDRESSES']]);
+    $web = $spec->service(EA_WEB);
+    expect($web)->not->toBeNull();
+
+    $env = EffectiveDeploy::from($web, $summary, $spec, static fn (): string => '10.210.4.0/24', static fn (): array => ['100.64.0.7', '100.64.0.3', '100.64.0.7', '192.168.1.5'])->envDefaults;
+    $alone = EffectiveDeploy::from($web, $summary, $spec, static fn (): string => '10.210.4.0/24', static fn (): array => [])->envDefaults;
+
+    expect($env['FORWARDED_ALLOW_IPS'])->toBe('10.210.4.1,100.64.0.7,100.64.0.3')
+        ->and($env['FORWARDED_ALLOW_IPS'])->not->toContain('/')
+        ->and($alone['FORWARDED_ALLOW_IPS'])->toBe('10.210.4.1');
+});
+
+test('the edges’ mesh IPs are the team’s approved edge servers only', function (): void {
+    $team = Team::factory()->create();
+    $other = Team::factory()->create();
+    Server::factory()->for($team)->online()->create(['mesh_ip' => '100.64.0.9']);
+    Server::factory()->for($team)->online()->create(['mesh_ip' => '100.64.0.2']);
+    Server::factory()->for($team)->online()->create(['mesh_ip' => null]);
+    Server::factory()->for($team)->online()->create(['mesh_ip' => '100.64.0.5', 'roles' => [ServerRole::Runtime]]);
+    Server::factory()->for($team)->create(['mesh_ip' => '100.64.0.6']);
+    Server::factory()->for($other)->online()->create(['mesh_ip' => '100.64.0.4']);
+
+    expect(SystemVariables::edgeAddresses($team->id))->toBe(['100.64.0.2', '100.64.0.9']);
 });
 
 test('a worker resolves against its app’s domains and gets PUBLIC_URL and DOMAIN too', function (): void {

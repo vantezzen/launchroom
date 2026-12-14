@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import { BucketList, bucketsValid } from '@/features/buckets/bucket-list';
+import { CopyCard } from '@/features/buckets/copy-card';
 import { StorageCard } from '@/features/buckets/storage-card';
 import type { BucketRow } from '@/features/buckets/bucket-list';
 import services from '@/routes/projects/services';
@@ -54,6 +55,12 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
             {settings.storage && (
                 <StorageCard
                     settings={settings.storage}
+                    route={context.route}
+                />
+            )}
+            {settings.storage?.copy && (
+                <CopyCard
+                    settings={settings.storage.copy}
                     route={context.route}
                 />
             )}

@@ -35,43 +35,75 @@ Use a stable name if you have one: if the server has to be rebuilt from a backup
 reconnects by itself. You can also move the dashboard to a domain later without reinstalling, see
 [Dashboard domain](/docs/operations/dashboard-domain).
 
-The installer prints numbered steps. Enter accepts the recommended choice at each question. A fresh install on a
-2 vCPU server looks like this:
+The installer shows its steps with a progress bar. Under the running step, the last line of the command it runs
+appears in gray; questions appear under their step, and Enter accepts the recommended choice. A fresh install on a
+2 vCPU server looks like this while it starts launchroom:
+
+<Screenshot id="installer" />
+
+With the questions a fresh Ubuntu server asks, the same moment as text:
 
 ```text
-launchroom: [1/5] Checking this server
-launchroom: the installer asks before it changes anything outside its folder. Enter accepts the recommended choice.
-launchroom: Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
-launchroom: This server has 1.9 GB of memory and no swap, so builds can run out of memory. Create a 2 GB swap file (/swapfile-launchroom)? [Y/n]
-launchroom: created a 2 GB swap file (/swapfile-launchroom, vm.swappiness=10)
-launchroom: [2/5] Downloading launchroom
-launchroom: download verified: launchroom 0.2.0, signed by its release on GitHub
-launchroom: [3/5] Preparing the install folder
-launchroom: [4/5] Starting launchroom (2 to 5 minutes the first time)
-launchroom: [5/5] Connecting this server
+launchroom installer
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────  4/5
 
-launchroom: launchroom is running at https://203-0-113-10.sslip.io
+ ✓ Checked this server
+   ? Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n] yes
+   Installing Docker Engine with Docker's official script (https://get.docker.com)
+   Docker installed: 29.1.3
+   ? This server has 1.9 GB of memory and no swap, so builds can run out of memory. Create a 2 GB swap
+     file (/swapfile-launchroom)? [Y/n] yes
+   Created a 2 GB swap file (/swapfile-launchroom, vm.swappiness=10)
+ ✓ Downloaded launchroom 0.2.0 (signature verified)
+ ✓ Prepared the install folder
+ ◐ Starting launchroom (2 to 5 minutes the first time)  1m 12s
+   │ Container launchroom-dashboard-1 Waiting
 
-  Create your account with this link. It works once, for 60 minutes:
+   Connecting this server
 
-    https://203-0-113-10.sslip.io/setup?token=lr_setup_…
-
-  If the page shows a certificate warning, wait a minute and reload.
-  Link expired? Run: sudo /home/ubuntu/launchroom/launchroom setup-token
-
-  The keys that decrypt your secrets are in /home/ubuntu/launchroom/.env and /home/ubuntu/launchroom/data/keys/.
-  Get started in the dashboard sets up an off-server backup that covers them.
-
-  Manage this install: sudo /home/ubuntu/launchroom/launchroom status | doctor | logs | update | backup | uninstall
+Full log: ./launchroom/install.log
 ```
+
+When it's done, the steps stay on screen and the dashboard's address and your setup link follow:
+
+<Screenshot id="installer-done" />
+
+```text
+ ✓ Started launchroom
+ ✓ Connected this server
+
+ ✓ launchroom is running at https://203-0-113-10.sslip.io
+
+   Create your account with this link. It works once, for 60 minutes:
+
+     https://203-0-113-10.sslip.io/setup?token=lr_setup_…
+
+   If the page shows a certificate warning, wait a minute and reload.
+   Link expired? Run:
+     sudo /home/ubuntu/launchroom/launchroom setup-token
+
+   The keys that decrypt your secrets are in /home/ubuntu/launchroom/.env and
+   /home/ubuntu/launchroom/data/keys/.
+   Get started in the dashboard sets up an off-server backup that covers them.
+
+   Manage this install:
+     sudo /home/ubuntu/launchroom/launchroom status | doctor | logs | update | backup | uninstall
+
+Full log: ./launchroom/install.log
+```
+
+Everything the commands print, including Docker's install script and the image downloads, goes to
+`launchroom/install.log`. If a step fails, the installer marks it with ✗ and shows the last lines of that log above
+the error. Without a terminal (cloud-init, CI, `| tee`), it prints one plain line per step instead, such as
+`launchroom: [2/5] Downloading launchroom`. `NO_COLOR=1` turns colours off.
 
 <Callout title="Another platform already uses ports 80 and 443?">
 If Dokploy, Coolify, CapRover or Easypanel runs on this server, install with `--side-by-side`: the old platform keeps
 serving your apps until you switch. See [Install beside your current platform](/docs/migrate/same-server).
 </Callout>
 
-Add `--verbose` to see what happens inside each step. All options are in the
-[installer reference](/docs/reference/installer#installer-options).
+Add `--verbose` for plain lines with what happens inside each step and the full output of every command. All options
+are in the [installer reference](/docs/reference/installer#installer-options).
 
 <Callout type="warn" title="Back up .env and data/keys/">
 `launchroom/.env` and `launchroom/data/keys/` decrypt every secret launchroom stores. Copy them somewhere safe right
@@ -133,7 +165,7 @@ for the rest, unless you pass the flags above. Each flag also has an environment
 <Accordion title="Docker" id="docker">
 
 ```text
-launchroom: Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
+? Docker is not installed. Install it now with Docker's official script (get.docker.com)? [Y/n]
 ```
 
 Enter or `y` runs Docker's official script ([get.docker.com](https://get.docker.com)), which adds Docker Engine and the
@@ -146,7 +178,7 @@ Containers and file watchers fail with "too many open files" when the kernel's i
 allows 128 instances. If a limit is below the minimum, the installer asks:
 
 ```text
-launchroom: This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? [Y/n]
+? This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? [Y/n]
 ```
 
 Enter or `y` writes `/etc/sysctl.d/60-launchroom-inotify.conf` and applies the new values right away with `sysctl -w`.
@@ -184,7 +216,7 @@ installer doesn't turn that restriction off. It asks to load one AppArmor profil
 launchroom's build container only:
 
 ```text
-launchroom: This server restricts user namespaces (Ubuntu 23.10 and later), and builds need one. Allow it for launchroom's build container only (AppArmor profile /etc/apparmor.d/launchroom-buildkit)? [Y/n]
+? This server restricts user namespaces (Ubuntu 23.10 and later), and builds need one. Allow it for launchroom's build container only (AppArmor profile /etc/apparmor.d/launchroom-buildkit)? [Y/n]
 ```
 
 Enter or `y` writes `/etc/apparmor.d/launchroom-buildkit` and loads it with `apparmor_parser`. AppArmor loads it again

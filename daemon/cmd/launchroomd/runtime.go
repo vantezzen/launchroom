@@ -23,6 +23,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/access"
 	"github.com/vantezzen/launchroom/daemon/internal/ambassadord"
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
+	"github.com/vantezzen/launchroom/daemon/internal/bucketmirror"
 	"github.com/vantezzen/launchroom/daemon/internal/build"
 	"github.com/vantezzen/launchroom/daemon/internal/build/buildkitd"
 	"github.com/vantezzen/launchroom/daemon/internal/cleanup"
@@ -180,6 +181,9 @@ type daemonRuntime struct {
 	// a walArchive (point-in-time recovery, docs/14 §10). Both nil without exec support.
 	backupEngine *backup.Engine
 	walArchive   *backup.WalArchiver
+	// bucketMirror keeps the standby copies of Bucket services whose primary
+	// runs here in sync (D160); nil without exec and volume support.
+	bucketMirror *bucketmirror.Manager
 
 	// launchroomd's own run, its self-watchdog and what it sees of Docker
 	// and its reconcile passes (Report.host.daemon/docker/reconcile, docs/03 §9).
@@ -742,6 +746,9 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	if rt.walArchive != nil {
 		rt.walArchive.Stop(ctx)
 	}
+	if rt.bucketMirror != nil {
+		rt.bucketMirror.Stop(ctx)
+	}
 	rt.monitor.Close()
 	rt.rec.StopWatchers()
 	if rt.daemonRun != nil && (err == nil || errors.Is(err, context.Canceled)) {
@@ -863,6 +870,9 @@ func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
 		rt.logship.Sync(ctx, cur.State)
 		if rt.walArchive != nil {
 			rt.walArchive.Sync(ctx, cur.State)
+		}
+		if rt.bucketMirror != nil {
+			rt.bucketMirror.Sync(ctx, cur.State)
 		}
 		end()
 		if rt.meshIP() != meshIP {
@@ -993,6 +1003,7 @@ func (rt *daemonRuntime) buildReport(ctx context.Context) *state.Report {
 		Hibernation:       rt.hib.Status(),
 		HibernationEvents: rt.hib.PendingEvents(),
 		StaticSites:       rt.staticStatus(),
+		BucketMirrors:     rt.bucketMirrorStatus(),
 	}
 }
 

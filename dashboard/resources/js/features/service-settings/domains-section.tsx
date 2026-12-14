@@ -9,6 +9,7 @@ import { DomainCard } from '@/features/domains/domain-card';
 import { DomainRouting } from '@/features/domains/domain-routing';
 import { ProtectionLine } from '@/features/domains/protection-line';
 import { summarizeDomains } from '@/features/domains/domain-steps';
+import { SetUpDnsBulk } from '@/features/domains/set-up-dns';
 import { deviceKind, deviceStatus } from '@/features/servers/format';
 import { PublicEntryDomainNotice } from '@/features/servers/public-entry';
 import { ServerStatus } from '@/features/servers/server-status';
@@ -115,6 +116,14 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
     const port = settings.deploy.port ?? settings.detected?.port ?? null;
     const domains = visibleDomains(settings.domains);
     const summary = summarizeDomains(domains);
+    // Several domains still waiting for DNS in a zone the token covers: one plan for all (D156).
+    const dnsReady = domains
+        .filter(
+            (domain) =>
+                domain.dnsSetup === 'ready' &&
+                domain.verification?.status !== 'ok',
+        )
+        .map((domain) => domain.id);
 
     return (
         <SettingsPage
@@ -130,13 +139,18 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
             }
             actions={
                 canUpdate && (
-                    <Button
-                        data-setting="add-domain"
-                        onClick={() => setAdding(true)}
-                    >
-                        <Plus />
-                        Add domain
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {dnsReady.length > 1 && (
+                            <SetUpDnsBulk domainIds={dnsReady} />
+                        )}
+                        <Button
+                            data-setting="add-domain"
+                            onClick={() => setAdding(true)}
+                        >
+                            <Plus />
+                            Add domain
+                        </Button>
+                    </div>
                 )
             }
         >

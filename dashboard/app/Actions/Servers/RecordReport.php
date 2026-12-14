@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Servers;
 
 use App\Actions\Backups\RecordWalArchives;
+use App\Actions\Buckets\RecordBucketMirrors;
 use App\Actions\Hibernation\RecordHibernation;
 use App\Actions\Hibernation\RecordStartSamples;
 use App\Actions\Mesh\RecordMeshStatus;
@@ -94,6 +95,7 @@ final readonly class RecordReport
         private RecordHibernation $hibernation,
         private RecordStartSamples $startSamples,
         private ObserveIngressSwitch $ingressSwitch,
+        private RecordBucketMirrors $bucketMirrors,
     ) {}
 
     public function handle(Server $server, Report $report): bool
@@ -274,6 +276,11 @@ final readonly class RecordReport
 
         if ($result === null) {
             return false;
+        }
+
+        // Standby copies of Bucket services (D160), from a current report only.
+        if (is_array($report->bucketMirrors)) {
+            $this->bucketMirrors->handle($server, $report->bucketMirrors);
         }
 
         foreach ($result['advance'] as $deploymentId) {

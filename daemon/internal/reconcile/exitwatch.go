@@ -160,6 +160,13 @@ func (r *Reconciler) exitSeen(ctx context.Context, wl state.WorkloadID, id strin
 		r.mu.Unlock()
 		return // the pass reported it already
 	}
+	// A run that started and ended between two passes (a scheduled cron's
+	// run of a second): report its start first, so the dashboard pairs the
+	// exit with this run and not with the one before.
+	if err == nil && c.StartedAt.After(m.startedAt) && !c.StartedAt.After(at) {
+		r.startLocked(wl, &m, m.restarts, c)
+		m.startedAt, m.restarts = c.StartedAt, c.RestartCount
+	}
 	run.until = at
 	if !m.startedAt.After(at) {
 		run.since = m.startedAt

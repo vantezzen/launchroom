@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Ingress;
 
+use App\Data\Domains\DomainBotCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
@@ -101,6 +102,9 @@ final class DomainRoute
      *   page for its prefix; a removed one loses its rule);
      * - the rate limit (D147), on routes that proxy to the app or serve
      *   its files;
+     * - bot protection (D158), on routes that serve the app or its files to
+     *   anyone: never with preview or environment protection (forward auth
+     *   answers first there);
      * - a static route (D149) keeps every rule but a second port (files have
      *   no ports); a path to a static service serves that service's files.
      *
@@ -146,6 +150,7 @@ final class DomainRoute
             $route->protection = null;
             $route->loadBalancing = null;
             $route->rateLimit = null;
+            $route->botCheck = null;
             $route->static = null;
 
             return $route;
@@ -164,6 +169,13 @@ final class DomainRoute
         // `rateLimit` feature lose it in FeatureGate::downgrade (fail open).
         if ($domain->rateLimit instanceof DomainRateLimitData && ! $route->stopped && ! $route->maintenance) {
             $route->rateLimit = $domain->rateLimit->toRoute();
+        }
+
+        // Bot protection (D158): launchroomd refuses it beside forward auth.
+        // Edges without the `botCheck` feature lose it in FeatureGate::downgrade
+        // (fail open).
+        if ($domain->botCheck instanceof DomainBotCheckData && ! $route->stopped && ! $route->maintenance && $route->protection === null && $route->clientAuth === null) {
+            $route->botCheck = $domain->botCheck->toRoute();
         }
 
         if ($rules && ! $route->stopped && ! $route->maintenance && $domain->paths !== []) {

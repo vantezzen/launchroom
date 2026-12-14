@@ -35,5 +35,7 @@ final class ServiceResource extends Data
         public array $volumes = [],
         /** When it was stopped (null: not stopped). */
         public ?string $stoppedAt = null,
+        /** The CPU-bound hint, while the dashboard shows it (D153). */
+        public ?ApiReplicaHintData $replicaHint = null,
     ) {}
 }

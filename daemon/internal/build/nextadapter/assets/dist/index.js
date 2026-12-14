@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { installCacheHandler } from './cache-install.js';
 import { applyLaunchroomConfig, logConfigResult } from './config.js';
 import { finalize } from './finalize.js';
 import { buildManifest, MANIFEST_FILE } from './manifest.js';
 import { ADAPTER_NAME } from './version.js';
 export { applyLaunchroomConfig } from './config.js';
+export { CACHE_DIR, cacheHandlerPaths, installCacheHandler, isLaunchroomHandler } from './cache-install.js';
 export { finalize, FinalizeError } from './finalize.js';
 export { buildManifest, summarize, MANIFEST_FILE, SUMMARY_MARKER } from './manifest.js';
 export { VERSION } from './version.js';
@@ -134,6 +136,10 @@ export function createAdapter(options = {}) {
         modifyConfig(config, ctx) {
             const context = completeConfigContext(ctx, env);
             const result = applyLaunchroomConfig(config, context, env);
+            // Next traces the handlers from the config it builds with, so they
+            // must exist before modifyConfig returns.
+            if (result.cacheInstall)
+                installCacheHandler(result.cacheInstall.projectDir, result.cacheInstall.deploymentId);
             modified = result.config;
             // modifyConfig runs for every command that loads next.config; log once per build.
             if (context.phase === 'phase-production-build' && !logged) {

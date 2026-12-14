@@ -1,0 +1,52 @@
+schema: launchroom.external-service/v1
+id: supabase-api
+name: Supabase API
+category: database
+logo: supabase
+service_name: supabase
+docs: https://supabase.com/docs/guides/api/api-keys
+keywords: [auth, storage, realtime]
+kind: api
+variables:
+    - key: SUPABASE_URL
+      label: Project URL
+      secret: false
+      placeholder: https://abcdefghijklmnop.supabase.co
+      hint: Supabase → your project → Connect → App frameworks.
+      aliases: [NEXT_PUBLIC_SUPABASE_URL, VITE_SUPABASE_URL]
+    - key: SUPABASE_PUBLISHABLE_KEY
+      label: Publishable key
+      secret: false
+      placeholder: sb_publishable_…
+      hint: Or the legacy anon key.
+      aliases:
+          [
+              NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+              VITE_SUPABASE_PUBLISHABLE_KEY,
+              SUPABASE_ANON_KEY,
+              NEXT_PUBLIC_SUPABASE_ANON_KEY,
+          ]
+    - key: SUPABASE_SECRET_KEY
+      label: Secret key
+      required: false
+      placeholder: sb_secret_…
+      hint: Server code only. Or the legacy service_role key.
+      aliases: [SUPABASE_SERVICE_ROLE_KEY]
+# Not checked. No host signal: the database URL's host is supabase.co too
+# (the Supabase database preset).
+detect:
+    keys:
+        [
+            SUPABASE_URL,
+            NEXT_PUBLIC_SUPABASE_URL,
+            VITE_SUPABASE_URL,
+            SUPABASE_PUBLISHABLE_KEY,
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+            SUPABASE_ANON_KEY,
+            NEXT_PUBLIC_SUPABASE_ANON_KEY,
+            SUPABASE_SECRET_KEY,
+            SUPABASE_SERVICE_ROLE_KEY,
+        ]
+    values:
+        - { variable: SUPABASE_PUBLISHABLE_KEY, pattern: '^sb_publishable_' }
+        - { variable: SUPABASE_SECRET_KEY, pattern: '^sb_secret_' }

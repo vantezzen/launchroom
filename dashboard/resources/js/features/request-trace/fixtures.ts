@@ -75,6 +75,7 @@ const base: RequestTrace = {
     firewallHref: `/p/${P}/${E}/s/${S}/settings/firewall`,
     allow: null,
     wake: null,
+    bot: null,
 };
 
 const sqli: App.Data.Security.WafRuleData[] = [
@@ -222,6 +223,20 @@ export const TRACE_FIXTURES = {
         wake: { outcome: 'wake_screen', ms: 1_000 },
         summary:
             'web was hibernating, so the edge showed the wake screen while it woke up.',
+    },
+
+    /** The edge's bot protection showed its check page (D158). */
+    botChallenged: {
+        ...base,
+        origin: 'edge',
+        edgeTimeUs: 300,
+        upstreamTimeUs: null,
+        attempts: null,
+        upstreamServer: null,
+        endsAt: 'edge',
+        bot: 'challenged',
+        summary:
+            'The edge’s bot protection showed this visitor its check page. The app didn’t see this request.',
     },
 
     /** The service is stopped. */

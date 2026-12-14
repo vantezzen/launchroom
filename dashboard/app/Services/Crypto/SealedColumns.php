@@ -11,6 +11,7 @@ use App\Models\AuditSink;
 use App\Models\Backups\BackupDestination;
 use App\Models\Buckets\BucketBacking;
 use App\Models\DaemonClientCa;
+use App\Models\Dns\DnsConnection;
 use App\Models\Dockerfiles\AiProviderSettings;
 use App\Models\Git\GitConnection;
 use App\Models\Git\GitHubApp;
@@ -21,6 +22,7 @@ use App\Models\Mesh\MeshCredential;
 use App\Models\ProjectKey;
 use App\Models\Registry\RegistryCredential;
 use App\Models\Registry\RegistryStorage;
+use App\Models\Security\BotCheckKey;
 use App\Models\Traces\TraceKey;
 use App\Models\Transfers\DataTransfer;
 use Illuminate\Database\Eloquent\Model;
@@ -57,6 +59,8 @@ final readonly class SealedColumns
         ImportSource::class,
         ImportRun::class,
         BucketBacking::class,
+        DnsConnection::class,
+        BotCheckKey::class,
     ];
 
     public function __construct(

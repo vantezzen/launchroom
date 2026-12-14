@@ -23,6 +23,7 @@ import {
     allowLabel,
     uncoveredNote,
 } from './exclusion-draft';
+import { botCheckLine } from './bot-check-line';
 import { card, SERIES_COLOR } from './format';
 import { formatCompact, listNames, plural } from '@/lib/format';
 
@@ -101,6 +102,19 @@ export function FirewallSection({
                         className="type-small text-muted-foreground"
                     >
                         {rateLimitLine(summary, firewall.range)}
+                    </p>
+                )}
+
+                {botCheckLine(summary.botCheck, rangeWords(firewall.range)) !==
+                    null && (
+                    <p
+                        data-bot-check-line
+                        className="type-small text-muted-foreground"
+                    >
+                        {botCheckLine(
+                            summary.botCheck,
+                            rangeWords(firewall.range),
+                        )}
                     </p>
                 )}
 

@@ -9,6 +9,7 @@ use App\Contracts\DnsZoneResolver;
 use App\Contracts\Git\TrackedRefs;
 use App\Contracts\ImageDigestResolver;
 use App\Contracts\PublicDnsResolver;
+use App\Contracts\SmtpProbe;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Drivers\StorageEngines\StorageEngines;
 use App\Http\Routing\TeamScopedBindings;
@@ -35,6 +36,7 @@ use App\Services\Crypto\ProjectKeyring;
 use App\Services\Crypto\Signer;
 use App\Services\Crypto\SigningKeyFile;
 use App\Services\Dns\UdpDnsResolver;
+use App\Services\External\StreamSmtpProbe;
 use App\Services\Git\ServiceTrackedRefs;
 use App\Services\Http\SafeHttpClient;
 use App\Services\Http\SystemDnsResolver;
@@ -65,6 +67,7 @@ final class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+        $this->app->bind(SmtpProbe::class, StreamSmtpProbe::class);
 
         $this->app->bind(UrlGuard::class, fn (Application $app): UrlGuard => new UrlGuard(
             resolver: $app->make(DnsResolver::class),

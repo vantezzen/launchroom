@@ -74,6 +74,15 @@ final class DatabaseSuggestions
             $suggestions[] = ['engine' => DatabaseEngine::ClickHouse, 'reason' => "{$analytics} in {$source}"];
         }
 
+        // Laravel Scout's driver, or the Meilisearch clients' own names (D161).
+        $search = strtolower($variables['SCOUT_DRIVER'] ?? '') === 'meilisearch'
+            ? 'SCOUT_DRIVER=meilisearch'
+            : self::first($keys, ['MEILISEARCH_HOST', 'MEILI_HOST', 'MEILI_MASTER_KEY', 'MEILISEARCH_KEY', 'MEILISEARCH_API_KEY']);
+
+        if ($search !== null) {
+            $suggestions[] = ['engine' => DatabaseEngine::Meilisearch, 'reason' => "{$search} in {$source}"];
+        }
+
         return $suggestions;
     }
 

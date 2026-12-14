@@ -99,3 +99,20 @@ test('a blueprint creates crons, several domains, per-app repositories, preview 
     expect($apiBase)->toHaveCount(2)
         ->and($apiBase->map(fn (Variable $v): bool => $v->targets->sole()->all_previews)->sort()->values()->all())->toBe([false, true]);
 });
+
+test('a blueprint creates a cron of an image service that runs the same image (D152)', function (): void {
+    $blueprint = new ProjectBlueprint('Wiki', [
+        new BlueprintService(key: 'wiki', name: 'wiki', kind: ServiceKind::Image, image: 'ghcr.io/acme/wiki:2.4', port: 3000, public: true),
+        new BlueprintService(key: 'cleanup', name: 'cleanup', kind: ServiceKind::Cron, parent: 'wiki', startCommand: ['node', 'jobs/cleanup.js'], schedule: new ScheduleSettings('*/15 * * * *')),
+    ]);
+
+    $project = resolve(CreateProjectFromBlueprint::class)->handle($this->team, 'Wiki', $blueprint, null, null, ['source' => 'template'], $this->owner, AuditActor::user($this->owner));
+    $services = Service::query()->where('project_id', $project->id)->get()->keyBy('slug');
+    $cron = ServiceInstance::query()->where('service_id', $services['cleanup']->id)->sole();
+
+    expect($services['cleanup']->kind)->toBe(ServiceKind::Cron)
+        ->and($services['cleanup']->parent_service_id)->toBe($services['wiki']->id)
+        ->and($services['cleanup']->source->reference ?? null)->toBe('ghcr.io/acme/wiki:2.4')
+        ->and($cron->deploy->startCommand)->toBe(['node', 'jobs/cleanup.js'])
+        ->and($cron->deploy->schedule?->cron)->toBe('*/15 * * * *');
+});

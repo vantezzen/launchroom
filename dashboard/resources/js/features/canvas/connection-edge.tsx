@@ -61,9 +61,15 @@ export function ConnectionEdge({
         LABEL_MIN_WIDTH,
         Math.abs(targetX - sourceX) - LABEL_GAP_MARGIN,
     );
+    // A Next.js cache connection (D155) says what it is, not its two variables.
     const label =
         data && (data.type === 'connection' || data.type === 'inherited')
-            ? edgeLabel(data.variables)
+            ? data.style === 'next-cache'
+                ? 'Next.js cache'
+                : data.absent
+                  ? // An external service without values here (D159).
+                    'No values here'
+                  : edgeLabel(data.variables)
             : null;
 
     return (

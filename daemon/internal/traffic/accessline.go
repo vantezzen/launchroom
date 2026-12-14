@@ -14,6 +14,20 @@ const (
 	// FieldRateLimit is "limited" or "detected" on a request over a route's
 	// rate limit (D147), empty otherwise.
 	FieldRateLimit = "lr_rl"
+	// FieldBotCheck is what a route's bot check did with the request
+	// (D158): challenged, passed, failed, crawler, detected or pass; empty
+	// when it didn't look at it.
+	FieldBotCheck = "lr_bot"
+)
+
+// Values of FieldBotCheck that are counted (the edge's lr_bot_check var;
+// "pass", a valid pass cookie, isn't).
+const (
+	BotChallenged = "challenged"
+	BotPassed     = "passed"
+	BotFailed     = "failed"
+	BotCrawler    = "crawler"
+	BotDetected   = "detected"
 )
 
 // Values of FieldRateLimit (the edge's lr_rate_limit var).
@@ -54,6 +68,7 @@ type accessLine struct {
 	Referer  string  `json:"lr_referer"` // FieldReferer
 	Agent    string  `json:"lr_agent"`   // FieldAgent
 	RateLim  string  `json:"lr_rl"`      // FieldRateLimit
+	Bot      string  `json:"lr_bot"`     // FieldBotCheck
 	Status   int     `json:"status"`
 	Duration float64 `json:"duration"` // seconds
 	Size     int64   `json:"size"`

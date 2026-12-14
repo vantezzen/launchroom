@@ -8,6 +8,7 @@
     "inventory",
     "web-firewall",
     "firewall-exceptions",
+    "bot-protection",
     "investigations",
     "responding-to-a-vulnerability",
     "privacy-and-data"

@@ -1,0 +1,26 @@
+schema: launchroom.external-service/v1
+id: mistral
+name: Mistral AI
+category: ai
+logo: mistralai
+service_name: mistral
+docs: https://docs.mistral.ai/api
+keywords: [llm, le chat]
+kind: api
+variables:
+    - key: MISTRAL_API_KEY
+      label: API key
+      hint: Mistral Studio → API keys.
+check:
+    url: https://api.mistral.ai/v1/models
+    headers:
+        Authorization: 'Bearer {MISTRAL_API_KEY}'
+    outcomes:
+        - {
+              status: [2xx],
+              result: passed,
+              message: 'Mistral accepted the key.',
+          }
+        - { status: [401], result: failed, message: 'Mistral refused the key.' }
+detect:
+    keys: [MISTRAL_API_KEY]

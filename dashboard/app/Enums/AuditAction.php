@@ -126,6 +126,22 @@ enum AuditAction: string
     case ServiceStorageMoved = 'service.storage_moved';
     /** The provider's keys or the previews choice of a Bucket service changed (D150); meta what, never keys. */
     case ServiceStorageChanged = 'service.storage_changed';
+    /** A Bucket service keeps a standby copy on another server (D160); meta environment, server. */
+    case ServiceBucketCopyAdded = 'service.bucket_copy_added';
+    /** A Bucket service's standby copy was removed (D160); meta environment, server. */
+    case ServiceBucketCopyRemoved = 'service.bucket_copy_removed';
+    /** Deletions the copy's guard held back were confirmed (D160); meta environment, count. */
+    case ServiceBucketCopyDeletesApproved = 'service.bucket_copy_deletes_approved';
+    /** A Bucket service switched to its copy while its server was offline (D160); meta environment, from, to, lastSyncedAt, objectsBehind. */
+    case ServiceBucketCopyUsed = 'service.bucket_copy_used';
+    /** An external service's values in an environment were saved (D159); meta environment, field names and the check's outcome, never values. */
+    case ServiceExternalValuesSaved = 'service.external_values_saved';
+    /** An external service's values were checked on demand (D159); meta environment and outcome. */
+    case ServiceExternalChecked = 'service.external_checked';
+    /** Which values an external service has in previews changed (D159); meta from/to. */
+    case ServiceExternalPreviewsChanged = 'service.external_previews_changed';
+    /** Variables found in apps became an external service (D162); meta preset, services, environments and variable names, never values. */
+    case ServiceExternalFromVariables = 'service.external_from_variables';
     case ServiceStopped = 'service.stopped';
     case ServiceStarted = 'service.started';
     case ServiceRestarted = 'service.restarted';
@@ -293,4 +309,9 @@ enum AuditAction: string
     case ServerIngressSwitched = 'server.ingress_switched';
     case ServerIngressSwitchedBack = 'server.ingress_switched_back';
     case ServerIngressSwitchBlocked = 'server.ingress_switch_blocked';
+
+    // Set up DNS (D156): the provider and zone names, record names and types, never the token or other records' values.
+    case DnsConnectionSaved = 'dns.connection_saved';
+    case DnsConnectionRemoved = 'dns.connection_removed';
+    case DomainDnsRecordsApplied = 'domain.dns_records_applied';
 }

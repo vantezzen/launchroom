@@ -61,7 +61,8 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		}
 	}
 	env := map[string]any{"id": "env_1", "projectId": "prj_1", "name": "production", "slug": "production", "kind": "production", "revision": 3, "autoDeployPaused": false, "dashboardUrl": "http://x/p/prj_1/env_1"}
-	svc := map[string]any{"id": "svc_1", "environmentId": "env_1", "name": "web", "slug": "web", "kind": "app", "status": "live", "urls": []any{"https://web.example"}, "dashboardUrl": "http://x/p/prj_1/env_1/s/svc_1", "activeDeployment": nil, "latestDeployment": nil}
+	svc := map[string]any{"id": "svc_1", "environmentId": "env_1", "name": "web", "slug": "web", "kind": "app", "status": "live", "urls": []any{"https://web.example"}, "dashboardUrl": "http://x/p/prj_1/env_1/s/svc_1", "activeDeployment": nil, "latestDeployment": nil,
+		"replicaHint": map[string]any{"title": "web could use another replica", "detail": "Its replica used 95% of its CPU over the last hour.", "replicas": 1, "since": "2026-12-13T10:00:00Z"}}
 	mux.HandleFunc("POST /api/v1/cli/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -367,6 +368,9 @@ func TestLinkAndStatus(t *testing.T) {
 	}
 	if code := h.run("status"); code != 0 || !strings.Contains(h.out.String(), "web") {
 		t.Fatalf("human status: %d %s", code, h.out)
+	}
+	if !strings.Contains(h.out.String(), "web could use another replica. Its replica used 95% of its CPU over the last hour.") {
+		t.Fatalf("status without the replica hint: %s", h.out)
 	}
 }
 

@@ -29,6 +29,7 @@ final class Report extends Data
      * @param  array<string, mixed>|null|Optional  $metrics
      * @param  list<WorkloadEvent>|null|Optional  $events
      * @param  list<StaticSiteStatus>|null|Optional  $staticSites
+     * @param  list<BucketMirrorStatus>|null|Optional  $bucketMirrors
      */
     public function __construct(
         #[In([ProtocolDocument::API_VERSION])]
@@ -81,6 +82,8 @@ final class Report extends Data
         public array|null|Optional $hibernationEvents = new Optional,
         /** The state of every static site of the current NodeState (D149), a full snapshot, recorded by App\Actions\Servers\RecordStaticSites. */
         public array|null|Optional $staticSites = new Optional,
+        /** The sync state of every bucket mirror of the current NodeState (D160), recorded by App\Actions\Buckets\RecordBucketMirrors. */
+        public array|null|Optional $bucketMirrors = new Optional,
     ) {}
 
     /**
@@ -143,6 +146,7 @@ final class Report extends Data
             'hibernation.*.lastWake.outcome' => ['sometimes', 'string', 'in:ready,refused,failed'],
             'hibernation.*.lastWake.readyMs' => ['sometimes', 'integer', 'min:0'],
             'staticSites' => ['sometimes', 'nullable', 'array', 'max:'.Limits::LIST_ITEMS],
+            'bucketMirrors' => ['sometimes', 'nullable', 'array', 'max:'.Limits::BUCKET_MIRRORS],
             'hibernationEvents' => ['sometimes', 'nullable', 'array', 'max:64'],
             'hibernationEvents.*.seq' => ['required', 'integer', 'min:1'],
             'hibernationEvents.*.group' => ['required', 'string', 'regex:'.Grammar::HIBERNATION_KEY],

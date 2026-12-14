@@ -14,6 +14,7 @@ use App\Data\Traces\TraceServerData;
 use App\Data\Traces\TraceWakeData;
 use App\Enums\Security\WafCategory;
 use App\Enums\Security\WafMode;
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceFirewallOutcome;
 use App\Enums\Traces\TraceOrigin;
@@ -124,6 +125,7 @@ final readonly class RequestTraceView
                 ? $this->allow($trace, $ref->href)
                 : null,
             wake: $trace->wake instanceof TraceWake ? new TraceWakeData($trace->wake, $trace->wakeMs ?? 0) : null,
+            bot: $trace->bot,
         );
     }
 
@@ -270,6 +272,10 @@ final readonly class RequestTraceView
             TraceOrigin::AccessRefused => 'Sign-in protection refused this request.',
             // The edge answers 429 itself only for a domain's rate limit (D147).
             TraceOrigin::Edge => match (true) {
+                // Bot protection (D158): the check page, its solve endpoint.
+                $trace->bot === TraceBot::Challenged => 'The edge’s bot protection showed this visitor its check page. The app didn’t see this request.',
+                $trace->bot === TraceBot::Passed => 'The visitor solved the bot check and got a pass for 7 days.',
+                $trace->bot === TraceBot::Failed => 'The bot check refused a wrong or expired answer.',
                 $trace->status === 429 => 'The domain’s rate limit answered this request: the visitor sent more requests than it allows.',
                 $static => 'Served by the edge from the deployment’s files.',
                 default => 'The edge answered this request itself.',
@@ -288,6 +294,15 @@ final readonly class RequestTraceView
             $sentence = "{$subject} was hibernating and woke in ".WakeDuration::text($trace->wakeMs).', then answered'.$status.'.';
         } elseif ($trace->wake === TraceWake::Woke && $trace->wakeMs !== null && $trace->origin !== TraceOrigin::Hibernating) {
             $sentence .= ' It waited '.WakeDuration::text($trace->wakeMs).' for '.$object.' to wake up.';
+        }
+
+        if ($trace->origin !== TraceOrigin::Edge) {
+            $sentence .= match ($trace->bot) {
+                TraceBot::Crawler => ' A search engine, verified by its address, went past the bot check.',
+                TraceBot::Detected => ' Bot protection (log only) would have shown the check page here.',
+                TraceBot::Pass => ' The visitor had passed the bot check earlier.',
+                default => '',
+            };
         }
 
         if ($trace->origin === TraceOrigin::UpstreamFailure && $trace->attempts !== null && $trace->attempts > 1) {

@@ -6,7 +6,7 @@ launchroom itself does **not** need the npm package: launchroomd embeds a vendor
 
 1. Edit `src/` and `test/`, then run `make test-next-adapter` (Docker).
 2. If the behaviour changed, bump `version` in `package.json` **and** `src/version.ts` (a unit test keeps them equal).
-3. `make next-adapter`. This rebuilds, tests and vendors `dist/*.js` plus a minimal `package.json` into `daemon/internal/build/nextadapter/assets`, and rewrites `SHA256SUMS`.
+3. `make next-adapter`. This rebuilds, tests and vendors `dist/*.js`, `dist/cache/*.mjs` plus a minimal `package.json` into `daemon/internal/build/nextadapter/assets`, and rewrites `SHA256SUMS`.
 4. `nextadapter.Version` follows on its own: launchroomd reads it from the vendored `package.json`. `make test-daemon` checks that the vendored files match `SHA256SUMS`, that the vendored version matches `packages/next-adapter`, that the summary marker matches, and that the summary fields match `NextBuildInfo`.
 5. If the manifest summary changed, update `NextBuildInfo` (`daemon/internal/state/build_results.go`), the parser (`daemon/internal/build/next.go`), `make gen-protocol` and `protocol/CHANGELOG.md`.
 6. If the preset behaviour changed, bump the `nextjs` preset version (`daemon/internal/build/presets/frameworks.go`).

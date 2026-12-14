@@ -52,6 +52,7 @@ final readonly class RailwayInventory
         '~(^|/)redis(:|@|$)~' => SourceDatabaseEngine::Redis,
         '~(^|/)valkey(:|@|$)~' => SourceDatabaseEngine::Valkey,
         '~(^|/)clickhouse(-server)?(:|@|$)~' => SourceDatabaseEngine::ClickHouse,
+        '~(^|/)getmeili/meilisearch(:|@|$)~' => SourceDatabaseEngine::Meilisearch,
     ];
 
     /**
@@ -66,6 +67,7 @@ final readonly class RailwayInventory
         'redis' => [['REDISUSER'], ['REDISPASSWORD', 'REDIS_PASSWORD'], [], ['REDIS_URL', 'REDIS_PRIVATE_URL'], ['REDIS_PUBLIC_URL'], 'redis'],
         'valkey' => [['VALKEY_USER', 'REDISUSER'], ['VALKEY_PASSWORD', 'REDISPASSWORD', 'REDIS_PASSWORD'], [], ['VALKEY_URL', 'REDIS_URL'], ['VALKEY_PUBLIC_URL', 'REDIS_PUBLIC_URL'], 'redis'],
         'clickhouse' => [['CLICKHOUSE_USER'], ['CLICKHOUSE_PASSWORD'], ['CLICKHOUSE_DB'], ['CLICKHOUSE_URL'], ['CLICKHOUSE_PUBLIC_URL'], 'clickhouse'],
+        'meilisearch' => [[], ['MEILI_MASTER_KEY'], [], ['MEILI_PRIVATE_URL'], ['MEILI_PUBLIC_URL'], 'http'],
     ];
 
     private const string PLACEHOLDER = '/\$\{\{\s*([^{}]+?)\s*\}\}/';

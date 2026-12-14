@@ -1,0 +1,29 @@
+schema: launchroom.external-service/v1
+id: twilio
+name: Twilio
+category: messaging
+logo: twilio
+service_name: twilio
+docs: https://www.twilio.com/docs/usage/secure-credentials
+keywords: [sms, voice, whatsapp]
+kind: api
+variables:
+    - key: TWILIO_ACCOUNT_SID
+      label: Account SID
+      secret: false
+      placeholder: AC…
+      hint: Twilio Console → Account info.
+    - key: TWILIO_AUTH_TOKEN
+      label: Auth token
+    - key: TWILIO_PHONE_NUMBER
+      label: Phone number
+      secret: false
+      required: false
+      placeholder: '+15005550006'
+      # laravel-notification-channels/twilio.
+      laravel: [TWILIO_FROM]
+# Not checked: the account's API path carries the SID.
+detect:
+    keys: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN]
+    values:
+        - { variable: TWILIO_ACCOUNT_SID, pattern: '^AC[0-9a-f]{32}$' }

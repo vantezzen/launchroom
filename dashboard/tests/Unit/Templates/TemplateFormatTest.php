@@ -8,6 +8,7 @@ use App\Data\Blueprints\ProjectBlueprint;
 use App\Data\Templates\TemplateChangeData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\HealthcheckType;
+use App\Enums\ServiceKind;
 use App\Support\Blueprints\BlueprintPreview;
 use App\Support\Compose\ComposeTranslator;
 use App\Support\Compose\TranslationOptions;
@@ -238,4 +239,37 @@ test('an update that changes firewall exceptions names them on their own', funct
 
     expect(array_map(static fn (TemplateChangeData $change): string => $change->subject, $changes))->toBe(['Firewall exceptions of web'])
         ->and($changes[0]->detail)->toBe('911100, 920340 under /dav/ → 911100, 920340, 920640 under /dav/');
+});
+
+test('a template process with a schedule is a cron, also of an image service (D152)', function (): void {
+    $services = <<<'YAML'
+            web:
+                image: ghcr.io/acme/wiki:2.4
+                ports: ['3000']
+            cleanup:
+                image: ghcr.io/acme/wiki:2.4
+                command: ['node', 'jobs/cleanup.js']
+                x-launchroom:
+                    parent: web
+                    schedule: '@hourly'
+            report:
+                image: ghcr.io/acme/wiki:2.4
+                command: ['node', 'jobs/report.js']
+                x-launchroom:
+                    parent: web
+                    schedule: {cron: '0 6 * * 1', timeZone: Europe/Berlin, timeoutSeconds: 600}
+        YAML;
+
+    $cleanup = formatService($services, 'cleanup');
+    $report = formatService($services, 'report');
+
+    expect(formatProblems($services))->toBe([])
+        ->and($cleanup->kind)->toBe(ServiceKind::Cron)
+        ->and($cleanup->parent)->toBe('web')
+        ->and($cleanup->startCommand)->toBe(['node', 'jobs/cleanup.js'])
+        ->and($cleanup->schedule?->cron)->toBe('0 * * * *')
+        ->and($cleanup->image)->toBeNull()
+        ->and($report->schedule?->timeZone)->toBe('Europe/Berlin')
+        ->and($report->schedule?->timeoutSeconds)->toBe(600)
+        ->and(implode("\n", formatProblems(str_replace("'@hourly'", "'0 25 * * *'", $services))))->toContain('cleanup: Its schedule is not valid: hour 25 is outside 0-23.');
 });

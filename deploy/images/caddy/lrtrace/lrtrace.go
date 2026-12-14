@@ -50,6 +50,8 @@ const (
 	// The hibernation module's outcome and time held (docs/24 §6.4).
 	varWake   = "lr_wake"
 	varWakeMs = "lr_wake_ms"
+	// varBot is the bot protection module's mark (lr_bot_check, D158).
+	varBot = "lr_bot_check"
 	// varService overrides the route's service for a path that proxies to
 	// another service of the environment (D127).
 	varService = "lr_service"
@@ -391,6 +393,7 @@ func (h *Handler) fields(r *http.Request, st *reqState, status int, handlerErr e
 	}
 
 	f.Wake = wakeOf(r)
+	f.Bot = botOf(r)
 
 	if fwSeen {
 		fw := &format.Firewall{Mode: format.FirewallModeBlock, Outcome: format.FirewallClean, Score: uint8(min(max(fwScore, 0), math.MaxUint8)), Rules: fwRules} //nolint:gosec // clamped
@@ -420,6 +423,25 @@ func wakeOf(r *http.Request) *format.Wake {
 		ms = 0
 	}
 	return &format.Wake{Outcome: uint8(outcome), Ms: uint32(ms)} //nolint:gosec // range-checked above
+}
+
+// botOf is the bot protection module's outcome (0 when it didn't act).
+func botOf(r *http.Request) uint8 {
+	switch stringVar(r, varBot) {
+	case "challenged":
+		return format.BotChallenged
+	case "passed":
+		return format.BotPassed
+	case "failed":
+		return format.BotFailed
+	case "crawler":
+		return format.BotCrawler
+	case "detected":
+		return format.BotDetected
+	case "pass":
+		return format.BotPass
+	}
+	return 0
 }
 
 // failureOf classifies why the upstream (or forward auth) failed. The

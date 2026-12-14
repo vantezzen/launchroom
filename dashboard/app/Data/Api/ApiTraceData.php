@@ -6,6 +6,7 @@ namespace App\Data\Api;
 
 use App\Data\Security\SecurityServiceRefData;
 use App\Data\Traces\TraceFirewallData;
+use App\Enums\Traces\TraceBot;
 use App\Enums\Traces\TraceFailure;
 use App\Enums\Traces\TraceOrigin;
 use App\Enums\Traces\TraceStop;
@@ -13,7 +14,8 @@ use Spatie\LaravelData\Data;
 
 /**
  * A decoded ray (docs/23 §6–7), as the trace page shows it: the request,
- * where its time went (edge and app), the firewall's decision, the servers
+ * where its time went (edge and app), the firewall's and the bot
+ * protection's decisions, the servers
  * on its path, where it ended and the window of the service's logs around
  * it (`logsFrom`/`logsTo`, epoch seconds, for `listEnvironmentLogs` with
  * `q` = `requestId`).
@@ -57,5 +59,7 @@ final class ApiTraceData extends Data
         public ?int $logsTo,
         /** The trace page for this ray. */
         public string $dashboardUrl,
+        /** What the edge's bot protection did; null when it didn't look at the request. */
+        public ?TraceBot $bot = null,
     ) {}
 }

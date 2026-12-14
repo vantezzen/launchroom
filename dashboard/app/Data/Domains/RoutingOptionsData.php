@@ -17,6 +17,7 @@ final class RoutingOptionsData extends Data
      * @param  list<int>  $ports  declared and EXPOSEd ports, the main port first
      * @param  list<RoutingServiceData>  $services
      * @param  list<string>  $rateLimitUpdate  edges that can't apply rate limits yet (D147)
+     * @param  list<string>  $botCheckUpdate  edges that can't show the bot check yet (D158)
      */
     public function __construct(
         public array $ports,
@@ -27,5 +28,6 @@ final class RoutingOptionsData extends Data
         public ?string $protectionUrl,
         public RoutingLimitsData $limits = new RoutingLimitsData,
         public array $rateLimitUpdate = [],
+        public array $botCheckUpdate = [],
     ) {}
 }

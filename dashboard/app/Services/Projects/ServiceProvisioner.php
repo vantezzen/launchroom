@@ -16,6 +16,7 @@ use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Drivers\StorageEngines\StorageEngineDriver;
 use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\DomainKind;
+use App\Enums\EnvironmentKind;
 use App\Enums\PreviewStrategy;
 use App\Enums\Security\WafExclusionOrigin;
 use App\Enums\ServiceKind;
@@ -29,6 +30,7 @@ use App\Models\Volume;
 use App\Services\Buckets\BucketBackings;
 use App\Services\Domains\GeneratedDomains;
 use App\Services\Variables\VariableStore;
+use App\Support\NextCache\NextCache;
 
 /**
  * Creates a service's instance in one environment with everything it needs
@@ -63,7 +65,7 @@ final readonly class ServiceProvisioner
         $deploy = $template->deploy ?? $deploy ?? match (true) {
             $driver instanceof DatabaseEngineDriver => new DeploySettings(
                 port: $driver->port(),
-                startCommand: $driver->args($database->version),
+                startCommand: $this->engines->startCommand($database),
                 healthcheck: $driver->health(),
             ),
             $storage instanceof StorageEngineDriver => new DeploySettings(
@@ -75,13 +77,22 @@ final readonly class ServiceProvisioner
             default => new DeploySettings,
         };
 
+        // A preview's Next.js cache is half the size of its base's (D155).
+        $previewCache = $database?->isCache() === true && $environment->kind === EnvironmentKind::Preview;
+
+        if ($previewCache) {
+            $deploy = DeploySettings::from([...$deploy->toArray(), 'startCommand' => $this->engines->startCommand($database, preview: true)]);
+        }
+
         $instance = ServiceInstance::query()->create([
             'team_id' => $service->team_id,
             'environment_id' => $environment->id,
             'service_id' => $service->id,
             'build' => new BuildSettings,
-            'scaling' => new ScalingSettings,
+            // A cache (D155) needs its 64 MB and Valkey's own memory, not an app's 512 MB.
+            'scaling' => $database?->isCache() === true ? new ScalingSettings(cpus: NextCache::CPUS, memoryMb: NextCache::CONTAINER_MEMORY_MB) : new ScalingSettings,
             ...($template?->copyableSettings() ?? []),
+            ...($previewCache ? ['scaling' => ScalingSettings::from([...($template->scaling ?? new ScalingSettings(cpus: NextCache::CPUS))->toArray(), 'memoryMb' => NextCache::PREVIEW_CONTAINER_MEMORY_MB])] : []),
             'deploy' => $deploy,
             'preview_strategy' => $template->preview_strategy ?? ($service->kind->isStateful() ? PreviewStrategy::NewEmpty : null),
         ]);

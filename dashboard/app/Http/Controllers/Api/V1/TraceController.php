@@ -77,6 +77,7 @@ final class TraceController extends Controller
             logsFrom: $trace->service instanceof SecurityServiceRefData ? $receivedAt->subSeconds(self::LOG_WINDOW_SECONDS)->getTimestamp() : null,
             logsTo: $trace->service instanceof SecurityServiceRefData ? $receivedAt->addSeconds(self::LOG_WINDOW_SECONDS)->getTimestamp() : null,
             dashboardUrl: route('trace', ['t' => mb_substr(trim($input->value), 0, TraceCodec::MAX_INPUT)]),
+            bot: $trace->bot,
         ));
     }
 }

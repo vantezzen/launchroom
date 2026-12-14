@@ -8362,6 +8362,34 @@
                 ],
                 "additionalProperties": false
             },
+            "ApiReplicaHintData": {
+                "type": "object",
+                "description": "The CPU-bound hint of a service in the public API: shown while the dashboard shows it; the dashboard stages the replica.",
+                "properties": {
+                    "title": {
+                        "description": "\"web could use another replica\".",
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "replicas": {
+                        "description": "Replicas now; the hint suggests one more.",
+                        "type": "integer"
+                    },
+                    "since": {
+                        "description": "When it started holding (ISO 8601).",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "title",
+                    "detail",
+                    "replicas",
+                    "since"
+                ],
+                "additionalProperties": false
+            },
             "ApiTeamData": {
                 "type": "object",
                 "description": "The team a token is bound to, with the owner's role in it.",
@@ -8505,7 +8533,7 @@
             },
             "ApiTraceData": {
                 "type": "object",
-                "description": "A decoded ray, as the trace page shows it: the request, where its time went (edge and app), the firewall's decision, the servers on its path, where it ended and the window of the service's logs around it (`logsFrom`/`logsTo`, epoch seconds, for `listEnvironmentLogs` with `q` = `requestId`).",
+                "description": "A decoded ray, as the trace page shows it: the request, where its time went (edge and app), the firewall's and the bot protection's decisions, the servers on its path, where it ended and the window of the service's logs around it (`logsFrom`/`logsTo`, epoch seconds, for `listEnvironmentLogs` with `q` = `requestId`).",
                 "properties": {
                     "receivedAt": {
                         "description": "ISO 8601 UTC with milliseconds.",
@@ -8648,6 +8676,17 @@
                     "dashboardUrl": {
                         "description": "The trace page for this ray.",
                         "type": "string"
+                    },
+                    "bot": {
+                        "description": "What the edge's bot protection did; null when it didn't look at the request.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TraceBot"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -10743,6 +10782,15 @@
                 ],
                 "additionalProperties": false
             },
+            "DnsSetupOffer": {
+                "type": "string",
+                "enum": [
+                    "ready",
+                    "connect",
+                    "not_covered"
+                ],
+                "description": "Whether a custom domain offers Set up DNS (D156): `ready` when the team's connection can edit its zone, `connect` when its zone is at Cloudflare and there is no connection yet, `not_covered` when the connection's token doesn't reach the zone."
+            },
             "DomainKind": {
                 "type": "string",
                 "enum": [
@@ -11607,6 +11655,24 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "domainId": {
+                        "description": "The launchroom domain (`dom_…`), for Set up DNS.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dnsSetup": {
+                        "description": "Set up DNS through the team's DNS connection (D156); null: not offered.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DnsSetupOffer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -15124,7 +15190,8 @@
                     "database",
                     "worker",
                     "cron",
-                    "bucket"
+                    "bucket",
+                    "external"
                 ],
                 "description": "Service kinds."
             },
@@ -15192,6 +15259,17 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "replicaHint": {
+                        "description": "The CPU-bound hint, while the dashboard shows it (D153).",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ApiReplicaHintData"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -15242,6 +15320,7 @@
                     "keydb",
                     "dragonfly",
                     "clickhouse",
+                    "meilisearch",
                     "sqlite",
                     "libsql"
                 ],
@@ -15528,6 +15607,18 @@
                     "viewer"
                 ],
                 "description": "Team membership roles and the role matrix. This is the only place that maps roles to permissions."
+            },
+            "TraceBot": {
+                "type": "string",
+                "enum": [
+                    "challenged",
+                    "passed",
+                    "failed",
+                    "crawler",
+                    "detected",
+                    "pass"
+                ],
+                "description": "What the edge's bot protection did with a traced request: the outcome byte of the trace's `bot` field."
             },
             "TraceFailure": {
                 "type": "string",

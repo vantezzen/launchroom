@@ -44,6 +44,7 @@ function panel(overrides: Partial<Panel> = {}): Panel {
         cronRuns: [],
         runtime: null,
         update: null,
+        replicaHint: null,
         ...overrides,
     };
 }

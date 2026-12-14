@@ -10,10 +10,12 @@ use App\Enums\IngressCredentialPurpose;
 use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
 use App\Models\InstanceSettings;
+use App\Models\Security\BotCheckKey;
 use App\Models\Server;
 use App\Models\Traces\TraceKey;
 use App\Services\Instance\DashboardOrigin;
 use App\Services\NodeStates\FeatureGate;
+use App\Services\Security\BotCheckKeys;
 use App\Services\Traces\TraceKeys;
 use App\Support\Crypto\IngressSecretSealer;
 use App\Support\Hostname;
@@ -26,7 +28,9 @@ use App\Support\Network\IpClassifier;
  * edges an instance owner admitted (Server::isSharedEdge). Nothing is
  * sent unless the edge Caddy image has the modules (config
  * `launchroom.ingress.caddy_modules`). Every edge gets its own request
- * trace key (docs/23 §4; dropped for servers without `requestTrace`).
+ * trace key (docs/23 §4; dropped for servers without `requestTrace`), and
+ * every edge of a team the team's bot check key (D158; dropped for servers
+ * without `botCheck`).
  */
 final readonly class EdgeIngress
 {
@@ -37,6 +41,7 @@ final readonly class EdgeIngress
         private DnsCredentials $dnsCredentials,
         private CertStorage $certStorage,
         private TraceKeys $traceKeys,
+        private BotCheckKeys $botCheckKeys,
         private DashboardOrigin $origin,
     ) {}
 
@@ -126,6 +131,7 @@ final readonly class EdgeIngress
             storage: $shared ? $this->storage($server) : null,
             dns: $shared ? $this->dns($server) : null,
             trace: $this->trace($server),
+            botCheck: $this->botCheck($server),
         );
 
         return $spec->isEmpty() ? null : $spec;
@@ -151,6 +157,38 @@ final readonly class EdgeIngress
                 'keyId' => (string) $key->id,
             ]),
             'fingerprint' => TraceKeys::fingerprint($key),
+        ];
+    }
+
+    /**
+     * The team's bot check key, sealed to this edge (values `key`, `keyId`,
+     * and `previousKey`, `previousKeyId` for 7 days after a rotation).
+     * Provisioned outside rendering (App\Actions\Security\ProvisionBotCheckKeys).
+     *
+     * @return array{sealed: string, fingerprint: string}|null
+     */
+    private function botCheck(Server $server): ?array
+    {
+        $current = $server->hasRole(ServerRole::Edge) && FeatureGate::accepts($server, NodeStateField::IngressBotCheck)
+            ? $this->botCheckKeys->current($server->team_id)
+            : null;
+
+        if (! $current instanceof BotCheckKey) {
+            return null;
+        }
+
+        $previous = $this->botCheckKeys->previous($server->team_id);
+        $previous = $previous?->id === $current->id ? null : $previous;
+        $values = ['key' => $this->botCheckKeys->encoded($current), 'keyId' => (string) $current->id];
+
+        if ($previous instanceof BotCheckKey) {
+            $values['previousKey'] = $this->botCheckKeys->encoded($previous);
+            $values['previousKeyId'] = (string) $previous->id;
+        }
+
+        return [
+            'sealed' => IngressSecretSealer::seal($server->sealing_public_key, $server->public_id, IngressSecretSealer::BOT_CHECK, $values),
+            'fingerprint' => BotCheckKeys::fingerprint($current, $previous),
         ];
     }
 

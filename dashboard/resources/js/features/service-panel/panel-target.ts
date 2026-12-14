@@ -15,13 +15,20 @@ export type Pending = Target & { visit: number; serviceId: string };
 /**
  * Which tab a service opens on: the one asked for (the node's hover icons,
  * ⌘K, links), else always Deployments, so a click on a node lands in the
- * same place every time (docs/08 §2).
+ * same place every time (docs/08 §2). An external service never deploys
+ * (D159): it opens on its settings.
  */
-export function targetFor(explicit?: string): Target {
+export function targetFor(
+    explicit?: string,
+    kind?: App.Enums.ServiceKind,
+): Target {
     // Tab names arrive as strings from links and node icons; the route 404s
     // anything that isn't a tab.
     return {
-        tab: (explicit ?? 'deployments') as App.Enums.ServicePanelTab,
+        tab: (explicit ??
+            (kind === 'external'
+                ? 'settings'
+                : 'deployments')) as App.Enums.ServicePanelTab,
         section: null,
     };
 }
@@ -62,5 +69,6 @@ export function placeholderPanel(
         runtime: same?.runtime ?? null,
         cronRuns: same?.cronRuns ?? [],
         update: same?.update ?? null,
+        replicaHint: same?.replicaHint ?? null,
     };
 }

@@ -1,0 +1,57 @@
+---
+title: Set up DNS with Cloudflare
+description: Let launchroom create your domains' DNS records at Cloudflare with a token that can only change DNS, after you review every change.
+---
+
+When a domain's DNS is at Cloudflare, launchroom can create its records for you instead of you copying them by hand. You connect Cloudflare once for your team. After that, every custom domain in a zone the token reaches gets a **Set up DNS** button: launchroom shows exactly which records it would add, replace or remove, and changes nothing until you apply.
+
+## What launchroom may change
+
+- Only **A**, **AAAA** and **CNAME** records, and only for the names of your team's own domains (and the `www` name that redirects to one).
+- Never MX, TXT or any other record. The review lists them under **Stays as it is**.
+- It refuses, and says why, when changing a name's address would send mail or another service to your servers (an MX or SRV record points at that name), when Cloudflare marks a record read-only, or when the token can't reach the zone.
+
+## Connect Cloudflare
+
+Owners and admins do this once per team, in **Settings → DNS**.
+
+<Steps>
+<Step>
+### Create a token
+
+Press **Create token in Cloudflare**. Cloudflare opens its token form with two permissions filled in: **Zone → Zone → Read**, so launchroom can find the zone, and **Zone → DNS → Edit**, the only thing the token can change.
+</Step>
+<Step>
+### Choose the zones
+
+Under **Zone Resources**, pick **Include**, **Specific zone** and your domain. Add a row for each domain you want launchroom to set up. A token for all zones also works, but a token for the zones you need is safer. Then press **Continue to summary** and **Create Token**.
+</Step>
+<Step>
+### Paste the token
+
+Copy the token Cloudflare shows (it shows it once) and paste it into launchroom. launchroom checks it right away without changing anything and lists the zones it can reach: "Can change DNS for example.com and shop.dev". The token is stored encrypted, never shown again and never sent to your servers.
+</Step>
+</Steps>
+
+If you added a zone to the token later, press **Verify again**. **Replace token** swaps it for a new one; **Disconnect** removes it from launchroom (delete it in Cloudflare too, so it stops working there).
+
+An instance owner who already set a Cloudflare token for wildcard certificates (**Settings → Network**) can press **Use the certificate token instead**. launchroom copies it into the team's connection; the certificate token itself is never used to change a team's records.
+
+## Set up DNS for a domain
+
+1. Open the service's **Domains** page. A domain that waits for DNS shows **Let launchroom set the records** with **Set up DNS**.
+2. Review the changes, for example **Add CNAME shop → web-production.shop.apps.example.com** or **Replace A @ 203.0.113.9 → 198.51.100.4**. A subdomain gets a CNAME to the service's launchroom address, so it keeps working when you add or replace a server. The root domain gets A and AAAA records to your servers.
+3. Choose **Through Cloudflare** (the orange cloud) or leave it off for DNS only. It starts on when the records are proxied today, otherwise off. Turn it on when you use Cloudflare's cache or protection; see [Using Cloudflare](/docs/projects/using-cloudflare).
+4. Press **Apply**. launchroom makes all changes of a zone in one step at Cloudflare, so either all of them happen or none. It checks DNS again a few seconds later and the domain turns **Live** once the certificate is issued.
+
+If someone changed the records at Cloudflare between the review and **Apply**, launchroom stops and shows the new changes to review.
+
+Records launchroom creates carry the comment `launchroom: <domain id>` in Cloudflare, so you can tell them apart.
+
+## Several domains at once
+
+With two or more domains waiting for DNS, the **Domains** page offers **Set up DNS for 4 domains** (with your count). After an [import](/docs/migrate/import-projects), the **Switch domains** page offers the same for every imported domain in a zone the token reaches. It is one review and one confirm for all of them.
+
+## Other DNS providers
+
+Set up DNS works with Cloudflare for now. For other providers, launchroom shows the records to create and that provider's own steps; see [Domains and TLS](/docs/projects/domains-and-tls#create-the-dns-records).

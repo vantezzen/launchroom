@@ -13,6 +13,7 @@ use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
+use App\Enums\ServiceKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Exceptions\GitHeadUnavailable;
 use App\Models\DaemonTask;
@@ -253,7 +254,9 @@ final readonly class BuildOrchestrator
     }
 
     /**
-     * Workers and crons run their parent app's image (docs/04 §1).
+     * Workers and crons run their parent app's image (docs/04 §1); a cron of
+     * an image service runs the image its parent's deployment pinned, with
+     * what servers reported about it (D152).
      */
     private function fromParent(Deployment $deployment, ServiceSpec $service): StepOutcome
     {
@@ -281,6 +284,7 @@ final readonly class BuildOrchestrator
         if ($build->image !== null) {
             $deployment->forceFill([
                 'image' => $build->image,
+                'image_facts' => $deployment->image_facts ?? $build->image_facts,
                 'commit_sha' => $deployment->commit_sha ?? $build->commit_sha,
                 'plan' => ($build->plan ?? new DeploymentPlanData)->reusedBy($build->public_id),
             ])->save();
@@ -289,7 +293,9 @@ final readonly class BuildOrchestrator
         }
 
         if ($build->status->isTerminal()) {
-            return StepOutcome::failed(DeploymentFailureClass::BuildError, "The app build ({$build->public_id}) did not produce an image.");
+            return StepOutcome::failed(DeploymentFailureClass::BuildError, $parent->service->kind === ServiceKind::Image
+                ? "The image deployment ({$build->public_id}) did not pin an image."
+                : "The app build ({$build->public_id}) did not produce an image.");
         }
 
         return StepOutcome::pending();

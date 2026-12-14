@@ -80,6 +80,7 @@ function node(
         firstDeploy: null,
         servedByEdge: false,
         storage: null,
+        external: null,
         ...overrides,
     };
 }

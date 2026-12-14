@@ -20,6 +20,7 @@ use App\Data\Imports\SourceCompose;
 use App\Data\Imports\SourceDatabase;
 use App\Data\Imports\SourceDomain;
 use App\Data\Imports\SourceGit;
+use App\Data\Imports\SourceImage;
 use App\Data\Imports\SourceSchedule;
 use App\Data\Imports\SourceService;
 use App\Data\Imports\SourceVariableReference;
@@ -668,4 +669,39 @@ test('a Heroku Key-Value Store is copied without checking its self-signed certif
     $result = ipPlan($source, $projects, new ImportChoices(answers: [new NeedsYouAnswer('redis_data:addon-kv', NeedsYouChoice::Copy)]), kind: ImportSourceKind::Heroku);
 
     expect($result->values->reveal($result->plan->data[0]->urlRef))->toBe('rediss://:kv-secret@ec2-203-0-113-12.compute-1.amazonaws.com:7480?ssl_cert_reqs=none');
+});
+
+test('scheduled commands of an image app become crons of the image service (D152)', function (): void {
+    $source = new ImportInventories;
+    $wiki = new SourceService('svc-wiki', 'wiki', SourceServiceKind::Image, image: new SourceImage('ghcr.io/acme/wiki:2.4'), port: 3000, tasks: [
+        new SourceSchedule('cleanup', 'node jobs/cleanup.js --days 30', '*/15 * * * *'),
+        new SourceSchedule('ping', 'GET /api/cron', '0 * * * *', request: new CronRequest('/api/cron')),
+    ], hostnames: ['svc-wiki']);
+    $result = ipPlan($source, [ImportInventories::project('p', 'Wiki', [$wiki])]);
+    $project = $result->plan->projects[0];
+    $cron = ipService($project, 'wiki-cleanup');
+
+    expect(ipService($project, 'wiki')->kind)->toBe(ServiceKind::Image)
+        ->and($cron->kind)->toBe(ServiceKind::Cron)
+        ->and($cron->parent)->toBe('wiki')
+        ->and($cron->startCommand)->toBe(['sh', '-c', 'node jobs/cleanup.js --days 30'])
+        ->and($cron->schedule?->cron)->toBe('*/15 * * * *')
+        ->and(ipService($project, 'wiki-ping')->schedule?->request?->path)->toBe('/api/cron')
+        ->and(BlueprintValidator::errors(PlanMaterializer::blueprint($project, $result->values)))->toBe([]);
+});
+
+test('a cron service running the image of an image service becomes its cron; one with no such service runs all the time (D152)', function (): void {
+    $source = new ImportInventories;
+    $wiki = new SourceService('svc-wiki', 'wiki', SourceServiceKind::Image, image: new SourceImage('ghcr.io/acme/wiki:2.4'), port: 3000, hostnames: ['svc-wiki']);
+    $cleanup = new SourceService('svc-cleanup', 'cleanup', SourceServiceKind::Cron, image: new SourceImage('ghcr.io/acme/wiki:2.4'), start: 'node jobs/cleanup.js', schedule: '@daily', dependsOn: ['svc-wiki']);
+    $backup = new SourceService('svc-backup', 'backup', SourceServiceKind::Cron, image: new SourceImage('ghcr.io/acme/backup:1'), start: 'backup run', schedule: '@daily', dependsOn: ['svc-wiki']);
+    $result = ipPlan($source, [ImportInventories::project('p', 'Wiki', [$wiki, $cleanup, $backup])]);
+    $project = $result->plan->projects[0];
+
+    expect(ipService($project, 'cleanup')->kind)->toBe(ServiceKind::Cron)
+        ->and(ipService($project, 'cleanup')->parent)->toBe('wiki')
+        ->and(ipService($project, 'cleanup')->startCommand)->toBe(['node', 'jobs/cleanup.js'])
+        ->and(ipService($project, 'cleanup')->schedule?->cron)->toBe('0 0 * * *')
+        ->and(ipService($project, 'backup')->kind)->toBe(ServiceKind::Image)
+        ->and(BlueprintValidator::errors(PlanMaterializer::blueprint($project, $result->values)))->toBe([]);
 });

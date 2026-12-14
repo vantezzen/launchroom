@@ -6,9 +6,11 @@ namespace App\Services\Variables;
 
 use App\Data\Canvas\DetectedPlanData;
 use App\Data\Protocol\V1\BuildSummary;
+use App\Data\Specs\ConnectionSpec;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
+use App\Enums\ConnectionStyle;
 use App\Enums\ServiceKind;
 use App\Enums\VariableType;
 use App\Models\Project;
@@ -33,9 +35,10 @@ final readonly class ReplicaWarnings
     ) {}
 
     /**
+     * @param  bool  $nextCacheEligible  the app gets a shared Next.js cache above one replica (D155)
      * @return list<string>
      */
-    public function for(Project $project, EnvironmentSpec $spec, ServiceSpec $service, ?BuildSummary $summary): array
+    public function for(Project $project, EnvironmentSpec $spec, ServiceSpec $service, ?BuildSummary $summary, bool $nextCacheEligible = false): array
     {
         $warnings = [];
 
@@ -49,13 +52,46 @@ final readonly class ReplicaWarnings
             }
         }
 
+        // A Next.js cache connection (D155) or a cache handler of the app's
+        // own shares ISR and revalidateTag between replicas; an app that gets
+        // the cache with its replicas says so in its own line instead.
+        $sharedCache = $nextCacheEligible || $summary?->next?->cacheHandler === true || $this->hasNextCache($spec, $service);
+        $codes = $sharedCache ? array_diff(DetectedPlanData::MULTI_REPLICA_WARNINGS, ['isr-cache-warning']) : DetectedPlanData::MULTI_REPLICA_WARNINGS;
+
         foreach ($summary->warnings ?? [] as $warning) {
-            if (in_array($warning->code, DetectedPlanData::MULTI_REPLICA_WARNINGS, true)) {
+            if (in_array($warning->code, $codes, true)) {
                 $warnings[] = $warning->message;
             }
         }
 
         return $warnings;
+    }
+
+    private function hasNextCache(EnvironmentSpec $spec, ServiceSpec $service): bool
+    {
+        return array_any($spec->connections, static fn (ConnectionSpec $connection): bool => $connection->style === ConnectionStyle::NextCache && $connection->fromServiceId === $service->id);
+    }
+
+    /**
+     * Whether the service keeps its data in an SQLite file (D153: each
+     * replica would get its own): `DB_CONNECTION=sqlite`, or a database URL
+     * with an `sqlite:` or `file:` scheme, read from config variables only.
+     */
+    public function usesSqlite(Project $project, EnvironmentSpec $spec, ServiceSpec $service): bool
+    {
+        if ($this->config($project, $spec, $service, 'DB_CONNECTION') === 'sqlite') {
+            return true;
+        }
+
+        foreach (['DATABASE_URL', 'DB_URL'] as $key) {
+            $url = $this->config($project, $spec, $service, $key);
+
+            if ($url !== null && (str_starts_with($url, 'sqlite:') || str_starts_with($url, 'file:'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

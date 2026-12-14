@@ -6,6 +6,7 @@ export type AddChoice =
     | 'image'
     | 'database'
     | 'bucket'
+    | 'external'
     | 'worker'
     | 'cron';
 
@@ -18,9 +19,16 @@ type AddServiceRequest = {
     open: boolean;
     position: { x: number; y: number } | null;
     choice: AddChoice | null;
+    /** A worker's or cron's parent, picked already (the node menu's Add a cron). */
+    parent: string | null;
 };
 
-let state: AddServiceRequest = { open: false, position: null, choice: null };
+let state: AddServiceRequest = {
+    open: false,
+    position: null,
+    choice: null,
+    parent: null,
+};
 const listeners = new Set<() => void>();
 
 function emit(next: AddServiceRequest): void {
@@ -31,11 +39,13 @@ function emit(next: AddServiceRequest): void {
 export function openAddService({
     position = null,
     choice = null,
+    parent = null,
 }: {
     position?: { x: number; y: number } | null;
     choice?: AddChoice | null;
+    parent?: string | null;
 } = {}): void {
-    emit({ open: true, position, choice });
+    emit({ open: true, position, choice, parent });
 }
 
 export function closeAddService(): void {

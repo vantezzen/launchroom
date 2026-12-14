@@ -135,6 +135,8 @@ final readonly class ClickHouse implements DatabaseEngineDriver
                 'CLICKHOUSE_PASSWORD' => "\${{{$slug}.CLICKHOUSE_PASSWORD}}",
                 'CLICKHOUSE_DATABASE' => "\${{{$slug}.CLICKHOUSE_DATABASE}}",
             ],
+            // Only Valkey and Redis hold a Next.js cache (D155).
+            ConnectionStyle::NextCache, ConnectionStyle::Api, ConnectionStyle::Smtp => [],
         };
     }
 

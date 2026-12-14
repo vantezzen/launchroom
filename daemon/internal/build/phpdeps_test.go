@@ -2,6 +2,7 @@ package build
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -175,23 +176,57 @@ func TestPhpVersionFloor(t *testing.T) {
 	}
 }
 
-// Railpack takes PHP 8.2 from "^8.2"; a lock that needs 8.4 moves the plan.
+// "^8.1" (laravel10-stock) builds on the newest supported PHP instead of
+// failing on 8.1, which has no FrankenPHP image; composer.json goes back.
+func TestRailpackPhpVersionNewestAllowed(t *testing.T) {
+	dir := copyRepo(t, "laravel")
+	manifest := `{"name":"acme/shop","require":{"php":"^8.1","laravel/framework":"^10.10"}}`
+	if err := os.WriteFile(filepath.Join(dir, "composer.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, sink := resolveFor(t, dir, state.BuilderSpec{Kind: state.BuilderAuto, RailpackVersion: RailpackVersion})
+	newest := frankenPHPMinors[len(frankenPHPMinors)-1].String()
+	if !strings.Contains(string(r.plan), `"dunglas/frankenphp:php`+newest+`.`) || strings.Contains(string(r.plan), "frankenphp:php8.1") {
+		t.Fatalf("plan images: %s", r.plan)
+	}
+	if !slices.Contains(sink.lines, "[plan] Uses PHP "+newest+", the newest version launchroom builds on that composer.json allows (^8.1)") {
+		t.Fatalf("log %q", sink.lines)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "composer.json")); string(raw) != manifest {
+		t.Fatalf("composer.json not restored: %s", raw)
+	}
+	validSummary(t, r.summary)
+}
+
+// A locked package that excludes the newest version keeps the build below it.
 func TestRailpackPhpVersionFollowsLock(t *testing.T) {
 	dir := copyRepo(t, "laravel")
 	if err := os.WriteFile(filepath.Join(dir, "composer.json"), []byte(`{"name":"acme/shop","require":{"php":"^8.2","laravel/framework":"^12.0"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "composer.lock"), []byte(`{"packages":[{"name":"symfony/clock","require":{"php":">=8.4.1"}}]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "composer.lock"), []byte(`{"packages":[{"name":"symfony/clock","require":{"php":">=8.3"}},{"name":"old/lib","require":{"php":">=8.2 <8.5"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r, sink := resolveFor(t, dir, state.BuilderSpec{Kind: state.BuilderAuto, RailpackVersion: RailpackVersion})
-	if !strings.Contains(string(r.plan), `"dunglas/frankenphp:php8.4-trixie"`) || strings.Contains(string(r.plan), "frankenphp:php8.2") {
+	if !strings.Contains(string(r.plan), `"dunglas/frankenphp:php8.4.`) || strings.Contains(string(r.plan), "frankenphp:php8.5") {
 		t.Fatalf("plan images: %s", r.plan)
 	}
-	if !slices.ContainsFunc(sink.lines, func(l string) bool {
-		return strings.HasPrefix(l, "[plan] Uses PHP 8.4: composer.lock needs it (symfony/clock)")
-	}) {
+	if !slices.Contains(sink.lines, "[plan] Uses PHP 8.4: composer.json allows ^8.2, and old/lib in composer.lock needs PHP 8.4 or older") {
 		t.Fatalf("log %q", sink.lines)
 	}
 	validSummary(t, r.summary)
+}
+
+// No supported version fits: a clear configuration failure before Railpack plans.
+func TestRailpackPhpVersionUnsupported(t *testing.T) {
+	dir := copyRepo(t, "laravel")
+	if err := os.WriteFile(filepath.Join(dir, "composer.json"), []byte(`{"name":"acme/old","require":{"php":"^7.4"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	job := &Job{Inputs: state.BuildInputs{Builder: state.BuilderSpec{Kind: state.BuilderAuto, RailpackVersion: RailpackVersion}}}
+	_, err := (&Builder{}).resolve(dir, t.TempDir(), job, nil, &lineSink{})
+	var be *Error
+	if !errors.As(err, &be) || be.Class != state.FailureConfig || !strings.Contains(be.Error(), "composer.json asks for PHP ^7.4, and launchroom builds PHP apps on PHP 8.2 to") {
+		t.Fatalf("err %v", err)
+	}
 }

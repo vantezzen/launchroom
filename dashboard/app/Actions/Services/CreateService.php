@@ -11,6 +11,7 @@ use App\Data\Services\BucketSource;
 use App\Data\Services\CreateServiceData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\DeploySettings;
+use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\HealthcheckSettings;
 use App\Data\Services\ServiceSource;
@@ -124,8 +125,10 @@ final readonly class CreateService
 
         $parent = $data->parentServiceId === null ? null : $project->services()->where('public_id', $data->parentServiceId)->first();
 
-        if ($parent === null || $parent->kind !== ServiceKind::App) {
-            throw DomainRuleViolation::on('parentServiceId', 'Workers and crons run the image of an app service in the same project.');
+        if ($parent === null || ! $data->kind->acceptsParent($parent->kind)) {
+            throw DomainRuleViolation::on('parentServiceId', $data->kind === ServiceKind::Cron
+                ? 'A cron runs the image of an app or image service in the same project.'
+                : 'Workers run the image of an app service in the same project.');
         }
 
         return $parent;
@@ -149,6 +152,10 @@ final readonly class CreateService
 
         if ($source instanceof BucketSource) {
             $this->assertBuckets($source);
+        }
+
+        if ($source instanceof ExternalSource) {
+            $source->assertUsable();
         }
 
         if ($source instanceof DatabaseSource) {

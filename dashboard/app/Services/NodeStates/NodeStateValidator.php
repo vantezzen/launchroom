@@ -268,6 +268,12 @@ final class NodeStateValidator
             }
         }
 
+        /** @var list<array<string, mixed>> $mirrors */
+        $mirrors = $this->list($doc['bucketMirrors'] ?? []);
+        /** @var list<array<string, mixed>> $workloadDocs */
+        $workloadDocs = $workloads;
+        $this->bucketMirrors($mirrors, $workloadDocs, $this->str($doc['serverId'] ?? null));
+
         $routeIds = [];
         $hosts = [];
         $hostIndex = 0;
@@ -838,6 +844,27 @@ final class NodeStateValidator
                 }
             }
         }
+
+        // Bot protection (D158): only on routes that serve the app to anyone.
+        $botCheck = is_array($route['botCheck'] ?? null) ? $route['botCheck'] : null;
+
+        if ($botCheck !== null) {
+            foreach (['redirect' => $redirect !== null, 'stopped' => $stopped, 'maintenance' => ($route['maintenance'] ?? false) === true, 'clientAuth' => isset($route['clientAuth']), 'protection' => isset($route['protection'])] as $field => $set) {
+                if ($set) {
+                    $this->add("{$p}.botCheck", "is never sent with {$field}");
+                }
+            }
+
+            $except = [];
+
+            foreach ($this->strings($botCheck['except'] ?? []) as $j => $exception) {
+                if (RouteRules::pathPrefix($exception) !== $exception) {
+                    $this->add("{$p}.botCheck.except[{$j}]", 'is not a valid path prefix');
+                }
+
+                $this->unique("{$p}.botCheck.except", $j, $exception, $except);
+            }
+        }
     }
 
     /**
@@ -918,6 +945,53 @@ final class NodeStateValidator
 
             $this->unique("{$p}.fallback", $i, $fallback, $seen);
         }
+    }
+
+    /**
+     * Bucket mirrors (D160, Go BucketMirrorSpec.validate): unique per
+     * instance, a serving Bucket workload of this state, a copy on another
+     * server and a pause of 30 s to 1 h.
+     *
+     * @param  list<array<string, mixed>>  $mirrors
+     * @param  list<array<string, mixed>>  $workloads
+     */
+    private function bucketMirrors(array $mirrors, array $workloads, string $serverId): void
+    {
+        $byId = [];
+
+        foreach ($workloads as $workload) {
+            $byId[$this->str($workload['id'] ?? null)] = $workload;
+        }
+
+        $ids = [];
+
+        foreach ($mirrors as $i => $mirror) {
+            $this->at = ['bucketMirrors', $i];
+            $p = "bucketMirrors[{$i}]";
+            $this->unique('bucketMirrors.id', $i, $this->str($mirror['id'] ?? null), $ids);
+            $seconds = $this->durationSeconds($this->str($mirror['interval'] ?? null));
+
+            if ($seconds !== null && ($seconds < Limits::BUCKET_MIRROR_MIN_SECONDS || $seconds > Limits::BUCKET_MIRROR_MAX_SECONDS)) {
+                $this->add("{$p}.interval", 'must be between 30s and 1h');
+            }
+
+            if ($this->str($mirror['targetServer'] ?? null) === $serverId) {
+                $this->add("{$p}.targetServer", 'is this server: a copy lives on another server');
+            }
+
+            $id = $this->str($mirror['workload'] ?? null);
+            $workload = $byId[$id] ?? null;
+
+            if ($workload === null) {
+                $this->add("{$p}.workload", "references unknown workload {$id}");
+            } elseif (! is_array($workload['buckets'] ?? null)) {
+                $this->add("{$p}.workload", "workload {$id} has no buckets");
+            } elseif (($workload['role'] ?? null) !== 'serving') {
+                $this->add("{$p}.workload", "workload {$id} isn't serving");
+            }
+        }
+
+        $this->at = null;
     }
 
     /**

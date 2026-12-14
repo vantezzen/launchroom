@@ -22,7 +22,27 @@ export type NodeMenuAction =
     | 'redeploy'
     | 'restart'
     | 'copy-private'
+    | 'add-worker'
+    | 'add-cron'
     | 'delete';
+
+/**
+ * The processes a node can be the parent of from its menu (D152): a
+ * worker runs an app's image, a cron an app's or an image service's.
+ */
+export function processAdds(
+    node: Pick<App.Data.Canvas.CanvasNodeData, 'kind' | 'removed'>,
+): ('add-worker' | 'add-cron')[] {
+    if (node.removed) {
+        return [];
+    }
+
+    if (node.kind === 'app') {
+        return ['add-worker', 'add-cron'];
+    }
+
+    return node.kind === 'image' ? ['add-cron'] : [];
+}
 
 /**
  * The node menu: right click, Shift+F10 / the context-menu key on a
@@ -74,6 +94,21 @@ export function NodeContextMenu({
                 <DropdownMenuItem onSelect={() => onAction('copy-private')}>
                     Copy private address
                 </DropdownMenuItem>
+            )}
+            {canManage && processAdds(node).length > 0 && (
+                <>
+                    <DropdownMenuSeparator />
+                    {processAdds(node).map((add) => (
+                        <DropdownMenuItem
+                            key={add}
+                            onSelect={() => onAction(add)}
+                        >
+                            {add === 'add-worker'
+                                ? 'Add a worker…'
+                                : 'Add a cron…'}
+                        </DropdownMenuItem>
+                    ))}
+                </>
             )}
             {canDeploy && deployed && (
                 <>

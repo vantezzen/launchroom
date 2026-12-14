@@ -118,13 +118,19 @@ final readonly class DeploymentFactory
     }
 
     /**
-     * A Bucket service whose files live at a provider runs nothing on a
-     * server (D150): no deployment, whatever asks for one.
+     * An external service (D159) and a Bucket service whose files live at
+     * a provider (D150) run nothing on a server: no deployment, whatever asks for one.
      *
      * @throws DomainRuleViolation
      */
     public static function assertRunsSomething(ServiceInstance $instance, ?ServiceSpec $service = null): void
     {
+        $instance->loadMissing('service');
+
+        if ($instance->service->kind->runsNothing()) {
+            throw DomainRuleViolation::on('service', 'An external service runs elsewhere: nothing of it is deployed.');
+        }
+
         if ($instance->storedAtProvider() || $service?->runsNothing() === true) {
             throw DomainRuleViolation::on('service', 'Its files live at '.($instance->storage_provider ?? $service?->backing?->provider)?->label().', so nothing of it runs on a server.');
         }
@@ -285,6 +291,12 @@ final readonly class DeploymentFactory
 
     private function knownImage(ServiceSpec $service): ?string
     {
+        // Workers and crons take their parent's image when the deployment
+        // starts (BuildOrchestrator::fromParent), also a cron of an image (D152).
+        if ($service->kind->requiresParent()) {
+            return null;
+        }
+
         $source = $service->source();
         $mirror = RegistryLayout::mirrorPrefix();
 

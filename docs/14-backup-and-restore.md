@@ -12,13 +12,14 @@ User guides on the site: [Backups](https://launchroom.vantezzen.io/docs/database
 |---|---|---|
 | Control-plane DB (teams, projects, services, variables, revisions, deployments, servers…) | No | Logical `pg_dump`, encrypted |
 | Control-plane keys (`APP_KEY`, `LAUNCHROOM_KEK`, signing key) and `.env` | No (without them encrypted values are garbage, and daemons won't trust a new key) | Part of the control-plane backup, additionally sealed to the **recovery passphrase** |
-| Database services (Postgres, MySQL, MariaDB, Redis, MongoDB, ClickHouse) | No | Engine-native logical dumps (RDB for Redis, a native BACKUP for ClickHouse), streamed |
+| Database services (Postgres, MySQL, MariaDB, Redis, MongoDB, ClickHouse, Meilisearch) | No | Engine-native logical dumps (RDB for Redis, a native BACKUP for ClickHouse, a dump for Meilisearch), streamed |
 | App volumes (uploads, SQLite files, anything mounted) | No | File-level snapshots |
 | Headscale state | Mostly (nodes can re-register) | Included in the control-plane backup, so the mesh recovers without re-registering |
 | Registry images | **Yes**: rebuildable from git at the recorded commit, and base images re-pullable | Optional. Recommended: put Zot's storage on S3 (§9.11), which makes the registry itself durable |
 | Containers, networks, Caddy config, NodeStates | Yes, from the DB | Not backed up |
 | Certificates | Yes (re-issued) | Not backed up (with shared certificate storage they survive anyway) |
 | Build cache, logs, metrics | Yes / not critical | Not backed up |
+| A Next.js cache (Valkey with the cache flavour, D155) | Yes: the app fills it again as it renders | Not backed up, no schedule; its Backups tab says why |
 
 ## 2. Engine: restic
 
@@ -909,3 +910,73 @@ The import planner's S3 detection (`EnvBuckets`, [25](25-imports.md) §4.5) asks
 
 - Pest `tests/Feature/Buckets/BucketBackingTest.php`: the read-only check (refused keys, missing bucket, http and private addresses, the owner-only private network) before anything is stored; sealed keys, rewritten variables, an app's resolved env pointing at the provider, no workload, settings props and the page without keys, the canvas status; previews on the server by default, the opt-in, the secrets policy lock; never promoted; the copy to a provider (workload source, s3 target, failure, retry, switch) and back (bucket starts first, copy back, switch); an older server refused cleanly. `tests/Unit/Imports/ImportPlannerBucketsTest.php` and `tests/Feature/Imports/ImportBucketRunTest.php`: the `bucket_home` choice and an import that keeps the files at the provider.
 - launchroomd: `internal/objectcopy` and `internal/state` unit tests; integration `make test-daemon-integration ITEST=bk ARGS='-test.run TestObjectCopyBacking'` (a versitygw workload copied to a second versitygw as the provider, resumed, copied back; reading and writing the provider with the injected values).
+
+## 17. A standby copy of a Bucket on another server (D160)
+
+A Bucket service (D144) lives on one server. With a second server, each lasting environment can keep a **standby copy** of its files there: a second versitygw workload of the same service on its own volume, kept in sync every minute by launchroomd. If the bucket's server goes offline, **Use the copy** makes the copy the bucket. It is not a backup: deletions are mirrored (under a guard), so backups stay the way back from a mistake.
+
+### 17.1 Where it is set
+
+Settings → Source → **Copy on another server**, for the environment on view (lasting environments only; previews never get one, there is nothing to protect). **Keep a copy on another server** opens a sheet listing the team's servers that can run it: approved and online, the run-apps role, not the bucket's own server, both servers on a launchroom version with the feature `bucketMirror`, both reachable on the private network. Each shows the disk check: the bucket's last known size plus a tenth and 1 GiB must be free there ("Needs about 2.1 GB on server-2, 40 GB free"); an unknown size is allowed and said. A bucket whose files live at a provider (§16) has no copy: "A provider keeps these files, so there is no copy on another server." Changing it needs `projects.manage`; it acts at once (not a staged change: apps see nothing of it) and is audited (`service.bucket_copy_added`, `service.bucket_copy_removed`).
+
+### 17.2 How it runs
+
+- **The copy's workload**: the bucket's deployment (image, env, the same root keys) on the chosen server, mounting a volume with **the same volume id** as the bucket's own (so the same Docker volume name, on the other server). No new volume row exists: backups, volume lists, moves and retirement never see the copy. The workload has no network alias (apps on that server never reach it), no domain and no route; it is published on that server's mesh address only, reachable from the primary's server only (`firewall.meshAllow`). launchroomd creates the buckets and public policies on it like on the primary.
+- **Sync**: the primary's server gets `NodeState.bucketMirrors` ([03](03-daemon-protocol.md) §13.9). launchroomd runs a pass every minute on its own, also while the dashboard is down: both sides listed, new and changed objects copied (by size and ETag, resumable, 50 MiB/s for all copies of a server by default, `LR_BUCKET_MIRROR_RATE`), then objects the primary no longer holds deleted on the copy.
+- **The delete guard**: a pass that would delete more than a tenth of the copy's objects (and more than 10) deletes nothing, keeps copying new files and reports it. The bucket's page says how many files are held back with **Delete them on the copy too** (`service.bucket_copy_deletes_approved`; the next pass may delete up to that many); if the deletion was a mistake, the copy still holds the files and backups have them. Small deletions (10 files or fewer) always go through.
+- **Status**: the primary's reports carry the last complete pass (`lastSyncedAt`), the files and bytes still to copy and the held-back deletions. The canvas node says "Copy on server-2" ("Copy waits for server-1" after a failover); the settings page says "Copy on server-2: in sync", "Copy on server-2: 4 minutes behind", "Copying the files to server-2: 1,204 files left", the failure with its time, or the guard warning.
+- **Alerts**: rule `bucket_copy` ("A bucket's copy falls behind"), kind `copy_behind` when the copy hasn't completed a pass for 30 minutes while the bucket's server is online, kind `deletions_held` while the guard holds deletions back. Both resolve by themselves.
+- **Backups** still run from the primary only. The copy is not a backup destination and doesn't appear on the Backups page.
+
+### 17.3 Failover: Use the copy
+
+Offered only while the bucket's server is offline and the copy has completed a pass. The dialog says what may be missing, from the last complete pass and the server's last contact: "Files written after 14:02 may be missing: that's 3 minutes before server-1 went offline", plus "12 files (40 KB) were still waiting to be copied" when the last report counted any. Confirming (audited `service.bucket_copy_used`) does in one transaction what Replace server does for one service: the bucket's volume row moves to the copy's server (the copy's Docker volume has the same name, so the copy's files become the bucket's), its placement moves there with the same deployment, the "server down" issue clears, and every server of the team gets a new NodeState. Apps keep the same variables (`S3_ENDPOINT` is the service's name) and reach the bucket on the other server through the ambassador like any cross-server service. It is not a staged change: it changes where the bucket runs, not what apps are told, and waiting for a Deploy during an outage helps nobody.
+
+**No automatic failover**: two servers have no quorum; a network split would leave two buckets taking writes. The same stance as databases.
+
+### 17.4 When the old server returns
+
+The old primary **becomes the copy** (decided here; the alternative, retiring it, would drop the only place the last minute's files exist). Its NodeState already holds the copy's workload on the same volume and no longer the bucket, so when it reconnects launchroomd removes the old bucket container and starts the copy on the old files. The first pass runs with `reclaim`: files only the old primary holds (written after the last sync, or during a split while it was cut off) are copied to the new primary first, never overwriting a file the new primary has; then normal syncing makes the old primary a faithful copy. Files changed on both sides keep the new primary's version, and a file deleted on the new primary after the failover comes back once from the old one (a resurrected file is safer than a lost one). The status reads "server-1 becomes the copy when it's back online. Files written there just before it went offline are copied over first." until the reclaim pass reported, then the usual status. If the old server never returns, **Stop keeping a copy** or Replace server (§9.14) drops the copy.
+
+### 17.5 Edge cases
+
+- **Stop keeping a copy** removes the copy's workload and the mirror. Its files stay on that server's disk: the copy mounts the bucket volume's own id, and a volume retirement is one per volume id, so it can't be retired without touching the bucket's own. Keeping a copy there again continues from those files (the delete guard applies to what changed meanwhile). The confirmation says so.
+- A server move or replacement that brings the bucket's volume onto the copy's server drops the copy (one server can't hold both); a retired server drops the copies it held.
+- A Bucket switched to a provider (§16) can't keep a copy; remove the copy first.
+- Garage (replicated storage across three or more servers) is a later option; MinIO's community edition is archived and not used.
+
+### 17.6 Tests
+
+- launchroomd: `internal/objectcopy` (`mirror_test.go`: the guard table, the listing diff, passes against the in-memory S3 fake: first copy, added/changed/deleted, a same-size change, the multipart HEAD cache, the guard and an approval, reclaim without overwriting, a failing object resumed), `internal/bucketmirror` (loops, reports, wake on an approval, removal, failures, the mesh policy floor), `internal/state` (fixtures and validation); integration `make test-daemon-integration ITEST=bs ARGS='-test.run TestBucketMirror'` (two real versitygw servers: first pass with a 70 MiB multipart object, changes within one pass, the guard stops a mass delete, failover onto the copy's volume serves its objects, the old primary rejoins with reclaim).
+- Dashboard: `tests/Feature/Buckets/BucketStandbyTest.php` and the contract test against the fixtures.
+
+## 18. Meilisearch (D161)
+
+### 18.1 Backups and exports
+
+A Meilisearch backup is a **dump**: launchroomd calls `POST /dumps` with the master key (curl inside the container, the key in curl's config on stdin, never argv), waits for the task, streams `/meili_data/dumps/<uid>.dump` out through the Engine API archive endpoint into restic as `meilisearch.dump` and removes it. Like ClickHouse's BACKUP, the dump is staged in the data volume while it is streamed. Exports (D55) are the same dump, or `restic dump` of a snapshot; the download is a file `meilisearch --import-dump` reads anywhere.
+
+Dumps and not snapshots: a dump loads into the same or any newer release, a snapshot only into the release that made it. Every minor release changes the database format, so snapshot backups would stop restoring after the first upgrade.
+
+### 18.2 Loading a dump
+
+Meilisearch loads a dump only when it starts, into an empty database. Every load runs launchroomd's `meiliLoad`: restores (in place and as a new service), imports of an uploaded or remote dump, copies between environments, moves (Meilisearch moves as a dump, like Postgres) and the copy of an upgrade.
+
+1. The dump is laid into the running workload's volume (`/meili_data/.launchroom/load-<random>.dump`, owned by root).
+2. launchroomd holds the workload stopped: the reconciler's `HoldStopped` stops the container as a launchroom stop (event reason `data_load`) and keeps it stopped while held; its status is starting, "loading data".
+3. A throwaway of the workload's own image, without network or capabilities, starts with `MEILI_IMPORT_DUMP` into a new database folder next to the current one on the same volume; it answers `/health` once the import finished. Its indexes and documents are counted, then it stops.
+4. A second throwaway moves the current `data.ms` aside, moves the new one in its place and removes the working folder.
+5. The workload starts again and its counts are compared with the throwaway's.
+
+A failure before the swap leaves the current database untouched. The dashboard's flows are the same as for other engines (dependents held where they are held for every engine); only launchroomd knows the steps. API keys aren't part of the data: they come from the master key, which stays the workload's, and launchroomd creates launchroom's keys again after the restart.
+
+Rules: a dump of a newer release than the target is refused naming both ("Pick 1.61 or newer"), in the dashboard (`FileSniffer`) and in launchroomd (shared vectors in `protocol/fixtures/sniff/databases.json`); a target with indexes needs Replace everything; no URL sources (a remote Meilisearch's API hands out no dump).
+
+### 18.3 Verification and upgrades
+
+Verification imports the snapshot's dump into a throwaway on a fresh volume with Meilisearch's own `--import-dump` and counts indexes (`tables`) and documents (`rows`). Upgrades (D148, §15) are offered from 1.59 to 1.60: the copy creates a fresh dump of the running old version and loads it into the new one, which must then hold the same indexes and documents.
+
+### 18.4 Tests
+
+- launchroomd: `internal/backup/meilisearch_test.go` (sniffing, version rule, master key grammar), `internal/reconcile/meilisearch_test.go` (key creation and repair against a fake keys API), `internal/state/meilisearch_test.go`; integration `TestMeilisearchKeysBackupRestoreVerify` and `TestMeilisearchExportImportUpgrade` (`make test-daemon-integration ITEST=ms ARGS='-test.run TestMeilisearch'`): keys under their uids with the derived values, backup without a leftover file, in-place and as-new restores, verification, live export, import refusals and replace, a 1.59 to 1.60 upgrade copy.
+- Dashboard: `tests/Unit/Drivers/MeilisearchEngineTest.php`, `DatabaseEnginesTest`, `tests/Feature/Contract/MeilisearchContractTest.php`, the shared sniff vectors.

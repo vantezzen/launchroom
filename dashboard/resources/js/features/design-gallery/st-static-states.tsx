@@ -82,6 +82,7 @@ function node(
         firstDeploy: null,
         servedByEdge: true,
         storage: null,
+        external: null,
         ...overrides,
     };
 }

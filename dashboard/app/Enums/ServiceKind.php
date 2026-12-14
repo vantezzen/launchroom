@@ -32,6 +32,13 @@ enum ServiceKind: string
     case Bucket = 'bucket';
 
     /**
+     * Something that runs elsewhere (D159): an email provider, a database
+     * at a provider, any set of keys. It runs nothing on a server; apps
+     * reach it through the variables it holds per environment.
+     */
+    case External = 'external';
+
+    /**
      * Whether deployments of this kind need an image build (or the parent's build).
      */
     public function isBuilt(): bool
@@ -57,6 +64,20 @@ enum ServiceKind: string
     }
 
     /**
+     * Whose image a worker or cron runs: a worker an app's (one build for
+     * the web and queue processes), a cron an app's or an image service's
+     * (the same pinned image with its own command, D152).
+     */
+    public function acceptsParent(self $parent): bool
+    {
+        return match ($this) {
+            self::Worker => $parent === self::App,
+            self::Cron => in_array($parent, [self::App, self::Image], true),
+            default => false,
+        };
+    }
+
+    /**
      * Whether the kind serves HTTP (domains, routes, a private URL). Apps and
      * images get a generated domain when they have a port; a Bucket service
      * gets a domain only when someone adds one (ServiceProvisioner).
@@ -70,10 +91,12 @@ enum ServiceKind: string
      * An engine owns the service's image, command, volume and generated
      * credentials: databases and Bucket services. People change their
      * version, size and (for buckets) the bucket list, never the command.
+     * An external service (D159) has no command at all: launchroom owns
+     * its shape the same way.
      */
     public function isManaged(): bool
     {
-        return in_array($this, [self::Database, self::Bucket], true);
+        return in_array($this, [self::Database, self::Bucket, self::External], true);
     }
 
     /**
@@ -97,6 +120,12 @@ enum ServiceKind: string
      * Deploys new versions of its own source; workers and crons follow their
      * app, databases are restarted.
      */
+    /** Nothing of it ever runs on a server (D159): no deployment, workload, logs or metrics. */
+    public function runsNothing(): bool
+    {
+        return $this === self::External;
+    }
+
     public function deploysNewVersions(): bool
     {
         return in_array($this, [self::App, self::Image], true);
@@ -110,6 +139,7 @@ enum ServiceKind: string
             self::Image => ServiceSourceType::Image,
             self::Database => ServiceSourceType::Database,
             self::Bucket => ServiceSourceType::Bucket,
+            self::External => ServiceSourceType::External,
             self::Worker, self::Cron => null,
         };
     }
@@ -121,6 +151,7 @@ enum ServiceKind: string
             self::Image => 'image reference',
             self::Database => 'database engine',
             self::Bucket => 'storage engine',
+            self::External => 'preset',
             self::Worker, self::Cron => 'parent app',
         };
     }
@@ -138,6 +169,7 @@ enum ServiceKind: string
             self::Image => ['image', 'deploy', 'domains', 'volumes', 'connections'],
             self::Database => ['engine', 'version'],
             self::Bucket => ['buckets', 'domains'],
+            self::External => ['external'],
             self::Worker, self::Cron => ['of', 'branch', 'deploy', 'connections'],
         };
     }
@@ -149,6 +181,6 @@ enum ServiceKind: string
 
     public function label(): string
     {
-        return ucfirst($this->value);
+        return $this === self::External ? 'External service' : ucfirst($this->value);
     }
 }

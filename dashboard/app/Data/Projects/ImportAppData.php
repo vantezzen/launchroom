@@ -21,6 +21,7 @@ final class ImportAppData extends Data
      * @param  list<ImportProcessData>  $processes  suggested processes to add as workers of this app
      * @param  array<string, string|null>  $secrets  required secrets pasted on import (RAILS_MASTER_KEY): name => value (empty: skipped)
      * @param  list<ImportVariableData>  $variables  `.env.example` keys filled in on import (U09a; empty values skipped)
+     * @param  list<string>  $externals  preset ids of outside services its `.env.example` names that become nodes it connects to (D162)
      */
     public function __construct(
         #[Min(1), Max(63)]
@@ -39,6 +40,8 @@ final class ImportAppData extends Data
         public array $secrets = [],
         #[Max(100)]
         public array $variables = [],
+        #[Max(12)]
+        public array $externals = [],
     ) {}
 
     /**
@@ -49,6 +52,7 @@ final class ImportAppData extends Data
         return [
             'secrets' => ['sometimes', 'array', 'max:8'],
             'secrets.*' => ['nullable', 'string', 'max:4096'],
+            'externals.*' => ['string', 'max:40'],
         ];
     }
 

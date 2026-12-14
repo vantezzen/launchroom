@@ -34,11 +34,15 @@ const (
 	AliasAllowedHostsList EnvAliasSource = "ALLOWED_HOSTS_LIST"
 	// AliasTrustedProxyCIDRs: the environment network's gateway and the mesh range.
 	AliasTrustedProxyCIDRs EnvAliasSource = "TRUSTED_PROXY_CIDRS"
+	// AliasTrustedProxyAddresses: the same proxies as single addresses (the
+	// gateway and the team's edges' mesh IPs), for servers that can't read
+	// CIDRs (gunicorn below 25; D154).
+	AliasTrustedProxyAddresses EnvAliasSource = "TRUSTED_PROXY_ADDRESSES"
 )
 
 var envAliasSources = []string{
 	string(AliasDomain), string(AliasDomains), string(AliasPublicURL), string(AliasPublicURLs), string(AliasPort),
-	string(AliasAllowedHostsList), string(AliasTrustedProxyCIDRs),
+	string(AliasAllowedHostsList), string(AliasTrustedProxyCIDRs), string(AliasTrustedProxyAddresses),
 }
 
 // ProtocolSchema implements SchemaDescriber.

@@ -9,6 +9,7 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     services: App.Data.Metrics.MetricsServiceData[];
     initialService: string | null;
     readiness: App.Data.Analytics.TrafficReadinessData;
+    replicaHints: App.Data.Scaling.ReplicaHintData[];
 };
 
 /**
@@ -22,6 +23,7 @@ export default function ProjectAnalyticsPage({
     services,
     initialService,
     readiness,
+    replicaHints,
     abilities,
 }: Props) {
     return (
@@ -37,6 +39,7 @@ export default function ProjectAnalyticsPage({
                             environmentName={environment.name}
                             services={services}
                             initialService={initialService}
+                            replicaHints={replicaHints}
                         />
                     ) : (
                         <ProjectAnalytics

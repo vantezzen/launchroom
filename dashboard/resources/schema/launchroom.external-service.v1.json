@@ -1,0 +1,349 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://launchroom.vantezzen.io/schema/launchroom.external-service.v1.json",
+    "title": "launchroom external service preset",
+    "description": "One provider in Add a service → External service (D162): its name, category and logo, the variables people fill per environment (with the names frameworks read), an optional read-only check at a fixed host and the patterns that find it in a project's variables. Files live in dashboard/resources/external-services/<id>.yaml; the catalog's lint and tests check every file against this schema and launchroom's own rules.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "schema",
+        "id",
+        "name",
+        "category",
+        "logo",
+        "service_name",
+        "kind"
+    ],
+    "properties": {
+        "schema": { "const": "launchroom.external-service/v1" },
+        "id": {
+            "description": "The file name without .yaml. Stored in services: never rename or remove a shipped id.",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "category": {
+            "description": "The Add sheet's group.",
+            "enum": [
+                "email",
+                "payments",
+                "ai",
+                "monitoring",
+                "auth",
+                "database",
+                "messaging",
+                "cms",
+                "other"
+            ]
+        },
+        "logo": {
+            "description": "A kind of the dashboard's logo component (components/logo.tsx); unknown kinds draw a monogram.",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "service_name": {
+            "description": "The service name the Add sheet suggests.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+        },
+        "docs": {
+            "description": "The provider's documentation the variable names were checked against.",
+            "type": "string",
+            "pattern": "^https://"
+        },
+        "keywords": {
+            "description": "Extra words the Add sheet's search finds it by.",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "maxItems": 12
+        },
+        "kind": {
+            "description": "api: fixed variables (most providers). email: variables plus SMTP rows and a from address. database: a connection URL of a launchroom database engine, so the engine's connection styles apply. values: the keys people name themselves (one generic preset).",
+            "enum": ["api", "email", "database", "values"]
+        },
+        "provider": {
+            "description": "True (the default): the node says \"At <name>\". False: it says where the values point (\"At db.example.com\").",
+            "type": "boolean"
+        },
+        "engine": {
+            "description": "database only: the engine whose variable names and connection styles apply.",
+            "enum": ["postgres", "mysql", "mongodb", "redis"]
+        },
+        "url": {
+            "description": "database only: the connection URL field's placeholder and hint.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "placeholder": { "type": "string", "maxLength": 120 },
+                "hint": { "type": "string", "maxLength": 200 }
+            }
+        },
+        "smtp": {
+            "description": "email only: how the SMTP rows follow from the variables. Each value is a literal or one {VARIABLE}; builtin: ses converts an IAM secret into the SES SMTP password.",
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["builtin"],
+                    "properties": { "builtin": { "const": "ses" } }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["host", "port", "username", "password"],
+                    "properties": {
+                        "host": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253
+                        },
+                        "port": { "type": ["integer", "string"] },
+                        "username": { "type": "string", "maxLength": 200 },
+                        "password": { "type": "string", "maxLength": 200 }
+                    }
+                }
+            ]
+        },
+        "variables": {
+            "description": "api and email: the fields people fill per environment. Each is stored as a variable of the service under its key.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": { "$ref": "#/$defs/variable" }
+        },
+        "check": {
+            "description": "A read-only request the dashboard sends on save and on \"Check again\", never on a timer. Absent: not checked.",
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["builtin"],
+                    "properties": { "builtin": { "enum": ["ses", "smtp"] } }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["url", "outcomes"],
+                    "properties": {
+                        "url": {
+                            "description": "A fixed https URL: no {VARIABLE} anywhere in it, so the host can't come from values.",
+                            "type": "string",
+                            "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/?&=%-]*)?$"
+                        },
+                        "headers": {
+                            "type": "object",
+                            "maxProperties": 6,
+                            "propertyNames": {
+                                "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$"
+                            },
+                            "additionalProperties": {
+                                "type": "string",
+                                "maxLength": 300
+                            }
+                        },
+                        "outcomes": {
+                            "description": "Tried in order; the first that matches gives the result. Nothing matches: failed, \"<name> answered <status>.\"",
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 8,
+                            "items": { "$ref": "#/$defs/outcome" }
+                        }
+                    }
+                }
+            ]
+        },
+        "detect": {
+            "description": "How the matcher finds this provider in a project's variables. A match needs one of these signals; the other variables only fill fields by name.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "keys": {
+                    "description": "Variable names that mean this provider on their own. Each must be a key, alias or Laravel name of one of the variables.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/name" },
+                    "maxItems": 24
+                },
+                "values": {
+                    "description": "Value patterns that mean this provider under any name (a key prefix like sk_live_). Anchored at the start.",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["variable", "pattern"],
+                        "properties": {
+                            "variable": { "$ref": "#/$defs/name" },
+                            "pattern": {
+                                "type": "string",
+                                "pattern": "^\\^",
+                                "minLength": 4,
+                                "maxLength": 200
+                            }
+                        }
+                    }
+                },
+                "hosts": {
+                    "description": "Host suffixes of URL values that mean this provider (a database at neon.tech, a Sentry DSN).",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["variable", "suffix"],
+                        "properties": {
+                            "variable": { "$ref": "#/$defs/name" },
+                            "suffix": {
+                                "type": "string",
+                                "pattern": "^\\.?[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "if": { "properties": { "kind": { "const": "database" } } },
+            "then": {
+                "required": ["engine"],
+                "not": {
+                    "anyOf": [
+                        { "required": ["variables"] },
+                        { "required": ["smtp"] },
+                        { "required": ["check"] }
+                    ]
+                }
+            }
+        },
+        {
+            "if": { "properties": { "kind": { "const": "email" } } },
+            "then": { "required": ["smtp", "variables"] }
+        },
+        {
+            "if": { "properties": { "kind": { "const": "api" } } },
+            "then": {
+                "required": ["variables"],
+                "not": {
+                    "anyOf": [
+                        { "required": ["smtp"] },
+                        { "required": ["engine"] }
+                    ]
+                }
+            }
+        },
+        {
+            "if": { "properties": { "kind": { "const": "values" } } },
+            "then": {
+                "not": {
+                    "anyOf": [
+                        { "required": ["variables"] },
+                        { "required": ["smtp"] },
+                        { "required": ["engine"] },
+                        { "required": ["check"] },
+                        { "required": ["detect"] }
+                    ]
+                }
+            }
+        }
+    ],
+    "$defs": {
+        "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,99}$" },
+        "variable": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "label"],
+            "properties": {
+                "key": { "$ref": "#/$defs/name" },
+                "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "secret": { "description": "Default true.", "type": "boolean" },
+                "required": {
+                    "description": "Default true.",
+                    "type": "boolean"
+                },
+                "placeholder": { "type": "string", "maxLength": 120 },
+                "hint": { "type": "string", "maxLength": 200 },
+                "pattern": {
+                    "description": "A value that doesn't match is refused on save, with pattern_message. Only for formats the provider documents as stable (a DSN, a webhook URL).",
+                    "type": "string",
+                    "pattern": "^\\^",
+                    "maxLength": 300
+                },
+                "pattern_message": { "type": "string", "maxLength": 200 },
+                "choices": {
+                    "description": "The value is one of these (a region's host).",
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 12,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["value", "label"],
+                        "properties": {
+                            "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                            },
+                            "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                            }
+                        }
+                    }
+                },
+                "aliases": {
+                    "description": "More names the \"Provider names\" connection style injects: what SDKs, Auth.js, Next.js browser code or Django packages read.",
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": { "$ref": "#/$defs/name" }
+                },
+                "laravel": {
+                    "description": "The names the Laravel connection style injects for this variable (config/services.php, Cashier). Absent: the key itself.",
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": { "$ref": "#/$defs/name" }
+                }
+            },
+            "dependentRequired": { "pattern": ["pattern_message"] }
+        },
+        "outcome": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["result", "message"],
+            "properties": {
+                "status": {
+                    "description": "HTTP statuses, or \"2xx\".",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "oneOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 100,
+                                "maximum": 599
+                            },
+                            { "enum": ["2xx", "4xx", "5xx"] }
+                        ]
+                    }
+                },
+                "json": {
+                    "description": "Top-level fields of the JSON answer that must equal these strings.",
+                    "type": "object",
+                    "maxProperties": 3,
+                    "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 100
+                    }
+                },
+                "result": { "enum": ["passed", "failed"] },
+                "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                }
+            }
+        }
+    }
+}

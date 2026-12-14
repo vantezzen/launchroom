@@ -68,6 +68,10 @@ const (
 	// (D145): 1 to 6, default max(1, min(4, cores - build slots)); 1 turns
 	// parallel copies off.
 	EnvImportJobs = "LR_IMPORT_JOBS"
+	// EnvBucketMirrorRate caps the bytes per second all standby copies of
+	// Bucket services on this server send together, in MiB/s (D160):
+	// 1 to 10000, default 50; "off" lifts the cap.
+	EnvBucketMirrorRate = "LR_BUCKET_MIRROR_RATE"
 	// EnvInteractiveSessions is the local policy for interactive sessions
 	// (docs/03 §11.3): on (default), console, data or off.
 	EnvInteractiveSessions = "LR_INTERACTIVE_SESSIONS"
@@ -216,6 +220,9 @@ type Config struct {
 	BuildSlots       int
 	// ImportJobs is LR_IMPORT_JOBS: the jobs of a parallel Postgres copy (D145).
 	ImportJobs int
+	// BucketMirrorRate is LR_BUCKET_MIRROR_RATE in bytes per second (D160);
+	// -1: no cap.
+	BucketMirrorRate int64
 	// InteractiveSessions is LR_INTERACTIVE_SESSIONS: "on", "console", "data" or "off".
 	InteractiveSessions string
 	// Watchdog is LR_WATCHDOG: "on", "notify" or "off".
@@ -674,6 +681,16 @@ func loadBuildConfig(cfg *Config, get func(string) string) []error {
 			errs = append(errs, fmt.Errorf("config: %s must be between 1 and 6, got %q", EnvImportJobs, v))
 		}
 		cfg.ImportJobs = n
+	}
+	cfg.BucketMirrorRate = 50 << 20
+	if v := get(EnvBucketMirrorRate); v == "off" {
+		cfg.BucketMirrorRate = -1
+	} else if v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 10000 {
+			errs = append(errs, fmt.Errorf("config: %s must be between 1 and 10000 (MiB/s) or off, got %q", EnvBucketMirrorRate, v))
+		}
+		cfg.BucketMirrorRate = int64(n) << 20
 	}
 	standby, err := ParseStandbyPorts(get(EnvIngressStandbyPorts))
 	if err != nil {

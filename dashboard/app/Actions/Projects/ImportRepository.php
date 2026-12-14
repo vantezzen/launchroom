@@ -33,6 +33,10 @@ use App\Models\Service;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Git\GitProviders;
+use App\Support\External\ExternalCatalog;
+use App\Support\External\ExternalMatch;
+use App\Support\External\ExternalMatcher;
+use App\Support\External\ExternalPresetDefinition;
 use App\Support\Git\GitRef;
 use App\Support\Variables\VariableKey;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +83,9 @@ final readonly class ImportRepository
             throw DomainRuleViolation::on('apps', 'Each app needs its own folder.');
         }
 
-        return DB::transaction(function () use ($team, $data, $user, $actor, $repository, $roots): Project {
+        $externals = $this->externals($data);
+
+        return DB::transaction(function () use ($team, $data, $user, $actor, $repository, $roots, $externals): Project {
             $project = $this->createProject->handle($team, new CreateProjectData($data->name), $actor);
             $production = $project->production()->sole();
             $production->forceFill(['triggers' => new EnvironmentTriggers(branch: $data->branch)])->save();
@@ -122,6 +128,11 @@ final readonly class ImportRepository
                 // `.env.example` keys filled in on the page (U09a), unless a
                 // required secret above already set the same key.
                 foreach ($app->variables as $variable) {
+                    // Values an outside service node holds instead (D162): referenced below.
+                    if (array_any($externals, static fn (array $external): bool => isset($external['refs'][$index][$variable->key]))) {
+                        continue;
+                    }
+
                     if ($variable->value === null || $variable->value === '' || (isset($app->secrets[$variable->key]) && $app->secrets[$variable->key] !== '')) {
                         continue;
                     }
@@ -173,6 +184,31 @@ final readonly class ImportRepository
                 }
             }
 
+            // Outside services the `.env.example` names (D162): one node per
+            // provider, connected to the apps that kept it, holding the
+            // values filled in on the page; those apps reference it.
+            foreach ($externals as $presetId => $external) {
+                $connect = array_map(static fn (int $index): string => $apps[$roots[$index]]['service']->public_id, array_keys($external['apps']));
+                $node = $this->add($project, $production, $user, $actor, [
+                    'name' => ExternalCatalog::get($presetId)->defaultName(),
+                    'kind' => ServiceKind::External,
+                    'preset' => $presetId,
+                    'values' => $external['fields'],
+                    'connectTo' => $connect,
+                ], 'apps.'.array_key_first($external['apps']).'.externals');
+
+                foreach ($external['refs'] as $index => $refs) {
+                    foreach ($refs as $key => $row) {
+                        $this->createVariable->handle($project, $apps[$roots[$index]]['service'], new VariableInput(
+                            key: $key,
+                            value: '${{'.$node->slug.'.'.$row.'}}',
+                            type: VariableType::Config,
+                            targets: [VariableTargetData::environment($production->public_id)],
+                        ), $user, $actor);
+                    }
+                }
+            }
+
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::ProjectImported,
                 actor: $actor,
@@ -186,11 +222,54 @@ final readonly class ImportRepository
                     'apps' => count($data->apps),
                     'processes' => array_sum(array_map(static fn (ImportAppData $app): int => count($app->processes), $data->apps)),
                     'databases' => array_map(static fn (ImportDatabaseData $database): string => $database->engine->value, $data->databases),
+                    'externals' => array_keys($externals),
                 ],
             ));
 
             return $project;
         });
+    }
+
+    /**
+     * The outside services the apps kept (D162), by preset: which apps,
+     * the values filled in on the page that complete it (the first app's
+     * that do) and, for the apps whose values went into it, which of
+     * their variables become references to which row. Values in memory.
+     *
+     * @return array<string, array{apps: array<int, true>, fields: array<string, string>, refs: array<int, array<string, string>>}>
+     */
+    private function externals(ImportRepositoryData $data): array
+    {
+        $externals = [];
+
+        foreach ($data->apps as $index => $app) {
+            $kept = array_values(array_filter(array_unique($app->externals), static fn (string $id): bool => ExternalCatalog::find($id) instanceof ExternalPresetDefinition && ! ExternalCatalog::get($id)->isValues()));
+
+            if ($kept === []) {
+                continue;
+            }
+
+            $values = [];
+
+            foreach ($app->variables as $variable) {
+                if ($variable->value !== null && $variable->value !== '') {
+                    $values[$variable->key] = $variable->value;
+                }
+            }
+
+            foreach ($kept as $id) {
+                $externals[$id] ??= ['apps' => [], 'fields' => [], 'refs' => []];
+                $externals[$id]['apps'][$index] = true;
+                $match = array_find($values === [] ? [] : ExternalMatcher::match($values, [ExternalCatalog::get($id)]), static fn (ExternalMatch $match): bool => $match->complete());
+
+                if ($match instanceof ExternalMatch && ($externals[$id]['fields'] === [] || $externals[$id]['fields'] == $match->fields)) {
+                    $externals[$id]['fields'] = $match->fields;
+                    $externals[$id]['refs'][$index] = $match->refs;
+                }
+            }
+        }
+
+        return $externals;
     }
 
     /**
@@ -204,6 +283,7 @@ final readonly class ImportRepository
             return $this->addService->handle($project, $environment, AddServiceData::from([
                 'repository' => null, 'branch' => null, 'rootDirectory' => null, 'image' => null, 'port' => null,
                 'engine' => null, 'version' => null, 'parentServiceId' => null, 'startCommand' => null, 'position' => null,
+                'connectTo' => null, 'preset' => null, 'values' => null,
                 ...$input,
             ]), $user, $actor);
         } catch (DomainRuleViolation $e) {

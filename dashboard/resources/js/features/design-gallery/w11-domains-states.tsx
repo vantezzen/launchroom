@@ -5,6 +5,7 @@ import {
     hostnameHint,
     offersWww,
 } from '@/features/domains/add-domain-dialog';
+import { DnsConnectionSettings } from '@/features/domains/cloudflare-connection';
 import { DnsSetup } from '@/features/domains/dns-setup';
 import { DomainCard } from '@/features/domains/domain-card';
 import type { RoutingDraft } from '@/features/domains/domain-routing';
@@ -17,6 +18,7 @@ import {
 import { summarizeDomains } from '@/features/domains/domain-steps';
 import { ExceptionsEditor } from '@/features/domains/protection-controls';
 import { ProtectionLine } from '@/features/domains/protection-line';
+import { DnsPlanPreview } from '@/features/domains/set-up-dns';
 
 /**
  * W11 (D126-D128): domains and routing with sample data. The add dialog's
@@ -115,6 +117,8 @@ function domain(
         dnsProvider: null,
         rateLimit: null,
         throughCloudflare: false,
+        dnsSetup: null,
+        botCheck: null,
         ...patch,
     };
 }
@@ -157,8 +161,10 @@ const options: App.Data.Domains.RoutingOptionsData = {
         rateLimitRules: 8,
         rateLimitExcept: 16,
         rateLimitRequests: 100000,
+        botCheckExcept: 16,
     },
     rateLimitUpdate: [],
+    botCheckUpdate: [],
 };
 
 const live = (seconds: number) => ({
@@ -228,17 +234,19 @@ function RoutingWith({
     initial,
     errors,
     options,
+    domain: shown = domain({ hostname: 'shop.example.com' }),
 }: {
     initial: RoutingDraft;
     errors?: boolean;
     options: App.Data.Domains.RoutingOptionsData;
+    domain?: App.Data.Canvas.DomainData;
 }) {
     const [draft, setDraft] = useState(initial);
 
     return (
         <div className="max-w-2xl rounded-xl border bg-card p-6 shadow-card">
             <RoutingFields
-                domain={domain({ hostname: 'shop.example.com' })}
+                domain={shown}
                 options={options}
                 draft={draft}
                 onChange={setDraft}
@@ -366,6 +374,103 @@ const limited = domain({
     },
 });
 
+const dnsPlan: App.Data.Dns.DnsSetupPlanData = {
+    provider: 'cloudflare',
+    proxied: false,
+    changeCount: 4,
+    fingerprint: 'f'.repeat(64),
+    hosts: [
+        {
+            hostname: 'example.com',
+            domainId: 'dom_example',
+            zone: 'example.com',
+            changes: [
+                {
+                    change: 'replace',
+                    type: 'A',
+                    name: 'example.com',
+                    from: '203.0.113.9',
+                    to: '168.119.52.10',
+                    proxied: false,
+                    recordId: null,
+                },
+                {
+                    change: 'add',
+                    type: 'AAAA',
+                    name: 'example.com',
+                    from: null,
+                    to: '2a01:4f8:c17:1::1',
+                    proxied: false,
+                    recordId: null,
+                },
+            ],
+            untouched: [
+                'MX mx1.mail.example.net',
+                'TXT v=spf1 include:mail.example.net -all',
+            ],
+            refusal: null,
+            note: null,
+            zoneId: null,
+        },
+        {
+            hostname: 'www.example.com',
+            domainId: 'dom_www',
+            zone: 'example.com',
+            changes: [
+                {
+                    change: 'remove',
+                    type: 'A',
+                    name: 'www.example.com',
+                    from: '203.0.113.9',
+                    to: null,
+                    proxied: false,
+                    recordId: null,
+                },
+                {
+                    change: 'add',
+                    type: 'CNAME',
+                    name: 'www.example.com',
+                    from: null,
+                    to: 'web-production.shop.apps.example.com',
+                    proxied: false,
+                    recordId: null,
+                },
+            ],
+            untouched: [],
+            refusal: null,
+            note: null,
+            zoneId: null,
+        },
+        {
+            hostname: 'shop.other.org',
+            domainId: 'dom_other',
+            zone: null,
+            changes: [],
+            untouched: [],
+            refusal:
+                'The token can’t change DNS for shop.other.org. Add its zone to the token in Cloudflare, then verify it again in Settings → DNS.',
+            note: null,
+            zoneId: null,
+        },
+    ],
+};
+
+const dnsSettings = (connected: boolean): App.Data.Dns.DnsSettingsPageData => ({
+    cloudflare: connected
+        ? {
+              id: 'dnc_gallery',
+              provider: 'cloudflare',
+              zones: ['example.com', 'shop.dev'],
+              verifiedAt: ago(180),
+              lastError: null,
+              createdAt: ago(86400),
+          }
+        : null,
+    canManage: true,
+    tokenUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    certificateTokenAvailable: !connected,
+});
+
 export default function W11DomainsStates() {
     const summary = summarizeDomains([pending, late, redirect, waiting]);
 
@@ -421,6 +526,37 @@ export default function W11DomainsStates() {
                         heading="Point shop.example.com here"
                     />
                 </Panel>
+            </Example>
+            <Example title="Set up DNS: Cloudflare connected">
+                <Panel>
+                    <DnsSetup
+                        domain={{ ...cloudflare, dnsSetup: 'ready' }}
+                        check={live(18)}
+                        canCheck
+                        heading="Point shop.example.com here"
+                    />
+                </Panel>
+            </Example>
+            <Example title="Set up DNS: zone at Cloudflare, not connected">
+                <Panel>
+                    <DnsSetup
+                        domain={{ ...cloudflare, dnsSetup: 'connect' }}
+                        check={live(18)}
+                        canCheck
+                        heading="Point shop.example.com here"
+                    />
+                </Panel>
+            </Example>
+            <Example title="Set up DNS: the changes before applying">
+                <Panel>
+                    <DnsPlanPreview plan={dnsPlan} />
+                </Panel>
+            </Example>
+            <Example title="Settings, DNS: connect Cloudflare">
+                <DnsConnectionSettings page={dnsSettings(false)} />
+            </Example>
+            <Example title="Settings, DNS: connected">
+                <DnsConnectionSettings page={dnsSettings(true)} />
             </Example>
             <Example title="Provider found: GoDaddy (domain itself + www)">
                 <Panel>
@@ -574,6 +710,32 @@ export default function W11DomainsStates() {
                     }}
                 />
             </Example>
+            <Example title="Routing: bot protection on, with excluded paths">
+                <RoutingWith
+                    options={{ ...options, protection: null }}
+                    initial={{
+                        ...draftOf(domain({})),
+                        botCheck: {
+                            mode: 'on',
+                            except: ['/webhooks', '/embed'],
+                        },
+                    }}
+                />
+            </Example>
+            <Example title="Routing: bot protection in log only, through Cloudflare, one server not updated">
+                <RoutingWith
+                    options={{
+                        ...options,
+                        protection: null,
+                        botCheckUpdate: ['hel-1'],
+                    }}
+                    domain={limited}
+                    initial={{
+                        ...draftOf(limited),
+                        botCheck: { mode: 'log', except: [] },
+                    }}
+                />
+            </Example>
             <Example title="Routing: empty">
                 <Routing initial={draftOf(domain({}))} />
             </Example>
@@ -610,6 +772,10 @@ export default function W11DomainsStates() {
                                 },
                             ],
                             except: ['health'],
+                        },
+                        botCheck: {
+                            mode: 'on',
+                            except: ['/webhooks', 'webhooks'],
                         },
                     }}
                 />

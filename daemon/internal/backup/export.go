@@ -106,8 +106,12 @@ func (e *Engine) ExportDatabase(ctx context.Context, spec *state.DbExportSpec, c
 		return nil, err
 	}
 	logf("Dumping %s", spec.Engine)
-	if spec.Engine == state.EngineClickHouse {
-		if err := e.clickhouseDump(ctx, id, env, sink); err != nil {
+	if native(spec.Engine) {
+		dump := e.clickhouseDump
+		if spec.Engine == state.EngineMeilisearch {
+			dump = e.meiliDump
+		}
+		if err := dump(ctx, id, env, sink); err != nil {
 			return nil, err
 		}
 		return sink.finish(format, compress, e.o.Now().Sub(start).Milliseconds())

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import { isLaunchroomHandler } from './cache-install.js';
 import type { BuildCompleteContext, PrerenderOutput } from './types.js';
 import { ADAPTER_NAME, VERSION } from './version.js';
 
@@ -11,6 +12,8 @@ export const SUMMARY_MARKER = 'launchroom-next-summary ';
 const MAX_ROUTES = 500;
 const MAX_SUMMARY_ISR = 32;
 const MAX_MATCHERS = 32;
+
+export type CacheHandlerSource = 'launchroom' | 'own' | null;
 
 export type RouteKind = 'app-page' | 'app-route' | 'page' | 'pages-api';
 
@@ -29,6 +32,8 @@ export interface LaunchroomNextManifest {
   middleware: { present: boolean; runtime: string | null; matchers: string[] };
   imageOptimization: { enabled: boolean; loader: string; sharp: boolean; remotePatterns: number };
   cacheHandler: boolean;
+  /** Whose handler: the adapter's shared cache (LAUNCHROOM_NEXT_CACHE=redis) or the app's own; null without one. */
+  cacheHandlerSource: CacheHandlerSource;
   routes: {
     appPages: number;
     appRoutes: number;
@@ -58,6 +63,7 @@ export interface LaunchroomNextSummary {
   imageOptimization: boolean;
   sharp: boolean;
   cacheHandler: boolean;
+  cacheHandlerSource: CacheHandlerSource;
   routes: { appPages: number; appRoutes: number; pages: number; pagesApi: number; staticFiles: number; prerendered: number; isr: number; edge: number };
   isrRoutes: string[];
 }
@@ -145,7 +151,9 @@ export function buildManifest(ctx: BuildCompleteContext): LaunchroomNextManifest
 
   const images = config.images ?? {};
   const loader = typeof images.loader === 'string' ? images.loader : 'default';
-  const cacheHandler = Boolean(config.cacheHandler) || Object.values(config.cacheHandlers ?? {}).some(Boolean);
+  const handlers = [config.cacheHandler, ...Object.values(config.cacheHandlers ?? {})].filter((h): h is string => Boolean(h));
+  const cacheHandler = handlers.length > 0;
+  const cacheHandlerSource: CacheHandlerSource = !cacheHandler ? null : handlers.every(isLaunchroomHandler) ? 'launchroom' : 'own';
   if (isr.length > 0 && !cacheHandler) {
     warnings.push('ISR routes without a shared cache handler: with more than one replica each keeps its own cache, so revalidation is per replica.');
   }
@@ -171,6 +179,7 @@ export function buildManifest(ctx: BuildCompleteContext): LaunchroomNextManifest
       remotePatterns: (images.remotePatterns?.length ?? 0) + (images.domains?.length ?? 0),
     },
     cacheHandler,
+    cacheHandlerSource,
     routes: {
       ...count,
       staticFiles: (outputs.staticFiles ?? []).length,
@@ -194,6 +203,7 @@ export function summarize(m: LaunchroomNextManifest): LaunchroomNextSummary {
     imageOptimization: m.imageOptimization.enabled,
     sharp: m.imageOptimization.sharp,
     cacheHandler: m.cacheHandler,
+    cacheHandlerSource: m.cacheHandlerSource ?? null,
     routes: {
       appPages: m.routes.appPages,
       appRoutes: m.routes.appRoutes,

@@ -79,5 +79,7 @@ final class CanvasNodeData extends Data
         public bool $servedByEdge = false,
         /** Bucket services: where the files live here, a provider or this server (D150). */
         public ?BucketStorageData $storage = null,
+        /** External services: the preset and where it is ("At Postmark", D159). */
+        public ?ExternalNodeData $external = null,
     ) {}
 }

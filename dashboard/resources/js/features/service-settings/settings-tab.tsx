@@ -97,6 +97,7 @@ function summaries(
 
     return {
         general: node.name,
+        source: node.external?.label,
         domains:
             settings.domains.length === 0
                 ? 'No domains yet'
@@ -138,7 +139,10 @@ export function SettingsTab({
     const areas = settingsAreas(context);
     const pages = allPages(areas);
     const requested = pages.find((page) => page.id === section)?.id ?? null;
-    const current: SectionId = requested ?? DEFAULT_SECTION;
+    // An external service opens on its connection (D159).
+    const current: SectionId =
+        requested ??
+        (context.node.kind === 'external' ? 'source' : DEFAULT_SECTION);
     const [visited, setVisited] = useState<Set<SectionId>>(
         () => new Set([current]),
     );

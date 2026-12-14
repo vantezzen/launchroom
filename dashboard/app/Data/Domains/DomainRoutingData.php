@@ -11,7 +11,8 @@ use Spatie\LaravelData\Data;
 /**
  * The routing editor of one domain (D127): its second port, response
  * headers, IP allow-list and path rules, plus the target of a redirect
- * domain, and its rate limit (D147; null: off). The shape is checked here; the grammar and the deny-list by
+ * domain, its rate limit (D147; null: off) and its bot protection (D158;
+ * null: off). The shape is checked here; the grammar and the deny-list by
  * App\Support\Ingress\RouteRules in App\Actions\Domains\UpdateDomainRouting.
  */
 #[MergeValidationRules]
@@ -31,6 +32,7 @@ final class DomainRoutingData extends Data
         public array $paths = [],
         public ?DomainRedirectData $redirect = null,
         public ?DomainRateLimitData $rateLimit = null,
+        public ?DomainBotCheckData $botCheck = null,
     ) {}
 
     /**
@@ -76,6 +78,10 @@ final class DomainRoutingData extends Data
             'rateLimit.rules.*.windowSeconds' => ['required', 'integer'],
             'rateLimit.except' => ['sometimes', 'array', 'list'],
             'rateLimit.except.*' => ['required', 'string', 'max:128'],
+            'botCheck' => ['nullable', 'array'],
+            'botCheck.mode' => ['required_with:botCheck', 'string', 'in:log,on'],
+            'botCheck.except' => ['sometimes', 'array', 'list'],
+            'botCheck.except.*' => ['required', 'string', 'max:128'],
         ];
     }
 }

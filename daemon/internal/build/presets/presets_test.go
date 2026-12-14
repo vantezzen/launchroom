@@ -203,8 +203,8 @@ func TestPresetTable(t *testing.T) {
 				if !slices.Equal(r.ReleaseCommand, []string{"python", "manage.py", "migrate", "--noinput"}) {
 					t.Fatalf("release = %v", r.ReleaseCommand)
 				}
-				if !slices.Equal(r.Plan.AppendBuildCommands, []string{"python manage.py collectstatic --noinput"}) {
-					t.Fatalf("collectstatic missing: %v", r.Plan.AppendBuildCommands)
+				if !slices.Equal(r.Plan.AppendBuildCommands, []string{installWhiteNoise, "SECRET_KEY=${SECRET_KEY:-launchroom-build-placeholder} python manage.py collectstatic --noinput"}) {
+					t.Fatalf("whitenoise and collectstatic: %v", r.Plan.AppendBuildCommands)
 				}
 				if len(r.Processes) != 2 || r.Processes[0].Args[2] != "mysite" {
 					t.Fatalf("celery processes = %+v", r.Processes)

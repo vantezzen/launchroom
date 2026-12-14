@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Data\Attention\AttentionItemData;
 use App\Data\Attention\AttentionSummaryData;
 use App\Data\Canvas\ProjectSummaryData;
+use App\Data\Scaling\ReplicaHintFinding;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
 use App\Enums\Alerts\AlertStatus;
@@ -26,9 +27,11 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Previews\Preview;
 use App\Models\Server;
+use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Security\FixGroups;
+use App\Support\Scaling\ReplicaHint;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -72,6 +75,7 @@ final readonly class TeamAttention
             ...$this->services($summaries),
             ...$this->servers($team),
             ...$this->runtimeFindings($team),
+            ...$this->replicaHints($team),
             ...$this->backups($team),
             ...$this->security($team),
             ...$this->updates($team),
@@ -183,6 +187,57 @@ final readonly class TeamAttention
                 detail: $finding->fix,
                 at: CarbonImmutable::parse($finding->at),
                 href: route('projects.services.show', [$project->public_id, $environment->public_id, $service->public_id, 'logs'], absolute: false),
+                action: 'Open',
+            );
+        }
+
+        return $items;
+    }
+
+    /**
+     * The CPU-bound insight (D153) once it has held for a day without a
+     * break: a calm row, never a notification. Shorter runs stay on the
+     * service panel and Analytics → Resources.
+     *
+     * @return list<AttentionItemData>
+     */
+    private function replicaHints(Team $team): array
+    {
+        $items = [];
+        $instances = ServiceInstance::query()
+            ->where('service_instances.team_id', $team->id)
+            ->whereNotNull('replica_hint')
+            ->whereNull('removed_at')
+            ->with(['service:id,public_id,name,project_id', 'environment:id,public_id,name,kind,project_id', 'environment.project:id,public_id,name'])
+            ->limit(20)
+            ->get();
+
+        foreach ($instances as $instance) {
+            $finding = $instance->replica_hint;
+
+            if (! $finding instanceof ReplicaHintFinding || ! ReplicaHints::visible($instance)) {
+                continue;
+            }
+
+            $since = CarbonImmutable::parse($finding->since);
+
+            if ($since->greaterThan(now()->subHours(ReplicaHint::SUSTAINED_HOURS))) {
+                continue;
+            }
+
+            $environment = $instance->environment;
+            $project = $environment->project;
+            $service = $instance->service;
+
+            $items[] = new AttentionItemData(
+                key: "replicas:{$environment->public_id}:{$service->public_id}",
+                kind: 'scaling',
+                state: StatusTone::Staged,
+                title: "{$service->name} could use another replica",
+                context: $environment->kind === EnvironmentKind::Production ? $project->name : "{$project->name}, {$environment->name}",
+                detail: 'CPU-bound for '.$since->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE).', and another replica fits.',
+                at: CarbonImmutable::parse($finding->evaluatedAt),
+                href: route('projects.services.show', [$project->public_id, $environment->public_id, $service->public_id], absolute: false),
                 action: 'Open',
             );
         }

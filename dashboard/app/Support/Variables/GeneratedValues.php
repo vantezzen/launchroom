@@ -20,6 +20,10 @@ use SensitiveParameter;
  *   `role: anon`, signed with the value of the variable JWT_SECRET of the
  *   same service in the same environment (Supabase's API keys, D65). It is
  *   evaluated after that variable exists; the caller looks the secret up.
+ * - `${{ meilisearch_key("search", MEILI_MASTER_KEY) }}`: the API key a
+ *   Meilisearch derives for launchroom's "search" or "admin" key from the
+ *   master key in that variable (D161, MeilisearchKeys). Like jwt(), it is
+ *   evaluated after that variable exists.
  */
 final class GeneratedValues
 {
@@ -27,6 +31,9 @@ final class GeneratedValues
 
     /** `jwt("<role>", <KEY>)`: a Postgres role name and a variable of the same service. */
     private const string JWT = '/^\s*jwt\(\s*"([a-z_][a-z0-9_]{0,62})"\s*,\s*('.VariableKey::BODY.')\s*\)\s*$/D';
+
+    /** `meilisearch_key("<access>", <KEY>)`: launchroom's search or admin key, derived from a variable of the same service. */
+    private const string MEILISEARCH_KEY = '/^\s*meilisearch_key\(\s*"(search|admin)"\s*,\s*('.VariableKey::BODY.')\s*\)\s*$/D';
 
     /** HS256 needs a key of at least 256 bits; Supabase's services refuse shorter secrets. */
     public const int JWT_MIN_SECRET_LENGTH = 32;
@@ -38,17 +45,22 @@ final class GeneratedValues
 
     public static function isFunction(string $inner): bool
     {
-        return preg_match(self::FUNCTION, $inner) === 1 || preg_match(self::JWT, $inner) === 1;
+        return preg_match(self::FUNCTION, $inner) === 1 || preg_match(self::JWT, $inner) === 1 || preg_match(self::MEILISEARCH_KEY, $inner) === 1;
     }
 
     /**
      * The variable a generator is signed with (`jwt("anon", JWT_SECRET)` →
-     * `JWT_SECRET`), null for generators that need nothing else. Copies
-     * evaluate such generators after the variable they depend on.
+     * `JWT_SECRET`, `meilisearch_key("search", MEILI_MASTER_KEY)` →
+     * `MEILI_MASTER_KEY`), null for generators that need nothing else.
+     * Copies evaluate such generators after the variable they depend on.
      */
     public static function signingKey(?string $generator): ?string
     {
-        return $generator !== null && preg_match(self::JWT, $generator, $m) === 1 ? $m[2] : null;
+        if ($generator === null) {
+            return null;
+        }
+
+        return preg_match(self::JWT, $generator, $m) === 1 || preg_match(self::MEILISEARCH_KEY, $generator, $m) === 1 ? $m[2] : null;
     }
 
     /**
@@ -108,6 +120,16 @@ final class GeneratedValues
     public static function evaluate(string $value, ?Closure $secretOf = null): string
     {
         return (string) preg_replace_callback('/\$\{\{(.*?)\}\}/s', static function (array $m) use ($secretOf): string {
+            if (preg_match(self::MEILISEARCH_KEY, $m[1], $k) === 1) {
+                $master = $secretOf instanceof Closure ? $secretOf($k[2]) : null;
+
+                if (! is_string($master)) {
+                    throw new InvalidArgumentException("meilisearch_key() is derived from {$k[2]}: create {$k[2]} for the same service and environments first.");
+                }
+
+                return MeilisearchKeys::key($k[1], $master);
+            }
+
             if (preg_match(self::JWT, $m[1], $j) === 1) {
                 $secret = $secretOf instanceof Closure ? $secretOf($j[2]) : null;
 

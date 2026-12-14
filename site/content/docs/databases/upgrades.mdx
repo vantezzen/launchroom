@@ -1,9 +1,9 @@
 ---
 title: Upgrade a database
-description: Move PostgreSQL, MySQL or MariaDB to a newer major version with a safety backup, checked row counts, a short stop of its apps and a way back for 7 days.
+description: Move PostgreSQL, MySQL, MariaDB or Meilisearch to a newer major version with a safety backup, checked row counts, a short stop of its apps and a way back for 7 days.
 ---
 
-A new major version of a database brings speed, features and years of security fixes. launchroom moves a managed PostgreSQL, MySQL or MariaDB database to a newer major version for you: it starts the new version next to the old one, copies and checks the data, switches over and keeps the old version for 7 days in case you want to go back.
+A new major version of a database brings speed, features and years of security fixes. launchroom moves a managed PostgreSQL, MySQL, MariaDB or Meilisearch database to a newer major version for you: it starts the new version next to the old one, copies and checks the data, switches over and keeps the old version for 7 days in case you want to go back.
 
 ## Start an upgrade
 
@@ -70,6 +70,7 @@ PostgreSQL's own `pg_upgrade` needs the old and the new version installed side b
 | PostgreSQL | to any newer version launchroom offers |
 | MySQL | one long-term release at a time (8.4 to 9.7) |
 | MariaDB | to any newer long-term release |
+| Meilisearch | to any newer release launchroom offers, through a dump; the check compares indexes and documents |
 | MongoDB | not yet: MongoDB upgrades in place, one version at a time |
 | Redis, Valkey | not needed yet: one version each, and a newer one reads the old files |
 | ClickHouse | not yet |

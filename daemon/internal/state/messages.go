@@ -564,6 +564,9 @@ type Report struct {
 	// StaticSites is the state of every static site of the current
 	// NodeState (D149, docs/05 §4.3); omitted when there is none.
 	StaticSites []StaticSiteStatus `json:"staticSites,omitzero" jsonschema:"nullable,maxItems=1024"`
+	// BucketMirrors is the sync state of every bucket mirror of the current
+	// NodeState (D160); omitted when there is none.
+	BucketMirrors []BucketMirrorStatus `json:"bucketMirrors,omitzero" jsonschema:"nullable,maxItems=256"`
 }
 
 // Rejection describes a NodeState launchroomd refused (Report.stateRejected).
@@ -1012,6 +1015,13 @@ func (r *Report) Validate() error {
 		siteIDs = append(siteIDs, r.StaticSites[i].ID)
 	}
 	unique(&e, "staticSites.id", siteIDs)
+	checkCount(&e, "bucketMirrors", len(r.BucketMirrors), 0, MaxBucketMirrors)
+	mirrorIDs := make([]ServiceInstanceID, 0, len(r.BucketMirrors))
+	for i := range r.BucketMirrors {
+		r.BucketMirrors[i].validate(&e, idx("bucketMirrors", i))
+		mirrorIDs = append(mirrorIDs, r.BucketMirrors[i].ID)
+	}
+	unique(&e, "bucketMirrors.id", mirrorIDs)
 	checkCount(&e, "hibernation", len(r.Hibernation), 0, MaxHibernationGroups)
 	hibKeys := make([]HibernationKey, 0, len(r.Hibernation))
 	for i := range r.Hibernation {

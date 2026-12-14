@@ -16,6 +16,14 @@ final class Limits
 
     public const int ARGV = 256;
 
+    public const int BOT_CHECK_EXCEPT = 16;
+
+    public const int BUCKET_MIRROR_MAX_SECONDS = 3600;
+
+    public const int BUCKET_MIRROR_MIN_SECONDS = 30;
+
+    public const int BUCKET_MIRRORS = 256;
+
     public const int CERT_RETRY_HOSTS = 100;
 
     public const int CERT_STORAGE_MESH_PORT = 6379;

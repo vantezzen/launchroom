@@ -7,6 +7,7 @@ namespace App\Actions\Environments;
 use App\Data\Environments\CopyEnvironmentOptions;
 use App\Enums\EnvironmentKind;
 use App\Enums\PromotionKind;
+use App\Enums\ServiceKind;
 use App\Enums\VariableType;
 use App\Models\Environment;
 use App\Models\ServiceInstance;
@@ -100,6 +101,12 @@ final readonly class CopyEnvironmentIntent
                     ->sortBy(static fn (Variable $row): int => GeneratedValues::signingKey($row->generator) === null ? 0 : 1, SORT_NUMERIC, false);
 
                 foreach ($rows as $row) {
+                    // An external service's values belong to their environment (D159):
+                    // previews get theirs from its previews setting, others their own.
+                    if ($row->service?->kind === ServiceKind::External) {
+                        continue;
+                    }
+
                     if (($row->service_id !== null && ! isset($present[$row->service_id]))
                         || ($noSecrets && $row->type === VariableType::Secret)
                         || ($row->type === VariableType::Secret && $productionMacs !== [] && $this->policy->equalsProduction($project, $row, $productionMacs))

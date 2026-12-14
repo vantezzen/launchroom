@@ -1,0 +1,44 @@
+schema: launchroom.external-service/v1
+id: resend
+name: Resend
+category: email
+logo: resend
+service_name: mail
+docs: https://resend.com/docs/send-with-smtp
+kind: email
+smtp:
+    host: smtp.resend.com
+    port: 587
+    username: resend
+    password: '{RESEND_API_KEY}'
+variables:
+    - key: RESEND_API_KEY
+      label: API key
+      placeholder: re_…
+      hint: Resend → API Keys. A sending-only key works.
+      # Auth.js.
+      aliases: [AUTH_RESEND_KEY]
+      # config/services.php: Laravel 12 reads RESEND_API_KEY, 10 and 11 RESEND_KEY.
+      laravel: [RESEND_API_KEY, RESEND_KEY]
+check:
+    url: https://api.resend.com/domains
+    headers:
+        Accept: application/json
+        Authorization: 'Bearer {RESEND_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'Resend accepted the key.' }
+        # A sending-only key can't list domains: it is valid all the same.
+        - {
+              json: { name: restricted_api_key },
+              result: passed,
+              message: 'Resend accepted the key (sending only).',
+          }
+        - {
+              status: [400, 401, 403],
+              result: failed,
+              message: 'Resend refused the key.',
+          }
+detect:
+    keys: [RESEND_API_KEY, RESEND_KEY, AUTH_RESEND_KEY]
+    values:
+        - { variable: RESEND_API_KEY, pattern: '^re_[A-Za-z0-9_]{20,}$' }

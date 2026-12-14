@@ -104,6 +104,14 @@ final class WorkloadSpec extends Data
          * @var array{port: int, accessKeyEnv: string, secretKeyEnv: string, region: string, buckets: list<array{name: string, public?: bool}>}|null
          */
         public ?array $buckets = null,
+        /**
+         * A Meilisearch service's API keys, created by launchroomd through
+         * the keys API once the container runs (daemon feature
+         * `meilisearch`, D161).
+         *
+         * @var array{port: int, masterKeyEnv: string, keys: list<array{uid: string, access: string}>}|null
+         */
+        public ?array $meilisearch = null,
     ) {}
 
     /**
@@ -182,6 +190,11 @@ final class WorkloadSpec extends Data
                     'name' => Wire::string($bucket, 'name'),
                     ...(($bucket->public ?? false) === true ? ['public' => true] : []),
                 ], Wire::objects($buckets, 'buckets')),
+            ],
+            meilisearch: ($meili = Wire::object($wire, 'meilisearch')) === null ? null : [
+                'port' => Wire::int($meili, 'port'),
+                'masterKeyEnv' => Wire::string($meili, 'masterKeyEnv'),
+                'keys' => array_map(static fn (object $key): array => ['uid' => Wire::string($key, 'uid'), 'access' => Wire::string($key, 'access')], Wire::objects($meili, 'keys')),
             ],
         );
     }
@@ -312,6 +325,10 @@ final class WorkloadSpec extends Data
 
         if ($this->buckets !== null) {
             $wire['buckets'] = $this->buckets;
+        }
+
+        if ($this->meilisearch !== null) {
+            $wire['meilisearch'] = $this->meilisearch;
         }
 
         return $wire;

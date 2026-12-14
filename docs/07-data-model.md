@@ -216,6 +216,7 @@ A service's `GitSource` points at a repository with `provider` (github/gitlab/gi
 | Table | Key columns | Notes |
 |---|---|---|
 | `registry_credentials` | `public_id` (`rgc_`), `team_id`, `host` (dotted, no port; unique per team), `username`, `secret`🔒, `wrapped_dek`, `kek_id`, `status` (default `unverified`), `last_checked_at`, `last_error`, `created_by` | Team-scoped; `RegistryCredential::forImage(team, reference)`; listed in `SealedColumns::MODELS` so KEK rotation rewraps them |
+| `dns_connections` | `public_id` (`dnc_`), `team_id`, `provider` (`cloudflare`; unique per team), `token`🔒, `wrapped_dek`, `kek_id`, `zones` (jsonb list of `{id, name, active}`, secret-free), `verified_at`, `last_error`, `created_by` | Set up DNS (D156, [05](05-networking-ingress.md) §5.1): the token is used only by the dashboard; listed in `SealedColumns::MODELS` |
 | `registry_image_copies` | `team_id`, `registry_credential_id`, `source`, `reference`, `digest`, `status` (default `pending`), `message`, `bytes`, `started_at`, `finished_at`; unique (`team_id`, `source`, `reference`) | One copy per upstream reference and team; the deployment waits on it ([05](05-networking-ingress.md) §6) |
 
 ### Your own templates ([17](17-templates-and-compose.md) §3.6, D136)
@@ -230,6 +231,8 @@ A service's `GitSource` points at a repository with `provider` (github/gitlab/gi
 | `app_update_checks` | `team_id`, `service_instance_id` (unique), `image` (running `registry/repo:tag`), `running_digest`, `running_published_at`, `status` (`current`/`available`/`unknown`/`failed`), `reason`, `candidates` (JSON `UpdateCandidateData[]`: kind, tag, version, digest, publishedAt, firstSeenAt, curatedBy), `release_notes_url`, `checked_at`, `next_check_at`, `failures` | The latest version check per instance; nothing secret |
 | `app_updates` | `public_id` (`apu_`), `team_id`, `service_instance_id`, `environment_id`, `status` (`AppUpdateStatus`: backing_up → deploying → watching → succeeded / failed / rolled_back / cancelled), `automatic`, `kind`, `from_reference`, `to_reference` (`tag@digest`), `from_version`, `to_version`, `actor_id`, `deployment_id`, `backup_run_ids`, `backup_note`, `message`, `started_at`, `finished_at` | One open per instance (partial unique index) |
 | `service_instances` | + `auto_update` (`off`/`patch`/`minor`), `auto_update_window` (JSON: days, start, hours, timezone) | Not copied to other environments |
+| `service_instances` | + `external_check` (jsonb → `ExternalCheckData`: state passed/failed/not_checked, message, checkedAt, host; never a value) | External services only (D159): the last read-only check here, for the node's status |
+| `services.source` | + type `external`: `ExternalSource {preset, keys[{key, secret}], previews staging/none/production}`; `services.kind` gains `external` (check constraint) | D159 |
 
 ### Project imports ([25](25-imports.md), D134)
 

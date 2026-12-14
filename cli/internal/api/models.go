@@ -157,6 +157,17 @@ type Service struct {
 	Volumes []VolumeRef `json:"volumes,omitempty"`
 	// StoppedAt is when the service was stopped (nil: it isn't).
 	StoppedAt *string `json:"stoppedAt,omitempty"`
+	// ReplicaHint is the CPU-bound hint, while the dashboard shows it (D153).
+	ReplicaHint *ReplicaHint `json:"replicaHint,omitempty"`
+}
+
+// ReplicaHint says a service could use another replica; the dashboard
+// stages it (Add a replica).
+type ReplicaHint struct {
+	Title    string `json:"title"`
+	Detail   string `json:"detail"`
+	Replicas int    `json:"replicas"`
+	Since    string `json:"since"`
 }
 
 // ServiceActionResult is POST …/services/{svc}/stop|start|restart: the

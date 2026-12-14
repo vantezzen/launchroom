@@ -131,6 +131,8 @@ final readonly class Postgres implements DatabaseEngineDriver
                 'PGPASSWORD' => "\${{{$slug}.PGPASSWORD}}",
                 'PGDATABASE' => "\${{{$slug}.PGDATABASE}}",
             ],
+            // Only Valkey and Redis hold a Next.js cache (D155).
+            ConnectionStyle::NextCache, ConnectionStyle::Api, ConnectionStyle::Smtp => [],
         };
     }
 

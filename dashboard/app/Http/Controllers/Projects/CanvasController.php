@@ -8,6 +8,7 @@ use App\Actions\Canvas\SaveCanvasLayout;
 use App\Data\Canvas\CanvasLayoutData;
 use App\Data\Canvas\ServicePanelData;
 use App\Data\Deployments\ServiceDeploymentsData;
+use App\Data\External\ExternalPresetOptionData;
 use App\Data\Previews\PreviewCanvasData;
 use App\Data\Specs\EnvironmentSpec;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
@@ -29,13 +30,16 @@ use App\Queries\AppUpdates\ServiceUpdates;
 use App\Queries\CanvasGraph;
 use App\Queries\CronRunHistory;
 use App\Queries\CurrentEnvironmentSpec;
+use App\Queries\External\ExternalSuggestions;
 use App\Queries\Previews\PreviewCanvas;
 use App\Queries\ProjectShell;
+use App\Queries\ReplicaHints;
 use App\Queries\ServiceControls;
 use App\Queries\ServiceDeployments;
 use App\Queries\ServiceOrigin;
 use App\Queries\ServiceRuntimeFacts;
 use App\Queries\ServiceSettings;
+use App\Services\Backups\DatabaseWorkloads;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -83,9 +87,15 @@ final class CanvasController extends Controller
             return $this->toTab($request, $project, $environment, $service, ServicePanelTab::Variables, ['tab']);
         }
 
+        // An external service runs elsewhere (D159): its panel is Settings and Variables.
+        if ($service->kind->runsNothing() && ! in_array($tab, [ServicePanelTab::Settings, ServicePanelTab::Variables], true)) {
+            return to_route('projects.services.show', [$project, $environment, $service, ServicePanelTab::Settings]);
+        }
+
         abort_if($section === ServiceSettingsSection::Backups && $service->kind !== ServiceKind::Database && ! $instance->volumes()->exists(), 404);
         $canConsole = Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Console]);
-        $canData = $service->kind === ServiceKind::Database && Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Data]);
+        $canData = $service->kind === ServiceKind::Database && DatabaseWorkloads::source($instance)?->engine->dataDialect() !== null
+            && Gate::allows('viewAny', [InteractiveSession::class, $instance, InteractiveSessionKind::Data]);
         $canCommands = ! $service->kind->isManaged() && Gate::allows('viewAny', [CommandRun::class, $instance]);
         abort_if(($tab === ServicePanelTab::Console && ! $canConsole) || ($tab === ServicePanelTab::Data && ! $canData) || ($tab === ServicePanelTab::Commands && ! $canCommands), 404);
 
@@ -124,6 +134,7 @@ final class CanvasController extends Controller
                 runtime: resolve(ServiceRuntimeFacts::class)->for($instance),
                 cronRuns: $service->kind === ServiceKind::Cron ? resolve(CronRunHistory::class)->for($instance, 5) : [],
                 update: resolve(ServiceUpdates::class)->for($instance, $user, $spec()),
+                replicaHint: resolve(ReplicaHints::class)->for($instance, $user),
             );
         };
 
@@ -216,17 +227,24 @@ final class CanvasController extends Controller
             'volumes' => static fn (): array => $canvas()['volumes'],
             'panel' => $panel,
             'deployments' => $deployments,
+            // Workers run an app's image, crons an app's or an image service's (D152).
             'parentCandidates' => fn (): array => $project->services()
-                ->where('kind', 'app')
+                ->whereIn('kind', [ServiceKind::App->value, ServiceKind::Image->value])
                 ->whereHas('instances', fn (Builder $query) => $query->where('environment_id', $environment->id)->whereNull('removed_at'))
                 ->orderBy('name')
-                ->get(['public_id', 'name'])
-                ->map(static fn (Service $service): array => ['id' => $service->public_id, 'name' => $service->name])
+                ->get(['public_id', 'name', 'kind'])
+                ->map(static fn (Service $service): array => ['id' => $service->public_id, 'name' => $service->name, 'kind' => $service->kind->value])
                 ->all(),
             'isPreview' => $environment->kind === EnvironmentKind::Preview,
             // Pull request context + shared/cloned database badges (docs/06 §5).
             'preview' => static fn (): ?PreviewCanvasData => resolve(PreviewCanvas::class)->for($environment),
             'engines' => static fn (): array => $engines->options($project->team_id),
+            // Add a service → External service (D159).
+            'externalPresets' => ExternalPresetOptionData::options(...),
+            // Outside services found in the apps' variables (D162): names only, after the first paint.
+            'externalSuggestions' => Inertia::defer(static fn (): array => $environment->kind !== EnvironmentKind::Preview && Gate::allows('moveExternal', $project)
+                ? resolve(ExternalSuggestions::class)->data($project)
+                : []),
         ]);
     }
 }

@@ -42,7 +42,7 @@ type Vocabulary struct {
 // may use an enum value, by the enum's Go type.
 var ValueFeatures = map[string]map[string]DaemonFeature{
 	"GitProvider":      {string(GitLab): FeatureGitProviders, string(Gitea): FeatureGitProviders},
-	"DatabaseEngine":   {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse},
+	"DatabaseEngine":   {string(EngineMongoDB): FeatureMongoClickHouse, string(EngineClickHouse): FeatureMongoClickHouse, string(EngineMeilisearch): FeatureMeilisearch},
 	"BackupKind":       {string(BackupBaseBackup): FeaturePointInTime},
 	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports, string(SourceSameHost): FeatureImportRelay, string(SourceWorkload): FeatureDBUpgrade},
 	"ObjectSourceKind": {string(ObjectSourceWorkload): FeatureObjectCopyBackings},
@@ -95,6 +95,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureSecurityPatches, FeatureRedisImports, FeatureSupabaseImports, FeatureHostInspection,
 	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
 	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
+	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -207,12 +208,16 @@ func ProtocolVocabulary() Vocabulary {
 			"rateLimitExcept":           MaxRateLimitExcept,
 			"rateLimitRequests":         MaxRateLimitRequests,
 			"rateLimitWindowSeconds":    MaxRateLimitWindow,
+			"botCheckExcept":            MaxBotCheckExcept,
 			"headerValueBytes":          maxHeaderValue,
 			"tmpfsMounts":               MaxTmpfsMounts,
 			"tmpfsSizeMb":               MaxTmpfsSizeMB,
 			"cronRequestHeaders":        MaxCronRequestHeaders,
 			"cronRequestHeaderBytes":    MaxCronRequestHeaderValue,
 			"securityPatches":           MaxSecurityPatches,
+			"bucketMirrors":             MaxBucketMirrors,
+			"bucketMirrorMinSeconds":    int(MinBucketMirrorInterval / time.Second),
+			"bucketMirrorMaxSeconds":    int(MaxBucketMirrorInterval / time.Second),
 		},
 		IntSets: map[string][]int{
 			"wafInspectBodyKib": tagInts(RouteWaf{}, "InspectBodyKiB", "enum"),

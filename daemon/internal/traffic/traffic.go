@@ -139,6 +139,18 @@ func (c *Collector) Observe(line []byte) {
 	case RateDetected:
 		a.RateDetected++
 	}
+	switch l.Bot {
+	case BotChallenged:
+		a.BotChallenged++
+	case BotPassed:
+		a.BotPassed++
+	case BotFailed:
+		a.BotFailed++
+	case BotCrawler:
+		a.BotCrawler++
+	case BotDetected:
+		a.BotDetected++
+	}
 	if l.Status >= 200 {
 		switch {
 		case l.Status < 300:

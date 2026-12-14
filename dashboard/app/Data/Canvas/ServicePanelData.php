@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Canvas;
 
 use App\Data\AppUpdates\ServiceUpdateData;
+use App\Data\Scaling\ReplicaHintData;
 use App\Data\Services\CronRunData;
 use App\Enums\ServicePanelTab;
 use App\Enums\ServiceSettingsSection;
@@ -49,5 +50,7 @@ final class ServicePanelData extends Data
         public array $cronRuns = [],
         /** Newer releases and the running update of an image service (D106). */
         public ?ServiceUpdateData $update = null,
+        /** The CPU-bound insight: another replica would help (D153). */
+        public ?ReplicaHintData $replicaHint = null,
     ) {}
 }

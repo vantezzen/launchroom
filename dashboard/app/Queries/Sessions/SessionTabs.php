@@ -96,8 +96,9 @@ final readonly class SessionTabs
     public function data(ServiceInstance $instance, User $user): ?DataTabData
     {
         $source = $this->targets->database($instance);
+        $dialect = $source?->engine->dataDialect();
 
-        if (! $source instanceof DatabaseSource) {
+        if (! $source instanceof DatabaseSource || $dialect === null) {
             return null;
         }
 
@@ -114,7 +115,7 @@ final readonly class SessionTabs
                 ?? $outdated,
             engine: $source->engine->value,
             engineLabel: $source->engine->label(),
-            dialect: $source->engine->dataDialect(),
+            dialect: $dialect,
             replica: $running ? SessionReplicaData::fromPlacement($placement) : null,
             idleMinutes: config()->integer('launchroom.sessions.idle_minutes'),
             history: $this->history($instance, $user),

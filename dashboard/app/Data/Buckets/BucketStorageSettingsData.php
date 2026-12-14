@@ -35,5 +35,7 @@ final class BucketStorageSettingsData extends Data
         public bool $canAllowPrivateNetwork,
         /** "Production secrets must differ from preview" is on: previews can't share the keys. */
         public bool $previewsLocked,
+        /** A standby copy on another server (D160); null in previews. */
+        public ?BucketCopySettingsData $copy = null,
     ) {}
 }

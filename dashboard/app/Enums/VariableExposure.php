@@ -35,6 +35,9 @@ enum VariableExposure: string
         // make every environment build its own image. An app that reads one
         // while building gets the "available at build time" fix.
         'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY',
+        // Turns on the launchroom adapter's shared cache handlers (D155);
+        // the adapter reads it in next build.
+        'LAUNCHROOM_NEXT_CACHE',
     ];
 
     public const array BUILD_TOOLING_PREFIXES = ['NPM_CONFIG_', 'BUNDLE_'];

@@ -15,7 +15,16 @@ export function panelTabs(
         App.Data.Canvas.ServicePanelData,
         'canCommands' | 'canConsole' | 'canData'
     >,
+    kind?: App.Enums.ServiceKind,
 ): { id: App.Enums.ServicePanelTab; label: string }[] {
+    // An external service runs elsewhere (D159): no deployments or logs.
+    if (kind === 'external') {
+        return [
+            { id: 'settings', label: 'Settings' },
+            { id: 'variables', label: 'Variables' },
+        ];
+    }
+
     return [
         { id: 'deployments', label: 'Deployments' },
         { id: 'logs', label: 'Logs' },

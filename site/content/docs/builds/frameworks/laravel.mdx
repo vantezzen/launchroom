@@ -23,7 +23,7 @@ Also:
 
 - **HTTPS**: PHP sees requests that came in over HTTPS as HTTPS, so `asset()`, `url()` and redirects produce `https://` links.
 - **PHP extensions**: the drivers for the databases you connect (`pdo_pgsql`, `pdo_mysql`, `redis`, `mongodb`) and the extensions your `composer.lock` needs, such as `intl` for Filament. See [PHP database drivers](/docs/builds/how-builds-work#php-database-drivers).
-- **PHP version**: when `composer.lock` needs a newer PHP than `composer.json` allows, the build uses that version and says why.
+- **PHP version**: the newest PHP launchroom builds on that `composer.json` and `composer.lock` allow, so a Laravel 10 app with `^8.1` builds on PHP 8.5. See [Symfony and PHP](/docs/builds/frameworks/php).
 
 ### Processes to add
 

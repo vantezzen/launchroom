@@ -1,0 +1,25 @@
+schema: launchroom.external-service/v1
+id: betterstack
+name: Better Stack
+category: monitoring
+logo: betterstack
+service_name: logs
+docs: https://betterstack.com/docs/logs/php/
+keywords: [logs, logtail, telemetry]
+kind: api
+variables:
+    - key: BETTER_STACK_SOURCE_TOKEN
+      label: Source token
+      hint: Better Stack → Telemetry → Sources → your source.
+    - key: BETTER_STACK_SOURCE_ENDPOINT
+      label: Ingesting host
+      secret: false
+      placeholder: https://s1234567.eu-nbg-2.betterstackdata.com
+# Not checked: a source token only ingests logs.
+detect:
+    keys: [BETTER_STACK_SOURCE_TOKEN, BETTER_STACK_SOURCE_ENDPOINT]
+    hosts:
+        - {
+              variable: BETTER_STACK_SOURCE_ENDPOINT,
+              suffix: .betterstackdata.com,
+          }

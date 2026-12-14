@@ -1,0 +1,35 @@
+schema: launchroom.external-service/v1
+id: sanity
+name: Sanity
+category: cms
+logo: sanity
+service_name: cms
+docs: https://www.sanity.io/docs/nextjs/configure-sanity-client-nextjs
+keywords: [headless cms, content]
+kind: api
+variables:
+    - key: SANITY_PROJECT_ID
+      label: Project ID
+      secret: false
+      hint: sanity.io/manage → your project.
+      aliases: [NEXT_PUBLIC_SANITY_PROJECT_ID, SANITY_STUDIO_PROJECT_ID]
+    - key: SANITY_DATASET
+      label: Dataset
+      secret: false
+      placeholder: production
+      aliases: [NEXT_PUBLIC_SANITY_DATASET, SANITY_STUDIO_DATASET]
+    - key: SANITY_API_READ_TOKEN
+      label: Read token
+      required: false
+      hint: For drafts and Live Content.
+# Not checked: the API host carries the project ID.
+detect:
+    keys:
+        [
+            SANITY_PROJECT_ID,
+            NEXT_PUBLIC_SANITY_PROJECT_ID,
+            SANITY_STUDIO_PROJECT_ID,
+            SANITY_DATASET,
+            NEXT_PUBLIC_SANITY_DATASET,
+            SANITY_API_READ_TOKEN,
+        ]

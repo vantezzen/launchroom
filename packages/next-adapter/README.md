@@ -8,9 +8,10 @@ It:
 - sets `deploymentId` (skew protection, consistent asset URLs across replicas);
 - pins `outputFileTracingRoot` when the build context root is known (monorepos);
 - copies `public/` and `.next/static` next to the standalone `server.js`, which Next leaves out on purpose;
-- writes `launchroom-next-manifest.json` (routes, middleware/proxy, image optimization, ISR routes, server entry) for the launchroom dashboard.
+- writes `launchroom-next-manifest.json` (routes, middleware/proxy, image optimization, ISR routes, server entry) for the launchroom dashboard;
+- with `LAUNCHROOM_NEXT_CACHE=redis`, installs a shared cache handler for both Next.js cache APIs, so replicas share ISR, the fetch cache, `'use cache'` and `revalidateTag` through Valkey or Redis ([Shared cache](#shared-cache)).
 
-Zero runtime dependencies, ESM, MIT.
+Zero runtime dependencies (the cache handler has its own small Redis client), ESM, MIT.
 
 ## On launchroom
 
@@ -60,7 +61,8 @@ All of them are optional and read at build time.
 | `LAUNCHROOM_DEPLOYMENT_ID` | Sets `deploymentId` (`[A-Za-z0-9_-]{1,64}`). An explicit `deploymentId` in `next.config` or `NEXT_DEPLOYMENT_ID` wins, with a warning. |
 | `LAUNCHROOM_REPO_ROOT` | Absolute path of the build context root. Sets `outputFileTracingRoot` and `turbopack.root` (they must match) if the project is inside it. |
 | `LAUNCHROOM_NEXT_FINALIZE` | `manual` disables the exit hook (run `launchroom-next-finalize` yourself). |
-| `LAUNCHROOM_NEXT_CACHE` | Reserved for a shared cache handler, which is not implemented. Any value other than `local` (the default) makes the adapter warn (`cache-handler-missing`), unless your `next.config` sets `cacheHandler`/`cacheHandlers`, which is kept. |
+| `LAUNCHROOM_NEXT_CACHE` | `redis` installs the shared cache handlers ([Shared cache](#shared-cache)). `local` (the default) leaves Next's own cache. Other values warn (`cache-mode-unknown`). A `cacheHandler`/`cacheHandlers` in `next.config` is always kept (`cache-handler-kept`). |
+| `LAUNCHROOM_NEXT_CACHE_URL` | Runtime, read by the shared cache handlers: `redis://[user:password@]host[:port][/db]` or `rediss://…`. Without it they cache in memory. |
 
 `next dev` is never modified.
 
@@ -72,7 +74,7 @@ All of them are optional and read at build time.
 | `output: 'standalone'` | kept |
 | `output: 'export'` | kept, with a warning (a static export has no server; launchroom serves it as static files) |
 | `deploymentId` set | kept; `LAUNCHROOM_DEPLOYMENT_ID` is ignored with a warning if it differs |
-| `cacheHandler` / `cacheHandlers` | kept and reported in the manifest |
+| `cacheHandler` / `cacheHandlers` | kept and reported in the manifest (`cacheHandlerSource: "own"`) |
 
 ## Manifest
 
@@ -92,6 +94,7 @@ All of them are optional and read at build time.
   "middleware": { "present": true, "runtime": "nodejs", "matchers": ["/((?!_next/static).*)"] },
   "imageOptimization": { "enabled": true, "loader": "default", "sharp": true, "remotePatterns": 0 },
   "cacheHandler": false,
+  "cacheHandlerSource": null,
   "routes": { "appPages": 2, "appRoutes": 1, "pages": 0, "pagesApi": 0, "edge": 0, "staticFiles": 11,
               "truncated": false, "list": [{ "pathname": "/", "kind": "app-page", "runtime": "nodejs" }] },
   "prerenders": { "static": 1, "isr": [{ "pathname": "/isr", "route": "/isr", "revalidate": 60 }] },
@@ -105,7 +108,41 @@ Route lists leave out `.rsc` variants and internal pages (`/_not-found`, …) an
 
 - Set `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` as a **build** variable; it is embedded in the build output. launchroom generates one per service when you haven't set it.
 - Run every replica from the same image. launchroom builds once and promotes the image, and `deploymentId` stays the same.
-- ISR and `revalidateTag` are per replica unless you configure a shared `cacheHandler`/`cacheHandlers` yourself. The adapter ships no cache handler: a Redis one needs a Redis client, which doesn't fit zero runtime dependencies.
+- Share ISR, the fetch cache, `'use cache'` and `revalidateTag` between replicas: set `LAUNCHROOM_NEXT_CACHE=redis` at build time and `LAUNCHROOM_NEXT_CACHE_URL` at runtime ([Shared cache](#shared-cache)). launchroom does this itself when an app runs more than one replica.
+
+## Shared cache
+
+With `LAUNCHROOM_NEXT_CACHE=redis` at build time, `modifyConfig` copies the handler modules into `<project>/.launchroom/next-cache/` (with the build's `deploymentId` baked into `deployment.mjs`) and sets:
+
+- `cacheHandler` to `cache-handler.mjs`: ISR pages, route handler responses, the fetch cache (`unstable_cache` included);
+- `cacheHandlers.default` and `cacheHandlers.remote` to `use-cache-handler.mjs`: `'use cache'` and `'use cache: remote'` (Next 16; Next 15 ignores the top-level key).
+
+At runtime both read `LAUNCHROOM_NEXT_CACHE_URL` and share one connection per process.
+
+- **Keys**: `lrn:<deploymentId>:i:<key>` and `lrn:<deploymentId>:u:<key>`, Next's keys kept whole. A new deployment never reads another deployment's entries.
+- **Tags**: revalidations go into one hash, `lrn:tags` (tag → `{s: stale, e: expired}` in ms), shared by all deployments. Every read checks the entry's tags against it: an expired tag is a miss, a stale tag (`revalidateTag(tag, profile)`) asks Next to render again. That is how `revalidateTag` on one replica reaches the others; Next's own tags manifest is per process.
+- **TTLs**: from the entry's `expire`. Entries over 8 MB and dynamic `'use cache'` entries (`expire: 0`) aren't stored.
+- **Failures**: any error or timeout (500 ms) is a miss, and writes are dropped. After three failures in a row the handlers keep entries in a 32 MB in-memory LRU for 30 seconds, then try the server again. Without a URL they only use memory.
+- **Build**: `next build` loads the handlers too, without a URL, so prerenders are cached in memory and each prerendered page renders once more on its first request. From then on it is shared.
+
+Why the files go into the project: Next records handler paths relative to the dist dir in `required-server-files.json` and traces only files under `outputFileTracingRoot` into `.next/standalone` (verified on 16.4.2). A handler in the adapter's own directory outside the project would be missing from the standalone output; inside the project it is traced and copied like any server file. The modules are `.mjs`, so they load as ESM whatever the project's `type`.
+
+The handlers work without launchroom:
+
+```js
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+
+export default {
+  cacheHandler: require.resolve('@vantezzen/launchroom-next-adapter/cache-handler'),
+  cacheHandlers: {
+    default: require.resolve('@vantezzen/launchroom-next-adapter/use-cache-handler'),
+    remote: require.resolve('@vantezzen/launchroom-next-adapter/use-cache-handler'),
+  },
+};
+```
+
+Use a Valkey or Redis with an eviction policy such as `allkeys-lru` and a `maxmemory`; never the one your job queue uses (queues need `noeviction`).
 
 ## How it works
 

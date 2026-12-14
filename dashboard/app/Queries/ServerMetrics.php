@@ -176,7 +176,7 @@ final readonly class ServerMetrics
             $all[] = $s['mem'];
         }
 
-        // Public traffic this server served as an edge (docs/15 §2.4).
+        // Public traffic this server served as an edge (docs/15 §2.5).
         $requests = new RequestMetrics;
         $traffic = $requests->buckets(['server' => $server->id], $window, false)[0] ?? [];
 

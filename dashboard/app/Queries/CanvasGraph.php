@@ -10,7 +10,9 @@ use App\Data\Canvas\CanvasNodeData;
 use App\Data\Canvas\CanvasPositionData;
 use App\Data\Canvas\CanvasVolumeData;
 use App\Data\Canvas\CanvasVolumeMountData;
+use App\Data\Canvas\ExternalNodeData;
 use App\Data\Canvas\ServiceCapabilitiesData;
+use App\Data\Services\ExternalSource;
 use App\Data\Specs\ChangeItem;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
@@ -21,6 +23,7 @@ use App\Enums\CanvasEdgeType;
 use App\Enums\CertStatus;
 use App\Enums\ChangeEffect;
 use App\Enums\DomainKind;
+use App\Enums\NodeStatusReason;
 use App\Enums\ServiceKind;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Backups\BackupVerification;
@@ -71,6 +74,9 @@ final readonly class CanvasGraph
             ->with(['service.parent', 'domains', 'volumes', 'activeDeployment'])
             ->orderBy('id')
             ->get();
+        // Only Buckets can have a standby copy (D160): no query for environments without one.
+        $instances->filter(static fn (ServiceInstance $instance): bool => $instance->service->kind === ServiceKind::Bucket)
+            ->load(['bucketStandby.server', 'bucketStandby.failedOverFrom']);
 
         $latest = ServiceStatusIndex::latestDeployments($instances);
         $placements = ServiceStatusIndex::activePlacements($instances);
@@ -140,15 +146,35 @@ final readonly class CanvasGraph
                 restoreTestedAt: $restoreTests[$instance->id] ?? null,
                 firstDeploy: $firstDeploys[$instance->id] ?? null,
                 servedByEdge: $instance->activeDeployment?->static_site !== null,
-                storage: $service->kind === ServiceKind::Bucket ? BucketStorageData::of($instance->storage_provider) : null,
+                storage: $service->kind === ServiceKind::Bucket ? BucketStorageData::of($instance->storage_provider)->withCopy($instance->bucketStandby) : null,
+                external: $service->source instanceof ExternalSource ? ExternalNodeData::of($service->source, $instance->external_check) : null,
             );
         }
 
         return [
             'nodes' => $nodes,
-            'edges' => [...$this->processEdges($nodes), ...$this->connectionEdges($environment, $present, $changes, $processes)],
+            'edges' => [...$this->processEdges($nodes), ...$this->connectionEdges($environment, $present, $changes, $processes, $this->absent($nodes))],
             'volumes' => $this->volumes($environment, $instances, $changes, $positions),
         ];
+    }
+
+    /**
+     * External services without values here (D159): their edges inject nothing.
+     *
+     * @param  list<CanvasNodeData>  $nodes
+     * @return array<string, true> service public id => true
+     */
+    private function absent(array $nodes): array
+    {
+        $absent = [];
+
+        foreach ($nodes as $node) {
+            if (in_array($node->status->reason, [NodeStatusReason::ExternalMissing, NodeStatusReason::ExternalLeftOut], true)) {
+                $absent[$node->id] = true;
+            }
+        }
+
+        return $absent;
     }
 
     /**
@@ -310,9 +336,10 @@ final readonly class CanvasGraph
      *
      * @param  array<int, string>  $present  service id => public id of non-removed instances
      * @param  array<int, list<int>>  $processes  app service id => its workers and crons
+     * @param  array<string, true>  $absent  external services without values here (D159)
      * @return list<CanvasEdgeData>
      */
-    private function connectionEdges(Environment $environment, array $present, StagedChanges $changes, array $processes = []): array
+    private function connectionEdges(Environment $environment, array $present, StagedChanges $changes, array $processes = [], array $absent = []): array
     {
         $connections = Connection::query()
             ->where('project_id', $environment->project_id)
@@ -345,6 +372,7 @@ final readonly class CanvasGraph
                 mode: $connection->mode,
                 style: $connection->style,
                 staged: $staged,
+                absent: isset($absent[$present[$connection->to_service_id]]),
             );
 
             foreach ($processes[$connection->from_service_id] ?? [] as $process) {
@@ -365,6 +393,7 @@ final readonly class CanvasGraph
                     style: $connection->style,
                     staged: $staged,
                     via: $present[$connection->from_service_id],
+                    absent: isset($absent[$present[$connection->to_service_id]]),
                 );
             }
         }

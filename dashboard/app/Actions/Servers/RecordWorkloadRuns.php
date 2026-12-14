@@ -31,7 +31,8 @@ use Illuminate\Support\Facades\DB;
  *   panel's "restarted 3 times today" read them (G7).
  *
  * A server only writes about its own placements. Re-sent events are stored
- * once (same workload and time).
+ * once (same workload and time). A start that arrives after the exit of
+ * the same run completes that run instead of opening another.
  */
 final readonly class RecordWorkloadRuns
 {
@@ -118,9 +119,21 @@ final readonly class RecordWorkloadRuns
         $runs = DB::table('cron_runs')->where('workload_id', $row['workload_id']);
 
         if ($event->kind === WorkloadEventKind::Started) {
-            if (! (clone $runs)->where('started_at', $at)->exists()) {
-                DB::table('cron_runs')->insert([...$row, 'started_at' => $at, 'created_at' => now(), 'updated_at' => now()]);
+            if ((clone $runs)->where('started_at', $at)->exists()) {
+                return;
             }
+
+            // A run shorter than a report can arrive exit first: the start
+            // completes that row instead of opening a run that never ends.
+            $ended = (clone $runs)->whereNull('started_at')->whereNull('command_run_id')->where('finished_at', '>=', $at)->oldest('finished_at')->value('id');
+
+            if ($ended !== null) {
+                DB::table('cron_runs')->where('id', $ended)->update(['started_at' => $at, 'updated_at' => now()]);
+
+                return;
+            }
+
+            DB::table('cron_runs')->insert([...$row, 'started_at' => $at, 'created_at' => now(), 'updated_at' => now()]);
 
             return;
         }

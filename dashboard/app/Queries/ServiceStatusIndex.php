@@ -9,6 +9,7 @@ use App\Models\Deployment;
 use App\Models\Hibernation\HibernationGroup;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
+use App\Services\External\ExternalValues;
 use App\Services\Holds\Holds;
 use App\Support\Canvas\NodeStatus;
 use App\Support\Canvas\ServiceGlyph;
@@ -76,10 +77,11 @@ final readonly class ServiceStatusIndex
         $placements ??= self::activePlacements($instances);
         $holds = $instances->isEmpty() ? [] : Holds::blockingDeployments();
         $groups = self::hibernationGroups($instances);
+        $configured = ExternalValues::configured($instances);
         $out = [];
 
         foreach ($instances as $instance) {
-            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null, $groups[$instance->id] ?? null);
+            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null, $groups[$instance->id] ?? null, $configured[$instance->id] ?? null);
         }
 
         return $out;

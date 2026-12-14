@@ -81,8 +81,10 @@ type Options struct {
 	Request Requester
 	// BucketSetup creates Bucket services' buckets (default SetupBuckets, D144).
 	BucketSetup BucketSetup
-	Log         *slog.Logger
-	Now         func() time.Time
+	// MeilisearchSetup creates Meilisearch services' API keys (default SetupMeilisearch, D161).
+	MeilisearchSetup MeilisearchSetup
+	Log              *slog.Logger
+	Now              func() time.Time
 }
 
 // Reconciler converges Docker to a NodeState. Reconcile must not be called
@@ -127,6 +129,10 @@ type Reconciler struct {
 	cron cronBook
 	// bucketBook: the Bucket service step (buckets.go, D144).
 	bucketBook bucketBook
+	// meiliBook: the Meilisearch keys step (meilisearch.go, D161).
+	meiliBook meiliBook
+	// holds: workloads a task keeps stopped (hold.go, D161).
+	holds holdBook
 	// staticSites receives NodeState.staticSites every pass (D149); nil:
 	// no static sites on this server.
 	staticSites func([]state.StaticSiteSpec)
@@ -207,6 +213,21 @@ func (r *Reconciler) setFailure(id state.WorkloadID, msg string, code state.Work
 	r.book[id] = note{phase: state.PhaseFailed, message: state.Clip(msg, state.MaxStatusLen), at: r.o.Now(), failure: code}
 }
 
+// replacing forgets the observation of a container launchroomd is about to
+// replace (its spec changed, its mesh port isn't bound), so the workload is
+// reported as pending until the new container is observed, never as the old
+// one's exit: a rollout must not fail on a replacement launchroomd made
+// itself (a re-render after the server reported the image's facts used to
+// stop a starting container that way).
+func (r *Reconciler) replacing(id state.WorkloadID, container string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if o, ok := r.observed[id]; ok && o.c.ID == container {
+		delete(r.observed, id)
+	}
+	r.book[id] = note{phase: state.PhasePending, message: "replacing the container: its settings changed", at: r.o.Now()}
+}
+
 // observedContainer reports whether the workload has a container (last observation).
 func (r *Reconciler) observedContainer(id state.WorkloadID) (docker.Container, bool) {
 	r.mu.Lock()
@@ -263,6 +284,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	r.syncHealth(ns) //nolint:contextcheck // probes run on the monitor's own long-lived context
 	r.liveness(ctx, ns)
 	r.buckets(ctx, ns)
+	r.meilisearch(ctx, ns)
 	if r.staticSites != nil {
 		r.staticSites(ns.StaticSites)
 	}
@@ -372,7 +394,7 @@ func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired,
 			delete(r.book, spec.ID) // re-evaluated by this pass
 		}
 		r.mu.Unlock()
-		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID]}
+		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID], Held: r.holds.is(spec.ID)}
 		if spec.PublishOnMesh != nil {
 			for _, port := range spec.PublishOnMesh.Ports() {
 				dw.MeshBindings = append(dw.MeshBindings, netip.AddrPortFrom(meshIP, uint16(port))) //nolint:gosec // validated mesh port range
@@ -538,6 +560,9 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 				fail(a, err)
 			}
 		case RemoveContainer:
+			if a.Workload != "" && !a.Undesired && (a.Why == state.ReasonSpecChanged || a.Why == state.ReasonPortNotBound) {
+				r.replacing(a.Workload, a.ContainerID)
+			}
 			out, err := r.removeContainer(ctx, a)
 			if err != nil {
 				fail(a, err)
@@ -908,8 +933,15 @@ func (r *Reconciler) Snapshot() (version int64, workloads []state.WorkloadStatus
 		if ws.Issue == nil && s.Buckets != nil {
 			ws.Issue = r.bucketIssue(s.ID, now)
 		}
+		if ws.Issue == nil && s.Meilisearch != nil {
+			ws.Issue = r.meiliIssue(s.ID, now)
+		}
 		if asleep[s.ID] && op != nil && s.Role == state.RoleServing {
 			hibernatingPhase(&ws, op.c)
+		}
+		if r.holds.is(s.ID) && (op == nil || !op.c.Running()) {
+			// A task loads data into it (D161): starting, not exited.
+			ws.Phase, ws.Message, ws.ExitCode, ws.Failure = state.PhaseStarting, "loading data", nil, nil
 		}
 		out = append(out, ws)
 	}

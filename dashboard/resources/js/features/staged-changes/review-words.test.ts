@@ -11,6 +11,7 @@ const group = (
         slug: serviceId ? name : null,
         effect: 'restart',
         items: [],
+        note: null,
     }) as App.Data.StagedChanges.StagedServiceData;
 
 const changes = (

@@ -1,0 +1,21 @@
+schema: launchroom.external-service/v1
+id: slack-webhook
+name: Slack webhook
+category: messaging
+logo: slack
+service_name: slack
+docs: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/
+keywords: [notifications, chat]
+kind: api
+variables:
+    - key: SLACK_WEBHOOK_URL
+      label: Webhook URL
+      placeholder: https://hooks.slack.com/services/T000/B000/XXXX
+      hint: Slack app → Incoming Webhooks.
+      pattern: "^https://hooks\\.slack\\.com/(services|workflows|triggers)/"
+      pattern_message: A Slack webhook URL starts with https://hooks.slack.com/services/.
+# Not checked: calling a webhook posts a message.
+detect:
+    keys: [SLACK_WEBHOOK_URL]
+    hosts:
+        - { variable: SLACK_WEBHOOK_URL, suffix: hooks.slack.com }

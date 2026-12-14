@@ -1,0 +1,11 @@
+schema: launchroom.external-service/v1
+id: redis
+name: Redis
+category: database
+logo: redis
+service_name: redis
+kind: database
+engine: redis
+provider: false
+url:
+    placeholder: 'rediss://default:password@redis.example.com:6379'

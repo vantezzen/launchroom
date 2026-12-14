@@ -56,6 +56,10 @@ type NodeState struct {
 	// from routes' static (D149, daemon feature "edgeStatic"); a site that
 	// leaves the list is deleted. Omitted: none.
 	StaticSites []StaticSiteSpec `json:"staticSites,omitzero" jsonschema:"nullable,maxItems=1024" lr:"feature=edgeStatic"`
+	// BucketMirrors are the standby copies of Bucket services whose primary
+	// runs here, kept in sync by launchroomd's own loop (D160, daemon
+	// feature "bucketMirror"). Omitted: none.
+	BucketMirrors []BucketMirrorSpec `json:"bucketMirrors,omitzero" jsonschema:"nullable,maxItems=256" lr:"feature=bucketMirror"`
 }
 
 // VolumeDeletion is one explicit volume deletion request. launchroomd deletes
@@ -269,6 +273,10 @@ type WorkloadSpec struct {
 	// the S3 API on the container's own address once it runs (Bucket
 	// services, D144; daemon feature bucketService).
 	Buckets *BucketsSpec `json:"buckets,omitzero" jsonschema:"nullable" lr:"feature=bucketService"`
+	// Meilisearch makes launchroomd create a Meilisearch service's API keys
+	// through the keys API on the container's own address once it runs
+	// (D161; daemon feature meilisearch).
+	Meilisearch *MeilisearchSpec `json:"meilisearch,omitzero" jsonschema:"nullable" lr:"feature=meilisearch"`
 }
 
 // Limits of the runtime options (D130).
@@ -583,6 +591,11 @@ type RouteSpec struct {
 	// rateLimit). Omitted: no limit. Never on redirect, stopped, maintenance
 	// or client-certificate routes.
 	RateLimit *RouteRateLimit `json:"rateLimit,omitzero" jsonschema:"nullable" lr:"feature=rateLimit"`
+	// BotCheck shows browser-looking visitors a proof-of-work page before
+	// the route serves them (D158, daemon feature botCheck). Omitted: off.
+	// Never on redirect, stopped, maintenance, protected or
+	// client-certificate routes.
+	BotCheck *RouteBotCheck `json:"botCheck,omitzero" jsonschema:"nullable" lr:"feature=botCheck"`
 	// Static serves the route from a static site's files instead of
 	// proxying (D149, daemon feature edgeStatic). A static route has no
 	// upstreams and is never stopped, in maintenance, a redirect or
@@ -789,6 +802,14 @@ func (s *NodeState) Validate() error {
 		siteIDs = append(siteIDs, st.ID)
 	}
 	unique(&e, "staticSites.id", siteIDs)
+
+	checkCount(&e, "bucketMirrors", len(s.BucketMirrors), 0, MaxBucketMirrors)
+	mirrorIDs := make([]ServiceInstanceID, 0, len(s.BucketMirrors))
+	for i := range s.BucketMirrors {
+		s.BucketMirrors[i].validate(&e, idx("bucketMirrors", i), s)
+		mirrorIDs = append(mirrorIDs, s.BucketMirrors[i].ID)
+	}
+	unique(&e, "bucketMirrors.id", mirrorIDs)
 
 	checkCount(&e, "routes", len(s.Routes), 0, maxListItems)
 	routeIDs := make([]RouteID, 0, len(s.Routes))
@@ -1003,6 +1024,9 @@ func (w *WorkloadSpec) validate(e *errs, p string, nets map[NetworkID]bool, vols
 	if w.Buckets != nil {
 		w.Buckets.validate(e, p+".buckets")
 	}
+	if w.Meilisearch != nil {
+		w.Meilisearch.validate(e, p+".meilisearch")
+	}
 	if w.Schedule != nil {
 		w.Schedule.validate(e, p+".schedule")
 		switch {
@@ -1125,4 +1149,5 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 	}
 	r.validateRules(e, p, workloads)
 	r.validateRateLimit(e, p)
+	r.validateBotCheck(e, p)
 }

@@ -47,7 +47,7 @@ function ChartCard({
 }
 
 /**
- * Server page → Resources (docs/15 §2.4): full-size charts of CPU, memory,
+ * Server page → Resources (docs/15 §2.5): full-size charts of CPU, memory,
  * disk and network over the page's range, and public traffic for edges,
  * each with the deploy markers of the services that ran here. Charts
  * without data are left out (design-system §9); without any, the section

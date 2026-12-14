@@ -121,7 +121,7 @@ func untarOne(src io.Reader, name string, w io.Writer) error {
 			return err
 		}
 		if hdr.Typeflag != tar.TypeReg || path.Clean(hdr.Name) != name || found {
-			return fmt.Errorf("backup: unexpected entry %q in the clickhouse backup", state.Clip(hdr.Name, 64))
+			return fmt.Errorf("backup: unexpected entry %q in the staged backup", state.Clip(hdr.Name, 64))
 		}
 		found = true
 		if _, err := io.CopyN(w, tr, hdr.Size); err != nil {
@@ -129,7 +129,7 @@ func untarOne(src io.Reader, name string, w io.Writer) error {
 		}
 	}
 	if !found {
-		return errors.New("backup: the clickhouse backup file is missing")
+		return errors.New("backup: the staged backup file is missing")
 	}
 	return nil
 }

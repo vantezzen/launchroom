@@ -1,0 +1,72 @@
+---
+title: Bot protection
+description: Keep scrapers off your site with a short check page at the edge, while search engines, API clients and real visitors get through.
+---
+
+Bot protection shows visitors whose browser hasn't passed yet a short check page before your site loads. The browser solves a small puzzle by itself, in about a second, and then opens the page. Mass scrapers that pretend to be browsers have to do that work for every network they scrape from, which makes scraping slow and expensive. Your app doesn't change and doesn't see the check.
+
+It runs on launchroom's edge, the part of your server that receives web traffic, so there is no extra service to deploy.
+
+## Turn it on
+
+Open the domain's **Routing** section and pick a mode under **Bot protection**:
+
+| Mode | What happens |
+|---|---|
+| Off | Every request reaches your app |
+| Log only | Nobody sees the check. launchroom counts who would have |
+| On | Visitors who haven't passed see the check page first |
+
+Start with **Log only** for a day or two. The service's **Settings → Web firewall** page then shows how many visitors would have seen the check and how many search engine visits went through.
+
+Under **Excluded paths** you can list up to 16 paths that never show the check, such as `/webhooks` or a page other sites embed. A path covers everything below it.
+
+Bot protection works on custom domains. Changes apply within seconds, without a deploy.
+
+<Screenshot id="domain-bot-protection" />
+
+## Who sees the check
+
+Only requests that look like a person opening a page: a `GET` request for HTML from a browser that hasn't passed yet. Everything else goes straight to your app:
+
+- API clients and `fetch` calls (requests that don't ask for HTML, or carry an `Authorization` header)
+- Form posts, webhooks and other non-`GET` requests
+- WebSocket connections
+- Tools that say who they are, such as `curl`
+- `/robots.txt`, sitemaps such as `/sitemap.xml`, `/favicon.ico`, everything under `/.well-known/` and `/api`
+
+A visitor who passed gets a cookie that is valid for 7 days on that domain, for that browser and network. Phones that switch networks solve the check again, which takes a second.
+
+## Search engines
+
+Google, Bing, Apple and DuckDuckGo crawlers pass without the check, but only when two things match: their user agent and the addresses each search engine publishes for its crawler. Anyone can claim to be Googlebot, so a request that says it is Googlebot from any other address sees the check like everyone else. The address lists ship with launchroom releases.
+
+Smaller search engines and link previews that aren't on the list see the check page. It is marked `noindex`, so it never shows up in search results instead of your page. **Log only** shows how often that would happen.
+
+## What visitors see
+
+<Screenshot id="bot-protection-challenge" />
+
+A plain page with your domain's name, "Checking your browser", one sentence that explains the check, and a progress bar. It works with screen readers, which announce the progress. With reduced motion turned on in the system settings, the bar doesn't move. The page loads nothing from other sites.
+
+Browsers with JavaScript turned off see a message that the check needs JavaScript. There is no way around the check without it: that way would be open to scrapers too.
+
+## Several servers
+
+When more than one server receives traffic for your domains, a visitor who passed on one passes on all of them. Your team has one key for bot protection that every server uses, and launchroom replaces it every 30 days without signing visitors out.
+
+## Behind Cloudflare
+
+Bot protection sees each visitor's own address behind Cloudflare's proxy, like the [web firewall](/docs/security/web-firewall#proxies). Cloudflare's own Bot Fight Mode can also stop bots before they reach your server. Both can be on.
+
+## How it fits with the other protections
+
+Requests go through the IP allow-list, then [rate limits](/docs/security/web-firewall#rate-limits), then bot protection, then the [web firewall](/docs/security/web-firewall), then your app. A visitor who sees the check costs your app nothing, and doesn't wake a [hibernating](/docs/projects/hibernation) service. Static sites that launchroom serves from the edge are covered too. Preview environments already ask for a launchroom sign-in, so they skip bot protection.
+
+## Limits
+
+Bot protection makes scraping costly. It doesn't stop a determined crawler that runs real browsers on many networks, and it isn't a login: protect private pages with an [IP allow-list](/docs/projects/domains-and-tls) or your app's own sign-in.
+
+If a server can't run bot protection yet, it serves the domain without it, and the domain's settings name the server to update in **Settings → Updates**.
+
+The catalog's Anubis template still works if you prefer running Anubis as its own service.

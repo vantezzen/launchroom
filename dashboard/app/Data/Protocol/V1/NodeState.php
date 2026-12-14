@@ -27,6 +27,7 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  list<HibernationGroupSpec>  $hibernation
      * @param  list<CronRequestSpec>  $cronRequests
      * @param  list<StaticSiteSpec>  $staticSites
+     * @param  list<BucketMirrorSpec>  $bucketMirrors
      */
     public function __construct(
         public string $serverId,
@@ -47,6 +48,8 @@ final class NodeState extends Data implements ProtocolDocument
         public array $cronRequests = [],
         /** Static sites this edge keeps on disk (D149; feature edgeStatic, App\Services\NodeStates\StaticSites). */
         public array $staticSites = [],
+        /** Standby copies of Bucket services whose primary runs here (D160; feature bucketMirror, App\Services\NodeStates\BucketStandbys). */
+        public array $bucketMirrors = [],
     ) {}
 
     public function toProtocol(): array
@@ -133,6 +136,11 @@ final class NodeState extends Data implements ProtocolDocument
         // Edges only, and only when a static site is served or kept (feature edgeStatic, D149).
         if ($this->staticSites !== []) {
             $body['staticSites'] = array_map(static fn (StaticSiteSpec $site): array => $site->toProtocol(), $this->staticSites);
+        }
+
+        // Only when a Bucket service's copy is kept in sync from here (feature bucketMirror, D160).
+        if ($this->bucketMirrors !== []) {
+            $body['bucketMirrors'] = array_map(static fn (BucketMirrorSpec $mirror): array => $mirror->toProtocol(), $this->bucketMirrors);
         }
 
         // Edge servers only, and only when there is something to configure (docs/05 §5).

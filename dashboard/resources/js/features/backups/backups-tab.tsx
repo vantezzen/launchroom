@@ -202,8 +202,8 @@ export function ServiceBackups({
     if (!data.supported) {
         return (
             <p className="max-w-[65ch] type-body text-muted-foreground">
-                Backups cover databases and services with volumes. Add a volume
-                in Settings to keep files across deploys and back them up.
+                {data.unsupportedReason ??
+                    'Backups cover databases and services with volumes. Add a volume in Settings to keep files across deploys and back them up.'}
             </p>
         );
     }

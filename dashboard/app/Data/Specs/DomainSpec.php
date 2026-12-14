@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Specs;
 
+use App\Data\Domains\DomainBotCheckData;
 use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
@@ -15,7 +16,7 @@ use Spatie\LaravelData\Data;
 
 /**
  * A domain in an environment revision (docs/05 §5): the hostname, its www
- * redirect target and its typed routing (D126-D128) and rate limit (D147). Routes are rendered
+ * redirect target and its typed routing (D126-D128), rate limit (D147) and bot protection (D158). Routes are rendered
  * from the last applied revision.
  */
 final class DomainSpec extends Data
@@ -38,6 +39,7 @@ final class DomainSpec extends Data
         #[DataCollectionOf(DomainPathData::class)]
         public array $paths = [],
         public ?DomainRateLimitData $rateLimit = null,
+        public ?DomainBotCheckData $botCheck = null,
     ) {}
 
     public static function fromDomain(Domain $domain): self
@@ -58,6 +60,7 @@ final class DomainSpec extends Data
             $domain->allow_from ?? [],
             $paths,
             $domain->rate_limit,
+            $domain->bot_check,
         );
     }
 }

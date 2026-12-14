@@ -6,6 +6,7 @@ namespace App\Data\Imports\Pages;
 
 use App\Data\Canvas\DnsRecordData;
 use App\Data\Domains\DnsCheckData;
+use App\Enums\Dns\DnsSetupOffer;
 use App\Enums\Imports\CutoverState;
 use Spatie\LaravelData\Data;
 
@@ -35,5 +36,9 @@ final class ImportCutoverDomainData extends Data
         public ?DnsCheckData $check,
         /** The records the source's DNS has for it now ("TYPE name value"), when it hosts the zone. */
         public array $sourceRecords = [],
+        /** The launchroom domain (`dom_…`), for Set up DNS. */
+        public ?string $domainId = null,
+        /** Set up DNS through the team's DNS connection (D156); null: not offered. */
+        public ?DnsSetupOffer $dnsSetup = null,
     ) {}
 }

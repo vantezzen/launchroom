@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
+	"github.com/vantezzen/launchroom/daemon/internal/bucketmirror"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
 	"github.com/vantezzen/launchroom/daemon/internal/importrelay"
@@ -39,6 +40,7 @@ func (rt *daemonRuntime) setupBackups() {
 		ServerID:    string(rt.serverID),
 		Policy:      rt.policy,
 		Workload:    rt.workloadRuntime,
+		HoldStopped: rt.rec.HoldStopped,
 		Remote:      backup.RemoteOptions{AllowPrivate: rt.cfg.FirewallAllowPrivate},
 		ImportJobs:  rt.cfg.ImportJobs,
 		StageFree:   rt.dockerRootFree,
@@ -70,6 +72,13 @@ func (rt *daemonRuntime) setupBackups() {
 		return nil
 	})
 	if volumes {
+		// Standby copies of Bucket services (D160): not gated by
+		// LR_DATA_TRANSFERS, they only send to the team's servers over the mesh.
+		rt.bucketMirror = bucketmirror.New(bucketmirror.Options{
+			Runtime: rt.backupEngine, WorkloadEnv: rt.workloadEnv, Rate: rt.cfg.BucketMirrorRate,
+			OnChange: rt.kickReport, Log: rt.log.With("component", "bucketmirror"), Now: rt.now,
+		})
+		rt.addFeatures(func() []state.DaemonFeature { return []state.DaemonFeature{state.FeatureBucketMirror} })
 		rt.walArchive = backup.NewWalArchiver(backup.WalArchiverOptions{
 			Engine: rt.backupEngine, Docker: execVolumeDocker{Client: rt.docker, Execer: ex, VolumeOps: vo},
 			Credentials: rt.walCredentials, OnChange: rt.kickReport, Log: rt.log.With("component", "walarchive"), Now: rt.now,
@@ -149,10 +158,21 @@ func (rt *daemonRuntime) workloadRuntime(id state.WorkloadID) (backup.WorkloadRu
 	}
 	for _, a := range w.Networks {
 		if n := cur.State.Network(a.Network); n != nil {
-			return backup.WorkloadRuntime{Image: w.Image, Network: string(n.Name)}, nil
+			return backup.WorkloadRuntime{Image: w.Image, Network: string(n.Name), Resources: w.Resources}, nil
 		}
 	}
 	return backup.WorkloadRuntime{}, fmt.Errorf("workload %s has no environment network", id)
+}
+
+// bucketMirrorStatus is Report.bucketMirrors (nil without mirrors).
+func (rt *daemonRuntime) bucketMirrorStatus() []state.BucketMirrorStatus {
+	if rt.bucketMirror == nil {
+		return nil
+	}
+	if st := rt.bucketMirror.Status(); len(st) > 0 {
+		return st
+	}
+	return nil
 }
 
 // walArchiveStatus is Report.walArchives (nil without shippers).

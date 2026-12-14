@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Services;
 
+use App\Actions\Scaling\AddNextCache;
 use App\Data\Services\ConfigFile;
 use App\Data\Services\CronRequest;
 use App\Data\Services\DeploySettings;
@@ -27,19 +28,22 @@ use Spatie\LaravelData\Optional;
 
 /**
  * Edits a service instance's settings. The edit is staged: it goes live with
- * the next Deploy (docs/06 §4).
+ * the next Deploy (docs/06 §4). A Next.js app going above one replica also
+ * gets its shared cache node and connection (AddNextCache, D155).
  */
 final readonly class UpdateServiceSettings
 {
     public function __construct(
         private PlacementConstraints $constraints,
         private GeneratedDockerfiles $generated,
+        private AddNextCache $nextCache,
     ) {}
 
     public function handle(ServiceInstance $instance, UpdateServiceSettingsData $data): ServiceInstance
     {
         return DB::transaction(function () use ($instance, $data): ServiceInstance {
             $instance = ServiceInstance::query()->whereKey($instance->id)->with('service')->lockForUpdate()->firstOrFail();
+            $replicasBefore = $instance->scaling->replicas;
 
             if (! $data->scaling instanceof Optional && $instance->service->kind->isStateful() && $data->scaling->replicas > 1) {
                 throw DomainRuleViolation::on('scaling.replicas', 'Databases run a single replica: two instances can\'t share one data directory.');
@@ -90,6 +94,12 @@ final readonly class UpdateServiceSettings
 
             if ($replan) {
                 dispatch(new PlanServiceJob($instance->id))->afterCommit();
+            }
+
+            // A Next.js app going above one replica gets its shared cache in
+            // the same staged change (D155).
+            if ($instance->service->kind === ServiceKind::App && $replicasBefore <= 1 && $instance->scaling->replicas > 1) {
+                $this->nextCache->handle($instance);
             }
 
             CanvasChanged::forInstance($instance);

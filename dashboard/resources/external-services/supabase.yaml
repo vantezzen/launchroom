@@ -1,0 +1,17 @@
+schema: launchroom.external-service/v1
+id: supabase
+name: Supabase
+category: database
+logo: supabase
+service_name: database
+docs: https://supabase.com/docs/guides/database/connecting-to-postgres
+keywords: [postgres]
+kind: database
+engine: postgres
+url:
+    placeholder: 'postgresql://postgres.ref:password@aws-0-eu-central-1.pooler.supabase.com:5432/postgres'
+    hint: Supabase → your project → Connect → Connection string.
+detect:
+    hosts:
+        - { variable: DATABASE_URL, suffix: .supabase.co }
+        - { variable: DATABASE_URL, suffix: .pooler.supabase.com }

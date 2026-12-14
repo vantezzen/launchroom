@@ -10,6 +10,7 @@ import {
     DomainCutoverCard,
     useCutoverChecks,
 } from '@/features/imports/cutover-view';
+import { SetUpDnsBulk } from '@/features/domains/set-up-dns';
 import { sourceLabel } from '@/features/imports/sources';
 import { liveReload } from '@/lib/live-reload';
 import { channelName } from '@/lib/realtime';
@@ -23,7 +24,8 @@ type Props = App.Data.Imports.Pages.ImportCutoverPageData;
  * Switch domains (docs/25, docs/notes 04 §8): per hostname who serves it
  * now, a check on the launchroom address, the records and a live wait
  * until DNS points here. The last data copy sits above, because it comes
- * right before the switch. launchroom never changes DNS itself.
+ * right before the switch. With a Cloudflare connection, Set up DNS writes
+ * the records after one confirm (D156).
  */
 export default function ImportCutover({
     run,
@@ -36,6 +38,14 @@ export default function ImportCutover({
     const [checked, setChecked] = useCutoverChecks();
     const [checking, setChecking] = useState<string | null>(null);
     const live = domains.filter((domain) => domain.state === 'live').length;
+    // Domains whose zone the team's Cloudflare token can edit: one plan, one confirm (D156).
+    const dnsReady = domains.flatMap((domain) =>
+        domain.dnsSetup === 'ready' &&
+        domain.state !== 'live' &&
+        domain.domainId !== null
+            ? [domain.domainId]
+            : [],
+    );
     // In sentences the platform's name reads better than the account label.
     const platform = sourceLabel(run.sourceKind);
 
@@ -98,7 +108,14 @@ export default function ImportCutover({
                     </Section>
                 )}
 
-                <Section title="Domains">
+                <Section
+                    title="Domains"
+                    actions={
+                        dnsReady.length > 0 && (
+                            <SetUpDnsBulk domainIds={dnsReady} />
+                        )
+                    }
+                >
                     {domains.length === 0 ? (
                         <p className="type-body text-muted-foreground">
                             This import brought no custom domains. Each app

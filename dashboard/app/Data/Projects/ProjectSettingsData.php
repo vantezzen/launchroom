@@ -17,5 +17,12 @@ final class ProjectSettingsData extends Data
         public bool $productionSecretsMustDiffer = false,
         /** Where launchroom.json is read from (docs/18 §3.1). */
         public ConfigFileSettingsData $configFile = new ConfigFileSettingsData,
+        /**
+         * Outside services found in variables that people dismissed (D162):
+         * suggestion ids (preset and service ids, never values).
+         *
+         * @var list<string>
+         */
+        public array $dismissedExternalSuggestions = [],
     ) {}
 }

@@ -325,8 +325,9 @@ final readonly class RolloutStatus
         $issue = $placement->issue;
 
         // A Bucket service whose buckets aren't set up yet runs fine:
-        // launchroomd keeps trying, and the service shows it (D144).
-        if ($issue === null || $issue->kind === WorkloadIssueKind::BucketSetup) {
+        // launchroomd keeps trying, and the service shows it (D144). So
+        // does a Meilisearch whose API keys aren't created yet (D161).
+        if ($issue === null || $issue->kind === WorkloadIssueKind::BucketSetup || $issue->kind === WorkloadIssueKind::SearchKeys) {
             return null;
         }
 

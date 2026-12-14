@@ -34,6 +34,11 @@ const NextAdapterDecision = "deployment-adapter"
 // for the adapter.
 const NextDeploymentIDDecision = "deployment-id"
 
+// NextCacheVariable turns on the adapter's shared cache handlers at build
+// time (`redis`); the handlers read LAUNCHROOM_NEXT_CACHE_URL at runtime.
+// A Next.js cache connection sets both (D155).
+const NextCacheVariable = "LAUNCHROOM_NEXT_CACHE"
+
 // ForwardedHTTPSDecision is the id of the Node preload decision (OD11).
 const ForwardedHTTPSDecision = "forwarded-https"
 
@@ -324,8 +329,12 @@ func (nextjs) Propose(f Facts, _ Info) Proposal {
 		p.Decisions = append(p.Decisions, nextAuthURL(f)...)
 	}
 	p.Decisions = append(p.Decisions, basePathDecision("next.config", "basePath", basePath(f.NextConfig, "basePath"))...)
-	// The dashboard shows this only for more than one replica (it knows the count).
-	p.Warnings = append(p.Warnings, Warning{Code: "isr-cache-warning", Message: "With more than one replica, ISR and revalidateTag need a shared cache handler (e.g. Redis)."})
+	// The dashboard shows this only for more than one replica (it knows the
+	// count). A Next.js cache connection sets LAUNCHROOM_NEXT_CACHE at build,
+	// and the adapter then installs its shared handlers (D155).
+	if adapter == nil || !containsStr(f.BuildEnv, NextCacheVariable) {
+		p.Warnings = append(p.Warnings, Warning{Code: "isr-cache-warning", Message: "With more than one replica, ISR and revalidateTag need a shared cache handler (e.g. Redis)."})
+	}
 	return p
 }
 

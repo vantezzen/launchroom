@@ -814,6 +814,17 @@ Feature `rateLimit`, announced while the running launchroom-caddy carries the la
 
 `mode` `block`|`log`; 1 to 8 unique rules, `prefix` a `routePathPrefix` (omitted: the whole route), `requests` 1 to 100,000, `windowSeconds` 1 to 3,600; `except` ≤ 16 unique prefixes. Refused on redirect, stopped, maintenance and client-certificate routes. Results ride in `RequestMetricSample.rateLimited`/`rateDetected` (§13.4 is unchanged). Semantics: [22](22-security-center.md) §6.8. The feature `cloudflareTrust` (no field) says the edge takes the visitor from `CF-Connecting-IP` on connections from Cloudflare's ranges ([05](05-networking-ingress.md) §4).
 
+#### Bot protection (`RouteSpec.botCheck`, `IngressSpec.botCheck`, D158)
+
+Feature `botCheck`, announced while the running launchroom-caddy carries the label `io.vantezzen.launchroom.botcheck=1` (also before a key arrives: the dashboard sends the key only to edges that announce it).
+
+```json
+"botCheck": {"mode": "on", "except": ["/webhooks"]}
+"ingress": {"botCheck": {"sealed": "<IngressSecret purpose bot_check>"}}
+```
+
+`mode` `on`|`log`; `except` ≤ 16 unique `routePathPrefix`es. Refused on redirect, stopped, maintenance, client-certificate and protected routes. `ingress.botCheck` is the team's key set, the same for every edge of the team: `key` (32 bytes, standard base64) and `keyId` (decimal 1 to 4294967295), plus `previousKey` and `previousKeyId` together (a different id) for 7 days after a rotation. Without a usable key set launchroomd renders no bot check (the routes are served unprotected) and logs why without the values. Results ride in `RequestMetricSample.botChallenged`/`botPassed`/`botFailed`/`botCrawler`/`botDetected` (each within `requests`) and in the ray's tag `0x13` ([23](23-request-trace.md) §2). Semantics: [22](22-security-center.md) §6.9.
+
 ### 13.4 Firewall state and results
 
 - `Report.ingress.waf` (`WafStatus`): `state` (`on`: at least one route runs the firewall; `off`: none asks for it; `error`: Caddy refused the config with the firewall and the routes are served without it, or Caddy hasn't been reachable for 5 minutes ([22](22-security-center.md) §6.6); `unsupported`: the pinned Caddy has no firewall module), `engine` and `ruleSet` (compiled-in labels such as `coraza 3.8.1` and `OWASP CRS 4.25.0`; required unless unsupported), `routes` (> 0 exactly when on), `droppedRecords?` (audit records lost since start), `message?`.
@@ -871,3 +882,21 @@ For imports from a platform on the same server ([25](25-imports.md) §4.6, [09](
 - **`volume_import.foreignVolume`**: refused unless the switch allows volumes, the volume exists, uses the `local` driver without options and is no launchroom or install volume (dockerd-guard checks it again). The containers using it (`GET /containers/json?all=1&filters={"volume":[name]}`) must all be stopped ("files-web-1 uses files_uploads and is running. Stop it on the platform that runs it, then copy again"); their start times are recorded. A helper `lr-xvol-<12 hex>` (label `launchroom.helper=foreign-read`, the volume helper image, network `none`, cap-drop ALL, the volume read-only at `/data`) is created, never started; `GET /containers/{id}/archive?path=/data` is written to the transfer folder (free space for twice the volume's size plus 1 GiB first), the helper removed, and the users checked again: one that runs or started since discards the copy ("… started during the copy, so the copy was discarded. Stop it and copy again"). The file is then converted and extracted like an upload (strip 1, no traversal, no devices, owners and modes kept, `replace` empties the target first).
 - **dockerd-guard**: an import throwaway (`launchroom.helper=import|import-check`) may list `lr-system-import` in its endpoints beside its environment network (never as its network mode); no other container may join it. The `foreign-read` class is allowed only with the switch's volumes part; its start, execs and uploads are refused, `GET`/`HEAD` of its archive allowed.
 
+
+### 13.9 Bucket mirrors: standby copies of Bucket services (D160)
+
+A Bucket service may keep a standby copy on a second server ([14](14-backup-and-restore.md) §17). Two pieces of desired state, both behind the feature `bucketMirror`:
+
+- **The copy's workload** (on the copy's server): an ordinary `WorkloadSpec` of the same service, image and env (the same root keys) on its own volume, with **no network aliases** (apps on that server never reach it), `publishOnMesh` and a `firewall.meshAllow` rule for exactly the primary's mesh address. Its `buckets` are set too, so launchroomd creates the buckets and public policies there like on the primary (§5.1).
+- **`NodeState.bucketMirrors[]`** (on the primary's server) `{id (sin_), workload, target, targetServer, interval, reclaim?, approvedDeletes?}`: `workload` is the serving Bucket workload of the same NodeState (its `buckets` give the bucket names, port, region and the names of the key variables), `target` the copy's mesh-published S3 port. Nothing secret is in the entry: the copy runs with the same root keys, so the keys of the primary's own env sign both sides.
+
+launchroomd (`internal/bucketmirror`, passes in `internal/objectcopy/mirror.go`) runs one loop per entry, independent of the dashboard, with `interval` between passes (the dashboard sends 1 minute):
+
+- **Policy floor**: the primary is read only on its own container address; the copy is dialed only at `target`, which must be a mesh address on a mesh-published port (`policy.MeshUpstream`), plain http over the encrypted mesh. Redirects are refused.
+- **A pass** lists every bucket on both sides (ListObjectsV2, both in memory, at most 1,000,000 objects per bucket), creates missing buckets on the copy, and copies objects the copy lacks or holds in another version (another size, or another ETag the copy's recorded `lr-source-etag` doesn't explain; a copy whose ETag differs from its source's, a multipart upload copied in other parts, is checked once with a HEAD and then remembered in memory). Copies stream like `object_copy` (§13.7: multipart above 64 MiB, the source's headers and metadata kept, the source's size and ETag recorded), 2 objects in flight, retried on transient errors, all mirrors of a server together capped at `LR_BUCKET_MIRROR_RATE` (50 MiB/s by default). Passes don't take the heavy-work slot of backups and imports: a long backup would hold the copy back.
+- **Deletions**: keys only the copy holds are deleted on it, unless they are more than a tenth of the copy's objects and more than 10 (the **delete guard**). Then the pass deletes nothing, still copies, and reports `guard` with `pendingDeletes`; `approvedDeletes` (the user confirmed that count) lets the next pass delete up to that many.
+- **Reclaim** (`reclaim`, set after a failover while the old primary rejoins as the copy): before the pass, objects only the copy holds are copied to the primary, never overwriting an object the primary has; reported once as `reclaimedAt` and `reclaimed`.
+- **Resumable**: a pass keeps no state but the HEAD cache; an interrupted pass, a restart or a failed object is picked up by the next pass from the listings. A failed object leaves the pass incomplete (`failing` with the first failure).
+- **Report** `bucketMirrors[] {id, state (syncing|idle|failing), lastPassAt, lastSyncedAt, objects, bytes, objectsBehind, bytesBehind, pendingDeletes, guard, reclaimedAt, reclaimed, error, errorSince}`: `lastSyncedAt` is the start of the last complete pass, so the copy holds everything the primary held then; counters move while a pass copies (a report at most every 5 s). Logs carry counts, never keys or values.
+
+Fixtures: `node-state.bucket-mirror.json`, `node-state.bucket-standby.json`, `report.bucket-mirrors.json`, `invalid/node-state.bucket-mirror-invalid.json`.

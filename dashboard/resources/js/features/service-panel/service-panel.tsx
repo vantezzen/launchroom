@@ -21,6 +21,7 @@ import { CronRuns } from './cron-runs';
 import { RuntimeFacts } from './runtime-facts';
 import { StaticLogs } from './static-logs';
 import { PanelHibernation } from '@/features/hibernation/panel-hibernation';
+import { ReplicaHint } from '@/features/scaling/replica-hint';
 import { ServiceStagedBar } from './service-staged-bar';
 import { warmPages, whenIdle } from '@/lib/idle';
 import { analyticsHref } from '@/lib/links';
@@ -129,7 +130,7 @@ export function ServicePanel({
     const ref = useRef<HTMLElement>(null);
     const route: [string, string, string] = [project, environment, node.id];
     const scope = readScope(useLocationSearch());
-    const tabs = panelTabs(panel);
+    const tabs = panelTabs(panel, node.kind);
     // Variables and Settings stage changes: the staged bar is where they apply.
     const stagesChanges = settingsTab || panel.tab === 'variables';
     const analytics = analyticsHref({
@@ -294,6 +295,13 @@ export function ServicePanel({
                     <PanelHibernation route={[project, environment, node.id]} />
                 )}
                 {panel.update && <UpdateStrip service={panel.update} />}
+                {panel.replicaHint && (
+                    <ReplicaHint
+                        hint={panel.replicaHint}
+                        project={project}
+                        environment={environment}
+                    />
+                )}
                 <CronRuns runs={panel.cronRuns} />
 
                 <PanelTabs
@@ -447,6 +455,7 @@ export function ServicePanel({
                         project={project}
                         environment={environment}
                         service={node.id}
+                        external={node.kind === 'external'}
                     />
                 )}
             </div>

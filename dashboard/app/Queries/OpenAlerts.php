@@ -111,6 +111,7 @@ final class OpenAlerts
             AlertRule::ControlPlaneDegraded => 'launchroom degraded',
             AlertRule::QueueBacklog => 'Jobs waiting',
             AlertRule::UpdateAvailable => 'Update available',
+            AlertRule::BucketCopy => 'Copy '.mb_strtolower(($alert->kind ?? AlertKind::CopyBehind)->label()),
         };
     }
 

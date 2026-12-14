@@ -70,7 +70,7 @@ Choose **Start import**. launchroom creates the projects, copies the data, deplo
 - **Static sites.** A Vercel or Netlify project without a server, and a Render static site, becomes a static site that launchroom builds and serves.
 - **Image apps.** A private image needs [registry sign-in details](/docs/projects/private-images) in launchroom.
 - **Workers.** A worker built from the same code as an app becomes that app's worker, so the code is built once. Otherwise it becomes its own app.
-- **Cron jobs.** Scheduled commands become [cron jobs](/docs/projects/cron-jobs) that run in a new container of the app's image. A command that relied on files inside the running container behaves differently, and the plan notes it. Vercel cron jobs call a path of the app, so they become cron jobs that [request a path](/docs/projects/cron-jobs#request-a-path), with `Authorization: Bearer <CRON_SECRET>` when the project sets `CRON_SECRET`.
+- **Cron jobs.** Scheduled commands become [cron jobs](/docs/projects/cron-jobs) that run in a new container of the app's image, also for apps that run a published image. A command that relied on files inside the running container behaves differently, and the plan notes it. Vercel cron jobs call a path of the app, so they become cron jobs that [request a path](/docs/projects/cron-jobs#request-a-path), with `Authorization: Bearer <CRON_SECRET>` when the project sets `CRON_SECRET`.
 - **Compose stacks**, through the [Compose import](/docs/projects/templates-and-compose#import-a-compose-file).
 - **Databases with their data.** PostgreSQL, MySQL, MariaDB and MongoDB become managed databases and their data is copied. MariaDB stays MariaDB, KeyDB and Dragonfly become Valkey, and pgvector and PostGIS become database flavours. Several logical databases on one database server become one launchroom database service that holds all of them.
 - **Variables.** A variable that points at something imported with it, such as a database URL, becomes a [reference](/docs/projects/variables#references), so it follows credential changes. Other values are copied. A value that still names the old platform is flagged in the review.
@@ -150,7 +150,7 @@ Cancelling stops the rows that haven't started. Projects created so far stay, an
 Once the apps run, open **Switch domains**. Each domain gets a card with two steps:
 
 1. **Check the app on its launchroom address.** Open it, compare it with the old setup and tick **It works there**.
-2. **Point DNS here.** Change the domain's records to the ones the card shows, at your DNS provider. When Vercel or Netlify hosts the domain's DNS, the card says so: change the records there. launchroom never changes DNS records for you. It watches the domain until it points here, then the card says launchroom serves it. **Check now** runs the check right away.
+2. **Point DNS here.** Change the domain's records to the ones the card shows, at your DNS provider. When Vercel or Netlify hosts the domain's DNS, the card says so: change the records there. When the domains' DNS is at Cloudflare and your team has connected it, **Set up DNS for N domains** above the list shows every record change and makes them after you confirm. Otherwise launchroom doesn't change DNS records for you. It watches the domain until it points here, then the card says launchroom serves it. **Check now** runs the check right away.
 
 Lower the records' TTL to 5 minutes a day before you switch, so the change shows within minutes and you can switch back as fast. The old platform keeps running until you turn it off there.
 

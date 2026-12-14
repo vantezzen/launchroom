@@ -15,7 +15,8 @@ use SensitiveParameter;
  * refuses it anywhere else. Only edge servers ever receive one (the
  * client_auth edge secret only the control-plane server), except the
  * fallback_channel secret of system.watchdog (the control-plane server and
- * its one peer). Every edge gets its own trace key (docs/23 §4).
+ * its one peer). Every edge gets its own trace key (docs/23 §4); every
+ * edge of a team gets the team's bot check key (D158).
  */
 final class IngressSecretSealer
 {
@@ -32,9 +33,12 @@ final class IngressSecretSealer
     /** The edge's request trace key (docs/23 §4): "key" (32 bytes, base64) and "keyId" (decimal uint32). */
     public const string TRACE = 'trace';
 
+    /** The team's bot check key (D158): "key" (32 bytes, base64) and "keyId" (decimal uint32), plus "previousKey" and "previousKeyId" for 7 days after a rotation. */
+    public const string BOT_CHECK = 'bot_check';
+
     /**
      * @param  string  $sealingKey  `x25519:<base64>` from enrollment
-     * @param  self::DNS|self::CERT_STORAGE|self::CLIENT_AUTH|self::FALLBACK_CHANNEL|self::TRACE  $purpose
+     * @param  self::DNS|self::CERT_STORAGE|self::CLIENT_AUTH|self::FALLBACK_CHANNEL|self::TRACE|self::BOT_CHECK  $purpose
      * @param  array<string, string>  $values
      */
     public static function seal(string $sealingKey, string $serverId, string $purpose, #[SensitiveParameter] array $values): string

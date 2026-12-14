@@ -1,6 +1,6 @@
 ---
 title: Next.js
-description: How launchroom builds and runs Next.js apps, including the deployment adapter, the server actions key and Auth.js.
+description: How launchroom builds and runs Next.js apps, including the deployment adapter, the server actions key, Auth.js and the shared cache for more than one replica.
 ---
 
 launchroom applies the Next.js preset to every app with `next` in its dependencies, except a static export (`output: 'export'`), which is served as a [static site](/docs/builds/static-sites) without a container.
@@ -33,9 +33,32 @@ When `next-auth` or an `@auth/*` package is installed:
 
 Next.js reads `X-Forwarded-Proto` and `X-Forwarded-Host` itself, which launchroom's edge always sets. Server actions called from client code work behind the web firewall in Block mode: the firewall parses their arguments as JSON and inspects them like any API request.
 
+## More than one replica
+
+When you set a Next.js app to more than one replica, launchroom adds a cache node in the same staged change: Valkey
+with 64 MB (32 MB in a preview), least recently used keys evicted first, nothing on disk and no backups. The canvas shows it connected to
+the app as **Next.js cache**, and Review & apply says why it is there.
+
+- **What is shared**: ISR pages, route handler responses, the fetch cache and `'use cache'` entries.
+  `revalidateTag` and `revalidatePath` on one replica take effect on all of them.
+- **One rebuild**: the connection sets `LAUNCHROOM_NEXT_CACHE=redis` at build time, and the deployment adapter installs
+  its cache handlers for `cacheHandler` and `cacheHandlers`. At runtime they read `LAUNCHROOM_NEXT_CACHE_URL`.
+  Changing the replica count later is a restart.
+- **Per deployment**: entries are stored per deployment, so a new version starts with an empty cache and never serves
+  pages of the previous one. Revalidated tags apply across deployments.
+- **Prerendered pages**: `next build` has no cache server, so each prerendered page renders once more on its first
+  request after a deploy. From then on the replicas share it.
+- **When the cache is down**: every read is a miss and the app keeps serving, with a cache in each replica's memory
+  until the node is back.
+- **Your own handler**: a `cacheHandler` or `cacheHandlers` in `next.config` stays in use, and launchroom adds no cache.
+- **Apps that already ran several replicas**: Settings → Scaling shows **Add a shared cache**.
+- **Back to one replica**: the cache stays. Remove the node if you don't need it.
+
+Next.js 15.4 and later only, with the launchroom deployment adapter. On Next.js 15, only `cacheHandler` is shared;
+`'use cache'` needs Next.js 16.
+
 ## What you might still do
 
-- **More than one replica**: ISR and `revalidateTag` keep their cache per replica. Settings → Scaling warns about this when you set more than one replica. Configure a shared cache handler, for example with Redis, or stay on one replica.
 - **The server actions key and new environments**: the key is created after a build declares it and used from the next build on. The first build of a new environment runs with a key Next.js generates itself.
 - **Next.js 14 with standalone output**: add `sharp` to your dependencies for image optimization. The plan warns when it is missing.
 - **Next.js 14 to 15.3 without standalone output**: the plan suggests `output: 'standalone'` for a smaller image. Next.js 15.4 and later get it automatically.

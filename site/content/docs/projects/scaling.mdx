@@ -38,7 +38,31 @@ would break:
 - Laravel sessions or cache stored in files, or with no session driver set (Laravel 10 defaults to files). Set
   `SESSION_DRIVER` and `CACHE_STORE` to `database` or `redis`.
 - A worker running `schedule:work`, which would run every scheduled task once per replica.
-- Next.js ISR and `revalidateTag`, which need a shared cache handler across replicas.
+- Next.js ISR and `revalidateTag` without a shared cache. A Next.js app built with launchroom's deployment adapter gets
+  one in the same change instead ([Next.js](/docs/builds/frameworks/nextjs#more-than-one-replica)).
+
+### When launchroom suggests another replica
+
+launchroom watches the CPU, memory and response times it already measures. When a service has been short of CPU for the
+last hour in a way a second copy would fix, its panel and **Analytics → Resources** show a note such as "web could use
+another replica. Its replica used 94% of its CPU over the last hour, and slow requests went from 120 ms to 480 ms as
+traffic rose. Another replica fits on control plane."
+
+**Add a replica** stages one more replica and opens the review, where **Apply** rolls it out like any scaling change.
+**Dismiss** hides the note for 30 days. A note that keeps holding for a day also appears under **Needs you** on the
+projects page. launchroom never sends a notification for it.
+
+It only speaks when every sign points the same way:
+
+- the replicas used 85% or more of their CPU limit (or of the server's cores, when those are fewer) for most of the
+  last hour, and 80% on average
+- memory stayed under 85% of its limit, so more CPU is what helps
+- slow requests (p95) got at least 25% and 20 ms slower when traffic rose
+- a server has the memory for one more replica and a core to spare
+
+It never suggests one for a database, a service with a volume, an app that keeps its data in SQLite, or a service the
+scaling page already warns about (file sessions, a scheduler, Next.js ISR). Workers and crons have no response times to
+compare, so they don't get the note. launchroom checks every 10 minutes.
 
 To find a single setting, type it into the search field at the top of the settings sidebar, for example "replicas".
 

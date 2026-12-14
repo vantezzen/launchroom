@@ -1,0 +1,11 @@
+schema: launchroom.external-service/v1
+id: postgres
+name: Postgres
+category: database
+logo: postgres
+service_name: database
+kind: database
+engine: postgres
+provider: false
+url:
+    placeholder: 'postgres://user:password@db.example.com:5432/app'

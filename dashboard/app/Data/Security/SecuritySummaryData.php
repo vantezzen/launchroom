@@ -33,5 +33,7 @@ final class SecuritySummaryData extends Data
         public int $rateLimited = 0,
         /** Requests rate limits in Log only would have answered with 429 in the range (D147). */
         public int $rateDetected = 0,
+        /** What the domains' bot protection did in the range (D158). */
+        public BotCheckCountsData $botCheck = new BotCheckCountsData,
     ) {}
 }

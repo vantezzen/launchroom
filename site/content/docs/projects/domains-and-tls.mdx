@@ -70,6 +70,11 @@ The **Name** column shows the name relative to your domain, such as `www` or `@`
 providers want it that way. Some want the full name instead. When launchroom recognises your DNS provider from its
 nameservers (Cloudflare, GoDaddy, Namecheap, Route 53, Hetzner, IONOS and others), it shows that provider's own steps.
 Otherwise pick where you manage DNS and it shows those.
+
+When the domain's DNS is at Cloudflare, launchroom can create the records for you: connect Cloudflare once in
+**Settings → DNS** with a token that may only change DNS records, then press **Set up DNS** on the domain. It shows
+every record it would add, replace or remove and changes nothing until you apply. See
+[Set up DNS with Cloudflare](/docs/projects/set-up-dns-with-cloudflare).
 </Step>
 <Step>
 ### Wait for the check
@@ -223,6 +228,7 @@ certificates** in **Settings → Network**. See [High-availability ingress](/doc
 ## Next steps
 
 <Cards>
+  <Card title="Set up DNS with Cloudflare" href="/docs/projects/set-up-dns-with-cloudflare" description="Let launchroom create the records after you review them." />
   <Card title="High-availability ingress" href="/docs/servers/high-availability-ingress" description="Serve traffic from more than one server." />
   <Card title="DNS and TLS troubleshooting" href="/docs/troubleshooting/dns-and-tls" description="When a domain or certificate doesn't come up." />
   <Card title="Previews" href="/docs/projects/previews" description="Addresses for every pull request." />

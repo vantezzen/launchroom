@@ -8,6 +8,9 @@ const styleNames: Record<App.Enums.ConnectionStyle, string> = {
     url: 'one URL',
     laravel: 'Laravel names',
     parts: 'separate parts',
+    'next-cache': 'the Next.js cache',
+    api: 'the provider’s names',
+    smtp: 'SMTP names',
 };
 
 /**

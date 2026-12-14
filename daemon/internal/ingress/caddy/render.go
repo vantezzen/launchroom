@@ -91,6 +91,10 @@ type Options struct {
 	// RateLimit renders routes' rate limits (lr_rate_limit, D147); false
 	// when the running Caddy has no rate limit module.
 	RateLimit bool
+	// BotCheck renders routes' bot checks (lr_bot_check, D158); nil when
+	// the running Caddy has no bot check module or the team's key isn't
+	// usable.
+	BotCheck *BotCheckOptions
 }
 
 // AccessLogger is the name of the access logger of the HTTPS server.
@@ -109,6 +113,10 @@ func (o Options) accessLogAppend() obj {
 		// "limited" or "detected" on requests over a rate limit (D147),
 		// evaluated when the response is done.
 		h = append(h, obj{"handler": "log_append", "key": traffic.FieldRateLimit, "value": "{http.vars." + RateLimitVar + "}"})
+	}
+	if o.BotCheck != nil {
+		// What the bot check did (D158), evaluated when the response is done.
+		h = append(h, obj{"handler": "log_append", "key": traffic.FieldBotCheck, "value": "{http.vars." + BotCheckVar + "}"})
 	}
 	return obj{"handle": h}
 }
@@ -582,6 +590,10 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			// Rate limits before the firewall: a limited request costs no
 			// rule evaluation (D147).
 			sub = append(sub, o.rateLimitRoutes(r.Spec)...)
+			// The bot check after the rate limits and before the firewall:
+			// a challenged request costs no rule evaluation and no app time
+			// (D158).
+			sub = append(sub, o.botCheckRoutes(r.Spec)...)
 			if o.wafOn(r) {
 				sub = append(sub, wafHandlers(r.Spec.ID, wafDirs, o.Trace != nil)...)
 			}

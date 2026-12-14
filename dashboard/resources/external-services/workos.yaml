@@ -1,0 +1,27 @@
+schema: launchroom.external-service/v1
+id: workos
+name: WorkOS
+category: auth
+logo: workos
+service_name: auth
+docs: https://github.com/workos/workos-node
+keywords: [authkit, sso, sign-in]
+kind: api
+variables:
+    - key: WORKOS_API_KEY
+      label: API key
+      placeholder: sk_live_…
+      hint: WorkOS → API Keys.
+    - key: WORKOS_CLIENT_ID
+      label: Client ID
+      secret: false
+      placeholder: client_…
+check:
+    url: https://api.workos.com/organizations?limit=1
+    headers:
+        Authorization: 'Bearer {WORKOS_API_KEY}'
+    outcomes:
+        - { status: [2xx], result: passed, message: 'WorkOS accepted the key.' }
+        - { status: [401], result: failed, message: 'WorkOS refused the key.' }
+detect:
+    keys: [WORKOS_API_KEY, WORKOS_CLIENT_ID]

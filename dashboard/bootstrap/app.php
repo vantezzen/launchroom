@@ -43,6 +43,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Private registries: a team's sign-in details for upstream
             // registries (web group inside).
             Route::group([], __DIR__.'/../routes/registries.php');
+            // Set up DNS (D156): the team's DNS provider token and record changes (web group inside).
+            Route::group([], __DIR__.'/../routes/dns.php');
 
             // Git providers: dashboard pages (web group inside) and the
             // public, signature-verified webhooks (no web group).

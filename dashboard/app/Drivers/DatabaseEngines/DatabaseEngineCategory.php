@@ -15,4 +15,5 @@ enum DatabaseEngineCategory: string
     case KeyValue = 'key_value';
     case Document = 'document';
     case Analytics = 'analytics';
+    case Search = 'search';
 }

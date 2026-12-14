@@ -228,6 +228,8 @@ func (e *Engine) verifyDump(ctx context.Context, r *repo, spec *state.VerifyRest
 		return e.verifyMongo(ctx, r, spec, snap, vol, v, logf)
 	case state.EngineClickHouse:
 		return e.verifyClickhouse(ctx, r, spec, snap, vol, v, logf)
+	case state.EngineMeilisearch:
+		return e.verifyMeili(ctx, r, spec, snap, vol, v, logf)
 	}
 	env, containerEnv := verifyEnv(spec.Engine)
 	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath, env: containerEnv, resources: spec.Resources})

@@ -36,9 +36,11 @@ use App\Support\Refusal;
  * database can go to, whether it can go now, how big it is and how long its
  * apps stop. Permissions are the policy's (DatabaseUpgradeRunPolicy).
  *
- * - Engines: Postgres, MySQL and MariaDB, copied with a logical dump of the
+ * - Engines: Postgres, MySQL, MariaDB and Meilisearch, copied with a logical dump of the
  *   old server loaded by the new version's tools (never pg_upgrade).
- *   MongoDB, Redis, Valkey and ClickHouse aren't offered (§15.6).
+ *   Meilisearch (D161) is copied through a fresh dump of the old version,
+ *   loaded by the new one. MongoDB, Redis, Valkey and ClickHouse aren't
+ *   offered (§15.6).
  * - Versions: newer majors configured in `database_engines` (for a flavour,
  *   only those the flavour's image is pinned for). Postgres and MariaDB may
  *   skip majors (a logical dump loads into any newer one); MySQL goes one
@@ -59,7 +61,7 @@ final readonly class DatabaseUpgrades
 
     public static function supports(DatabaseEngine $engine): bool
     {
-        return in_array($engine, [DatabaseEngine::Postgres, DatabaseEngine::MySql, DatabaseEngine::MariaDb], true);
+        return in_array($engine, [DatabaseEngine::Postgres, DatabaseEngine::MySql, DatabaseEngine::MariaDb, DatabaseEngine::Meilisearch], true);
     }
 
     /**

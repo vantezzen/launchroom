@@ -20,6 +20,7 @@ use App\Data\Services\ScalingSettings;
 use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
 use App\Support\Canvas\ServiceGlyph;
+use App\Support\External\ExternalCatalog;
 use App\Support\Security\CrsRules;
 use App\Support\Variables\GeneratedValues;
 use App\Support\Variables\VariableReferences;
@@ -45,8 +46,9 @@ final class BlueprintPreview
 
         foreach ($blueprint->services as $service) {
             $replicas = $service->scaling->replicas ?? 1;
-            $serviceCpus = $service->scaling->cpus ?? $defaults->cpus;
-            $serviceMemory = $service->scaling->memoryMb ?? $defaults->memoryMb;
+            // An external service runs elsewhere (D159): nothing here.
+            $serviceCpus = $service->kind->runsNothing() ? 0.0 : $service->scaling->cpus ?? $defaults->cpus;
+            $serviceMemory = $service->kind->runsNothing() ? 0 : $service->scaling->memoryMb ?? $defaults->memoryMb;
             $serviceVolumes = count($service->volumes) + ($service->kind === ServiceKind::Database ? 1 : 0);
             $cpus += $serviceCpus * $replicas;
             $memory += $serviceMemory * $replicas;
@@ -107,6 +109,7 @@ final class BlueprintPreview
             ServiceKind::Database => $service->database->engine->value ?? 'postgres',
             ServiceKind::Image => ServiceGlyph::forImage((string) $service->image),
             ServiceKind::Bucket => 's3',
+            ServiceKind::External => ExternalCatalog::find($service->external?->preset)?->logo() ?? 'cloud',
             ServiceKind::Worker => 'worker',
             ServiceKind::Cron => 'cron',
             ServiceKind::App => self::repositoryLogo($service->build?->repository),
@@ -131,8 +134,9 @@ final class BlueprintPreview
             ServiceKind::Database => $service->database instanceof BlueprintDatabase ? 'Managed '.$service->database->engine->label().' '.$service->database->version.($service->database->flavour instanceof DatabaseFlavour ? ' with '.$service->database->flavour->label() : '') : 'Database',
             ServiceKind::Image => ServiceGlyph::shortImage((string) $service->image),
             ServiceKind::Worker => 'Worker of '.($blueprint->service((string) $service->parent)->name ?? 'an app'),
-            ServiceKind::Cron => 'Cron',
+            ServiceKind::Cron => 'Cron of '.($blueprint->service((string) $service->parent)->name ?? 'an app'),
             ServiceKind::Bucket => count($service->buckets) === 1 ? 'Bucket '.$service->buckets[0]->name : count($service->buckets).' buckets',
+            ServiceKind::External => 'At '.(ExternalCatalog::find($service->external?->preset)?->label() ?? 'a provider'),
             ServiceKind::App => ! $service->build instanceof BlueprintBuild || $service->build->context === '' ? 'Built from your repository' : 'Built from ./'.$service->build->context,
         };
     }

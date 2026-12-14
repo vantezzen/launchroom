@@ -127,9 +127,16 @@ final class FeatureGate
                 NodeStateField::WorkloadBuckets => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
                     $workload->buckets = null;
                 }),
+                NodeStateField::WorkloadMeilisearch => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
+                    $workload->meilisearch = null;
+                }),
                 NodeStateField::RouteRateLimit => self::eachRoute($state, static function (RouteSpec $route): void {
                     $route->rateLimit = null;
                 }),
+                NodeStateField::RouteBotCheck => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->botCheck = null;
+                }),
+                NodeStateField::IngressBotCheck => self::dropBotCheck($state),
                 NodeStateField::StaticSites => $state->staticSites = [],
                 // A route that can only serve files is left out (D149).
                 NodeStateField::RouteStatic => $state->routes = array_values(array_filter($state->routes, static fn (RouteSpec $route): bool => ! $route->static instanceof RouteStatic)),
@@ -143,11 +150,19 @@ final class FeatureGate
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,
                 NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider,
                 NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort, NodeStateField::CronRequests, NodeStateField::CronRequestTimeout,
-                NodeStateField::CaddyIngress, NodeStateField::RouteMaintenance => null,
+                NodeStateField::CaddyIngress, NodeStateField::RouteMaintenance, NodeStateField::BucketMirrors => null,
             };
         }
 
         return $state;
+    }
+
+    private static function dropBotCheck(NodeState $state): void
+    {
+        if ($state->ingress instanceof IngressSpec) {
+            $state->ingress->botCheck = null;
+            $state->ingress = $state->ingress->isEmpty() ? null : $state->ingress;
+        }
     }
 
     private static function dropTrace(NodeState $state): void

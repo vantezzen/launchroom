@@ -13,6 +13,7 @@ import { useFirstDeployRefresh } from '@/features/canvas/use-first-deploy-refres
 import { StagedToolbarButton } from '@/features/staged-changes/staged-changes-pill';
 import { PreviewCanvasBanner } from '@/features/previews/preview-canvas-banner';
 import { DegradedServicesBanner } from '@/features/scheduling/degraded-services-banner';
+import { OutsideServicesBanner } from '@/features/external/outside-services-banner';
 import { openAddService } from '@/features/add-service/store';
 import { EnvironmentLiveUpdates } from '@/features/projects/environment-live-updates';
 import { withLiveStatuses } from '@/features/service-status/live-status';
@@ -34,8 +35,11 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     edges: App.Data.Canvas.CanvasEdgeData[];
     volumes: App.Data.Canvas.CanvasVolumeData[];
     panel: App.Data.Canvas.ServicePanelData | null;
-    parentCandidates: { id: string; name: string }[];
+    parentCandidates: { id: string; name: string; kind: 'app' | 'image' }[];
     engines: App.Data.Canvas.DatabaseEngineOptionData[];
+    externalPresets: App.Data.External.ExternalPresetOptionData[];
+    /** Deferred (D162): outside services found in the apps' variables. */
+    externalSuggestions?: App.Data.External.ExternalSuggestionData[];
     isPreview: boolean;
     preview: App.Data.Previews.PreviewCanvasData | null;
     /** A full visit of the Deployments tab: its list (deep links draw complete). */
@@ -52,6 +56,8 @@ export default function ProjectCanvas({
     abilities,
     parentCandidates,
     engines,
+    externalPresets,
+    externalSuggestions,
     preview,
     deployments,
 }: Props) {
@@ -158,6 +164,11 @@ export default function ProjectCanvas({
                             preview={preview}
                         />
                     )}
+                    <OutsideServicesBanner
+                        project={project.id}
+                        environment={environment.id}
+                        suggestions={externalSuggestions}
+                    />
                     <DegradedServicesBanner
                         nodes={nodes}
                         backupsHref={(serviceId) =>
@@ -258,6 +269,7 @@ export default function ProjectCanvas({
                             project={project.id}
                             environment={environment.id}
                             engines={engines}
+                            externalPresets={externalPresets}
                             parents={parentCandidates}
                             consumers={
                                 abilities.connect
@@ -265,6 +277,7 @@ export default function ProjectCanvas({
                                           .filter(
                                               (node) =>
                                                   node.kind !== 'database' &&
+                                                  node.kind !== 'external' &&
                                                   !node.removed,
                                           )
                                           .map((node) => ({

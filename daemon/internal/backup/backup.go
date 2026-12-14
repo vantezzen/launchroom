@@ -78,6 +78,10 @@ type Options struct {
 	// StageFree returns the free bytes where Docker keeps volumes (a
 	// parallel copy's staging volume); nil or unknown: the transfer folder's.
 	StageFree func() (int64, bool)
+	// HoldStopped stops a workload's container and keeps it stopped until
+	// release is called, which starts it again (Meilisearch loads, D161;
+	// the reconciler's HoldStopped). nil: Meilisearch loads are unsupported.
+	HoldStopped func(ctx context.Context, wl state.WorkloadID) (release func(context.Context) error, err error)
 }
 
 // WorkloadRuntime is what an import needs to know about its target workload.
@@ -85,6 +89,9 @@ type WorkloadRuntime struct {
 	Image state.ImageRef
 	// Network is the host-side name of the environment network it is attached to.
 	Network string
+	// Resources are the workload's limits (a Meilisearch load's throwaway
+	// imports with them, D161).
+	Resources state.Resources
 }
 
 // Engine runs backup, restore, snapshot listing and maintenance.
@@ -178,9 +185,9 @@ func (e *Engine) Backup(ctx context.Context, spec *state.BackupSpec, creds Crede
 		}
 		file, produce, what = BaseBackupFile, en.base, "base backup"
 	}
-	native := spec.Target.Engine == state.EngineClickHouse && spec.Kind == state.BackupDatabase
+	isNative := native(spec.Target.Engine) && spec.Kind == state.BackupDatabase
 	var cmd command
-	if !native {
+	if !isNative {
 		if cmd, err = produce(env); err != nil {
 			return nil, err
 		}
@@ -217,8 +224,12 @@ func (e *Engine) Backup(ctx context.Context, spec *state.BackupSpec, creds Crede
 	tr.ticking()
 	dumpDone := make(chan error, 1)
 	go func() {
-		if native {
-			err := e.clickhouseDump(ctx, id, env, counted)
+		if isNative {
+			dump := e.clickhouseDump
+			if spec.Target.Engine == state.EngineMeilisearch {
+				dump = e.meiliDump
+			}
+			err := dump(ctx, id, env, counted)
 			if err != nil {
 				_ = pw.CloseWithError(errDumpFailed)
 			} else {
@@ -344,9 +355,9 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 	if err != nil {
 		return nil, err
 	}
-	native := spec.Target.Engine == state.EngineClickHouse
+	isNative := native(spec.Target.Engine)
 	var cmd command
-	if !native {
+	if !isNative {
 		if cmd, err = en.restore(env); err != nil {
 			return nil, err
 		}
@@ -381,9 +392,13 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 		return nil, fmt.Errorf("backup: snapshot %s does not hold a %s dump (%s)", spec.Snapshot, spec.Target.Engine, want)
 	}
 	logf("Restoring snapshot %s into %s", short(snaps[0].ID), spec.Target.Engine)
-	if native {
+	if isNative {
 		tr.phase(PhaseRestoring, nil, snaps[0].size())
-		size, err := e.restoreClickhouse(ctx, r, snaps[0].ID, id, env)
+		restore := e.restoreClickhouse
+		if spec.Target.Engine == state.EngineMeilisearch {
+			restore = e.restoreMeili(spec.Target.Workload, logf)
+		}
+		size, err := restore(ctx, r, snaps[0].ID, id, env)
 		if err != nil {
 			return nil, err
 		}

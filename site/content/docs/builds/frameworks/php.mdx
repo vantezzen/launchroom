@@ -8,6 +8,7 @@ Railpack serves PHP apps with FrankenPHP on port 8080. Every PHP app built with 
 - **HTTPS**: PHP sees requests that came in over HTTPS as HTTPS (`$_SERVER['HTTPS']`).
 - **Pass on the visitor's IP address**: `REMOTE_ADDR` is the visitor's address, not launchroom's proxy.
 - **PHP extensions**: the drivers for connected databases and the extensions your `composer.lock` needs. See [PHP database drivers](/docs/builds/how-builds-work#php-database-drivers).
+- **PHP version**: the newest PHP launchroom builds on (8.2 to 8.5) that `require.php` in `composer.json` allows, so `^8.1` builds on PHP 8.5. When a package in `composer.lock` needs an older one, the build stays below it. The build log says which version it chose and why. A `require.php` that allows none of these versions stops the build with a message.
 - **Readable logs**: FrankenPHP logs at info level.
 
 Laravel has its [own guide](/docs/builds/frameworks/laravel).
