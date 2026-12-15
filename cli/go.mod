@@ -2,6 +2,8 @@ module github.com/vantezzen/launchroom/cli
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/spf13/cobra v1.10.2
 	github.com/zalando/go-keyring v0.2.8

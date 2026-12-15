@@ -8,7 +8,7 @@
 
 # Base images are pinned by digest (docs/09 R31; checked by deploy/release/check-pinned-images.sh).
 # GO_IMAGE and RESTIC_* are copies of deploy/pins.env (deploy/release/check-pins.sh).
-ARG GO_IMAGE=golang:1.27@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8
+ARG GO_IMAGE=golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 ARG TARGETOS
