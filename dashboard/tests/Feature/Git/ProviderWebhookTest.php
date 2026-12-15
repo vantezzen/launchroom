@@ -36,7 +36,41 @@ beforeEach(function (): void {
     memberOf($this->team, TeamRole::Owner);
     $this->gitlab = GitProviderFake::connection($this->team, GitProviderKind::GitLab);
     $this->gitea = GitProviderFake::connection($this->team, GitProviderKind::Gitea);
+
+    // GitLab's API is the source of truth for webhook facts (the token
+    // covers no body, docs/19 §5): what the branch points at, the merge
+    // request as GitLab has it and who added a label.
+    $this->glabBranch = PW_B;
+    $this->glabMr = glabLiveMergeRequest();
+    $this->glabLabelEvents = [];
+    Http::fake([
+        GitProviderFake::GITLAB.'/api/v4/projects/42/repository/branches/*' => fn () => $this->glabBranch === null ? Http::response(['message' => '404 Branch Not Found'], 404) : Http::response(['name' => 'main', 'commit' => ['id' => $this->glabBranch, 'message' => 'from the API']]),
+        GitProviderFake::GITLAB.'/api/v4/projects/42/merge_requests/7' => fn () => $this->glabMr === null ? Http::response([], 500) : Http::response($this->glabMr),
+        GitProviderFake::GITLAB.'/api/v4/projects/42/merge_requests/7/resource_label_events*' => fn () => Http::response($this->glabLabelEvents),
+    ]);
 });
+
+/**
+ * The merge request as GitLab's API returns it.
+ *
+ * @return array<string, mixed>
+ */
+function glabLiveMergeRequest(array $overrides = []): array
+{
+    return array_replace([
+        'iid' => 7,
+        'title' => 'Feature',
+        'state' => 'opened',
+        'sha' => PW_B,
+        'source_project_id' => 42,
+        'target_project_id' => 42,
+        'source_branch' => 'feature',
+        'target_branch' => 'main',
+        'draft' => false,
+        'labels' => ['ui'],
+        'author' => ['id' => 9, 'username' => 'grace'],
+    ], $overrides);
+}
 
 /**
  * @return array<string, mixed>
@@ -186,7 +220,9 @@ test('a replayed GitLab delivery is processed once', function (): void {
 test('a push the webhook already reported, a deleted branch and a skip marker emit nothing', function (): void {
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Push Hook', glabPush());
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Push Hook', glabPush());
+    $this->glabBranch = null;
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Push Hook', glabPush(['after' => str_repeat('0', 40)]));
+    $this->glabBranch = str_repeat('c', 40);
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Push Hook', glabPush(['after' => str_repeat('c', 40), 'commits' => [['id' => str_repeat('c', 40), 'message' => 'docs [skip ci]']]]));
 
     Event::assertDispatchedTimes(GitPushReceived::class, 1);
@@ -214,6 +250,7 @@ test('a GitLab merge request becomes a PullRequestEventReceived with GitLab’s 
 
 test('GitLab fork merge requests look up the author’s access level; a failed lookup is no write access', function (int $status, array $body, string $expected): void {
     Http::fake([GitProviderFake::GITLAB.'/api/v4/projects/42/members/all/9' => Http::response($body, $status)]);
+    $this->glabMr = glabLiveMergeRequest(['source_project_id' => 1234]);
 
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('open', sourceProject: 1234));
 
@@ -226,11 +263,95 @@ test('GitLab fork merge requests look up the author’s access level; a failed l
 ]);
 
 test('a merged GitLab merge request closes; approvals and other actions map', function (): void {
+    $this->glabMr = glabLiveMergeRequest(['state' => 'merged']);
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('merge', extra: ['object_attributes' => ['state' => 'merged']]));
     GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('approved'));
 
     Event::assertDispatchedTimes(PullRequestEventReceived::class, 1);
     Event::assertDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->action === PullRequestAction::Closed && $event->merged);
+});
+
+test('a forged GitLab push for a commit the branch doesn’t point at emits nothing (SSRF-1)', function (): void {
+    // A token holder claims the branch moved to another reachable commit.
+    $this->glabBranch = PW_A;
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Push Hook', glabPush())->assertStatus(202);
+
+    Event::assertNotDispatched(GitPushReceived::class);
+    expect(WebhookDelivery::query()->sole()->status)->toBe(WebhookDeliveryStatus::Ignored)
+        ->and(GitRepository::query()->where('git_connection_id', $this->gitlab->id)->exists())->toBeFalse();
+});
+
+test('a GitLab push is ignored when the API does not confirm it, and a tag is confirmed by its tag object', function (): void {
+    Http::fake([
+        GitProviderFake::GITLAB.'/api/v4/projects/42/repository/tags/v1' => Http::response(['name' => 'v1', 'target' => PW_B, 'commit' => ['id' => PW_A]]),
+        GitProviderFake::GITLAB.'/api/v4/projects/42/repository/tags/v2' => Http::response([], 500),
+    ]);
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Tag Push Hook', glabPush(['ref' => 'refs/tags/v2']));
+    Event::assertNotDispatched(GitPushReceived::class);
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Tag Push Hook', glabPush(['ref' => 'refs/tags/v1']));
+    Event::assertDispatched(GitPushReceived::class, fn (GitPushReceived $event): bool => $event->ref === 'refs/tags/v1' && $event->after === PW_B);
+});
+
+test('GitLab merge request facts come from the API, not the payload (SSRF-1)', function (): void {
+    // The payload claims a same-project merge request with another head;
+    // GitLab says it comes from a fork, with the fork's head.
+    Http::fake([GitProviderFake::GITLAB.'/api/v4/projects/42/members/all/9' => Http::response([], 404)]);
+    $this->glabMr = glabLiveMergeRequest(['source_project_id' => 1234, 'sha' => PW_A, 'title' => 'Real title']);
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('open', sourceProject: 42, extra: ['object_attributes' => ['title' => '[x](https://evil.example)']]));
+
+    Event::assertDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->isFork
+        && $event->headSha === PW_A
+        && $event->title === 'Real title'
+        && $event->authorPermission === 'none');
+});
+
+test('a GitLab merge request event is ignored when the API does not answer or disagrees about its state', function (?array $live, string $action): void {
+    $this->glabMr = $live;
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest($action));
+
+    Event::assertNotDispatched(PullRequestEventReceived::class);
+})->with([
+    'GitLab down' => [null, 'open'],
+    'opened but closed' => [['state' => 'closed', 'iid' => 7, 'sha' => PW_B, 'source_project_id' => 42, 'target_project_id' => 42, 'source_branch' => 'f', 'target_branch' => 'main'], 'open'],
+    'closed but open' => [['state' => 'opened', 'iid' => 7, 'sha' => PW_B, 'source_project_id' => 42, 'target_project_id' => 42, 'source_branch' => 'f', 'target_branch' => 'main'], 'close'],
+    'another target project' => [['state' => 'opened', 'iid' => 7, 'sha' => PW_B, 'source_project_id' => 42, 'target_project_id' => 43, 'source_branch' => 'f', 'target_branch' => 'main'], 'open'],
+]);
+
+test('a GitLab label approval names whoever GitLab says added the label', function (): void {
+    Http::fake([GitProviderFake::GITLAB.'/api/v4/projects/42/members/all/11' => Http::response(['access_level' => 10])]);
+    $this->glabMr = glabLiveMergeRequest(['source_project_id' => 1234, 'labels' => ['ui', 'preview']]);
+    $this->glabLabelEvents = [['action' => 'add', 'label' => ['name' => 'preview'], 'user' => ['id' => 11, 'username' => 'mallory'], 'created_at' => now()->subMinutes(2)->toIso8601String()]];
+    $labels = ['changes' => ['labels' => ['previous' => [['title' => 'ui']], 'current' => [['title' => 'ui'], ['title' => 'preview']]]]];
+
+    // The payload claims a maintainer (user 9) added it.
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('update', extra: $labels));
+
+    Event::assertDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->action === PullRequestAction::Labeled
+        && $event->senderLogin === 'mallory'
+        && $event->senderPermission === 'read');
+
+    // Without a label event, it is no approval.
+    $this->glabLabelEvents = [];
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('update', extra: $labels));
+    Event::assertDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->action === PullRequestAction::Edited);
+});
+
+test('a replayed GitLab label body does not reuse an old label approval', function (): void {
+    // A maintainer added the label hours ago; a forged "just added" body
+    // after new commits must not approve the new head with that old add.
+    $this->glabMr = glabLiveMergeRequest(['source_project_id' => 1234, 'labels' => ['ui', 'preview']]);
+    $this->glabLabelEvents = [['action' => 'add', 'label' => ['name' => 'preview'], 'user' => ['id' => 9, 'username' => 'grace'], 'created_at' => now()->subHours(3)->toIso8601String()]];
+    $labels = ['changes' => ['labels' => ['previous' => [['title' => 'ui']], 'current' => [['title' => 'ui'], ['title' => 'preview']]]]];
+
+    GitProviderFake::gitlabWebhook($this, $this->gitlab, 'Merge Request Hook', glabMergeRequest('update', extra: $labels));
+
+    Event::assertNotDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->action === PullRequestAction::Labeled);
+    Event::assertDispatched(PullRequestEventReceived::class, fn (PullRequestEventReceived $event): bool => $event->action === PullRequestAction::Edited);
 });
 
 test('a Gitea/Forgejo push is verified by the HMAC of the raw body and normalized', function (string $header): void {

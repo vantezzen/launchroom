@@ -142,6 +142,10 @@
           "pattern": "^(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]*$",
           "description": "Prefix is the key prefix (s3) or the subdirectory of data/backups (local)."
         },
+        "privateNetwork": {
+          "type": "boolean",
+          "description": "PrivateNetwork: an instance owner allowed this s3 endpoint on a LAN or\nmesh address (docs/09 R5). Without it launchroomd lets restic reach\npublic addresses only, checked when restic connects (docs/14 §3);\nloopback and link-local are refused either way. Rendered only for\nservers announcing backupEndpointCheck."
+        },
         "credentials": {
           "$ref": "#/$defs/Sealed",
           "description": "Credentials is a sealed TaskEnv bound to this server and task whose env\nholds exactly AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and RESTIC_PASSWORD\n(only RESTIC_PASSWORD for local destinations). The daemon passes them to\nrestic through its environment, never argv."
@@ -391,7 +395,15 @@
         "cacheKey": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
-          "description": "CacheKey namespaces BuildKit mount caches (usually the service id, lowercased)."
+          "description": "CacheKey namespaces BuildKit mount caches: the service id lowercased\nfor lasting environments, `\u003cservice\u003e.preview` for same-repository\npreviews, `\u003cservice\u003e.fork.\u003cenvironment\u003e` for fork previews."
+        },
+        "cacheScope": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "fork"
+          ],
+          "description": "CacheScope is the trust domain of the build's caches (omitted:\nlasting). preview: registry cache `cache/\u003cservice\u003e:preview`; fork: no\nregistry cache at all. launchroomd checks CacheKey against it (daemon\nfeature buildCacheScopes)."
         },
         "noCache": {
           "type": "boolean",
@@ -1446,7 +1458,15 @@
         "cacheKey": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
-          "description": "CacheKey namespaces BuildKit mount caches (usually the service id, lowercased)."
+          "description": "CacheKey namespaces BuildKit mount caches: the service id lowercased\nfor lasting environments, `\u003cservice\u003e.preview` for same-repository\npreviews, `\u003cservice\u003e.fork.\u003cenvironment\u003e` for fork previews."
+        },
+        "cacheScope": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "fork"
+          ],
+          "description": "CacheScope is the trust domain of the build's caches (omitted:\nlasting). preview: registry cache `cache/\u003cservice\u003e:preview`; fork: no\nregistry cache at all. launchroomd checks CacheKey against it (daemon\nfeature buildCacheScopes)."
         },
         "noCache": {
           "type": "boolean",
@@ -1524,6 +1544,10 @@
               "type": "null"
             }
           ]
+        },
+        "privateNetwork": {
+          "type": "boolean",
+          "description": "PrivateNetwork lets launchroomd clone from private, loopback and\nreserved addresses (never metadata or the mesh): set only for a git\nconnection an instance owner allowed on a private network (docs/09\nR5). Without it, and outside LR_FIREWALL_ALLOW_PRIVATE, clones reach\npublic addresses only."
         }
       },
       "additionalProperties": false,

@@ -27,16 +27,11 @@ set -eu
 
 REPO_URL="https://github.com/vantezzen/launchroom"
 
-version="latest"
-dir="${HOME:-}/.local/bin"
-allow_unsigned="${LR_ALLOW_UNSIGNED:-0}"
-
 #include lib/style.sh
 #include lib/release.sh
 
 # Messages go to stderr. In a terminal, done lines get a ✓ and warnings and
 # errors their colour (lib/style.sh); piped output stays plain words.
-style_init 2
 say() { printf '%s\n' "$*" >&2; }
 ok() { if [ -t 2 ]; then say "$S_GREEN$S_OK$S_RESET $*"; else say "$*"; fi; }
 warn() { say "${S_YELLOW}warning:$S_RESET $*"; }
@@ -45,20 +40,6 @@ die() { say "${S_RED}error:$S_RESET $*"; exit 1; }
 usage() {
 	sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//' >&2 || true
 }
-
-while [ $# -gt 0 ]; do
-	case "$1" in
-		--version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
-		--version=*) version="${1#*=}"; shift ;;
-		--dir) [ $# -ge 2 ] || die "--dir needs a value"; dir="$2"; shift 2 ;;
-		--dir=*) dir="${1#*=}"; shift ;;
-		--allow-unsigned) allow_unsigned=1; shift ;;
-		-h|--help) usage; exit 0 ;;
-		*) die "unknown option: $1 (see --help)" ;;
-	esac
-done
-
-[ -n "$dir" ] || die "no install directory (set --dir)"
 
 # latest_version: the tag GitHub's /releases/latest redirects to, without "v".
 latest_version() {
@@ -102,51 +83,76 @@ verify_sums() {
 	ok "Signature verified: $SIGNER_IDENTITY$version"
 }
 
-os="$(uname -s)"
-case "$os" in
-	Linux) os=linux ;;
-	Darwin) os=darwin ;;
-	*) die "unsupported system $os: download the Windows build from $REPO_URL/releases" ;;
-esac
-arch="$(uname -m)"
-case "$arch" in
-	x86_64|amd64) arch=amd64 ;;
-	aarch64|arm64) arch=arm64 ;;
-	*) die "unsupported architecture $arch" ;;
-esac
+# main does all the work and is called on the last line: a download cut
+# short (`curl … | sh`) defines functions at most and runs nothing.
+main() {
+	version="latest"
+	dir="${HOME:-}/.local/bin"
+	allow_unsigned="${LR_ALLOW_UNSIGNED:-0}"
+	style_init 2
 
-if [ "$version" = latest ]; then
-	version="$(latest_version)"
-fi
-version="${version#v}"
-is_release_version "$version" || die "$version is not a release version"
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
+			--version=*) version="${1#*=}"; shift ;;
+			--dir) [ $# -ge 2 ] || die "--dir needs a value"; dir="$2"; shift 2 ;;
+			--dir=*) dir="${1#*=}"; shift ;;
+			--allow-unsigned) allow_unsigned=1; shift ;;
+			-h|--help) usage; exit 0 ;;
+			*) die "unknown option: $1 (see --help)" ;;
+		esac
+	done
 
-archive="launchroom_${version}_${os}_${arch}.tar.gz"
-sums="launchroom_${version}_SHA256SUMS"
-base="$RELEASE_BASE/download/v$version"
+	[ -n "$dir" ] || die "no install directory (set --dir)"
 
-tmp="$(mktemp -d 2>/dev/null || mktemp -d -t launchroom-cli)"
-trap 'rm -rf "$tmp"' EXIT INT TERM
+	os="$(uname -s)"
+	case "$os" in
+		Linux) os=linux ;;
+		Darwin) os=darwin ;;
+		*) die "unsupported system $os: download the Windows build from $REPO_URL/releases" ;;
+	esac
+	arch="$(uname -m)"
+	case "$arch" in
+		x86_64|amd64) arch=amd64 ;;
+		aarch64|arm64) arch=arm64 ;;
+		*) die "unsupported architecture $arch" ;;
+	esac
 
-say "Downloading launchroom $version ($os/$arch)…"
-download "$base/$archive" "$tmp/$archive" || die "could not download $base/$archive"
-download "$base/$sums" "$tmp/$sums" || die "could not download $base/$sums"
-verify_sums "$tmp" "$sums"
+	if [ "$version" = latest ]; then
+		version="$(latest_version)"
+	fi
+	version="${version#v}"
+	is_release_version "$version" || die "$version is not a release version"
 
-expected="$(awk -v f="$archive" '$2 == f || $2 == "*"f { print $1 }' "$tmp/$sums")"
-[ -n "$expected" ] || die "$archive is not listed in $sums"
-actual="$(sha256_of "$tmp/$archive")"
-[ "$expected" = "$actual" ] || die "checksum mismatch for $archive (expected $expected, got $actual)"
+	archive="launchroom_${version}_${os}_${arch}.tar.gz"
+	sums="launchroom_${version}_SHA256SUMS"
+	base="$RELEASE_BASE/download/v$version"
 
-tar -xzf "$tmp/$archive" -C "$tmp" launchroom || die "the archive has no launchroom binary"
-mkdir -p "$dir"
-cp "$tmp/launchroom" "$dir/.launchroom.new"
-chmod 0755 "$dir/.launchroom.new"
-mv -f "$dir/.launchroom.new" "$dir/launchroom"
+	tmp="$(mktemp -d 2>/dev/null || mktemp -d -t launchroom-cli)"
+	trap 'rm -rf "$tmp"' EXIT INT TERM
 
-ok "Installed $dir/launchroom ($("$dir/launchroom" --version 2>/dev/null || echo "launchroom $version"))."
-case ":${PATH:-}:" in
-	*":$dir:"*) ;;
-	*) say "Add $dir to your PATH, e.g.: export PATH=\"$dir:\$PATH\"" ;;
-esac
-say "Next: launchroom login --url https://your-launchroom"
+	say "Downloading launchroom $version ($os/$arch)…"
+	download "$base/$archive" "$tmp/$archive" || die "could not download $base/$archive"
+	download "$base/$sums" "$tmp/$sums" || die "could not download $base/$sums"
+	verify_sums "$tmp" "$sums"
+
+	expected="$(awk -v f="$archive" '$2 == f || $2 == "*"f { print $1 }' "$tmp/$sums")"
+	[ -n "$expected" ] || die "$archive is not listed in $sums"
+	actual="$(sha256_of "$tmp/$archive")"
+	[ "$expected" = "$actual" ] || die "checksum mismatch for $archive (expected $expected, got $actual)"
+
+	tar -xzf "$tmp/$archive" -C "$tmp" launchroom || die "the archive has no launchroom binary"
+	mkdir -p "$dir"
+	cp "$tmp/launchroom" "$dir/.launchroom.new"
+	chmod 0755 "$dir/.launchroom.new"
+	mv -f "$dir/.launchroom.new" "$dir/launchroom"
+
+	ok "Installed $dir/launchroom ($("$dir/launchroom" --version 2>/dev/null || echo "launchroom $version"))."
+	case ":${PATH:-}:" in
+		*":$dir:"*) ;;
+		*) say "Add $dir to your PATH, e.g.: export PATH=\"$dir:\$PATH\"" ;;
+	esac
+	say "Next: launchroom login --url https://your-launchroom"
+}
+
+main "$@"

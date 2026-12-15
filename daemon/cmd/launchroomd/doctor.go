@@ -213,14 +213,14 @@ func runUpdateLocal(args []string, stdout, stderr io.Writer) int {
 	}
 	switch st.Outcome {
 	case update.OutcomeSucceeded:
-		_, _ = fmt.Fprintln(stdout, "launchroom: updated. The copy of the files from before is in data/daemon/update/tasks/"+string(st.TaskID)+"/backup.")
+		_, _ = fmt.Fprintln(stdout, "launchroom: updated. The copy of the files from before is in guard/update/"+string(st.TaskID)+"/backup.")
 		return 0
 	case update.OutcomeRolledBack:
 		_, _ = fmt.Fprintf(stderr, "launchroom: error: the update failed and everything went back to how it was: %s\n", st.Reason)
 		if st.MigrationFailed != "" {
 			_, _ = fmt.Fprintf(stderr, "launchroom: the new version's database migration failed: %s\n", st.MigrationFailed)
 		}
-		_, _ = fmt.Fprintf(stderr, "launchroom: logs of the containers that failed: data/daemon/update/tasks/%s/diagnostics\n", st.TaskID)
+		_, _ = fmt.Fprintf(stderr, "launchroom: logs of the containers that failed: guard/update/%s/diagnostics\n", st.TaskID)
 	default:
 		_, _ = fmt.Fprintln(stderr, "launchroom: error:", st.Error)
 	}

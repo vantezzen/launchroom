@@ -35,6 +35,7 @@ use App\Services\Git\Feedback\PullRequestThread;
 use App\Services\Git\GitConnectionTokens;
 use App\Services\Git\GitProviderApi;
 use App\Support\Git\GitRef;
+use App\Support\Git\PullRequestUrl;
 use App\Support\Git\WebhookReachability;
 use App\Support\Json\JsonObject;
 use Carbon\CarbonImmutable;
@@ -194,10 +195,16 @@ abstract class ApiGitProvider implements ApiConnectionProvider, OpensPullRequest
         $base = $row->default_branch ?? $this->defaultBranch($repository) ?? 'main';
 
         try {
-            return $this->proposeFile($row, $request, $base);
+            $url = $this->proposeFile($row, $request, $base);
         } catch (GitProviderRequestFailed $e) {
             throw new GitProviderRequestFailed($row->gitConnection->server_kind->label().' did not open the pull request: '.mb_substr($e->getMessage(), 0, 300), $e->status);
         }
+
+        // The link comes from the server's answer: only one on its own web
+        // origin, else the repository's page (PullRequestUrl).
+        $origin = $row->gitConnection->origin();
+
+        return PullRequestUrl::under($url, $origin) ?? $origin.'/'.$row->full_name;
     }
 
     /**

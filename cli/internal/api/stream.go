@@ -31,8 +31,10 @@ func (c *Client) Stream(ctx context.Context, path string, q url.Values, lastID s
 		}
 		if err != nil {
 			var apiErr *Error
-			// An HTTP error answer is final; transport errors retry.
-			if errors.As(err, &apiErr) && apiErr.Status != 0 && apiErr.Status != http.StatusServiceUnavailable && apiErr.Status != http.StatusBadGateway {
+			// An HTTP error answer is final; transport errors retry. So does
+			// a 429: open streams are capped (docs/16 §2.3), and a reconnect
+			// can race the server releasing the stream it just ended.
+			if errors.As(err, &apiErr) && apiErr.Status != 0 && apiErr.Status != http.StatusServiceUnavailable && apiErr.Status != http.StatusBadGateway && apiErr.Status != http.StatusTooManyRequests {
 				return err
 			}
 			failures++

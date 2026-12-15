@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Crypto;
 
+use App\Services\Daemon\ResponseBinding;
 use App\Support\AuditChain;
 use App\Support\Crypto\PublicKeyFormat;
 use LogicException;
 use SensitiveParameter;
 
 /**
- * Signs dashboard → daemon response bodies with the control-plane Ed25519 key
+ * Signs dashboard → daemon responses with the control-plane Ed25519 key
  * (protocol/SIGNING.md §3): `X-LR-Signature: kid=<kid>, sig=<base64>` over
- * the exact body bytes, and audit checkpoints over their domain-separated
- * message (docs/09 R22, R34). Used for nothing else.
+ * the bound message of the request they answer (§3.1) or, for launchroomd
+ * versions before that, the exact body bytes of a JSON document; and audit
+ * checkpoints over their domain-separated message (docs/09 R22, R34). Used
+ * for nothing else.
  */
 final readonly class Signer
 {
@@ -40,9 +43,30 @@ final readonly class Signer
         return new self($kid, sodium_crypto_sign_secretkey($keypair), sodium_crypto_sign_publickey($keypair));
     }
 
+    /**
+     * `X-LR-Signature` over the body alone: responses to launchroomd versions
+     * before response binding (only JSON documents, SignResponse), the
+     * move receiver's answers (docs/14 §13.4) and session commands (docs/03
+     * §11.2, decoded strictly as SessionCommand).
+     */
     public function signatureHeader(string $body): string
     {
-        return 'kid='.$this->kid.', sig='.base64_encode(sodium_crypto_sign_detached($body, $this->secretKey));
+        return $this->header($body);
+    }
+
+    /**
+     * `X-LR-Signature` over the bound message of the request the response
+     * answers (protocol/SIGNING.md §3.1). It starts with the binding prefix,
+     * so it never overlaps a raw-body signature (those cover JSON).
+     */
+    public function boundSignatureHeader(ResponseBinding $binding, string $body): string
+    {
+        return $this->header($binding->message($body));
+    }
+
+    private function header(string $message): string
+    {
+        return 'kid='.$this->kid.', sig='.base64_encode(sodium_crypto_sign_detached($message, $this->secretKey));
     }
 
     /**

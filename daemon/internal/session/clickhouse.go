@@ -128,6 +128,9 @@ func parseClickHouseRows(out []byte, cut bool) *Result {
 }
 
 func (c *clickhouse) query(ctx context.Context, statement string, allowWrites bool) *Result {
+	if msg := clickhouseRefusal(statement); msg != "" {
+		return refused(msg)
+	}
 	return c.exec(ctx, statement, !allowWrites)
 }
 

@@ -377,9 +377,14 @@ final readonly class ControlPlaneHealth
             return [$backup];
         }
 
-        return [$backup, $settings->recovery_kit_confirmed_at === null
-            ? $this->check('recovery-kit', 'Recovery kit', SystemCheckStatus::Warn, 'Not saved yet. Without it, a backup can’t be restored on a new server. Download it in Settings → Backups.')
-            : $this->check('recovery-kit', 'Recovery kit', SystemCheckStatus::Ok, 'Saved.')];
+        return [$backup, match (true) {
+            $settings->recovery_kit_confirmed_at === null => $this->check('recovery-kit', 'Recovery kit', SystemCheckStatus::Warn, 'Not saved yet. Without it, a backup can’t be restored on a new server. Download it in Settings → Backups.'),
+            // A passphrase from before authenticated key bundles: backups
+            // are written as format 1, which a restore accepts only when
+            // told to (docs/14 §9.6).
+            $settings->recovery_public_key !== null && $settings->recovery_mac_key === null => $this->check('recovery-kit', 'Recovery kit', SystemCheckStatus::Warn, 'Set the recovery passphrase again in Settings → Backups. Backups made with the current one can’t be checked for tampering when they are restored.'),
+            default => $this->check('recovery-kit', 'Recovery kit', SystemCheckStatus::Ok, 'Saved.'),
+        }];
     }
 
     private function serverCheck(?Server $server, CarbonImmutable $now): SystemCheckData

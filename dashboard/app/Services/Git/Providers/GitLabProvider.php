@@ -26,6 +26,7 @@ use App\Support\Git\GitWebPath;
 use App\Support\Git\ProviderAvatar;
 use App\Support\Git\PushedFiles;
 use App\Support\Json\JsonObject;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Response;
 use SensitiveParameter;
 use Throwable;
@@ -40,6 +41,9 @@ final class GitLabProvider extends ApiGitProvider
     private const int MIN_ACCESS_LEVEL = 30;
 
     private const int MAX_TREE_PAGES = 20;
+
+    /** A label approval counts only for a label added this recently (labelAdder). */
+    private const int LABEL_EVENT_MAX_AGE_MINUTES = 30;
 
     public function kind(): GitProviderKind
     {
@@ -131,11 +135,24 @@ final class GitLabProvider extends ApiGitProvider
         return $this->rememberDelivered($connection, $project->int('id'), $project->string('path_with_namespace'), $project->stringOrNull('default_branch'), $project->intOrNull('visibility_level') !== 20);
     }
 
-    private function push(GitConnection $connection, JsonObject $payload): PushPayload
+    /**
+     * GitLab authenticates a webhook with the connection's bearer token
+     * only; nothing covers the body (docs/19 §5). So the pushed head must be
+     * what GitLab's API says the ref points at now, or the delivery is
+     * ignored: polling still sees a real push, and a forged body can't
+     * deploy a commit the ref never pointed at.
+     */
+    private function push(GitConnection $connection, JsonObject $payload): ?PushPayload
     {
+        $ref = $payload->string('ref');
+        $after = $payload->string('after');
+
+        if (! $this->confirmsRef($connection, $payload->object('project')->int('id'), $ref, $after)) {
+            return null;
+        }
+
         $repository = $this->project($connection, $payload);
         $commits = $payload->objects('commits');
-        $after = $payload->string('after');
         $head = null;
 
         foreach ($commits as $commit) {
@@ -146,7 +163,7 @@ final class GitLabProvider extends ApiGitProvider
 
         $author = $head?->objectOrNull('author');
 
-        return new PushPayload($repository->external_id, $payload->string('ref'), $payload->string('before'), $after, new CommitData(
+        return new PushPayload($repository->external_id, $ref, $payload->string('before'), $after, new CommitData(
             sha: $after,
             message: $head?->stringOrNull('message') ?? '',
             authorName: $author?->stringOrNull('name') ?? $payload->stringOrNull('user_name'),
@@ -156,23 +173,60 @@ final class GitLabProvider extends ApiGitProvider
         ), PushedFiles::of($commits, $payload->intOrNull('total_commits_count')), false);
     }
 
+    /**
+     * Does the branch or tag point at $after (a deletion: does it no
+     * longer exist)? An annotated tag matches by its tag object or its
+     * commit. Any failure is "no".
+     */
+    private function confirmsRef(GitConnection $connection, int $projectId, string $ref, string $after): bool
+    {
+        $kind = match (true) {
+            str_starts_with($ref, 'refs/heads/') => 'branches',
+            str_starts_with($ref, 'refs/tags/') => 'tags',
+            default => null,
+        };
+
+        if ($kind === null || ! GitRef::isValid($ref)) {
+            return false;
+        }
+
+        $deleted = ! GitRef::isSha($after) || GitRef::isZeroSha($after);
+
+        try {
+            $response = $this->api->send($connection, 'GET', "/projects/{$projectId}/repository/{$kind}/".rawurlencode(GitRef::shortName($ref)), accept: [404]);
+            $live = $response->status() === 404 ? null : JsonObject::decode($response->body());
+        } catch (Throwable) {
+            return false;
+        }
+
+        if (! $live instanceof JsonObject) {
+            return $deleted;
+        }
+
+        return ! $deleted && in_array($after, [$live->objectOrNull('commit')?->stringOrNull('id'), $live->stringOrNull('target')], true);
+    }
+
+    /**
+     * A merge request event. The payload only says which merge request
+     * changed and how (the token covers no body, docs/19 §5): its head,
+     * source and target project (fork or not), state, branches, labels and
+     * author come from GitLab's API, and a label approval names whoever
+     * GitLab says added the label. Without an answer the event is ignored.
+     */
     private function mergeRequest(GitConnection $connection, JsonObject $payload): ?PullRequestEventReceived
     {
-        $repository = $this->project($connection, $payload);
-        $mr = $payload->object('object_attributes');
-        $targetId = $mr->int('target_project_id');
-        $sourceId = $mr->intOrNull('source_project_id');
-        $headSha = $mr->objectOrNull('last_commit')?->stringOrNull('id') ?? '';
+        $projectId = $payload->object('project')->int('id');
+        $hook = $payload->object('object_attributes');
+        $iid = $hook->int('iid');
 
-        if ($targetId !== $repository->external_id || ! GitRef::isSha($headSha)) {
+        if ($hook->int('target_project_id') !== $projectId) {
             return null;
         }
 
-        $state = $mr->stringOrNull('state');
-        $action = match ($mr->stringOrNull('action')) {
+        $action = match ($hook->stringOrNull('action')) {
             'open' => PullRequestAction::Opened,
             'reopen' => PullRequestAction::Reopened,
-            'update' => $mr->stringOrNull('oldrev') !== null ? PullRequestAction::Synchronize : PullRequestAction::Edited,
+            'update' => $hook->stringOrNull('oldrev') !== null ? PullRequestAction::Synchronize : PullRequestAction::Edited,
             'close', 'merge' => PullRequestAction::Closed,
             default => null,
         };
@@ -181,32 +235,51 @@ final class GitLabProvider extends ApiGitProvider
             return null;
         }
 
-        $user = $payload->objectOrNull('user');
-        $labels = array_map(static fn (JsonObject $label): string => $label->string('title'), $payload->objects('labels'));
+        $mr = $this->liveMergeRequest($connection, $projectId, $iid);
+
+        if (! $mr instanceof JsonObject) {
+            return null;
+        }
+
+        $targetId = $mr->intOrNull('target_project_id');
+        $sourceId = $mr->intOrNull('source_project_id');
+        $headSha = $mr->stringOrNull('sha') ?? '';
+        $state = $mr->stringOrNull('state');
+        $closed = in_array($state, ['closed', 'merged'], true);
+
+        if ($targetId !== $projectId || $mr->intOrNull('iid') !== $iid || ! GitRef::isSha($headSha)
+            || ($action === PullRequestAction::Closed ? ! $closed : $state !== 'opened')) {
+            return null;
+        }
+
+        $repository = $this->project($connection, $payload);
+        $labels = $mr->strings('labels');
         $isFork = $sourceId !== $targetId;
 
         // Approval by label (docs/09 R20): `preview` newly applied by someone with write access.
         $label = null;
+        $labeler = null;
         $changes = $payload->objectOrNull('changes')?->objectOrNull('labels');
 
-        if ($action === PullRequestAction::Edited && $changes instanceof JsonObject) {
+        if ($action === PullRequestAction::Edited && $changes instanceof JsonObject && in_array('preview', $labels, true)) {
             $before = array_map(static fn (JsonObject $l): string => $l->string('title'), $changes->objects('previous'));
             $after = array_map(static fn (JsonObject $l): string => $l->string('title'), $changes->objects('current'));
+            $labeler = in_array('preview', $after, true) && ! in_array('preview', $before, true) ? $this->labelAdder($connection, $projectId, $iid, 'preview') : null;
 
-            if (in_array('preview', $after, true) && ! in_array('preview', $before, true)) {
+            if ($labeler !== null) {
                 $action = PullRequestAction::Labeled;
                 $label = 'preview';
             }
         }
 
-        $sender = $user?->stringOrNull('username');
-        $authorId = (string) ($mr->intOrNull('author_id') ?? 0);
+        $sender = $labeler['username'] ?? $payload->objectOrNull('user')?->stringOrNull('username');
+        $authorId = (string) ($mr->objectOrNull('author')?->intOrNull('id') ?? 0);
 
         return new PullRequestEventReceived(
             $connection,
             $repository->external_id,
             $action,
-            $mr->int('iid'),
+            $iid,
             $mr->stringOrNull('title') ?? '',
             $headSha,
             $mr->string('source_branch'),
@@ -217,12 +290,61 @@ final class GitLabProvider extends ApiGitProvider
             mb_substr($sender ?? 'unknown', 0, 100),
             $isFork && $action->isCodeEvent() ? $this->authorPermission($connection, $repository, $authorId) : null,
             $mr->bool('draft') || $mr->bool('work_in_progress'),
-            $state === 'merged' || $mr->stringOrNull('action') === 'merge',
+            $state === 'merged',
             $labels,
             $label,
             $label !== null ? $sender : null,
-            $isFork && $label !== null ? $this->authorPermission($connection, $repository, (string) ($user?->intOrNull('id') ?? 0)) : null,
+            $isFork && $labeler !== null ? $this->authorPermission($connection, $repository, (string) $labeler['id']) : null,
         );
+    }
+
+    private function liveMergeRequest(GitConnection $connection, int $projectId, int $iid): ?JsonObject
+    {
+        try {
+            return JsonObject::decode($this->api->send($connection, 'GET', "/projects/{$projectId}/merge_requests/{$iid}")->body());
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Who last added $label to the merge request, per GitLab's label
+     * events; null when GitLab doesn't say, or when that was longer ago
+     * than LABEL_EVENT_MAX_AGE_MINUTES: a replayed or forged "label added"
+     * body must not turn an old approval into one for the current head.
+     *
+     * @return array{id: int, username: string|null}|null
+     */
+    private function labelAdder(GitConnection $connection, int $projectId, int $iid, string $label): ?array
+    {
+        try {
+            $events = JsonObject::decodeList($this->api->send($connection, 'GET', "/projects/{$projectId}/merge_requests/{$iid}/resource_label_events", query: ['per_page' => 100])->body());
+        } catch (Throwable) {
+            return null;
+        }
+
+        $adder = null;
+
+        foreach ($events as $event) {
+            $user = $event->objectOrNull('user');
+            $id = $user?->intOrNull('id');
+
+            if ($event->stringOrNull('action') === 'add' && $event->objectOrNull('label')?->stringOrNull('name') === $label && $id !== null) {
+                $adder = ['id' => $id, 'username' => $user->stringOrNull('username'), 'at' => $event->stringOrNull('created_at')];
+            }
+        }
+
+        if ($adder === null || $adder['at'] === null) {
+            return null;
+        }
+
+        try {
+            $fresh = CarbonImmutable::parse($adder['at'])->isAfter(now()->subMinutes(self::LABEL_EVENT_MAX_AGE_MINUTES));
+        } catch (Throwable) {
+            $fresh = false;
+        }
+
+        return $fresh ? ['id' => $adder['id'], 'username' => $adder['username']] : null;
     }
 
     protected function searchRequest(string $search): array

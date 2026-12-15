@@ -11,6 +11,7 @@ use App\Data\Protocol\V1\Tasks\TaskSpec;
 use App\Data\Registry\RegistryScope;
 use App\Data\Registry\RegistryToken;
 use App\Data\Registry\RegistryTokenRequest;
+use App\Enums\BuildCacheScope;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Exceptions\DomainRuleViolation;
@@ -39,7 +40,9 @@ use Spatie\LaravelData\Optional;
  * - pull on `apps/<service>` when an image of that repository is in the server's
  *   current NodeState;
  * - pull and push on `apps/<service>` and `cache/<service>` only with `task`
- *   naming a build task currently leased by this server for that service;
+ *   naming a build task currently leased by this server for that service
+ *   (`apps/<service>` only for a fork preview's build: it has no registry
+ *   cache, docs/04 §5);
  * - pull on `apps/<service>` with `task` naming a run_once task (release or
  *   seed command) currently leased by this server for that service;
  * - pull on `apps/<service>` with `task` naming an inventory task currently
@@ -54,6 +57,7 @@ final readonly class IssueDaemonRegistryToken
     public function handle(Server $server, RegistryTokenRequest $request): RegistryToken
     {
         $buildService = $request->task instanceof Optional ? null : $this->leasedTaskService($server, $request->task, DaemonTaskType::Build);
+        $buildForked = $buildService !== null && $this->leasedForkBuild($server, $request->task);
         $runOnceService = $request->task instanceof Optional ? null : $this->leasedTaskService($server, $request->task, DaemonTaskType::RunOnce)
             ?? $this->leasedTaskService($server, $request->task, DaemonTaskType::Inventory);
         $taskImage = $request->task instanceof Optional ? null : $this->leasedTaskImageRepository($server, $request->task);
@@ -64,7 +68,7 @@ final readonly class IssueDaemonRegistryToken
             foreach ($scope->actions as $action) {
                 $nodeRepositories ??= $this->nodeStateRepositories($server);
 
-                if (! $this->allows($server, $scope->repository, $action, $buildService, $runOnceService, $taskImage, $nodeRepositories)) {
+                if (! $this->allows($server, $scope->repository, $action, $buildService, $buildForked, $runOnceService, $taskImage, $nodeRepositories)) {
                     throw DomainRuleViolation::forbidden("Registry {$action} access to {$scope->repository} is not allowed for this server.");
                 }
             }
@@ -80,7 +84,7 @@ final readonly class IssueDaemonRegistryToken
     /**
      * @param  array<string, true>  $nodeRepositories
      */
-    private function allows(Server $server, string $repository, string $action, ?string $buildService, ?string $runOnceService, ?string $taskImage, array $nodeRepositories): bool
+    private function allows(Server $server, string $repository, string $action, ?string $buildService, bool $buildForked, ?string $runOnceService, ?string $taskImage, array $nodeRepositories): bool
     {
         $segments = explode('/', $repository);
 
@@ -97,9 +101,10 @@ final readonly class IssueDaemonRegistryToken
             return false;
         }
 
-        // A leased build task may pull and push its own service's image and cache.
+        // A leased build task may pull and push its own service's image and
+        // cache; a fork preview's build has no registry cache (docs/04 §5).
         if ($buildService !== null && $segments[1] === $buildService) {
-            return true;
+            return $segments[0] === RegistryLayout::APPS || ! $buildForked;
         }
 
         // A leased run_once (release or seed command) or inventory task may pull
@@ -166,6 +171,16 @@ final readonly class IssueDaemonRegistryToken
         };
 
         return $service !== null && PublicId::isValid($service, 'svc') ? strtolower($service) : null;
+    }
+
+    /**
+     * Whether the leased build task builds a fork preview (BuildInputs.cacheScope `fork`).
+     */
+    private function leasedForkBuild(Server $server, string $taskId): bool
+    {
+        $spec = $this->leasedTaskSpec($server, $taskId, DaemonTaskType::Build);
+
+        return $spec instanceof BuildSpec && $spec->inputs->cacheScope === BuildCacheScope::Fork->value;
     }
 
     /**

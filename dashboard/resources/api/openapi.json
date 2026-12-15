@@ -531,7 +531,7 @@
             "get": {
                 "operationId": "streamCommandRunOutput",
                 "summary": "Follow a command run's output (server-sent events)",
-                "description": "Events: `lines` (the event id is the cursor), `status`, `end` (with the exit code), `reconnect`. Resume with `Last-Event-ID`.\n\nRequires the `run` ability.",
+                "description": "Events: `lines` (the event id is the cursor), `status`, `end` (with the exit code), `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).\n\nRequires the `run` ability.",
                 "tags": [
                     "Commands"
                 ],
@@ -997,7 +997,7 @@
             "get": {
                 "operationId": "streamDeploymentLogs",
                 "summary": "Follow a deployment's logs (server-sent events)",
-                "description": "Events: `lines` (the event id is the cursor), `status`, `end`, `reconnect`. Resume with `Last-Event-ID`.\n\nRequires the `read` ability.",
+                "description": "Events: `lines` (the event id is the cursor), `status`, `end`, `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).\n\nRequires the `read` ability.",
                 "tags": [
                     "Logs"
                 ],
@@ -2321,7 +2321,7 @@
             "get": {
                 "operationId": "streamEnvironmentLogs",
                 "summary": "Follow an environment's logs (server-sent events)",
-                "description": "Starts live runtime logs like the explorer's Live and renews them while the stream is open. Events: `lines` (the event id is the cursor), `reconnect`. Resume with `Last-Event-ID`.\n\nRequires the `read` ability.",
+                "description": "Starts live runtime logs like the explorer's Live and renews them while the stream is open. Events: `lines` (the event id is the cursor), `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).\n\nRequires the `read` ability.",
                 "tags": [
                     "Logs"
                 ],
@@ -4637,16 +4637,6 @@
                         "schema": {
                             "type": "string",
                             "pattern": "^exp_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
-                        }
-                    },
-                    {
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": false,
-                        "description": "Replays return the first response (24 h); the same key for another request is refused.",
-                        "schema": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z0-9_.:-]{1,255}$"
                         }
                     }
                 ],
@@ -16186,7 +16176,7 @@
                         "properties": {
                             "code": {
                                 "type": "string",
-                                "description": "unauthenticated, forbidden, missing_ability, not_found, method_not_allowed, conflict, validation_failed, rule_violation, idempotency_key_reused, idempotency_key_in_progress, rate_limited, server_error; CLI sign-in: authorization_pending, access_denied, expired_token."
+                                "description": "unauthenticated, forbidden, missing_ability, not_found, method_not_allowed, conflict, validation_failed, rule_violation, idempotency_key_reused, idempotency_key_in_progress, rate_limited, too_many_streams, server_error; CLI sign-in: authorization_pending, access_denied, expired_token."
                             },
                             "message": {
                                 "type": "string",

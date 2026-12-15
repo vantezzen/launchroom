@@ -14,6 +14,7 @@ import (
 	"github.com/vantezzen/launchroom/cli/internal/api"
 	"github.com/vantezzen/launchroom/cli/internal/exitcode"
 	"github.com/vantezzen/launchroom/cli/internal/output"
+	"github.com/vantezzen/launchroom/cli/internal/text"
 )
 
 // deploymentsCmd is `launchroom deployments [ls]` (D111).
@@ -80,7 +81,7 @@ func (a *App) printDeploymentRows(w io.Writer, list []api.Deployment, withServic
 			commit = d.Commit.ShortSha
 			if d.Commit.Message != nil && *d.Commit.Message != "" {
 				first, _, _ := strings.Cut(*d.Commit.Message, "\n")
-				commit += " " + truncate(first, 48)
+				commit += " " + truncate(text.Terminal(first, false), 48)
 			}
 		}
 		rows[i] = row{d.ID, d.Status, d.ServiceName, ago(d.QueuedAt, now), commit, d.Trigger}

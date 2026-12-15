@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"path"
 	"reflect"
 	"regexp"
@@ -115,6 +116,13 @@ type systemShape struct {
 	exec []string
 	// execExact requires the argv to equal exec.
 	execExact bool
+	// The process: Entrypoint and Cmd must equal these exactly (nil = the
+	// image's own), User must be one of users ("" = the image's own user)
+	// and Env must pass env (nil = no Env at all). Without these a
+	// digest-pinned image could still run any argv as root (HOST-2).
+	entrypoint, cmd []string
+	users           []string
+	env             func([]string) error
 }
 
 var shapes = map[class]systemShape{
@@ -122,11 +130,20 @@ var shapes = map[class]systemShape{
 		component: names.SystemCaddy, name: names.CaddyContainer, labelKind: names.SystemCaddy, network: "host",
 		capAdd: []string{"NET_BIND_SERVICE"}, capDropAll: true, securityOpt: []string{policy.NoNewPrivileges},
 		volumes: []string{names.CaddyDataVolume, names.CaddyConfigVolume, names.StaticVolume}, putRoots: []string{"/data"},
+		// caddy.ContainerSpec: the image's entrypoint, its admin API on loopback.
+		cmd: []string{"caddy", "run", "--resume"}, users: []string{""}, env: caddyEnv,
 	},
 	classTailscale: {
 		component: names.SystemTailscale, name: names.TailscaleContainer, labelKind: names.SystemTailscale, network: "host",
 		capAdd: []string{"NET_ADMIN", "NET_RAW"}, capDropAll: true, securityOpt: []string{policy.NoNewPrivileges},
 		volumes: []string{names.TailscaleStateVolume}, extraHost: []string{"Devices"}, exec: []string{"tailscale"},
+		// mesh.ContainerSpec: kernel-mode tailscaled with its fixed paths.
+		entrypoint: []string{"tailscaled"},
+		cmd: []string{
+			"--state=/var/lib/tailscale/tailscaled.state", "--statedir=/var/lib/tailscale",
+			"--socket=/var/run/tailscale/tailscaled.sock", "--tun=tailscale0",
+		},
+		users: []string{""},
 	},
 	classBuildkit: {
 		component: names.SystemBuildkit, name: names.BuildkitContainer, labelKind: names.SystemBuildkit, network: names.BuildkitNetwork,
@@ -139,12 +156,35 @@ var shapes = map[class]systemShape{
 		// and a raised OOM score, never a lowered one.
 		extraHost: []string{"MaskedPaths", "ReadonlyPaths", "ExtraHosts", "BlkioWeight", "OomScoreAdj"},
 		putRoots:  []string{"/home/user/.config"}, exec: []string{"buildctl", "dial-stdio"}, execExact: true,
+		// buildkitd.ContainerSpec: the rootless image's own entrypoint
+		// (rootlesskit buildkitd) as its non-root user, with fixed flags.
+		// The relaxed seccomp, AppArmor and /proc above are safe only for
+		// that unprivileged user in its own user namespace: never root,
+		// never another program.
+		cmd:   []string{"--config", "/home/user/.config/buildkit/buildkitd.toml", "--oci-worker-net=host"},
+		users: []string{"", "1000:1000"},
 	},
 	classAmbassador: {
 		name: names.AmbassadorContainer, labelKind: names.SystemAmbassador, network: names.AmbassadorNetwork,
 		capDropAll: true, securityOpt: []string{policy.NoNewPrivileges},
 		volumes: []string{names.AmbassadorConfigVolume}, extraHost: []string{"ReadonlyRootfs", "Sysctls"}, putRoots: []string{"/config"},
+		// ambassadord.ContainerSpec: the image's entrypoint as nobody.
+		users: []string{"65534:65534"},
 	},
+}
+
+// caddyEnv allows exactly CADDY_ADMIN set to a loopback address (Caddy
+// runs with the host network: its admin API must never listen elsewhere).
+func caddyEnv(env []string) error {
+	if len(env) != 1 {
+		return fmt.Errorf("env must be exactly CADDY_ADMIN=<loopback ip:port>")
+	}
+	v, ok := strings.CutPrefix(env[0], "CADDY_ADMIN=")
+	ap, err := netip.ParseAddrPort(v)
+	if !ok || err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 || ap.Addr().Zone() != "" {
+		return fmt.Errorf("env must be exactly CADDY_ADMIN=<loopback ip:port>, got %q", state.Shorten(env[0], 64))
+	}
+	return nil
 }
 
 // createContainer checks POST /containers/create and forwards the
@@ -265,6 +305,9 @@ func (s *Server) checkSystem(ctx context.Context, cls class, name string, cfg *c
 	} else if !reLocalImage.MatchString(cfg.Image) {
 		return deny("container %s: image %q must be launchroomd's locally built lr- image", name, state.Shorten(cfg.Image, 96))
 	}
+	if err := checkProcess(sh, cfg); err != nil {
+		return deny("container %s: %v", name, err)
+	}
 	if string(hc.NetworkMode) != sh.network {
 		return deny("container %s: network mode %q is not allowed (want %s)", name, hc.NetworkMode, sh.network)
 	}
@@ -334,6 +377,34 @@ func (s *Server) checkSystem(ctx context.Context, cls class, name string, cfg *c
 		}
 	}
 	return nil
+}
+
+// checkProcess pins what a system container runs: its argv, user and
+// environment are launchroomd's, never chosen per request.
+func checkProcess(sh systemShape, cfg *container.Config) error {
+	if !slices.Equal(cfg.Entrypoint, sh.entrypoint) || !slices.Equal(cfg.Cmd, sh.cmd) {
+		return fmt.Errorf("entrypoint %q and command %q are not allowed (want %q and %q)",
+			shortArgv(cfg.Entrypoint), shortArgv(cfg.Cmd), sh.entrypoint, sh.cmd)
+	}
+	if !slices.Contains(sh.users, cfg.User) {
+		return fmt.Errorf("user %q is not allowed", state.Shorten(cfg.User, 32))
+	}
+	if sh.env == nil {
+		if len(cfg.Env) > 0 {
+			return fmt.Errorf("env is not allowed")
+		}
+		return nil
+	}
+	return sh.env(cfg.Env)
+}
+
+// shortArgv bounds an argv for a refusal message.
+func shortArgv(argv []string) []string {
+	out := make([]string, 0, min(len(argv), 8))
+	for _, a := range argv[:min(len(argv), 8)] {
+		out = append(out, state.Shorten(a, 64))
+	}
+	return out
 }
 
 // checkImportNetwork lets a database import's throwaway join the import
@@ -546,9 +617,17 @@ func (s *Server) checkUpdater(ctx context.Context, name string, cfg *container.C
 	if !slices.Equal(cfg.Entrypoint, []string{names.SupervisorBinary, names.SupervisorCommand}) || len(cfg.Cmd) != 1 {
 		return deny("the supervisor entrypoint is fixed (%s %s <plan>)", names.SupervisorBinary, names.SupervisorCommand)
 	}
+	// The name, the task label and the plan path name one task: the
+	// supervisor checks the plan against its own container (the task label
+	// and these mounts), never the other way round (internal/update).
+	task := l[names.LabelUpdateTask]
+	if name != names.Updater(state.TaskID(task)) {
+		return deny("supervisor name %q does not match its update task", state.Shorten(name, 64))
+	}
 	plan := cfg.Cmd[0]
-	if path.Clean(plan) != plan || !strings.HasPrefix(plan, u.ProjectDir+"/") || path.Base(plan) != "plan.json" || !strings.Contains(plan, "/update/tasks/") {
-		return deny("supervisor plan path %q is not inside the install folder's update tasks", state.Shorten(plan, 128))
+	if plan != path.Join(u.ProjectDir, "data", "update", "tasks", task, "plan.json") &&
+		plan != path.Join(u.ProjectDir, "data", "daemon", "update", "tasks", task, "plan.json") {
+		return deny("supervisor plan path %q is not its task's plan in launchroomd's data folder", state.Shorten(plan, 128))
 	}
 	if len(cfg.Env) > 0 || cfg.User != "" || cfg.WorkingDir != "" || len(cfg.ExposedPorts) > 0 {
 		return deny("the supervisor gets no environment, user, working dir or ports")

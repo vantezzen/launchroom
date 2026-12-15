@@ -344,6 +344,13 @@ return [
 
     'safe_http' => [
         'allowed_schemes' => ['https'],
+        // Refused even with the private-network override, by address: the
+        // subnets of the dashboard container's own interfaces (the compose
+        // network and its gateway, the host) and these CIDRs (Docker's
+        // default bridge gateway). Off in local dev and tests, where the
+        // dev import sources, Forgejo and S3 share the dashboard's network.
+        'refuse_own_networks' => (bool) env('LAUNCHROOM_SAFE_HTTP_REFUSE_OWN_NETWORKS', ! in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
+        'refused_networks' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('LAUNCHROOM_SAFE_HTTP_REFUSED_NETWORKS', '172.17.0.1/32'))))),
         'connect_timeout' => 5,
         'timeout' => 15,
         'max_response_bytes' => 10 * 1024 * 1024,
@@ -941,8 +948,11 @@ return [
     |
     | Runtime log retention is opt-in per environment (period and size cap,
     | chosen from these options). Without it, runtime lines from live tails
-    | are kept `tail_retention_hours`. Build and deploy logs are kept as long
-    | as their deployments.
+    | are kept `tail_retention_hours`. Build and deploy logs of deployments
+    | that ended are kept `build_retention_days`, always the newest
+    | `build_keep_deployments` per service and the live one (docs/15 §7).
+    | A server ships at most `max_source_mb` of build/deploy lines per
+    | deployment or task, and none `late_minutes` after it ended.
     |
     */
 
@@ -952,6 +962,10 @@ return [
         'default_retention_days' => 7,
         'default_max_mb' => 1024,
         'tail_retention_hours' => (int) env('LAUNCHROOM_LOG_TAIL_RETENTION_HOURS', 24),
+        'build_retention_days' => max(1, (int) env('LAUNCHROOM_BUILD_LOG_RETENTION_DAYS', 90)),
+        'build_keep_deployments' => 10,
+        'max_source_mb' => max(1, (int) env('LAUNCHROOM_LOG_MAX_SOURCE_MB', 64)),
+        'late_minutes' => 60,
     ],
 
     /*

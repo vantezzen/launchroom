@@ -142,6 +142,8 @@ const SELF_SCOPED = [
     'App\Http\Controllers\Settings\ProfileController@edit',
     'App\Http\Controllers\Settings\ProfileController@update',
     'App\Http\Controllers\Settings\ProfileController@destroy',
+    // The signed e-mail confirmation link: refuses any id but the signed-in user's (docs/09 R10).
+    'App\Http\Controllers\Settings\ProfileController@confirmEmail',
     'App\Http\Controllers\Settings\SecurityController@edit',
     'App\Http\Controllers\Settings\SecurityController@update',
     // Redirects to the checklist or the projects list; reads nothing but the user's own state.

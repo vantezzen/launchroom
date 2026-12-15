@@ -11,12 +11,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Daemon\ProtocolPayload;
 use App\Http\Daemon\ProtocolResponse;
 use App\Http\Middleware\AuthenticateDaemon;
+use App\Services\Daemon\ResponseBinding;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * POST /daemon/v1/tasks/lease (non-blocking, 0..n tasks).
+ * POST /daemon/v1/tasks/lease (non-blocking, 0..n tasks). The lease names
+ * the server it is for (protocol/SIGNING.md §5).
  */
 final class LeaseTasksController extends Controller
 {
@@ -30,6 +32,10 @@ final class LeaseTasksController extends Controller
 
         $tasks = $leaseTasks->handle($server, ProtocolPayload::decode($request, LeaseRequest::class));
 
-        return ProtocolResponse::make(new TaskLease($tasks));
+        // Named for launchroomd versions that bind responses (they require
+        // it); older ones decode strictly and don't know the field.
+        $boundTo = AuthenticateDaemon::responseBinding($request) instanceof ResponseBinding ? $server->public_id : null;
+
+        return ProtocolResponse::make(new TaskLease($tasks, $boundTo));
     }
 }

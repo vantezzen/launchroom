@@ -304,18 +304,23 @@ func (a *App) finishRun(run api.CommandRun) error {
 
 // printCommandLine writes one output line where it came from: stdout to
 // stdout, stderr and launchroom's own lines (dimmed) to stderr; with --json
-// every line is one JSON object on stdout.
+// every line is one JSON object on stdout. On a terminal, escape sequences
+// are neutralised (API-5); piped output stays as the command wrote it.
 func (a *App) printCommandLine(l api.CommandOutputLine) {
 	p := a.Printer
+	line := l.Text
+	if p.TTY {
+		line = a.safe(line)
+	}
 	switch {
 	case p.JSON:
 		a.printJSONLine(l)
 	case l.Stream == "stdout":
-		_, _ = fmt.Fprintln(p.Out, l.Text)
+		_, _ = fmt.Fprintln(p.Out, line)
 	case l.Stream == "stderr":
-		_, _ = fmt.Fprintln(p.Err, l.Text)
+		_, _ = fmt.Fprintln(p.Err, line)
 	default:
-		_, _ = fmt.Fprintln(p.Err, p.Dim(l.Text))
+		_, _ = fmt.Fprintln(p.Err, p.Dim(a.safe(l.Text)))
 	}
 }
 

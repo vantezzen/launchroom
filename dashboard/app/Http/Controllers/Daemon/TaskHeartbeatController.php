@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Daemon\ProtocolPayload;
 use App\Http\Daemon\ProtocolResponse;
 use App\Http\Middleware\AuthenticateDaemon;
+use App\Services\Daemon\ResponseBinding;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -24,10 +25,15 @@ final class TaskHeartbeatController extends Controller
         $server = AuthenticateDaemon::server($request);
         $daemonTask = $server->tasks()->where('public_id', $task)->firstOrFail();
 
-        return ProtocolResponse::make($heartbeatTask->handle(
+        $result = $heartbeatTask->handle(
             $server,
             $daemonTask,
             ProtocolPayload::decode($request, TaskHeartbeat::class),
+        );
+
+        // Named for launchroomd versions that bind responses, like the lease.
+        return ProtocolResponse::make($result->forServer(
+            AuthenticateDaemon::responseBinding($request) instanceof ResponseBinding ? $server->public_id : null,
         ));
     }
 }

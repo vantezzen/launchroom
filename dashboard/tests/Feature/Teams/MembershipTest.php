@@ -166,3 +166,28 @@ test('every access change drops cached preview answers and live sessions', funct
 
     expect(Cache::get("launchroom:preview-access:member:{$other->id}:{$leaving->id}"))->toBeString();
 });
+
+test('a role change reads the actor’s role under the lock, not from a stale memo (AUTHZ-4)', function (): void {
+    $second = memberOf($this->team, TeamRole::Owner);
+    expect($this->owner->roleIn($this->team))->toBe(TeamRole::Owner);
+
+    // The other owner demoted this one a moment ago (a concurrent request),
+    // behind this instance's back.
+    Membership::query()->where('user_id', $this->owner->id)->update(['role' => TeamRole::Admin->value]);
+
+    $this->actingAs($this->owner)
+        ->patch(route('team.members.update', membershipOf($second, $this->team)->public_id), ['role' => 'admin'])
+        ->assertSessionHasErrors('role');
+
+    expect(Membership::query()->where('team_id', $this->team->id)->where('role', TeamRole::Owner->value)->count())->toBe(1);
+});
+
+test('an owner can demote another owner while one remains', function (): void {
+    $second = memberOf($this->team, TeamRole::Owner);
+
+    $this->actingAs($this->owner)
+        ->patch(route('team.members.update', membershipOf($second, $this->team)->public_id), ['role' => 'admin'])
+        ->assertSessionHasNoErrors();
+
+    expect(membershipOf($second, $this->team)->role)->toBe(TeamRole::Admin);
+});

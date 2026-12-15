@@ -36,12 +36,15 @@ final class BuildInputs extends Data
         public ?bool $noCache = null,
         /** Fixable vulnerabilities the build patches (daemon feature `securityPatches`, D140); build tasks only, null without any. */
         public ?array $securityPatches = null,
+        /** The trust domain of the build's caches, `preview` or `fork` (daemon feature `buildCacheScopes`, docs/04 §5); null for lasting environments. */
+        public ?string $cacheScope = null,
     ) {}
 
     /**
      * The repository's (RepoSpec::needsGitProviders()), an inline Dockerfile
      * (docs/20 §6), PHP database drivers (docs/04 §3.1), a build without
-     * cache or of one stage (D132), security patches (D140).
+     * cache or of one stage (D132), security patches (D140), caches of a
+     * preview's own (docs/04 §5).
      *
      * @return list<DaemonFeature>
      */
@@ -53,6 +56,7 @@ final class BuildInputs extends Data
             $this->builder->phpExtensions !== null ? DaemonFeature::PhpExtensions : null,
             $this->noCache === true || $this->builder->target !== null ? DaemonFeature::BuildOptions : null,
             $this->securityPatches !== null ? DaemonFeature::SecurityPatches : null,
+            $this->cacheScope !== null ? DaemonFeature::BuildCacheScopes : null,
         ]));
     }
 }

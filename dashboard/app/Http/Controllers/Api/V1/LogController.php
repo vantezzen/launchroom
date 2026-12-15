@@ -18,6 +18,7 @@ use App\Http\Api\ApiOperation;
 use App\Http\Api\ApiResponse;
 use App\Http\Api\EventStream;
 use App\Http\Api\ServerSentEvent;
+use App\Http\Api\StreamSlots;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
 use App\Models\Deployment;
@@ -31,6 +32,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * Logs through the API (docs/16 §2.2–2.3): the deployment timeline's lines
@@ -55,14 +57,16 @@ final class LogController extends Controller
         ]);
     }
 
-    #[ApiOperation(id: 'streamDeploymentLogs', summary: 'Follow a deployment\'s logs (server-sent events)', tag: 'Logs', query: LogCursorQuery::class, description: 'Events: `lines` (the event id is the cursor), `status`, `end`, `reconnect`. Resume with `Last-Event-ID`.', events: ['lines' => DeploymentLinesEvent::class, 'status' => DeploymentStatusEvent::class, 'end' => DeploymentEndEvent::class])]
-    public function deploymentStream(Request $request, Deployment $deployment, LogCursorQuery $query, DeploymentLogs $logs): StreamedResponse
+    #[ApiOperation(id: 'streamDeploymentLogs', summary: 'Follow a deployment\'s logs (server-sent events)', tag: 'Logs', query: LogCursorQuery::class, description: 'Events: `lines` (the event id is the cursor), `status`, `end`, `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).', events: ['lines' => DeploymentLinesEvent::class, 'status' => DeploymentStatusEvent::class, 'end' => DeploymentEndEvent::class])]
+    public function deploymentStream(Request $request, Deployment $deployment, LogCursorQuery $query, DeploymentLogs $logs, StreamSlots $slots): StreamedResponse
     {
         Gate::authorize('view', $deployment);
 
+        $slot = $slots->acquire($request);
         $status = null;
 
         return EventStream::response(
+            $slot,
             EventStream::resumeCursor($request->headers->get('Last-Event-ID'), $query->after),
             static function (int $cursor) use ($deployment, $logs, &$status): array {
                 $deployment->refresh();
@@ -105,22 +109,32 @@ final class LogController extends Controller
         return ApiResponse::list($page->entries, null, ['cursor' => $page->cursor, 'truncated' => $page->truncated]);
     }
 
-    #[ApiOperation(id: 'streamEnvironmentLogs', summary: 'Follow an environment\'s logs (server-sent events)', tag: 'Logs', query: LogQueryData::class, description: 'Starts live runtime logs like the explorer\'s Live and renews them while the stream is open. Events: `lines` (the event id is the cursor), `reconnect`. Resume with `Last-Event-ID`.', events: ['lines' => EnvironmentLinesEvent::class])]
-    public function environmentStream(Request $request, Environment $environment, LogQueryData $query, #[CurrentUser] User $user, EnvironmentLogs $logs, StartLogTail $tail): StreamedResponse
+    #[ApiOperation(id: 'streamEnvironmentLogs', summary: 'Follow an environment\'s logs (server-sent events)', tag: 'Logs', query: LogQueryData::class, description: 'Starts live runtime logs like the explorer\'s Live and renews them while the stream is open. Events: `lines` (the event id is the cursor), `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).', events: ['lines' => EnvironmentLinesEvent::class])]
+    public function environmentStream(Request $request, Environment $environment, LogQueryData $query, #[CurrentUser] User $user, EnvironmentLogs $logs, StartLogTail $tail, StreamSlots $slots): StreamedResponse
     {
         Gate::authorize('view', $environment);
         $instance = RouteScope::serviceInstance($environment, $query->service);
 
-        $tail->handle($environment, $user, $instance);
-        $renewed = time();
-        $cursor = EventStream::resumeCursor($request->headers->get('Last-Event-ID'), $query->after);
+        // Before the tail starts: a refused stream starts nothing on the servers.
+        $slot = $slots->acquire($request);
 
-        if ($cursor === 0) {
-            // Start from now: the newest stored line becomes the cursor.
-            $cursor = $logs->page($environment, LogQueryData::from([...$query->toArray(), 'range' => LogRange::FifteenMinutes, 'after' => 0]), $user)->cursor;
+        try {
+            $tail->handle($environment, $user, $instance);
+            $renewed = time();
+            $cursor = EventStream::resumeCursor($request->headers->get('Last-Event-ID'), $query->after);
+
+            if ($cursor === 0) {
+                // Start from now: the newest stored line becomes the cursor.
+                $cursor = $logs->page($environment, LogQueryData::from([...$query->toArray(), 'range' => LogRange::FifteenMinutes, 'after' => 0]), $user)->cursor;
+            }
+        } catch (Throwable $e) {
+            // No stream opened: the slot is free again right away.
+            $slot->release();
+
+            throw $e;
         }
 
-        return EventStream::response($cursor, static function (int $cursor) use ($environment, $query, $user, $logs, $tail, $instance, &$renewed): array {
+        return EventStream::response($slot, $cursor, static function (int $cursor) use ($environment, $query, $user, $logs, $tail, $instance, &$renewed): array {
             if (time() - $renewed >= LogTails::RENEW_SECONDS) {
                 $tail->handle($environment, $user, $instance);
                 $renewed = time();

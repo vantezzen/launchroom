@@ -614,6 +614,17 @@ func TestInteractiveSessions(t *testing.T) {
 		if r["status"] != "error" || strings.Contains(fmt.Sprint(r["message"]), "pw-session") {
 			t.Fatalf("error: %v", r)
 		}
+		// psql meta-commands and COPY … PROGRAM never run (DATA-1); the
+		// client itself runs as nobody (DATA-M1).
+		for _, stmt := range []string{`\! id`, `COPY (SELECT 1) TO PROGRAM 'id'`} {
+			if r = command(state.SessionCommand{Command: state.CommandQuery, AllowWrites: true, Statement: stmt}); r["status"] != "refused" {
+				t.Fatalf("%s: %v", stmt, r)
+			}
+		}
+		r = command(state.SessionCommand{Command: state.CommandQuery, Statement: " SELECT 1 AS one"})
+		if r["status"] != "ok" {
+			t.Fatalf("leading space: %v", r)
+		}
 		command(state.SessionCommand{Command: state.CommandEnd, Reason: "test over"})
 		if end := b.await(session.TEnd, nil); end.Reason != string(state.EndEnded) {
 			t.Fatalf("end %q", end.Reason)
@@ -622,7 +633,7 @@ func TestInteractiveSessions(t *testing.T) {
 		if err := <-errc; err != nil {
 			t.Fatal(err)
 		}
-		if res.Session.EndReason != state.EndEnded || len(res.Session.Commands) != 8 {
+		if res.Session.EndReason != state.EndEnded || len(res.Session.Commands) != 11 {
 			t.Fatalf("result %+v", res.Session)
 		}
 	})
@@ -701,6 +712,15 @@ func TestInteractiveSessions(t *testing.T) {
 		r = command(state.SessionCommand{Command: state.CommandSchema})
 		if notes := fmt.Sprint(r["schema"]); !strings.Contains(notes, "name:notes rows:2]") {
 			t.Fatalf("schema: %v", r)
+		}
+		// --binary-mode: the client's own `system` command goes to the
+		// server as SQL (a syntax error), never to a shell (DATA-1).
+		r = command(state.SessionCommand{Command: state.CommandQuery, AllowWrites: true, Statement: "system id"})
+		if r["status"] != "error" || strings.Contains(fmt.Sprint(r), "uid=") {
+			t.Fatalf("system: %v", r)
+		}
+		if r = command(state.SessionCommand{Command: state.CommandQuery, AllowWrites: true, Statement: `\! id`}); r["status"] != "refused" {
+			t.Fatalf("backslash: %v", r)
 		}
 		command(state.SessionCommand{Command: state.CommandEnd, Reason: "test over"})
 		if end := b.await(session.TEnd, nil); end.Reason != string(state.EndEnded) {

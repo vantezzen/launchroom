@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
 // Run `go test ./internal/identity -run TestSigningVectors -update` to regenerate
@@ -84,6 +86,29 @@ type responseVecCase struct {
 	Valid  bool   `json:"valid"`
 }
 
+// boundResponseVector: response signatures bound to their request
+// (protocol/SIGNING.md §3.1). Each case verifies with its own binding (the
+// request the verifier sent).
+type boundResponseVector struct {
+	Description string                 `json:"description"`
+	PrivateSeed string                 `json:"privateKeySeed"`
+	PublicKey   string                 `json:"publicKey"`
+	KID         string                 `json:"kid"`
+	Binding     state.ResponseBinding  `json:"binding"`
+	Body        string                 `json:"body"`
+	Message     string                 `json:"message"`
+	Header      string                 `json:"header"`
+	Cases       []boundResponseVecCase `json:"cases"`
+}
+
+type boundResponseVecCase struct {
+	Name    string                `json:"name"`
+	Binding state.ResponseBinding `json:"binding"`
+	Body    string                `json:"body"`
+	Header  string                `json:"header"`
+	Valid   bool                  `json:"valid"`
+}
+
 func vectorSigner(t *testing.T, keyID string) *Signer {
 	t.Helper()
 	s, err := NewSigner(keyID, ed25519.NewKeyFromSeed(daemonSeed))
@@ -151,6 +176,49 @@ func buildResponseVector(t *testing.T) responseVector {
 	}
 }
 
+func buildBoundResponseVector(t *testing.T) boundResponseVector {
+	t.Helper()
+	key := ed25519.NewKeyFromSeed(cpSeed)
+	pub, _ := key.Public().(ed25519.PublicKey)
+	body := `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"Example","value":1}`
+	b := state.ResponseBinding{Method: http.MethodGet, Path: "/daemon/v1/state", Query: "?have=1842", KeyID: vecServerID, Nonce: base64.RawURLEncoding.EncodeToString(nonceRaw)}
+	good, err := SignBoundResponse("cp-2026-10", key, b, []byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := SignResponse("cp-2026-10", key, []byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(f func(*state.ResponseBinding)) state.ResponseBinding {
+		c := b
+		f(&c)
+		return c
+	}
+	return boundResponseVector{
+		Description: "X-LR-Signature bound to the request it answers: Ed25519 over message (prefix, method, path, query, keyid, nonce, one per line, then the body). Trusted key set: {kid: publicKey}.",
+		PrivateSeed: base64.StdEncoding.EncodeToString(cpSeed),
+		PublicKey:   FormatPublicKey(pub),
+		KID:         "cp-2026-10",
+		Binding:     b,
+		Body:        body,
+		Message:     string(b.Message([]byte(body))),
+		Header:      good,
+		Cases: []boundResponseVecCase{
+			{Name: "valid", Binding: b, Body: body, Header: good, Valid: true},
+			{Name: "other-nonce", Binding: with(func(c *state.ResponseBinding) { c.Nonce = "AAAAAAAAAAAAAAAAAAAAAA" }), Body: body, Header: good, Valid: false},
+			{Name: "other-path", Binding: with(func(c *state.ResponseBinding) {
+				c.Path = "/daemon/v1/transfers/dtr_01J9Z8X7W6V5T4S3R2Q1P0N9MK/chunks/0"
+			}), Body: body, Header: good, Valid: false},
+			{Name: "other-query", Binding: with(func(c *state.ResponseBinding) { c.Query = "?have=0" }), Body: body, Header: good, Valid: false},
+			{Name: "other-method", Binding: with(func(c *state.ResponseBinding) { c.Method = http.MethodPost }), Body: body, Header: good, Valid: false},
+			{Name: "other-server", Binding: with(func(c *state.ResponseBinding) { c.KeyID = "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ" }), Body: body, Header: good, Valid: false},
+			{Name: "raw-body-signature", Binding: b, Body: body, Header: raw, Valid: false},
+			{Name: "body-changed", Binding: b, Body: body + "\n", Header: good, Valid: false},
+		},
+	}
+}
+
 func TestSigningVectors(t *testing.T) {
 	requests := map[string]requestVector{
 		"request-post-lease.json": buildRequestVector(t,
@@ -163,7 +231,7 @@ func TestSigningVectors(t *testing.T) {
 			"Enrollment: keyid is the literal \"enroll\"; the dashboard verifies with the signingKey from the body.",
 			EnrollKeyID, http.MethodPost, "https://cp.example.test/daemon/v1/enroll", `{"token":"example"}`),
 	}
-	files := map[string]any{"response.json": buildResponseVector(t)}
+	files := map[string]any{"response.json": buildResponseVector(t), "response-bound.json": buildBoundResponseVector(t)}
 	for name, v := range requests {
 		files[name] = v
 	}
@@ -280,6 +348,30 @@ func TestResponseVectorsVerify(t *testing.T) {
 	}
 	for _, c := range v.Cases {
 		_, err := ks.Verify(c.Header, []byte(c.Body))
+		if (err == nil) != c.Valid {
+			t.Errorf("%s: valid=%v, err=%v", c.Name, c.Valid, err)
+		}
+	}
+}
+
+func TestBoundResponseVectorsVerify(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(vectorDir, "response-bound.json")) //nolint:gosec // test fixture path
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v boundResponseVector
+	if err := json.Unmarshal(raw, &v, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	if string(v.Binding.Message([]byte(v.Body))) != v.Message {
+		t.Fatal("message does not match the binding")
+	}
+	ks, err := ParseKeySet(map[string]string{v.KID: v.PublicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range v.Cases {
+		_, err := ks.Verify(c.Header, c.Binding.Message([]byte(c.Body)))
 		if (err == nil) != c.Valid {
 			t.Errorf("%s: valid=%v, err=%v", c.Name, c.Valid, err)
 		}

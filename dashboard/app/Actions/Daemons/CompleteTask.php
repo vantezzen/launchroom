@@ -28,7 +28,9 @@ use Spatie\LaravelData\Optional;
  * `released` (launchroomd shut down before the task finished, e.g. a restart
  * or upgrade) is not an outcome of the task: it goes back to the queue for
  * another attempt right away, like an expired lease, without using up an
- * attempt. Only its deadline bounds it (a passed deadline fails it).
+ * attempt. Only its deadline bounds it (a passed deadline fails it). Work
+ * that must not start over (runsOnce: release commands, restores, imports…)
+ * fails instead, with a sentence saying why.
  */
 final readonly class CompleteTask
 {
@@ -132,16 +134,18 @@ final readonly class CompleteTask
         $error = $completion->error instanceof Optional ? 'launchroomd stopped before the task finished.' : $completion->error;
 
         // A session or an access can't move to another process: its shell,
-        // keys and listener are gone (docs/03 §11.1, §12.1). A one-off
-        // command was stopped part-way: running it again from the start
-        // could repeat what it already did (D105).
-        $command = $task->purpose === DaemonTaskPurpose::CommandRun;
+        // keys and listener are gone (docs/03 §11.1, §12.1). Work with a side
+        // effect was stopped part-way: running it again from the start could
+        // repeat what it already did (D105, docs/03 §7.4).
+        $once = $this->runsOnce($task);
 
-        if ($command) {
-            $error = 'launchroom restarted on the server while the command ran. It was stopped and not run again.';
+        if ($once) {
+            $error = $task->purpose === DaemonTaskPurpose::CommandRun
+                ? 'launchroom restarted on the server while the command ran. It was stopped and not run again.'
+                : 'launchroom restarted on the server while this ran. It was stopped part-way and not started again, because running it again from the start could repeat what it already did.';
         }
 
-        if ($command || in_array($task->type, [DaemonTaskType::Session, DaemonTaskType::Access], true) || ($task->deadline_at?->isPast() ?? false)) {
+        if ($once || in_array($task->type, [DaemonTaskType::Session, DaemonTaskType::Access], true) || ($task->deadline_at?->isPast() ?? false)) {
             $task->forceFill(['completed_attempt' => $completion->attempt, 'error' => $error, 'lease_expires_at' => null]);
             $task->transitionTo(DaemonTaskStatus::Failed);
 
@@ -156,5 +160,22 @@ final readonly class CompleteTask
             'error' => null,
         ]);
         $task->transitionTo(DaemonTaskStatus::Pending);
+    }
+
+    /**
+     * Tasks that must not start over after launchroomd stopped them
+     * part-way: release, seed and sanitize commands and one-off commands
+     * (a migration that is not transactional, rows inserted twice),
+     * restores and imports (a database upgrade's copy among them) and a
+     * cron's run now. Everything else is idempotent or only reads (builds,
+     * plans, backups, exports, inventories) and goes back to the queue.
+     */
+    private function runsOnce(DaemonTask $task): bool
+    {
+        if ($task->type === DaemonTaskType::RunOnce) {
+            return in_array($task->purpose, [DaemonTaskPurpose::Release, DaemonTaskPurpose::Seed, DaemonTaskPurpose::Sanitize, DaemonTaskPurpose::CommandRun], true);
+        }
+
+        return in_array($task->type, [DaemonTaskType::Restore, DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::CronRequest], true);
     }
 }

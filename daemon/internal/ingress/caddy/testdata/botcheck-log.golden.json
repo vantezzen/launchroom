@@ -363,14 +363,14 @@
                                 {
                                   "vars_regexp": {
                                     "{http.request.orig_uri}": {
-                                      "pattern": "^[^?]*/\\.\\.?(?:/|\\?|$)"
+                                      "pattern": "^[^?]*/\\.\\.?(?:[/;?]|$)"
                                     }
                                   }
                                 }
                               ],
                               "vars_regexp": {
                                 "{http.request.orig_uri}": {
-                                  "pattern": "^(?:/health)(?:/[A-Za-z0-9._~!$\u0026'()*+,;=:@-]+)*/?(?:\\?[^#]*)?$"
+                                  "pattern": "^(?:/health)(?:/[A-Za-z0-9._~!$\u0026'()*+,=:@-]+)*/?(?:\\?[^#]*)?$"
                                 }
                               }
                             }
@@ -395,14 +395,14 @@
                                 {
                                   "vars_regexp": {
                                     "{http.request.orig_uri}": {
-                                      "pattern": "^[^?]*/\\.\\.?(?:/|\\?|$)"
+                                      "pattern": "^[^?]*/\\.\\.?(?:[/;?]|$)"
                                     }
                                   }
                                 }
                               ],
                               "vars_regexp": {
                                 "{http.request.orig_uri}": {
-                                  "pattern": "^(?:/health)(?:/[A-Za-z0-9._~!$\u0026'()*+,;=:@-]+)*/?(?:\\?[^#]*)?$"
+                                  "pattern": "^(?:/health)(?:/[A-Za-z0-9._~!$\u0026'()*+,=:@-]+)*/?(?:\\?[^#]*)?$"
                                 }
                               }
                             }
@@ -502,14 +502,14 @@
                                 {
                                   "vars_regexp": {
                                     "{http.request.orig_uri}": {
-                                      "pattern": "^[^?]*/\\.\\.?(?:/|\\?|$)"
+                                      "pattern": "^[^?]*/\\.\\.?(?:[/;?]|$)"
                                     }
                                   }
                                 }
                               ],
                               "vars_regexp": {
                                 "{http.request.orig_uri}": {
-                                  "pattern": "^(?:/webhooks)(?:/[A-Za-z0-9._~!$\u0026'()*+,;=:@-]+)*/?(?:\\?[^#]*)?$"
+                                  "pattern": "^(?:/webhooks)(?:/[A-Za-z0-9._~!$\u0026'()*+,=:@-]+)*/?(?:\\?[^#]*)?$"
                                 }
                               }
                             }
@@ -539,6 +539,15 @@
                           "handler": "reverse_proxy",
                           "headers": {
                             "request": {
+                              "delete": [
+                                "Forwarded",
+                                "X-Forwarded-Port",
+                                "X-Forwarded-Prefix",
+                                "X-Forwarded-Server",
+                                "X-Forwarded-Ssl",
+                                "X-Original-Url",
+                                "X-Rewrite-Url"
+                              ],
                               "set": {
                                 "X-Forwarded-For": [
                                   "{http.vars.client_ip}"

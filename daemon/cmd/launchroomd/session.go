@@ -23,7 +23,7 @@ const (
 
 // sessionRunner returns the runner for "session" tasks, or nil when the
 // local policy turns them off or the Docker client cannot exec.
-func (rt *daemonRuntime) sessionRunner(taskInterval time.Duration) *tasks.Runner {
+func (rt *daemonRuntime) sessionRunner(taskInterval time.Duration, journal *tasks.Journal) *tasks.Runner {
 	if rt.cfg.InteractiveSessions == "off" {
 		rt.log.Info("interactive sessions are off on this server", "env", "LR_INTERACTIVE_SESSIONS")
 		return nil
@@ -57,6 +57,7 @@ func (rt *daemonRuntime) sessionRunner(taskInterval time.Duration) *tasks.Runner
 		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "sessions"),
 		Handlers:       map[state.TaskType]tasks.Handler{state.TaskSession: rt.wakingTask(h)},
 		MaxConcurrent:  sessionSlots,
+		Journal:        journal,
 		HeartbeatEvery: sessionHeartbeat, MaxHeartbeatFailures: sessionHBFails,
 	})
 }

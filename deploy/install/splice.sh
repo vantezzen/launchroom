@@ -43,6 +43,13 @@ for script in install.sh server.sh cli.sh; do
 		{ print }
 		END { if (failed) exit 1 }
 	' "$here/src/$script" >"$out"
+	# `curl … | sh` runs what has arrived so far: all work must be in main(),
+	# called on the last line, so a download cut short runs nothing.
+	if [ "$(tail -n 1 "$out")" != 'main "$@"' ]; then
+		printf 'deploy/install/src/%s must end with main "$@" (all work inside main)\n' "$script" >&2
+		status=1
+		continue
+	fi
 	if cmp -s "$here/$script" "$out"; then
 		continue
 	fi

@@ -77,6 +77,7 @@ use App\Enums\Imports\SourceServiceKind;
 use App\Enums\Imports\SourceVolumeKind;
 use App\Enums\Imports\UnsupportedFeature;
 use App\Enums\ServiceKind;
+use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
 use App\Support\Blueprints\BlueprintValidator;
@@ -100,6 +101,7 @@ use App\Support\Services\VolumeMountRules;
 use App\Support\Slug;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateInvalid;
+use App\Support\Variables\EnvFileParser;
 use App\Support\Variables\VariableKey;
 use App\Support\Variables\VariableReference;
 use App\Support\Variables\VariableReferences;
@@ -2259,8 +2261,11 @@ final class ImportPlanner
             $translated = $this->variable($service->ref, $key, $override->variable, $state, $service->name);
 
             if ($translated instanceof BlueprintVariable) {
-                // A value the template keeps as config (Supabase's anon key) stays config.
-                $secret = $original instanceof BlueprintVariable ? $original->secret || $override->variable->secret : $translated->secret;
+                // A value the template keeps as config (Supabase's anon key) stays config,
+                // unless the value kept from the source has a credential's shape.
+                $kept = $override->variable->readable && $translated->value === '' ? $this->values->reveal($override->variable->value) : null;
+                $credential = is_string($kept) && ! VariableExposure::isBrowserInlined($translated->key) && EnvFileParser::looksSecret($kept);
+                $secret = $original instanceof BlueprintVariable ? $original->secret || $override->variable->secret || $credential : $translated->secret;
                 $target->variables[] = new BlueprintVariable($translated->key, $translated->value, $secret, $translated->previews);
             }
         }
@@ -2723,7 +2728,16 @@ final class ImportPlanner
         }
 
         $secret = $variable->secret || VariableType::suggestFor($name) === VariableType::Secret;
-        $make = static fn (string $value): BlueprintVariable => new BlueprintVariable($name, $value, $secret, $variable->preview);
+        // A literal kept as it is (not rewritten to plain references) is a
+        // secret when its value has a credential's shape, such as a URL with
+        // a password (docs/25 §5): the source's flag and the key name miss
+        // `DATABASE_URL=postgres://app:…@external/db`.
+        $make = static fn (string $value, ?string $literal = null): BlueprintVariable => new BlueprintVariable(
+            $name,
+            $value,
+            $secret || ($literal !== null && ! VariableExposure::isBrowserInlined($name) && EnvFileParser::looksSecret($literal)),
+            $variable->preview,
+        );
 
         if (! $variable->readable) {
             $question = $this->ask(NeedsYouType::ValueUnknown, $owner.':'.$variable->key.($variable->preview ? ':preview' : ''), "Paste the value of {$variable->key}".($variable->preview ? ' for previews' : ''), project: $state->project, detail: "{$this->inventory->source->label()} doesn’t hand out this value. Copy it from where you keep it.", variable: $variable->key, service: $key);
@@ -2731,6 +2745,8 @@ final class ImportPlanner
 
             if ($answer?->choice === NeedsYouChoice::ProvideValue && $this->values->has($answer->valueRef)) {
                 $state->literal($key, PlannedLiteral::VARIABLE, $name, (string) $answer->valueRef, $variable->preview);
+
+                return $make('', (string) $this->values->reveal($answer->valueRef));
             }
 
             return $make('');
@@ -2748,7 +2764,7 @@ final class ImportPlanner
 
             $state->literal($key, PlannedLiteral::VARIABLE, $name, $this->values->seal($value), $variable->preview);
 
-            return $make('');
+            return $make('', $value);
         }
 
         $valueRef = $variable->value;
@@ -2760,7 +2776,7 @@ final class ImportPlanner
         $this->stillAtSource($variable, $ownerName, $link, $state);
         $state->literal($key, PlannedLiteral::VARIABLE, $name, $valueRef, $variable->preview);
 
-        return $make('');
+        return $make('', (string) $this->values->reveal($valueRef));
     }
 
     /**

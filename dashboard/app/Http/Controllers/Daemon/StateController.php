@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Daemon;
 
+use App\Actions\Servers\CatchUpDesiredVersion;
 use App\Actions\Servers\RenderNodeState;
 use App\Enums\ServerStatus;
 use App\Http\Controllers\Controller;
@@ -17,11 +18,13 @@ use Symfony\Component\HttpFoundation\Response;
  * GET /daemon/v1/state?have=N → 304 when the daemon is current, else the
  * latest signed NodeState of the authenticated server (docs/03 §4). A
  * server replaced by "Replace server" gets its last state, the empty
- * decommission NodeState (docs/14 §5.3).
+ * decommission NodeState (docs/14 §5.3). A server that already runs a
+ * newer version than this dashboard rendered (a restored control plane)
+ * gets the current state as the version after its own (CatchUpDesiredVersion).
  */
 final class StateController extends Controller
 {
-    public function __invoke(Request $request, RenderNodeState $renderNodeState): Response
+    public function __invoke(Request $request, RenderNodeState $renderNodeState, CatchUpDesiredVersion $catchUp): Response
     {
         $server = AuthenticateDaemon::server($request);
 
@@ -41,6 +44,18 @@ final class StateController extends Controller
 
         if ($latest === null) {
             return new JsonResponse(['error' => 'server is not approved'], 403);
+        }
+
+        // The server runs a version this dashboard never rendered (restored
+        // control plane, docs/14 §5.2): publish the current state after it now
+        // instead of answering 304 until the numbers catch up. A catch-up a
+        // report started whose render is still queued is rendered here too.
+        if (! $decommissioned && (int) $have > $latest->version) {
+            $caughtUp = $catchUp->handle($server, (int) $have) !== null;
+
+            if ($caughtUp || $server->refresh()->desired_version > $latest->version) {
+                $latest = $renderNodeState->handle($server)->version;
+            }
         }
 
         if ($latest->version <= (int) $have) {

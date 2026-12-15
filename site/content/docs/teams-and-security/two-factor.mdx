@@ -13,6 +13,8 @@ Two-factor sign-in is **recommended for everyone** and enforced for no one, inst
 
 Sensitive actions, such as adding a server, revealing a secret or opening a Console, check your role and are recorded in the audit log. They don't ask for your password again, so protect the sign-in itself with two-factor.
 
+When your password, two-factor or passkeys change, launchroom signs your account out on every other device, records it in the audit log and emails you.
+
 ## Authenticator app
 
 Any app that supports time-based one-time codes (TOTP) works.
@@ -39,7 +41,7 @@ From now on, sign-in asks for a code from your app after your password.
 
 ### Recovery codes
 
-Once two-factor is on, **View recovery codes** shows a list of one-time codes. Store them somewhere safe and separate from your phone, for example in a password manager.
+Once two-factor is on, **View recovery codes** shows a list of one-time codes. Store them somewhere safe and separate from your phone, for example in a password manager. The codes are shown only within 15 minutes of signing in (or of turning two-factor on); later, sign out and in again to see them. The setup key is shown only while you set two-factor up.
 
 - Each code works once and is removed after use.
 - On the sign-in code screen, choose **Lost your device? Use a recovery code** if you don't have your phone.
@@ -47,7 +49,7 @@ Once two-factor is on, **View recovery codes** shows a list of one-time codes. S
 
 ### Turn it off
 
-**Turn off** on the same card removes the authenticator. You can set it up again at any time.
+**Turn off** on the same card removes the authenticator. You can set it up again at any time; to move it to a new phone, turn it off first and set it up again.
 
 ## Passkeys
 
@@ -70,7 +72,7 @@ Passkeys belong to the address they were created on. If you [move the dashboard 
 
 ## Lost your second factor
 
-- **You have a recovery code**: sign in with it, then set up two-factor again.
+- **You have a recovery code**: sign in with it, turn two-factor off and set it up again on your new device.
 - **A team member lost access**: they need one of their recovery codes. There is no reset of another member's second factor in the dashboard.
 - **The instance owner lost access**: someone with access to the control-plane server can remove the owner's two-factor setup:
 
@@ -79,7 +81,7 @@ cd launchroom
 ./launchroom reset-owner-2fa owner@example.com
 ```
 
-The helper asks you to type a confirmation, removes the authenticator and recovery codes, signs out remembered sessions and records the reset in the audit log. The owner signs in with their password and can set up two-factor again.
+The helper asks you to type a confirmation, removes the authenticator and recovery codes, signs the owner out everywhere and records the reset in the audit log. The owner signs in with their password and can set up two-factor again.
 
 <Callout type="info" title="Why host access">
 Resetting an owner's second factor is only possible from the server itself. Someone who only has the owner's password can't do it from the dashboard.

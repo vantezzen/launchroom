@@ -43,14 +43,18 @@ use App\Services\Http\SystemDnsResolver;
 use App\Services\Http\UrlGuard;
 use App\Services\Images\RegistryImageDigestResolver;
 use App\Services\Instance\DashboardOrigin;
+use App\Services\Realtime\ReverbApplications;
+use App\Support\Network\OwnNetworks;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -61,6 +65,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
+use Laravel\Reverb\ApplicationManager;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -72,6 +77,10 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(UrlGuard::class, fn (Application $app): UrlGuard => new UrlGuard(
             resolver: $app->make(DnsResolver::class),
             allowedSchemes: array_values(array_filter(config()->array('launchroom.safe_http.allowed_schemes'), is_string(...))),
+            refusedNetworks: [
+                ...OwnNetworks::cidrs(config()->array('launchroom.safe_http.refused_networks')),
+                ...(config()->boolean('launchroom.safe_http.refuse_own_networks') ? OwnNetworks::interfaces() : []),
+            ],
         ));
 
         $this->app->bind(SafeHttpClient::class, fn (Application $app): SafeHttpClient => new SafeHttpClient(
@@ -123,6 +132,15 @@ final class AppServiceProvider extends ServiceProvider
 
         $this->useDashboardOrigin();
 
+        // Reverb's apps with the dashboard's hosts as allowed origins
+        // (config reverb.apps.provider `launchroom`, docs/05 §4).
+        $this->callAfterResolving(ApplicationManager::class, static function (ApplicationManager $manager): void {
+            $manager->extend('launchroom', fn (Container $app): ReverbApplications => new ReverbApplications(
+                collect(config()->array('reverb.apps.apps')),
+                $app->make(DashboardOrigin::class),
+            ));
+        });
+
         // Generous per-IP budget for daemons: polling plus task traffic.
         RateLimiter::for('daemon', static fn (Request $request): Limit => Limit::perMinute(600)->by((string) $request->ip()));
     }
@@ -162,6 +180,11 @@ final class AppServiceProvider extends ServiceProvider
         );
 
         Model::shouldBeStrict(! app()->isProduction());
+
+        // Mail lines are Markdown: a value echoed into one (a pull request
+        // title, a commit message in an alert) gets `[` and `]` escaped, so
+        // it can never become a link or a remote image (docs/15 §3.5).
+        Markdown::withSecuredEncoding();
 
         // docs/07-data-model.md: morph types are aliases, never class names.
         Relation::enforceMorphMap([

@@ -19,6 +19,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Dockerfiles\DockerfileGenerationGate;
 use App\Services\Git\GitProviders;
+use App\Support\Git\PullRequestUrl;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
@@ -119,7 +120,7 @@ final readonly class DockerfileGenerationView
             finishedAt: $generation->finished_at?->toIso8601ZuluString(),
             acceptedAt: $generation->accepted_at?->toIso8601ZuluString(),
             inUse: $instance->build->generatedDockerfile === $generation->public_id && $instance->build->builder === 'dockerfile',
-            pullRequestUrl: $generation->pull_request_url,
+            pullRequestUrl: PullRequestUrl::http($generation->pull_request_url),
             canUse: $verified && $canUpdate && $instance->removed_at === null,
             canCancel: $generation->status->isRunning() && $canUpdate,
             canOpenPullRequest: $verified && $canUpdate && $provider !== null && $generation->pull_request_url === null,

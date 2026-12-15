@@ -72,7 +72,12 @@ func WriteBundle(ctx context.Context, o Options, rep Report) (string, error) {
 			add("daemon/"+f, string(b))
 		}
 	}
-	addUpdateTasks(o.DataDir, add)
+	addUpdateTasks(filepath.Join(o.DataDir, "update", "tasks"), "update/", add)
+	if o.Mode == ModeControlPlane {
+		// Manual updates keep their status and diagnostics outside
+		// launchroomd's data folder (internal/update RunLocal).
+		addUpdateTasks(filepath.Join(o.Dir, "guard", "update"), "guard/update/", add)
+	}
 
 	dir := filepath.Join(o.DataDir, "doctor")
 	if o.Mode == ModeControlPlane {
@@ -95,10 +100,9 @@ func bundleContainer(c Container) bool {
 	return c.Project == cpProject || c.Role == "launchroomd" || c.Role == "dockerd-guard" || strings.HasPrefix(c.Name, names.SystemPrefix)
 }
 
-// addUpdateTasks adds each update's status and saved diagnostics (never the
-// bundle, the plan or the backup of .env).
-func addUpdateTasks(dataDir string, add func(name, text string)) {
-	root := filepath.Join(dataDir, "update", "tasks")
+// addUpdateTasks adds each update's status and saved diagnostics below root
+// (never the bundle, the plan or the backup of .env).
+func addUpdateTasks(root, prefix string, add func(name, text string)) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -108,8 +112,8 @@ func addUpdateTasks(dataDir string, add func(name, text string)) {
 			continue
 		}
 		tdir := filepath.Join(root, e.Name())
-		if b, err := os.ReadFile(filepath.Join(tdir, "status.json")); err == nil { //nolint:gosec // inside launchroomd's data folder
-			add("update/"+e.Name()+"/status.json", string(b))
+		if b, err := os.ReadFile(filepath.Join(tdir, "status.json")); err == nil { //nolint:gosec // an update task folder
+			add(prefix+e.Name()+"/status.json", string(b))
 		}
 		diag, _ := os.ReadDir(filepath.Join(tdir, "diagnostics"))
 		for _, d := range diag {
@@ -117,7 +121,7 @@ func addUpdateTasks(dataDir string, add func(name, text string)) {
 				continue
 			}
 			if b, err := os.ReadFile(filepath.Join(tdir, "diagnostics", d.Name())); err == nil && len(b) < 1<<20 { //nolint:gosec // written by the supervisor
-				add("update/"+e.Name()+"/diagnostics/"+d.Name(), string(b))
+				add(prefix+e.Name()+"/diagnostics/"+d.Name(), string(b))
 			}
 		}
 	}

@@ -51,6 +51,7 @@ use App\Jobs\AdvanceDeploymentJob;
 use App\Jobs\RenderServerNodeState;
 use App\Jobs\Servers\CheckPublicReachJob;
 use App\Models\Deployment;
+use App\Models\NodeStateVersion;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Services\Deployments\DeploymentLogMasker;
@@ -96,6 +97,7 @@ final readonly class RecordReport
         private RecordStartSamples $startSamples,
         private ObserveIngressSwitch $ingressSwitch,
         private RecordBucketMirrors $bucketMirrors,
+        private CatchUpDesiredVersion $catchUp,
     ) {}
 
     public function handle(Server $server, Report $report): bool
@@ -118,8 +120,23 @@ final readonly class RecordReport
 
             $previousObserved = $server->observed_version;
 
+            // A version this dashboard never rendered (a restored control
+            // plane, docs/14 §5.2): publish the current state after it and
+            // don't count it as applied, its content isn't ours. That holds
+            // until the server applies a version stored here (also while the
+            // catch-up render is still queued and desired already equals the
+            // server's old number).
+            $caughtUp = $this->catchUp->handle($server, $report->appliedVersion);
+
+            if ($caughtUp !== null) {
+                $server->desired_version = $caughtUp;
+            }
+
+            $rendered = NodeStateVersion::query()->where('server_id', $server->id)->orderByDesc('version')->first();
+            $unknown = $caughtUp !== null || ($rendered !== null && $report->appliedVersion > $rendered->version);
+
             $server->forceFill([
-                'observed_version' => min($report->appliedVersion, $server->desired_version),
+                'observed_version' => $unknown ? $previousObserved : min($report->appliedVersion, $server->desired_version),
                 'last_report_seq' => $report->seq,
                 'last_report_at' => now(),
             ]);

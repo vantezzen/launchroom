@@ -35,51 +35,107 @@ func (a *App) currentLink() (*link.Link, string, error) {
 	return link.Find(wd)
 }
 
+// urlSource says where a dashboard URL came from.
+type urlSource int
+
+const (
+	urlFromEnv    urlSource = iota // LAUNCHROOM_URL
+	urlFromLink                    // the directory's .launchroom/project.json
+	urlFromConfig                  // the last login
+)
+
 // dashboardURL: LAUNCHROOM_URL, else the link's URL, else the last login.
 func (a *App) dashboardURL() (string, error) {
-	l, _, err := a.currentLink()
-	if err != nil && a.Getenv("LAUNCHROOM_URL") == "" {
-		return "", err
-	}
-	return a.dashboardURLFor(l)
+	u, _, err := a.dashboardURLWithSource()
+	return u, err
 }
 
-// dashboardURLFor is dashboardURL with the link l (nil: none).
-func (a *App) dashboardURLFor(l *link.Link) (string, error) {
+func (a *App) dashboardURLWithSource() (string, urlSource, error) {
+	l, _, err := a.currentLink()
+	if err != nil && a.Getenv("LAUNCHROOM_URL") == "" {
+		return "", 0, err
+	}
+	return a.dashboardURLSource(l)
+}
+
+// dashboardURLSource is dashboardURL with the link l (nil: none), and
+// where the URL came from.
+func (a *App) dashboardURLSource(l *link.Link) (string, urlSource, error) {
 	if u := a.Getenv("LAUNCHROOM_URL"); u != "" {
-		return config.NormalizeURL(u)
+		n, err := a.normalizeURL(u)
+		return n, urlFromEnv, err
 	}
 	if l != nil && l.URL != "" {
-		return config.NormalizeURL(l.URL)
+		n, err := a.normalizeURL(l.URL)
+		return n, urlFromLink, err
 	}
 	cfg, err := config.Load(a.ConfigDir)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if cfg.Current == "" {
-		return "", exitcode.New(exitcode.NotSignedIn, errors.New("not signed in to any launchroom yet: run `launchroom login --url https://your-launchroom`"))
+		return "", 0, exitcode.New(exitcode.NotSignedIn, errors.New("not signed in to any launchroom yet: run `launchroom login --url https://your-launchroom`"))
 	}
-	return cfg.Current, nil
+	if err := config.CheckTransport(cfg.Current, a.insecure()); err != nil {
+		return "", 0, exitcode.New(exitcode.Usage, err)
+	}
+	return cfg.Current, urlFromConfig, nil
+}
+
+// normalizeURL is config.NormalizeURL plus the https check (API-8).
+func (a *App) normalizeURL(raw string) (string, error) {
+	u, err := config.NormalizeURL(raw)
+	if err != nil {
+		return "", exitcode.New(exitcode.Usage, err)
+	}
+	if err := config.CheckTransport(u, a.insecure()); err != nil {
+		return "", exitcode.New(exitcode.Usage, err)
+	}
+	return u, nil
+}
+
+// insecure: --insecure or LAUNCHROOM_INSECURE_HTTP=1 allows plain http to
+// hosts other than this machine.
+func (a *App) insecure() bool {
+	return a.flags.insecure || a.Getenv("LAUNCHROOM_INSECURE_HTTP") == "1"
 }
 
 // session returns an authenticated client (LAUNCHROOM_TOKEN wins over the
 // stored token, for CI).
 func (a *App) session() (*session, error) {
-	u, err := a.dashboardURL()
+	u, src, err := a.dashboardURLWithSource()
 	if err != nil {
 		return nil, err
 	}
-	return a.sessionAt(u)
+	return a.sessionAt(u, src)
 }
 
-// sessionAt signs in to the dashboard at u.
-func (a *App) sessionAt(u string) (*session, error) {
+// sessionFor is session with the link l (nil: none), for the MCP server.
+func (a *App) sessionFor(l *link.Link) (*session, error) {
+	u, src, err := a.dashboardURLSource(l)
+	if err != nil {
+		return nil, err
+	}
+	return a.sessionAt(u, src)
+}
+
+// sessionAt signs in to the dashboard at u. LAUNCHROOM_TOKEN is sent only
+// to LAUNCHROOM_URL or to a dashboard this machine signed in to: a link
+// file is part of the repository, so a changed one must not be able to
+// send the token elsewhere (docs/16 §3.4). Stored tokens are kept per
+// dashboard and never leave for another one.
+func (a *App) sessionAt(u string, src urlSource) (*session, error) {
 	token := a.Getenv("LAUNCHROOM_TOKEN")
-	if token == "" {
-		cfg, err := config.Load(a.ConfigDir)
-		if err != nil {
-			return nil, err
+	cfg, err := config.Load(a.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" && src == urlFromLink {
+		if _, known := cfg.Hosts[u]; !known && cfg.Current != u {
+			return nil, exitcode.Usagef("LAUNCHROOM_TOKEN is only sent to LAUNCHROOM_URL or a dashboard you signed in to, and this directory's link names %s: set LAUNCHROOM_URL=%s if that is your launchroom", u, u)
 		}
+	}
+	if token == "" {
 		store := config.StoreFile
 		if h, ok := cfg.Hosts[u]; ok {
 			store = h.Store

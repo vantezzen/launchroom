@@ -71,6 +71,9 @@ const Priority = -10
 // and after conntrack (-200).
 const PreroutingPriority = -150
 
+// TailscaleResolver is tailscaled's own DNS address (MagicDNS).
+var TailscaleResolver = netip.MustParseAddr("100.100.100.100")
+
 // Blocked destination ranges for traffic from launchroom networks.
 var (
 	// Metadata is cloud instance metadata (AWS/GCP/Azure/…, link-local).
@@ -408,11 +411,17 @@ func Build(spec Spec) Ruleset {
 
 	dns := []Rule{{Proto: "udp", DPort: 53, Verdict: "accept"}, {Proto: "tcp", DPort: 53, Verdict: "accept"}}
 	egress = append(egress, Rule{Established: true, Verdict: "accept"})
-	// DNS to any resolver: Docker's embedded resolver forwards queries from
-	// the container's namespace to the host's upstreams, which are often on
-	// the LAN or the metadata address (GCP 169.254.169.254:53).
-	egress = append(egress, dns...)
-	for _, p := range slices.Concat(Metadata, Mesh) {
+	// Containers on other Docker bridges and mesh addresses are dropped
+	// first, DNS included: port 53 is no way into another environment, the
+	// control plane or another platform (a resolver deployed as a service).
+	// The one mesh address that stays open for DNS is Tailscale's local
+	// resolver (100.100.100.100, answered by tailscaled itself, never a
+	// peer), for a host whose resolv.conf points there.
+	for _, r := range dns {
+		r.Dst = single(TailscaleResolver)
+		egress = append(egress, r)
+	}
+	for _, p := range Mesh {
 		egress = append(egress, Rule{Dst: p, Verdict: "drop"})
 	}
 	for _, br := range bridges {
@@ -424,6 +433,13 @@ func Build(spec Spec) Ruleset {
 	// another platform's container. Matched by name so a swarm whose
 	// default-addr-pool is outside the private ranges stays closed.
 	egress = append(egress, Rule{OIFPrefix: "br-", Verdict: "drop"}, Rule{OIF: "docker0", Verdict: "drop"}, Rule{OIF: DockerGWBridge, Verdict: "drop"})
+	// Then DNS to any other resolver: Docker's embedded resolver forwards
+	// queries from the container's namespace to the host's upstreams, which
+	// are often on the LAN or the metadata address (GCP 169.254.169.254:53).
+	egress = append(egress, dns...)
+	for _, p := range Metadata {
+		egress = append(egress, Rule{Dst: p, Verdict: "drop"})
+	}
 	allow := slices.Clone(spec.AllowPrivate)
 	slices.SortFunc(allow, comparePrefix)
 	for _, p := range slices.Compact(allow) {

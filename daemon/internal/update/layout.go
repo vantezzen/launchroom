@@ -31,6 +31,12 @@ import (
 //	guard/trust.json                 the release identity (written by the installer)
 //	guard/update/<task>/bundle/      the bundle the supervisor verified itself
 //	guard/update/<task>/backup/      the managed files before the update
+//	guard/update/<task>/status.json  the outcome (the copy `update-rollback` trusts)
+//
+// A manual update (RunLocal: ./launchroom update, an installer re-run) keeps
+// ALL of its state there, on every install: plan.json, status.json,
+// bundle/, backup/ and diagnostics/. Nothing the admin runs is ever staged
+// where launchroomd can write.
 const (
 	dirGuard      = "guard"
 	fileBundleTar = "bundle.tar.gz"
@@ -54,6 +60,22 @@ func updateDir(dataDir string) string { return filepath.Join(dataDir, dirUpdate)
 
 func taskDir(dataDir string, id state.TaskID) string {
 	return filepath.Join(dataDir, dirUpdate, dirTasks, string(id))
+}
+
+// guardTaskDir is the supervisor's own directory for a task, below the
+// install folder and outside launchroomd's data directory.
+func guardTaskDir(projectDir string, id state.TaskID) string {
+	return filepath.Join(projectDir, dirGuard, dirUpdate, string(id))
+}
+
+// stateDir is where the task's backup, diagnostics and (manual) status
+// live: the guard directory for a manual update, launchroomd's task
+// directory otherwise.
+func (p *Plan) stateDir() string {
+	if p.Manual {
+		return guardTaskDir(p.ProjectDir, p.TaskID)
+	}
+	return taskDir(p.DataDir, p.TaskID)
 }
 
 // Running is written by every launchroomd after its first successful signed
@@ -123,7 +145,9 @@ type Plan struct {
 	InstallTimeout Duration `json:"installTimeout"`
 	HealthTimeout  Duration `json:"healthTimeout"`
 	// Manual: started on the host by the admin (`./launchroom update`, an
-	// installer re-run), not by a task. No signed bundle is re-verified
+	// installer re-run), not by a task. Only ever built in memory by
+	// RunLocal and FinishRollback: a plan file that says manual is refused
+	// (launchroomd writes plan files). No signed bundle is re-verified
 	// (the installer did that, or the admin chose an unsigned one), a
 	// failed database copy only skips the database rollback, and health is
 	// "launchroomd runs and talks to the dashboard" whatever its version.
@@ -259,7 +283,11 @@ func removePending(dataDir string, id state.TaskID) {
 }
 
 func pruneTaskDirs(dataDir string, current state.TaskID) {
-	root := filepath.Join(updateDir(dataDir), dirTasks)
+	pruneDirs(filepath.Join(updateDir(dataDir), dirTasks), current)
+}
+
+// pruneDirs keeps the newest task directories below root (and current).
+func pruneDirs(root string, current state.TaskID) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return

@@ -197,7 +197,7 @@ final readonly class TransferTasks
             transfer: TransferTarget::of($transfer),
             workload: $workloadId,
             snapshot: $snapshot,
-            destination: $destination instanceof BackupDestination ? $this->backupTasks->destination($destination) : null,
+            destination: $destination instanceof BackupDestination ? $this->backupTasks->destination($destination, $server) : null,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'), $destination);
     }
 
@@ -211,7 +211,7 @@ final readonly class TransferTasks
             volume: $volumeId,
             consistency: $snapshot === null ? $consistency : null,
             snapshot: $snapshot,
-            destination: $destination instanceof BackupDestination ? $this->backupTasks->destination($destination) : null,
+            destination: $destination instanceof BackupDestination ? $this->backupTasks->destination($destination, $server) : null,
         ), config()->integer('launchroom.transfers.task_timeout_seconds'), $destination);
     }
 

@@ -9,6 +9,7 @@ use App\Data\Protocol\V1\LogChunk as LogChunkData;
 use App\Data\Protocol\V1\LogLine;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentStatus;
 use App\Enums\LogSourceKind;
 use App\Events\LogChunksStored;
 use App\Exceptions\DomainRuleViolation;
@@ -43,6 +44,13 @@ use Illuminate\Support\Facades\Log;
  * Every chunk is stored with its scope for search (project, environment and
  * service of its deployment), whether it is runtime output (workload chunks
  * and live tails), its counts and each line's guessed level (docs/08 §12).
+ *
+ * Build and deploy output is not pruned like runtime lines (PruneBuildLogs
+ * keeps it for months), so its ingestion is bounded (docs/15 §7): chunks of
+ * a task, or of a deployment that failed, was cancelled or superseded, more
+ * than `launchroom.logs.late_minutes` after it ended are dropped, and so are
+ * non-runtime chunks beyond `max_source_mb` per deployment (per task for a
+ * task without one). A server's own sequence numbers can't get around it.
  */
 final readonly class StoreLogBatch
 {
@@ -58,6 +66,10 @@ final readonly class StoreLogBatch
         $rows = [];
         $stored = [];
         $scopes = [];
+        /** @var array<string, int> $budgets bytes left per source of non-runtime lines */
+        $budgets = [];
+        /** @var array<string, bool> $late */
+        $late = [];
 
         foreach ($batch->chunks as $chunk) {
             /** @var LogChunkData $chunk */
@@ -93,17 +105,51 @@ final readonly class StoreLogBatch
                 return $data;
             }, $chunk->lines);
 
-            $rows[] = LogChunkRow::build(
+            $sourceKey = $chunk->source->kind->value.':'.$chunk->source->id;
+
+            if ($late[$sourceKey] ??= $this->endedLongAgo($chunk, $taskId, $deploymentId)) {
+                Log::warning('Dropped log chunk shipped long after its task or deployment ended.', [
+                    'server' => $server->public_id,
+                    'kind' => $chunk->source->kind->value,
+                    'source' => $chunk->source->id,
+                ]);
+
+                continue;
+            }
+
+            $runtime = $tail || ($chunk->source->kind === LogSourceKind::Workload && $section === null);
+            $row = LogChunkRow::build(
                 $server->team_id,
                 $server->id,
                 $chunk->source->kind,
                 $chunk->source->id,
                 $chunk->seq,
                 $lines,
-                $tail || ($chunk->source->kind === LogSourceKind::Workload && $section === null),
+                $runtime,
                 $deploymentId === null ? null : ($scopes[$deploymentId] ??= $this->scope($deploymentId)),
                 $taskId,
             );
+
+            if (! $runtime) {
+                $budgetKey = $deploymentId !== null ? "d:{$deploymentId}" : "t:{$taskId}";
+                $budgets[$budgetKey] ??= $this->budget($deploymentId, $taskId);
+                $bytes = is_int($row['bytes']) ? $row['bytes'] : 0;
+
+                if ($bytes > $budgets[$budgetKey]) {
+                    Log::warning('Dropped log chunk beyond the stored log limit of its deployment or task.', [
+                        'server' => $server->public_id,
+                        'kind' => $chunk->source->kind->value,
+                        'source' => $chunk->source->id,
+                    ]);
+                    $budgets[$budgetKey] = 0;
+
+                    continue;
+                }
+
+                $budgets[$budgetKey] -= $bytes;
+            }
+
+            $rows[] = $row;
             $stored[] = $chunk;
         }
 
@@ -160,6 +206,39 @@ final readonly class StoreLogBatch
             : null;
 
         return [$task->id, $task->deployment_id, $task->type === DaemonTaskType::Logs, is_int($command) ? $command : null];
+    }
+
+    /**
+     * Whether the chunk's task, or its deployment (when it failed, was
+     * cancelled or superseded), ended more than `late_minutes` ago. A live
+     * deployment's later lines (startup output of a new replica) still count.
+     */
+    private function endedLongAgo(LogChunkData $chunk, ?int $taskId, ?int $deploymentId): bool
+    {
+        $before = now()->subMinutes(config()->integer('launchroom.logs.late_minutes'));
+
+        return match ($chunk->source->kind) {
+            LogSourceKind::Task => $taskId !== null && DaemonTask::query()->whereKey($taskId)->where('finished_at', '<', $before)->exists(),
+            LogSourceKind::Deployment => $deploymentId !== null && Deployment::query()->whereKey($deploymentId)
+                ->whereIn('status', array_map(static fn (DeploymentStatus $status): string => $status->value, DeploymentStatus::terminal()))
+                ->where('finished_at', '<', $before)
+                ->exists(),
+            LogSourceKind::Workload => false,
+        };
+    }
+
+    /**
+     * Bytes of build/deploy lines a deployment (or a task without one) may
+     * still store.
+     */
+    private function budget(?int $deploymentId, ?int $taskId): int
+    {
+        $query = LogChunk::query()->where('runtime', false);
+        $query = $deploymentId !== null
+            ? $query->where('deployment_id', $deploymentId)
+            : $query->whereNull('deployment_id')->where('daemon_task_id', $taskId);
+
+        return max(0, config()->integer('launchroom.logs.max_source_mb') * 1024 * 1024 - (int) $query->sum('bytes'));
     }
 
     /**

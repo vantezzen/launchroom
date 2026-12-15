@@ -26,12 +26,14 @@ use App\Support\S3\S3Location;
  *
  * Residual risk (documented in docs/14 §3): DNS could change between this
  * check and restic's own lookup. The check is repeated before every
- * dashboard-side restic run.
+ * dashboard-side restic run; launchroomd checks every address restic
+ * connects to itself (`privateNetwork` in the task's destination).
  */
 final readonly class EndpointGuard
 {
     public function __construct(
         private DnsResolver $resolver,
+        private UrlGuard $guard,
     ) {}
 
     /**
@@ -66,8 +68,8 @@ final readonly class EndpointGuard
      * The instance-owner override (R5) opens LAN, mesh and other private
      * ranges, never the control plane itself: loopback, link-local (cloud
      * metadata), unspecified, multicast and IPv4-embedding IPv6 addresses,
-     * and the control plane's own compose service names, are refused even
-     * then. Hosts that don't resolve here are left to restic (it fails).
+     * and the control plane's own compose service names and networks
+     * (UrlGuard::refusesAddress), are refused even then. Hosts that don't resolve here are left to restic (it fails).
      *
      * @throws DomainRuleViolation
      */
@@ -86,7 +88,7 @@ final readonly class EndpointGuard
         foreach (IpClassifier::isIp($host) ? [$host] : $this->resolver->resolve($host) as $ip) {
             $range = IpClassifier::blockedRange($ip);
 
-            if ($range !== null && ! in_array($range, UrlGuard::PRIVATE_RANGES, true)) {
+            if (($range !== null && ! in_array($range, UrlGuard::PRIVATE_RANGES, true)) || $this->guard->refusesAddress($ip)) {
                 throw DomainRuleViolation::on('endpoint', 'Backup destinations cannot be on loopback, link-local (cloud metadata) or other reserved addresses, even on a private network.');
             }
         }

@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Removes a member, or lets a member leave. The last owner can do neither.
+ * Their API tokens of the team and the invitations they sent to it go too.
  */
 final readonly class RemoveMember
 {
     public function __construct(
         private RecordAuditEvent $audit,
+        private RevokeInviterInvitations $revokeInvitations,
     ) {}
 
     public function handle(User $actor, Membership $membership, AuditActor $auditActor): void
@@ -56,6 +58,10 @@ final readonly class RemoveMember
 
             // Their API tokens of this team die with the membership (docs/16 §1.1).
             ApiToken::query()->ownedBy($user)->where('team_id', $membership->team_id)->delete();
+
+            // So do their open invitations: an invitation must not bring
+            // them (or a second address of theirs) back (docs/09 R9).
+            $this->revokeInvitations->handle($user->id, $membership->team_id, null, $auditActor);
 
             if ($user->current_team_id === $membership->team_id) {
                 $next = Membership::query()->where('user_id', $user->id)->orderBy('id')->value('team_id');

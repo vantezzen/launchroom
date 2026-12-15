@@ -17,6 +17,12 @@
 	}
 
 	frankenphp {
+		# More PHP threads start on demand (up to what memory_limit and the
+		# container's memory allow) when every thread is busy, e.g. with
+		# API log streams, so launchroomd's /daemon/v1 calls and the
+		# dashboard keep threads. Open streams are capped in the app too
+		# (api.streams, docs/16 §2.3).
+		max_threads auto
 		{$FRANKENPHP_CONFIG}
 	}
 

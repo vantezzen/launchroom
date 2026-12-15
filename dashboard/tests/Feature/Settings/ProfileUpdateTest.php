@@ -7,8 +7,8 @@ use App\Enums\TeamRole;
 use App\Models\AuditEvent;
 use App\Models\Team;
 use App\Models\User;
+use App\Notifications\ConfirmEmailChangeNotification;
 use App\Notifications\EmailChangedNotification;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 
@@ -27,8 +27,10 @@ test('the settings list URL shows the profile page', function (): void {
     $this->get('/settings')->assertOk();
 });
 
-test('profile information can be updated', function (): void {
-    $user = User::factory()->create();
+test('profile information can be updated; a new e-mail waits for confirmation', function (): void {
+    config(['mail.default' => 'smtp']);
+    Notification::fake();
+    $user = User::factory()->create(['email' => 'old@example.com']);
 
     $this->actingAs($user)
         ->patch(route('profile.update'), [
@@ -42,8 +44,9 @@ test('profile information can be updated', function (): void {
     $user->refresh();
 
     expect($user->name)->toBe('Test User')
-        ->and($user->email)->toBe('test@example.com')
-        ->and($user->email_verified_at)->toBeNull();
+        ->and($user->email)->toBe('old@example.com')
+        ->and($user->pending_email)->toBe('test@example.com')
+        ->and($user->email_verified_at)->not->toBeNull();
 });
 
 test('email verification status is unchanged when the email address is unchanged', function (): void {
@@ -84,7 +87,8 @@ test('correct password must be provided to delete account', function (): void {
     expect($user->fresh())->not->toBeNull();
 });
 
-test('changing the email needs the current password, re-verification and notifies the old address (L6)', function (): void {
+test('changing the email needs the current password, confirmation of the new address and notifies the old address (L6)', function (): void {
+    config(['mail.default' => 'smtp']);
     Notification::fake();
     $user = User::factory()->create(['email' => 'old@example.com']);
 
@@ -94,19 +98,37 @@ test('changing the email needs the current password, re-verification and notifie
     $this->actingAs($user)->from(route('profile.edit'))
         ->patch(route('profile.update'), ['name' => $user->name, 'email' => 'attacker@example.com', 'current_password' => 'wrong'])
         ->assertSessionHasErrors('current_password');
-    expect($user->refresh()->email)->toBe('old@example.com');
+    expect($user->refresh()->email)->toBe('old@example.com')
+        ->and($user->pending_email)->toBeNull();
 
-    // Name-only edits don't need it.
-    $this->actingAs($user)->patch(route('profile.update'), ['name' => 'Renamed', 'email' => 'OLD@example.com'])->assertSessionHasNoErrors();
+    // Name-only edits don't need it, and a case-only "change" is none.
+    $this->actingAs($user)->patch(route('profile.update'), ['name' => 'Renamed', 'email' => ' OLD@example.com'])->assertSessionHasNoErrors();
+    expect($user->refresh()->email)->toBe('old@example.com')
+        ->and($user->pending_email)->toBeNull();
 
     $this->actingAs($user)
         ->patch(route('profile.update'), ['name' => 'Renamed', 'email' => 'new@example.com', 'current_password' => 'password'])
         ->assertSessionHasNoErrors();
 
+    expect($user->refresh()->email)->toBe('old@example.com')
+        ->and($user->pending_email)->toBe('new@example.com')
+        ->and($user->hasVerifiedEmail())->toBeTrue();
+
+    $url = null;
+    Notification::assertSentOnDemand(ConfirmEmailChangeNotification::class, function (ConfirmEmailChangeNotification $notification, array $channels, AnonymousNotifiable $notifiable) use (&$url): bool {
+        $url = $notification->url;
+
+        return $notifiable->routes['mail'] === 'new@example.com';
+    });
+    Notification::assertSentOnDemand(EmailChangedNotification::class, fn (EmailChangedNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com' && $notification->pending);
+    expect(AuditEvent::query()->where('action', AuditAction::AccountEmailChangeRequested->value)->where('subject_id', (string) $user->id)->exists())->toBeTrue();
+
+    $this->actingAs($user)->get((string) $url)->assertRedirect(route('profile.edit'));
+
     expect($user->refresh()->email)->toBe('new@example.com')
-        ->and($user->email_verified_at)->toBeNull();
-    Notification::assertSentOnDemand(EmailChangedNotification::class, fn ($notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com');
-    Notification::assertSentTo($user, VerifyEmail::class);
+        ->and($user->pending_email)->toBeNull()
+        ->and($user->hasVerifiedEmail())->toBeTrue();
+    Notification::assertSentOnDemand(EmailChangedNotification::class, fn (EmailChangedNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com' && ! $notification->pending);
     expect(AuditEvent::query()->where('action', AuditAction::AccountEmailChanged->value)->where('subject_id', (string) $user->id)->exists())->toBeTrue();
 });
 

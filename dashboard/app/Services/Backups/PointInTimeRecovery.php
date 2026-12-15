@@ -131,6 +131,7 @@ final readonly class PointInTimeRecovery
             'RESTIC_PASSWORD' => $credentials->repositoryPassword,
         ]);
 
+        $privateNetwork = BackupTasks::privateNetwork($destination, $server);
         $spec = [
             'directory' => $this->archiveDirectory($version),
             'destination' => array_filter([
@@ -139,6 +140,7 @@ final readonly class PointInTimeRecovery
                 'bucket' => $destination->bucket,
                 'region' => $destination->region,
                 'prefix' => trim($destination->prefix, '/') === '' ? null : trim($destination->prefix, '/'),
+                'privateNetwork' => $privateNetwork,
                 'credentials' => ['sealed' => $sealed],
             ], static fn (mixed $value): bool => $value !== null),
             'tags' => $this->walTags($archive->serviceInstance, withIdentity: true),
@@ -149,6 +151,8 @@ final readonly class PointInTimeRecovery
         $fingerprint = hash('sha256', implode('|', [
             $destination->public_id, $destination->endpoint, $destination->bucket, $destination->region ?? '', $destination->prefix,
             hash('sha256', $this->raw($destination->getRawOriginal('credentials'))), hash('sha256', $this->raw($destination->getRawOriginal('repository_password'))),
+            // Only when set, so existing fingerprints stay as they were.
+            ...($privateNetwork === true ? ['private'] : []),
         ]));
 
         return ['spec' => $spec, 'fingerprint' => $fingerprint];

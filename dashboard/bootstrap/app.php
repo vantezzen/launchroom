@@ -5,10 +5,13 @@ declare(strict_types=1);
 use App\Exceptions\DomainRuleViolation;
 use App\Http\Api\ApiExceptionRenderer;
 use App\Http\Errors\ErrorPageRenderer;
+use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ProtectTwoFactorSecrets;
 use App\Http\Middleware\RespectInstanceFreeze;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ThrottlePasswordResets;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\UseDashboardOrigin;
 use App\Http\Routing\RouteFamily;
@@ -91,8 +94,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // dashboard, whose port is published on 127.0.0.1 only, so requests
         // arrive from the Docker bridge gateway. Trust X-Forwarded-* from
         // private ranges only, for the client IP (rate limits, audit) and the
-        // https scheme (docs/11 §2, docs/05 §4).
-        $middleware->trustProxies(at: ['127.0.0.1/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7']);
+        // https scheme (docs/11 §2, docs/05 §4). Only For, Host and Proto:
+        // the edge sets exactly those and deletes X-Forwarded-Port/-Prefix
+        // and Forwarded, so those are never trusted (generated URLs would
+        // follow a client's port or prefix).
+        $middleware->trustProxies(
+            at: ['127.0.0.1/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7'],
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PROTO,
+        );
 
         // `throttle:N,M` counts per user (or IP) and route, not per user alone.
         $middleware->alias(['throttle' => ThrottleRequestsPerRoute::class]);
@@ -109,6 +118,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             RespectInstanceFreeze::class.':web',
+            // Account protections (docs/09 R10): sessions end after a
+            // credential change elsewhere, two-factor secrets need a recent
+            // sign-in, and Fortify's reset routes are throttled.
+            EnsureSessionIsCurrent::class,
+            ProtectTwoFactorSecrets::class,
+            ThrottlePasswordResets::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

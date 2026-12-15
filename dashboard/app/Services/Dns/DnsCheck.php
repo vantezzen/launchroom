@@ -32,21 +32,24 @@ final readonly class DnsCheck
      */
     public function wildcard(string $domain, array $expected): DnsCheckData
     {
-        return $this->check('lr-check-'.bin2hex(random_bytes(4)).'.'.$domain, $expected, wildcard: true);
+        return $this->check('lr-check-'.bin2hex(random_bytes(4)).'.'.$domain, $expected, wildcard: true, teamId: null);
     }
 
     /**
+     * A team's domain passes the HTTP check only through one of that
+     * team's servers ($teamId); null for install-wide names.
+     *
      * @param  list<string>  $expected
      */
-    public function hostname(string $hostname, array $expected): DnsCheckData
+    public function hostname(string $hostname, array $expected, ?int $teamId = null): DnsCheckData
     {
-        return $this->check($hostname, $expected, wildcard: false);
+        return $this->check($hostname, $expected, wildcard: false, teamId: $teamId);
     }
 
     /**
      * @param  list<string>  $expected
      */
-    private function check(string $hostname, array $expected, bool $wildcard): DnsCheckData
+    private function check(string $hostname, array $expected, bool $wildcard, ?int $teamId): DnsCheckData
     {
         $hostname = Hostname::normalize($hostname);
         $lookup = $this->resolver->lookup($hostname);
@@ -63,7 +66,7 @@ final readonly class DnsCheck
         // Only when nothing points at us directly: a mix stays a mismatch
         // (some visitors would land on the other address).
         $reach = $lookup->status !== DnsLookupStatus::Error && $addresses !== [] && $ours === []
-            ? $this->reachability->check($hostname, $addresses)
+            ? $this->reachability->check($hostname, $addresses, $teamId)
             : null;
         $via = $proxy === null ? $resolved : "{$proxy}’s proxy";
 

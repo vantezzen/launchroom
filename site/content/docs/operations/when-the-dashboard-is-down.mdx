@@ -128,6 +128,6 @@ Pulls the images pinned in `.env` again and restarts launchroom. It backs up the
 ./launchroom reset-password you@example.com
 ```
 
-Prints a link to choose a new password for that account. The link works once and expires after 60 minutes, and a newer link replaces an older one. Creating it signs the account out of "remember me" sessions. Two-factor authentication still applies when you sign in. The link is the only secret it prints, and the audit log records that it was created.
+Prints a link to choose a new password for that account. The link works once and expires after 60 minutes, and a newer link replaces an older one. Creating it signs the account out everywhere, "remember me" sessions included, and counts its e-mail address as confirmed. Two-factor authentication still applies when you sign in. The link is the only secret it prints, and the audit log records that it was created.
 
 Use it when the dashboard can't send email. Without a mail setup, **Forgot password?** on the sign-in page points here too.

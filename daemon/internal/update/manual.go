@@ -36,6 +36,13 @@ import (
 // (FinishRollback) repeats the rollback of an update whose rollback stopped
 // half-way. Both run in a container the admin starts on the host with the
 // Docker socket and the install folder mounted at its own path.
+//
+// launchroomd keeps running during a manual update and can write its data
+// directory, so a manual update stages its plan, the bundle copy, the
+// backup, the diagnostics and its status in guard/update/<task>/ (0700,
+// never mounted into launchroomd), and FinishRollback only trusts state
+// from there (or, on an install without dockerd-guard, where launchroomd
+// has the Docker socket anyway, from the data directory).
 
 const (
 	// cpProject and cpDaemonService are the control plane's compose project
@@ -128,7 +135,7 @@ func FilterInstallEnv(env []string) ([]string, error) {
 }
 
 // RunLocal runs a manual control-plane update and returns its status (also
-// written to data/daemon/update/tasks/<task>/status.json).
+// written to guard/update/<task>/status.json).
 func RunLocal(ctx context.Context, o LocalOptions) (Status, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
@@ -158,6 +165,13 @@ func RunLocal(ctx context.Context, o LocalOptions) (Status, error) {
 		return Status{}, err
 	}
 	dataDir := filepath.Join(dir, "data", "daemon")
+	if o.BundleDir != "" {
+		b := filepath.Clean(o.BundleDir)
+		if !filepath.IsAbs(b) || b == filepath.Join(dir, "data") || strings.HasPrefix(b, filepath.Join(dir, "data")+"/") {
+			// Other containers (launchroomd among them) write below data/.
+			return Status{}, fmt.Errorf("the bundle %s must not be inside the install's data folder", o.BundleDir)
+		}
+	}
 	if p, _ := readPending(dataDir); p != nil {
 		if _, err := readStatus(dataDir, p.TaskID); err != nil {
 			return Status{}, fmt.Errorf("an update started from the dashboard is still running (%s to %s); wait for it to finish", p.From, p.To)
@@ -179,8 +193,8 @@ func RunLocal(ctx context.Context, o LocalOptions) (Status, error) {
 		ComposeImage: state.ImageRef(dotenv["LR_COMPOSE_IMAGE"]), Manual: true, InstallArgs: args, InstallEnv: env,
 		InstallTimeout: Duration(defaultCPInstallTimeout), HealthTimeout: Duration(o.HealthTimeout),
 	}
-	tdir := taskDir(dataDir, id)
-	if err := os.MkdirAll(tdir, 0o700); err != nil {
+	tdir, err := privateTaskDir(dir, id)
+	if err != nil {
 		return Status{}, err
 	}
 	if o.BundleDir != "" {
@@ -207,14 +221,14 @@ func RunLocal(ctx context.Context, o LocalOptions) (Status, error) {
 	if err := writeJSON(filepath.Join(tdir, filePlan), plan); err != nil {
 		return Status{}, err
 	}
-	pruneTaskDirs(dataDir, id)
+	pruneDirs(filepath.Dir(tdir), id)
 	s := &Supervisor{API: o.API, Log: o.Log, Now: o.Now, Poll: o.Poll}
 	if s.Poll <= 0 {
 		s.Poll = 2 * time.Second
 	}
 	st := s.run(ctx, &plan)
 	st.TaskID, st.Scope, st.From, st.To, st.FinishedAt, st.Manual = plan.TaskID, plan.Scope, plan.From, plan.To, s.Now().UTC(), true
-	return st, writeStatus(dataDir, st)
+	return st, writeJSON(filepath.Join(tdir, fileStatus), st)
 }
 
 // FinishOptions configure FinishRollback.
@@ -244,35 +258,43 @@ type FailedRollback struct {
 
 // FindFailedRollback returns the newest update in the install folder dir
 // whose rollback failed (or the one named by id).
+//
+// Only state launchroomd cannot write counts: guard/update/<task>/ (the
+// status, backup and plan of manual updates, and the supervisor's own
+// status and backup of every update on a guarded install). The data
+// directory's task folders are read only on an install without
+// dockerd-guard, where launchroomd has the Docker socket anyway.
 func FindFailedRollback(dir string, id state.TaskID) (FailedRollback, error) {
 	cp := isControlPlaneDir(dir)
-	dataDir := installDataDir(dir)
-	root := filepath.Join(dataDir, dirUpdate, dirTasks)
-	entries, err := os.ReadDir(root)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return FailedRollback{}, err
+	roots := []string{filepath.Join(dir, dirGuard, dirUpdate)}
+	if !Guarded(dir) {
+		roots = append(roots, filepath.Join(installDataDir(dir), dirUpdate, dirTasks))
 	}
 	var found []FailedRollback
-	for _, e := range entries {
-		tid := state.TaskID(e.Name())
-		if !e.IsDir() || tid.Validate() != nil || (id != "" && tid != id) {
-			continue
+	seen := map[state.TaskID]bool{}
+	for _, root := range roots {
+		entries, err := os.ReadDir(root)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return FailedRollback{}, err
 		}
-		st, err := readStatus(dataDir, tid)
-		if err != nil || !st.rollbackFailed() {
-			continue
+		for _, e := range entries {
+			tid := state.TaskID(e.Name())
+			if !e.IsDir() || tid.Validate() != nil || (id != "" && tid != id) || seen[tid] {
+				continue
+			}
+			tdir := filepath.Join(root, e.Name())
+			var st Status
+			if err := readJSON(filepath.Join(tdir, fileStatus), &st); err != nil || !st.rollbackFailed() || st.TaskID != tid {
+				continue
+			}
+			seen[tid] = true
+			f := FailedRollback{Status: st, Dir: tdir, Backup: filepath.Join(tdir, dirBackup)}
+			if cp {
+				_, derr := os.Stat(filepath.Join(dir, "data", "postgres", filepath.Base(pgDump)))
+				f.Dump = derr == nil
+			}
+			found = append(found, f)
 		}
-		f := FailedRollback{Status: st, Dir: taskDir(dataDir, tid), Backup: filepath.Join(taskDir(dataDir, tid), dirBackup)}
-		// On a guarded install the supervisor kept the backup outside
-		// launchroomd's reach; only that copy is trusted.
-		if Guarded(dir) && !st.Manual {
-			f.Backup = filepath.Join(dir, dirGuard, dirUpdate, string(tid), dirBackup)
-		}
-		if cp {
-			_, derr := os.Stat(filepath.Join(dir, "data", "postgres", filepath.Base(pgDump)))
-			f.Dump = derr == nil
-		}
-		found = append(found, f)
 	}
 	if len(found) == 0 {
 		return FailedRollback{}, ErrNothingToFinish
@@ -319,9 +341,13 @@ func FinishRollback(ctx context.Context, o FinishOptions) (Status, error) {
 	if isControlPlaneDir(dir) {
 		p.Project = cpProject
 	}
-	// The docker CLI image of the version being restored.
+	// The docker CLI image of the version being restored, else the one the
+	// install's .env pins now, else the task's plan (all from places
+	// FindFailedRollback trusts).
 	if old, err := readDotEnv(filepath.Join(f.Backup, ".env")); err == nil && old["LR_COMPOSE_IMAGE"] != "" {
 		p.ComposeImage = state.ImageRef(old["LR_COMPOSE_IMAGE"])
+	} else if cur, err := readDotEnv(filepath.Join(dir, ".env")); err == nil && cur["LR_COMPOSE_IMAGE"] != "" {
+		p.ComposeImage = state.ImageRef(cur["LR_COMPOSE_IMAGE"])
 	} else {
 		var plan Plan
 		if err := readJSON(filepath.Join(f.Dir, filePlan), &plan); err == nil {
@@ -345,7 +371,7 @@ func FinishRollback(ctx context.Context, o FinishOptions) (Status, error) {
 	if st.Outcome == OutcomeRolledBack {
 		st.Error = fmt.Sprintf("rolled back to %s by hand after the automatic rollback failed: %s", f.Status.From, cause)
 	}
-	if err := writeStatus(p.DataDir, st); err != nil {
+	if err := writeJSON(filepath.Join(f.Dir, fileStatus), st); err != nil {
 		return st, err
 	}
 	return st, nil
@@ -500,7 +526,7 @@ func (s *Supervisor) saveDiagnostics(ctx context.Context, p *Plan) Diagnostics {
 		s.Log.Warn("could not save diagnostics", "err", err)
 		return d
 	}
-	dir := filepath.Join(taskDir(p.DataDir, p.TaskID), dirDiag)
+	dir := filepath.Join(p.stateDir(), dirDiag)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return d
 	}

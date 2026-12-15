@@ -35,6 +35,10 @@ use SensitiveParameter;
  * authenticate bundles; a restore derives it from the passphrase, so
  * someone with the bucket and the recovery kit but without the passphrase
  * can neither forge a bundle nor pair it with another database dump.
+ *
+ * Opening a format-1 bundle (no MAC, no binding) needs an explicit
+ * `$acceptUnauthenticated`: anyone can seal one, so accepting it silently
+ * would be a downgrade around format 2 (docs/14 §9.6).
  */
 final class RecoveryKey
 {
@@ -132,23 +136,35 @@ final class RecoveryKey
     }
 
     /**
-     * @throws RuntimeException when the bundle is malformed, not authentic or the passphrase is wrong
+     * @throws RuntimeException when the bundle is malformed, not authentic, unauthenticated without $acceptUnauthenticated or the passphrase is wrong
      */
-    public static function open(string $bundle, #[SensitiveParameter] string $passphrase): string
+    public static function open(string $bundle, #[SensitiveParameter] string $passphrase, bool $acceptUnauthenticated = false): string
     {
-        return self::openBound($bundle, $passphrase)[0];
+        return self::openBound($bundle, $passphrase, $acceptUnauthenticated)[0];
+    }
+
+    /**
+     * The bundle's `format` without opening it (null: not a bundle).
+     */
+    public static function formatOf(string $bundle): ?string
+    {
+        $decoded = json_decode($bundle, true, 8);
+        $format = is_array($decoded) ? ($decoded['format'] ?? null) : null;
+
+        return $format === self::FORMAT || $format === self::FORMAT_BOUND ? $format : null;
     }
 
     /**
      * Opens a bundle file with the passphrase and returns its plaintext and
      * binding (null for format 1, which has none). A format-2 bundle whose
-     * MAC does not verify is refused before it is opened.
+     * MAC does not verify is refused before it is opened; a format-1 bundle
+     * is refused unless the caller accepts unauthenticated bundles.
      *
      * @return array{0: string, 1: array{run: string, databaseSnapshot: string}|null}
      *
-     * @throws RuntimeException when the bundle is malformed, not authentic or the passphrase is wrong
+     * @throws RuntimeException when the bundle is malformed, not authentic, unauthenticated without $acceptUnauthenticated or the passphrase is wrong
      */
-    public static function openBound(string $bundle, #[SensitiveParameter] string $passphrase): array
+    public static function openBound(string $bundle, #[SensitiveParameter] string $passphrase, bool $acceptUnauthenticated = false): array
     {
         try {
             $decoded = json_decode($bundle, true, 8, JSON_THROW_ON_ERROR);
@@ -159,6 +175,10 @@ final class RecoveryKey
         if (! is_array($decoded) || ! in_array($decoded['format'] ?? null, [self::FORMAT, self::FORMAT_BOUND], true) || ! is_array($decoded['kdf'] ?? null)
             || ! is_string($decoded['publicKey'] ?? null) || ! is_string($decoded['sealed'] ?? null)) {
             throw new RuntimeException('The key bundle has an unknown format.');
+        }
+
+        if ($decoded['format'] === self::FORMAT && ! $acceptUnauthenticated) {
+            throw new RuntimeException('The key bundle is not authenticated (format 1): its database snapshot can’t be checked against it.');
         }
 
         $kdf = self::kdf($decoded['kdf']);

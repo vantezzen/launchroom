@@ -6,6 +6,8 @@ namespace App\Actions\Teams;
 
 use App\Actions\RemoteAccess\EndRemoteAccess;
 use App\Actions\Sessions\EndSession;
+use App\Data\Audit\AuditActor;
+use App\Enums\ActorType;
 use App\Enums\TaskBackedAccessStatus;
 use App\Enums\TeamRole;
 use App\Events\Teams\MemberAccessChanged;
@@ -25,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  * team (or the install) would be left with nobody who can manage servers,
  * members, backups or the recovery kit.
  *
- * Live sessions and temporary accesses are ended before the user row goes:
+ * Live sessions and temporary accesses are ended, and the invitations they
+ * sent revoked, before the user row goes:
  * their rows cascade with it, so MemberAccessChanged (dispatched after
  * commit) would find nothing left to end on the server.
  */
@@ -34,6 +37,7 @@ final readonly class DeleteAccount
     public function __construct(
         private EndSession $endSession,
         private EndRemoteAccess $endAccess,
+        private RevokeInviterInvitations $revokeInvitations,
     ) {}
 
     /**
@@ -89,6 +93,9 @@ final readonly class DeleteAccount
                 ->whereIn('status', TaskBackedAccessStatus::nonTerminal())
                 ->get()
                 ->each(fn (RemoteAccess $access) => $this->endAccess->handle($access, null));
+
+            // Invitations they sent would otherwise outlive them (docs/09 R9).
+            $this->revokeInvitations->handle($user->id, null, null, new AuditActor(ActorType::User, $user->id));
 
             ApiToken::query()->ownedBy($user)->delete();
             $user->delete();

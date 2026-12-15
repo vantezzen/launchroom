@@ -11,14 +11,14 @@ use App\Enums\AuditAction;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Admin escape hatch for a locked-out instance owner (docs/11 §2: run on the
  * server through `./launchroom reset-owner-2fa EMAIL`, i.e. with host access).
  * Removes the owner's TOTP secret and recovery codes; the password stays and
  * they can set two-factor up again (recommended, not required: docs/09 R10).
- * "Remember me" logins are invalidated. Audited.
+ * Every open session and "remember me" login of the owner is signed out
+ * (docs/09 R10). Audited.
  */
 final readonly class ResetOwnerTwoFactor
 {
@@ -30,7 +30,7 @@ final readonly class ResetOwnerTwoFactor
     {
         return DB::transaction(function () use ($email, $actor): User {
             $owner = User::query()
-                ->where('email', Str::lower(trim($email)))
+                ->withEmail($email)
                 ->where('is_instance_owner', true)
                 ->lockForUpdate()
                 ->first();
@@ -43,8 +43,8 @@ final readonly class ResetOwnerTwoFactor
                 'two_factor_secret' => null,
                 'two_factor_recovery_codes' => null,
                 'two_factor_confirmed_at' => null,
-                'remember_token' => Str::random(60),
             ])->save();
+            $owner->endOtherSessions();
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::OwnerTwoFactorReset,

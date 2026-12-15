@@ -54,7 +54,7 @@ func newAccessManager(rt *daemonRuntime) *access.Manager {
 
 // accessRunner returns the runner for "access" tasks, or nil when the local
 // policy turns every kind off or the host can't publish a port.
-func (rt *daemonRuntime) accessRunner(taskInterval time.Duration) *tasks.Runner {
+func (rt *daemonRuntime) accessRunner(taskInterval time.Duration, journal *tasks.Journal) *tasks.Runner {
 	if rt.access == nil || !rt.accessAllowed(state.AccessSSH) && !rt.accessAllowed(state.AccessDatabase) && !rt.accessAllowed(state.AccessVolume) {
 		rt.log.Info("temporary remote access is off on this server", "env", "LR_REMOTE_ACCESS")
 		return nil
@@ -82,6 +82,7 @@ func (rt *daemonRuntime) accessRunner(taskInterval time.Duration) *tasks.Runner 
 		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "access"),
 		Handlers:       map[state.TaskType]tasks.Handler{state.TaskAccess: rt.wakingTask(h)},
 		MaxConcurrent:  accessSlots,
+		Journal:        journal,
 		HeartbeatEvery: accessHeartbeat, MaxHeartbeatFailures: accessHBFails,
 	})
 }

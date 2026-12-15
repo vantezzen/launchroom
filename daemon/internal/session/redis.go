@@ -37,6 +37,9 @@ func redisCommandAllowed(args []string, allowWrites bool) string {
 	if len(args) == 0 {
 		return "Type a command, for example GET mykey."
 	}
+	if !reRedisCommand.MatchString(args[0]) {
+		return "Start with a command name, for example GET mykey. Client options are not available in the data console."
+	}
 	cmd := strings.ToUpper(args[0])
 	if redisDenied[cmd] {
 		return cmd + " is not available in the data console."
@@ -151,7 +154,9 @@ func newRedis(env envMap, ex execer, container string, engine state.DatabaseEngi
 }
 
 func (r *redis) call(ctx context.Context, args ...string) (jsontext.Value, *Result) {
-	argv := append([]string{dbengine.Client(r.engine), "--no-auth-warning", "--json"}, args...)
+	// The host is pinned; args[0] is a command name (redisCommandAllowed,
+	// or launchroomd's own), so no later word is read as an option.
+	argv := append([]string{dbengine.Client(r.engine), "--no-auth-warning", "--json", "-h", "127.0.0.1"}, args...)
 	pr, err := r.p.run(ctx, argv, 0)
 	if err != nil {
 		return nil, failed(err.Error())

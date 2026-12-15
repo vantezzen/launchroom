@@ -2,6 +2,8 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +34,11 @@ func TestSecretsHash(t *testing.T) {
 	c := SecretsHash(map[string]secret.Secret{"A": "1", "B": "3"})
 	if a != b || a == c || a.Validate() != nil {
 		t.Fatalf("hash not deterministic or not value-sensitive: %s %s %s", a, b, c)
+	}
+	// Keyed: the plain digest of the values must not be derivable from it.
+	plain := sha256.Sum256([]byte("A=1\nB=2\n"))
+	if string(a) == hex.EncodeToString(plain[:]) {
+		t.Fatal("secrets hash is an unkeyed SHA-256 of the values")
 	}
 }
 
@@ -170,7 +177,7 @@ func (f *fakeTokens) Token(_ context.Context, scopes []state.RegistryScope, _ st
 func TestRegistryAuthScopes(t *testing.T) {
 	b := New(Options{RegistryHost: "registry.launchroom.internal:5000"})
 	tokens := &fakeTokens{}
-	a := newRegistryAuth("registry.launchroom.internal:5000", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9P0", tokens, b.allowedScope("svc_01J9Z8X7W6V5T4S3R2Q1P0N9N2"))
+	a := newRegistryAuth("registry.launchroom.internal:5000", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9P0", tokens, b.allowedScope(state.BuildInputs{Service: "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N2"}))
 	resp, err := a.FetchToken(t.Context(), &auth.FetchTokenRequest{Host: "registry.launchroom.internal:5000", Scopes: []string{
 		"repository:apps/svc_01j9z8x7w6v5t4s3r2q1p0n9n2:pull,push",
 		"repository:cache/svc_01j9z8x7w6v5t4s3r2q1p0n9n2:pull,push repository:mirror/docker.io/library/node:pull,push",

@@ -1154,14 +1154,16 @@ write_trust() {
 	chmod 0644 "$1"
 }
 
-# write_guard_trust FROM: the same pin in $DIR/guard/trust.json, outside
+# write_guard_trust: the release pin in $DIR/guard/trust.json, outside
 # launchroomd's data folder (D49): the update supervisor verifies a release
-# again against this copy, which launchroomd cannot change. Written once.
+# again against this copy, which launchroomd cannot change. Written once,
+# from the installer's own identity, never copied from data/…/trust.json:
+# launchroomd can write that one, and an install that lacks the guard pin
+# (the supervisor refuses to update it) gets it from this re-run.
 write_guard_trust() {
 	[ ! -e "$DIR/guard/trust.json" ] || return 0
 	mkdir -p "$DIR/guard"
-	cp "$1" "$DIR/guard/trust.json"
-	chmod 0644 "$DIR/guard/trust.json"
+	write_trust "$DIR/guard/trust.json"
 }
 # <<< lib/release.sh
 # >>> lib/host.sh
@@ -2244,7 +2246,7 @@ prepare_folder() {
 	done
 
 	write_trust "$DIR/data/daemon/trust.json"
-	write_guard_trust "$DIR/data/daemon/trust.json"
+	write_guard_trust
 
 	if [ -n "$KIT" ]; then
 		[ -r "$KIT" ] || die "cannot read the recovery kit $KIT"

@@ -274,6 +274,14 @@ enum AuditAction: string
     // Account settings (docs/09 R10).
     case AccountEmailChanged = 'account.email_changed';
     case AccountPasswordChanged = 'account.password_changed';
+    /** A new address waits for confirmation; the old one stays until then. */
+    case AccountEmailChangeRequested = 'account.email_change_requested';
+    case AccountPasswordReset = 'account.password_reset';
+    case AccountTwoFactorEnabled = 'account.two_factor_enabled';
+    case AccountTwoFactorDisabled = 'account.two_factor_disabled';
+    case AccountRecoveryCodesRegenerated = 'account.recovery_codes_regenerated';
+    case AccountPasskeyAdded = 'account.passkey_added';
+    case AccountPasskeyRemoved = 'account.passkey_removed';
     // `./launchroom reset-password` (OD20): a one-time sign-in link printed on the server.
     case SignInLinkIssued = 'account.sign_in_link_issued';
     // Private registries (D91): team sign-in details for upstream registries.

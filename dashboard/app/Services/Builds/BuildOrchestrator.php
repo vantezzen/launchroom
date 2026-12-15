@@ -9,15 +9,18 @@ use App\Data\Deployments\StepOutcome;
 use App\Data\Protocol\V1\BuildResult;
 use App\Data\Services\GitSource;
 use App\Data\Specs\ServiceSpec;
+use App\Enums\BuildCacheScope;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
+use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Exceptions\GitHeadUnavailable;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Scheduling\BuildRoutingFailed;
@@ -39,7 +42,8 @@ use Illuminate\Contracts\Database\Query\Builder;
  * commit (Deploy of staged changes) the branch head is resolved by
  * lookupHead() before the lock, so the GitHub call never runs inside the
  * locked transaction. Workers and crons reuse their parent app's image; an
- * image with the same build key is reused; otherwise one `build` task runs,
+ * image with the same build key from an environment at least as trusted is
+ * reused (reusable()); otherwise one `build` task runs,
  * and a retryable (`transient`) failure gets one new task.
  */
 final readonly class BuildOrchestrator
@@ -223,7 +227,6 @@ final readonly class BuildOrchestrator
                 platform: is_string($platform) ? $platform : null,
                 durationMs: $result->durationMs,
                 summary: $result->summary,
-                secretsHash: $result->secretsHash,
                 attestations: $result->attestations,
             ),
         ])->save();
@@ -310,11 +313,27 @@ final readonly class BuildOrchestrator
             ->first();
     }
 
+    /**
+     * An earlier image with the same build key, built in an environment at
+     * least as trusted ({@see BuildCacheScope}): a lasting environment
+     * reuses lasting builds only, a preview no fork preview's, and a fork
+     * preview's image is reused by that preview alone.
+     */
     private function reusable(Deployment $deployment, string $platform): ?Deployment
     {
         if ($deployment->build_key === null) {
             return null;
         }
+
+        $environment = $deployment->environment;
+        $trusted = Environment::query()
+            ->select('id')
+            ->where('project_id', $environment->project_id)
+            ->where(static fn (Builder $query) => match (BuildCacheScope::of($environment)) {
+                BuildCacheScope::Lasting => $query->where('secrets_withheld', false)->where('kind', '!=', EnvironmentKind::Preview->value),
+                BuildCacheScope::Preview => $query->where('secrets_withheld', false),
+                BuildCacheScope::Fork => $query->where('secrets_withheld', false)->orWhere('id', $environment->id),
+            });
 
         return Deployment::query()
             ->where('team_id', $deployment->team_id)
@@ -322,6 +341,7 @@ final readonly class BuildOrchestrator
             ->where('build_key', $deployment->build_key)
             ->whereNotNull('image')
             ->whereIn('service_instance_id', ServiceInstance::query()->select('id')->where('service_id', $deployment->serviceInstance->service_id))
+            ->whereIn('environment_id', $trusted)
             ->whereNotIn('status', [DeploymentStatus::Failed->value])
             // Images are single-platform; older ones without a recorded platform match.
             ->where(static fn (Builder $query) => $query->whereNull('plan->platform')->orWhere('plan->platform', $platform))

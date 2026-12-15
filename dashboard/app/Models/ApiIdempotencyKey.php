@@ -10,7 +10,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * A stored API response for an `Idempotency-Key` (docs/16 §2.1), per token,
- * kept 24 h. `status` is null while the first request still runs.
+ * kept 24 h. `status` is null while the first request still runs; the
+ * body is encrypted with the app key.
  *
  * @property int $id
  * @property int $personal_access_token_id
@@ -32,6 +33,8 @@ final class ApiIdempotencyKey extends Model
     {
         return [
             'status' => 'integer',
+            // Bodies can hold config values and command lines: encrypted at rest (docs/16 §2.1).
+            'response' => 'encrypted',
             'created_at' => 'datetime',
         ];
     }

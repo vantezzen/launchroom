@@ -12,6 +12,7 @@ use App\Data\Projects\CreateProjectData;
 use App\Data\Protocol\V1\Report;
 use App\Data\Servers\HostFactsData;
 use App\Data\Services\CreateServiceData;
+use App\Enums\DaemonFeature;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\WorkloadRole;
@@ -94,6 +95,8 @@ final class Projects
             'sealing_public_key' => 'x25519:'.base64_encode(sodium_crypto_box_publickey($keypair)),
             'facts' => new HostFactsData('host', 'linux', 'arm64', 4, $memoryMb),
             'public_ipv4' => $ip,
+            // A current launchroomd: preview and fork builds need caches of their own (docs/04 §5).
+            'daemon_features' => [DaemonFeature::BuildCacheScopes->value],
         ]);
 
         return [$server->refresh(), $keypair];

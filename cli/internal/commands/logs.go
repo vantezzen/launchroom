@@ -16,6 +16,7 @@ import (
 	"github.com/vantezzen/launchroom/cli/internal/api"
 	"github.com/vantezzen/launchroom/cli/internal/exitcode"
 	"github.com/vantezzen/launchroom/cli/internal/sse"
+	"github.com/vantezzen/launchroom/cli/internal/text"
 )
 
 func (a *App) logsCmd() *cobra.Command {
@@ -220,7 +221,7 @@ func (a *App) printEntry(e api.LogEntry) {
 // printEntryTo writes one environment log line for humans.
 func (a *App) printEntryTo(w io.Writer, e api.LogEntry) {
 	p := a.Printer
-	msg := e.Message
+	msg := a.safe(e.Message)
 	switch e.Level {
 	case "error":
 		msg = p.Bad(msg)
@@ -231,5 +232,9 @@ func (a *App) printEntryTo(w io.Writer, e api.LogEntry) {
 	if len(ts) >= 19 {
 		ts = ts[11:19]
 	}
-	_, _ = fmt.Fprintf(w, "%s %s %s\n", p.Dim(ts), p.Dim(fmt.Sprintf("%-12s", e.Service)), msg)
+	_, _ = fmt.Fprintf(w, "%s %s %s\n", p.Dim(a.safe(ts)), p.Dim(fmt.Sprintf("%-12s", a.safe(e.Service))), msg)
 }
+
+// safe makes remote text safe to print for humans (text.Terminal): colour
+// stays when the printer colours, other escape sequences become visible.
+func (a *App) safe(s string) string { return text.Terminal(s, a.Printer.Color) }

@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * Changes a channel: name, pause/resume, minimum severity, the deploy news
  * it hears (D124), addresses, a new URL, or a new webhook signing secret
  * (returned once). A blank URL keeps
- * the stored one.
+ * the stored one; a new one turns "allow private hosts" off.
  */
 final readonly class UpdateAlertChannel
 {
@@ -88,6 +88,14 @@ final readonly class UpdateAlertChannel
                 $this->sealed->sealJson($channel, 'secret', new ChannelSecret($target, $signing)->toArray(), $this->sealed->newKey($channel));
                 $channel->target_hint = ChannelUrls::hint($target);
                 $changed[] = $url !== null ? 'url' : 'signingSecret';
+            }
+
+            // An instance owner allowed private hosts for the URL they saw
+            // (SetFallbackChannel, docs/09 R5): a new URL needs that decision
+            // again, so the approval never carries over to another endpoint.
+            if ($url !== null && $channel->allow_private_hosts) {
+                $channel->allow_private_hosts = false;
+                $changed[] = 'allowPrivateHostsOff';
             }
 
             $channel->save();

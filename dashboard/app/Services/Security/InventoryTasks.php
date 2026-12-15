@@ -82,7 +82,7 @@ final readonly class InventoryTasks
 
                 if (is_string($cloneUrl) && preg_match(GitSource::CLONE_URL_PATTERN, $cloneUrl) === 1
                     && ($root === '' || (preg_match(Grammar::REL_PATH, $root) === 1 && array_intersect(explode('/', $root), ['.', '..']) === []))) {
-                    $spec->source = new RepositorySource(new RepoSpec($source->provider->value, $cloneUrl, $sha), $root === '' ? null : $root, patches: $this->patches($deployment));
+                    $spec->source = new RepositorySource(new RepoSpec($source->provider->value, $cloneUrl, $sha, privateNetwork: $this->builds->privateNetwork($deployment->team_id, $source) ? true : null), $root === '' ? null : $root, patches: $this->patches($deployment));
                     $seal = new TaskSeal(sourceCloneToken: new CloneSeal($source));
                 }
             }

@@ -4,7 +4,8 @@
 # project with at least one deployed service in the dev dashboard.
 #
 # The CLI is built for Linux into cli/bin/ and runs in the Go tools container
-# on the dev compose network (http://dashboard:8000). Its config, token
+# on the dev compose network (http://dashboard:8000, plain http allowed with
+# LAUNCHROOM_INSECURE_HTTP=1). Its config, token
 # (file store) and working directory live in cli/bin/e2e/, removed afterwards.
 # Sign-in goes through the real device flow; the local-only artisan command
 # launchroom:dev:cli-approve approves it as LR_E2E_EMAIL (default: the first
@@ -40,7 +41,7 @@ trap cleanup EXIT
 lr() {
 	$COMPOSE run --rm --no-deps -T -w "$E2E/work" \
 		-e XDG_CONFIG_HOME="$E2E/config" -e HOME="$E2E/home" \
-		-e LAUNCHROOM_CREDENTIALS_STORE=file -e NO_COLOR=1 \
+		-e LAUNCHROOM_CREDENTIALS_STORE=file -e NO_COLOR=1 -e LAUNCHROOM_INSECURE_HTTP=1 \
 		${LR_TOKEN_OVERRIDE:+-e LAUNCHROOM_TOKEN="$LR_TOKEN_OVERRIDE"} \
 		go /src/cli/bin/launchroom-e2e "$@" 2>/dev/null
 }
@@ -48,7 +49,7 @@ lr() {
 lr_err() {
 	$COMPOSE run --rm --no-deps -T -w "$E2E/work" \
 		-e XDG_CONFIG_HOME="$E2E/config" -e HOME="$E2E/home" \
-		-e LAUNCHROOM_CREDENTIALS_STORE=file -e NO_COLOR=1 \
+		-e LAUNCHROOM_CREDENTIALS_STORE=file -e NO_COLOR=1 -e LAUNCHROOM_INSECURE_HTTP=1 \
 		go /src/cli/bin/launchroom-e2e "$@"
 }
 

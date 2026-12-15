@@ -23,14 +23,38 @@ var (
 	reChange = regexp.MustCompile(`^(CMD|ENTRYPOINT|LABEL|ENV|USER|WORKDIR|EXPOSE) `)
 )
 
+// networkRanges are the only ranges a launchroom network's subnet may lie
+// in: the private ranges launchroom allocates from (environments from
+// LAUNCHROOM_ENVIRONMENT_RANGE, default 10.231.0.0/16; the system networks
+// from LR_BUILD_SUBNET and friends, default 10.232.x.0/24). A bridge's subnet
+// becomes a connected route on the host, so a public subnet would pull the
+// host's own traffic for those addresses (a resolver, the control plane)
+// into a container.
+var networkRanges = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+}
+
 // Address ranges a launchroom network may not use (they would shadow the
-// mesh, loopback, link-local/metadata or multicast).
+// mesh, loopback, link-local/metadata or multicast). Checked first, so
+// the refusal names the range.
 var reservedRanges = []netip.Prefix{
 	policy.MeshRange,
 	netip.MustParsePrefix("127.0.0.0/8"),
 	netip.MustParsePrefix("169.254.0.0/16"),
 	netip.MustParsePrefix("224.0.0.0/4"),
 	netip.MustParsePrefix("0.0.0.0/8"),
+}
+
+// inNetworkRanges reports whether p lies entirely inside one of networkRanges.
+func inNetworkRanges(p netip.Prefix) bool {
+	for _, r := range networkRanges {
+		if r.Bits() <= p.Bits() && r.Contains(p.Addr()) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) createNetwork(w http.ResponseWriter, r *http.Request, q *request) error {
@@ -64,6 +88,9 @@ func (s *Server) createNetwork(w http.ResponseWriter, r *http.Request, q *reques
 		if p.Overlaps(c.Subnet) {
 			return deny("subnet %s overlaps reserved range %s", c.Subnet, p)
 		}
+	}
+	if !inNetworkRanges(c.Subnet) {
+		return deny("subnet %s is outside the private ranges launchroom networks use (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)", c.Subnet)
 	}
 	body, err := encode(req)
 	if err != nil {

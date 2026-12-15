@@ -66,6 +66,10 @@
           "pattern": "^(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]*$",
           "description": "Prefix is the key prefix (s3) or the subdirectory of data/backups (local)."
         },
+        "privateNetwork": {
+          "type": "boolean",
+          "description": "PrivateNetwork: an instance owner allowed this s3 endpoint on a LAN or\nmesh address (docs/09 R5). Without it launchroomd lets restic reach\npublic addresses only, checked when restic connects (docs/14 §3);\nloopback and link-local are refused either way. Rendered only for\nservers announcing backupEndpointCheck."
+        },
         "credentials": {
           "$ref": "#/$defs/Sealed",
           "description": "Credentials is a sealed TaskEnv bound to this server and task whose env\nholds exactly AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and RESTIC_PASSWORD\n(only RESTIC_PASSWORD for local destinations). The daemon passes them to\nrestic through its environment, never argv."

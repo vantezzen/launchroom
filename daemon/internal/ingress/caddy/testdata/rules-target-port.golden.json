@@ -342,6 +342,15 @@
                           "handler": "reverse_proxy",
                           "headers": {
                             "request": {
+                              "delete": [
+                                "Forwarded",
+                                "X-Forwarded-Port",
+                                "X-Forwarded-Prefix",
+                                "X-Forwarded-Server",
+                                "X-Forwarded-Ssl",
+                                "X-Original-Url",
+                                "X-Rewrite-Url"
+                              ],
                               "set": {
                                 "X-Forwarded-For": [
                                   "{http.vars.client_ip}"

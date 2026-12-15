@@ -11,12 +11,14 @@ use App\Actions\Variables\CheckRequiredSecrets;
 use App\Actions\Variables\CreateVariable;
 use App\Data\Audit\AuditActor;
 use App\Data\Environments\CreateEnvironmentData;
+use App\Data\Protocol\V1\GeneratedSecret;
 use App\Data\Protocol\V1\LeaseRequest;
 use App\Data\Protocol\V1\RequiredSecret;
 use App\Data\Protocol\V1\TaskCompletion;
 use App\Data\Services\CreateServiceData;
 use App\Data\Variables\VariableInput;
 use App\Data\Variables\VariableTargetData;
+use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
 use App\Enums\VariableType;
 use App\Models\DaemonTask;
@@ -168,6 +170,44 @@ test('a key the user set is kept', function (): void {
     bsBuild($this->server, $this->web, BS_DECLARED);
 
     expect(bsRows($this->web))->toHaveCount(1);
+});
+
+test('a build server can\'t declare another key as shared to copy its value between environments', function (): void {
+    $staging = resolve(CreateEnvironment::class)->handle($this->project, new CreateEnvironmentData('staging'), null, AuditActor::system());
+    resolve(CreateVariable::class)->handle($this->project, $this->web, VariableInput::from([
+        'key' => 'NPM_TOKEN', 'value' => 'npm_production_only', 'type' => VariableType::Secret, 'targets' => [VariableTargetData::environment($this->production->public_id)],
+    ]), null, AuditActor::system());
+
+    bsDeploy($staging);
+    bsBuild($this->server, $this->web, ['generatedSecrets' => [
+        ['name' => 'NPM_TOKEN', 'length' => 32, 'encoding' => 'base64', 'scope' => 'build', 'shared' => 'service'],
+        ['name' => 'DEPLOY_KEY', 'length' => 32, 'encoding' => 'base64', 'scope' => 'build'],
+    ]]);
+
+    expect(Variable::query()->where('service_id', $this->web->id)->where('key', 'NPM_TOKEN')->count())->toBe(1)
+        ->and(Variable::query()->where('service_id', $this->web->id)->where('key', 'DEPLOY_KEY')->exists())->toBeFalse()
+        ->and(new GeneratedSecret('NPM_TOKEN', 32, 'base64', 'build', 'service')->isTrusted())->toBeFalse()
+        ->and(new GeneratedSecret('APP_KEY', 32, 'alnum', null, 'service')->isTrusted())->toBeFalse()
+        ->and(new GeneratedSecret('APP_KEY', 32, 'alnum')->isTrusted())->toBeTrue()
+        ->and(new GeneratedSecret(BS_KEY, 32, 'base64', 'build', 'service')->isTrusted())->toBeTrue();
+});
+
+test('with "production secrets must differ" a preview gets its own server actions key', function (): void {
+    $preview = resolve(CreateEnvironment::class)->handle($this->project, new CreateEnvironmentData('pr-1'), null, AuditActor::system());
+    $preview->forceFill(['kind' => EnvironmentKind::Preview])->save();
+
+    bsDeploy($this->production);
+    bsBuild($this->server, $this->web, BS_DECLARED);
+    $production = resolve(VariableStore::class)->plaintext($this->project, bsRows($this->web)[0]);
+
+    $this->project->forceFill(['settings' => ['productionSecretsMustDiffer' => true]])->save();
+    bsDeploy($preview->refresh());
+    bsBuild($this->server, $this->web, BS_DECLARED);
+
+    $rows = bsRows($this->web);
+    expect($rows)->toHaveCount(2)
+        ->and($rows[1]->targets->pluck('environment_id')->all())->toBe([$preview->id])
+        ->and(resolve(VariableStore::class)->plaintext($this->project, $rows[1]))->not->toBe($production);
 });
 
 test('a missing required secret stops the deployment with what to add', function (): void {

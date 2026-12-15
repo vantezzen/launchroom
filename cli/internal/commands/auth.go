@@ -64,9 +64,9 @@ func (a *App) loginCmd() *cobra.Command {
 					return exitcode.Usagef("which launchroom? pass --url https://your-launchroom")
 				}
 			}
-			u, err := config.NormalizeURL(u)
+			u, err := a.normalizeURL(u)
 			if err != nil {
-				return exitcode.New(exitcode.Usage, err)
+				return err
 			}
 			for _, ab := range abilities {
 				if !slices.Contains(api.APIAbilityValues, ab) {
@@ -81,12 +81,12 @@ func (a *App) loginCmd() *cobra.Command {
 			}
 			switch {
 			case fullAccess:
-				// Preselects Full access (D113); the person still sees and
-				// approves it.
+				// Asks for Full access (D113); the approval page mentions it
+				// but never preselects it.
 				sess.VerificationURLComplete = withQuery(sess.VerificationURLComplete, "access", "full")
 			case len(abilities) > 0:
-				// Preselects them on the approval page; the person still
-				// sees and approves them (docs/16 §7.6).
+				// The approval page preselects those of the Deploy preset and
+				// mentions the others (docs/16 §7.6).
 				sess.VerificationURLComplete = withQuery(sess.VerificationURLComplete, "abilities", strings.Join(abilities, ","))
 			}
 			p := a.Printer
@@ -95,7 +95,8 @@ func (a *App) loginCmd() *cobra.Command {
 				_, _ = fmt.Fprintln(p.Err, string(b))
 			} else {
 				p.Info("Your sign-in code: %s", p.Bold(sess.UserCode))
-				p.Info("Confirm it matches in the browser: %s", sess.VerificationURLComplete)
+				// The dashboard asks the person to type the code (docs/16 §4).
+				p.Info("Enter it in the browser: %s", sess.VerificationURLComplete)
 			}
 			if !noBrowser && a.OpenBrowser != nil {
 				if err := a.OpenBrowser(sess.VerificationURLComplete); err != nil && !p.JSON {

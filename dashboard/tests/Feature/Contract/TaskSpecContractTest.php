@@ -42,7 +42,7 @@ test('every lease fixture round-trips through the typed task specs', function (s
         TaskSpec::fromStored(DaemonTaskType::from($task->type), $task->spec),
     ), $lease->tasks);
 
-    $encoded = ProtocolJson::encode(new TaskLease($tasks));
+    $encoded = ProtocolJson::encode(new TaskLease($tasks, $lease->serverId ?? null));
 
     expect(ProtocolSchemas::errors('task-lease', $encoded))->toBe([])
         ->and(json_decode($encoded, true))->toEqual(json_decode($fixture, true));

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  *   chunks that lost their environment): older than
  *   `launchroom.logs.tail_retention_hours`.
  *
- * Build and deploy logs are never touched here. Idempotent; run by
+ * Build and deploy logs are never touched here (PruneBuildLogs). Idempotent; run by
  * `launchroom:logs:prune` every 15 minutes.
  */
 final readonly class PruneRuntimeLogs

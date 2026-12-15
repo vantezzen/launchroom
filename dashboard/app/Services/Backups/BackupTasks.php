@@ -17,6 +17,7 @@ use App\Data\Protocol\V1\Tasks\Retention;
 use App\Data\Protocol\V1\Tasks\TaskSpec;
 use App\Data\Protocol\V1\Tasks\VerifyRestoreSpec;
 use App\Data\Tasks\TaskSeal;
+use App\Enums\DaemonFeature;
 use App\Models\Backups\BackupDestination;
 use App\Models\DaemonTask;
 use App\Models\Server;
@@ -43,7 +44,7 @@ final readonly class BackupTasks
      */
     public function backup(BackupDestination $destination, Server $server, int $teamId, array $target, array $tags): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new BackupSpec('database', new BackupTarget(engine: $target['engine'], workload: $target['workload']), $this->destination($destination), $tags));
+        return $this->create($destination, $server, $teamId, new BackupSpec('database', new BackupTarget(engine: $target['engine'], workload: $target['workload']), $this->destination($destination, $server), $tags));
     }
 
     /**
@@ -52,7 +53,7 @@ final readonly class BackupTasks
      */
     public function restore(BackupDestination $destination, Server $server, int $teamId, string $snapshotId, array $target, string $mode): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new RestoreSpec('database', $snapshotId, new BackupTarget(engine: $target['engine'], workload: $target['workload']), $this->destination($destination), $mode));
+        return $this->create($destination, $server, $teamId, new RestoreSpec('database', $snapshotId, new BackupTarget(engine: $target['engine'], workload: $target['workload']), $this->destination($destination, $server), $mode));
     }
 
     /**
@@ -63,7 +64,7 @@ final readonly class BackupTasks
      */
     public function volumeBackup(BackupDestination $destination, Server $server, int $teamId, string $volumeId, string $consistency, array $tags): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new BackupSpec('volume', new BackupTarget(volume: $volumeId, consistency: $consistency), $this->destination($destination), $tags));
+        return $this->create($destination, $server, $teamId, new BackupSpec('volume', new BackupTarget(volume: $volumeId, consistency: $consistency), $this->destination($destination, $server), $tags));
     }
 
     /**
@@ -74,7 +75,7 @@ final readonly class BackupTasks
      */
     public function volumeRestore(BackupDestination $destination, Server $server, int $teamId, string $snapshotId, string $volumeId, string $mode): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new RestoreSpec('volume', $snapshotId, new BackupTarget(volume: $volumeId), $this->destination($destination), $mode));
+        return $this->create($destination, $server, $teamId, new RestoreSpec('volume', $snapshotId, new BackupTarget(volume: $volumeId), $this->destination($destination, $server), $mode));
     }
 
     /**
@@ -85,7 +86,7 @@ final readonly class BackupTasks
      */
     public function baseBackup(BackupDestination $destination, Server $server, int $teamId, string $workloadId, array $tags): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new BackupSpec('base_backup', new BackupTarget(engine: 'postgres', workload: $workloadId), $this->destination($destination), $tags));
+        return $this->create($destination, $server, $teamId, new BackupSpec('base_backup', new BackupTarget(engine: 'postgres', workload: $workloadId), $this->destination($destination, $server), $tags));
     }
 
     /**
@@ -103,7 +104,7 @@ final readonly class BackupTasks
             $destination,
             $server,
             $target->team_id,
-            new RestoreSpec('base_backup', $snapshotId, new BackupTarget(engine: 'postgres', volume: $volumeId), $this->destination($destination), $mode, $pointInTime, $walTags, $runtime),
+            new RestoreSpec('base_backup', $snapshotId, new BackupTarget(engine: 'postgres', volume: $volumeId), $this->destination($destination, $server), $mode, $pointInTime, $walTags, $runtime),
             restoreRuntimeEnvOf: $target,
         );
     }
@@ -122,7 +123,7 @@ final readonly class BackupTasks
      */
     public function snapshots(BackupDestination $destination, Server $server, int $teamId, array $tags): DaemonTask
     {
-        return $this->create($destination, $server, $teamId, new BackupSnapshotsSpec($this->destination($destination), $tags), 600);
+        return $this->create($destination, $server, $teamId, new BackupSnapshotsSpec($this->destination($destination, $server), $tags), 600);
     }
 
     /**
@@ -133,7 +134,7 @@ final readonly class BackupTasks
     {
         return $this->create($destination, $server, $teamId, new BackupMaintenanceSpec(
             $operation,
-            $this->destination($destination),
+            $this->destination($destination, $server),
             $retention instanceof RetentionData ? Retention::from($retention->toProtocol()) : null,
             $tags === [] ? null : $tags,
         ));
@@ -144,7 +145,7 @@ final readonly class BackupTasks
      * docs/14 §12); its credentials are sealed at lease time
      * ({@see self::seal()}).
      */
-    public function destination(BackupDestination $destination): DestinationSpec
+    public function destination(BackupDestination $destination, Server $server): DestinationSpec
     {
         $prefix = trim($destination->prefix, '/');
 
@@ -154,7 +155,19 @@ final readonly class BackupTasks
             bucket: $destination->bucket,
             region: $destination->region,
             prefix: $prefix === '' ? null : $prefix,
+            privateNetwork: self::privateNetwork($destination, $server),
         );
+    }
+
+    /**
+     * `privateNetwork` of a destination for $server (docs/14 §3): true when
+     * an instance owner allowed a private endpoint and the server checks
+     * endpoint addresses (an older daemon refuses the field and doesn't
+     * check either), else left out, so launchroomd allows public addresses only.
+     */
+    public static function privateNetwork(BackupDestination $destination, Server $server): ?bool
+    {
+        return $destination->allow_private_network && $server->supportsDaemonFeature(DaemonFeature::BackupEndpointCheck) ? true : null;
     }
 
     /**

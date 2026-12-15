@@ -64,15 +64,19 @@ func protectionRoutes(p *state.RouteProtection, o Options) []any {
 // will see, before any decoding or cleaning.
 const rawTarget = "{http.request.orig_uri}"
 
-// dotSegment finds a "." or ".." segment in the path part of a raw target.
-const dotSegment = `^[^?]*/\.\.?(?:/|\?|$)`
+// dotSegment finds a "." or ".." segment in the path part of a raw target,
+// also one followed by ";params": servlet containers (Tomcat, Jetty) strip
+// path parameters before normalising, so "..;" is ".." to them.
+const dotSegment = `^[^?]*/\.\.?(?:[/;?]|$)`
 
 // exceptMatcher matches a request whose raw target starts with one of the
 // prefixes, continues only with "/segment" parts of unreserved and
-// sub-delim characters (no "%", backslash or empty segment; one trailing
-// "/" is fine) and has no dot segment. Anything else, e.g.
-// "/api/webhooks/%2e%2e/admin" or "/api/webhooks/../admin", goes through
-// forward auth. Case-sensitive: only the exact prefix is exempt.
+// sub-delim characters (no "%", ";", backslash or empty segment; one
+// trailing "/" is fine) and has no dot segment. Anything else, e.g.
+// "/api/webhooks/%2e%2e/admin", "/api/webhooks/../admin" or
+// "/api/webhooks/..;/admin", goes through forward auth: ";" path parameters
+// mean different paths to different app servers, so the path is never
+// canonical with one. Case-sensitive: only the exact prefix is exempt.
 func exceptMatcher(prefixes []state.RoutePathPrefix) obj {
 	return obj{
 		"vars_regexp": obj{rawTarget: obj{"pattern": exceptPattern(prefixes)}},
@@ -86,7 +90,7 @@ func exceptPattern(prefixes []state.RoutePathPrefix) string {
 		quoted = append(quoted, regexp.QuoteMeta(string(p)))
 	}
 	slices.Sort(quoted)
-	return `^(?:` + strings.Join(quoted, "|") + `)(?:/[A-Za-z0-9._~!$&'()*+,;=:@-]+)*/?(?:\?[^#]*)?$`
+	return `^(?:` + strings.Join(quoted, "|") + `)(?:/[A-Za-z0-9._~!$&'()*+,=:@-]+)*/?(?:\?[^#]*)?$`
 }
 
 // pathRoutes are a route's paths, longest prefix first: each matches its

@@ -6,11 +6,15 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\TeamRole;
+use App\Events\Account\AccountSessionsEnded;
+use App\Notifications\ResetPasswordNotification;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -18,22 +22,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
+use SensitiveParameter;
 
 /**
  * @property int $id
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property string|null $pending_email an e-mail change waiting for the new address to be confirmed (docs/09 R10)
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property Carbon|null $last_signed_in_at shown on Settings → Members to owners and admins (D124)
  * @property string|null $remember_token
+ * @property int $session_epoch bumped on credential changes; older sessions are signed out (EnsureSessionIsCurrent)
  * @property int|null $current_team_id
  * @property bool $is_instance_owner
  * @property int|null $robot_team_id
@@ -54,6 +62,8 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         'is_instance_owner' => false,
         // A person, unless a robot token created it (docs/16 §1.4).
         'robot_team_id' => null,
+        'session_epoch' => 0,
+        'pending_email' => null,
     ];
 
     /**
@@ -271,6 +281,63 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * The one form of an account e-mail address: trimmed and lowercase
+     * (docs/09 R10). Stored, compared and unique (`lower(email)`) like this.
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return Str::lower(trim($email));
+    }
+
+    /**
+     * The account with this address, compared like sign-in does.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withEmail(Builder $query, string $email): void
+    {
+        $query->whereRaw('lower(email) = ?', [self::normalizeEmail($email)]);
+    }
+
+    /**
+     * Signs out every other session of this account after a credential
+     * change (docs/09 R10): the session epoch moves on and "remember me"
+     * cookies stop working. The session making the change keeps going,
+     * because EnsureSessionIsCurrent stores the new epoch for it after the
+     * request. Their realtime subscriptions are ended too (after commit,
+     * AccountSessionsEnded): Reverb never re-checks a subscription.
+     */
+    public function endOtherSessions(): void
+    {
+        $this->forceFill([
+            'session_epoch' => $this->session_epoch + 1,
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        event(new AccountSessionsEnded($this->id));
+    }
+
+    /**
+     * Queued, so forgot-password answers as fast for an existing account
+     * as for an unknown address (docs/09 R10).
+     *
+     * @param  string  $token
+     */
+    public function sendPasswordResetNotification(#[SensitiveParameter] $token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
+    }
+
+    /**
+     * @return Attribute<string, string>
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: static fn (string $value): string => self::normalizeEmail($value));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -281,6 +348,7 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'last_signed_in_at' => 'datetime',
             'is_instance_owner' => 'boolean',
+            'session_epoch' => 'integer',
         ];
     }
 }

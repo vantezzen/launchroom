@@ -234,7 +234,7 @@
         "secretsHash": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
-          "description": "SecretsHash is SHA-256 over the sorted NAME=value pairs of the build-scoped\nvariables (part of the build key, docs/04 §7). Omitted without build variables."
+          "description": "SecretsHash is HMAC-SHA256, under a key random per launchroomd process,\nover the sorted NAME=value pairs of the build-scoped variables (busts the\nbuild cache, docs/04 §7). Omitted without build variables. The dashboard\ndoesn't keep it."
         },
         "attestations": {
           "oneOf": [

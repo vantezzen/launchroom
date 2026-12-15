@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Queries\CurrentEnvironmentSpec;
 use App\Support\Changes\SpecDiff;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The one-click fix of an explained failure (flows §6, FailureCatalogue):
@@ -45,7 +46,7 @@ use Illuminate\Support\Facades\DB;
  * first start, NodeStateContent `initOwner`), and `free_disk` queues a
  * `cleanup` task on the server that ran out of disk (its build server or a
  * replica's server) and deploys nothing: the user deploys again once it
- * has run.
+ * has run. Like "Free space now" it needs `servers.manage` on that server.
  *
  * Returns the new deployment of the service, or null when only staged (or
  * for `free_disk`).
@@ -207,6 +208,13 @@ final readonly class ApplyFailureFix
 
         if (! $server instanceof Server || ! $ranHere) {
             throw DomainRuleViolation::on('server', 'This deployment didn’t run on that server.');
+        }
+
+        // The same check as "Free space now" on the server page: cleaning a
+        // server (other projects' rollback images, the build cache) is
+        // server management, not a project setting (docs/09 R9).
+        if (! Gate::forUser($user)->allows('update', $server)) {
+            throw DomainRuleViolation::forbidden("Freeing space on {$server->name} needs an owner or admin. Ask one to use Free space now on the server’s page.");
         }
 
         // Feature and online checks, and an open cleanup is reused.

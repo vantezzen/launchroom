@@ -705,3 +705,33 @@ test('a cron service running the image of an image service becomes its cron; one
         ->and(ipService($project, 'backup')->kind)->toBe(ServiceKind::Image)
         ->and(BlueprintValidator::errors(PlanMaterializer::blueprint($project, $result->values)))->toBe([]);
 });
+
+test('a kept value with credentials in its URL is a secret, whatever its key is called', function (): void {
+    $source = new ImportInventories;
+    $result = ipPlan($source, [
+        ImportInventories::project('prj-shop', 'Shop', services: [
+            $source->app('app-web', 'web', $source->variables([
+                'AMQP_URL' => 'amqp://app:S3cr3t@mq.example.com:5672/app',
+                'FILES_URL' => 'ftp://:only-a-password@files.example.com',
+                'SMTP_URL' => 'smtp://mailer:pa%2Fss@mail.example.com',
+                'API_URL' => 'https://api.example.com/v1',
+                'NEXT_PUBLIC_SITE' => 'https://user:pw@example.com',
+            ])),
+        ]),
+    ]);
+
+    $secret = [];
+
+    foreach (ipService($result->plan->projects[0], 'web')->variables as $variable) {
+        $secret[$variable->key] = $variable->secret;
+    }
+
+    expect($secret)->toMatchArray([
+        'AMQP_URL' => true,
+        'FILES_URL' => true,
+        'SMTP_URL' => true,
+        'API_URL' => false,
+        // Browser-inlined keys can never be secrets (docs/06 §3.3).
+        'NEXT_PUBLIC_SITE' => false,
+    ]);
+});

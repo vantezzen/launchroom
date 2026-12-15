@@ -70,7 +70,17 @@ func TestManualPlanValidate(t *testing.T) {
 	}
 	p.BundleDir = "/tmp/bundle"
 	if err := p.validate(); err == nil {
-		t.Error("bundle outside the data folder accepted")
+		t.Error("bundle outside the task's guard folder accepted")
+	}
+	// A manual update runs its bundle from guard/update/<task>, never from
+	// launchroomd's data folder.
+	p.BundleDir = "/opt/launchroom/data/daemon/update/tasks/" + string(testTask) + "/bundle"
+	if err := p.validate(); err == nil {
+		t.Error("manual bundle in launchroomd's data folder accepted")
+	}
+	p.BundleDir = "/opt/launchroom/guard/update/" + string(testTask) + "/bundle"
+	if err := p.validate(); err != nil {
+		t.Errorf("manual bundle in its guard folder: %v", err)
 	}
 	p.BundleDir, p.Scope = "/opt/launchroom/data/daemon/update/tasks/x/bundle", state.UpdateDaemon
 	if err := p.validate(); err == nil {
@@ -114,10 +124,66 @@ func TestFindFailedRollback(t *testing.T) {
 	if f, err := FindFailedRollback(dir, older); err != nil || f.Status.TaskID != older {
 		t.Fatalf("by id: %+v %v", f, err)
 	}
-	// On a guarded install only the supervisor's own backup is trusted.
+	// The supervisor's own copy in guard/update wins over launchroomd's.
+	gdir := guardTaskDir(dir, testTask)
+	mustWrite(t, filepath.Join(gdir, fileStatus), `{"taskId":"`+string(testTask)+`","outcome":"failed","rollbackFailed":true,"fromVersion":"0.1.5","finishedAt":"2026-11-17T10:00:00Z"}`)
+	if f, err := FindFailedRollback(dir, testTask); err != nil || f.Dir != gdir || f.Backup != filepath.Join(gdir, dirBackup) {
+		t.Fatalf("guard copy: %+v %v", f, err)
+	}
+
+	// On a guarded install launchroomd's data folder is never read: a
+	// planted status (manual or not) is ignored, only guard/update counts.
 	mustWrite(t, filepath.Join(dir, "guard", "trust.json"), "{}")
-	if f, _ := FindFailedRollback(dir, ""); f.Backup != filepath.Join(dir, "guard", "update", string(testTask), "backup") {
-		t.Errorf("guarded backup = %s", f.Backup)
+	if f, err := FindFailedRollback(dir, older); !errors.Is(err, ErrNothingToFinish) {
+		t.Errorf("guarded install used launchroomd's status: %+v %v", f, err)
+	}
+	planted := state.TaskID("tsk_01J9Z8X7W6V5T4S3R2Q1P0N9P9")
+	mustWrite(t, filepath.Join(taskDir(data, planted), fileStatus), `{"taskId":"`+string(planted)+`","outcome":"failed","rollbackFailed":true,"manual":true,"finishedAt":"2030-01-01T00:00:00Z"}`)
+	if f, err := FindFailedRollback(dir, ""); err != nil || f.Status.TaskID != testTask || f.Dir != gdir {
+		t.Errorf("guarded: %+v %v", f, err)
+	}
+	// A guard without the pin is still a guarded install.
+	_ = os.Remove(filepath.Join(dir, "guard", "trust.json"))
+	mustWrite(t, filepath.Join(dir, "compose.yml"), "services:\n  dockerd-guard:\n    image: x\n")
+	if f, err := FindFailedRollback(dir, planted); !errors.Is(err, ErrNothingToFinish) {
+		t.Errorf("guard without pin: %+v %v", f, err)
+	}
+	// A status whose task id is not its folder's is ignored.
+	other := state.TaskID("tsk_01J9Z8X7W6V5T4S3R2Q1P0N9PA")
+	mustWrite(t, filepath.Join(guardTaskDir(dir, other), fileStatus), `{"taskId":"`+string(testTask)+`","outcome":"failed","rollbackFailed":true}`)
+	if _, err := FindFailedRollback(dir, other); !errors.Is(err, ErrNothingToFinish) {
+		t.Errorf("mismatched task id: %v", err)
+	}
+}
+
+func TestRunLocalRefusesBundleInDataFolder(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "daemon-compose.yml"), "services: {}\n")
+	for _, b := range []string{filepath.Join(dir, "data", "daemon", "update", "tasks", "x", "bundle"), filepath.Join(dir, "data")} {
+		if _, err := RunLocal(t.Context(), LocalOptions{ProjectDir: dir, BundleDir: b}); err == nil || !strings.Contains(err.Error(), "data folder") {
+			t.Errorf("%s: %v", b, err)
+		}
+	}
+}
+
+func TestPrivateTaskDir(t *testing.T) {
+	dir := t.TempDir()
+	got, err := privateTaskDir(dir, testTask)
+	if err != nil || got != guardTaskDir(dir, testTask) {
+		t.Fatalf("%s %v", got, err)
+	}
+	for _, d := range []string{got, filepath.Dir(got)} {
+		if st, err := os.Stat(d); err != nil || st.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v %v", d, st.Mode(), err)
+		}
+	}
+	// A symlink where the task folder goes is refused.
+	link := state.TaskID("tsk_01J9Z8X7W6V5T4S3R2Q1P0N9PB")
+	if err := os.Symlink(t.TempDir(), guardTaskDir(dir, link)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateTaskDir(dir, link); err == nil {
+		t.Error("symlinked task folder accepted")
 	}
 }
 

@@ -17,6 +17,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\Dockerfiles\DockerfileGeneration;
 use App\Queries\DockerfileGenerationView;
 use App\Services\Git\GitProviders;
+use App\Support\Git\PullRequestUrl;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
@@ -83,6 +84,8 @@ final readonly class OpenDockerfilePullRequest
                 throw DomainRuleViolation::on('pullRequest', $e->getMessage());
             }
 
+            // Never a non-http(s) link, whatever the provider answered (FRONTEND-3).
+            $url = PullRequestUrl::http($url) ?? throw DomainRuleViolation::on('pullRequest', 'The git server answered with an address launchroom can’t link to. Find the pull request on the git server.');
             $generation->forceFill(['pull_request_url' => $url])->save();
 
             $this->audit->handle(new AuditEntryData(

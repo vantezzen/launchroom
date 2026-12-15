@@ -13,6 +13,7 @@ use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
 use App\Data\Variables\VariableTargetRow;
 use App\Enums\AuditAction;
+use App\Enums\EnvironmentKind;
 use App\Enums\VariableType;
 use App\Events\CanvasChanged;
 use App\Exceptions\UnresolvedReferences;
@@ -21,10 +22,12 @@ use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\Variable;
+use App\Models\VariableTarget;
 use App\Queries\CurrentEnvironmentSpec;
 use App\Services\Crypto\ProjectKeyring;
 use App\Services\Deployments\DeploymentSnapshots;
 use App\Services\Environments\EnvironmentRevisions;
+use App\Services\Variables\ProductionSecretPolicy;
 use App\Services\Variables\SpecVariableResolver;
 use App\Services\Variables\VariableStore;
 use App\Support\Variables\GeneratedValues;
@@ -61,8 +64,12 @@ use App\Support\Variables\GeneratedValues;
  * same value (copied from the service's existing row, else a fresh one,
  * stored as a value so environment copies keep it): "build once, promote
  * everywhere" keeps one build key, and server action ids stay valid across
- * deploys and build servers. Fork previews never get secrets (docs/09 R20),
- * so their builds make their own. Workers and crons run their app's image
+ * deploys and build servers; while "production secrets must differ from
+ * preview" is on, production and previews don't copy each other's value.
+ * Fork previews never get secrets (docs/09 R20), so their builds make their
+ * own. The summary comes from a build server: build-scoped and shared
+ * declarations count only for the keys launchroomd's presets declare
+ * (GeneratedSecret::BUILD_SCOPED). Workers and crons run their app's image
  * and get nothing.
  */
 final readonly class GenerateDeclaredSecrets
@@ -74,6 +81,7 @@ final readonly class GenerateDeclaredSecrets
         private ProjectKeyring $keyring,
         private DeploymentSnapshots $snapshots,
         private RecordAuditEvent $audit,
+        private ProductionSecretPolicy $policy,
     ) {}
 
     /**
@@ -81,7 +89,9 @@ final readonly class GenerateDeclaredSecrets
      */
     public function handle(Deployment $deployment): array
     {
-        $declared = $deployment->plan?->summary->generatedSecrets ?? [];
+        // The report comes from the build server: only declarations
+        // launchroomd's presets make are acted on (GeneratedSecret::isTrusted()).
+        $declared = array_values(array_filter($deployment->plan?->summary->generatedSecrets ?? [], static fn (GeneratedSecret $secret): bool => $secret->isTrusted()));
         $snapshot = $deployment->env_snapshot;
 
         if ($declared === [] || $snapshot === null) {
@@ -191,14 +201,7 @@ final readonly class GenerateDeclaredSecrets
         $value = $secret->expression();
 
         if ($secret->shared === 'service') {
-            $existing = Variable::query()
-                ->where('project_id', $project->id)
-                ->where('service_id', $service->id)
-                ->whereNull('connection_id')
-                ->where('key', $secret->name)
-                ->where('type', VariableType::Secret->value)
-                ->oldest('id')
-                ->first();
+            $existing = $this->sharedSource($project, $environment, $service, $secret->name);
             // A value, not the generator: copies to new environments keep it.
             $value = $existing instanceof Variable ? $this->store->plaintext($project, $existing) : GeneratedValues::evaluate($value);
         }
@@ -215,6 +218,40 @@ final readonly class GenerateDeclaredSecrets
         ));
 
         CanvasChanged::forProject($project);
+    }
+
+    /**
+     * The row whose value a `shared: service` secret copies: the service's
+     * oldest secret of that key, except, while "production secrets must
+     * differ from preview" is on (docs/06 §3.1), one with production's
+     * value for a preview and one that applies to previews for production
+     * (those get a fresh value instead).
+     */
+    private function sharedSource(Project $project, Environment $environment, Service $service, string $key): ?Variable
+    {
+        $rows = Variable::query()
+            ->where('project_id', $project->id)
+            ->where('service_id', $service->id)
+            ->whereNull('connection_id')
+            ->where('key', $key)
+            ->where('type', VariableType::Secret->value)
+            ->with('targets')
+            ->oldest('id')
+            ->get();
+
+        if (! $environment->kind->checksProductionSecrets() || ! $this->policy->enabled($project)) {
+            return $rows->first();
+        }
+
+        if ($environment->kind === EnvironmentKind::Preview) {
+            $macs = $this->policy->productionSecretMacs($project);
+
+            return $rows->first(fn (Variable $row): bool => ! $this->policy->equalsProduction($project, $row, $macs));
+        }
+
+        $previews = Environment::query()->where('project_id', $project->id)->where('kind', EnvironmentKind::Preview->value)->pluck('id')->all();
+
+        return $rows->first(static fn (Variable $row): bool => ! $row->targets->contains(static fn (VariableTarget $target): bool => $target->all_previews || in_array($target->environment_id, $previews, true)));
     }
 
     /**

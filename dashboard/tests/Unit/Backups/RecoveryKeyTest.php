@@ -20,11 +20,11 @@ test('a bundle sealed to the passphrase key opens only with that passphrase', fu
     $bundle = RecoveryKey::seal('{"secret":"value"}', $public, $kdf);
 
     expect($bundle)->not->toContain('value')
-        ->and(RecoveryKey::open($bundle, 'correct horse battery staple'))->toBe('{"secret":"value"}')
+        ->and(RecoveryKey::open($bundle, 'correct horse battery staple', acceptUnauthenticated: true))->toBe('{"secret":"value"}')
         ->and(RecoveryKey::verify('correct horse battery staple', $kdf, $public))->toBeTrue()
         ->and(RecoveryKey::verify('wrong horse', $kdf, $public))->toBeFalse();
 
-    expect(fn (): string => RecoveryKey::open($bundle, 'wrong horse battery staple'))->toThrow(RuntimeException::class, 'not correct');
+    expect(fn (): string => RecoveryKey::open($bundle, 'wrong horse battery staple', acceptUnauthenticated: true))->toThrow(RuntimeException::class, 'not correct');
 });
 
 test('tampered bundles and weak KDF parameters are refused', function (): void {
@@ -35,11 +35,11 @@ test('tampered bundles and weak KDF parameters are refused', function (): void {
     $raw = base64_decode($tampered['sealed']);
     $raw[40] = chr(ord($raw[40]) ^ 1);
     $tampered['sealed'] = base64_encode($raw);
-    expect(fn (): string => RecoveryKey::open(json_encode($tampered), 'passphrase-1234'))->toThrow(RuntimeException::class, 'could not be decrypted');
+    expect(fn (): string => RecoveryKey::open(json_encode($tampered), 'passphrase-1234', acceptUnauthenticated: true))->toThrow(RuntimeException::class, 'could not be decrypted');
 
     $weak = $bundle;
     $weak['kdf']['opslimit'] = 1;
-    expect(fn (): string => RecoveryKey::open(json_encode($weak), 'passphrase-1234'))->toThrow(RuntimeException::class, 'unsupported');
+    expect(fn (): string => RecoveryKey::open(json_encode($weak), 'passphrase-1234', acceptUnauthenticated: true))->toThrow(RuntimeException::class, 'unsupported');
 });
 
 test('bound bundles name their run and database snapshot and are authenticated by the passphrase (review L5)', function (): void {
@@ -62,9 +62,14 @@ test('bound bundles name their run and database snapshot and are authenticated b
     $resealed = json_decode(RecoveryKey::seal('{"secret":"planted"}', $public, $kdf, $binding, random_bytes(32)), true);
     expect(fn (): array => RecoveryKey::openBound(json_encode($resealed), 'correct horse battery staple'))->toThrow(RuntimeException::class, 'not authentic');
 
-    // Dropping the MAC (downgrading the format) loses the binding, which the restore reports.
-    $legacy = json_decode(RecoveryKey::seal('{"secret":"value"}', $public, $kdf), true);
-    expect(RecoveryKey::openBound(json_encode($legacy), 'correct horse battery staple')[1])->toBeNull();
+    // Dropping the MAC (downgrading to format 1) loses the binding: such a
+    // bundle opens only when the caller accepts it explicitly (SECRETS-2).
+    $legacy = json_encode(json_decode(RecoveryKey::seal('{"secret":"value"}', $public, $kdf), true));
+    expect(RecoveryKey::formatOf($legacy))->toBe(RecoveryKey::FORMAT)
+        ->and(RecoveryKey::formatOf($bundle))->toBe(RecoveryKey::FORMAT_BOUND)
+        ->and(RecoveryKey::formatOf('not json'))->toBeNull()
+        ->and(fn (): array => RecoveryKey::openBound($legacy, 'correct horse battery staple'))->toThrow(RuntimeException::class, 'not authenticated')
+        ->and(RecoveryKey::openBound($legacy, 'correct horse battery staple', acceptUnauthenticated: true)[1])->toBeNull();
 });
 
 test('the recovery kit renders and parses without the passphrase', function (): void {

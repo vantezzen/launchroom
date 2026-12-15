@@ -126,3 +126,41 @@ test('turning a secret into config needs the reveal permission, through the API 
     Api::call('PATCH', $uri, Api::token($world->member(TeamRole::Admin), $world->team, [...$abilities, ApiAbility::SecretsRead]), ['type' => 'config'])->assertOk();
     expect(Variable::query()->where('project_id', $world->project->id)->where('key', 'API_SECRET')->sole()->type)->toBe(VariableType::Config);
 });
+
+test('a credential derived from a secret is stored as a secret, so env:write never mints a readable one', function (): void {
+    $world = DeploymentUi::make();
+    $world->variable('JWT_SECRET', str_repeat('j', 48), VariableType::Secret);
+    $world->variable('MEILI_MASTER_KEY', str_repeat('m', 32), VariableType::Secret);
+    $owner = $world->member(TeamRole::Owner);
+    $plain = Api::token($owner, $world->team, [ApiAbility::Read, ApiAbility::EnvRead, ApiAbility::EnvWrite]);
+    $value = fn (string $id): string => "environments/{$world->production->public_id}/variables/{$id}/value";
+
+    foreach (['SERVICE_KEY' => '${{ jwt("service_role", JWT_SECRET) }}', 'MEILI_ADMIN' => '${{ meilisearch_key("admin", MEILI_MASTER_KEY) }}', 'MEILI_SEARCH' => '${{ meilisearch_key("search", MEILI_MASTER_KEY) }}'] as $key => $expression) {
+        $created = Api::call('POST', variablesUri($world), $plain, ['key' => $key, 'value' => $expression, 'type' => 'config'])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'secret')
+            ->assertJsonPath('data.value', null);
+
+        Api::get($value((string) $created->json('data.id')), $plain)->assertForbidden();
+    }
+
+    // The anon key is public by design and stays config.
+    Api::call('POST', variablesUri($world), $plain, ['key' => 'ANON_KEY', 'value' => '${{ jwt("anon", JWT_SECRET) }}', 'type' => 'config'])
+        ->assertCreated()
+        ->assertJsonPath('data.type', 'config');
+
+    // A config row whose value becomes a derived credential turns into a secret.
+    $config = $world->variable('LATER', 'plain');
+    Api::call('PATCH', "environments/{$world->production->public_id}/variables/{$config->public_id}", $plain, ['value' => '${{ jwt("service_role", JWT_SECRET) }}'])->assertOk();
+    expect($config->refresh()->type)->toBe(VariableType::Secret);
+
+    // Not even someone who may reveal it turns it back into config, and it can't go into the browser bundle.
+    $admin = Api::token($owner, $world->team, [ApiAbility::Read, ApiAbility::EnvRead, ApiAbility::EnvWrite, ApiAbility::SecretsRead]);
+    $derived = Variable::query()->where('project_id', $world->project->id)->where('key', 'SERVICE_KEY')->sole();
+    Api::call('PATCH', "environments/{$world->production->public_id}/variables/{$derived->public_id}", $admin, ['type' => 'config'])
+        ->assertJsonPath('error.code', 'rule_violation');
+    expect($derived->refresh()->type)->toBe(VariableType::Secret);
+
+    Api::call('POST', variablesUri($world), $plain, ['key' => 'NEXT_PUBLIC_SERVICE_KEY', 'value' => '${{ jwt("service_role", JWT_SECRET) }}'])
+        ->assertJsonPath('error.code', 'rule_violation');
+});

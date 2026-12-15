@@ -143,6 +143,7 @@ func newHarness(t *testing.T, script map[string]fakeStep) *harness {
 	d := &fakeDocker{Output: "DUMPDATA"}
 	e := New(Options{
 		ResticBinary: os.Args[0], DataDir: t.TempDir(), InsecureHosts: []string{"minio"}, Docker: d,
+		Remote: RemoteOptions{Resolve: testResolve},
 		WorkloadEnv: func(state.WorkloadID) (map[string]secret.Secret, error) {
 			return map[string]secret.Secret{
 				"POSTGRES_USER": "app", "POSTGRES_DB": "app", "POSTGRES_PASSWORD": pgPassword,

@@ -202,7 +202,7 @@ main() {
 	step "Downloading launchroom"
 	fetch_bundle
 	write_trust "$DIR/data/trust.json"
-	write_guard_trust "$DIR/data/trust.json"
+	write_guard_trust
 	write_compose
 	rm -rf "$DIR/.tmp"
 	set_env LR_DAEMON_IMAGE "$LR_DAEMON_IMAGE"

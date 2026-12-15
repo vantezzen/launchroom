@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { SheetSection, SidePanel } from '@/components/patterns/sheet';
 import type { Step } from '@/components/steps/step-list';
 import { Button } from '@/components/ui/button';
+import { httpUrl } from '@/lib/external-url';
 import { cn } from '@/lib/utils';
 import { edit as settingsRoute } from '@/routes/dockerfile-generation';
 import { formatCost, useGeneration } from './api';
@@ -327,6 +328,7 @@ function Verified({
 }) {
     const [copied, copy] = useClipboard();
     const dockerfile = generation.dockerfile ?? '';
+    const pullRequestUrl = httpUrl(generation.pullRequestUrl);
 
     return (
         <>
@@ -436,10 +438,10 @@ function Verified({
                             Use this Dockerfile
                         </Button>
                     )}
-                    {generation.pullRequestUrl ? (
+                    {pullRequestUrl ? (
                         <Button variant="outline" asChild>
                             <a
-                                href={generation.pullRequestUrl}
+                                href={pullRequestUrl}
                                 target="_blank"
                                 rel="noreferrer"
                             >
@@ -662,14 +664,15 @@ export function DockerfileGenerationSheet({
                             }
                             onPullRequest={() =>
                                 void flow.pullRequest().then((next) => {
-                                    if (next?.pullRequestUrl) {
+                                    const url = httpUrl(next?.pullRequestUrl);
+
+                                    if (url) {
                                         toast.success('Pull request opened.', {
                                             action: {
                                                 label: 'Open',
                                                 onClick: () =>
                                                     window.open(
-                                                        next.pullRequestUrl ??
-                                                            '',
+                                                        url,
                                                         '_blank',
                                                         'noreferrer',
                                                     ),

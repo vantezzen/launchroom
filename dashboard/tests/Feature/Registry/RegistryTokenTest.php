@@ -195,6 +195,18 @@ test('a leased build task may push its own service only', function (): void {
     $this->daemon->send($this, 'POST', '/daemon/v1/registry-token', registryTokenBody([scope('apps/'.strtolower(OTHER_SVC), 'push')], $task->public_id))->assertForbidden();
 });
 
+test('a fork preview\'s build task gets its image but no registry cache', function (): void {
+    $task = buildTask($this->server);
+    $spec = buildSpecFor(SVC);
+    $spec->cacheScope = 'fork';
+    $spec->cacheKey = SVC_LOWER.'.fork.env_01j9z8x7w6v5t4s3r2q1p0n9n3';
+    $task->forceFill(['spec' => $spec])->save();
+
+    $this->daemon->send($this, 'POST', '/daemon/v1/registry-token', registryTokenBody([scope('apps/'.SVC_LOWER, 'pull', 'push')], $task->public_id))->assertOk();
+    $this->daemon->send($this, 'POST', '/daemon/v1/registry-token', registryTokenBody([scope('cache/'.SVC_LOWER, 'pull')], $task->public_id))->assertForbidden();
+    $this->daemon->send($this, 'POST', '/daemon/v1/registry-token', registryTokenBody([scope('cache/'.SVC_LOWER, 'push')], $task->public_id))->assertForbidden();
+});
+
 test('push requires a live lease of a build task held by this server', function (callable $makeTask): void {
     $task = $makeTask($this->server);
 

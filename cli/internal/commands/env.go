@@ -257,6 +257,9 @@ func (a *App) envPullCmd() *cobra.Command {
 				return err
 			}
 			warnings := []string{}
+			if _, launch := withoutLaunchVariables(env.Variables, nil); len(launch) > 0 {
+				warnings = append(warnings, fmt.Sprintf("%s sets %s, which %s how programs start if a shell or tool loads the file", file, strings.Join(launch, ", "), plural(len(launch), "changes", "change")))
+			}
 			if res, err := gitignore.Check(file); err == nil && res.InRepo && !res.Ignored {
 				warnings = append(warnings, fmt.Sprintf("%s is not git-ignored: add it to .gitignore so it is never committed", file))
 			}

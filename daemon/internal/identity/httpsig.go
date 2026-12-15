@@ -246,7 +246,13 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	return base.RoundTrip(out)
+	resp, err := base.RoundTrip(out)
+	if resp != nil {
+		// The signed request (its nonce) is what a bound response
+		// signature answers (ResponseBindingOf).
+		resp.Request = out
+	}
+	return resp, err
 }
 
 // CloseIdleConnections closes the base transport's idle connections (a new

@@ -135,6 +135,8 @@ func TestExceptPattern(t *testing.T) {
 		"/", "/api", "/api/webhooksx", "/api/webhooks/../admin", "/api/webhooks/./x", "/api/webhooks/..", "/api/webhooks/%2e%2e/admin",
 		"/api/webhooks/%2F..%2Fadmin", "/api/webhooks//admin", `/api/webhooks/\..\admin`, "/API/webhooks/x", "http://host/api/webhooks",
 		"/api/webhooks/x/..?y", "/stripe/..", "/api/webhooks/a;/../b",
+		// Servlet path parameters: Tomcat resolves "..;" to "..".
+		"/api/webhooks/..;/admin", "/api/webhooks/.;/admin", "/api/webhooks/..;x=1/admin", "/api/webhooks/x;y", "/stripe/..;",
 	} {
 		if skips(bad) {
 			t.Errorf("%q exempt", bad)

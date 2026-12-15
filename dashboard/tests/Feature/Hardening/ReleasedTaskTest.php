@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Enums\ServerRole;
+use App\Events\DaemonTaskFinished;
 use App\Models\DaemonTask;
 use App\Models\Server;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\FakeDaemon;
 use Tests\Support\ProtocolSchemas;
@@ -60,4 +63,64 @@ test('a released task past its deadline fails instead', function (): void {
 
     expect($this->task->refresh()->status)->toBe(DaemonTaskStatus::Failed)
         ->and($this->task->error)->toContain('launchroomd stopped');
+});
+
+/*
+| Work that must not start over (RELIABILITY-3): a release, seed or sanitize
+| command, a restore, an import or a cron's run now that launchroomd stopped
+| part-way fails with a sentence instead of running again from the start.
+*/
+
+dataset('tasks that run once', [
+    'release command' => [DaemonTaskType::RunOnce, DaemonTaskPurpose::Release],
+    'seed command' => [DaemonTaskType::RunOnce, DaemonTaskPurpose::Seed],
+    'sanitize command' => [DaemonTaskType::RunOnce, DaemonTaskPurpose::Sanitize],
+    'restore' => [DaemonTaskType::Restore, null],
+    'database import' => [DaemonTaskType::DbImport, null],
+    'database upgrade copy' => [DaemonTaskType::DbImport, DaemonTaskPurpose::DatabaseUpgrade],
+    'volume import' => [DaemonTaskType::VolumeImport, null],
+    'cron run now' => [DaemonTaskType::CronRequest, null],
+]);
+
+/**
+ * A task of $type leased to the test server as attempt 1 (the spec is never read here).
+ */
+function leasedOnce(Server $server, DaemonTaskType $type, ?DaemonTaskPurpose $purpose): DaemonTask
+{
+    $task = DaemonTask::query()->create([
+        'team_id' => $server->team_id, 'type' => $type, 'purpose' => $purpose, 'max_attempts' => 1, 'spec' => (object) [],
+    ]);
+    $task->forceFill([
+        'server_id' => $server->id, 'pinned_to_server' => true, 'attempt' => 1, 'leased_at' => now(),
+        'lease_expires_at' => now()->addMinute(), 'deadline_at' => now()->addHour(),
+    ]);
+    $task->transitionTo(DaemonTaskStatus::Leased);
+
+    return $task;
+}
+
+test('a released task that must not start over fails instead of being requeued', function (DaemonTaskType $type, ?DaemonTaskPurpose $purpose): void {
+    Event::fake([DaemonTaskFinished::class]);
+    $task = leasedOnce($this->server, $type, $purpose);
+
+    $this->daemon->send($this, 'POST', "/daemon/v1/tasks/{$task->public_id}/complete",
+        ['apiVersion' => 'launchroom.vantezzen.io/v1', 'kind' => 'TaskCompletion', 'attempt' => 1, 'outcome' => 'released'],
+        ['Idempotency-Key' => "{$task->public_id}:1"])->assertNoContent();
+
+    $task->refresh();
+    expect($task->status)->toBe(DaemonTaskStatus::Failed)
+        ->and($task->completed_attempt)->toBe(1)
+        ->and($task->max_attempts)->toBe(1)
+        ->and($task->error)->toContain('not started again');
+})->with('tasks that run once');
+
+test('a released start check of a generated Dockerfile is requeued', function (): void {
+    $task = leasedOnce($this->server, DaemonTaskType::RunOnce, DaemonTaskPurpose::DockerfileCheck);
+
+    $this->daemon->send($this, 'POST', "/daemon/v1/tasks/{$task->public_id}/complete",
+        ['apiVersion' => 'launchroom.vantezzen.io/v1', 'kind' => 'TaskCompletion', 'attempt' => 1, 'outcome' => 'released'],
+        ['Idempotency-Key' => "{$task->public_id}:1"])->assertNoContent();
+
+    expect($task->refresh()->status)->toBe(DaemonTaskStatus::Pending)
+        ->and($task->max_attempts)->toBe(2);
 });

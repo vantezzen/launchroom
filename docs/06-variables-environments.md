@@ -123,7 +123,8 @@ A key a worker or cron sets itself, as a variable or through its own connection,
   - `config`: readable by anyone who can see the service.
   - `secret`: write-only after saving (replace/rotate only), masked in logs; reveal only for roles with permission, authorized and audited.
 
-  Imported keys matching secret patterns (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*PASSWORD*`, `*_DSN`) default to `secret`.
+  Imported keys matching secret patterns (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*PASSWORD*`, `*_DSN`) default to `secret`, and so do imported values with a credential's shape (`EnvFileParser::looksSecret`: private keys, live API keys, tokens, URLs whose userinfo has a password such as `postgres://app:…@host` or `redis://:…@host`), from a `.env` paste, a Compose file or another platform ([25](25-imports.md) §3.1).
+  **Derived credentials are secrets** (`GeneratedValues::derivesCredential`): a value that is exactly a generator signed with another variable (`jwt("service_role", KEY)`, any other role but `anon`, and both `meilisearch_key()` keys) is stored as a secret whatever type the writer asked for, since the writer never had to read `KEY` (`VariableStore::typeFor`, on create, value change and copy). It can't be turned back into config (`updateMeta` refuses), and a browser-inlined key can't hold one. `jwt("anon", …)` stays as asked: Supabase's anon key is public by design. Rows saved as config before this rule were turned into secrets by a migration, and putting back a revision that recorded one as config (Discard, revert) keeps it a secret. A browser-inlined row from before the rule stays config when it is copied or re-signed, so creating a preview or changing the master key never fails on it.
 - **Shared variables** are project-level, with the same targets. They are **not** auto-injected everywhere: a service opts in ("Use in: web, api"), which injects the variable under its own key, or references it as `${{shared.KEY}}`. A shared variable a service didn't opt into is reachable only by reference.
 - **Connection-owned variables** have no targets: they apply in every environment where both services exist.
 - **Overlaps**: two non-connection rows with the same key, service and a shared target are refused (the value would be ambiguous).
@@ -214,13 +215,14 @@ Each variable has an effective **exposure**: `runtime` (default), `build`, or `b
 - `NUXT_PUBLIC_*` stays runtime (Nitro reads it at runtime).
 - Inlined-prefix variables get a 🏗 badge: "baked into the browser bundle at build time, visible to anyone. Changing it requires a rebuild." They **cannot** be type `secret`.
 - Everything else is runtime-only, so editing it doesn't rebuild ([04](04-build-and-deploy.md) §7).
+- **Secret taint** (`App\Support\Variables\SecretTaint`): a config value that references a secret, directly or through any chain of references, is treated like a secret (never browser-inlined, never a Docker build arg, masked in logs, withheld from env exports without the reveal permission). The search follows chains of any length, like the resolver, so a long chain never comes out clean; it remembers a key as clean only after a complete search found no secret.
 - Build-scoped values reach builds only as BuildKit secrets. Warnings cover cases that bake values into output anyway: prerendering with DB access, Laravel `config:cache` at build (the preset moves it to container start).
 
 ### 3.4 Editor features
 
 - Table with key, value (masked for secrets), environment chips, an explicit Runtime only / Build only / Build + runtime badge, and secret, reference and connection cues. Missing-variable build failures read the masked build log tail and link to this editor, editing an existing key when present with Build and runtime preselected.
 - **Paste a `.env` anywhere** to bulk-import (preview table with conflicts and auto-detected secrets).
-- Raw `.env` mode (secrets shown as placeholders that preserve existing values).
+- Raw `.env` mode (secrets shown as placeholders that preserve existing values). Lines are written by `EnvFileWriter` like the CLI's `env pull` ([16](16-api-and-cli.md) §3.3): a value with `$` or a backtick is single-quoted, or double-quoted with `\$` and `` \` `` escaped, so a shell that sources the file never expands it.
 - Export (`.env` with references resolved; secrets only with permission, audited).
 - CLI ([16](16-api-and-cli.md) §3): `launchroom env pull`, `launchroom env set`, `launchroom run -- <cmd>`, resolved server-side from the last deployed revision; secrets only with the `secrets:read` ability and the reveal permission (audited).
 - System variables (read-only, collapsed as "N variables added by launchroom", each with one line saying what it is) show what launchroom injects.
@@ -230,7 +232,7 @@ Each variable has an effective **exposure**: `runtime` (default), `build`, or `b
 - **The variable dialog** (U32): key, value and a **Secret** switch that follows the key's name until touched (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*_DSN`, `PASSWORD`, the same rule as import, `VariableType::suggestFor`; browser-inlined keys can't be secret and say why). Environments and **Available at** wait under **More options** (open when the row already differs from the defaults, with a summary otherwise). A value that starts or ends with a space or ends with a new line gets a warning under the field; it is still stored as typed.
 
 **`.env` import** (`EnvFileParser`):
-- dotenv rules without interpolation: quotes, escapes in double quotes, multiline quoted values, `export`, inline comments only after whitespace in unquoted values, CRLF/BOM, last duplicate wins with a warning.
+- dotenv rules without interpolation: quotes, escapes in double quotes (`\n`, `\r`, `\t`, `\"`, `\\`, `\$`, `` \` ``), multiline quoted values, `export`, inline comments only after whitespace in unquoted values, CRLF/BOM, last duplicate wins with a warning.
 - A file with syntax errors is refused as a whole.
 - Types are suggested from key patterns plus unmistakable value shapes (private keys, live API keys, GitHub/Slack/AWS tokens, URLs with passwords).
 
@@ -523,7 +525,7 @@ Only changes made in the source **since the base** are offered. Items where the 
 
 - **Also promote images** lists built services whose source deployment is active with an image the target doesn't run yet, with the build inputs that differ (build settings, branch override, build-scoped variable values compared as MACs), and the commit range: the target's live commit and message → the source's (`PromotionImageData` `targetCommitSha`, `targetCommitMessage`, `commitMessage`), plus the provider's compare URL when it has one.
 - Selected services are pinned on the promotion (`images`: deployment, commit, ref). The target's next Deploy creates a `promote` deployment of exactly that commit for them (also when nothing else changed) and marks the pins applied. The staged changes page lists pending pins.
-- With equal inputs the build key matches and the source's image is reused ([04](04-build-and-deploy.md) §7). Otherwise the same commit is rebuilt with the target's build-scoped variables, and the dialog says why.
+- With equal inputs the build key matches and the source's image is reused ([04](04-build-and-deploy.md) §7), as long as the source is at least as trusted as the target: a preview's image is never reused by production or a persistent environment, and a fork preview's by no other environment ([04](04-build-and-deploy.md) §5 "Caches per trust domain"); that commit is rebuilt instead (the dialog lists `build trust`). Otherwise the same commit is rebuilt with the target's build-scoped variables, and the dialog says why.
 - If production deploys from tags or `main`, the usual flow is: merge or tag in git (code), and promote config in launchroom. Promoting images directly is for teams that want "exactly what we tested in staging" (build once, promote everywhere).
 
 ### 6.5 Production safety

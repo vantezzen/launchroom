@@ -155,7 +155,7 @@ test('the health check fixes stage their setting and redeploy', function (Failur
     }],
 ]);
 
-test('free disk queues one cleanup on a server the deployment ran on', function (): void {
+test('free disk queues one cleanup on a server the deployment ran on, for those who manage servers', function (): void {
     Queue::fake();
     $world = DeploymentUi::make();
     $web = $world->latest($world->web);
@@ -167,11 +167,17 @@ test('free disk queues one cleanup on a server the deployment ran on', function 
     $this->actingAs($developer)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasErrors();
 
     $world->server->forceFill(['daemon_features' => [DaemonFeature::CleanupTask->value]])->save();
-    $this->actingAs($developer)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasNoErrors();
-    $this->actingAs($developer)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasNoErrors();
+
+    // Cleaning a server is server management (servers.manage), like "Free space now".
+    $this->actingAs($developer)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasErrors('general');
+    expect(DaemonTask::query()->where('type', DaemonTaskType::Cleanup->value)->exists())->toBeFalse();
+
+    $admin = $world->member(TeamRole::Admin);
+    $this->actingAs($admin)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post($url, ['action' => 'free_disk', 'server' => $world->server->public_id])->assertSessionHasNoErrors();
 
     [$other] = Projects::server(Team::factory()->create());
-    $this->actingAs($developer)->post($url, ['action' => 'free_disk', 'server' => $other->public_id])->assertSessionHasErrors('server');
+    $this->actingAs($admin)->post($url, ['action' => 'free_disk', 'server' => $other->public_id])->assertSessionHasErrors('server');
 
     expect(DaemonTask::query()->where('type', DaemonTaskType::Cleanup->value)->where('server_id', $world->server->id)->count())->toBe(1)
         ->and(DaemonTask::query()->where('type', DaemonTaskType::Cleanup->value)->where('server_id', $other->id)->exists())->toBeFalse()

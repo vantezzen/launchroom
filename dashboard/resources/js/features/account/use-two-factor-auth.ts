@@ -79,7 +79,11 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
             const codes = (await submit(recoveryCodes())) as string[];
             setRecoveryCodesList(codes);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch recovery codes']);
+            // Shown only within 15 minutes of signing in (docs/09 R10).
+            setErrors((prev) => [
+                ...prev,
+                "Couldn't show your recovery codes. They're shown only within 15 minutes of signing in: sign out and in again to see them.",
+            ]);
             setRecoveryCodesList([]);
         }
     }, [submit]);

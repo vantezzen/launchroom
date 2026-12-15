@@ -21,6 +21,14 @@ final class GeneratedSecret extends Data
 {
     public const array ENCODINGS = ['alnum', 'base64', 'base64url', 'hex'];
 
+    /**
+     * The build-scoped secrets launchroomd's presets declare (Next.js's
+     * server actions key, OD5). The report comes from a build server, so
+     * any other key with `scope: build` (or `shared: service`) is ignored:
+     * it would copy one environment's value into another.
+     */
+    public const array BUILD_SCOPED = ['NEXT_SERVER_ACTIONS_ENCRYPTION_KEY'];
+
     public function __construct(
         #[Regex(Grammar::ENV_NAME)]
         public string $name,
@@ -36,6 +44,20 @@ final class GeneratedSecret extends Data
         #[In(['environment', 'service'])]
         public ?string $shared = null,
     ) {}
+
+    /**
+     * Whether launchroom acts on this declaration: runtime secrets are fresh
+     * per environment whatever their name; build-scoped and service-shared
+     * ones only for {@see BUILD_SCOPED}.
+     */
+    public function isTrusted(): bool
+    {
+        if ($this->scope !== 'build') {
+            return $this->shared !== 'service';
+        }
+
+        return in_array($this->name, self::BUILD_SCOPED, true);
+    }
 
     /**
      * The value expression stored on the variable, so copies to other

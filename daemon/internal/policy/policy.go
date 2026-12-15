@@ -224,28 +224,44 @@ func CheckCertStorageAddress(addr state.AddrPort, cfg Config) error {
 }
 
 // FilterRouteUpstreams returns the routes with every address upstream the
-// policy refuses removed, plus the refused addresses (sorted, unique). Workload
+// policy refuses removed, plus the refused addresses (sorted, unique). Every
+// upstream list of a route is filtered (routeUpstreamLists): the route's own
+// and each path's; a path left without upstreams answers 503. Workload
 // upstreams are kept: they resolve to container IPs on launchroom networks.
 // The input is not modified.
 func FilterRouteUpstreams(routes []state.RouteSpec, cfg Config) ([]state.RouteSpec, []state.AddrPort) {
 	out := make([]state.RouteSpec, 0, len(routes))
 	var refused []state.AddrPort
 	for _, r := range routes {
-		kept := make([]state.RouteUpstream, 0, len(r.Upstreams))
-		for _, u := range r.Upstreams {
-			if u.Address != "" {
-				if err := CheckUpstreamAddress(u.Address, cfg); err != nil {
-					refused = append(refused, u.Address)
-					continue
+		r.Paths = slices.Clone(r.Paths)
+		for _, list := range routeUpstreamLists(&r) {
+			kept := make([]state.RouteUpstream, 0, len(*list))
+			for _, u := range *list {
+				if u.Address != "" {
+					if err := CheckUpstreamAddress(u.Address, cfg); err != nil {
+						refused = append(refused, u.Address)
+						continue
+					}
 				}
+				kept = append(kept, u)
 			}
-			kept = append(kept, u)
+			*list = kept
 		}
-		r.Upstreams = kept
 		out = append(out, r)
 	}
 	slices.Sort(refused)
 	return out, slices.Compact(refused)
+}
+
+// routeUpstreamLists is every upstream list of a route, the one place that
+// knows where RouteSpec keeps upstreams (a test fails when a new
+// []RouteUpstream field is not listed here).
+func routeUpstreamLists(r *state.RouteSpec) []*[]state.RouteUpstream {
+	lists := []*[]state.RouteUpstream{&r.Upstreams}
+	for i := range r.Paths {
+		lists = append(lists, &r.Paths[i].Upstreams)
+	}
+	return lists
 }
 
 func cloneDigests(m map[string][]string) map[string][]string {
@@ -382,13 +398,6 @@ func CheckImage(ref state.ImageRef, cfg Config) error {
 	return violation("image", "%s is not from an allowed registry (%s)", ref.Repository(), strings.Join(cfg.AllowedRegistries, ", "))
 }
 
-var unconfinedSecurityOpts = []string{
-	"seccomp=unconfined", "seccomp:unconfined",
-	"apparmor=unconfined", "apparmor:unconfined",
-	"label=disable", "label:disable",
-	"systempaths=unconfined",
-}
-
 // BaseHostConfig is the hardening every container launchroomd creates starts
 // from: rotated json-file logs, every capability dropped and
 // no-new-privileges. Producers add what they need and state each exception;
@@ -500,19 +509,13 @@ func CheckContainer(cfg *container.Config, hc *container.HostConfig, pc Config) 
 			add("capabilities", "%s is not in the local allow-list", c)
 		}
 	}
-	if !slices.Contains(hc.SecurityOpt, NoNewPrivileges) {
-		add("security", "no-new-privileges is required")
-	}
-	for _, o := range hc.SecurityOpt {
-		lo := strings.ToLower(o)
-		switch {
-		case slices.Contains(unconfinedSecurityOpts, lo):
-			add("security", "security option %q is not allowed", o)
-		case strings.HasPrefix(lo, "apparmor"):
-			// Docker's default profile only: a named host profile can be
-			// wider (launchroom-buildkit grants user namespaces, D58).
-			add("security", "security option %q is not allowed: workloads keep Docker's default AppArmor profile", o)
-		}
+	// Exactly no-new-privileges, nothing else: an allow-list, not a
+	// deny-list. Docker applies the options in order (last wins) and reads
+	// many forms (an inline seccomp profile, label=type:…, a later
+	// no-new-privileges:false, writable-cgroups=true), so workloads keep
+	// Docker's default seccomp, AppArmor and SELinux settings.
+	if len(hc.SecurityOpt) != 1 || hc.SecurityOpt[0] != NoNewPrivileges {
+		add("security", "security options must be exactly [%s] (got %q)", NoNewPrivileges, hc.SecurityOpt)
 	}
 
 	// Required defaults. The init process may only be left out with a typed

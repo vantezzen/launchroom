@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\TeamRole;
 use App\Models\ApiIdempotencyKey;
 use App\Models\Variable;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Api;
 use Tests\Support\DeploymentUi;
 use Tests\Support\Projects;
@@ -59,4 +60,20 @@ test('a key still running is a conflict', function (): void {
     Api::call('POST', $uri, $plain, [], ['Idempotency-Key' => 'busy'])
         ->assertConflict()
         ->assertJsonPath('error.code', 'idempotency_key_in_progress');
+});
+
+test('stored responses are encrypted at rest, so a config value never sits there in plaintext', function (): void {
+    $world = DeploymentUi::make();
+    $plain = Api::token($world->member(TeamRole::Owner), $world->team);
+    $uri = "environments/{$world->production->public_id}/services/{$world->web->public_id}/variables";
+    $headers = ['Idempotency-Key' => 'ci-run-43'];
+
+    Api::call('POST', $uri, $plain, ['key' => 'API_URL', 'value' => 'https://plain-config.example.com'], $headers)->assertCreated();
+
+    expect((string) DB::table('api_idempotency_keys')->where('key', 'ci-run-43')->value('response'))->not->toContain('plain-config.example.com');
+
+    Api::call('POST', $uri, $plain, ['key' => 'API_URL', 'value' => 'https://plain-config.example.com'], $headers)
+        ->assertCreated()
+        ->assertHeader('Idempotent-Replayed', 'true')
+        ->assertJsonPath('data.value', 'https://plain-config.example.com');
 });

@@ -129,3 +129,19 @@ func TestConfigRoundTrip(t *testing.T) {
 		t.Fatalf("round trip: %+v %v", again, err)
 	}
 }
+
+func TestCheckTransport(t *testing.T) {
+	for _, ok := range []string{"https://lr.example.com", "http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000", "http://127.1.2.3"} {
+		if err := CheckTransport(ok, false); err != nil {
+			t.Errorf("CheckTransport(%q) = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"http://lr.example.com", "http://10.0.0.5:8000", "http://dashboard:8000", "http://localhost.evil.example"} {
+		if err := CheckTransport(bad, false); !errors.Is(err, ErrInsecureURL) {
+			t.Errorf("CheckTransport(%q) = %v, want ErrInsecureURL", bad, err)
+		}
+		if err := CheckTransport(bad, true); err != nil {
+			t.Errorf("CheckTransport(%q, insecure) = %v", bad, err)
+		}
+	}
+}

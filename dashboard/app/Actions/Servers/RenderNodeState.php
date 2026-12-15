@@ -138,7 +138,10 @@ final readonly class RenderNodeState
 
             $contentHash = hash('sha256', CanonicalJson::encode($state->fingerprintContent()));
 
-            if ($latest !== null && hash_equals($latest->document_hash, $contentHash)) {
+            // Unchanged content keeps its version, unless the server runs a
+            // newer one than the latest stored (CatchUpDesiredVersion after a
+            // control-plane restore): it only accepts a higher number.
+            if ($latest !== null && $latest->version >= $server->desired_version && hash_equals($latest->document_hash, $contentHash)) {
                 return new NodeStateRender($latest);
             }
 

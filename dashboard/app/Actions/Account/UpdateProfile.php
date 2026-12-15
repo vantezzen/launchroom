@@ -8,15 +8,24 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
+use App\Exceptions\DomainRuleViolation;
 use App\Models\User;
+use App\Notifications\ConfirmEmailChangeNotification;
 use App\Notifications\EmailChangedNotification;
+use App\Support\Auth\OutgoingMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Laravel\Fortify\Features;
+use Illuminate\Support\Facades\URL;
 
 /**
- * Name and email of the signed-in account. A new email must be verified
- * again, and the old address hears about the change.
+ * Name and e-mail of the signed-in account (docs/09 R10). A new e-mail is
+ * only requested: it waits in `pending_email` until the link sent to it is
+ * opened (ConfirmEmailChange), so the account keeps a verified address that
+ * signs in and receives resets, and nobody can claim an address they don't
+ * read. The current address hears about the request. Without working mail
+ * the change is refused, since it could never be confirmed. Entering the
+ * current address again drops a pending change; entering the pending one
+ * again sends a new link.
  */
 final readonly class UpdateProfile
 {
@@ -26,38 +35,41 @@ final readonly class UpdateProfile
 
     public function handle(User $user, string $name, string $email, AuditActor $actor): void
     {
-        $previousEmail = $user->email;
+        $email = User::normalizeEmail($email);
 
-        $emailChanged = DB::transaction(function () use ($user, $name, $email, $actor): bool {
-            $user->fill(['name' => $name, 'email' => $email]);
-            $emailChanged = $user->isDirty('email');
+        $requested = DB::transaction(function () use ($user, $name, $email, $actor): bool {
+            $user->name = $name;
+            $requested = $email !== $user->email;
 
-            if ($emailChanged) {
-                $user->email_verified_at = null;
+            if ($requested && ! OutgoingMail::configured()) {
+                throw DomainRuleViolation::on('email', 'Mail isn’t set up on this launchroom, so a new address can’t be confirmed. Set up mail first.');
             }
 
+            $user->pending_email = $requested ? $email : null;
             $user->save();
 
-            if ($emailChanged) {
+            if ($requested) {
                 $this->audit->handle(new AuditEntryData(
-                    action: AuditAction::AccountEmailChanged,
+                    action: AuditAction::AccountEmailChangeRequested,
                     actor: $actor,
                     subjectType: 'user',
                     subjectId: (string) $user->id,
                 ));
             }
 
-            return $emailChanged;
+            return $requested;
         });
 
-        if (! $emailChanged) {
+        if (! $requested) {
             return;
         }
 
-        Notification::route('mail', $previousEmail)->notify(new EmailChangedNotification($user->name));
+        $url = URL::temporarySignedRoute('profile.email.confirm', now()->addMinutes(60), [
+            'id' => $user->id,
+            'hash' => hash('sha256', $email),
+        ]);
 
-        if (Features::enabled(Features::emailVerification())) {
-            $user->sendEmailVerificationNotification();
-        }
+        Notification::route('mail', $email)->notify(new ConfirmEmailChangeNotification($user->name, $url));
+        Notification::route('mail', $user->email)->notify(new EmailChangedNotification($user->name, pending: true));
     }
 }

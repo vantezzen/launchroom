@@ -113,6 +113,9 @@ type repo struct {
 	env      []string
 	mask     *secret.Masker
 	extraEnv []string // tests only
+	// endpoint, when set, is the address policy restic's connections go
+	// through (endpoint.go); nil for local repositories and insecure hosts.
+	endpoint *endpointCheck
 }
 
 // openRepo resolves a destination into a repository location and environment.
@@ -121,14 +124,19 @@ func (e *Engine) openRepo(d state.BackupDestination, c Credentials) (*repo, erro
 		return nil, errors.New("backup: restic is not installed on this server (set LR_RESTIC_BINARY)")
 	}
 	var location string
+	var check *endpointCheck
 	switch d.Kind {
 	case state.DestinationS3:
 		u, err := url.Parse(string(d.Endpoint))
 		if err != nil || d.Endpoint.Validate() != nil {
 			return nil, errors.New("backup: invalid s3 endpoint")
 		}
-		if u.Scheme == "http" && !slices.Contains(e.o.InsecureHosts, strings.ToLower(u.Hostname())) {
+		insecure := slices.Contains(e.o.InsecureHosts, strings.ToLower(u.Hostname()))
+		if u.Scheme == "http" && !insecure {
 			return nil, fmt.Errorf("backup: plain http endpoint %s is not allowed on this server (add the host to LR_BACKUP_INSECURE_HOSTS)", u.Host)
+		}
+		if !insecure {
+			check = &endpointCheck{host: u.Hostname(), private: d.PrivateNetwork, remote: e.o.Remote}
 		}
 		location = "s3:" + strings.TrimSuffix(string(d.Endpoint), "/") + "/" + string(d.Bucket)
 		if p := strings.Trim(string(d.Prefix), "/"); p != "" {
@@ -164,7 +172,7 @@ func (e *Engine) openRepo(d state.BackupDestination, c Credentials) (*repo, erro
 		)
 	}
 	return &repo{
-		binary: e.o.ResticBinary, location: location, env: env, extraEnv: e.testEnv,
+		binary: e.o.ResticBinary, location: location, env: env, extraEnv: e.testEnv, endpoint: check,
 		mask: secret.NewMasker(c.AccessKeyID.Reveal(), c.SecretAccessKey.Reveal(), c.ResticPassword.Reveal()),
 	}, nil
 }
@@ -196,6 +204,20 @@ func (r *repo) run(ctx context.Context, op string, stdin io.Reader, stdout io.Wr
 	argv := append([]string{"--repo", r.location, "--cache-dir", filepath.Join(envValue(r.env, "XDG_CACHE_HOME"), "restic")}, args...)
 	cmd := exec.CommandContext(ctx, r.binary, argv...) //nolint:gosec,forbidigo // reviewed: the pinned restic binary, argv built here from validated fields, never a shell (docs/09 R1)
 	cmd.Env = append(slices.Clone(r.env), r.extraEnv...)
+	var proxy *endpointProxy
+	if r.endpoint != nil {
+		// A clear error before restic starts; the proxy enforces the same
+		// rules on every connection restic then makes.
+		if _, err := r.endpoint.resolve(ctx, r.endpoint.host); err != nil {
+			return fmt.Errorf("restic %s: %w", op, err)
+		}
+		var err error
+		if proxy, err = startEndpointProxy(ctx, *r.endpoint); err != nil {
+			return fmt.Errorf("restic %s: endpoint proxy: %w", op, err)
+		}
+		defer proxy.Close()
+		cmd.Env = append(cmd.Env, proxy.env())
+	}
 	cmd.Stdin = stdin
 	if stdout == nil {
 		stdout = io.Discard
@@ -211,6 +233,11 @@ func (r *repo) run(ctx context.Context, op string, stdin io.Reader, stdout io.Wr
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if proxy != nil {
+		if refused := proxy.refused(); refused != nil {
+			return fmt.Errorf("restic %s: %w", op, refused)
+		}
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

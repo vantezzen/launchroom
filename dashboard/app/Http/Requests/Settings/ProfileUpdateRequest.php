@@ -23,11 +23,19 @@ final class ProfileUpdateRequest extends FormRequest
 
         // Changing the e-mail (the account's recovery channel) needs the
         // current password, so a stolen session can't take the account over
-        // via "forgot password" (review L6).
-        if (strcasecmp($this->string('email')->trim()->toString(), $user->email) !== 0) {
+        // via "forgot password" (review L6). Compared in the stored form, so
+        // a case-only edit is no change at all.
+        if ($this->string('email')->toString() !== User::normalizeEmail($user->email)) {
             $rules['current_password'] = ['required', 'string', 'current_password'];
         }
 
         return $rules;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => User::normalizeEmail($this->string('email')->toString())]);
+        }
     }
 }

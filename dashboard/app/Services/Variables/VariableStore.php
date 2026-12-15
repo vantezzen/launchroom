@@ -139,7 +139,7 @@ final class VariableStore
             $this->record($key);
         }
 
-        return $this->insert($project, $service, $key, $value, $type, $targets, $exposureOverride, actor: $actor);
+        return $this->insert($project, $service, $key, $value, $type, $targets, $exposureOverride, actor: $actor, reproduces: true);
     }
 
     /**
@@ -155,7 +155,9 @@ final class VariableStore
         ?VariableExposure $exposureOverride = null,
         ?Connection $connection = null,
         ?User $actor = null,
+        bool $reproduces = false,
     ): Variable {
+        $type = $this->typeFor($key, $value, $type, $reproduces);
         $this->assertValid($key, $value, $type, $exposureOverride);
 
         $generated = GeneratedValues::contains($value);
@@ -189,8 +191,17 @@ final class VariableStore
 
     public function updateValue(Project $project, Variable $variable, #[SensitiveParameter] string $value, ?User $actor = null): void
     {
+        $this->rewriteValue($project, $variable, $value, $actor);
+    }
+
+    /**
+     * @param  bool  $reproduces  a signed row evaluated again from its own generator (regenerateSigned)
+     */
+    private function rewriteValue(Project $project, Variable $variable, #[SensitiveParameter] string $value, ?User $actor, bool $reproduces = false): void
+    {
         $this->record($variable->key);
-        $this->assertValid($variable->key, $value, $variable->type, $variable->exposure_override);
+        $type = $this->typeFor($variable->key, $value, $variable->type, $reproduces);
+        $this->assertValid($variable->key, $value, $type, $variable->exposure_override);
 
         $generated = GeneratedValues::contains($value);
         $generator = GeneratedValues::sole($value);
@@ -202,6 +213,7 @@ final class VariableStore
         $variable->forceFill([
             'value' => $this->keyring->encryptVariable($project, $variable->public_id, $version, $value),
             'version' => $version,
+            'type' => $type,
             'generated' => $generated,
             'generator' => $generator,
             'references' => VariableReferences::names($value),
@@ -240,7 +252,7 @@ final class VariableStore
                 && $row->targets->every(static fn (VariableTarget $own): bool => array_any($targets, static fn (VariableTargetRow $target): bool => $target->sameAs(VariableTargetRow::of($own)))));
 
         foreach ($signed as $row) {
-            $this->updateValue($project, $row, '${{ '.$row->generator.' }}', $actor);
+            $this->rewriteValue($project, $row, '${{ '.$row->generator.' }}', $actor, reproduces: true);
         }
     }
 
@@ -253,6 +265,10 @@ final class VariableStore
         $this->record($variable->key);
         $this->record($key);
         $this->assertValid($key, '', $type, $exposureOverride);
+
+        if ($type !== VariableType::Secret && GeneratedValues::derivesCredential($variable->generator)) {
+            throw DomainRuleViolation::on('type', "{$variable->key} is a credential derived from ".GeneratedValues::signingKey($variable->generator).', so it stays a secret.');
+        }
 
         if (! Gate::forUser($actor)->allows('retype', [$variable, $type])) {
             throw DomainRuleViolation::on('type', 'Changing a secret to config requires permission to reveal secrets.');
@@ -283,7 +299,7 @@ final class VariableStore
     {
         $variable->forceFill([
             'key' => $spec->key,
-            'type' => $spec->type,
+            'type' => $this->restoredType($variable, $spec),
             'version' => $spec->version,
             'value' => $spec->ciphertext,
             'generated' => $spec->generated,
@@ -304,7 +320,7 @@ final class VariableStore
 
         $variable->forceFill([
             'key' => $spec->key,
-            'type' => $spec->type,
+            'type' => $this->restoredType($variable, $spec),
             'version' => $version,
             'value' => $this->keyring->encryptVariable($project, $spec->id, $version, $plaintext),
             'generated' => $spec->generated,
@@ -342,6 +358,48 @@ final class VariableStore
         }
 
         $this->touched[$key] = true;
+    }
+
+    /**
+     * A value derived from another variable (`jwt("service_role", KEY)`,
+     * `meilisearch_key("admin", KEY)`) is a credential the writer may not
+     * read the source of, so it is stored as a secret whatever type was
+     * asked for (docs/06 §3.1). `jwt("anon", …)` stays as asked: it is
+     * public by design.
+     */
+    private function typeFor(string $key, string $value, VariableType $type, bool $reproduces = false): VariableType
+    {
+        $generator = GeneratedValues::sole($value);
+
+        if ($type === VariableType::Secret || ! GeneratedValues::derivesCredential($generator)) {
+            return $type;
+        }
+
+        if (VariableExposure::isBrowserInlined($key)) {
+            // A browser-inlined row from before this rule can't be a secret;
+            // copying it into a new environment or re-signing it after its
+            // master key changed keeps it as it was instead of failing.
+            if ($reproduces) {
+                return $type;
+            }
+
+            throw DomainRuleViolation::on('value', "{$key} is baked into the browser bundle, and a key derived from ".GeneratedValues::signingKey($generator).' is a secret.');
+        }
+
+        return VariableType::Secret;
+    }
+
+    /**
+     * A revision from before derived credentials were secrets may have
+     * recorded one as config; putting it back keeps it a secret.
+     */
+    private function restoredType(Variable $variable, VariableSpec $spec): VariableType
+    {
+        return $spec->type !== VariableType::Secret
+            && GeneratedValues::derivesCredential($variable->generator)
+            && ! VariableExposure::isBrowserInlined($spec->key)
+            ? VariableType::Secret
+            : $spec->type;
     }
 
     private function assertValid(string $key, string $value, VariableType $type, ?VariableExposure $exposureOverride): void

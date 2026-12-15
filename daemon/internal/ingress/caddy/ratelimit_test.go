@@ -3,6 +3,7 @@ package caddy
 import (
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,7 +133,21 @@ func TestForwardedHeadersAreSetNotAppended(t *testing.T) {
 		t.Fatalf("found %d proxies, want app, path and forward auth", len(proxies))
 	}
 	for i, p := range proxies {
-		set := p["headers"].(map[string]any)["request"].(map[string]any)["set"].(map[string]any)
+		req := p["headers"].(map[string]any)["request"].(map[string]any)
+		// Forwarded, X-Forwarded-Port and -Prefix aren't resolved by the
+		// edge: a client's value is deleted, never passed on (INGRESS-3).
+		del, _ := req["delete"].([]any)
+		for _, name := range []string{"Forwarded", "X-Forwarded-Port", "X-Forwarded-Prefix"} {
+			if !slices.Contains(del, any(name)) {
+				t.Errorf("proxy %d keeps a client's %s: delete %v", i, name, del)
+			}
+		}
+		set := req["set"].(map[string]any)
+		for _, name := range spoofableForwardedHeaders {
+			if _, ok := set[name]; ok {
+				t.Errorf("proxy %d sets and deletes %s", i, name)
+			}
+		}
 		for name, want := range map[string]string{
 			"X-Forwarded-For": "{http.vars.client_ip}", "X-Forwarded-Proto": "{http.request.scheme}", "X-Forwarded-Host": "{http.request.hostport}",
 		} {

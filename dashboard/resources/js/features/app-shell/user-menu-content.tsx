@@ -25,6 +25,7 @@ import { openShortcuts } from '@/features/command-palette/command-palette';
 import { useAppearance } from '@/hooks/use-appearance';
 import type { Appearance } from '@/hooks/use-appearance';
 import { UserInfo } from './user-info';
+import { clearCommandHistory } from '@/features/commands/history';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 
@@ -53,6 +54,7 @@ export function UserMenuContent({ user }: Props) {
 
     const handleLogout = () => {
         cleanup();
+        clearCommandHistory();
         router.flushAll();
     };
 

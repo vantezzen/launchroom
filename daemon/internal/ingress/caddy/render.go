@@ -815,7 +815,7 @@ func (o Options) proxyHandler(dials []string, static bool) obj {
 	// overwritten, like the forwarded headers.
 	set := forwardedHeaders()
 	set[RealIPHeader] = []string{"{http.vars.client_ip}"}
-	proxy["headers"] = obj{"request": obj{"set": set}}
+	proxy["headers"] = obj{"request": forwardedRequestOps(set)}
 	return proxy
 }
 
@@ -832,6 +832,19 @@ func forwardedHeaders() obj {
 		"X-Forwarded-Proto": []string{"{http.request.scheme}"},
 		"X-Forwarded-Host":  []string{"{http.request.hostport}"},
 	}
+}
+
+// spoofableForwardedHeaders are the other proxy headers frameworks read
+// (Laravel/Symfony X-Forwarded-Port and -Prefix, Spring and Rack RFC 7239
+// Forwarded): the edge resolves none of them, so a client's value is
+// deleted instead of reaching the app or the dashboard as the edge's word.
+var spoofableForwardedHeaders = []string{"Forwarded", "X-Forwarded-Port", "X-Forwarded-Prefix", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Original-Url", "X-Rewrite-Url"}
+
+// forwardedRequestOps are a proxy's request header operations: set the
+// resolved headers, delete the spoofable ones (Caddy applies set, then
+// delete; the two lists never share a name).
+func forwardedRequestOps(set obj) obj {
+	return obj{"set": set, "delete": slices.Clone(spoofableForwardedHeaders)}
 }
 
 // trustCloudflare makes a server take client_ip from CF-Connecting-IP on
@@ -948,7 +961,7 @@ func forwardAuthHandler(fa state.ForwardAuth) obj {
 		"handler":   "reverse_proxy",
 		"upstreams": []any{obj{"dial": dial}},
 		"rewrite":   obj{"method": "GET", "uri": state.ForwardAuthPath},
-		"headers":   obj{"request": obj{"set": forwardAuthHeaders()}},
+		"headers":   obj{"request": forwardedRequestOps(forwardAuthHeaders())},
 		"handle_response": []any{obj{
 			"match":  obj{"status_code": []int{2}},
 			"routes": good,

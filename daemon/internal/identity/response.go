@@ -5,8 +5,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
+
+	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
 // ResponseSignatureHeader carries the dashboard's signature over the exact
@@ -122,4 +125,54 @@ func SignResponse(kid string, key ed25519.PrivateKey, body []byte) (string, erro
 	b.WriteString(", sig=")
 	b.WriteString(base64.StdEncoding.EncodeToString(ed25519.Sign(key, body)))
 	return b.String(), nil
+}
+
+// ResponseBindingOf is the binding of a request launchroomd sent through
+// Transport (the response's Request carries the signed headers): what a
+// bound response signature must answer (protocol/SIGNING.md §3.1).
+func ResponseBindingOf(sent *http.Request, keyID string) (state.ResponseBinding, error) {
+	if sent == nil || sent.URL == nil {
+		return state.ResponseBinding{}, fmt.Errorf("%w: no signed request", ErrBadResponseSignature)
+	}
+	b := state.ResponseBinding{
+		Method: sent.Method,
+		Path:   ComponentPath(sent.URL),
+		Query:  ComponentQuery(sent.URL),
+		KeyID:  keyID,
+		Nonce:  sent.Header.Get(NonceHeader),
+	}
+	if err := b.Validate(); err != nil {
+		return state.ResponseBinding{}, fmt.Errorf("%w: %w", ErrBadResponseSignature, err)
+	}
+	return b, nil
+}
+
+// ReceivedResponseBinding is the binding of a signed request as the
+// dashboard receives it (raw request target, keyid from Signature-Input).
+// The dashboard is the production signer; this exists for tests and fakes.
+func ReceivedResponseBinding(r *http.Request) (state.ResponseBinding, error) {
+	m := signatureInputPattern.FindStringSubmatch(r.Header.Get("Signature-Input"))
+	if m == nil {
+		return state.ResponseBinding{}, errors.New("identity: request has no valid Signature-Input")
+	}
+	target := r.RequestURI
+	if target == "" && r.URL != nil {
+		target = r.URL.RequestURI()
+	}
+	path, query, _ := strings.Cut(target, "?")
+	if path == "" {
+		path = "/"
+	}
+	b := state.ResponseBinding{Method: r.Method, Path: path, Query: "?" + query, KeyID: m[3], Nonce: r.Header.Get(NonceHeader)}
+	return b, b.Validate()
+}
+
+// SignBoundResponse produces an X-LR-Signature header value over the bound
+// message of body (protocol/SIGNING.md §3.1). The dashboard is the
+// production signer; this exists for tests, fixtures and dev tooling.
+func SignBoundResponse(kid string, key ed25519.PrivateKey, b state.ResponseBinding, body []byte) (string, error) {
+	if err := b.Validate(); err != nil {
+		return "", err
+	}
+	return SignResponse(kid, key, b.Message(body))
 }

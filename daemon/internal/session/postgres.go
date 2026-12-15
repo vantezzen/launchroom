@@ -132,6 +132,9 @@ func parsePsqlCSV(out []byte, null, marker string, cut bool) *Result {
 }
 
 func (pg *postgres) query(ctx context.Context, statement string, allowWrites bool) *Result {
+	if msg := postgresRefusal(statement); msg != "" {
+		return refused(msg)
+	}
 	return pg.exec(ctx, statement, !allowWrites)
 }
 

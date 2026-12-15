@@ -54,7 +54,7 @@ final class ChannelUrls
 
         return $parts !== null
             && in_array(strtolower($parts['host']), $hosts, true)
-            && ! isset($parts['port'], $parts['query'], $parts['fragment'])
+            && ! isset($parts['port']) && ! isset($parts['query']) && ! isset($parts['fragment'])
             && preg_match($pathPattern, $parts['path'] ?? '') === 1;
     }
 

@@ -263,7 +263,7 @@ final readonly class OpenApiGenerator
                         'type' => 'object',
                         'required' => ['code', 'message'],
                         'properties' => [
-                            'code' => ['type' => 'string', 'description' => 'unauthenticated, forbidden, missing_ability, not_found, method_not_allowed, conflict, validation_failed, rule_violation, idempotency_key_reused, idempotency_key_in_progress, rate_limited, server_error; CLI sign-in: authorization_pending, access_denied, expired_token.'],
+                            'code' => ['type' => 'string', 'description' => 'unauthenticated, forbidden, missing_ability, not_found, method_not_allowed, conflict, validation_failed, rule_violation, idempotency_key_reused, idempotency_key_in_progress, rate_limited, too_many_streams, server_error; CLI sign-in: authorization_pending, access_denied, expired_token.'],
                             'message' => ['type' => 'string', 'description' => 'User-facing.'],
                             'fields' => ['type' => 'object', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
                             'ability' => ['type' => 'string', 'description' => 'The ability the token is missing (missing_ability).'],

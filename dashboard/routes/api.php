@@ -149,8 +149,10 @@ Route::middleware(SubstituteBindings::class)->group(function () use ($ability): 
                     Route::delete('transfers/{transfer}', [TransferController::class, 'destroy'])->name('transfers.destroy');
                     Route::post('environments/{environment}/services/{service}/imports', [ImportController::class, 'store'])->name('imports.store');
                     Route::post('environments/{environment}/services/{service}/exports', [ExportController::class, 'store'])->name('exports.store');
-                    Route::post('exports/{export}/link', [ExportController::class, 'link'])->name('exports.link');
                 });
+
+                // Not idempotent: its answer is a one-use bearer link, which is never stored (docs/16 §2.1); a retry makes a new link.
+                Route::post('exports/{export}/link', [ExportController::class, 'link'])->middleware('throttle:api-write')->name('exports.link');
             });
 
             // One-off commands (D105): the opt-in `run` ability.

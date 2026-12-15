@@ -168,15 +168,19 @@ test('a full-access robot stays inside its scope and keeps full access when rota
     expect(ApiToken::query()->where('client', 'robot')->sole()->full_access)->toBeTrue();
 });
 
-test('a CLI sign-in can be approved with full access, and login --full-access preselects it', function (): void {
+test('a CLI sign-in can be approved with full access; login --full-access only mentions it', function (): void {
     $world = DeploymentUi::make(false);
     $owner = $world->member(TeamRole::Owner);
     $session = Api::call('POST', 'cli/sessions', null, ['clientName' => 'launchroom-cli', 'hostname' => 'laptop', 'version' => '0.1.0'])->json('data');
 
-    $this->actingAs($owner)->get("/cli/login?code={$session['userCode']}&access=full")
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('suggestedFullAccess', true));
-    $this->actingAs($owner)->get("/cli/login?code={$session['userCode']}")
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('suggestedFullAccess', false));
+    $this->actingAs($owner)->post('/cli/login', ['code' => $session['userCode'], 'access' => 'full'])
+        ->assertRedirect('/cli/login?access=full');
+    $this->actingAs($owner)->get('/cli/login?access=full')
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('requestedFullAccess', true)
+            ->missing('suggestedFullAccess'));
+    $this->actingAs($owner)->get('/cli/login')
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('requestedFullAccess', false));
 
     $this->actingAs($owner)
         ->post("/cli/login/{$session['userCode']}/approve", ['team' => $world->team->public_id, 'fullAccess' => true, 'expiresInDays' => 30])

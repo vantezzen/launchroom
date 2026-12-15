@@ -68,6 +68,10 @@ x-dashboard-env: &dashboard-env
   REVERB_SCHEME: http
   REVERB_SERVER_HOST: 0.0.0.0
   REVERB_SERVER_PORT: "6001"
+  # Connecting needs no sign-in: a connection cap and per-connection rate
+  # limits; allowed origins are the dashboard's own hosts (config/reverb.php).
+  REVERB_APP_MAX_CONNECTIONS: ${REVERB_APP_MAX_CONNECTIONS:-2000}
+  REVERB_APP_RATE_LIMITING_ENABLED: ${REVERB_APP_RATE_LIMITING_ENABLED:-true}
   MAIL_MAILER: ${MAIL_MAILER:-array}
   MAIL_SCHEME: ${MAIL_SCHEME:-}
   MAIL_HOST: ${MAIL_HOST:-}

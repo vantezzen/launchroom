@@ -182,6 +182,24 @@ func TestStreamHTTPErrorIsFinal(t *testing.T) {
 	}
 }
 
+func TestStreamWaitsOutTooManyStreams(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":"too_many_streams","message":"busy"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "event: end\ndata: {}\n\n")
+	}))
+	defer srv.Close()
+	if err := newTestClient(srv).Stream(context.Background(), "/x", nil, "", func(sse.Event) error { return nil }); err != nil || calls.Load() != 2 {
+		t.Fatalf("err=%v calls=%d", err, calls.Load())
+	}
+}
+
 func TestAttachmentNameIsSanitised(t *testing.T) {
 	for header, want := range map[string]string{
 		`attachment; filename="postgres-20261021.dump"`: "postgres-20261021.dump",

@@ -238,3 +238,64 @@ test('a list of only existing members is refused', function (): void {
         ->post(route('team.invitations.store'), ['emails' => $member->email, 'role' => 'viewer'])
         ->assertSessionHasErrors('emails');
 });
+
+test('a signed-in account accepts only with a verified address (AUTHN-M1)', function (): void {
+    $invitee = User::factory()->unverified()->create(['email' => 'member@example.com']);
+    $token = inviteAndCaptureToken($this, $this->admin, 'member@example.com', TeamRole::Viewer);
+
+    $this->actingAs($invitee)->post(route('invitations.accept', $token))->assertSessionHasErrors('token');
+    expect($invitee->belongsToTeam($this->team))->toBeFalse();
+
+    $invitee->markEmailAsVerified();
+    $this->actingAs($invitee)->post(route('invitations.accept', $token))->assertRedirect(route('dashboard'));
+    expect($invitee->fresh()?->roleIn($this->team))->toBe(TeamRole::Viewer);
+});
+
+test('removing a member revokes the invitations they sent (AUTHN-6)', function (): void {
+    $owner = memberOf($this->team, TeamRole::Owner);
+    inviteAndCaptureToken($this, $this->admin, 'second-address@example.com', TeamRole::Admin);
+
+    $this->actingAs($owner)->delete(route('team.members.destroy', Membership::query()->where('user_id', $this->admin->id)->sole()->public_id))->assertRedirect();
+
+    expect(TeamInvitation::query()->count())->toBe(0)
+        ->and(AuditEvent::query()->where('action', AuditAction::InvitationRevoked->value)->sole()->meta)->toMatchArray(['reason' => 'inviter_left']);
+});
+
+test('a demoted member keeps only the invitations their new role could send (AUTHZ-3)', function (): void {
+    $inviter = memberOf($this->team, TeamRole::Owner);
+    $owner = memberOf($this->team, TeamRole::Owner);
+    inviteAndCaptureToken($this, $inviter, 'owner@example.com', TeamRole::Owner);
+    Notification::fake();
+    inviteAndCaptureToken($this, $inviter, 'admin@example.com', TeamRole::Admin);
+
+    $this->actingAs($owner)->patch(route('team.members.update', Membership::query()->where('user_id', $inviter->id)->sole()->public_id), ['role' => 'admin'])
+        ->assertSessionHasNoErrors();
+
+    expect(TeamInvitation::query()->pluck('email')->all())->toBe(['admin@example.com'])
+        ->and(AuditEvent::query()->where('action', AuditAction::InvitationRevoked->value)->sole()->meta)->toMatchArray(['reason' => 'inviter_role_changed']);
+});
+
+test('an invitation whose inviter lost the authority to send it can no longer be accepted (AUTHZ-3)', function (): void {
+    $token = inviteAndCaptureToken($this, $this->admin, 'new@example.com', TeamRole::Admin);
+    auth()->logout();
+
+    // Demoted without going through ChangeMemberRole (e.g. a race): acceptance re-checks.
+    Membership::query()->where('user_id', $this->admin->id)->update(['role' => TeamRole::Viewer->value]);
+
+    $this->post(route('invitations.accept', $token), ['name' => 'New', 'password' => 'a-new-Passw0rd-long', 'password_confirmation' => 'a-new-Passw0rd-long'])
+        ->assertSessionHasErrors('token');
+    expect(User::query()->withEmail('new@example.com')->exists())->toBeFalse();
+
+    Membership::query()->where('user_id', $this->admin->id)->delete();
+    $this->post(route('invitations.accept', $token), ['name' => 'New', 'password' => 'a-new-Passw0rd-long', 'password_confirmation' => 'a-new-Passw0rd-long'])
+        ->assertSessionHasErrors('token');
+    $this->assertGuest();
+});
+
+test('deleting an account revokes the invitations it sent (AUTHN-6)', function (): void {
+    inviteAndCaptureToken($this, $this->admin, 'new@example.com', TeamRole::Viewer);
+
+    $this->actingAs($this->admin)->delete(route('profile.destroy'), ['password' => 'password'])->assertSessionHasNoErrors();
+
+    expect(TeamInvitation::query()->count())->toBe(0);
+});

@@ -1,0 +1,122 @@
+{
+  "description": "X-LR-Signature bound to the request it answers: Ed25519 over message (prefix, method, path, query, keyid, nonce, one per line, then the body). Trusted key set: {kid: publicKey}.",
+  "privateKeySeed": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=",
+  "publicKey": "ed25519:Kay64UG8yvCyLhqU000LxzYeUm0L/hLIl5S8kyKWbdc=",
+  "kid": "cp-2026-10",
+  "binding": {
+    "method": "GET",
+    "path": "/daemon/v1/state",
+    "query": "?have=1842",
+    "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+    "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+  },
+  "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+  "message": "launchroom-response/v1\nGET\n/daemon/v1/state\n?have=1842\nsrv_01J9Z8X7W6V5T4S3R2Q1P0N9MK\nbGF1bmNocm9vbS1ub25jZQ\n{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+  "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+  "cases": [
+    {
+      "name": "valid",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": true
+    },
+    {
+      "name": "other-nonce",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "AAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    },
+    {
+      "name": "other-path",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/transfers/dtr_01J9Z8X7W6V5T4S3R2Q1P0N9MK/chunks/0",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    },
+    {
+      "name": "other-query",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=0",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    },
+    {
+      "name": "other-method",
+      "binding": {
+        "method": "POST",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    },
+    {
+      "name": "other-server",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    },
+    {
+      "name": "raw-body-signature",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}",
+      "header": "kid=cp-2026-10, sig=5+UN8dIy8Qz+zuS9nTiud45RTFjJniYO5W2ZczpKQad/qI7XeMOkhb1USBZv4gC/1n+eL9aYmrZTAYALpB6zBw==",
+      "valid": false
+    },
+    {
+      "name": "body-changed",
+      "binding": {
+        "method": "GET",
+        "path": "/daemon/v1/state",
+        "query": "?have=1842",
+        "keyId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+        "nonce": "bGF1bmNocm9vbS1ub25jZQ"
+      },
+      "body": "{\"apiVersion\":\"launchroom.vantezzen.io/v1\",\"kind\":\"Example\",\"value\":1}\n",
+      "header": "kid=cp-2026-10, sig=PLwJ01SEAJ2O1sHoGnr6JEg8X/kUnm7F6UokwhVTOFYnfHuT5uHRWxR1c1c+teWp23iNrfD/SWNRpyz0eEwrDQ==",
+      "valid": false
+    }
+  ]
+}

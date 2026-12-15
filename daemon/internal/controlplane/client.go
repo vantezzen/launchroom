@@ -1,8 +1,9 @@
 // Package controlplane is the daemon's HTTP client for the dashboard's
 // /daemon/v1 API (docs/03 §4). Every request is signed (RFC 9421, see
 // internal/identity) and every response body the daemon acts on must carry a
-// valid X-LR-Signature from a trusted control-plane key; anything else is
-// rejected before parsing (fail closed).
+// valid X-LR-Signature from a trusted control-plane key over the bound
+// message of the request it answers (protocol/SIGNING.md §3.1); anything
+// else is rejected before parsing (fail closed).
 package controlplane
 
 import (
@@ -38,6 +39,8 @@ const (
 	maxStateBytes    = state.MaxDocumentBytes
 	maxResponseBytes = 4 << 20
 	maxErrorSnippet  = 256
+	// maxControlPlaneKeys bounds the key set an enrollment may hand out.
+	maxControlPlaneKeys = 16
 )
 
 // Options configures a Client.
@@ -76,6 +79,7 @@ type Client struct {
 	base      *url.URL
 	http      *http.Client
 	trusted   identity.KeySet
+	keyID     string
 	timeout   time.Duration
 	userAgent string
 	now       func() time.Time
@@ -139,6 +143,7 @@ func New(opts Options) (*Client, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		trusted:   opts.Trusted,
+		keyID:     opts.Signer.KeyID(),
 		timeout:   timeout,
 		userAgent: "launchroomd/" + opts.DaemonVersion,
 	}, nil
@@ -272,6 +277,9 @@ type response struct {
 	status    int
 	body      []byte
 	signature string
+	// binding is the signed request this response answers (nil when it
+	// could not be determined: nothing verifies then).
+	binding *state.ResponseBinding
 }
 
 // do sends one request. body is encoded as JSON when non-nil. With an
@@ -357,6 +365,7 @@ func (c *Client) send(ctx context.Context, base *url.URL, method, path string, q
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set(ProtocolVersionsHeader, state.ProtocolVersionV1)
+	req.Header.Set(state.ResponseBindingHeader, state.ResponseBindingV1)
 	if hasBody && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -377,7 +386,11 @@ func (c *Client) send(ctx context.Context, base *url.URL, method, path string, q
 		return nil, fmt.Errorf("controlplane: response larger than %d bytes", limit)
 	}
 	c.observeStatus(path, resp.StatusCode, got)
-	return &response{status: resp.StatusCode, body: got, signature: resp.Header.Get(identity.ResponseSignatureHeader)}, nil
+	r := &response{status: resp.StatusCode, body: got, signature: resp.Header.Get(identity.ResponseSignatureHeader)}
+	if b, err := identity.ResponseBindingOf(resp.Request, c.keyID); err == nil {
+		r.binding = &b
+	}
+	return r, nil
 }
 
 // observeDate updates the clock skew estimate from a response Date header,
@@ -488,12 +501,17 @@ func sanitize(b []byte) string {
 	}, string(b))
 }
 
-// verified returns the body if it is signed by a trusted key.
+// verified returns the body if it is signed by a trusted key as the answer
+// to the request r answers (protocol/SIGNING.md §3.1). A signature over the
+// raw body alone (a dashboard from before response binding) is refused.
 func (c *Client) verified(r *response) ([]byte, string, error) {
 	if len(c.trusted) == 0 {
 		return nil, "", &SignatureError{Err: errors.New("no trusted control-plane keys configured")}
 	}
-	kid, err := c.trusted.Verify(r.signature, r.body)
+	if r.binding == nil {
+		return nil, "", &SignatureError{Err: errors.New("response is not bound to a signed request")}
+	}
+	kid, err := c.trusted.Verify(r.signature, r.binding.Message(r.body))
 	if err != nil {
 		return nil, "", &SignatureError{Err: err}
 	}
@@ -522,8 +540,11 @@ type EnrollResult struct {
 }
 
 // Enroll sends the join request. The response must be signed by pinned (the
-// key from the install command), and the returned key set must contain pinned
-// under the signing kid — otherwise a MITM could substitute its own keys.
+// key from the install command) as the answer to this request, and the
+// returned key set must contain pinned under the signing kid — otherwise a
+// MITM could substitute its own keys. Further keys in the set (the
+// dashboard's other active keys, for rotation) are trusted only because the
+// pinned key signed them in this bound response.
 func (c *Client) Enroll(ctx context.Context, req *state.EnrollRequest, pinned ed25519.PublicKey) (*EnrollResult, error) {
 	if err := req.Validate(); err != nil {
 		return nil, fmt.Errorf("controlplane: enroll request: %w", err)
@@ -536,7 +557,10 @@ func (c *Client) Enroll(ctx context.Context, req *state.EnrollRequest, pinned ed
 	if r.status != http.StatusOK && r.status != http.StatusCreated {
 		return nil, statusError(r)
 	}
-	kid, err := identity.VerifyWithKey(pinned, r.signature, r.body)
+	if r.binding == nil {
+		return nil, &SignatureError{Err: errors.New("enrollment response is not bound to the signed request")}
+	}
+	kid, err := identity.VerifyWithKey(pinned, r.signature, r.binding.Message(r.body))
 	if err != nil {
 		return nil, &SignatureError{Err: err}
 	}
@@ -547,6 +571,9 @@ func (c *Client) Enroll(ctx context.Context, req *state.EnrollRequest, pinned ed
 	keys := make(map[string]string, len(resp.ControlPlaneKeys))
 	for k, v := range resp.ControlPlaneKeys {
 		keys[string(k)] = string(v)
+	}
+	if len(keys) > maxControlPlaneKeys {
+		return nil, &DecodeError{Err: fmt.Errorf("enrollment key set has %d keys, at most %d are allowed", len(keys), maxControlPlaneKeys)}
 	}
 	trusted, err := identity.ParseKeySet(keys)
 	if err != nil {
@@ -577,7 +604,7 @@ func (c *Client) FetchState(ctx context.Context, serverID state.ServerID, have i
 	if _, _, err := c.verified(r); err != nil {
 		return nil, false, err
 	}
-	ss, err := state.VerifyNodeState(r.body, r.signature, c.trusted, serverID)
+	ss, err := state.VerifyBoundNodeState(r.body, r.signature, *r.binding, c.trusted, serverID)
 	if err != nil {
 		return nil, false, &DecodeError{Err: err}
 	}
@@ -600,6 +627,9 @@ func (c *Client) LeaseTasks(ctx context.Context, req *state.LeaseRequest) ([]sta
 	if err != nil {
 		return nil, err
 	}
+	if err := c.forThisServer(lease.ServerID); err != nil {
+		return nil, err
+	}
 	return lease.Tasks, nil
 }
 
@@ -618,7 +648,23 @@ func (c *Client) Heartbeat(ctx context.Context, id state.TaskID, hb *state.TaskH
 	if r.status != http.StatusOK {
 		return nil, statusError(r)
 	}
-	return decodeSigned[state.TaskHeartbeatResult](c, r)
+	res, err := decodeSigned[state.TaskHeartbeatResult](c, r)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.forThisServer(res.ServerID); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// forThisServer checks the serverId of a signed lease or heartbeat result
+// (protocol/SIGNING.md §5): it must name the server this client signs as.
+func (c *Client) forThisServer(id state.ServerID) error {
+	if id == "" || string(id) != c.keyID {
+		return &DecodeError{Err: fmt.Errorf("signed task document is for server %q, this server is %q", id, c.keyID)}
+	}
+	return nil
 }
 
 // Complete reports a task outcome. It is idempotent by (task id, attempt).
@@ -843,7 +889,7 @@ func (c *Client) preferredFailure(r *response, err error) string {
 		return fmt.Sprintf("HTTP %d", r.status)
 	}
 	if r.status >= 200 && r.status < 300 && len(r.body) > 0 && len(c.trusted) > 0 {
-		if _, err := c.trusted.Verify(r.signature, r.body); err != nil {
+		if _, _, err := c.verified(r); err != nil {
 			return "response not signed by the control plane"
 		}
 	}

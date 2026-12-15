@@ -15,6 +15,7 @@ use App\Models\Server;
 use App\Services\Daemon\ClientCertificatePresence;
 use App\Services\Daemon\Exceptions\InvalidRequestSignature;
 use App\Services\Daemon\HttpMessageSignature;
+use App\Services\Daemon\ResponseBinding;
 use App\Services\Daemon\SignedRequest;
 use App\Support\Crypto\PublicKeyFormat;
 use App\Support\PublicId;
@@ -60,6 +61,8 @@ final readonly class AuthenticateDaemon
 
     private const string SERVER_ATTRIBUTE = 'launchroom.daemon.server';
 
+    private const string RESPONSE_BINDING_ATTRIBUTE = 'launchroom.daemon.response_binding';
+
     private const string PRESENCE_ATTRIBUTE = 'launchroom.daemon.client_certificate';
 
     public function __construct(
@@ -90,6 +93,17 @@ final readonly class AuthenticateDaemon
         }
 
         return $server;
+    }
+
+    /**
+     * The request a bound response signature answers, or null when
+     * launchroomd didn't ask for one (or the request isn't authenticated).
+     */
+    public static function responseBinding(Request $request): ?ResponseBinding
+    {
+        $binding = $request->attributes->get(self::RESPONSE_BINDING_ATTRIBUTE);
+
+        return $binding instanceof ResponseBinding ? $binding : null;
     }
 
     /**
@@ -132,6 +146,13 @@ final readonly class AuthenticateDaemon
 
             if (! $fresh) {
                 throw InvalidRequestSignature::because('nonce was already used');
+            }
+
+            // What a bound response signature answers (protocol/SIGNING.md §3.1).
+            $binding = ResponseBinding::requested($request->headers->get(ResponseBinding::HEADER), $signed, $parsed);
+
+            if ($binding instanceof ResponseBinding) {
+                $request->attributes->set(self::RESPONSE_BINDING_ATTRIBUTE, $binding);
             }
         } catch (InvalidRequestSignature $e) {
             Log::info('daemon request rejected', ['reason' => $e->getMessage(), 'path' => $request->path(), 'ip' => $request->ip()]);

@@ -22,11 +22,23 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('settings', [ProfileController::class, 'edit'])->name('settings.index');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    // Throttled: a wrong current password answers differently, so a stolen
+    // session must not use it as a password oracle (docs/09 R10).
+    Route::patch('settings/profile', [ProfileController::class, 'update'])
+        ->middleware('throttle:6,1')
+        ->name('profile.update');
+    // The signed link sent to a new e-mail address (docs/09 R10).
+    Route::get('settings/profile/email/confirm/{id}/{hash}', [ProfileController::class, 'confirmEmail'])
+        ->whereNumber('id')
+        ->where('hash', '[0-9a-f]{64}')
+        ->middleware(['signed', 'throttle:6,1'])
+        ->name('profile.email.confirm');
 });
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::delete('settings/profile', [ProfileController::class, 'destroy'])
+        ->middleware('throttle:6,1')
+        ->name('profile.destroy');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])
         ->name('security.edit');

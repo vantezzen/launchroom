@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -65,6 +66,33 @@ func NormalizeURL(raw string) (string, error) {
 		return "", fmt.Errorf("%q: the dashboard URL must not contain credentials, a query or a fragment", raw)
 	}
 	return strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), nil
+}
+
+// ErrInsecureURL refuses a plain-http dashboard URL that isn't loopback.
+var ErrInsecureURL = errors.New("refusing a plain http dashboard URL")
+
+// CheckTransport refuses a plain-http dashboard URL unless its host is this
+// machine (localhost, 127.0.0.0/8, ::1) or insecure is set (--insecure /
+// LAUNCHROOM_INSECURE_HTTP=1): sign-in codes, tokens and every request would
+// travel in cleartext (docs/16 §3.4).
+func CheckTransport(u string, insecure bool) error {
+	p, err := url.Parse(u)
+	if err != nil {
+		return err
+	}
+	if p.Scheme != "http" || insecure || IsLoopback(p.Hostname()) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s is not https, so sign-in and your token would travel in cleartext. Use https, or pass --insecure (or set LAUNCHROOM_INSECURE_HTTP=1) on a network you trust", ErrInsecureURL, u)
+}
+
+// IsLoopback reports whether host names this machine.
+func IsLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Load reads config.json from dir (empty config when missing).

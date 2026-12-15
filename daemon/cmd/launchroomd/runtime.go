@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -70,6 +71,7 @@ const (
 	// below the container stop timeout (deploy/daemon/compose.yml stop_grace_period).
 	taskShutdownGrace = 20 * time.Second
 	caddyCacheDir     = "caddy"
+	taskJournalFile   = "tasks-started.json"
 	buildsDir         = "builds"
 )
 
@@ -446,6 +448,7 @@ func (rt *daemonRuntime) setupBuilds(ctx context.Context, dc docker.Client, pol 
 		PublicRegistry:   registry.DefaultAddress,
 		WorkDir:          filepath.Join(rt.cfg.DataDir, buildsDir),
 		InsecureGitHosts: rt.cfg.InsecureGitHosts,
+		AllowPrivateGit:  rt.cfg.FirewallAllowPrivate,
 		Isolate:          rt.firewall.Sync,
 		Resources:        rt.buildkit.Resources,
 		// rt.cleaner is created after setupBuilds: looked up when a build
@@ -675,6 +678,7 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	})
 	start(func() { rt.reportLoop(ctx) })
 	handlers := rt.handlers()
+	journal := rt.taskJournal()
 	var buildRunners []*tasks.Runner
 	for _, pool := range []struct {
 		typ   state.TaskType
@@ -684,14 +688,14 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 			buildRunners = append(buildRunners, tasks.New(tasks.Options{
 				Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "tasks", "type", pool.typ),
 				Handlers: map[state.TaskType]tasks.Handler{pool.typ: handler}, MaxConcurrent: pool.slots,
-				ShutdownGrace: taskShutdownGrace,
+				ShutdownGrace: taskShutdownGrace, Journal: journal,
 			}))
 			delete(handlers, pool.typ)
 		}
 	}
 	runner := tasks.New(tasks.Options{
 		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "tasks"),
-		Handlers: handlers, ShutdownGrace: taskShutdownGrace,
+		Handlers: handlers, ShutdownGrace: taskShutdownGrace, Journal: journal,
 	})
 	start(func() { runner.Run(ctx) })
 	runners := []*tasks.Runner{runner}
@@ -699,11 +703,11 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 		start(func() { r.Run(ctx) })
 		runners = append(runners, r)
 	}
-	if sessions := rt.sessionRunner(taskInterval); sessions != nil {
+	if sessions := rt.sessionRunner(taskInterval, journal); sessions != nil {
 		start(func() { sessions.Run(ctx) })
 		runners = append(runners, sessions)
 	}
-	if accesses := rt.accessRunner(taskInterval); accesses != nil {
+	if accesses := rt.accessRunner(taskInterval, journal); accesses != nil {
 		start(func() { accesses.Run(ctx) })
 		runners = append(runners, accesses)
 	}
@@ -1353,7 +1357,8 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, BuildKit: rt.buildkit.WaitClient, Tokens: rt.tokens,
 			RegistryHost: buildkitd.RegistryHost(), PublicRegistry: registry.DefaultAddress,
 			WorkDir: filepath.Join(rt.cfg.DataDir, buildsDir), InsecureGitHosts: rt.cfg.InsecureGitHosts,
-			Slots: rt.buildSlots, Isolate: rt.firewall.Sync, Forget: rt.tokens.Forget,
+			AllowPrivateGit: rt.cfg.FirewallAllowPrivate,
+			Slots:           rt.buildSlots, Isolate: rt.firewall.Sync, Forget: rt.tokens.Forget,
 			Log: rt.log.With("component", "inventory"), Now: rt.now,
 		})
 	}
@@ -1478,4 +1483,25 @@ func reachabilityDial(ask netip.AddrPort) string {
 		return ""
 	}
 	return ask.String()
+}
+
+// taskJournal opens the record of started task attempts shared by every
+// runner (docs/03 §7.1). A corrupt file is moved aside and a new one
+// started: the record is a second line of defence behind the bound
+// response signatures, and no task could run while it is unreadable.
+func (rt *daemonRuntime) taskJournal() *tasks.Journal {
+	path := filepath.Join(rt.cfg.DataDir, taskJournalFile)
+	j, err := tasks.OpenJournal(path, rt.now)
+	if err == nil {
+		return j
+	}
+	rt.log.Error("task journal unreadable; starting a new one", "err", err)
+	if rerr := os.Rename(path, path+".corrupt"); rerr != nil {
+		rt.log.Error("could not move the task journal aside", "err", rerr)
+	}
+	if j, err = tasks.OpenJournal(path, rt.now); err != nil {
+		rt.log.Error("task journal unusable; started tasks are remembered in memory only", "err", err)
+		j, _ = tasks.OpenJournal("", rt.now)
+	}
+	return j
 }

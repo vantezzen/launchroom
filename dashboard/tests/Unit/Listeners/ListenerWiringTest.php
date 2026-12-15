@@ -7,8 +7,8 @@ use Illuminate\Support\Str;
 use Symfony\Component\Finder\Finder;
 
 /**
- * Listeners are wired one way: event discovery reads the type of handle()'s
- * parameter. A listener without that parameter would never run, and one
+ * Listeners are wired one way: event discovery reads the parameter type of
+ * handle() (or of each handle*() method, as Laravel's discovery does). A listener without that parameter would never run, and one
  * also registered by hand would run twice.
  *
  * @return list<class-string>
@@ -32,10 +32,24 @@ function listenerClasses(): array
  */
 function listenedEvents(string $listener): array
 {
-    $type = (new ReflectionMethod($listener, 'handle')->getParameters()[0] ?? null)?->getType();
-    $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+    $events = [];
 
-    return array_values(array_map(static fn (ReflectionNamedType $named): string => $named->getName(), array_filter($types, static fn (mixed $named): bool => $named instanceof ReflectionNamedType && ! $named->isBuiltin())));
+    foreach (new ReflectionClass($listener)->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+        if (! str_starts_with($method->getName(), 'handle')) {
+            continue;
+        }
+
+        $type = ($method->getParameters()[0] ?? null)?->getType();
+        $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+
+        foreach ($types as $named) {
+            if ($named instanceof ReflectionNamedType && ! $named->isBuiltin()) {
+                $events[] = $named->getName();
+            }
+        }
+    }
+
+    return $events;
 }
 
 test('every listener takes the event it handles', function (string $listener): void {

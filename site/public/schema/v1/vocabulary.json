@@ -128,9 +128,11 @@
     "volumePrefix": "lr-v_"
   },
   "features": [
+    "backupEndpointCheck",
     "botCheck",
     "bucketMirror",
     "bucketService",
+    "buildCacheScopes",
     "buildOptions",
     "certificateRetry",
     "cleanupTask",
@@ -244,6 +246,7 @@
     "Task(build).spec.builder.dockerfile": "generatedDockerfile",
     "Task(build).spec.builder.phpExtensions": "phpExtensions",
     "Task(build).spec.builder.target": "buildOptions",
+    "Task(build).spec.cacheScope": "buildCacheScopes",
     "Task(build).spec.noCache": "buildOptions",
     "Task(build).spec.repo.knownHosts": "gitProviders",
     "Task(build).spec.repo.ref": "gitProviders",
@@ -261,6 +264,7 @@
     "Task(plan).spec.builder.dockerfile": "generatedDockerfile",
     "Task(plan).spec.builder.phpExtensions": "phpExtensions",
     "Task(plan).spec.builder.target": "buildOptions",
+    "Task(plan).spec.cacheScope": "buildCacheScopes",
     "Task(plan).spec.inspect": "generatedDockerfile",
     "Task(plan).spec.noCache": "buildOptions",
     "Task(plan).spec.repo.knownHosts": "gitProviders",

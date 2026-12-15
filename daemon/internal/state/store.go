@@ -21,25 +21,50 @@ type Verifier interface {
 	Verify(signatureHeader string, body []byte) (kid string, err error)
 }
 
-// SignedState is a verified NodeState together with the exact bytes and
-// signature it arrived with, so it can be persisted and re-verified offline.
+// SignedState is a verified NodeState together with the exact bytes,
+// signature and request binding it arrived with, so it can be persisted and
+// re-verified offline.
 type SignedState struct {
 	State     *NodeState
 	Raw       []byte
 	Signature string
 	KeyID     string
+	// Binding is the request the signature answers (protocol/SIGNING.md
+	// §3.1). Nil only for a state persisted by a launchroomd from before
+	// response binding, whose signature covers the raw body.
+	Binding *ResponseBinding
 }
 
-// VerifyNodeState verifies the signature over raw before parsing (docs/03
-// §4.1), then strictly decodes and validates it and checks the server id.
+// VerifyNodeState verifies a raw-body signature (a state persisted before
+// response binding) before parsing, then strictly decodes and validates it
+// and checks the server id. Documents from the dashboard are verified with
+// VerifyBoundNodeState.
 func VerifyNodeState(raw []byte, signature string, v Verifier, serverID ServerID) (*SignedState, error) {
+	return verifyNodeState(raw, signature, nil, v, serverID)
+}
+
+// VerifyBoundNodeState verifies the signature over the bound message of the
+// request it answered (docs/03 §4.1, protocol/SIGNING.md §3.1) before
+// parsing, then strictly decodes and validates it and checks the server id.
+func VerifyBoundNodeState(raw []byte, signature string, binding ResponseBinding, v Verifier, serverID ServerID) (*SignedState, error) {
+	return verifyNodeState(raw, signature, &binding, v, serverID)
+}
+
+func verifyNodeState(raw []byte, signature string, binding *ResponseBinding, v Verifier, serverID ServerID) (*SignedState, error) {
 	if v == nil {
 		return nil, errors.New("state: no verifier configured")
 	}
 	if signature == "" {
 		return nil, errNotSigned
 	}
-	kid, err := v.Verify(signature, raw)
+	signed := raw
+	if binding != nil {
+		if err := binding.Validate(); err != nil {
+			return nil, err
+		}
+		signed = binding.Message(raw)
+	}
+	kid, err := v.Verify(signature, signed)
 	if err != nil {
 		return nil, fmt.Errorf("state: %w", err)
 	}
@@ -50,7 +75,7 @@ func VerifyNodeState(raw []byte, signature string, v Verifier, serverID ServerID
 	if ns.ServerID != serverID {
 		return nil, &RejectedError{Version: ns.Version, Err: fmt.Errorf("state: NodeState is for server %s, this server is %s", ns.ServerID, serverID)}
 	}
-	return &SignedState{State: ns, Raw: raw, Signature: signature, KeyID: kid}, nil
+	return &SignedState{State: ns, Raw: raw, Signature: signature, KeyID: kid, Binding: binding}, nil
 }
 
 // RejectedError is a correctly signed NodeState that launchroomd refuses
@@ -83,12 +108,15 @@ func peekVersion(raw []byte) int64 {
 const storeFormat = "launchroom.state/v1"
 
 // storedState is the on-disk envelope. Body holds the exact signed bytes
-// (base64) because re-serializing JSON would break the signature.
+// (base64) because re-serializing JSON would break the signature; Binding
+// the request the signature answers (absent in files written before
+// response binding, whose signature covers the body alone).
 type storedState struct {
-	Format    string    `json:"format"`
-	Signature string    `json:"signature"`
-	Body      string    `json:"body"`
-	SavedAt   time.Time `json:"savedAt"`
+	Format    string           `json:"format"`
+	Signature string           `json:"signature"`
+	Binding   *ResponseBinding `json:"binding,omitzero"`
+	Body      string           `json:"body"`
+	SavedAt   time.Time        `json:"savedAt"`
 }
 
 // Store persists the current NodeState in <data>/state.json (0600) so the
@@ -129,7 +157,7 @@ func (s *Store) Load() error {
 	if err != nil {
 		return fmt.Errorf("state: %s: body is not base64: %w", s.path, err)
 	}
-	ss, err := VerifyNodeState(raw, st.Signature, s.verifier, s.serverID)
+	ss, err := verifyNodeState(raw, st.Signature, st.Binding, s.verifier, s.serverID)
 	if err != nil {
 		return fmt.Errorf("state: persisted state rejected: %w", err)
 	}
@@ -162,7 +190,7 @@ func (s *Store) Accept(ss *SignedState) error {
 	if ss == nil {
 		return errors.New("state: nil state")
 	}
-	verified, err := VerifyNodeState(ss.Raw, ss.Signature, s.verifier, s.serverID)
+	verified, err := verifyNodeState(ss.Raw, ss.Signature, ss.Binding, s.verifier, s.serverID)
 	if err != nil {
 		return err
 	}
@@ -175,6 +203,7 @@ func (s *Store) Accept(ss *SignedState) error {
 	data, err := Encode(storedState{
 		Format:    storeFormat,
 		Signature: verified.Signature,
+		Binding:   verified.Binding,
 		Body:      base64.StdEncoding.EncodeToString(verified.Raw),
 		SavedAt:   time.Now().UTC(),
 	})

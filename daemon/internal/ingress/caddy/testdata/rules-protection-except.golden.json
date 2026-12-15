@@ -300,6 +300,15 @@
                           "handler": "reverse_proxy",
                           "headers": {
                             "request": {
+                              "delete": [
+                                "Forwarded",
+                                "X-Forwarded-Port",
+                                "X-Forwarded-Prefix",
+                                "X-Forwarded-Server",
+                                "X-Forwarded-Ssl",
+                                "X-Original-Url",
+                                "X-Rewrite-Url"
+                              ],
                               "set": {
                                 "Host": [
                                   "{http.reverse_proxy.upstream.hostport}"
@@ -347,14 +356,14 @@
                                 {
                                   "vars_regexp": {
                                     "{http.request.orig_uri}": {
-                                      "pattern": "^[^?]*/\\.\\.?(?:/|\\?|$)"
+                                      "pattern": "^[^?]*/\\.\\.?(?:[/;?]|$)"
                                     }
                                   }
                                 }
                               ],
                               "vars_regexp": {
                                 "{http.request.orig_uri}": {
-                                  "pattern": "^(?:/api/webhooks|/stripe)(?:/[A-Za-z0-9._~!$\u0026'()*+,;=:@-]+)*/?(?:\\?[^#]*)?$"
+                                  "pattern": "^(?:/api/webhooks|/stripe)(?:/[A-Za-z0-9._~!$\u0026'()*+,=:@-]+)*/?(?:\\?[^#]*)?$"
                                 }
                               }
                             }
@@ -384,6 +393,15 @@
                           "handler": "reverse_proxy",
                           "headers": {
                             "request": {
+                              "delete": [
+                                "Forwarded",
+                                "X-Forwarded-Port",
+                                "X-Forwarded-Prefix",
+                                "X-Forwarded-Server",
+                                "X-Forwarded-Ssl",
+                                "X-Original-Url",
+                                "X-Rewrite-Url"
+                              ],
                               "set": {
                                 "X-Forwarded-For": [
                                   "{http.vars.client_ip}"

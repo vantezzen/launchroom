@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Contracts\DnsResolver;
 use App\Services\Http\Exceptions\UnsafeUrl;
+use App\Services\Http\ResolvedTarget;
 use App\Services\Http\UrlGuard;
+use App\Support\Network\OwnNetworks;
 
 /**
  * @param  array<string, list<string>>  $records
@@ -107,4 +109,26 @@ test('trailing-dot and mixed-case hosts are rewritten so the URL and the IP pin 
     expect($target->url)->toBe('https://example.com:8443/a.b/?q=example.com.#x')
         ->and($target->curlResolveEntry())->toBe('example.com:8443:93.184.216.34')
         ->and(parse_url($target->url, PHP_URL_HOST))->toBe($target->host);
+});
+
+test('the private-network override never reaches the control plane’s own networks by address (SSRF-3)', function (): void {
+    $guard = new UrlGuard(fakeResolver(['minio.lan' => ['192.168.1.20'], 'sneaky.lan' => ['172.18.0.4']]), ['https'], refusedNetworks: ['172.18.0.4/16', '172.17.0.1/32'])->withPrivateNetwork();
+
+    expect($guard->check('http://minio.lan:9000/')->ip)->toBe('192.168.1.20')
+        ->and(fn (): ResolvedTarget => $guard->check('http://172.18.0.4:5000/v2/'))->toThrow(UnsafeUrl::class, 'private or reserved')
+        ->and(fn (): ResolvedTarget => $guard->check('http://172.18.0.1:8000/'))->toThrow(UnsafeUrl::class)
+        ->and(fn (): ResolvedTarget => $guard->check('http://172.17.0.1:2021/'))->toThrow(UnsafeUrl::class)
+        ->and(fn (): ResolvedTarget => $guard->check('https://sneaky.lan/'))->toThrow(UnsafeUrl::class)
+        ->and($guard->check('http://172.19.0.9/')->ip)->toBe('172.19.0.9')
+        ->and($guard->refusesAddress('172.18.200.1'))->toBeTrue()
+        ->and($guard->refusesAddress('10.0.0.5'))->toBeFalse();
+});
+
+test('own networks come from the interfaces as address/prefix and config CIDRs are checked', function (): void {
+    foreach (OwnNetworks::interfaces() as $cidr) {
+        expect(OwnNetworks::cidrs([$cidr]))->toBe([$cidr])
+            ->and($cidr)->not->toStartWith('127.');
+    }
+
+    expect(OwnNetworks::cidrs(['172.17.0.1/32', ' 10.0.0.0/8 ', 'nope', '10.0.0.0/33', 'fd00::/8', 'fd00::/129', 42]))->toBe(['172.17.0.1/32', '10.0.0.0/8', 'fd00::/8']);
 });

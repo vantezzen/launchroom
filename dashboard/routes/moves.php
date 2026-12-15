@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Route;
 | plane's key (SignResponse), which the new machine pinned from the token.
 */
 
-Route::middleware([SignResponse::class, 'throttle:move-receiver'])
+Route::middleware([SignResponse::class.':'.SignResponse::MOVE, 'throttle:move-receiver'])
     ->where(['controlPlaneMove' => PublicId::routePattern(ControlPlaneMove::publicIdPrefix()), 'index' => '[0-9]{1,7}'])
     ->group(function (): void {
         Route::post('claim', [MoveReceiverController::class, 'claim'])->name('move.receiver.claim');

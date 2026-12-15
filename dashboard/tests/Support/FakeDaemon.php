@@ -19,6 +19,19 @@ final class FakeDaemon
 {
     public string $keyId = HttpMessageSignature::ENROLL_KEY_ID;
 
+    /**
+     * Ask for response binding (protocol/SIGNING.md §3.1) like every current
+     * launchroomd; off by default, which is how older versions talk.
+     */
+    public bool $bindResponses = false;
+
+    /**
+     * The binding of the last request sent: what a bound response answers.
+     *
+     * @var array{method: string, path: string, query: string, keyId: string, nonce: string}|null
+     */
+    public ?array $lastBinding = null;
+
     private readonly string $secretKey;
 
     private readonly string $publicKey;
@@ -38,6 +51,13 @@ final class FakeDaemon
     public function as(string $keyId): self
     {
         $this->keyId = $keyId;
+
+        return $this;
+    }
+
+    public function bound(bool $bound = true): self
+    {
+        $this->bindResponses = $bound;
 
         return $this;
     }
@@ -66,9 +86,12 @@ final class FakeDaemon
         );
 
         $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+        [$path, $query] = array_pad(explode('?', $uri, 2), 2, '');
+        $this->lastBinding = ['method' => strtoupper($method), 'path' => $path === '' ? '/' : $path, 'query' => '?'.$query, 'keyId' => $this->keyId, 'nonce' => $headers['X-LR-Nonce']];
+        $binding = $this->bindResponses ? ['X-Lr-Response-Binding' => 'v1'] : [];
 
         // launchroomd advertises its protocol versions on every request (docs/03 §10).
-        foreach ([...$headers, 'X-Lr-Protocol-Versions' => 'v1', ...$extraHeaders] as $name => $value) {
+        foreach ([...$headers, 'X-Lr-Protocol-Versions' => 'v1', ...$binding, ...$extraHeaders] as $name => $value) {
             $server['HTTP_'.strtoupper(str_replace('-', '_', $name))] = $value;
         }
 

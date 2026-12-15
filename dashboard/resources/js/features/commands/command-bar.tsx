@@ -1,5 +1,12 @@
+import { usePage } from '@inertiajs/react';
 import { CornerDownLeft, Info } from 'lucide-react';
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import {
+    forwardRef,
+    useEffect,
+    useImperativeHandle,
+    useRef,
+    useState,
+} from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -12,46 +19,19 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { formatArgv, parseArgv } from './argv';
 import { timeoutLabel } from './format';
+import { forgetBrowserWideHistory, readHistory, remember } from './history';
 
 export type CommandBarHandle = {
     /** Puts a command into the input (a catalogue row's argv) and focuses it. */
     fill: (argv: string[]) => void;
 };
 
-const HISTORY_KEY = 'launchroom.commands.history';
-const HISTORY_SIZE = 20;
-
-function readHistory(): string[] {
-    try {
-        const stored: unknown = JSON.parse(
-            window.localStorage.getItem(HISTORY_KEY) ?? '[]',
-        );
-
-        return Array.isArray(stored)
-            ? stored.filter((item): item is string => typeof item === 'string')
-            : [];
-    } catch {
-        return [];
-    }
-}
-
-function remember(command: string): void {
-    try {
-        const next = [
-            command,
-            ...readHistory().filter((item) => item !== command),
-        ].slice(0, HISTORY_SIZE);
-        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-    } catch {
-        // Private mode: ↑ just has nothing to recall.
-    }
-}
-
 /**
  * The command bar (docs/08 §22): one mono input with a `$` prompt and Run.
  * What is typed is split into argv in the browser like a shell splits
  * words, and nothing more; pipes and variables are refused with a
- * sentence. ↑ and ↓ recall this browser's last commands; Enter runs.
+ * sentence. ↑ and ↓ recall this tab's last commands (history.ts); Enter
+ * runs.
  */
 export const CommandBar = forwardRef<
     CommandBarHandle,
@@ -71,6 +51,7 @@ export const CommandBar = forwardRef<
     { blocked, placeholder, timeout, timeouts, onTimeoutChange, onRun, error },
     ref,
 ) {
+    const account = usePage().props.auth.user?.email ?? '';
     const input = useRef<HTMLInputElement>(null);
     const [value, setValue] = useState('');
     const [busy, setBusy] = useState(false);
@@ -79,6 +60,8 @@ export const CommandBar = forwardRef<
     const problem = parsed.ok ? null : parsed.error;
     const empty = parsed.ok && parsed.argv.length === 0;
     const disabled = blocked !== null;
+
+    useEffect(forgetBrowserWideHistory, []);
 
     useImperativeHandle(ref, () => ({
         fill: (argv) => {
@@ -104,7 +87,7 @@ export const CommandBar = forwardRef<
 
         try {
             await onRun(parsed.argv);
-            remember(value.trim());
+            remember(account, value.trim());
             setValue('');
             setRecall(-1);
         } catch {
@@ -115,7 +98,7 @@ export const CommandBar = forwardRef<
     };
 
     const step = (direction: 1 | -1) => {
-        const history = readHistory();
+        const history = readHistory(account);
         const next = Math.min(
             Math.max(recall + direction, -1),
             history.length - 1,

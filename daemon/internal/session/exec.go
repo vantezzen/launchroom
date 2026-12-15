@@ -47,8 +47,17 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// proc runs one database client process in the database container with
-// credentials only in its env.
+// dataExecUser runs the database clients (docs/03 §11.4): nobody, as a
+// numeric uid:gid so it needs no passwd entry. The official images run
+// execs as root (their entrypoints drop privileges for the server only),
+// so a client escape would otherwise be root in the database container.
+// HOME points at /tmp for clients that keep a log or history there.
+const dataExecUser = "65534:65534"
+
+const dataExecHome = "HOME=/tmp"
+
+// proc runs one database client process in the database container as
+// dataExecUser, with credentials only in its env.
 type proc struct {
 	ex        execer
 	container string
@@ -76,8 +85,8 @@ type procResult struct {
 // run executes argv; extra env is added (e.g. PGOPTIONS).
 func (p proc) run(ctx context.Context, argv []string, maxLines int, extra ...string) (procResult, error) {
 	w := &capWriter{max: 2 * MaxResult, maxLines: maxLines}
-	env := append(append([]string(nil), p.env...), extra...)
-	res, err := p.ex.ExecStream(ctx, p.container, docker.ExecOptions{Argv: argv, Env: env, Stdout: w})
+	env := append(append([]string{dataExecHome}, p.env...), extra...)
+	res, err := p.ex.ExecStream(ctx, p.container, docker.ExecOptions{Argv: argv, Env: env, Stdout: w, User: dataExecUser})
 	out := procResult{out: w.buf.Bytes(), truncated: w.hit, code: res.ExitCode, stderr: p.message(res.Stderr)}
 	if err != nil && w.hit {
 		return out, nil

@@ -87,14 +87,14 @@ func (a *App) printFailure(w io.Writer, serviceName string, r api.FailureReport)
 		if e.Answer != nil && *e.Answer != "" {
 			indent("The app answered:")
 			for _, line := range strings.Split(strings.TrimRight(*e.Answer, "\n"), "\n") {
-				indent("  " + p.Dim(line))
+				indent("  " + p.Dim(a.safe(line)))
 			}
 		}
 		indent(e.Fix)
 	} else {
 		if r.Message != nil && *r.Message != "" {
 			first, _, _ := strings.Cut(*r.Message, "\n")
-			indent(first)
+			indent(a.safe(first))
 		}
 		indent(r.Hint)
 		for _, h := range r.Hints {
@@ -115,7 +115,7 @@ func (a *App) printFailure(w io.Writer, serviceName string, r api.FailureReport)
 				indent(p.Dim(fmt.Sprintf("%*s", width, "…")))
 			}
 			prev = l.Number
-			mark, text := " ", l.Text
+			mark, text := " ", a.safe(l.Text)
 			if l.Error {
 				mark, text = p.Bad("›"), p.Bold(text)
 			}

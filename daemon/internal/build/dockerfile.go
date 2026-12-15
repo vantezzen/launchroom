@@ -28,6 +28,10 @@ type dockerfileFacts struct {
 	// CmdPort is the port the command names (--port 8000, -b 0.0.0.0:8000),
 	// 0 if none or it reads $PORT; a default when the Dockerfile has no EXPOSE.
 	CmdPort int
+	// Syntax is the frontend a `# syntax=` directive names ("" = none).
+	// launchroom builds with BuildKit's built-in Dockerfile frontend and
+	// ignores it: another frontend could skip the cache mount namespace.
+	Syntax string
 }
 
 var reDevCmd = regexp.MustCompile(`(?i)\b(npm run dev|yarn dev|pnpm dev|bun dev|next dev|vite(\s|$|"|')|artisan serve|manage\.py runserver|runserver|nodemon|rails s(erver)?\b.*-e development)`)
@@ -63,6 +67,9 @@ func readDockerfileTarget(root *os.Root, name, target string) (dockerfileFacts, 
 	res, err := parser.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return f, err
+	}
+	if ref, _, _, ok := parser.DetectSyntax(raw); ok {
+		f.Syntax = ref
 	}
 	base := strings.ToLower(filepath.Base(path))
 	if strings.HasSuffix(base, ".dev") || strings.Contains(base, ".dev.") || strings.HasSuffix(base, ".development") {

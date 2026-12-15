@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Support\GeneratedHostname;
 use App\Support\Hostname;
 use App\Support\Servers\PublicEdges;
+use Illuminate\Contracts\Database\Query\Builder;
 
 /**
  * Picks the generated hostname of a web service in an environment
@@ -31,8 +32,9 @@ final class GeneratedDomains
             return null;
         }
 
-        // Hostnames are unique per install: disambiguate projects with the
-        // same slug in different teams.
+        // Hostnames are unique per install. Another team's project with the
+        // same slug already gets its own label (ownLabel); this is the last
+        // guard for an exact clash.
         if (Domain::query()->where('hostname', $hostname)->exists()) {
             $hostname = $this->candidate($service->slug, $environment->slug, $project, substr(strtolower(substr($project->public_id, 4)), -6));
         }
@@ -58,13 +60,13 @@ final class GeneratedDomains
         $projectLabel = $suffix === '' ? $project->slug : Hostname::label($project->slug, $suffix);
 
         if (config()->boolean('launchroom.domains.localhost')) {
-            return GeneratedHostname::localhost($service, $environment, $projectLabel);
+            return GeneratedHostname::localhost($service, $environment, $this->ownLabel($project, $projectLabel, 'localhost'));
         }
 
         $appsDomain = InstanceSettings::current()->apps_domain;
 
         if (is_string($appsDomain) && $appsDomain !== '') {
-            return GeneratedHostname::wildcard($service, $environment, $projectLabel, $appsDomain);
+            return GeneratedHostname::wildcard($service, $environment, $this->ownLabel($project, $projectLabel, strtolower($appsDomain)), $appsDomain);
         }
 
         // An edge the internet reaches comes first (D151): a home server
@@ -79,5 +81,38 @@ final class GeneratedDomains
             ->first()?->public_ipv4;
 
         return is_string($ip) ? GeneratedHostname::sslip($service, $environment, $projectLabel, $ip) : null;
+    }
+
+    /**
+     * The project's label under a shared parent (`<label>.<apps domain>`):
+     * project slugs are unique per team only, and every host under one
+     * label is same-site (cookies scoped to `.<label>.<apps>` reach them
+     * all). So a label belongs to one team: when another team's project
+     * with the same slug came first, or another team already has hosts
+     * under the label, this project gets the label with its id suffix
+     * (`shop-k3j9q2`). The first team's hostnames keep the plain label.
+     * sslip.io names carry the project inside the first label on the
+     * team's own address, so they need none of this.
+     */
+    private function ownLabel(Project $project, string $label, string $base): string
+    {
+        $suffixed = Hostname::label($project->slug, substr(strtolower(substr($project->public_id, 4)), -6));
+
+        if ($label === $suffixed) {
+            return $label;
+        }
+
+        $parent = Hostname::label($label).'.'.$base;
+        $taken = Project::query()
+            ->where('slug', $project->slug)
+            ->where('team_id', '!=', $project->team_id)
+            ->when($project->exists, static fn ($query) => $query->where('id', '<', $project->id))
+            ->exists()
+            || Domain::query()
+                ->where('team_id', '!=', $project->team_id)
+                ->where(static fn (Builder $query) => $query->where('hostname', $parent)->orWhere('hostname', 'like', '%.'.$parent))
+                ->exists();
+
+        return $taken ? $suffixed : $label;
     }
 }

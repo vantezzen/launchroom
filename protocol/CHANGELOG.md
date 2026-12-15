@@ -4,6 +4,34 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Keyed build secrets hash (2026-12-14)
+
+Not breaking (same field, same shape).
+
+- `BuildResult.secretsHash` and the Railpack `secrets-hash` build-arg are HMAC-SHA256 under a key random per launchroomd process, no longer a plain SHA-256 of the build variable values, so the digest (recorded in the image's provenance) can't be used to test guesses of a value. The dashboard no longer stores it in `deployments.plan`.
+
+### Build caches per trust domain, clone address rules (2026-12-14)
+
+Additive. New daemon feature `buildCacheScopes`, always announced.
+
+- `BuildInputs.cacheScope?` (`buildCacheScopes`): `preview` or `fork`, omitted for lasting environments. launchroomd derives the mount cache key from it (`<service>`, `<service>.preview`, `<service>.fork.<environment>`) and fails a build whose `cacheKey` differs (`config_error`). Registry cache: `cache/<service>:buildcache` (lasting), `cache/<service>:preview`, none for `fork` (its registry token can't reach `cache/<service>`). Dockerfile builds get `BUILDKIT_CACHE_MOUNT_NS` = the key and always use BuildKit's built-in frontend (`# syntax=` is ignored); `BUILDKIT_*` build args are never passed. The dashboard puts the feature into the required features of preview and fork builds (docs/04 §5).
+- `RepoSpec.privateNetwork?`: the git connection an instance owner allowed on a private network. launchroomd resolves every clone remote itself and dials only checked addresses: public ones, private and loopback ones only with `privateNetwork` (or in `LR_FIREWALL_ALLOW_PRIVATE`), metadata and mesh never; http redirects only to the same origin. Hosts in `LR_BUILD_INSECURE_GIT_HOSTS` skip the check. Older launchroomd versions ignore the field.
+
+### Backup endpoint address check (2026-12-14)
+
+Additive. New daemon feature `backupEndpointCheck`, always announced.
+
+- `BackupDestination.privateNetwork?` (`backupEndpointCheck`): an instance owner allowed this s3 endpoint on a LAN or mesh address. launchroomd resolves the endpoint before restic runs and sends restic through a loopback CONNECT proxy that dials only checked addresses: public ones, private ones only with `privateNetwork` (or in `LR_FIREWALL_ALLOW_PRIVATE`), loopback, link-local and reserved ranges never. Hosts in `LR_BACKUP_INSECURE_HOSTS` skip the check. Not valid for local destinations. The dashboard renders it only for servers with the feature (docs/14 §3).
+
+### Response binding, task replay protection (2026-12-14)
+
+Negotiated per request (header), no daemon feature.
+
+- **Response signatures are bound to their request** (SIGNING.md §3.1): with `X-LR-Response-Binding: v1` on the request, `X-LR-Signature` covers `launchroom-response/v1\n<method>\n<@path>\n<@query>\n<keyid>\n<nonce>\n<body>`. launchroomd always asks and refuses raw-body signatures; the dashboard keeps raw-body signatures over JSON documents for launchroomd versions without the header and answers their transfer chunk requests `426` (chunks are never signed over their bytes alone). `state.json` keeps the binding next to the signature. Vector: `fixtures/signing/response-bound.json`.
+- `TaskLease.serverId?` and `TaskHeartbeatResult.serverId?`: the server the task is leased to; sent only to requests with response binding, and required (equal to the server's own id) by launchroomd versions that send it. Fixture `task-lease.build.json` carries it.
+- launchroomd starts no task whose `leaseExpiresAt` passed more than 60 s ago and never starts the same `(taskId, attempt)` twice (`<data>/tasks-started.json`, kept until the deadline).
+- Enrollment key sets hold at most 16 keys.
+
 ### Basic hardening status (2026-12-14, D164)
 
 Additive. New daemon feature `hardeningStatus`, always announced.

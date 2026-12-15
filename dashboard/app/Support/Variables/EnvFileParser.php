@@ -17,7 +17,8 @@ use App\Enums\VariableType;
  * - full-line `#` comments; unquoted values end at ` #` (inline comment) and
  *   are trimmed;
  * - single quotes: literal, may span lines;
- * - double quotes: may span lines; `\n`, `\r`, `\t`, `\"` and `\\` are escapes;
+ * - double quotes: may span lines; `\n`, `\r`, `\t`, `\"`, `\\`, `\$` and
+ *   `` \` `` are escapes (the last two as in a shell, EnvFileWriter);
  * - backticks: literal, may span lines;
  * - `$VAR` is never expanded: values are stored verbatim (docs/06 §3.1);
  * - duplicate keys: the last one wins, with a warning.
@@ -130,7 +131,25 @@ final class EnvFileParser
      */
     public static function looksSecret(string $value): bool
     {
-        return array_any(self::SECRET_VALUE_PATTERNS, fn (string $pattern): bool => preg_match($pattern, $value) === 1);
+        return array_any(self::SECRET_VALUE_PATTERNS, fn (string $pattern): bool => preg_match($pattern, $value) === 1)
+            || self::hasUrlPassword($value);
+    }
+
+    /**
+     * A URL whose userinfo carries a password, including the shapes the
+     * pattern above misses (`redis://:password@host`).
+     */
+    private static function hasUrlPassword(string $value): bool
+    {
+        $value = trim($value);
+
+        if (preg_match('#^[a-z][a-z0-9+.-]*://[^\s]*@#i', $value) !== 1) {
+            return false;
+        }
+
+        $password = parse_url($value, PHP_URL_PASS);
+
+        return is_string($password) && $password !== '';
     }
 
     private static function unquoted(string $rest): string
@@ -199,6 +218,8 @@ final class EnvFileParser
             't' => "\t",
             '"' => '"',
             '\\' => '\\',
+            '$' => '$',
+            '`' => '`',
             default => $m[0],
         }, $raw);
     }

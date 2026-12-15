@@ -225,7 +225,8 @@ test('a git app is built by a build task sealed at lease time, released, rolled 
         ->and($deployment->image)->toBe(bfImage($app))
         ->and($deployment->build_server_id)->toBe($server->id)
         ->and($deployment->plan?->summary?->port)->toBe(3000)
-        ->and($deployment->plan?->secretsHash)->toBe(str_repeat('e', 64));
+        ->and($deployment->plan?->toArray())->not->toHaveKey('secretsHash')
+        ->and(json_encode(DB::table('deployments')->where('id', $deployment->id)->value('plan')))->not->toContain(str_repeat('e', 64));
 
     // The release command (from the build summary) runs as a pinned run_once task.
     $release = DaemonTask::query()->where('deployment_id', $deployment->id)->where('type', DaemonTaskType::RunOnce->value)->sole();

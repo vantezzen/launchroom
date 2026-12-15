@@ -174,6 +174,12 @@ type RepoSpec struct {
 	// refused for http(s)). launchroomd accepts only a host key equal to one
 	// of them and offers only their key types (docs/19 §6).
 	KnownHosts []HostKey `json:"knownHosts,omitzero" jsonschema:"nullable,maxItems=8" lr:"feature=gitProviders"`
+	// PrivateNetwork lets launchroomd clone from private, loopback and
+	// reserved addresses (never metadata or the mesh): set only for a git
+	// connection an instance owner allowed on a private network (docs/09
+	// R5). Without it, and outside LR_FIREWALL_ALLOW_PRIVATE, clones reach
+	// public addresses only.
+	PrivateNetwork bool `json:"privateNetwork,omitzero"`
 }
 
 // Limits of pinned host keys.
@@ -328,8 +334,15 @@ type BuildInputs struct {
 	// Secret-flagged variables must never be listed (docs/09 R15).
 	BuildArgs []EnvName `json:"buildArgs,omitzero" jsonschema:"nullable,maxItems=256"`
 	Platform  Platform  `json:"platform"`
-	// CacheKey namespaces BuildKit mount caches (usually the service id, lowercased).
+	// CacheKey namespaces BuildKit mount caches: the service id lowercased
+	// for lasting environments, `<service>.preview` for same-repository
+	// previews, `<service>.fork.<environment>` for fork previews.
 	CacheKey CacheKey `json:"cacheKey"`
+	// CacheScope is the trust domain of the build's caches (omitted:
+	// lasting). preview: registry cache `cache/<service>:preview`; fork: no
+	// registry cache at all. launchroomd checks CacheKey against it (daemon
+	// feature buildCacheScopes).
+	CacheScope CacheScope `json:"cacheScope,omitzero" lr:"feature=buildCacheScopes"`
 	// NoCache rebuilds without BuildKit's layer cache, imports no registry
 	// cache and starts with fresh cache mounts (daemon feature
 	// buildOptions, D132). The new cache is still exported.
@@ -419,6 +432,9 @@ func (b *BuildInputs) validate(e *errs) {
 	unique(e, "buildArgs", b.BuildArgs)
 	e.check("platform", b.Platform)
 	e.check("cacheKey", b.CacheKey)
+	if b.CacheScope != "" {
+		e.check("cacheScope", b.CacheScope)
+	}
 	validateSecurityPatches(e, "securityPatches", b.SecurityPatches)
 }
 
@@ -696,6 +712,12 @@ type BackupDestination struct {
 	Region   Region     `json:"region,omitzero"`
 	// Prefix is the key prefix (s3) or the subdirectory of data/backups (local).
 	Prefix ObjectPrefix `json:"prefix,omitzero"`
+	// PrivateNetwork: an instance owner allowed this s3 endpoint on a LAN or
+	// mesh address (docs/09 R5). Without it launchroomd lets restic reach
+	// public addresses only, checked when restic connects (docs/14 §3);
+	// loopback and link-local are refused either way. Rendered only for
+	// servers announcing backupEndpointCheck.
+	PrivateNetwork bool `json:"privateNetwork,omitzero"`
 	// Credentials is a sealed TaskEnv bound to this server and task whose env
 	// holds exactly AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and RESTIC_PASSWORD
 	// (only RESTIC_PASSWORD for local destinations). The daemon passes them to
@@ -713,8 +735,8 @@ func (d BackupDestination) validate(e *errs, p string) {
 			e.check(p+".region", d.Region)
 		}
 	case DestinationLocal:
-		if d.Endpoint != "" || d.Bucket != "" || d.Region != "" {
-			e.addf(p, "endpoint, bucket and region are not valid for local destinations")
+		if d.Endpoint != "" || d.Bucket != "" || d.Region != "" || d.PrivateNetwork {
+			e.addf(p, "endpoint, bucket, region and privateNetwork are not valid for local destinations")
 		}
 	}
 	if d.Prefix != "" {

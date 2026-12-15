@@ -104,7 +104,7 @@ prepare_folder() {
 	done
 
 	write_trust "$DIR/data/daemon/trust.json"
-	write_guard_trust "$DIR/data/daemon/trust.json"
+	write_guard_trust
 
 	if [ -n "$KIT" ]; then
 		[ -r "$KIT" ] || die "cannot read the recovery kit $KIT"

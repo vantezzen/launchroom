@@ -24,22 +24,26 @@ final readonly class UrlGuard
 
     /**
      * @param  list<string>  $allowedSchemes
+     * @param  list<string>  $refusedNetworks  CIDRs never reached, even with the override:
+     *                                         the control plane's own networks and the Docker gateway (OwnNetworks)
      */
     public function __construct(
         private DnsResolver $resolver,
         private array $allowedSchemes = ['https'],
         private bool $allowPrivateNetwork = false,
+        private array $refusedNetworks = [],
     ) {}
 
     /**
      * The instance-owner override (docs/09 R5) for a destination on a
      * private network: RFC 1918, CGNAT/mesh and ULA addresses and plain http
      * are allowed; loopback, link-local/metadata, other reserved ranges and
-     * the control plane's own service names stay refused.
+     * the control plane's own services (by name, and by address: its
+     * networks and the Docker gateway) stay refused.
      */
     public function withPrivateNetwork(): self
     {
-        return new self($this->resolver, array_values(array_unique([...$this->allowedSchemes, 'http'])), true);
+        return new self($this->resolver, array_values(array_unique([...$this->allowedSchemes, 'http'])), true, $this->refusedNetworks);
     }
 
     /**
@@ -139,8 +143,22 @@ final readonly class UrlGuard
         return $ips[0];
     }
 
+    /**
+     * Is $ip on one of the control plane's own networks (refused even with
+     * the override)? For checks that can't go through check(), such as
+     * backup endpoints restic dials itself.
+     */
+    public function refusesAddress(string $ip): bool
+    {
+        return array_any($this->refusedNetworks, fn (string $cidr): bool => IpClassifier::inCidr($ip, $cidr));
+    }
+
     private function allowed(string $ip): bool
     {
+        if ($this->refusesAddress($ip)) {
+            return false;
+        }
+
         if (IpClassifier::isPublic($ip)) {
             return true;
         }

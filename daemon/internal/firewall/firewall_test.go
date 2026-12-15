@@ -47,15 +47,20 @@ func TestBuildRuleset(t *testing.T) {
 	eg := chain(rs, ChainEgress)
 	order := []string{
 		"ct state established,related accept",
-		"udp dport 53 accept",
-		"ip daddr 169.254.0.0/16 drop",
-		"ip6 daddr fd00:ec2::254/128 drop",
+		// Other bridges and the mesh before DNS: port 53 is no way into
+		// another environment or platform (HOST-6); only tailscaled's own
+		// resolver is open on the mesh.
+		"ip daddr 100.100.100.100/32 udp dport 53 accept",
 		"ip daddr 100.64.0.0/10 drop",
 		"ip6 daddr fd7a:115c:a1e0::/48 drop",
 		`oifname "br-aaaaaaaaaaaa" drop`,
 		`oifname "br-*" drop`,
 		`oifname "docker0" drop`,
 		`oifname "docker_gwbridge" drop`,
+		"udp dport 53 accept",
+		"tcp dport 53 accept",
+		"ip daddr 169.254.0.0/16 drop",
+		"ip6 daddr fd00:ec2::254/128 drop",
 		"ip daddr 192.168.1.0/24 accept",
 		"ip daddr 10.0.0.0/8 drop",
 		"ip daddr 192.168.0.0/16 drop",

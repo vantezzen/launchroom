@@ -35,7 +35,7 @@ final readonly class VerifyDomain
             return null;
         }
 
-        $result = $this->check->hostname($domain->hostname, $this->edges->addresses($domain->team_id));
+        $result = $this->check->hostname($domain->hostname, $this->edges->addresses($domain->team_id), $domain->team_id);
         $previous = $domain->verification;
 
         if ($previous instanceof DnsCheckData && $previous->zone !== null) {

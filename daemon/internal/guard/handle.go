@@ -21,8 +21,12 @@ const maxJSONBody = 1 << 20
 func (s *Server) handle(w http.ResponseWriter, r *http.Request, q *request) error {
 	ctx := r.Context()
 	switch q.op {
-	case opPing, opVersion, opInfo, opDiskUsage, opImageInspect:
+	case opPing, opVersion, opInfo:
 		return s.forward(w, r, q, r.URL.Path, q.query, nil, "")
+	case opDiskUsage:
+		return s.diskUsage(w, r, q)
+	case opImageInspect:
+		return s.imageInspect(w, r, q)
 	case opContainerList:
 		return s.listManaged(w, r, q, "/containers/json")
 	case opVolumeList:

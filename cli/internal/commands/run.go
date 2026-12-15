@@ -17,11 +17,14 @@ import (
 
 func (a *App) runCmd() *cobra.Command {
 	var noSecrets bool
+	var allowEnv []string
 	cmd := &cobra.Command{
-		Use:   "run [--no-secrets] -- COMMAND [ARGS...]",
+		Use:   "run [--no-secrets] [--allow-env NAME] -- COMMAND [ARGS...]",
 		Short: "Run a local command with the service's variables injected",
-		Long:  "Starts COMMAND directly (no shell) with the resolved variables of the last deployed revision on top of your environment. Exits with COMMAND's exit code.",
-		Args:  cobra.MinimumNArgs(1),
+		Long: "Starts COMMAND directly (no shell) with the resolved variables of the last deployed revision on top of your environment. Exits with COMMAND's exit code.\n\n" +
+			"Variables that change how programs on your machine start (PATH, LD_PRELOAD, NODE_OPTIONS, BASH_ENV, GIT_SSH_COMMAND and the like) keep your own values: " +
+			"anyone who can change the service's variables could otherwise run code on your machine. Pass --allow-env NAME to take one from launchroom anyway.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			_, env, err := a.fetchEnv(ctx, !noSecrets)
@@ -31,7 +34,12 @@ func (a *App) runCmd() *cobra.Command {
 			if len(env.Withheld) > 0 && !a.Printer.JSON {
 				a.Printer.Warning("Running without %d secret %s (the token needs secrets:read): %s", len(env.Withheld), plural(len(env.Withheld), "value", "values"), strings.Join(env.Withheld, ", "))
 			}
-			code, err := a.RunCommand(ctx, args, mergeEnv(os.Environ(), env.Variables), Stdio{In: a.Stdin, Out: a.Printer.Out, Err: a.Printer.Err})
+			vars, skipped := withoutLaunchVariables(env.Variables, allowEnv)
+			if len(skipped) > 0 {
+				// On stderr even with --json: stdout belongs to COMMAND.
+				a.Printer.Warning("Kept your own %s: %s how programs start on your machine. Pass --allow-env NAME to use launchroom's value.", strings.Join(skipped, ", "), plural(len(skipped), "it changes", "they change"))
+			}
+			code, err := a.RunCommand(ctx, args, mergeEnv(os.Environ(), vars), Stdio{In: a.Stdin, Out: a.Printer.Out, Err: a.Printer.Err})
 			if err != nil {
 				return err
 			}
@@ -42,6 +50,7 @@ func (a *App) runCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&noSecrets, "no-secrets", false, "leave secret values out")
+	cmd.Flags().StringArrayVar(&allowEnv, "allow-env", nil, "take this variable from launchroom even though it changes how programs start (repeatable)")
 	cmd.Flags().SetInterspersed(false)
 	return cmd
 }
@@ -53,6 +62,70 @@ func (c *childExit) Error() string { return "" }
 
 // ExitCode returns the child's code.
 func (c *childExit) ExitCode() int { return c.code }
+
+// launchVariables change how programs start on this machine (which binary
+// runs, what a shell, the dynamic linker or an interpreter loads first, the
+// commands git and ssh run) or where launchroom's own token goes. A remote
+// value for them would be code execution on the developer's machine for
+// anyone who can change a service's variables (API-2), so `run` keeps the
+// local value unless --allow-env names the key. Matched case-insensitively.
+var (
+	launchVariables = map[string]bool{
+		"PATH": true, "HOME": true, "SHELL": true, "ENV": true, "BASH_ENV": true, "IFS": true, "CDPATH": true,
+		"PS4": true, "PROMPT_COMMAND": true, "ZDOTDIR": true, "SHELLOPTS": true, "BASHOPTS": true, "GLOBIGNORE": true,
+		"TMPDIR": true, "EDITOR": true, "VISUAL": true, "PAGER": true, "BROWSER": true, "GCONV_PATH": true,
+		"NODE_OPTIONS": true, "NODE_PATH": true, "NODE_REPL_EXTERNAL_MODULE": true,
+		"PYTHONPATH": true, "PYTHONHOME": true, "PYTHONSTARTUP": true, "PYTHONINSPECT": true, "PYTHONUSERBASE": true,
+		"PYTHONWARNINGS": true, "PYTHONEXECUTABLE": true, "PYTHONBREAKPOINT": true,
+		"GIT_SSH": true, "GIT_SSH_COMMAND": true, "GIT_ASKPASS": true, "GIT_EXEC_PATH": true, "GIT_EDITOR": true,
+		"GIT_PAGER": true, "GIT_EXTERNAL_DIFF": true, "GIT_PROXY_COMMAND": true, "GIT_TEMPLATE_DIR": true,
+		"GIT_DIR": true, "GIT_WORK_TREE": true, "LAUNCHROOM_TOKEN": true, "LAUNCHROOM_URL": true, "LAUNCHROOM_INSECURE_HTTP": true,
+		"LAUNCHROOM_CREDENTIALS_STORE": true, "LAUNCHROOM_IMPORT_TOKEN": true,
+		"LUA_INIT": true, "LUA_PATH": true, "LUA_CPATH": true, "R_PROFILE": true, "R_PROFILE_USER": true, "R_ENVIRON": true,
+		"MAVEN_OPTS": true, "GRADLE_OPTS": true, "RUSTC_WRAPPER": true, "BUNDLE_GEMFILE": true, "GEM_HOME": true, "GEM_PATH": true,
+		"PIP_INDEX_URL": true, "PIP_EXTRA_INDEX_URL": true, "UV_INDEX_URL": true, "UV_EXTRA_INDEX_URL": true,
+		"RUBYOPT": true, "RUBYLIB": true, "PERLLIB": true, "PHPRC": true, "PHP_INI_SCAN_DIR": true,
+		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true, "CLASSPATH": true,
+		"DOTNET_STARTUP_HOOKS": true, "CORECLR_PROFILER_PATH": true, "CORECLR_ENABLE_PROFILING": true,
+		"SSH_ASKPASS": true, "SUDO_ASKPASS": true, "GOFLAGS": true, "CGO_LDFLAGS": true,
+		"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true, "NO_PROXY": true,
+	}
+	launchPrefixes = []string{"LD_", "DYLD_", "PERL5", "GIT_CONFIG", "NPM_CONFIG_", "YARN_", "BUN_CONFIG_"}
+)
+
+// isLaunchVariable reports whether key is one of launchVariables.
+func isLaunchVariable(key string) bool {
+	k := strings.ToUpper(key)
+	if launchVariables[k] {
+		return true
+	}
+	for _, p := range launchPrefixes {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutLaunchVariables drops launchVariables from vars unless allowed;
+// returns the remaining variables and the dropped keys, sorted.
+func withoutLaunchVariables(vars map[string]string, allow []string) (map[string]string, []string) {
+	allowed := map[string]bool{}
+	for _, k := range allow {
+		allowed[strings.ToUpper(k)] = true
+	}
+	out := make(map[string]string, len(vars))
+	skipped := []string{}
+	for k, v := range vars {
+		if isLaunchVariable(k) && !allowed[strings.ToUpper(k)] {
+			skipped = append(skipped, k)
+			continue
+		}
+		out[k] = v
+	}
+	sort.Strings(skipped)
+	return out, skipped
+}
 
 // mergeEnv puts vars over base (launchroom's values win), sorted.
 func mergeEnv(base []string, vars map[string]string) []string {

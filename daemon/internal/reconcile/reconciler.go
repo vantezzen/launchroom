@@ -331,7 +331,8 @@ func (r *Reconciler) unrouteLeaving(ctx context.Context, ns *state.NodeState, pl
 }
 
 // routes are the NodeState routes minus address upstreams the local policy
-// refuses (docs/03 §8): only the mesh range and LR_ALLOWED_LOCAL_UPSTREAMS.
+// refuses (docs/03 §8): only the mesh range and LR_ALLOWED_LOCAL_UPSTREAMS,
+// in the route's own upstreams and in every path rule's.
 func (r *Reconciler) routes(ns *state.NodeState) []state.RouteSpec {
 	routes, refused := policy.FilterRouteUpstreams(ns.Routes, r.o.Policy)
 	if !slices.Equal(refused, r.refused) {

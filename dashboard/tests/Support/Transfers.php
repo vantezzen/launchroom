@@ -106,7 +106,8 @@ final class Transfers
         $seed = random_bytes(32);
         $server->forceFill(['signing_public_key' => PublicKeyFormat::formatEd25519(sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($seed)))])->save();
 
-        return new FakeDaemon($seed)->as($server->public_id);
+        // Chunks are only served to launchroomd versions that bind responses.
+        return new FakeDaemon($seed)->as($server->public_id)->bound();
     }
 
     /**

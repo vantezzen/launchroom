@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace App\Concerns;
 
 use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Unique;
 
 trait ProfileValidationRules
 {
     /**
-     * @return array<string, array<int, ValidationRule|Unique|array<mixed>|string>>
+     * @return array<string, array<int, ValidationRule|Closure|array<mixed>|string>>
      */
     protected static function profileRules(?int $userId = null): array
     {
@@ -31,7 +30,11 @@ trait ProfileValidationRules
     }
 
     /**
-     * @return array<int, Unique|string>
+     * Unique like sign-in compares: case-insensitively (docs/09 R10). A
+     * pending change of another account doesn't count; confirming it checks
+     * again.
+     *
+     * @return array<int, Closure|string>
      */
     protected static function emailRules(?int $userId = null): array
     {
@@ -40,9 +43,16 @@ trait ProfileValidationRules
             'string',
             'email',
             'max:255',
-            $userId === null
-                ? Rule::unique(User::class)
-                : Rule::unique(User::class)->ignore($userId),
+            static function (string $attribute, mixed $value, Closure $fail) use ($userId): void {
+                $taken = is_string($value) && User::query()
+                    ->withEmail($value)
+                    ->when($userId !== null, fn ($query) => $query->whereKeyNot($userId))
+                    ->exists();
+
+                if ($taken) {
+                    $fail(__('validation.unique', ['attribute' => $attribute]));
+                }
+            },
         ];
     }
 }

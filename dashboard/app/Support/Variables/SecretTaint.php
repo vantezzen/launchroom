@@ -24,8 +24,6 @@ use App\Enums\VariableType;
  */
 final class SecretTaint
 {
-    private const int MAX_DEPTH = 32;
-
     /** @var array<string, ?string> "scope\0key" => the secret it reaches ("scope.KEY"), null when clean */
     private array $memo = [];
 
@@ -97,7 +95,7 @@ final class SecretTaint
      */
     public function source(string $scope, string $key): ?string
     {
-        return $this->visit($scope, $key, [], 0);
+        return $this->visit($scope, $key);
     }
 
     /**
@@ -178,9 +176,16 @@ final class SecretTaint
     }
 
     /**
-     * @param  array<string, true>  $visiting
+     * A depth-first search over everything $scope.$key reaches, in the
+     * order of each value's references, without a depth limit: the
+     * resolver follows chains of any length, so the taint must too (a cap
+     * would mark a long chain to a secret clean). The first secret found is
+     * the answer. A search that finds none has seen every key it can reach,
+     * so all of them are clean and are remembered as such; a tainted answer
+     * is remembered only for $scope.$key. Missing references and cycles are
+     * the resolver's errors and never resolve; they add nothing.
      */
-    private function visit(string $scope, string $key, array $visiting, int $depth): ?string
+    private function visit(string $scope, string $key): ?string
     {
         $id = $scope."\0".$key;
 
@@ -188,26 +193,36 @@ final class SecretTaint
             return $this->memo[$id];
         }
 
-        $entry = $this->scopes[$scope][$key] ?? null;
+        $seen = [];
+        $stack = [[$scope, $key]];
 
-        if ($entry === null || isset($visiting[$id]) || $depth > self::MAX_DEPTH) {
-            // Missing references and cycles are the resolver's errors; they never resolve.
-            return null;
-        }
+        while ($stack !== []) {
+            [$s, $k] = array_pop($stack);
+            $node = $s."\0".$k;
+            $entry = $this->scopes[$s][$k] ?? null;
 
-        if ($entry['secret']) {
-            return $this->memo[$id] = "{$scope}.{$key}";
-        }
-
-        $visiting[$id] = true;
-
-        foreach ($entry['references'] as $reference) {
-            [$targetScope, $targetKey] = $this->target($scope, $reference);
-            $source = $this->visit($targetScope, $targetKey, $visiting, $depth + 1);
-
-            if ($source !== null) {
-                return $this->memo[$id] = $source;
+            if ($entry === null || isset($seen[$node])) {
+                continue;
             }
+
+            $seen[$node] = true;
+            $known = array_key_exists($node, $this->memo) ? $this->memo[$node] : false;
+
+            if ($known === null) {
+                continue;
+            }
+
+            if ($entry['secret'] || is_string($known)) {
+                return $this->memo[$id] = is_string($known) ? $known : "{$s}.{$k}";
+            }
+
+            foreach (array_reverse($entry['references']) as $reference) {
+                $stack[] = $this->target($s, $reference);
+            }
+        }
+
+        foreach (array_keys($seen) as $node) {
+            $this->memo[$node] = null;
         }
 
         return $this->memo[$id] = null;

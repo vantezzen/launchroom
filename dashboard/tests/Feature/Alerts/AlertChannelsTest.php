@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 use App\Actions\Alerts\RaiseAlert;
+use App\Actions\Alerts\UpdateAlertChannel;
 use App\Actions\Crypto\RotateKek;
+use App\Data\Alerts\AlertChannelUpdateInput;
+use App\Data\Alerts\AlertMessage;
+use App\Data\Audit\AuditActor;
 use App\Enums\Alerts\AlertChannelKind;
+use App\Enums\Alerts\AlertDeliveryEvent;
 use App\Enums\Alerts\AlertDeliveryStatus;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\AuditAction;
@@ -17,6 +22,7 @@ use App\Models\AuditEvent;
 use App\Models\Team;
 use App\Notifications\AlertEmailNotification;
 use App\Services\Alerts\ChannelSecret;
+use App\Services\Alerts\Senders\DiscordSender;
 use App\Services\Crypto\Envelope;
 use App\Services\Crypto\SealedColumns;
 use App\Services\Crypto\SecretKey;
@@ -81,6 +87,12 @@ test('channel URLs must match their kind and the webhook URL must be https', fun
     'discord: wrong path' => ['discord', 'https://discord.com/channels/1/2'],
     'webhook: http' => ['webhook', 'http://hooks.example.com/x'],
     'webhook: credentials' => ['webhook', 'https://user:pass@hooks.example.com/x'],
+    // Each part on its own (SSRF-5: the grammar used to need all three).
+    'slack: a port' => ['slack', 'https://hooks.slack.com:8443/services/T1/B2/c3'],
+    'slack: a query' => ['slack', 'https://hooks.slack.com/services/T1/B2/c3?foo=bar'],
+    'slack: a fragment' => ['slack', 'https://hooks.slack.com/services/T1/B2/c3#x'],
+    'discord: a port' => ['discord', 'https://discord.com:8443/api/webhooks/1/abc'],
+    'discord: a query' => ['discord', 'https://discord.com/api/webhooks/1/abc?wait=true'],
 ]);
 
 test('email channels need valid addresses', function (): void {
@@ -170,7 +182,7 @@ test('Slack and Discord get their own formats, without mentions', function (): v
             && $data['allowed_mentions'] === ['parse' => []]
             && $data['embeds'][0]['title'] === 'Backup of postgres failed'
             && $data['embeds'][0]['color'] === 0xC4211B
-            && $data['embeds'][0]['fields'][0] === ['name' => 'Destination', 'value' => 'r2 <eu>', 'inline' => true];
+            && $data['embeds'][0]['fields'][0] === ['name' => 'Destination', 'value' => 'r2 \\<eu\\>', 'inline' => true];
     });
 });
 
@@ -282,4 +294,42 @@ test('KEK rotation rewraps channel keys; email channels have none', function ():
 
     expect($slack->refresh()->kek_id)->toBe($next->kekId())
         ->and(ChannelSecret::of(resolve(SealedColumns::class)->revealJson($slack, 'secret'))->url)->toBe(Alerts::SLACK);
+});
+
+test('PR titles and commit messages can’t become links or images in Discord or email (FRONTEND-1)', function (): void {
+    $message = new AlertMessage(
+        event: AlertDeliveryEvent::PreviewReady,
+        title: 'Preview of #7 is ready',
+        summary: 'Fix [sign in again](https://evil.example) ![](https://evil.example/p.png)',
+        severity: null,
+        url: 'https://dash.example.com/deployments/x',
+        facts: ['Commit' => 'abc1234'],
+        context: ['*shop*', 'production'],
+        payload: [],
+    );
+
+    $embed = DiscordSender::payload($message)['embeds'][0];
+    expect($embed['description'])->toBe('Fix \\[sign in again\\]\\(https://evil.example\\) !\\[\\]\\(https://evil.example/p.png\\)')
+        ->and($embed['footer']['text'])->toBe('\\*shop\\* / production')
+        ->and(DiscordSender::text(str_repeat('[', 10), 5))->toBe('\\[\\[');
+
+    $html = (string) new AlertEmailNotification($message)->toMail(new AnonymousNotifiable)->render();
+    expect($html)->not->toContain('href="https://evil.example')
+        ->and($html)->not->toContain('<img src="https://evil.example')
+        ->and($html)->toContain('[sign in again](https://evil.example)');
+});
+
+test('a new URL turns "allow private hosts" off again (SSRF-2)', function (): void {
+    $channel = Alerts::channel($this->team, $this->admin, AlertChannelKind::Webhook);
+    $channel->forceFill(['fallback' => true, 'allow_private_hosts' => true])->save();
+
+    // Renaming keeps the owner's approval; a new URL needs it again.
+    resolve(UpdateAlertChannel::class)->handle($channel, AlertChannelUpdateInput::from(['name' => 'Ops']), AuditActor::user($this->admin));
+    expect($channel->refresh()->allow_private_hosts)->toBeTrue();
+
+    resolve(UpdateAlertChannel::class)->handle($channel, AlertChannelUpdateInput::from(['secretUrl' => 'https://hooks.example.com/other']), AuditActor::user($this->admin));
+
+    expect($channel->refresh()->allow_private_hosts)->toBeFalse()
+        ->and($channel->fallback)->toBeTrue()
+        ->and(AuditEvent::query()->where('action', AuditAction::AlertChannelUpdated->value)->latest('id')->firstOrFail()->meta['changed'])->toContain('allowPrivateHostsOff');
 });

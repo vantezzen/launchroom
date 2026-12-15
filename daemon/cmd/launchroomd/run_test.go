@@ -73,11 +73,15 @@ func (f *fakeDashboard) pub() ed25519.PublicKey {
 	return p
 }
 
-func (f *fakeDashboard) respond(w http.ResponseWriter, status int, body string) {
+func (f *fakeDashboard) respond(w http.ResponseWriter, r *http.Request, status int, body string) {
 	f.mu.Lock()
 	signer := f.signer
 	f.mu.Unlock()
-	h, err := identity.SignResponse("cp-1", signer, []byte(body))
+	b, err := identity.ReceivedResponseBinding(r)
+	if err != nil {
+		f.t.Error(err)
+	}
+	h, err := identity.SignBoundResponse("cp-1", signer, b, []byte(body))
 	if err != nil {
 		f.t.Error(err)
 	}
@@ -124,7 +128,7 @@ func (f *fakeDashboard) serve(w http.ResponseWriter, r *http.Request) {
 			`","status":"active","controlPlaneKeys":{"cp-1":"` + identity.FormatPublicKey(f.pub()) +
 			`"},"registry":{"address":"127.0.0.1:5000"},"pollIntervals":{"state":"1s","tasks":"10s"}}`
 		f.mu.Unlock()
-		f.respond(w, http.StatusCreated, resp)
+		f.respond(w, r, http.StatusCreated, resp)
 
 	case "/daemon/v1/state":
 		daemonKey := f.daemonKey
@@ -150,7 +154,7 @@ func (f *fakeDashboard) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		f.respond(w, http.StatusOK, doc)
+		f.respond(w, r, http.StatusOK, doc)
 
 	case "/daemon/v1/reports":
 		rep, err := state.Decode[state.Report](body)
@@ -166,7 +170,7 @@ func (f *fakeDashboard) serve(w http.ResponseWriter, r *http.Request) {
 
 	case "/daemon/v1/tasks/lease":
 		f.mu.Unlock()
-		f.respond(w, http.StatusOK, `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"TaskLease","tasks":[]}`)
+		f.respond(w, r, http.StatusOK, `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"TaskLease","serverId":"`+testServerID+`","tasks":[]}`)
 
 	default:
 		f.mu.Unlock()

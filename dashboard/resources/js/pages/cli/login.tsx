@@ -1,5 +1,11 @@
-import { Form, Head, router, useForm } from '@inertiajs/react';
-import { CircleCheck, CircleX, Clock, Laptop } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import {
+    CircleCheck,
+    CircleX,
+    Clock,
+    Laptop,
+    TriangleAlert,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
@@ -23,17 +29,18 @@ import {
     lifetimeLabel,
 } from '@/features/api-tokens/ability-fields';
 import { AuthFrame } from '@/features/auth/auth-frame';
-import { approve, deny, show } from '@/routes/cli-login';
+import { approve, deny, enter } from '@/routes/cli-login';
 import { noLayout } from '@/lib/pages';
 
 type Props = {
-    code: string | null;
     login: App.Data.Api.CliLoginRequestData | null;
     teamOptions: App.Data.Api.ApiTeamOptionData[];
     lifetimes: number[];
     defaultLifetime: number;
     suggestedAbilities: App.Enums.ApiAbility[];
-    suggestedFullAccess: boolean;
+    /** Asked for by the CLI, never preselected. */
+    requestedAbilities: App.Enums.ApiAbility[];
+    requestedFullAccess: boolean;
 };
 
 function Outcome({
@@ -64,21 +71,22 @@ function Outcome({
 }
 
 /**
- * "Sign in to the launchroom CLI?" (docs/16 §4): the person compares the
- * code with their terminal, then approves into one of their teams with the
- * abilities and lifetime they pick. Calm, one decision, no layout chrome.
+ * "Sign in to the launchroom CLI?" (docs/16 §4): the person types the code
+ * their terminal shows (a code that came with a link proves nothing), then
+ * approves into one of their teams with the abilities and lifetime they
+ * pick. Calm, one decision, no layout chrome.
  */
 export default function CliLogin({
-    code,
     login,
     teamOptions: teams,
     lifetimes,
     defaultLifetime,
     suggestedAbilities,
-    suggestedFullAccess,
+    requestedAbilities,
+    requestedFullAccess,
 }: Props) {
     if (login === null) {
-        return <EnterCode code={code} />;
+        return <EnterCode />;
     }
 
     if (login.status === 'approved' || login.status === 'consumed') {
@@ -137,22 +145,40 @@ export default function CliLogin({
             lifetimes={lifetimes}
             defaultLifetime={defaultLifetime}
             suggested={suggestedAbilities}
-            suggestedFullAccess={suggestedFullAccess}
+            requested={requestedAbilities}
+            requestedFullAccess={requestedFullAccess}
         />
     );
 }
 
-function EnterCode({ code }: { code: string | null }) {
+/**
+ * The code is always typed, never taken from the link: only the terminal
+ * that started the sign-in shows it.
+ */
+function EnterCode() {
+    // What `launchroom login` asked for rides along as a hint.
+    const query =
+        typeof window === 'undefined'
+            ? new URLSearchParams()
+            : new URLSearchParams(window.location.search);
+    const form = useForm({
+        code: '',
+        access: query.get('access') ?? '',
+        abilities: query.get('abilities') ?? '',
+    });
+
     return (
         <>
             <Head title="CLI sign-in" />
             <AuthFrame
                 title="Sign in to the launchroom CLI"
-                description="Enter the code your terminal shows."
+                description="Type the code your terminal shows. Only continue if you ran launchroom login yourself."
             >
-                <Form
-                    action={show().url}
-                    method="get"
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post(enter().url);
+                    }}
                     className="flex flex-col gap-4"
                 >
                     <div className="grid gap-2">
@@ -160,19 +186,22 @@ function EnterCode({ code }: { code: string | null }) {
                         <Input
                             id="code"
                             name="code"
-                            defaultValue={code ?? ''}
+                            value={form.data.code}
+                            onChange={(event) =>
+                                form.setData('code', event.target.value)
+                            }
                             placeholder="WDJB-MJHT"
                             autoComplete="off"
                             autoCapitalize="characters"
                             className="text-center type-mono tracking-[0.2em] uppercase"
                             autoFocus
                         />
-                        {code !== null && (
-                            <InputError message="No sign-in is waiting for this code." />
-                        )}
+                        <InputError message={form.errors.code} />
                     </div>
-                    <Button type="submit">Continue</Button>
-                </Form>
+                    <Button type="submit" disabled={form.processing}>
+                        Continue
+                    </Button>
+                </form>
             </AuthFrame>
         </>
     );
@@ -184,22 +213,24 @@ function Approve({
     lifetimes,
     defaultLifetime,
     suggested,
-    suggestedFullAccess,
+    requested,
+    requestedFullAccess,
 }: {
     login: App.Data.Api.CliLoginRequestData;
     teams: App.Data.Api.ApiTeamOptionData[];
     lifetimes: number[];
     defaultLifetime: number;
     suggested: App.Enums.ApiAbility[];
-    /** `launchroom login --full-access`. */
-    suggestedFullAccess: boolean;
+    requested: App.Enums.ApiAbility[];
+    /** `launchroom login --full-access`, only mentioned. */
+    requestedFullAccess: boolean;
 }) {
     const initial = teams.find((team) => team.current) ?? teams[0];
 
     const form = useForm({
         team: initial?.id ?? '',
         abilities: startingAbilities(initial, suggested),
-        fullAccess: suggestedFullAccess,
+        fullAccess: false,
         expiresInDays: defaultLifetime,
     });
     const [denying, setDenying] = useState(false);
@@ -211,13 +242,22 @@ function Approve({
     };
 
     const machine = login.hostname ?? 'Unknown machine';
+    const requestedLabels = requested.map(
+        (ability) =>
+            team?.abilities.find((option) => option.value === ability)?.label ??
+            ability,
+    );
+    const asked = [
+        ...(requestedFullAccess ? ['Full access'] : []),
+        ...requestedLabels,
+    ];
 
     return (
         <>
             <Head title="CLI sign-in" />
             <AuthFrame
                 title="Sign in to the launchroom CLI?"
-                description="Only continue if this code matches your terminal."
+                description="A launchroom CLI asked for a token for your account. Approve only if you started it yourself."
                 className="max-w-[440px]"
                 footer={
                     <>
@@ -243,7 +283,29 @@ function Approve({
                                 {login.version && ` ${login.version}`}
                             </span>
                         </div>
+                        <p className="type-small text-muted-foreground">
+                            Machine and client name are what that computer
+                            reported. launchroom can't check them.
+                        </p>
                     </div>
+
+                    {login.fromAnotherAddress && (
+                        <div
+                            role="alert"
+                            className="flex items-start gap-3 rounded-lg border px-4 py-3 type-small"
+                        >
+                            <TriangleAlert
+                                className="mt-0.5 size-4 shrink-0 text-status-progress"
+                                aria-hidden="true"
+                            />
+                            <span>
+                                This request came from{' '}
+                                <span className="type-mono">{login.ip}</span>,
+                                not from the address you're using now. If
+                                someone sent you this code, deny it.
+                            </span>
+                        </div>
+                    )}
 
                     <div
                         className={
@@ -318,6 +380,13 @@ function Approve({
                             </p>
                         </div>
                     </div>
+
+                    {asked.length > 0 && (
+                        <p className="type-small text-muted-foreground">
+                            The CLI also asked for {asked.join(', ')}. Choose it
+                            below only if you need it.
+                        </p>
+                    )}
 
                     <AbilityFields
                         key={form.data.team}

@@ -40,10 +40,14 @@ func (m *mysql) initCommand(readOnly bool) string {
 	return s
 }
 
+// argv runs one statement. --binary-mode turns off the client's own
+// commands (system, \!, source, tee, pager) in batch mode; --local-infile=0
+// stops LOAD DATA LOCAL from reading files in the container.
 func (m *mysql) argv(statement string, readOnly bool) []string {
 	return []string{
 		m.bin, "--protocol=tcp", "--host=127.0.0.1", "--user=" + m.user, "--database=" + m.db,
-		"--xml", "--quick", "--init-command=" + m.initCommand(readOnly), "-e", statement,
+		"--xml", "--quick", "--binary-mode", "--local-infile=0",
+		"--init-command=" + m.initCommand(readOnly), "-e", statement,
 	}
 }
 
@@ -137,6 +141,9 @@ func parseMySQLXML(out []byte, cut bool) *Result {
 }
 
 func (m *mysql) query(ctx context.Context, statement string, allowWrites bool) *Result {
+	if msg := clientCommandRefusal(statement); msg != "" {
+		return refused(msg)
+	}
 	return m.exec(ctx, statement, !allowWrites)
 }
 

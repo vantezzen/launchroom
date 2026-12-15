@@ -22,6 +22,8 @@ final class RepoSpec extends Data
         public string $sha,
         public ?string $ref = null,
         public ?array $knownHosts = null,
+        /** launchroomd may clone from private addresses: the git connection's instance-owner override (docs/09 R5); null otherwise. */
+        public ?bool $privateNetwork = null,
     ) {}
 
     /**

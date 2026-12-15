@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataTransfer;
 use App\Services\Tasks\TaskSecrets;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Api;
 use Tests\Support\Backups;
 use Tests\Support\FakeDaemon;
@@ -179,8 +180,10 @@ test('developers can’t download; the API needs the data:transfer ability', fun
     daemonUploads($this, Transfers::daemon($server), $transfer->public_id, 'tiny');
     VolumeServices::finish($server, $task, 'succeeded', ['dataExport' => ['format' => 'postgres_custom', 'sizeBytes' => 4, 'chunks' => 1, 'sha256' => Transfers::digest('tiny'), 'durationMs' => 5]]);
 
-    $url = (string) Api::call('POST', "exports/{$id}/link", $plain)->assertOk()->json('data.url');
-    expect($url)->toContain('/api/v1/downloads/lr_dl_');
+    $url = (string) Api::call('POST', "exports/{$id}/link", $plain, [], ['Idempotency-Key' => 'link-1'])->assertOk()->json('data.url');
+    expect($url)->toContain('/api/v1/downloads/lr_dl_')
+        // The one-use link is never kept for replays (docs/16 §2.1).
+        ->and(DB::table('api_idempotency_keys')->where('key', 'link-1')->exists())->toBeFalse();
     $download = Api::get(substr($url, strpos($url, '/api/v1/') + 8), $plain)->assertOk();
     expect($download->streamedContent())->toBe('tiny');
 });

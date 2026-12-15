@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\ResetPasswordNotification;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Fortify\Features;
@@ -34,7 +35,11 @@ test('reset password link can be requested', function (): void {
 
     $this->post(route('password.email'), ['email' => $user->email]);
 
-    Notification::assertSentTo($user, ResetPassword::class);
+    Notification::assertSentTo($user, ResetPasswordNotification::class);
+});
+
+test('the reset link is sent from the queue, so an existing account answers as fast as an unknown address', function (): void {
+    expect(new ResetPasswordNotification('token'))->toBeInstanceOf(ShouldQueue::class);
 });
 
 test('reset password screen can be rendered', function (): void {
@@ -44,7 +49,7 @@ test('reset password screen can be rendered', function (): void {
 
     $this->post(route('password.email'), ['email' => $user->email]);
 
-    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification): bool {
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification): bool {
         $this->get(route('password.reset', $notification->token))->assertOk();
 
         return true;
@@ -58,7 +63,7 @@ test('password can be reset with valid token', function (): void {
 
     $this->post(route('password.email'), ['email' => $user->email]);
 
-    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use ($user): bool {
         $this->post(route('password.update'), [
             'token' => $notification->token,
             'email' => $user->email,

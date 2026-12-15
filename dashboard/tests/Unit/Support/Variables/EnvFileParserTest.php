@@ -172,3 +172,14 @@ test('the CLI and the dashboard write and read the same .env lines', function ()
         expect(VariableKey::isValid($key))->toBeFalse($key);
     }
 });
+
+test('URLs with a password in their userinfo look secret, also with an empty user', function (string $value, bool $secret): void {
+    expect(EnvFileParser::looksSecret($value))->toBe($secret);
+})->with([
+    ['postgres://app:S3cr3t@db.example.com/app', true],
+    ['redis://:only-a-password@cache:6379', true],
+    ['smtp://mailer:pa%2Fss@mail.example.com', true],
+    ['https://user@example.com', false],
+    ['https://api.example.com/v1', false],
+    ['postgres://:@db/app', false],
+]);

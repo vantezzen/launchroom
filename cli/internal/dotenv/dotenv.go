@@ -1,6 +1,11 @@
 // Package dotenv writes `.env` files the dashboard's parser reads back
 // verbatim (same rules as App\Support\Variables\EnvFileWriter): simple
 // values unquoted, everything else double-quoted with \\ \" \n \r \t.
+//
+// The files are also sourced by shells (`set -a; . ./.env`), where `$` and
+// backticks inside double quotes run commands. A value with either is
+// single-quoted (literal everywhere), or, when it also holds a single quote
+// or a line break, double-quoted with \$ and \` escaped as well (API-2).
 package dotenv
 
 import (
@@ -11,7 +16,7 @@ import (
 )
 
 var (
-	simple = regexp.MustCompile(`^[A-Za-z0-9_.,:/@+=%{}$-]*$`)
+	simple = regexp.MustCompile(`^[A-Za-z0-9_.,:/@+=%{}-]*$`)
 	keyRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
@@ -20,10 +25,14 @@ func ValidKey(key string) bool { return len(key) <= 256 && keyRe.MatchString(key
 
 // Line renders KEY=value.
 func Line(key, value string) string {
-	if simple.MatchString(value) && !strings.Contains(value, "${{") {
+	if simple.MatchString(value) {
 		return key + "=" + value
 	}
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
+	expands := strings.ContainsAny(value, "$`")
+	if expands && !strings.ContainsAny(value, "'\n\r") {
+		return key + "='" + value + "'"
+	}
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`, `$`, `\$`, "`", "\\`")
 	return key + `="` + r.Replace(value) + `"`
 }
 

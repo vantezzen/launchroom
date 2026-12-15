@@ -25,7 +25,9 @@ type rawBody struct {
 
 // FetchTransferChunk returns chunk n (0-based) of an uploaded transfer:
 // GET /daemon/v1/transfers/{id}/chunks/{n}. The body must be signed by a
-// trusted control-plane key (X-LR-Signature) and at most limit bytes.
+// trusted control-plane key (X-LR-Signature) as the answer to this request
+// (protocol/SIGNING.md §3.1), so the chunk's bytes, which the person who
+// uploaded them chose, can never pass as another document. At most limit bytes.
 func (c *Client) FetchTransferChunk(ctx context.Context, id state.TransferID, n int, limit int64) ([]byte, error) {
 	if err := id.Validate(); err != nil {
 		return nil, fmt.Errorf("controlplane: %w", err)

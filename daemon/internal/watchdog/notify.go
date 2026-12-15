@@ -71,8 +71,9 @@ const (
 )
 
 // dialChecked resolves host, refuses private addresses (unless allowed)
-// and dials the first allowed address itself: the address checked is the
-// address connected to, so a second DNS answer can't point elsewhere.
+// and the floor (always, blockedAddr) and dials the first allowed address
+// itself: the address checked is the address connected to, so a second DNS
+// answer can't point elsewhere.
 func (e Egress) dialChecked(ctx context.Context, host, port string, allowPrivate bool) (net.Conn, error) {
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(host); err == nil {
@@ -87,7 +88,7 @@ func (e Egress) dialChecked(ctx context.Context, host, port string, allowPrivate
 	var last error = errPrivateHost
 	for _, a := range addrs {
 		a = a.Unmap()
-		if !allowPrivate && !publicAddr(a) {
+		if blockedAddr(a) || (!allowPrivate && !publicAddr(a)) {
 			continue
 		}
 		c, err := e.dial(ctx, "tcp", net.JoinHostPort(a.String(), port))
@@ -111,9 +112,56 @@ var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b:1::/48"),
 }
 
+// alwaysBlocked are never dialled, even for a channel with private hosts
+// allowed (docs/09 R5): metadata, the mesh and reserved ranges.
+var alwaysBlocked = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"), // CGNAT, the mesh
+	netip.MustParsePrefix("fd7a:115c:a1e0::/48"),
+	netip.MustParsePrefix("fd00:ec2::254/128"), // AWS metadata over IPv6
+	netip.MustParsePrefix("240.0.0.0/4"),
+}
+
+// blockedAddr is the policy floor of the fallback channel: loopback,
+// link-local (169.254.169.254 and other metadata endpoints), unspecified,
+// multicast, the mesh and reserved ranges are refused whatever the
+// dashboard sent (an approval for a LAN host never reaches these).
+func blockedAddr(a netip.Addr) bool {
+	if v4, ok := nat64Embedded(a); ok {
+		return blockedAddr(v4)
+	}
+	if !a.IsValid() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsInterfaceLocalMulticast() || a.IsMulticast() || a.IsUnspecified() {
+		return true
+	}
+	for _, p := range alwaysBlocked {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// nat64Prefix is the well-known NAT64 prefix (RFC 6052): a translator
+// connects to the IPv4 address in its last 32 bits.
+var nat64Prefix = netip.MustParsePrefix("64:ff9b::/96")
+
+// nat64Embedded is the IPv4 address a NAT64 address stands for, so the
+// checks judge where the connection really goes (64:ff9b::a9fe:a9fe is
+// 169.254.169.254).
+func nat64Embedded(a netip.Addr) (netip.Addr, bool) {
+	if !a.Is6() || !nat64Prefix.Contains(a) {
+		return netip.Addr{}, false
+	}
+	b := a.As16()
+	return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+}
+
 // publicAddr reports whether a is a global unicast address outside the
 // private, loopback, link-local, CGNAT, ULA and reserved ranges.
 func publicAddr(a netip.Addr) bool {
+	if v4, ok := nat64Embedded(a); ok {
+		return publicAddr(v4)
+	}
 	if !a.IsValid() || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() {
 		return false
 	}

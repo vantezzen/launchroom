@@ -98,13 +98,18 @@ type fakeDashboard struct {
 	refused atomic.Int64
 }
 
-func (f *fakeDashboard) sign(w http.ResponseWriter, doc any) {
+func (f *fakeDashboard) sign(w http.ResponseWriter, r *http.Request, doc any) {
 	body, err := state.Encode(doc)
 	if err != nil {
 		f.t.Error(err)
 		return
 	}
-	sig, err := identity.SignResponse("cp-test", f.cpKey, body)
+	binding, err := identity.ReceivedResponseBinding(r)
+	if err != nil {
+		f.t.Error(err)
+		return
+	}
+	sig, err := identity.SignBoundResponse("cp-test", f.cpKey, binding, body)
 	if err != nil {
 		f.t.Error(err)
 		return
@@ -163,12 +168,12 @@ func (f *fakeDashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.issued[fingerprint(der)] = na
 		f.mu.Unlock()
-		f.sign(w, &state.ClientCertificate{TypeMeta: state.NewTypeMeta(state.KindClientCertificate), ServerID: f.server,
+		f.sign(w, r, &state.ClientCertificate{TypeMeta: state.NewTypeMeta(state.KindClientCertificate), ServerID: f.server,
 			Certificate:    state.DERBase64(base64.StdEncoding.EncodeToString(der)),
 			CACertificates: []state.DERBase64{state.DERBase64(base64.StdEncoding.EncodeToString(f.ca.cert.Raw))},
 			NotBefore:      nb, NotAfter: na, RenewAfter: now.Add(lifetime * 2 / 3)})
 	case "/daemon/v1/config":
-		f.sign(w, &state.DaemonConfig{TypeMeta: state.NewTypeMeta(state.KindDaemonConfig)})
+		f.sign(w, r, &state.DaemonConfig{TypeMeta: state.NewTypeMeta(state.KindDaemonConfig)})
 	default:
 		_, _ = io.WriteString(w, "ok cert="+fp) //nolint:gosec // G705: plain-text test echo of a header the test checks
 	}

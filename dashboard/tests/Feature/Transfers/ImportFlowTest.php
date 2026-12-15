@@ -16,11 +16,13 @@ use App\Models\Server;
 use App\Models\Team;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Transfers\DataTransfer;
+use App\Services\Crypto\Signer;
 use App\Services\Tasks\TaskSecrets;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
 use Tests\Support\ProtocolSchemas;
+use Tests\Support\ResponseSignature;
 use Tests\Support\Transfers;
 use Tests\Support\VolumeServices;
 
@@ -171,8 +173,13 @@ test('replacing needs the typed slug, takes a safety snapshot, then launchroomd 
         ->and($spec['source']['file'])->toEqual(['id' => $transfer->public_id, 'sizeBytes' => strlen($bytes), 'chunkBytes' => Transfers::CHUNK, 'chunks' => 2, 'sha256' => Transfers::digest($bytes)]);
 
     $chunk = $daemon->send($this, 'GET', $chunkUrl)->assertOk();
+    $signer = resolve(Signer::class);
+    $keys = [$signer->kid => $signer->publicKey()];
+    // Signed as the answer to this chunk request only, never over the
+    // uploaded bytes alone (PROTOCOL-1).
     expect($chunk->getContent())->toBe(substr($bytes, 0, Transfers::CHUNK))
-        ->and($chunk->headers->get('X-LR-Signature'))->toStartWith('kid=');
+        ->and(ResponseSignature::verifyBound((string) $chunk->headers->get('X-LR-Signature'), (string) $chunk->getContent(), $daemon->lastBinding ?? [], $keys))->toBeTrue()
+        ->and(ResponseSignature::verify((string) $chunk->headers->get('X-LR-Signature'), (string) $chunk->getContent(), $keys))->toBeFalse();
     $daemon->send($this, 'GET', "/daemon/v1/transfers/{$transfer->public_id}/chunks/2")->assertStatus(422);
     $otherDaemon->send($this, 'GET', $chunkUrl)->assertNotFound();
 

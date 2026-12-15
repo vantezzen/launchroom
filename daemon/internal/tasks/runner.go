@@ -132,9 +132,18 @@ type Options struct {
 	// in a row failed (0: never; interactive sessions fail closed after 2,
 	// docs/03 §11.3). LeaseLost reports it to the handler.
 	MaxHeartbeatFailures int
-	Log                  *slog.Logger
-	Now                  func() time.Time
+	// Journal remembers started attempts across restarts (default: in
+	// memory only). Share one between the runners of a process.
+	Journal *Journal
+	Log     *slog.Logger
+	Now     func() time.Time
 }
+
+// LeaseSkewTolerance is how far past its leaseExpiresAt a leased task may
+// still be started: the clock difference the request signatures allow
+// (protocol/SIGNING.md §2.4). An older lease is a replay or arrived far too
+// late; it is not started and the dashboard re-queues it when it expires.
+const LeaseSkewTolerance = 60 * time.Second
 
 // Runner leases and runs tasks.
 type Runner struct {
@@ -162,6 +171,9 @@ func New(o Options) *Runner {
 	}
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.Journal == nil {
+		o.Journal, _ = OpenJournal("", o.Now)
 	}
 	return &Runner{o: o, running: map[state.TaskID]*progress{}, kick: make(chan struct{}, 1)}
 }
@@ -239,6 +251,10 @@ func (r *Runner) LeaseOnce(ctx context.Context) {
 		return
 	}
 	for _, t := range tasks {
+		if late := r.o.Now().Sub(t.LeaseExpiresAt); late > LeaseSkewTolerance {
+			r.o.Log.Warn("not starting a task whose lease already expired", "task", t.ID, "attempt", t.Attempt, "expiredFor", late.Round(time.Second).String())
+			continue
+		}
 		prog := &progress{now: make(chan struct{}, 1)}
 		r.mu.Lock()
 		_, dup := r.running[t.ID]
@@ -248,6 +264,13 @@ func (r *Runner) LeaseOnce(ctx context.Context) {
 		r.mu.Unlock()
 		if dup {
 			continue // still running from an earlier lease
+		}
+		if err := r.o.Journal.Start(t); err != nil {
+			r.o.Log.Warn("not starting a task attempt", "task", t.ID, "attempt", t.Attempt, "err", err)
+			r.mu.Lock()
+			delete(r.running, t.ID)
+			r.mu.Unlock()
+			continue
 		}
 		r.wg.Add(1)
 		go r.run(ctx, t, prog)

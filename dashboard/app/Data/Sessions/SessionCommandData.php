@@ -70,6 +70,13 @@ final class SessionCommandData extends Data
                     if (is_string($value) && strlen($value) > self::MAX_STATEMENT_BYTES) {
                         $fail('Statements can be at most 16 KB.');
                     }
+
+                    // The clients' own commands (psql's \! is a shell) never
+                    // run in the Data tab; launchroomd refuses them per engine
+                    // too (docs/03 §11.4).
+                    if (is_string($value) && preg_match('/\A\s*\\\\/', $value) === 1) {
+                        $fail('Client commands (starting with \\) are not available in the data console. Type a statement instead.');
+                    }
                 },
             ],
         ];

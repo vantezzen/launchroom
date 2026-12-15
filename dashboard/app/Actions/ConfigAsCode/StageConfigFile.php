@@ -154,7 +154,7 @@ final class StageConfigFile
         if ($trust !== ConfigTrust::Fork) {
             foreach ($effective as $slug => $service) {
                 if (isset($services[$slug])) {
-                    $this->connections($project, $services[$slug], $service, $actor);
+                    $this->connections($project, $environment, $services[$slug], $service, $trust, $actor);
                 }
             }
         }
@@ -258,14 +258,27 @@ final class StageConfigFile
         $domains = $this->applyDomains($instance, $effective, $config, $previous, $actor);
         $this->applyVolumes($instance, $effective, $config, $actor);
 
+        // A service's buckets and external shape belong to every
+        // environment: a pull request's file changes them only on a service
+        // that runs nowhere else (docs/18 §5).
+        $shared = $trust->isPreview() && ! $this->onlyIn($service, $environment);
+
         if ($kind === ServiceKind::Bucket && array_key_exists('buckets', $config)) {
-            $this->applyBuckets($service, $effective, $config, $actor);
-            $fields[] = 'buckets';
+            if ($shared) {
+                $this->ignored[] = $this->problems->at($effective->pointerFor('buckets'), "{$slug}: buckets are shared by every environment, so a pull request can't change them.", key: true);
+            } else {
+                $this->applyBuckets($service, $effective, $config, $actor);
+                $fields[] = 'buckets';
+            }
         }
 
         if ($kind === ServiceKind::External && array_key_exists('external', $config)) {
-            $this->applyExternal($service, $effective, $config);
-            $fields[] = 'external';
+            if ($shared) {
+                $this->ignored[] = $this->problems->at($effective->pointerFor('external'), "{$slug}: external is shared by every environment, so a pull request can't change it.", key: true);
+            } else {
+                $this->applyExternal($service, $effective, $config);
+                $fields[] = 'external';
+            }
         }
 
         foreach (['volumes', 'connections'] as $key) {
@@ -767,13 +780,26 @@ final class StageConfigFile
         }
     }
 
-    private function connections(Project $project, Service $from, EffectiveService $effective, AuditActor $actor): void
+    /**
+     * Connections are project-wide: they apply in every environment that has
+     * both services. A pull request's file (trust `preview`) adds one only
+     * when one end runs in no other environment (a service the pull request
+     * added), so its preview never writes into the base or production
+     * environment (docs/18 §5).
+     */
+    private function connections(Project $project, Environment $environment, Service $from, EffectiveService $effective, ConfigTrust $trust, AuditActor $actor): void
     {
         foreach (is_array($effective->config['connections'] ?? null) ? $effective->config['connections'] : [] as $index => $connection) {
             $toSlug = Arrays::str(is_array($connection) ? ($connection['to'] ?? null) : $connection);
             $to = Service::query()->where('project_id', $project->id)->where('slug', $toSlug)->first();
 
             if (! $to instanceof Service || Connection::query()->where('from_service_id', $from->id)->where('to_service_id', $to->id)->exists()) {
+                continue;
+            }
+
+            if ($trust->isPreview() && ! $this->onlyIn($from, $environment) && ! $this->onlyIn($to, $environment)) {
+                $this->ignored[] = $this->problems->at($effective->pointerFor('connections', (string) $index), "{$from->slug} → {$toSlug}: a connection applies to every environment, so a pull request can only connect services it adds. Connect them in the dashboard.");
+
                 continue;
             }
 
@@ -790,6 +816,15 @@ final class StageConfigFile
                 $this->errors[] = $this->problems->at($effective->pointerFor('connections', (string) $index), "{$from->slug} → {$toSlug}: {$e->getMessage()}");
             }
         }
+    }
+
+    /**
+     * Whether $service has no instance (removed ones included) in any other
+     * environment than $environment.
+     */
+    private function onlyIn(Service $service, Environment $environment): bool
+    {
+        return ! ServiceInstance::query()->where('service_id', $service->id)->where('environment_id', '!=', $environment->id)->exists();
     }
 
     /**

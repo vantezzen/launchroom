@@ -58,6 +58,7 @@ use Throwable;
     {--skip-database : Only restore the keys}
     {--keys-out= : Directory for the restored key files and restored.env}
     {--force : Restore into a database that already has tables; overwrite key files}
+    {--accept-unauthenticated-bundle : Restore a backup whose key bundle predates authenticated bundles (only if you trust the bucket)}
     {--json : Machine-readable output}')]
 #[Description('Restore the control plane (database + keys) from its backup repository')]
 final class RestoreControlPlaneCommand extends Command
@@ -95,10 +96,14 @@ final class RestoreControlPlaneCommand extends Command
         $this->say("Using backup {$run['run']} from {$run['time']}.");
 
         // Keys first: a wrong passphrase must fail before anything is changed.
-        $keysSnapshot = $run['keys'];
-        // Room for Headscale's base64-encoded state on top of the key files.
-        $bundle = $restic->dumpToString($target, $keysSnapshot['id'], $keysSnapshot['paths'][0] ?? '/'.RunControlPlaneBackup::KEYS_FILE, intdiv(ControlPlaneKeyBundle::HEADSCALE_MAX_BYTES * 4, 3) + 4 * 1024 * 1024);
-        [$plaintext, $binding] = RecoveryKey::openBound($bundle, $this->passphrase());
+        $bundle = $this->bundle($restic, $target, $run);
+        $unauthenticated = RecoveryKey::formatOf($bundle) === RecoveryKey::FORMAT;
+
+        if ($unauthenticated) {
+            $this->acceptUnauthenticated($restic, $target, $runs, $run);
+        }
+
+        [$plaintext, $binding] = RecoveryKey::openBound($bundle, $this->passphrase(), $unauthenticated);
 
         // The key bundle names its run and database snapshot (review L5): a
         // database dump swapped in the bucket is refused before it is
@@ -112,7 +117,7 @@ final class RestoreControlPlaneCommand extends Command
 
         if ($binding === null) {
             // stderr: --json output stays parseable.
-            $this->output->getErrorStyle()->writeln('<comment>This backup’s key bundle predates authenticated bundles: the database snapshot can’t be checked against it. Set the recovery passphrase again so new backups are authenticated.</comment>');
+            $this->output->getErrorStyle()->writeln('<comment>Restoring an unauthenticated backup as you accepted: its database snapshot was not checked against the key bundle. Set the recovery passphrase again after the restore so new backups are authenticated.</comment>');
         }
 
         $database = null;
@@ -166,6 +171,57 @@ final class RestoreControlPlaneCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param  array{run: string, time: string, database: array{id: string, time: string, tags: list<string>, paths: list<string>}, keys: array{id: string, time: string, tags: list<string>, paths: list<string>}}  $run
+     */
+    private function bundle(ResticCli $restic, ResticTarget $target, array $run): string
+    {
+        // Room for Headscale's base64-encoded state on top of the key files.
+        return $restic->dumpToString($target, $run['keys']['id'], $run['keys']['paths'][0] ?? '/'.RunControlPlaneBackup::KEYS_FILE, intdiv(ControlPlaneKeyBundle::HEADSCALE_MAX_BYTES * 4, 3) + 4 * 1024 * 1024);
+    }
+
+    /**
+     * A format-1 key bundle has no MAC or binding, and anyone can seal one
+     * to the public key printed in every bundle (review L5, docs/14 §9.6):
+     * with the recovery kit but without the passphrase, someone could plant
+     * a forged one, or pair a genuine old one with a database dump of their
+     * own. It is restored only when the operator accepts that explicitly
+     * (--accept-unauthenticated-bundle, or a confirmation when interactive),
+     * and never while the repository holds an authenticated bundle: a
+     * passphrase that authenticates bundles writes no format 1 any more.
+     *
+     * @param  list<array{run: string, time: string, database: array{id: string, time: string, tags: list<string>, paths: list<string>}, keys: array{id: string, time: string, tags: list<string>, paths: list<string>}}>  $runs
+     * @param  array{run: string, time: string, database: array{id: string, time: string, tags: list<string>, paths: list<string>}, keys: array{id: string, time: string, tags: list<string>, paths: list<string>}}  $chosen
+     */
+    private function acceptUnauthenticated(ResticCli $restic, ResticTarget $target, array $runs, array $chosen): void
+    {
+        foreach ($runs as $other) {
+            if ($other['run'] === $chosen['run']) {
+                continue;
+            }
+
+            try {
+                $format = RecoveryKey::formatOf($this->bundle($restic, $target, $other));
+            } catch (ProcessFailed|RuntimeException) {
+                throw new RuntimeException("The key bundle of backup {$other['run']} can’t be read, so an unauthenticated backup can’t be ruled out as a downgrade. Nothing was restored.");
+            }
+
+            if ($format === RecoveryKey::FORMAT_BOUND) {
+                throw new RuntimeException("The key bundle of backup {$chosen['run']} is not authenticated, but this repository also has authenticated ones (for example {$other['run']}), so it may have been planted. Restore an authenticated backup instead. Nothing was restored.");
+            }
+        }
+
+        $risk = "The key bundle of backup {$chosen['run']} predates authenticated bundles: its database snapshot can’t be checked against it, so anyone who could write to the bucket could have replaced either.";
+
+        if ($this->option('accept-unauthenticated-bundle') === true) {
+            return;
+        }
+
+        if (! $this->input->isInteractive() || ! $this->confirm($risk.' Restore it anyway (only if you trust the bucket)?', false)) {
+            throw new RuntimeException($risk.' Pass --accept-unauthenticated-bundle to restore it anyway, only if you trust the bucket. Nothing was restored.');
+        }
     }
 
     private function target(): ResticTarget

@@ -458,6 +458,15 @@ func TestEgressRefusesPrivateAndPlainHTTP(t *testing.T) {
 	if err := egressTo(rcv, "10.0.0.5").send(t.Context(), &priv, map[string]secret.Secret{"url": "https://example.com/services/T/B/x"}, n); err != nil {
 		t.Fatalf("allowed private: %v", err)
 	}
+	// The floor holds even then: loopback, metadata, link-local, the mesh.
+	for _, ip := range []string{"127.0.0.1", "::1", "169.254.169.254", "fd00:ec2::254", "fe80::1", "100.64.1.2", "fd7a:115c:a1e0::1", "0.0.0.0", "::", "224.0.0.1", "::ffff:127.0.0.1", "64:ff9b::a9fe:a9fe", "64:ff9b::7f00:1"} {
+		if err := egressTo(rcv, ip).send(t.Context(), &priv, map[string]secret.Secret{"url": "https://example.com/services/T/B/x"}, n); !errors.Is(err, errPrivateHost) {
+			t.Fatalf("allowed private, %s: %v", ip, err)
+		}
+	}
+	if len(rcv.got()) != 1 {
+		t.Fatalf("the floor reached the receiver: %d", len(rcv.got()))
+	}
 	// Slack escapes its control sequences.
 	ch.ServerLabel = "<!channel> & co"
 	if err := egressTo(rcv, publicIP).send(t.Context(), ch, map[string]secret.Secret{"url": "https://example.com/services/T/B/x"}, n); err != nil {
@@ -507,6 +516,7 @@ func TestPublicAddr(t *testing.T) {
 	for in, want := range map[string]bool{
 		"93.184.216.34": true, "2606:2800:220:1::1": true,
 		"10.1.2.3": false, "100.100.0.1": false, "fe80::1": false, "fc00::1": false, "224.0.0.1": false, "::ffff:10.0.0.1": false,
+		"64:ff9b::a9fe:a9fe": false, "64:ff9b::a00:1": false, "64:ff9b::5db8:d822": true,
 	} {
 		if got := publicAddr(netip.MustParseAddr(in).Unmap()); got != want {
 			t.Fatalf("%s: %v", in, got)

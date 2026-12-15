@@ -60,6 +60,10 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::get('cli/login', [CliLoginController::class, 'show'])
         ->middleware('throttle:30,1')
         ->name('cli-login.show');
+    // The person types the code from their terminal (docs/16 §4).
+    Route::post('cli/login', [CliLoginController::class, 'enter'])
+        ->middleware('throttle:10,1')
+        ->name('cli-login.enter');
     Route::post('cli/login/{code}/approve', [CliLoginController::class, 'approve'])
         ->where('code', '[A-Za-z]{4}-?[A-Za-z]{4}')
         ->middleware('throttle:10,1')

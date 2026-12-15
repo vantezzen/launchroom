@@ -112,6 +112,21 @@ WITH_COSIGN=1 STUB_COSIGN=ok run tampered
 installed tampered && fail "tampered: installed an archive that does not match the checksum file"
 said tampered "checksum mismatch"
 
+# A download cut short (`curl … | sh`) runs nothing: all work is in main(),
+# called on the last line. Every truncation point that still parses must
+# leave no install folder and fetch nothing.
+total="$(wc -l <"$SCRIPT")"
+[ "$(tail -n 1 "$SCRIPT")" = 'main "$@"' ] || fail "truncated: cli.sh does not end with main \"\$@\""
+cut=40
+while [ "$cut" -lt "$total" ]; do
+	head -n "$cut" "$SCRIPT" >"$WORK/cut.sh"
+	rm -rf "$WORK/dir-cut" "$WORK/cut.log"
+	env -i PATH="$STUBS:$(dirname "$(command -v sh)")" HOME="$WORK/home-cut" STUB_REL="$REL" STUB_LOG="$WORK/cut.log" \
+		LAUNCHROOM_RELEASE_BASE=https://releases.test sh "$WORK/cut.sh" --version "$VERSION" --dir "$WORK/dir-cut" >/dev/null 2>&1 || true
+	[ ! -e "$WORK/dir-cut" ] || fail "truncated after line $cut: created the install folder"
+	cut=$((cut + 7))
+done
+
 rm -rf "$WORK"
 [ "$FAILED" = 0 ] || exit 1
 printf 'cli.sh verification tests passed\n'

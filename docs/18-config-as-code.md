@@ -180,10 +180,12 @@ The file in a pull request is written by whoever opened it. Previews already run
 | `scaling.placement` | ignored (previews go to servers with Allow previews) | ignored |
 | `{ "secret": true }` | not enforced (previews may lack a secret; fork previews have none) | not enforced |
 | Identity (`name`, `image`, `rootDirectory`), `enabled`, `branch` | ignored | ignored |
-| New services, `connections`, `volumes` | applied | **ignored** (a fork can't add containers or wiring to the preview) |
+| New services, `volumes` | applied | **ignored** (a fork can't add containers or wiring to the preview) |
+| `connections` | applied only when one end runs in no other environment (a service the PR added); others ignored (a connection is project-wide and would reach the base and production) | **ignored** |
+| `buckets`, `external` of an existing service | ignored unless the service runs in no other environment (both belong to every environment) | ignored |
 | `build`, `deploy`, config `variables` | applied | applied (fork previews have `secrets_withheld`: references to secrets resolve empty) |
 
-Everything ignored or clamped is listed on the preview ("launchroom.json: domains ignored in previews") and in the dry run. The preview of a PR never writes into its base environment: overrides apply to the preview's own copy.
+Everything ignored or clamped is listed on the preview ("launchroom.json: domains ignored in previews") and in the dry run. The preview of a PR never writes into its base environment: overrides apply to the preview's own copy, and nothing project-wide (identity, connections between services that run elsewhere, buckets, external services) changes, so applying a PR's file leaves the staged changes of every other environment as they were (tested).
 
 ## 6. Validation and friendly failures
 
@@ -225,7 +227,7 @@ All three default to `./launchroom.json` (or the project's configured path, when
 - **No secret values, by construction**: the schema has no field for one (`{ "secret": true }` admits no `value`), secret-shaped literals are refused, export writes `{ "secret": true }`. Generated secrets are evaluated in the dashboard ([06](06-variables-environments.md) §3.1), never stored in the file.
 - **Strict schema**, size/depth/count limits, duplicate keys refused; every identifier validated by grammar again by the Actions it flows into (slugs, hostnames, mount paths, label keys, image references, argv), so the file can't do anything the UI can't.
 - **Push access is configuration access** for the environments that deploy from that branch, as it already is for code. Production's file is the one on production's branch; protect it the way the code is protected (branch protection). Applying from a push is audited as the system with the path, commit and trust level (`config_file.applied`, `config_file.invalid`); the commit names its author.
-- **Previews and forks** follow §5: no domains, no placement, capped scaling, no secrets requirement; forks additionally add no services, volumes or connections.
+- **Previews and forks** follow §5: no domains, no placement, capped scaling, no secrets requirement, nothing project-wide; forks additionally add no services, volumes or connections.
 - **Problems never store a secret**: a value refused as secret-looking is masked (`"••••••"`) in the stored excerpt, and messages name keys, never values. Only the SHA-256 of the file is kept (`content_hash`), not the file.
 - The file is fetched with a read-only installation token for that one repository, at the exact commit SHA, never following redirects to other hosts; responses over the size limit are refused before parsing.
 

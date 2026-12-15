@@ -160,3 +160,26 @@ test('custom domains get the same proxy verdict', function (): void {
     expect($result->status)->toBe(DnsCheckStatus::Ok)->and($result->proxy)->toBe('Cloudflare');
     Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'http://shop.example.com/.well-known/launchroom/check/'));
 });
+
+test('a team’s domain only passes through one of that team’s servers (INGRESS-4)', function (): void {
+    // Every edge signs any Host: a domain pointed at (or relayed to)
+    // another team's edge must not pass or name that team's server.
+    $other = Team::factory()->create();
+    $otherSeed = random_bytes(32);
+    $foreign = Server::factory()->withSigningSeed($otherSeed)->online()->create([
+        'team_id' => $other->id,
+        'roles' => [ServerRole::Edge, ServerRole::Runtime],
+        'public_ipv4' => '93.184.216.80',
+    ]);
+    FakeDns::set('shop.example.com', ['80.80.80.80']);
+    Http::fake(fn (Request $request) => Http::response(reachabilityAnswer($request, $otherSeed, $foreign->public_id)));
+
+    $result = resolve(DnsCheck::class)->hostname('shop.example.com', ['93.184.216.34'], $this->team->id);
+
+    expect($result->status)->toBe(DnsCheckStatus::Mismatch)
+        ->and($result->reachedOverHttp)->toBeFalse()
+        ->and($result->message)->not->toContain($foreign->name);
+
+    // The owning team's own server still passes.
+    expect(resolve(DnsCheck::class)->hostname('shop.example.com', ['93.184.216.80'], $other->id)->status)->toBe(DnsCheckStatus::Ok);
+});

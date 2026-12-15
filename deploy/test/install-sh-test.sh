@@ -1095,6 +1095,20 @@ checked harden-apt-fail
 has "$WORK/harden-apt-fail.out" "could not install unattended-upgrades (the log has apt's output); automatic security updates stay off."
 has "$WORK/harden-apt-fail.out" "could not install fail2ban (the log has apt's output); it stays off."
 
+# guard/trust.json comes from the installer's own release identity, never
+# from data/…/trust.json, which launchroomd can write (docs/09 §6.4).
+(
+	DIR="$WORK/guardpin"
+	mkdir -p "$DIR/data/daemon"
+	printf '{"issuer":"https://evil.test","identity":"https://evil.test/","releaseBase":"https://evil.test"}\n' >"$DIR/data/daemon/trust.json"
+	# shellcheck disable=SC2329 # called by release.sh on failure
+	die() { exit 1; }
+	# shellcheck source=/dev/null # the bundle's copy, built by the test
+	. "$BUNDLE_DIR/install/lib/release.sh"
+	write_guard_trust
+	grep -q "\"identity\": \"$SIGNER_IDENTITY\"" "$DIR/guard/trust.json" && ! grep -q evil "$DIR/guard/trust.json"
+) || fail "guard pin: guard/trust.json was not written from the installer's own identity"
+
 rm -rf "$WORK"
 if [ "$FAILED" != 0 ]; then
 	exit 1

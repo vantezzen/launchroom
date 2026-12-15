@@ -55,6 +55,7 @@ type globalFlags struct {
 	project     string
 	environment string
 	service     string
+	insecure    bool
 }
 
 // UserAgent identifies the CLI to the dashboard.
@@ -85,6 +86,7 @@ func (a *App) Root() *cobra.Command {
 	pf.StringVar(&a.flags.project, "project", "", "project id or slug (overrides the link)")
 	pf.StringVar(&a.flags.environment, "environment", "", "environment id or slug (overrides the link)")
 	pf.StringVar(&a.flags.service, "service", "", "service id or slug (overrides the link)")
+	pf.BoolVar(&a.flags.insecure, "insecure", false, "allow a plain http dashboard URL on another machine (also LAUNCHROOM_INSECURE_HTTP=1)")
 
 	root.AddCommand(
 		a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.linkCmd(), a.statusCmd(),

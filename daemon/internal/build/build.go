@@ -9,6 +9,8 @@ package build
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -17,6 +19,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -51,6 +54,9 @@ type Options struct {
 	WorkDir string
 	// InsecureGitHosts may be cloned over plain http (dev fixtures).
 	InsecureGitHosts []string
+	// AllowPrivateGit are private destinations clones may reach
+	// (LR_FIREWALL_ALLOW_PRIVATE, gitnet.go).
+	AllowPrivateGit []netip.Prefix
 	// Isolate makes sure the build network's egress restrictions are in
 	// place (firewall.Manager.Sync) before build steps run; a failure fails
 	// the build (fail closed). nil = no isolation (tests).
@@ -154,13 +160,26 @@ func secretValues(job *Job) []string {
 	return out
 }
 
-// SecretsHash is SHA-256 over the sorted NAME=value lines of the build
-// variables (part of the build key, docs/04 §7); "" without variables.
+// secretsHashKey keys SecretsHash. It is random per process, so the digest
+// (a Railpack build-arg, recorded in the image's provenance, and the task
+// result) can't be used to test guesses of a build variable's value. A
+// restart only costs the steps that use build variables one uncached build.
+var secretsHashKey = func() []byte {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		panic(err)
+	}
+	return k
+}()
+
+// SecretsHash is HMAC-SHA256 (keyed per process) over the sorted NAME=value
+// lines of the build variables, so a changed value busts the build cache
+// (docs/04 §7); "" without variables.
 func SecretsHash(env map[string]secret.Secret) state.SHA256Hex {
 	if len(env) == 0 {
 		return ""
 	}
-	h := sha256.New()
+	h := hmac.New(sha256.New, secretsHashKey)
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		h.Write([]byte(k))
 		h.Write([]byte{'='})
@@ -204,13 +223,15 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	src := filepath.Join(work, "src")
 	sink.Line("clone", state.StreamStdout, fmt.Sprintf("Fetching %s at %s", job.Inputs.Repo.CloneURL, job.Inputs.Repo.SHA))
 	if err := clone(ctx, src, cloneOptions{
-		Repo: job.Inputs.Repo, Token: job.CloneToken, SSHKey: job.SSHKey, InsecureHosts: b.o.InsecureGitHosts,
+		Repo: job.Inputs.Repo, Token: job.CloneToken, SSHKey: job.SSHKey, InsecureHosts: b.o.InsecureGitHosts, AllowPrivate: b.o.AllowPrivateGit,
 		Progress: func(s string) { sink.Line("clone", state.StreamStdout, s) },
 	}); err != nil {
 		class := state.FailureClone
 		switch {
 		case isHostKeyMismatch(err):
 			// A changed host key looks like a network error but must not be retried.
+		case isGitAddress(err):
+			class = state.FailureConfig
 		case ctx.Err() != nil:
 			class = state.FailureTimeout
 		case isNetErr(err) || reTransient.MatchString(err.Error()):
@@ -333,6 +354,8 @@ type resolved struct {
 	dockerfileDir  string
 	dockerfileName string
 	dockerArgs     map[string]bool
+	// dockerSyntax is the ignored `# syntax=` frontend ("" = none).
+	dockerSyntax string
 	// target is the Dockerfile stage to build (BuilderSpec.target; "" = the last).
 	target string
 	// contextDir is the BuildKit build context: the app folder, or the
@@ -474,7 +497,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		}
 		dockerfileRuntime(facts, bs, disabled, s, sink)
 		s.SecurityPatches = skipAllPatches(job.Inputs.SecurityPatches, state.SkipDockerfile, sink)
-		r.dockerfileDir, r.dockerfileName, r.dockerArgs = filepath.Dir(dfPath), filepath.Base(dfPath), df.Args
+		r.dockerfileDir, r.dockerfileName, r.dockerArgs, r.dockerSyntax = filepath.Dir(dfPath), filepath.Base(dfPath), df.Args, df.Syntax
 		if ws := job.workspace; ws != nil {
 			if raw, err := root.ReadFile(dfName); err == nil && dockerfileWantsWorkspace(string(raw), ws) {
 				r.contextDir = job.contextDir
@@ -702,11 +725,15 @@ func (b *Builder) pushTarget(job *Job) (pushName string, public string, err erro
 	return b.o.RegistryHost + "/" + string(repo) + ":" + state.LowerID(job.Inputs.Deployment), want, nil
 }
 
-func (b *Builder) allowedScope(svc state.ServiceID) func(state.RegistryRepository, state.RegistryAction) bool {
-	app, cache := state.AppRepository(svc), state.CacheRepository(svc)
+// allowedScope is what the build's registry tokens may cover: its
+// service's image and, unless it is a fork preview (no registry cache),
+// its cache; public mirrors read-only.
+func (b *Builder) allowedScope(in state.BuildInputs) func(state.RegistryRepository, state.RegistryAction) bool {
+	app, cache := state.AppRepository(in.Service), state.CacheRepository(in.Service)
+	withCache := in.CacheScope != state.CacheScopeFork
 	return func(repo state.RegistryRepository, act state.RegistryAction) bool {
 		switch {
-		case repo == app || repo == cache:
+		case repo == app || (withCache && repo == cache):
 			return true
 		case strings.HasPrefix(string(repo), "mirror/"):
 			return act == state.RegistryPull
@@ -719,6 +746,10 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 	pushName, public, err := b.pushTarget(job)
 	if err != nil {
 		return "", fail(state.FailureConfig, "push", err)
+	}
+	mountKey, err := mountCacheKey(job.Inputs)
+	if err != nil {
+		return "", fail(state.FailureConfig, "setup", err)
 	}
 	if b.o.Isolate != nil {
 		if err := b.o.Isolate(ctx); err != nil {
@@ -751,22 +782,20 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 	req := solveRequest{
 		Idle:      b.idleTimeout(),
 		Secrets:   secrets,
-		Auth:      newRegistryAuth(b.o.RegistryHost, job.Task, b.o.Tokens, b.allowedScope(job.Inputs.Service)),
+		Auth:      newRegistryAuth(b.o.RegistryHost, job.Task, b.o.Tokens, b.allowedScope(job.Inputs)),
 		ImageName: pushName,
-		CacheRef:  b.o.RegistryHost + "/" + string(state.CacheRepository(job.Inputs.Service)) + ":buildcache",
+		CacheRef:  registryCacheRef(b.o.RegistryHost, job.Inputs),
 		Sink:      sink,
+	}
+	if job.Inputs.CacheScope == state.CacheScopeFork {
+		sink.Line("setup", state.StreamStdout, "Pull request from a fork: building with caches of its own")
 	}
 	if r.summary.Builder == state.BuilderDockerfile {
 		req.Frontend = "dockerfile.v0"
 		req.Locals = map[string]string{"context": r.contextDir, "dockerfile": r.dockerfileDir}
-		attrs["filename"] = r.dockerfileName
-		if r.target != "" {
-			attrs["target"] = r.target
-		}
-		for _, n := range job.Inputs.BuildArgs {
-			if v, ok := job.Env[string(n)]; ok && r.dockerArgs[string(n)] {
-				attrs["build-arg:"+string(n)] = v.Reveal()
-			}
+		dockerfileAttrs(attrs, job, r, mountKey)
+		if r.dockerSyntax != "" {
+			sink.Line("setup", state.StreamStdout, "Ignoring # syntax="+state.Clip(r.dockerSyntax, 200)+": launchroom builds with BuildKit's built-in Dockerfile frontend")
 		}
 		req.StepOf = dockerfileStep
 	} else {
@@ -781,11 +810,9 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 		req.Locals = map[string]string{"context": r.contextDir, "dockerfile": planDir}
 		attrs["source"] = RailpackFrontend
 		attrs["filename"] = "railpack-plan.json"
-		attrs["build-arg:cache-key"] = string(job.Inputs.CacheKey)
-		if job.Inputs.NoCache {
-			// Fresh cache mounts too (package manager caches): a key of their own.
-			attrs["build-arg:cache-key"] = string(job.Inputs.CacheKey) + "-nocache-" + strings.ToLower(string(job.Inputs.Deployment))
-		}
+		// Railpack prefixes every cache mount id with it (a rebuild
+		// without cache gets a fresh one, see mountCacheKey).
+		attrs["build-arg:cache-key"] = string(mountKey)
 		attrs["build-arg:secrets-hash"] = string(SecretsHash(job.Env))
 		req.StepOf = railpackStepper(r.steps)
 	}
@@ -818,6 +845,25 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 		return "", fail(state.FailureInternal, "push", err)
 	}
 	return ref, nil
+}
+
+// dockerfileAttrs sets the Dockerfile frontend's attributes: file, stage,
+// the declared build args and the cache mount namespace. Cache mount ids
+// become <mountKey>/<id>, so no other service or trust domain shares them
+// (docs/04 §5); "cmdline" makes the built-in frontend skip `# syntax=`, so
+// no other frontend image can ignore the namespace.
+func dockerfileAttrs(attrs map[string]string, job *Job, r *resolved, mountKey state.CacheKey) {
+	attrs["filename"] = r.dockerfileName
+	if r.target != "" {
+		attrs["target"] = r.target
+	}
+	for _, n := range job.Inputs.BuildArgs {
+		if v, ok := job.Env[string(n)]; ok && r.dockerArgs[string(n)] && frontendBuildArg(string(n)) {
+			attrs["build-arg:"+string(n)] = v.Reveal()
+		}
+	}
+	attrs["build-arg:BUILDKIT_CACHE_MOUNT_NS"] = string(mountKey)
+	attrs["cmdline"] = "launchroom"
 }
 
 // inlineDockerfileDir is where an inline Dockerfile is written, inside the
@@ -854,7 +900,7 @@ func (b *Builder) resolveInline(work, content string, r *resolved, sink LogSink)
 	if df.DevOnly != "" {
 		s.Warnings = append(s.Warnings, state.BuildWarning{Code: "dockerfile-dev-only", Message: state.Clip("This Dockerfile looks like a development setup: "+df.DevOnly+".", 1024)})
 	}
-	r.dockerfileDir, r.dockerfileName, r.dockerArgs = dfDir, "Dockerfile", df.Args
+	r.dockerfileDir, r.dockerfileName, r.dockerArgs, r.dockerSyntax = dfDir, "Dockerfile", df.Args, df.Syntax
 	return r, nil
 }
 

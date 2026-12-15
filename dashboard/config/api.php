@@ -38,8 +38,14 @@ return [
         'retention_hours' => 24,
     ],
 
+    // Each open stream holds one PHP thread, shared with the dashboard and
+    // launchroomd's /daemon/v1 calls, so open streams are capped per token,
+    // per person and for the whole dashboard (docs/16 §2.3, StreamSlots).
     'streams' => [
-        'max_seconds' => (int) env('LAUNCHROOM_API_STREAM_SECONDS', 300),
+        'max_seconds' => (int) env('LAUNCHROOM_API_STREAM_SECONDS', 120),
+        'max_per_token' => 2,
+        'max_per_user' => 4,
+        'max_open' => max(1, (int) env('LAUNCHROOM_API_MAX_STREAMS', 6)),
         'poll_milliseconds' => 1000,
         'ping_seconds' => 15,
     ],

@@ -11,7 +11,8 @@ use Spatie\LaravelData\Data;
 /**
  * What the build of a deployment produced (`deployments.plan`): written when
  * the build succeeds, fails with a summary or reuses an image, and carried
- * along when an image runs again.
+ * along when an image runs again. The build's `secretsHash` (a digest over
+ * every build variable value) is not kept (docs/04 §7).
  */
 final class DeploymentPlanData extends Data
 {
@@ -24,7 +25,6 @@ final class DeploymentPlanData extends Data
         public ?string $platform = null,
         public ?int $durationMs = null,
         public ?BuildSummary $summary = null,
-        public ?string $secretsHash = null,
         public ?array $attestations = null,
         public ?string $reusedFrom = null,
     ) {}

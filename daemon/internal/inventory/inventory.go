@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -60,6 +61,9 @@ type Options struct {
 	// WorkDir holds per-task work directories (removed after each task).
 	WorkDir          string
 	InsecureGitHosts []string
+	// AllowPrivateGit are private destinations clones may reach
+	// (LR_FIREWALL_ALLOW_PRIVATE; build.GitNetwork).
+	AllowPrivateGit []netip.Prefix
 	// Slots are the build slots (shared with builds, D59); nil = none.
 	Slots chan struct{}
 	// Isolate makes sure the build network's restrictions are in place.
@@ -184,7 +188,7 @@ func Run(ctx context.Context, o Options, task state.TaskID, spec *state.Inventor
 // analyzeSource clones the commit and reads its manifests; nil when the
 // clone failed (the image is still scanned, with unknown scopes).
 func analyzeSource(ctx context.Context, o Options, src *state.InventorySource, dir string, token, sshKey secret.Secret, notes *[]string) *sourceFacts {
-	app, err := build.Checkout(ctx, dir, src.Repo, src.RootDir, token, sshKey, o.InsecureGitHosts)
+	app, err := build.Checkout(ctx, dir, src.Repo, src.RootDir, token, sshKey, build.GitNetwork{InsecureHosts: o.InsecureGitHosts, AllowPrivate: o.AllowPrivateGit})
 	if err != nil {
 		o.Log.Warn("inventory: source not analysed", "err", secret.NewMasker(token.Reveal(), sshKey.Reveal()).Mask(err.Error()))
 		*notes = append(*notes, "The repository couldn't be cloned, so language packages have an unknown scope")

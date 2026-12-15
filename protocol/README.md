@@ -18,10 +18,10 @@ PHP Data objects mirror the Go types by hand. CI validates both sides: Go decode
 | `enroll-response.json` | CP → daemon | response to enroll | **yes**, by the pinned key |
 | `node-state.json` | CP → daemon | `GET /daemon/v1/state?have=<version>` (`200` or `304`) | **yes** |
 | `lease-request.json` | daemon → CP | `POST /daemon/v1/tasks/lease` | request |
-| `task-lease.json` | CP → daemon | response to lease (0..n `Task`) | **yes** |
+| `task-lease.json` | CP → daemon | response to lease (0..n `Task`; `serverId` for launchroomd versions that bind responses, which require it) | **yes** |
 | `task.json` | inside `task-lease` | a single task. `spec` is a union selected by `type` | (via lease) |
 | `task-heartbeat.json` | daemon → CP | `POST /daemon/v1/tasks/{id}/heartbeat` | request |
-| `task-heartbeat-result.json` | CP → daemon | response to heartbeat | **yes** |
+| `task-heartbeat-result.json` | CP → daemon | response to heartbeat (`serverId` like the lease) | **yes** |
 | `task-completion.json` | daemon → CP | `POST /daemon/v1/tasks/{id}/complete`, header `Idempotency-Key: <taskId>:<attempt>` | request |
 | `report.json` | daemon → CP | `POST /daemon/v1/reports` (`204`) | request |
 | `log-batch.json` | daemon → CP | `POST /daemon/v1/logs` (`204`) | request |
@@ -32,7 +32,7 @@ PHP Data objects mirror the Go types by hand. CI validates both sides: Go decode
 | `client-certificate.json` | CP → daemon | response to client-certificate (`200`; `403` re-issue refused while certificates are required, `429`) | **yes** |
 | `task-token.json` | CP → daemon, sealed | plaintext inside a task credential (`BuildInputs.cloneToken`, `InventorySource.cloneToken`) | sealed to the launchroomd key |
 | `task-env.json` | CP → daemon, sealed | plaintext inside `BuildInputs.env`, `RunOnceSpec.env`, `BackupDestination.credentials` (exactly `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `RESTIC_PASSWORD`; local: `RESTIC_PASSWORD`) and `DbImportSource.url` (exactly `SOURCE_URL`) | sealed to the launchroomd key |
-| (raw bytes) | CP → daemon | `GET /daemon/v1/transfers/{dtr}/chunks/{n}`: chunk *n* (0-based) of an upload, `application/octet-stream` (`200`; `404` not this server's leased import, `410` transfer gone, `422` bad index) | **yes**, over the exact bytes |
+| (raw bytes) | CP → daemon | `GET /daemon/v1/transfers/{dtr}/chunks/{n}`: chunk *n* (0-based) of an upload, `application/octet-stream` (`200`; `404` not this server's leased import, `410` transfer gone, `422` bad index, `426` the request didn't ask for response binding) | **yes**, bound to the request ([SIGNING.md](SIGNING.md) §3.1) |
 | (raw bytes) | daemon → CP | `PUT /daemon/v1/transfers/{dtr}/chunks/{n}`: chunk *n* of an export, `application/octet-stream`, exactly `chunkBytes` except the last (`204`) | request (content-digest) |
 
 Task types: `build`, `plan`, `run_once`, `backup`, `restore`, `backup_maintenance`, `backup_snapshots`, `verify_restore`, `session`, `logs`, `self_update`, `db_import`, `volume_import`, `db_export`, `volume_export`, `access`, `inventory`, `inspect_container`, `cleanup`, `cert_retry` (spec types `BuildSpec`, `PlanSpec`, `BackupSnapshotsSpec`, … in `task.json` `$defs`).

@@ -72,7 +72,9 @@ return [
 
     'apps' => [
 
-        'provider' => 'config',
+        // `launchroom` (App\Services\Realtime\ReverbApplications): these
+        // apps, with the dashboard's own hosts added to allowed_origins.
+        'provider' => env('REVERB_APP_PROVIDER', 'launchroom'),
 
         'apps' => [
             [
@@ -85,17 +87,27 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => ['*'],
+                // Extra Origin hosts (comma-separated, `*` for any); the
+                // launchroom provider adds the dashboard's own hosts and the
+                // control-plane URLs servers use (docs/05 §4).
+                'allowed_origins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('REVERB_ALLOWED_ORIGINS', ''))))),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
-                'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
+                // Connecting needs no authentication (only private channels
+                // do): a cap keeps a connection flood from exhausting the
+                // one Reverb process (browsers, server nudges, sessions).
+                'max_connections' => (int) env('REVERB_APP_MAX_CONNECTIONS', 2000),
                 'max_message_size' => env('REVERB_APP_MAX_MESSAGE_SIZE', 10_000),
                 'accept_client_events_from' => env('REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM', 'members'),
+                // Per connection. Console and data sessions relay terminal
+                // output as client events (up to 4 KiB each), so the budget
+                // is generous: 500 messages a second over 10 seconds; a
+                // connection above it is closed.
                 'rate_limiting' => [
-                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', false),
-                    'max_attempts' => env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
-                    'decay_seconds' => env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
-                    'terminate_on_limit' => env('REVERB_APP_RATE_LIMIT_TERMINATE', false),
+                    'enabled' => (bool) env('REVERB_APP_RATE_LIMITING_ENABLED', true),
+                    'max_attempts' => (int) env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 5000),
+                    'decay_seconds' => (int) env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 10),
+                    'terminate_on_limit' => (bool) env('REVERB_APP_RATE_LIMIT_TERMINATE', true),
                 ],
             ],
         ],

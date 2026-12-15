@@ -126,6 +126,8 @@ func TestSSHCloneAgainstOpenSSH(t *testing.T) {
 		CloneURL: state.GitURL("ssh://git@" + ip.String() + "/srv/app.git"),
 		SHA:      state.GitSHA(sha),
 		Ref:      "refs/heads/main",
+		// The fixture runs on a private Docker network address.
+		PrivateNetwork: true,
 	}
 	key := secret.Secret(base64.StdEncoding.EncodeToString(seed))
 
@@ -133,7 +135,7 @@ func TestSSHCloneAgainstOpenSSH(t *testing.T) {
 		repo := repo
 		repo.KnownHosts = pin(hostPub)
 		dir := filepath.Join(t.TempDir(), "src")
-		if err := build.Clone(t.Context(), dir, repo, "", key, nil); err != nil {
+		if err := build.Clone(t.Context(), dir, repo, "", key, build.GitNetwork{}); err != nil {
 			t.Fatalf("clone: %v", err)
 		}
 		if body, err := os.ReadFile(filepath.Join(dir, "file.txt")); err != nil || strings.TrimSpace(string(body)) != "hello" { //nolint:gosec // test path
@@ -143,7 +145,7 @@ func TestSSHCloneAgainstOpenSSH(t *testing.T) {
 	t.Run("wrong host key", func(t *testing.T) {
 		repo := repo
 		repo.KnownHosts = pin(other.PublicKey())
-		err := build.Clone(t.Context(), filepath.Join(t.TempDir(), "src"), repo, "", key, nil)
+		err := build.Clone(t.Context(), filepath.Join(t.TempDir(), "src"), repo, "", key, build.GitNetwork{})
 		if err == nil || !strings.Contains(err.Error(), "host key mismatch") {
 			t.Fatalf("err = %v, want host key mismatch", err)
 		}
@@ -151,7 +153,7 @@ func TestSSHCloneAgainstOpenSSH(t *testing.T) {
 	t.Run("wrong deploy key", func(t *testing.T) {
 		repo := repo
 		repo.KnownHosts = pin(hostPub)
-		err := build.Clone(t.Context(), filepath.Join(t.TempDir(), "src"), repo, "", secret.Secret(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize))), nil)
+		err := build.Clone(t.Context(), filepath.Join(t.TempDir(), "src"), repo, "", secret.Secret(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize))), build.GitNetwork{})
 		if err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
 			t.Fatalf("err = %v, want an authentication failure", err)
 		}

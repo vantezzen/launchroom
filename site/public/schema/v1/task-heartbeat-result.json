@@ -10,6 +10,11 @@
       "type": "string",
       "const": "TaskHeartbeatResult"
     },
+    "serverId": {
+      "type": "string",
+      "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "description": "ServerID is the server holding the lease; sent and required like\nTaskLease.ServerID."
+    },
     "leaseExpiresAt": {
       "type": "string",
       "format": "date-time"

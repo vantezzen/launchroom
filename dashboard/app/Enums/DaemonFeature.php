@@ -145,4 +145,8 @@ enum DaemonFeature: string
     case Meilisearch = 'meilisearch';
     /** `Report.host.health.hardening`: whether the host's automatic security updates and fail2ban run, read from the host's process list (D164). */
     case HardeningStatus = 'hardeningStatus';
+    /** `BuildInputs.cacheScope`: preview and fork builds get mount and registry caches of their own, Dockerfile builds a cache mount namespace (docs/04 §5). */
+    case BuildCacheScopes = 'buildCacheScopes';
+    /** `BackupDestination.privateNetwork`: restic reaches s3 endpoints only through launchroomd's address check, public addresses unless the destination allows a private network (docs/14 §3). */
+    case BackupEndpointCheck = 'backupEndpointCheck';
 }

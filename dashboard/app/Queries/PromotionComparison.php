@@ -13,6 +13,7 @@ use App\Data\Promotions\PromotionSnapshot;
 use App\Data\Services\GitSource;
 use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
+use App\Enums\BuildCacheScope;
 use App\Enums\DeploymentStatus;
 use App\Enums\PromotionKind;
 use App\Exceptions\UnresolvedReferences;
@@ -157,6 +158,11 @@ final readonly class PromotionComparison
             }
 
             $differences = $this->differences($project, $plan, $service);
+
+            // A less trusted environment's image is never reused (docs/04 §5).
+            if (! BuildCacheScope::of($to)->reusesFrom(BuildCacheScope::of($from))) {
+                $differences[] = 'build trust';
+            }
             $target = $live instanceof Deployment ? $live : null;
             $source = $instance->service->source;
             $compare = $source instanceof GitSource && $target?->commit_sha !== null && $target->commit_sha !== $deployment->commit_sha

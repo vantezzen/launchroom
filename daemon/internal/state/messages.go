@@ -228,13 +228,21 @@ func (r *LeaseRequest) Validate() error {
 // TaskLease is the signed response to a lease request (0..n tasks).
 type TaskLease struct {
 	TypeMeta
-	Tasks []Task `json:"tasks" jsonschema:"maxItems=16"`
+	// ServerID is the server the tasks are leased to. The dashboard sends it
+	// to launchroomd versions that ask for response binding
+	// (ResponseBindingHeader); they refuse a lease without it or for
+	// another server (protocol/SIGNING.md §5).
+	ServerID ServerID `json:"serverId,omitzero"`
+	Tasks    []Task   `json:"tasks" jsonschema:"maxItems=16"`
 }
 
 // Validate checks every task.
 func (l *TaskLease) Validate() error {
 	var e errs
 	l.check(&e, KindTaskLease)
+	if l.ServerID != "" {
+		e.check("serverId", l.ServerID)
+	}
 	checkCount(&e, "tasks", len(l.Tasks), 0, 16)
 	ids := make([]TaskID, 0, len(l.Tasks))
 	for i := range l.Tasks {
@@ -272,6 +280,9 @@ func (h *TaskHeartbeat) Validate() error {
 // TaskHeartbeatResult is the signed response to a heartbeat.
 type TaskHeartbeatResult struct {
 	TypeMeta
+	// ServerID is the server holding the lease; sent and required like
+	// TaskLease.ServerID.
+	ServerID       ServerID  `json:"serverId,omitzero"`
 	LeaseExpiresAt time.Time `json:"leaseExpiresAt"`
 	// Cancel asks the daemon to stop the task and complete it as cancelled.
 	Cancel bool `json:"cancel"`
@@ -281,6 +292,9 @@ type TaskHeartbeatResult struct {
 func (h *TaskHeartbeatResult) Validate() error {
 	var e errs
 	h.check(&e, KindHeartbeatResult)
+	if h.ServerID != "" {
+		e.check("serverId", h.ServerID)
+	}
 	if h.LeaseExpiresAt.IsZero() {
 		e.addf("leaseExpiresAt", "is required")
 	}
@@ -391,8 +405,10 @@ type BuildResult struct {
 	DurationMs int64    `json:"durationMs" jsonschema:"minimum=0"`
 	// Summary is what was detected and applied ("we detected…", docs/04 §4).
 	Summary *BuildSummary `json:"summary,omitzero" jsonschema:"nullable"`
-	// SecretsHash is SHA-256 over the sorted NAME=value pairs of the build-scoped
-	// variables (part of the build key, docs/04 §7). Omitted without build variables.
+	// SecretsHash is HMAC-SHA256, under a key random per launchroomd process,
+	// over the sorted NAME=value pairs of the build-scoped variables (busts the
+	// build cache, docs/04 §7). Omitted without build variables. The dashboard
+	// doesn't keep it.
 	SecretsHash SHA256Hex `json:"secretsHash,omitzero"`
 	// Attestations attached to the image index.
 	Attestations []AttestationKind `json:"attestations,omitzero" jsonschema:"nullable,maxItems=2"`

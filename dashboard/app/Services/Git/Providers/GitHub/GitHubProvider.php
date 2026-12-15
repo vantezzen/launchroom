@@ -31,6 +31,7 @@ use App\Services\Git\Providers\GitHub\Exceptions\GitHubRequestFailed;
 use App\Support\Git\GitHubAvatar;
 use App\Support\Git\GitRef;
 use App\Support\Git\GitWebPath;
+use App\Support\Git\PullRequestUrl;
 use App\Support\Json\JsonObject;
 use Illuminate\Contracts\Database\Query\Builder;
 use Throwable;
@@ -369,7 +370,8 @@ final readonly class GitHubProvider implements GitProvider, OpensPullRequests, R
                 : $e->getMessage(), $e->status);
         }
 
-        return $pull->string('html_url');
+        // Only a link on the GitHub web origin, else the repository's page (PullRequestUrl).
+        return PullRequestUrl::under($pull->string('html_url'), rtrim($installation->app->web_url, '/')) ?? $this->web($installation->app, $row->full_name);
     }
 
     private function web(GitHubApp $app, string $fullName): string

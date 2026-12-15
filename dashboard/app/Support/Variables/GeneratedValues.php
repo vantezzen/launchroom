@@ -24,6 +24,11 @@ use SensitiveParameter;
  *   Meilisearch derives for launchroom's "search" or "admin" key from the
  *   master key in that variable (D161, MeilisearchKeys). Like jwt(), it is
  *   evaluated after that variable exists.
+ *
+ * Values derived from another variable are secrets, except `jwt("anon", …)`
+ * ({@see derivesCredential()}): the writer never reads the signing secret,
+ * so the credential it yields must not be readable without the reveal
+ * permission either.
  */
 final class GeneratedValues
 {
@@ -61,6 +66,19 @@ final class GeneratedValues
         }
 
         return preg_match(self::JWT, $generator, $m) === 1 || preg_match(self::MEILISEARCH_KEY, $generator, $m) === 1 ? $m[2] : null;
+    }
+
+    /**
+     * Whether a generator derives a credential from the variable it is
+     * signed with, so its value is a secret whatever type the caller asks
+     * for (docs/06 §3.1): every jwt() and meilisearch_key() except a JWT for
+     * the `anon` role, which is public by design (Supabase's anon key ships
+     * in browser bundles; row level security protects the data). Mirrors
+     * the template compiler's rule.
+     */
+    public static function derivesCredential(?string $generator): bool
+    {
+        return self::signingKey($generator) !== null && self::jwtRole($generator) !== 'anon';
     }
 
     /**

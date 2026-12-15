@@ -271,6 +271,17 @@ it('plans the Supabase template with the project’s keys and settings and its d
     expect(json_encode($plan))->not->toContain('dev-supabase-jwt-secret')->not->toContain('eyJhbGci');
 });
 
+it('makes a template value config only while the value kept from the source has no credential in it', function (): void {
+    [$inventory, $values] = supabaseInventory();
+    $override = supabaseOverrides(supabaseService($inventory))['auth.GOTRUE_SITE_URL'];
+    $override->variable->value = $values->seal('https://admin:hunter2-site@app.acme.example');
+
+    $auth = array_find(supabasePlan($inventory, $values)->plan->projects[0]->blueprint->services, fn (BlueprintService $s): bool => $s->key === 'auth');
+    $site = array_find($auth->variables ?? [], fn (BlueprintVariable $v): bool => $v->key === 'GOTRUE_SITE_URL');
+
+    expect([$site?->value, $site?->secret])->toBe(['', true]);
+});
+
 it('asks to open the network restrictions to the servers, or start empty', function (): void {
     [$inventory, $values] = supabaseInventory(fn (RecordedSource $source): RecordedSource => $source->answer('/v1/projects/'.SUPABASE_REF.'/network-restrictions', fn () => Http::response(['entitlement' => 'allowed', 'config' => ['dbAllowedCidrs' => ['203.0.113.0/24']], 'status' => 'applied'])));
     $access = supabaseService($inventory)->template?->data;

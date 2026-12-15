@@ -31,9 +31,12 @@ const (
 type reply struct {
 	status int
 	body   string
-	// sign: "" = sign with the CP key, "none" = unsigned, "other" = sign with an unknown key,
-	// "garbage" = malformed header.
-	sign string
+	// sign: "" = sign with the CP key (bound to the request), "raw" = sign the
+	// body alone, "none" = unsigned, "other" = sign with an unknown key,
+	// "garbage" = malformed header. header, when set, is sent as the
+	// signature as is (a captured signature replayed).
+	header string
+	sign   string
 }
 
 type fakeCP struct {
@@ -45,6 +48,8 @@ type fakeCP struct {
 	mu       sync.Mutex
 	handle   func(r *http.Request, body []byte) reply
 	requests []recorded
+	// lastSignature is the X-LR-Signature of the last response.
+	lastSignature string
 }
 
 type recorded struct {
@@ -88,16 +93,32 @@ func (f *fakeCP) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	rep := h(r, body)
+	binding, berr := identity.ReceivedResponseBinding(r)
+	if berr != nil {
+		f.t.Errorf("request %s %s has no response binding: %v", r.Method, r.URL.Path, berr)
+	}
+	if r.Header.Get(state.ResponseBindingHeader) != state.ResponseBindingV1 {
+		f.t.Errorf("missing response binding header")
+	}
 	switch rep.sign {
 	case "":
+		hdr, _ := identity.SignBoundResponse(kid, f.cpKey, binding, []byte(rep.body))
+		w.Header().Set(identity.ResponseSignatureHeader, hdr)
+	case "raw":
+		// A dashboard from before response binding: the body alone.
 		hdr, _ := identity.SignResponse(kid, f.cpKey, []byte(rep.body))
 		w.Header().Set(identity.ResponseSignatureHeader, hdr)
 	case "other":
-		hdr, _ := identity.SignResponse(kid, f.other, []byte(rep.body))
+		hdr, _ := identity.SignBoundResponse(kid, f.other, binding, []byte(rep.body))
 		w.Header().Set(identity.ResponseSignatureHeader, hdr)
 	case "garbage":
 		w.Header().Set(identity.ResponseSignatureHeader, "kid=cp-1, sig=nope")
+	case "header":
+		w.Header().Set(identity.ResponseSignatureHeader, rep.header)
 	}
+	f.mu.Lock()
+	f.lastSignature = w.Header().Get(identity.ResponseSignatureHeader)
+	f.mu.Unlock()
 	w.WriteHeader(rep.status)
 	_, _ = io.WriteString(w, rep.body)
 }
@@ -270,6 +291,96 @@ func TestFetchState(t *testing.T) {
 	}
 }
 
+// TestResponsesAreBoundToTheirRequest: a signature over the body alone (a
+// dashboard before response binding, or a transfer chunk's bytes signed as
+// is) or one made for another request (a captured response replayed, a
+// chunk answer presented as the state) never verifies (PROTOCOL-1).
+func TestResponsesAreBoundToTheirRequest(t *testing.T) {
+	id, _ := identity.Generate()
+	f, srv := newFakeCP(t, id.SigningPublicKey())
+	c := clientFor(t, id, srv.URL, string(serverID), identity.KeySet{kid: f.pub()})
+	stateDoc := fixture(t, "node-state.web-postgres.json")
+
+	f.set(func(*http.Request, []byte) reply { return reply{status: 200, body: stateDoc, sign: "raw"} })
+	if _, _, err := c.FetchState(t.Context(), serverID, 0); !isSig(err) {
+		t.Fatalf("raw body signature accepted: %v", err)
+	}
+
+	f.set(func(*http.Request, []byte) reply { return reply{status: 200, body: stateDoc} })
+	if _, _, err := c.FetchState(t.Context(), serverID, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	captured := f.lastSignature
+	f.mu.Unlock()
+	f.set(func(*http.Request, []byte) reply {
+		return reply{status: 200, body: stateDoc, sign: "header", header: captured}
+	})
+	if _, _, err := c.FetchState(t.Context(), serverID, 0); !isSig(err) {
+		t.Fatalf("replayed signature accepted: %v", err)
+	}
+
+	// The same bytes signed as the answer to a transfer chunk request.
+	f.set(func(r *http.Request, _ []byte) reply {
+		b, _ := identity.ReceivedResponseBinding(r)
+		b.Path = "/daemon/v1/transfers/dtr_01J9Z8X7W6V5T4S3R2Q1P0N9MK/chunks/3"
+		b.Query = "?"
+		hdr, _ := identity.SignBoundResponse(kid, f.cpKey, b, []byte(stateDoc))
+		return reply{status: 200, body: stateDoc, sign: "header", header: hdr}
+	})
+	if _, _, err := c.FetchState(t.Context(), serverID, 0); !isSig(err) {
+		t.Fatalf("chunk-bound signature accepted as the state: %v", err)
+	}
+
+	// Signed for another server's request.
+	f.set(func(r *http.Request, _ []byte) reply {
+		b, _ := identity.ReceivedResponseBinding(r)
+		b.KeyID = "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ"
+		hdr, _ := identity.SignBoundResponse(kid, f.cpKey, b, []byte(stateDoc))
+		return reply{status: 200, body: stateDoc, sign: "header", header: hdr}
+	})
+	if _, _, err := c.FetchState(t.Context(), serverID, 0); !isSig(err) {
+		t.Fatalf("signature for another server accepted: %v", err)
+	}
+}
+
+// TestTaskDocumentsNameTheServer: leases and heartbeat results must name
+// the server they were issued to (PROTOCOL-2).
+func TestTaskDocumentsNameTheServer(t *testing.T) {
+	id, _ := identity.Generate()
+	f, srv := newFakeCP(t, id.SigningPublicKey())
+	c := clientFor(t, id, srv.URL, string(serverID), identity.KeySet{kid: f.pub()})
+	lease := fixture(t, "task-lease.build.json")
+	req := &state.LeaseRequest{TypeMeta: state.NewTypeMeta(state.KindLeaseRequest), Max: 1, Types: []state.TaskType{state.TaskBuild}}
+	hb := &state.TaskHeartbeat{TypeMeta: state.NewTypeMeta(state.KindHeartbeat), Attempt: 1}
+	hbBody := func(server string) string {
+		return `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"TaskHeartbeatResult"` + server + `,"leaseExpiresAt":"2026-10-17T12:02:00Z","cancel":false}`
+	}
+
+	for name, body := range map[string]string{
+		"no server":    strings.Replace(lease, `"serverId": "`+string(serverID)+`",`, "", 1),
+		"other server": strings.Replace(lease, string(serverID), "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ", 1),
+	} {
+		t.Run("lease "+name, func(t *testing.T) {
+			f.set(func(*http.Request, []byte) reply { return reply{status: 200, body: body} })
+			if _, err := c.LeaseTasks(t.Context(), req); !isDecode(err) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"no server":    hbBody(""),
+		"other server": hbBody(`,"serverId":"srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ"`),
+	} {
+		t.Run("heartbeat "+name, func(t *testing.T) {
+			f.set(func(*http.Request, []byte) reply { return reply{status: 200, body: body} })
+			if _, err := c.Heartbeat(t.Context(), taskID, hb); !isDecode(err) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
 func TestEmptyTrustSetFailsClosed(t *testing.T) {
 	id, _ := identity.Generate()
 	f, srv := newFakeCP(t, id.SigningPublicKey())
@@ -305,7 +416,7 @@ func TestTasksReportsLogs(t *testing.T) {
 	}
 
 	f.set(func(*http.Request, []byte) reply {
-		return reply{status: 200, body: `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"TaskHeartbeatResult","leaseExpiresAt":"2026-10-17T12:02:00Z","cancel":true}`}
+		return reply{status: 200, body: `{"apiVersion":"launchroom.vantezzen.io/v1","kind":"TaskHeartbeatResult","serverId":"` + string(serverID) + `","leaseExpiresAt":"2026-10-17T12:02:00Z","cancel":true}`}
 	})
 	hb, err := c.Heartbeat(t.Context(), taskID, &state.TaskHeartbeat{TypeMeta: state.NewTypeMeta(state.KindHeartbeat), Attempt: 1})
 	if err != nil || !hb.Cancel {

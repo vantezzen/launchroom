@@ -237,6 +237,8 @@ test('only the opener sends commands, only on data sessions, with valid identifi
     $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'rows', 'table' => 'us"ers'])->assertUnprocessable();
     $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'keys', 'cursor' => '1; FLUSHALL'])->assertUnprocessable();
     $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'query', 'statement' => str_repeat('x', 16385)])->assertUnprocessable();
+    // psql and mysql client commands (DATA-1): \! starts a shell.
+    $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'query', 'statement' => " \n\\! cat /proc/1/environ"])->assertUnprocessable();
     $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'rows', 'schema' => 'public', 'table' => 'users', 'page' => 2, 'pageSize' => 50])->assertStatus(202);
 
     $console = Sessions::open($this, $owner, $this->instance, 'console');

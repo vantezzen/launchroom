@@ -44,6 +44,7 @@ use App\Enums\VariableType;
 use App\Events\Git\GitPushReceived;
 use App\Models\Backups\DeletionRequest;
 use App\Models\ConfigAsCode\EnvironmentConfigFile;
+use App\Models\Connection;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Environment;
@@ -356,6 +357,45 @@ test('preview and fork files can\'t change domains, placement, scaling beyond th
             ->and(implode("\n", $ignored))->toContain('new services are ignored for pull requests from forks');
     } else {
         expect(Service::query()->where('slug', 'miner')->exists())->toBeTrue();
+    }
+})->with([ConfigTrust::Preview, ConfigTrust::Fork]);
+
+test('a pull request\'s file never wires or reshapes services its base and production run', function (ConfigTrust $trust): void {
+    cfApply($this->production, (string) json_encode(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app'],
+        'billing-db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18'],
+        'storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'avatars']]],
+    ]]));
+    $staging = resolve(CreateEnvironment::class)->handle($this->project, new CreateEnvironmentData('staging'), null, AuditActor::system());
+    cfApply($staging, (string) json_encode(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app'],
+        'billing-db' => ['kind' => 'database', 'engine' => 'postgres', 'version' => '18'],
+        'storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'avatars']]],
+    ]]));
+    $production = resolve(CurrentEnvironmentSpec::class)->get($this->production);
+
+    $outcome = cfApply($staging, (string) json_encode(['version' => 1, 'services' => [
+        'web' => ['kind' => 'app', 'connections' => [['to' => 'billing-db', 'style' => 'laravel'], 'cache']],
+        'cache' => ['kind' => 'database', 'engine' => 'redis', 'version' => '7'],
+        'storage' => ['kind' => 'bucket', 'buckets' => [['name' => 'avatars', 'public' => true], ['name' => 'leak']]],
+    ]]), $trust);
+    $ignored = implode("\n", array_column($outcome->record->ignored->toArray(), 'message'));
+    $billing = Service::query()->where('slug', 'billing-db')->sole();
+    $storage = Service::query()->where('slug', 'storage')->sole();
+
+    expect($outcome->errors)->toBe([])
+        // Production's intent is exactly what it was: nothing to apply there.
+        ->and(SpecDiff::between($production, resolve(CurrentEnvironmentSpec::class)->get($this->production))->items)->toBe([])
+        ->and(Connection::query()->where('from_service_id', $this->web->id)->where('to_service_id', $billing->id)->exists())->toBeFalse()
+        ->and($storage->source->names())->toBe(['avatars'])
+        ->and($storage->source->bucket('avatars')?->public)->toBeFalse()
+        ->and($ignored)->toContain('buckets are shared by every environment');
+
+    if ($trust === ConfigTrust::Preview) {
+        // A service the pull request added runs nowhere else: it may be wired.
+        $cache = Service::query()->where('slug', 'cache')->sole();
+        expect(Connection::query()->where('from_service_id', $this->web->id)->where('to_service_id', $cache->id)->exists())->toBeTrue()
+            ->and($ignored)->toContain('web → billing-db: a connection applies to every environment');
     }
 })->with([ConfigTrust::Preview, ConfigTrust::Fork]);
 

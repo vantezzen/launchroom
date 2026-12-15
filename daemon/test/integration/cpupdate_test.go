@@ -100,6 +100,9 @@ func TestControlPlaneUpdateRollsBackDatabase(t *testing.T) {
 
 	// "Installed" control plane at 2.0.0 with some data.
 	e.writeFile(t, "compose.yml", []byte(cpCompose))
+	// What makes the folder a control-plane install (the supervisor pins
+	// the scope, project and data directory by it).
+	e.writeFile(t, "daemon-compose.yml", []byte("services: {}\n"))
 	e.writeFile(t, ".env", []byte("LR_DAEMON_IMAGE="+e.images["2.0.0"]+"\nLR_POSTGRES_IMAGE="+cpPostgresImage+"\n"))
 	e.compose(ctx, t, "up", "-d", "--wait", "--wait-timeout", "120")
 	e.compose(ctx, t, "exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "launchroom", "-d", "launchroom",

@@ -20,12 +20,15 @@ use App\Data\Specs\VariableSpec;
 use App\Data\Tasks\CloneSeal;
 use App\Data\Tasks\EnvSeal;
 use App\Data\Tasks\TaskSeal;
+use App\Enums\BuildCacheScope;
 use App\Enums\DaemonFeature;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\ServerRole;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
+use App\Models\Git\GitConnection;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServiceInstance;
@@ -58,6 +61,12 @@ use App\Support\Variables\VariableKey;
  *   (App\Actions\Daemons\ReleaseStuckBuildPins);
  * - platform = the platform of the runtime servers the service may run on
  *   (one platform per image; the scheduler places it on that platform only);
+ * - caches per trust domain ({@see BuildCacheScope}): previews and fork
+ *   previews never share mount or registry caches with lasting
+ *   environments;
+ * - `repo.privateNetwork` only for a git connection an instance owner
+ *   allowed on a private network: launchroomd clones from public
+ *   addresses otherwise (docs/09 R5);
  * - every value is grammar-checked here, because one task the daemon can't
  *   decode would break its whole lease response.
  */
@@ -86,7 +95,7 @@ final readonly class BuildTasks
             throw DomainRuleViolation::on('build', $e->getMessage());
         }
 
-        $inputs = $this->inputs($deployment->team_id, $service->id, $environment->environment->id, $service->build, $this->buildArgs($deployment->environment->project, $environment, $service), $source, $sha, $deployment->public_id, $platform, $deployment->git_ref, phpExtensions: $service->phpExtensions);
+        $inputs = $this->inputs($deployment->team_id, $service->id, $environment->environment->id, $service->build, $this->buildArgs($deployment->environment->project, $environment, $service), $source, $sha, $deployment->public_id, $platform, $deployment->git_ref, phpExtensions: $service->phpExtensions, scope: BuildCacheScope::of($deployment->environment));
         // Rebuild without cache (D132): only servers with buildOptions lease it.
         $inputs->noCache = $deployment->no_cache ? true : null;
         // Security patches (D140): only when a build server can apply them, else the build runs without.
@@ -168,7 +177,7 @@ final readonly class BuildTasks
             throw DomainRuleViolation::on('build', $e->getMessage());
         }
 
-        $inputs = $this->inputs($instance->team_id, $service->id, $environment->environment->id, new BuildSettings(builder: 'dockerfile'), $this->buildArgs($instance->environment->project, $environment, $service), $source, $sha, $buildId, $platform, null, $dockerfile);
+        $inputs = $this->inputs($instance->team_id, $service->id, $environment->environment->id, new BuildSettings(builder: 'dockerfile'), $this->buildArgs($instance->environment->project, $environment, $service), $source, $sha, $buildId, $platform, null, $dockerfile, scope: BuildCacheScope::of($instance->environment));
         $keys = BuildKey::buildScopedKeys($environment, $service);
 
         return $this->tasks->create(
@@ -192,12 +201,29 @@ final readonly class BuildTasks
     }
 
     /**
+     * Whether launchroomd may clone the source from private addresses: only
+     * a git connection an instance owner allowed on a private network
+     * (docs/09 R5). GitHub and unconnected remotes never.
+     */
+    public function privateNetwork(int $teamId, GitSource $source): bool
+    {
+        if ($source->provider === GitProviderKind::GitHub || $source->installationId === null) {
+            return false;
+        }
+
+        return GitConnection::query()->where('team_id', $teamId)->whereKey($source->installationId)->value('allow_private_network') === true;
+    }
+
+    /**
+     * Build tasks carry the environment's cache scope (BuildCacheScope);
+     * plans build nothing and keep the lasting key.
+     *
      * @param  list<string>  $buildArgs
      * @param  list<PhpExtension>  $phpExtensions
      *
      * @throws DomainRuleViolation
      */
-    private function inputs(int $teamId, string $serviceId, string $environmentId, BuildSettings $build, array $buildArgs, GitSource $source, string $sha, ?string $deploymentId, string $platform, ?string $ref = null, ?string $dockerfile = null, array $phpExtensions = []): BuildInputs
+    private function inputs(int $teamId, string $serviceId, string $environmentId, BuildSettings $build, array $buildArgs, GitSource $source, string $sha, ?string $deploymentId, string $platform, ?string $ref = null, ?string $dockerfile = null, array $phpExtensions = [], BuildCacheScope $scope = BuildCacheScope::Lasting): BuildInputs
     {
         $cloneUrl = $this->cloneUrl($teamId, $source);
 
@@ -218,13 +244,15 @@ final readonly class BuildTasks
                 // Plain git servers may refuse unadvertised commits; launchroomd
                 // then fetches this ref instead (docs/19 §6).
                 ref: $this->providers->forSource($source) instanceof PlainGitProvider ? $this->fallbackRef($ref, $source) : null,
+                privateNetwork: $this->privateNetwork($teamId, $source) ? true : null,
             ),
             builder: $builder,
             platform: $platform,
-            cacheKey: strtolower($serviceId),
+            cacheKey: $scope->cacheKey($serviceId, $environmentId),
             deployment: $deploymentId,
             rootDir: $source->rootDirectory === '' ? null : $this->relPath($source->rootDirectory, 'source.rootDirectory'),
             buildArgs: $buildArgs === [] ? null : $buildArgs,
+            cacheScope: $scope->protocolValue(),
         );
     }
 

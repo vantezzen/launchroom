@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -39,7 +40,24 @@ type cloneOptions struct {
 	SSHKey secret.Secret
 	// InsecureHosts may be fetched over plain http (daemon-local config).
 	InsecureHosts []string
-	Progress      func(string)
+	// AllowPrivate are private destinations a fetch may reach
+	// (LR_FIREWALL_ALLOW_PRIVATE, gitnet.go).
+	AllowPrivate []netip.Prefix
+	Progress     func(string)
+	// rules replaces the address rules' resolver and dialer (tests).
+	rules func(*gitAddrRules)
+}
+
+// addrRules are the address rules of this fetch (gitnet.go).
+func (o cloneOptions) addrRules() gitAddrRules {
+	r := gitAddrRules{allowPrivate: o.AllowPrivate, privateNetwork: o.Repo.PrivateNetwork}
+	for _, h := range o.InsecureHosts {
+		r.exempt = append(r.exempt, strings.ToLower(h))
+	}
+	if o.rules != nil {
+		o.rules(&r)
+	}
+	return r
 }
 
 const sshConnectTimeout = 20 * time.Second
@@ -160,7 +178,11 @@ func remoteURL(u *url.URL) string {
 	if p := u.Port(); p != "" {
 		port = p + ":"
 	}
-	return user + "@" + u.Hostname() + ":" + port + u.Path[1:]
+	host := u.Hostname()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return user + "@" + host + ":" + port + u.Path[1:]
 }
 
 func sshAuth(u *url.URL, opts cloneOptions) (transport.AuthMethod, error) {
@@ -224,11 +246,19 @@ func clone(ctx context.Context, dir string, opts cloneOptions) error {
 	case !opts.Token.IsZero():
 		auth = &githttp.BasicAuth{Username: basicAuthUser(opts.Repo.Provider), Password: opts.Token.Reveal()}
 	}
+	rules := opts.addrRules()
+	ctx = withGitRules(ctx, rules)
+	remote := u
+	if u.Scheme == "ssh" {
+		if remote, err = rules.sshTarget(ctx, u); err != nil {
+			return err
+		}
+	}
 	repo, err := git.PlainInit(dir, false)
 	if err != nil {
 		return fmt.Errorf("init: %w", err)
 	}
-	if _, err := repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{remoteURL(u)}}); err != nil {
+	if _, err := repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{remoteURL(remote)}}); err != nil {
 		return fmt.Errorf("remote: %w", err)
 	}
 	fetch := func(spec string, depth int) error {
@@ -305,8 +335,8 @@ func advertisedRef(ctx context.Context, repo *git.Repository, auth transport.Aut
 // Clone is the checkout step of Run on its own (exported for the
 // integration tests): exactly repo.SHA into dir, with an http(s) token or an
 // ssh deploy key (base64 ed25519 seed) and pinned host keys.
-func Clone(ctx context.Context, dir string, repo state.RepoSpec, token, sshKey secret.Secret, insecureHosts []string) error {
-	return clone(ctx, dir, cloneOptions{Repo: repo, Token: token, SSHKey: sshKey, InsecureHosts: insecureHosts})
+func Clone(ctx context.Context, dir string, repo state.RepoSpec, token, sshKey secret.Secret, gitNet GitNetwork) error {
+	return clone(ctx, dir, cloneOptions{Repo: repo, Token: token, SSHKey: sshKey, InsecureHosts: gitNet.InsecureHosts, AllowPrivate: gitNet.AllowPrivate})
 }
 
 func canFallBack(ctx context.Context, err error, ref state.GitRef) bool {

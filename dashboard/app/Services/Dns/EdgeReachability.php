@@ -27,7 +27,10 @@ use Throwable;
  * Every edge Caddy forwards `/.well-known/launchroom/check/<nonce>` on any
  * host to its launchroomd, which signs `launchroom-reachability/v1\n<host>\n<nonce>`
  * with its Ed25519 identity key. A fresh random nonce per check makes the
- * answer one-time; the signature must verify against a non-revoked server.
+ * answer one-time; the signature must verify against a non-revoked server,
+ * and for a team's domain against one of that team's servers: every edge
+ * signs any Host, so without the team a domain pointed at (or relayed to)
+ * another team's edge would pass and name that team's server.
  *
  * SSRF rules (docs/09 R5): the request goes through SafeHttpClient, pinned
  * to the public addresses the public lookup returned (private and reserved
@@ -48,8 +51,10 @@ final readonly class EdgeReachability
 
     /**
      * @param  list<string>  $addresses  where public DNS points the name
+     * @param  int|null  $teamId  only this team's servers may answer; null
+     *                            for install-wide names (the platform and dashboard domains)
      */
-    public function check(string $hostname, array $addresses): ReachabilityResult
+    public function check(string $hostname, array $addresses, ?int $teamId = null): ReachabilityResult
     {
         if (! config()->boolean('launchroom.dns.reachability')) {
             return ReachabilityResult::failed('the HTTP check is turned off');
@@ -94,7 +99,7 @@ final readonly class EdgeReachability
             return ReachabilityResult::failed('the HTTP request failed');
         }
 
-        return $this->verify($response, $hostname, $nonce);
+        return $this->verify($response, $hostname, $nonce, $teamId);
     }
 
     /**
@@ -137,7 +142,7 @@ final readonly class EdgeReachability
             return ReachabilityResult::failed($e instanceof ConnectionException ? 'nothing answered on port 80 in time' : 'the HTTP request failed');
         }
 
-        $result = $this->verify($response, $ip, $nonce);
+        $result = $this->verify($response, $ip, $nonce, $server->team_id);
 
         if ($result->reached && $result->serverId !== $server->public_id) {
             return ReachabilityResult::failed("{$result->serverName} answered instead");
@@ -146,7 +151,7 @@ final readonly class EdgeReachability
         return $result;
     }
 
-    private function verify(Response $response, string $hostname, string $nonce): ReachabilityResult
+    private function verify(Response $response, string $hostname, string $nonce, ?int $teamId): ReachabilityResult
     {
         if ($response->status() >= 520 && $response->status() <= 530) {
             return ReachabilityResult::failed("the proxy could not reach your server (HTTP {$response->status()})");
@@ -166,6 +171,7 @@ final readonly class EdgeReachability
 
         $server = Server::query()
             ->where('public_id', $serverId)
+            ->when($teamId !== null, static fn ($query) => $query->where('team_id', $teamId))
             ->notRevoked()
             ->first();
         $key = $server instanceof Server ? PublicKeyFormat::parseEd25519($server->signing_public_key) : null;

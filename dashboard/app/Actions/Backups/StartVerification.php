@@ -83,7 +83,7 @@ final readonly class StartVerification
             }
 
             $destination = $run->destination()->firstOrFail();
-            $task = $this->tasks->verify($destination, $server, $instance->team_id, $this->spec($instance, $run, $this->tasks->destination($destination)));
+            $task = $this->tasks->verify($destination, $server, $instance->team_id, $this->spec($instance, $run, $this->tasks->destination($destination, $server)));
 
             $verification = BackupVerification::query()->create([
                 'team_id' => $instance->team_id,

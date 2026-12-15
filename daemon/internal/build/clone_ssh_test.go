@@ -224,7 +224,9 @@ func TestSSHCloneWithPinnedHostKeys(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			defer cancel()
 			dir := filepath.Join(t.TempDir(), "src")
-			err := clone(ctx, dir, cloneOptions{Repo: tc.repo, SSHKey: tc.key})
+			repo := tc.repo
+			repo.PrivateNetwork = true // the server listens on 127.0.0.1
+			err := clone(ctx, dir, cloneOptions{Repo: repo, SSHKey: tc.key})
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("clone: %v", err)

@@ -45,11 +45,7 @@ func (a *App) mcpCmd() *cobra.Command {
 				Dir:     dir,
 				Getwd:   a.Getwd,
 				Session: func(l *link.Link) (*api.Client, string, error) {
-					u, err := a.dashboardURLFor(l)
-					if err != nil {
-						return nil, "", err
-					}
-					s, err := a.sessionAt(u)
+					s, err := a.sessionFor(l)
 					if err != nil {
 						return nil, "", err
 					}

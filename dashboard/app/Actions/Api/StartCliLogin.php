@@ -13,9 +13,10 @@ use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * Starts a CLI sign-in (docs/16 §4): a 256-bit device code (stored as its
- * SHA-256) for the CLI to poll with, and a short user code the person
- * compares in the browser. Unauthenticated: nothing is granted until a
- * member approves this exact code.
+ * SHA-256) for the CLI to poll with, and a short user code the person types
+ * in the browser. Unauthenticated: nothing is granted until a member types
+ * and approves this exact code. `verificationUrlComplete` still carries the
+ * code for older CLIs, but the page never takes it from the link.
  */
 final class StartCliLogin
 {

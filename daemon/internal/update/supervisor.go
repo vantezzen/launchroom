@@ -46,10 +46,17 @@ type Supervisor struct {
 	Version string
 	// TrustedRootJSON replaces the embedded Sigstore root (tests).
 	TrustedRootJSON []byte
+	// pins replaces the inspection of the supervisor's own container (tests).
+	pins func(ctx context.Context) (pinned, error)
 }
 
 // RunSupervisor reads the plan at planPath and runs it to completion. The
-// outcome is always written to status.json (also when it returns an error).
+// outcome is written to status.json once the plan is accepted.
+//
+// launchroomd wrote the plan, so it is untrusted: a manual plan is refused
+// (only RunLocal and FinishRollback build those, in memory), and the
+// install folder, socket, data directory, compose project and task must be
+// the ones the supervisor's own container was started with (checkPinned).
 func (s *Supervisor) RunSupervisor(ctx context.Context, planPath string) error {
 	if s.Now == nil {
 		s.Now = time.Now
@@ -64,12 +71,32 @@ func (s *Supervisor) RunSupervisor(ctx context.Context, planPath string) error {
 	if err := readJSON(planPath, &p); err != nil {
 		return err
 	}
+	if p.Manual {
+		return errors.New("plan: a manual update never comes from a plan file")
+	}
 	if err := p.validate(); err != nil {
+		return err
+	}
+	if s.pins == nil {
+		s.pins = s.ownMounts
+	}
+	pin, err := s.pins(ctx)
+	if err != nil {
+		return err
+	}
+	if err := checkPinned(&p, planPath, pin); err != nil {
 		return err
 	}
 	st := s.run(ctx, &p)
 	st.TaskID, st.Scope, st.From, st.To, st.FinishedAt = p.TaskID, p.Scope, p.From, p.To, s.Now().UTC()
 	s.Log.Info("update finished", "task", p.TaskID, "outcome", st.Outcome, "error", st.Error)
+	if Guarded(p.ProjectDir) {
+		// The copy `launchroomd update-rollback` and the doctor trust: the
+		// one in the data directory is launchroomd's to read (and write).
+		if dir, err := privateTaskDir(p.ProjectDir, p.TaskID); err == nil {
+			_ = writeJSON(filepath.Join(dir, fileStatus), st)
+		}
+	}
 	return writeStatus(p.DataDir, st)
 }
 
@@ -84,7 +111,13 @@ func (p *Plan) validate() error {
 			return fmt.Errorf("plan: %s %q is not a clean absolute path", name, v)
 		}
 	}
-	if !strings.HasPrefix(p.DataDir, p.ProjectDir+"/") || (p.BundleDir != "" && !strings.HasPrefix(p.BundleDir, p.DataDir+"/")) {
+	// A manual update's bundle is the copy in its guard directory, a task's
+	// the one launchroomd staged (re-verified on a guarded install).
+	bundleRoot := p.DataDir
+	if p.Manual {
+		bundleRoot = p.stateDir()
+	}
+	if !strings.HasPrefix(p.DataDir, p.ProjectDir+"/") || (p.BundleDir != "" && !strings.HasPrefix(p.BundleDir, bundleRoot+"/")) {
 		return errors.New("plan: data and bundle directories must be inside the install folder")
 	}
 	if err := p.TaskID.Validate(); err != nil {
@@ -109,9 +142,10 @@ func (p *Plan) validate() error {
 
 func (s *Supervisor) run(ctx context.Context, p *Plan) Status {
 	start := s.Now().Add(-time.Second)
-	backup := filepath.Join(taskDir(p.DataDir, p.TaskID), dirBackup)
 	// A manual update is started by the admin on the host (./launchroom
-	// update, the installer): nothing launchroomd wrote is trusted for it.
+	// update, the installer) and keeps everything in its guard directory
+	// (RunLocal): nothing launchroomd can write is used for it.
+	backup := filepath.Join(p.stateDir(), dirBackup)
 	if Guarded(p.ProjectDir) && !p.Manual {
 		b, err := s.prepareGuarded(ctx, p)
 		if err != nil {
@@ -442,13 +476,13 @@ func restoreFiles(projectDir, backupDir string, saved []savedFile) error {
 			return err
 		}
 		tmp := dst + ".lr-restore"
-		if err := os.WriteFile(tmp, b, f.Mode); err != nil { //nolint:gosec // fixed managed file names inside the install folder
+		if err := os.WriteFile(tmp, b, f.Mode.Perm()); err != nil { //nolint:gosec // fixed managed file names inside the install folder
 			return err
 		}
 		if f.UID >= 0 {
 			_ = os.Lchown(tmp, f.UID, f.GID)
 		}
-		if err := os.Chmod(tmp, f.Mode); err != nil {
+		if err := os.Chmod(tmp, f.Mode.Perm()); err != nil {
 			return err
 		}
 		if err := os.Rename(tmp, dst); err != nil {

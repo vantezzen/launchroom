@@ -21,6 +21,7 @@ import (
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 
+	"github.com/vantezzen/launchroom/daemon/internal/ambassadord"
 	"github.com/vantezzen/launchroom/daemon/internal/build/buildkitd"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/ingress/caddy"
@@ -316,6 +317,18 @@ func TestContainerCreateRefusals(t *testing.T) {
 		"seccomp": {func(r *container.CreateRequest) {
 			r.HostConfig.SecurityOpt = append(r.HostConfig.SecurityOpt, "seccomp=unconfined")
 		}, "security option"},
+		"no-new-privileges off again": {func(r *container.CreateRequest) {
+			r.HostConfig.SecurityOpt = append(r.HostConfig.SecurityOpt, "no-new-privileges:false")
+		}, "security option"},
+		"inline seccomp profile": {func(r *container.CreateRequest) {
+			r.HostConfig.SecurityOpt = append(r.HostConfig.SecurityOpt, `seccomp={"defaultAction":"SCMP_ACT_ALLOW"}`)
+		}, "security option"},
+		"selinux type": {func(r *container.CreateRequest) {
+			r.HostConfig.SecurityOpt = append(r.HostConfig.SecurityOpt, "label=type:spc_t")
+		}, "security option"},
+		"writable cgroups": {func(r *container.CreateRequest) {
+			r.HostConfig.SecurityOpt = append(r.HostConfig.SecurityOpt, "writable-cgroups=true")
+		}, "security option"},
 		"device": {func(r *container.CreateRequest) {
 			r.HostConfig.Devices = []container.DeviceMapping{{PathOnHost: "/dev/sda"}}
 		}, "Devices"},
@@ -421,6 +434,63 @@ func TestSystemShapes(t *testing.T) {
 	ts.HostConfig.Mounts = append(ts.HostConfig.Mounts, mount.Mount{Type: mount.TypeVolume, Source: "lr-v_data", Target: "/x"})
 	if err := h.srv.CheckCreate(ctx, ts.Name, marshal(ts)); err == nil {
 		t.Fatal("tailscale with a workload volume passed")
+	}
+}
+
+// Every system container runs launchroomd's argv as launchroomd's user
+// with launchroomd's environment (HOST-2): a pinned image digest alone would
+// still let a root shell run with the class's relaxed settings.
+func TestSystemProcessPinned(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	bk := buildkitd.New(buildkitd.Options{ServerID: testServer, Resources: buildkitd.PlanResources(buildkitd.HostFacts{CPUs: 1, MemoryMB: 2048, SwapMB: 2048}, buildkitd.Overrides{})})
+	specs := map[string]func() *docker.ContainerCreate{
+		"caddy": func() *docker.ContainerCreate {
+			return caddy.ContainerSpec(testServer, state.ImageRef("docker.io/library/caddy@"+testDigest), "")
+		},
+		"tailscale": func() *docker.ContainerCreate {
+			return mesh.ContainerSpec(testServer, state.ImageRef("docker.io/tailscale/tailscale@"+policy.TailscaleImageDigest))
+		},
+		"buildkit": func() *docker.ContainerCreate {
+			return bk.ContainerSpec(state.ImageRef("127.0.0.1:5000/mirror/docker.io/moby/buildkit@"+policy.BuildkitImageDigest), "unconfined")
+		},
+		"ambassador": func() *docker.ContainerCreate {
+			return ambassadord.New(ambassadord.Options{ServerID: testServer}).ContainerSpec("lr-ambassador:abc")
+		},
+	}
+	muts := map[string]func(*container.Config){
+		"root user":    func(c *container.Config) { c.User = "0" },
+		"root by name": func(c *container.Config) { c.User = "root" },
+		"shell entrypoint": func(c *container.Config) {
+			c.Entrypoint = []string{"/bin/sh", "/tmp/write-core-pattern"}
+		},
+		"other command": func(c *container.Config) { c.Cmd = []string{"sh"} },
+		"extra flag":    func(c *container.Config) { c.Cmd = append(c.Cmd, "--debug") },
+		"extra env":     func(c *container.Config) { c.Env = append(c.Env, "LD_PRELOAD=/tmp/x.so") },
+	}
+	for class, spec := range specs {
+		cc := spec()
+		b, _ := json.Marshal(container.CreateRequest{Config: cc.Config, HostConfig: cc.HostConfig, NetworkingConfig: cc.Networking})
+		if err := h.srv.CheckCreate(ctx, cc.Name, b); err != nil {
+			t.Errorf("%s as launchroomd builds it: %v", class, err)
+		}
+		for name, mut := range muts {
+			cc := spec()
+			mut(cc.Config)
+			b, _ := json.Marshal(container.CreateRequest{Config: cc.Config, HostConfig: cc.HostConfig, NetworkingConfig: cc.Networking})
+			if err := h.srv.CheckCreate(ctx, cc.Name, b); err == nil {
+				t.Errorf("%s with %s passed", class, name)
+			}
+		}
+	}
+	// Caddy's admin API stays on loopback.
+	for _, env := range [][]string{{"CADDY_ADMIN=0.0.0.0:2019"}, {"CADDY_ADMIN=10.0.0.1:2019"}, {}, {"CADDY_ADMIN=127.0.0.1:2019", "CADDY_ADMIN=0.0.0.0:2019"}} {
+		cc := specs["caddy"]()
+		cc.Config.Env = env
+		b, _ := json.Marshal(container.CreateRequest{Config: cc.Config, HostConfig: cc.HostConfig, NetworkingConfig: cc.Networking})
+		if err := h.srv.CheckCreate(ctx, cc.Name, b); err == nil {
+			t.Errorf("caddy with env %q passed", env)
+		}
 	}
 }
 
@@ -543,6 +613,10 @@ func TestUpdaterShape(t *testing.T) {
 	}
 	path := "/containers/create?name=lr-system-update-01j9z8x7w6v5t4s3r2q1p0n9m8"
 	ok(t, h.do(http.MethodPost, path, good()))
+	// The control plane's launchroomd keeps its data in data/daemon.
+	cp := good()
+	cp.Cmd = []string{"/opt/lr/data/daemon/update/tasks/tsk_01J9Z8X7W6V5T4S3R2Q1P0N9M8/plan.json"}
+	ok(t, h.do(http.MethodPost, path, cp))
 	for name, mut := range map[string]func(*container.CreateRequest){
 		"other image":      func(r *container.CreateRequest) { r.Image = "sha256:" + strings.Repeat("d", 64) },
 		"other entrypoint": func(r *container.CreateRequest) { r.Entrypoint = []string{"/bin/busybox", "sh"} },
@@ -550,9 +624,18 @@ func TestUpdaterShape(t *testing.T) {
 			r.HostConfig.Mounts[1] = mount.Mount{Type: mount.TypeBind, Source: "/", Target: "/opt/lr"}
 		},
 		"plan outside": func(r *container.CreateRequest) { r.Cmd = []string{"/etc/plan.json"} },
-		"privileged":   func(r *container.CreateRequest) { r.HostConfig.Privileged = true },
-		"env":          func(r *container.CreateRequest) { r.Env = []string{"LD_PRELOAD=/x"} },
-		"network":      func(r *container.CreateRequest) { r.HostConfig.NetworkMode = "host" },
+		// A plan launchroomd placed in a folder of its own choosing, or another task's.
+		"plan in a data sub-folder": func(r *container.CreateRequest) {
+			r.Cmd = []string{"/opt/lr/data/evil/update/tasks/tsk_01J9Z8X7W6V5T4S3R2Q1P0N9M8/plan.json"}
+		},
+		"plan of another task": func(r *container.CreateRequest) {
+			r.Cmd = []string{"/opt/lr/data/update/tasks/tsk_01J9Z8X7W6V5T4S3R2Q1P0N9MA/plan.json"}
+		},
+		"label of another task": func(r *container.CreateRequest) { r.Labels[names.LabelUpdateTask] = "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9MA" },
+		"hostname":              func(r *container.CreateRequest) { r.Hostname = strings.Repeat("a", 12) },
+		"privileged":            func(r *container.CreateRequest) { r.HostConfig.Privileged = true },
+		"env":                   func(r *container.CreateRequest) { r.Env = []string{"LD_PRELOAD=/x"} },
+		"network":               func(r *container.CreateRequest) { r.HostConfig.NetworkMode = "host" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := good()
@@ -614,6 +697,13 @@ func TestObjectAccess(t *testing.T) {
 	ok(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "bridge", "EnableIPv6": false, "Labels": managed(), "IPAM": map[string]any{"Driver": "default", "Config": []map[string]any{{"Subnet": "10.201.0.0/24"}}}}))
 	refused(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "macvlan", "Labels": managed(), "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": "10.201.0.0/24"}}}}), "bridge")
 	refused(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "bridge", "Labels": managed(), "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": "100.64.0.0/24"}}}}), "reserved")
+	// Public subnets would hijack host routes (a resolver, the control plane).
+	for _, subnet := range []string{"100.64.0.0/24", "1.1.1.0/29", "8.0.0.0/8", "203.0.113.0/24", "10.0.0.0/7", "172.32.0.0/24"} {
+		refused(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "bridge", "Labels": managed(), "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": subnet}}}}), "subnet")
+	}
+	for _, subnet := range []string{"172.20.0.0/16", "192.168.77.0/24"} {
+		ok(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "bridge", "Labels": managed(), "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": subnet}}}}))
+	}
 	refused(t, h.do(http.MethodPost, "/v1.52/networks/create", map[string]any{"Name": "lr-e_new", "Driver": "bridge", "Options": map[string]string{"com.docker.network.bridge.name": "eth0"}, "Labels": managed(), "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": "10.1.0.0/24"}}}}), "Options")
 	refused(t, h.do(http.MethodPost, "/v1.52/networks/lr-e_abc/connect", map[string]any{"Container": "postgres"}), NotManagedMarker)
 }

@@ -20,6 +20,7 @@ use App\Http\Api\ApiResponse;
 use App\Http\Api\Cursor;
 use App\Http\Api\EventStream;
 use App\Http\Api\ServerSentEvent;
+use App\Http\Api\StreamSlots;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
 use App\Models\Commands\CommandRun;
@@ -95,14 +96,16 @@ final class CommandController extends Controller
         ]);
     }
 
-    #[ApiOperation(id: 'streamCommandRunOutput', summary: 'Follow a command run\'s output (server-sent events)', tag: 'Commands', query: LogCursorQuery::class, description: 'Events: `lines` (the event id is the cursor), `status`, `end` (with the exit code), `reconnect`. Resume with `Last-Event-ID`.', events: ['lines' => CommandLinesEvent::class, 'status' => CommandStatusEvent::class, 'end' => CommandEndEvent::class])]
-    public function stream(Request $request, CommandRun $commandRun, LogCursorQuery $query, CommandRunOutput $output): StreamedResponse
+    #[ApiOperation(id: 'streamCommandRunOutput', summary: 'Follow a command run\'s output (server-sent events)', tag: 'Commands', query: LogCursorQuery::class, description: 'Events: `lines` (the event id is the cursor), `status`, `end` (with the exit code), `reconnect`. Resume with `Last-Event-ID`. At most a few streams are open per token, person and dashboard (`429 too_many_streams`).', events: ['lines' => CommandLinesEvent::class, 'status' => CommandStatusEvent::class, 'end' => CommandEndEvent::class])]
+    public function stream(Request $request, CommandRun $commandRun, LogCursorQuery $query, CommandRunOutput $output, StreamSlots $slots): StreamedResponse
     {
         Gate::authorize('view', $commandRun);
 
+        $slot = $slots->acquire($request);
         $status = null;
 
         return EventStream::response(
+            $slot,
             EventStream::resumeCursor($request->headers->get('Last-Event-ID'), $query->after),
             static function (int $cursor) use ($commandRun, $output, &$status): array {
                 $commandRun->refresh();

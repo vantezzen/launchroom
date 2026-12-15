@@ -6,7 +6,9 @@ namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Auth\PasswordConfirmationThrottle;
+use App\Http\Responses\UniformPasswordResetLinkResponse;
 use App\Models\User;
+use App\Support\Auth\OutgoingMail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,6 +16,8 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 use SensitiveParameter;
@@ -22,7 +26,9 @@ final class FortifyServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // One answer for every forgot-password request (docs/09 R10).
+        $this->app->singleton(FailedPasswordResetLinkRequestResponse::class, UniformPasswordResetLinkResponse::class);
+        $this->app->singleton(SuccessfulPasswordResetLinkRequestResponse::class, UniformPasswordResetLinkResponse::class);
     }
 
     public function boot(): void
@@ -60,7 +66,7 @@ final class FortifyServiceProvider extends ServiceProvider
 
         Fortify::requestPasswordResetLinkView(fn (Request $request) => Inertia::render('auth/forgot-password', [
             'status' => $request->session()->get('status'),
-            'mailConfigured' => ! in_array(config()->string('mail.default'), ['log', 'array'], true),
+            'mailConfigured' => OutgoingMail::configured(),
         ]));
 
         Fortify::verifyEmailView(fn (Request $request) => Inertia::render('auth/verify-email', [

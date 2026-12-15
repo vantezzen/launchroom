@@ -597,6 +597,25 @@ func (CacheKey) ProtocolSchema() ScalarSchema { return strSchema(reCacheKey, 0) 
 // Validate checks the grammar.
 func (v CacheKey) Validate() error { return checkPattern("cache key", string(v), reCacheKey, 0) }
 
+// CacheScope is the trust domain a build's caches belong to (docs/04 §5):
+// lasting environments (omitted), same-repository previews, or fork
+// previews (secrets withheld).
+type CacheScope string
+
+// Cache scopes (omitted: lasting environments).
+const (
+	CacheScopePreview CacheScope = "preview"
+	CacheScopeFork    CacheScope = "fork"
+)
+
+var cacheScopes = []string{string(CacheScopePreview), string(CacheScopeFork)}
+
+// ProtocolSchema implements SchemaDescriber.
+func (CacheScope) ProtocolSchema() ScalarSchema { return enumSchema(cacheScopes) }
+
+// Validate checks the value.
+func (v CacheScope) Validate() error { return checkEnum("cache scope", string(v), cacheScopes) }
+
 // Semver is a semantic version, optionally prefixed with "v".
 type Semver string
 

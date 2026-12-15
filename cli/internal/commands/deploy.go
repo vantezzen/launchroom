@@ -17,6 +17,7 @@ import (
 	"github.com/vantezzen/launchroom/cli/internal/exitcode"
 	"github.com/vantezzen/launchroom/cli/internal/output"
 	"github.com/vantezzen/launchroom/cli/internal/sse"
+	"github.com/vantezzen/launchroom/cli/internal/text"
 )
 
 var shaRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -135,7 +136,7 @@ func (a *App) reportDeployments(ctx context.Context, s *session, final []api.Dep
 			r.FailureReport = a.failureReport(ctx, s, d)
 			msg := d.ServiceName + " " + d.Status
 			if d.Failure != nil && d.Failure.Message != nil && *d.Failure.Message != "" {
-				msg += ": " + *d.Failure.Message
+				msg += ": " + a.safe(*d.Failure.Message)
 			}
 			failed = append(failed, msg)
 		}
@@ -189,8 +190,9 @@ func describeCommit(d api.Deployment) string {
 		out = strings.TrimPrefix(strings.TrimPrefix(*d.Commit.Ref, "refs/heads/"), "refs/tags/") + " @ " + out
 	}
 	if d.Commit.Message != nil && *d.Commit.Message != "" {
+		// Commit messages come from the repository: shown escape-safe.
 		first, _, _ := strings.Cut(*d.Commit.Message, "\n")
-		out += " " + first
+		out += " " + text.Terminal(first, false)
 	}
 	return "(" + out + ")"
 }
@@ -330,7 +332,7 @@ func checksLine(c *api.DeploymentChecks) string {
 }
 
 func (a *App) printLogLine(l api.LogLine) {
-	text := l.Text
+	text := a.safe(l.Text)
 	if l.Stream == "stderr" {
 		text = a.Printer.Warn(text)
 	}

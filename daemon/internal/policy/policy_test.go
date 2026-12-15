@@ -3,6 +3,7 @@ package policy_test
 import (
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -182,6 +183,25 @@ func TestCheckContainer(t *testing.T) {
 		{"apparmor other host profile", func(_ *container.Config, h *container.HostConfig) {
 			h.SecurityOpt = append(h.SecurityOpt, "AppArmor=unprivileged_userns")
 		}, "security"},
+		// Last wins in Docker: a later no-new-privileges:false turns it off.
+		{"no-new-privileges turned off again", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, "no-new-privileges:false")
+		}, "security"},
+		{"inline seccomp profile", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, `seccomp={"defaultAction":"SCMP_ACT_ALLOW"}`)
+		}, "security"},
+		{"selinux unconfined type", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, "label=type:spc_t")
+		}, "security"},
+		{"bare label disable", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, "disable")
+		}, "security"},
+		{"writable cgroups", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, "writable-cgroups=true")
+		}, "security"},
+		{"no-new-privileges twice", func(_ *container.Config, h *container.HostConfig) {
+			h.SecurityOpt = append(h.SecurityOpt, policy.NoNewPrivileges)
+		}, "security"},
 		{"unmask paths", func(_ *container.Config, h *container.HostConfig) { h.MaskedPaths = []string{} }, "host"},
 		{"sysctls", func(_ *container.Config, h *container.HostConfig) {
 			h.Sysctls = map[string]string{"net.ipv4.ip_forward": "1"}
@@ -329,5 +349,83 @@ func TestFilterRouteUpstreams(t *testing.T) {
 	}
 	if len(routes[0].Upstreams) != 3 {
 		t.Fatal("input was modified")
+	}
+}
+
+func TestFilterRouteUpstreamsPaths(t *testing.T) {
+	cfg := policy.DefaultConfig()
+	routes := []state.RouteSpec{{
+		ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0N9R1", Hosts: []state.Hostname{"a.example.com"},
+		Upstreams: []state.RouteUpstream{{Address: "100.64.0.9:31002"}},
+		Paths: []state.RoutePath{
+			{Prefix: "/m", Strip: true, Upstreams: []state.RouteUpstream{{Address: "169.254.169.254:80"}}},
+			{Prefix: "/r", Upstreams: []state.RouteUpstream{{Address: "127.0.0.1:5000"}, {Workload: "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N7", Port: 3000}, {Address: "100.64.0.10:31002"}}},
+		},
+	}}
+	out, refused := policy.FilterRouteUpstreams(routes, cfg)
+	if len(out[0].Upstreams) != 1 || len(out[0].Paths) != 2 || len(out[0].Paths[0].Upstreams) != 0 ||
+		len(out[0].Paths[1].Upstreams) != 2 || out[0].Paths[1].Upstreams[1].Address != "100.64.0.10:31002" {
+		t.Fatalf("filtered = %+v", out)
+	}
+	if want := []state.AddrPort{"127.0.0.1:5000", "169.254.169.254:80"}; !slices.Equal(refused, want) {
+		t.Fatalf("refused = %v, want %v", refused, want)
+	}
+	if len(routes[0].Paths[0].Upstreams) != 1 || len(routes[0].Paths[1].Upstreams) != 3 {
+		t.Fatal("input was modified")
+	}
+}
+
+// TestFilterRouteUpstreamsCoversEveryList fills every []RouteUpstream a
+// RouteSpec can hold (found by reflection, so a future field is included)
+// with a refused address and requires the filter to remove all of them.
+func TestFilterRouteUpstreamsCoversEveryList(t *testing.T) {
+	upstreams := reflect.TypeFor[[]state.RouteUpstream]()
+	var fill func(v reflect.Value, depth int) int
+	fill = func(v reflect.Value, depth int) int {
+		if depth > 6 {
+			return 0
+		}
+		switch v.Kind() {
+		case reflect.Pointer:
+			if v.Type().Elem().Kind() != reflect.Struct {
+				return 0
+			}
+			v.Set(reflect.New(v.Type().Elem()))
+			return fill(v.Elem(), depth+1)
+		case reflect.Slice:
+			if v.Type() == upstreams {
+				v.Set(reflect.ValueOf([]state.RouteUpstream{{Address: "127.0.0.1:2019"}}))
+				return 1
+			}
+			if v.Type().Elem().Kind() != reflect.Struct {
+				return 0
+			}
+			v.Set(reflect.MakeSlice(v.Type(), 2, 2))
+			return fill(v.Index(0), depth+1) + fill(v.Index(1), depth+1)
+		case reflect.Struct:
+			n := 0
+			for i := range v.NumField() {
+				if v.Type().Field(i).IsExported() {
+					n += fill(v.Field(i), depth+1)
+				}
+			}
+			return n
+		default:
+			return 0
+		}
+	}
+	var r state.RouteSpec
+	n := fill(reflect.ValueOf(&r).Elem(), 0)
+	if n < 3 || len(policy.RouteUpstreamLists(&r)) != n {
+		t.Fatalf("RouteSpec holds %d upstream lists, routeUpstreamLists walks %d: list the new one", n, len(policy.RouteUpstreamLists(&r)))
+	}
+	out, refused := policy.FilterRouteUpstreams([]state.RouteSpec{r}, policy.DefaultConfig())
+	for _, list := range policy.RouteUpstreamLists(&out[0]) {
+		if len(*list) != 0 {
+			t.Fatalf("an upstream list kept a refused address: %+v", *list)
+		}
+	}
+	if len(refused) != 1 {
+		t.Fatalf("refused = %v", refused)
 	}
 }
