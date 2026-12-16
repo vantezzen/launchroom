@@ -69,6 +69,8 @@ final class ApiServiceProvider extends ServiceProvider
         RateLimiter::for('api', static fn (Request $request): Limit => Limit::perMinute($limits('requests_per_minute'))->by($byToken($request)));
         RateLimiter::for('api-write', static fn (Request $request): Limit => Limit::perMinute($limits('writes_per_minute'))->by($byToken($request)));
         RateLimiter::for('api-cli-start', static fn (Request $request): Limit => Limit::perMinute($limits('cli_starts_per_minute'))->by((string) $request->ip()));
+        RateLimiter::for('oauth-register', static fn (Request $request): Limit => Limit::perMinute($limits('oauth_registrations_per_minute'))->by((string) $request->ip()));
+        RateLimiter::for('oauth-token', static fn (Request $request): Limit => Limit::perMinute($limits('oauth_tokens_per_minute'))->by((string) $request->ip()));
         // A deploy hook deploys at most 6 times a minute; one address can't probe hooks quickly.
         RateLimiter::for('deploy-hooks', static fn (Request $request): array => [
             Limit::perMinute(6)->by('hook:'.(is_string($request->route('hook')) ? $request->route('hook') : '')),

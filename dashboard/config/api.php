@@ -24,6 +24,8 @@ return [
         'writes_per_minute' => (int) env('LAUNCHROOM_API_WRITE_RATE_LIMIT', 60),
         'cli_starts_per_minute' => 10,
         'cli_polls_per_minute' => 60,
+        'oauth_registrations_per_minute' => 10,
+        'oauth_tokens_per_minute' => 60,
     ],
 
     'idempotency_hours' => 24,

@@ -12,7 +12,7 @@ import (
 // Where names a project, environment and service; empty fields fall back
 // to the link of the workspace.
 type Where struct {
-	Project     string `json:"project,omitempty" maxLength:"100" desc:"Project id (prj_…), slug or name. Default: the project this workspace is linked to."`
+	Project     string `json:"project,omitempty" maxLength:"100" desc:"Project id (prj_…), slug or name. Default: the linked project, else the only one."`
 	Environment string `json:"environment,omitempty" maxLength:"100" desc:"Environment id (env_…), slug or name. Default: the linked environment, else production."`
 	Service     string `json:"service,omitempty" maxLength:"100" desc:"Service id (svc_…), slug or name. Default: the linked service, else the only one."`
 }
@@ -54,7 +54,7 @@ func (s *server) resolve(ctx context.Context, c *conn, w Where, needService bool
 	if strings.HasPrefix(envRef, "env_") {
 		env, err := c.client.Environment(ctx, envRef)
 		if err != nil {
-			return nil, explain(err)
+			return nil, c.explain(err)
 		}
 		t.Environment = env
 	} else {
@@ -81,15 +81,18 @@ func (s *server) resolve(ctx context.Context, c *conn, w Where, needService bool
 func (s *server) findProject(ctx context.Context, c *conn, ref string) (api.Project, error) {
 	if strings.HasPrefix(ref, "prj_") {
 		p, err := c.client.Project(ctx, ref)
-		return p, explain(err)
+		return p, c.explain(err)
 	}
 	projects, err := c.client.Projects(ctx)
 	if err != nil {
-		return api.Project{}, explain(err)
+		return api.Project{}, c.explain(err)
 	}
 	if ref == "" {
 		if len(projects) == 1 {
 			return projects[0], nil
+		}
+		if c.remote {
+			return api.Project{}, mcp.Errorf("Which project? Pass project, one of: %s. If the workspace has .launchroom/project.json, use its projectId.", projectNames(projects))
 		}
 		return api.Project{}, mcp.Errorf("This workspace isn't linked to a project (no .launchroom/project.json). Pass project, one of: %s. The person can link it with `launchroom link`.", projectNames(projects))
 	}
@@ -120,7 +123,7 @@ func projectNames(projects []api.Project) string {
 func findEnvironment(ctx context.Context, c *conn, p api.Project, ref string) (api.Environment, error) {
 	envs, err := c.client.Environments(ctx, p.ID)
 	if err != nil {
-		return api.Environment{}, explain(err)
+		return api.Environment{}, c.explain(err)
 	}
 	for _, e := range envs {
 		if ref == "" && e.Kind == api.EnvironmentKindProduction || ref != "" && (e.ID == ref || e.Slug == ref || strings.EqualFold(e.Name, ref)) {
@@ -140,11 +143,11 @@ func findEnvironment(ctx context.Context, c *conn, p api.Project, ref string) (a
 func findService(ctx context.Context, c *conn, env api.Environment, ref string) (api.Service, error) {
 	if strings.HasPrefix(ref, "svc_") {
 		svc, err := c.client.Service(ctx, env.ID, ref)
-		return svc, explain(err)
+		return svc, c.explain(err)
 	}
 	services, err := c.client.Services(ctx, env.ID)
 	if err != nil {
-		return api.Service{}, explain(err)
+		return api.Service{}, c.explain(err)
 	}
 	for _, svc := range services {
 		if ref != "" && (svc.Slug == ref || strings.EqualFold(svc.Name, ref)) || ref == "" && len(services) == 1 {
@@ -183,7 +186,7 @@ func (s *server) deploymentOf(ctx context.Context, id string, w Where) (*conn, a
 	}
 	if id != "" {
 		d, err := c.client.Deployment(ctx, id)
-		return c, d, explain(err)
+		return c, d, c.explain(err)
 	}
 	t, err := s.resolve(ctx, c, w, true)
 	if err != nil {

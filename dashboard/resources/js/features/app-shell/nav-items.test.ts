@@ -29,6 +29,7 @@ describe('teamNavItems (D114)', () => {
         ]);
         expect(titles(navGroup(items, 'bottom'))).toEqual([
             'Activity',
+            'MCP',
             'Docs',
             'Settings',
         ]);
@@ -87,6 +88,7 @@ describe('phoneNav', () => {
             'Analytics',
             'Security',
             'Activity',
+            'MCP',
             'Docs',
             'Settings',
         ]);
@@ -105,6 +107,7 @@ describe('phoneNav', () => {
         expect(titles(more)).toEqual([
             'Security',
             'Activity',
+            'MCP',
             'Docs',
             'Settings',
         ]);

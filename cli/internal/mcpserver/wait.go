@@ -75,7 +75,7 @@ func (s *server) follow(ctx context.Context, req *mcp.Request, c *conn, d api.De
 			if errors.As(err, &apiErr) && apiErr.Status == 0 && ctx.Err() == nil {
 				continue // a network hiccup: try again on the next tick
 			}
-			return Outcome{}, explain(err)
+			return Outcome{}, c.explain(err)
 		}
 		d = next
 	}

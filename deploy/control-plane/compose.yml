@@ -12,7 +12,7 @@
 # Memory priority (docs/02 §4.1): when the server runs out of memory the
 # kernel stops apps first. Control-plane services get a negative OOM score
 # (Postgres, Valkey and launchroomd -900, the dashboard's processes -500,
-# zot and headscale -200) and a memory reservation (cgroup v2 memory.low)
+# zot, headscale and the MCP server -200) and a memory reservation (cgroup v2 memory.low)
 # that adds up to about the 768 MB the scheduler keeps free on this server.
 # `./launchroom doctor` warns when a container runs without it.
 #
@@ -20,7 +20,8 @@
 # system container (host network) and routes the dashboard host (APP_URL) to
 # the dashboard on 127.0.0.1:${LR_DASHBOARD_PORT} (a "system route" in the
 # control-plane server's NodeState, docs/05 §4). Reverb's WebSocket path
-# (/app/*) is proxied by the dashboard's own FrankenPHP to the reverb service.
+# (/app/*) is proxied by the dashboard's own FrankenPHP to the reverb service,
+# and AI apps' /mcp to the mcp service.
 
 name: launchroom
 
@@ -134,12 +135,14 @@ services:
     <<: *dashboard
     environment:
       <<: *dashboard-env
-      # Browser WebSockets (/app/*) reach Reverb through this container, and
+      # Browser WebSockets (/app/*) reach Reverb and AI apps (/mcp) reach the
+      # MCP server through this container, and
       # servers' mesh clients reach Headscale's control protocol (an HTTP
       # upgrade on /ts2021), its key and its DERP relay (an upgrade on /derp)
       # through it (docs/05 §2). Headscale's REST API is not forwarded.
       CADDY_SERVER_EXTRA_DIRECTIVES: |
         reverse_proxy /app/* reverb:6001
+        reverse_proxy /mcp mcp:8090
         @headscale path /ts2021 /key /machine/* /derp /derp/* /bootstrap-dns
         reverse_proxy @headscale headscale:8080
       # Zot's config, rendered by `launchroom:registry:config --write` from the
@@ -186,6 +189,30 @@ services:
       interval: 15s
       timeout: 3s
       start_period: 60s
+      retries: 3
+
+  # The MCP server at <dashboard>/mcp (docs/16 §7.7): turns AI apps' tool
+  # calls into calls of the dashboard's public API, with the token each
+  # request brings. No state, no keys and none of the dashboard's environment:
+  # it can do nothing on its own.
+  mcp:
+    image: ${LR_DASHBOARD_IMAGE:?}
+    labels: *labels
+    logging: *logging
+    restart: unless-stopped
+    entrypoint: ["launchroom-mcp"]
+    environment:
+      LAUNCHROOM_MCP_API_URL: http://dashboard:8000
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    oom_score_adj: -200
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
       retries: 3
 
   scheduler:

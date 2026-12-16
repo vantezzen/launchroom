@@ -456,11 +456,11 @@ func TestDecodeRayFindsTheValueAndItsLogs(t *testing.T) {
 }
 
 func TestAPIErrorsBecomeActionableToolErrors(t *testing.T) {
-	err := explain(&api.Error{Status: 403, Code: "missing_ability", Message: "x", Ability: "run"})
+	err := (&conn{}).explain(&api.Error{Status: 403, Code: "missing_ability", Message: "x", Ability: "run"})
 	if !strings.Contains(err.Error(), "needs the run permission") || !strings.Contains(err.Error(), "launchroom login --abilities") {
 		t.Errorf("missing ability = %v", err)
 	}
-	if err := explain(&api.Error{Status: 403, Code: "token_scope", Message: "Outside the token's scope."}); !strings.Contains(err.Error(), "limited to one project or service") {
+	if err := (&conn{}).explain(&api.Error{Status: 403, Code: "token_scope", Message: "Outside the token's scope."}); !strings.Contains(err.Error(), "limited to one project or service") {
 		t.Errorf("scope = %v", err)
 	}
 }

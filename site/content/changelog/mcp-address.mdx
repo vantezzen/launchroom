@@ -1,0 +1,36 @@
+---
+title: Connect AI apps with one address
+date: 2026-12-16
+summary: Add your dashboard's /mcp address to Claude, Cursor, VS Code and other AI apps and sign in from the app. The CLI is no longer needed for it.
+tags: [CLI]
+---
+
+Your dashboard now has an MCP server at `/mcp`. Add the address to your AI app and sign in from there. You no longer need to install the CLI, sign it in and configure it in your editor.
+
+```sh
+claude mcp add --transport http launchroom https://dash.example.com/mcp
+```
+
+The address and the steps for each app are on the new **MCP** page in the sidebar.
+
+## Signing in
+
+The app opens launchroom in your browser. You choose:
+
+- the team;
+- what the app may do, for example deploy, or only read;
+- how long it stays signed in, between 7 days and 1 year.
+
+The **MCP** page lists each connected app with its last use. Press **Disconnect** there to end its access. The audit log shows what the app did.
+
+## What the agent can do
+
+The tools are the same as in `launchroom mcp`: deploy, follow a rollout, read why it failed, apply a suggested fix, set variables, read logs and run commands if you allow it. Secret values and data exports have no tool.
+
+## When to keep the CLI
+
+`launchroom mcp` keeps working. Use it when your dashboard has no https address or is only reachable in a private network. It also knows which project a folder is linked to.
+
+## Learn more
+
+- [Use launchroom from your AI coding agent](/docs/projects/ai-agents)

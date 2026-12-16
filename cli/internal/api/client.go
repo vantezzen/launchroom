@@ -28,6 +28,8 @@ type Error struct {
 	Fields     map[string][]string `json:"fields,omitempty"`
 	Ability    string              `json:"ability,omitempty"`
 	RetryAfter time.Duration       `json:"-"`
+	// Challenge is a 401's WWW-Authenticate header (where to sign in).
+	Challenge string `json:"-"`
 }
 
 func (e *Error) Error() string {
@@ -250,6 +252,7 @@ func errorFrom(resp *http.Response, raw []byte) *Error {
 	if e.Message == "" {
 		e.Message = fmt.Sprintf("the dashboard answered %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
+	e.Challenge = resp.Header.Get("WWW-Authenticate")
 	if s := resp.Header.Get("Retry-After"); s != "" {
 		if n, err := strconv.Atoi(s); err == nil {
 			e.RetryAfter = time.Duration(n) * time.Second

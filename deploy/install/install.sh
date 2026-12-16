@@ -2317,7 +2317,7 @@ start_stack() {
 	run dc run --rm dashboard php artisan launchroom:keys:generate --no-interaction ||
 		die "could not create launchroom's keys (see above). Running the installer again is safe."
 	detail "starting the control plane (first start runs database migrations)"
-	run dc up -d --wait --wait-timeout 600 --quiet-pull --remove-orphans dashboard horizon reverb scheduler zot headscale postgres valkey ||
+	run dc up -d --wait --wait-timeout 600 --quiet-pull --remove-orphans dashboard horizon reverb scheduler mcp zot headscale postgres valkey ||
 		die "launchroom did not start (see above). $DIR/launchroom logs dashboard shows why; running the installer again is safe."
 	apply_domain
 	render_registry_config

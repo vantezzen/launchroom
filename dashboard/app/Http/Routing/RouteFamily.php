@@ -30,6 +30,12 @@ enum RouteFamily
     /** The public API (`api/v1`, docs/16). */
     case Api;
 
+    /**
+     * What AI apps call to sign in to the MCP server (docs/16 §7.7). The
+     * consent page itself (`oauth/authorize`) is a Browser page.
+     */
+    case OAuth;
+
     /** The CLI's sign-in approval pages. */
     case Cli;
 
@@ -52,6 +58,7 @@ enum RouteFamily
         'Probe' => ['up', 'up/*', '.well-known/launchroom/*'],
         'Installer' => ['install/*'],
         'Api' => ['api/*'],
+        'OAuth' => ['oauth/register', 'oauth/token', 'oauth/revoke', '.well-known/oauth-protected-resource', '.well-known/oauth-protected-resource/*', '.well-known/oauth-authorization-server'],
         'Cli' => ['cli/*'],
         'Webhook' => ['webhooks/*'],
         'Asset' => ['build/*'],
@@ -101,7 +108,7 @@ enum RouteFamily
      */
     public function pausesWithJson(): bool
     {
-        return in_array($this, [self::Api, self::Cli, self::Webhook], true);
+        return in_array($this, [self::Api, self::OAuth, self::Cli, self::Webhook], true);
     }
 
     /**
@@ -119,7 +126,7 @@ enum RouteFamily
      */
     public function answersDuringOriginTransition(): bool
     {
-        return in_array($this, [self::Api, self::Cli, self::Webhook, self::Installer], true);
+        return in_array($this, [self::Api, self::OAuth, self::Cli, self::Webhook, self::Installer], true);
     }
 
     /**
@@ -135,6 +142,6 @@ enum RouteFamily
      */
     public function rendersJson(): bool
     {
-        return in_array($this, [self::Api, self::Daemon], true);
+        return in_array($this, [self::Api, self::OAuth, self::Daemon], true);
     }
 }

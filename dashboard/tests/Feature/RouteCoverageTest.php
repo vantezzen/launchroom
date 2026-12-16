@@ -115,6 +115,19 @@ const PUBLIC_ROUTES = [
     'POST api/v1/cli/sessions',
     'POST api/v1/cli/sessions/token',
 
+    // Signing AI apps in to the MCP server (D165, docs/16 §7.7, docs/09 R62):
+    // two metadata documents of public URLs; registration, which stores and
+    // grants nothing; the token endpoint, where the credential is a 256-bit
+    // single-use code a signed-in member approved plus its PKCE verifier; and
+    // revocation, where it is the token itself. Throttled by address
+    // (tests/Feature/OAuth).
+    'GET .well-known/oauth-protected-resource',
+    'GET .well-known/oauth-protected-resource/mcp',
+    'GET .well-known/oauth-authorization-server',
+    'POST oauth/register',
+    'POST oauth/token',
+    'POST oauth/revoke',
+
     // Deploy hooks (D124, docs/16 §1.5): the hook's 160-bit secret (only its
     // SHA-256 stored, compared with hash_equals) is the credential, for one
     // redeploy of one configured service; an unknown hook and a wrong secret
@@ -306,6 +319,7 @@ test('public routes are not accidentally behind auth (keeps the list honest)', f
     expect($authenticated)->toBe([]);
 });
 
+// `oauth/register` registers AI apps, not people (docs/16 §7.7).
 test('registration routes do not exist (invite-only, docs/09 R10)', function (): void {
-    expect(array_filter(array_keys(routesByMethodAndUri()), fn (string $key): bool => str_contains($key, 'register')))->toBe([]);
+    expect(array_filter(array_keys(routesByMethodAndUri()), fn (string $key): bool => str_contains($key, 'register') && $key !== 'POST oauth/register'))->toBe([]);
 });

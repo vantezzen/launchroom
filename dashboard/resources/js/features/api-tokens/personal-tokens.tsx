@@ -76,7 +76,7 @@ function expiryLine(expiresAt: string | null): {
 
 /**
  * Tokens & CLI → For you (docs/16 §1.3): the CLI install and sign-in, once
- * on the page (the agent steps point here).
+ * on the page.
  */
 export function CliCard({ cliInstall }: { cliInstall: string }) {
     return (
@@ -146,7 +146,7 @@ export function PersonalTokensCard({
             <SettingsCard
                 title="Your tokens"
                 setting="tokens"
-                description="Your CLI sign-ins and tokens for your own scripts. Each acts as you in one team and stops when you leave it."
+                description="Your CLI sign-ins, connected AI apps and tokens for your own scripts. Each acts as you in one team and stops when you leave it."
                 actions={
                     team && (
                         <Button
@@ -219,7 +219,9 @@ function AccessChip({ token }: { token: App.Data.Api.ApiTokenData }) {
     );
 }
 
-function TokenRow({ token }: { token: App.Data.Api.ApiTokenData }) {
+/** One token: here, and as a connected app on the MCP page. */
+export function TokenRow({ token }: { token: App.Data.Api.ApiTokenData }) {
+    const isApp = token.client === 'mcp';
     const expiry = expiryLine(token.expiresAt);
 
     return (
@@ -236,6 +238,7 @@ function TokenRow({ token }: { token: App.Data.Api.ApiTokenData }) {
                     {token.client === 'cli' && (
                         <Badge variant="outline">CLI</Badge>
                     )}
+                    {isApp && <Badge variant="outline">AI app</Badge>}
                     <AccessChip token={token} />
                 </span>
             }
@@ -275,9 +278,13 @@ function TokenRow({ token }: { token: App.Data.Api.ApiTokenData }) {
             }
         >
             <ConfirmPopover
-                title={`Revoke ${token.name}?`}
-                consequence="Scripts and terminals using it stop working right away."
-                confirmLabel="Revoke"
+                title={`${isApp ? 'Disconnect' : 'Revoke'} ${token.name}?`}
+                consequence={
+                    isApp
+                        ? 'It loses access right away. You can connect it again later.'
+                        : 'Scripts and terminals using it stop working right away.'
+                }
+                confirmLabel={isApp ? 'Disconnect' : 'Revoke'}
                 tone="destructive"
                 onConfirm={() =>
                     new Promise<void>((resolve) =>
@@ -289,7 +296,7 @@ function TokenRow({ token }: { token: App.Data.Api.ApiTokenData }) {
                 }
             >
                 <Button variant="destructive" size="sm">
-                    Revoke
+                    {isApp ? 'Disconnect' : 'Revoke'}
                 </Button>
             </ConfirmPopover>
         </SettingsRow>

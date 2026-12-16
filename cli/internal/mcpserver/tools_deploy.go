@@ -67,7 +67,7 @@ func (s *server) waitForDeployment(ctx context.Context, req *mcp.Request, in Wai
 	for {
 		list, err := c.client.Deployments(ctx, t.Environment.ID, t.Service.ID, 10)
 		if err != nil {
-			return Outcome{}, "", explain(err)
+			return Outcome{}, "", c.explain(err)
 		}
 		for _, d := range list {
 			if d.Commit != nil && strings.HasPrefix(d.Commit.Sha, in.Sha) {
@@ -124,7 +124,7 @@ func (s *server) deploy(ctx context.Context, req *mcp.Request, in DeployIn) (Out
 		d, err = c.client.CreateDeployment(ctx, t.Environment.ID, api.DeployRequest{Service: t.Service.ID, Ref: in.Ref, Sha: in.Sha})
 	}
 	if err != nil {
-		return Outcome{}, "", explain(err)
+		return Outcome{}, "", c.explain(err)
 	}
 	return s.startAndFollow(ctx, req, c, d, in.WaitIn)
 }
@@ -156,7 +156,7 @@ func (s *server) redeploy(ctx context.Context, req *mcp.Request, in RedeployIn) 
 	}
 	d, err := c.client.DeploymentAction(ctx, id, "redeploy")
 	if err != nil {
-		return Outcome{}, "", explain(err)
+		return Outcome{}, "", c.explain(err)
 	}
 	return s.startAndFollow(ctx, req, c, d, in.WaitIn)
 }
@@ -183,7 +183,7 @@ func (s *server) rollback(ctx context.Context, req *mcp.Request, in RedeployIn) 
 		}
 		list, err := c.client.Deployments(ctx, t.Environment.ID, t.Service.ID, 50)
 		if err != nil {
-			return RollbackOut{}, "", explain(err)
+			return RollbackOut{}, "", c.explain(err)
 		}
 		target, ok := rollbackTarget(list, t.Service)
 		if !ok {
@@ -193,7 +193,7 @@ func (s *server) rollback(ctx context.Context, req *mcp.Request, in RedeployIn) 
 	}
 	d, err := c.client.DeploymentAction(ctx, id, "rollback")
 	if err != nil {
-		return RollbackOut{}, "", explain(err)
+		return RollbackOut{}, "", c.explain(err)
 	}
 	o, text, err := s.startAndFollow(ctx, req, c, d, in.WaitIn)
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *server) cancelDeployment(ctx context.Context, _ *mcp.Request, in Cancel
 	}
 	d, err := c.client.DeploymentAction(ctx, in.Deployment, "cancel")
 	if err != nil {
-		return CancelOut{}, "", explain(err)
+		return CancelOut{}, "", c.explain(err)
 	}
 	return CancelOut{Deployment: d}, "Cancelled: " + deploymentLine(d) + ". The live version keeps serving.\n", nil
 }
@@ -273,7 +273,7 @@ func (s *server) applyStaged(ctx context.Context, req *mcp.Request, in ApplyStag
 	}
 	res, err := c.client.DeployStaged(ctx, t.Environment.ID, in.Message)
 	if err != nil {
-		return ApplyStagedOut{}, "", explain(err)
+		return ApplyStagedOut{}, "", c.explain(err)
 	}
 	out := ApplyStagedOut{Revision: res.Revision, Deployments: []Outcome{}}
 	var b strings.Builder
@@ -321,7 +321,7 @@ func (s *server) applyFix(ctx context.Context, req *mcp.Request, in ApplyFixIn) 
 	}
 	res, err := c.client.ApplyFix(ctx, in.Deployment, in.Code, api.FixRequest{Port: in.Port, Seconds: in.Seconds})
 	if err != nil {
-		return ApplyFixOut{}, "", explain(err)
+		return ApplyFixOut{}, "", c.explain(err)
 	}
 	out := ApplyFixOut{Result: res.Outcome, Message: res.Message}
 	text := res.Message + "\n"

@@ -45,7 +45,7 @@ IN_DASHBOARD = if [ -n "$$($(COMPOSE) ps -q --status running dashboard 2>/dev/nu
 .PHONY: test-next-cache go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
 	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
 	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin update-crawler-ranges \
-	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo test-git-e2e \
+	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo up-mcp test-git-e2e \
 	test-apps fixture-gen dev-status dev-clean down-dev-extras
 
 help: ## Show this help
@@ -84,6 +84,9 @@ up-backups: dev/.env ## Start the dev S3 target for backups (versitygw, http://v
 up-forgejo: dev/.env ## Start the dev Forgejo (git providers e2e, http://127.0.0.1:3300; docs/19 §8)
 	$(COMPOSE) --profile forgejo up -d --wait forgejo
 
+up-mcp: dev/.env go-image ## Start the MCP server at http://localhost:8000/mcp (docs/16 §7.7); again after changing its Go code
+	$(COMPOSE) --profile mcp up -d --wait --force-recreate --no-deps mcp
+
 test-git-e2e: dev/.env ## Git providers e2e against the dev Forgejo: connect, import, push → deploy, PR → preview (make up + dev-daemon)
 	sh dev/git-e2e.sh
 
@@ -119,11 +122,11 @@ down: dev/.env ## Stop the dev stack (keeps volumes)
 # What `make up` doesn't start: the import sources, Forgejo, the backups S3,
 # the up-multi servers and the website containers. Their state stays (start
 # them again with their up-* target); they only stop using CPU and memory.
-down-dev-extras: dev/.env ## Stop every optional dev part (import sources, Forgejo, S3, up-multi servers, site); state is kept
+down-dev-extras: dev/.env ## Stop every optional dev part (import sources, Forgejo, S3, MCP server, up-multi servers, site); state is kept
 	-@$(SRC_COMPOSE) --profile dokploy --profile coolify --profile caprover --profile portainer --profile replay --profile supabase stop >/dev/null 2>&1
-	-@$(COMPOSE_MULTI) --profile forgejo --profile backups stop forgejo versitygw server-2 server-3 nat-router loadgen headscale >/dev/null 2>&1
+	-@$(COMPOSE_MULTI) --profile forgejo --profile backups --profile mcp stop forgejo versitygw mcp server-2 server-3 nat-router loadgen headscale >/dev/null 2>&1
 	-@ids=$$(docker ps -q --filter label=launchroom.dev=true --filter name=launchroom-dev-site); [ -z "$$ids" ] || docker stop $$ids >/dev/null
-	@echo "Optional dev parts stopped (import sources, Forgejo, S3, up-multi servers, site)."
+	@echo "Optional dev parts stopped (import sources, Forgejo, S3, MCP server, up-multi servers, site)."
 
 dev-status: ## CPU, memory and disk of the dev setup, optional parts running, test databases (read-only)
 	@sh dev/bin/dev-status.sh

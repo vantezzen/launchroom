@@ -32,7 +32,7 @@ expect LR_VALKEY_IMAGE dashboard/config/launchroom.php daemon/test/integration/e
 expect LR_HEADSCALE_IMAGE daemon/test/integration/mesh_test.go
 expect LR_ZOT_IMAGE daemon/test/integration/build_test.go
 expect LR_COMPOSE_IMAGE daemon/test/integration/selfupdate_test.go
-expect LR_GO_IMAGE daemon/Dockerfile
+expect LR_GO_IMAGE daemon/Dockerfile deploy/images/dashboard/Dockerfile
 expect LR_VERSITYGW_IMAGE dashboard/resources/templates/versitygw.yaml daemon/test/integration/backup_test.go
 expect LR_REGISTRY_IMAGE daemon/test/integration/selfupdate_test.go
 expect LR_STOCK_CADDY_IMAGE deploy/images/caddy/Dockerfile dashboard/config/launchroom.php dev/compose.yml \

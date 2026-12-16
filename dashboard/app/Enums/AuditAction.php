@@ -198,6 +198,9 @@ enum AuditAction: string
     case ApiTokenRevoked = 'api_token.revoked';
     case CliLoginApproved = 'api_token.cli_login_approved';
     case CliLoginDenied = 'api_token.cli_login_denied';
+    // AI apps signing in to the MCP server (D165, docs/16 §7.7).
+    case AppSignInApproved = 'api_token.app_sign_in_approved';
+    case AppSignInDenied = 'api_token.app_sign_in_denied';
     // Robot tokens (D111, docs/16 §1.4).
     case RobotTokenCreated = 'robot_token.created';
     case RobotTokenRotated = 'robot_token.rotated';

@@ -1,14 +1,19 @@
-// Package mcp is a small Model Context Protocol server over stdio: JSON-RPC
-// 2.0, one message per line (docs/16-api-and-cli.md §7.1). It knows tools,
-// resources, prompts, progress, cancellation and the client's roots, and
-// nothing about launchroom.
+// Package mcp is a small Model Context Protocol server: JSON-RPC 2.0 over
+// stdio, one message per line (docs/16-api-and-cli.md §7.1), or over
+// Streamable HTTP (HTTPHandler, §7.7). It knows tools, resources, prompts,
+// progress, cancellation and the client's roots, and nothing about
+// launchroom.
 package mcp
 
 import "encoding/json"
 
-// ProtocolVersions are the protocol revisions this server speaks, newest
-// first. The client's revision is answered when it is one of them, else
-// the newest.
+// ModernVersion is the stateless revision HTTPHandler also speaks: no
+// initialize, every request carries its version in _meta.
+const ModernVersion = "2026-07-28"
+
+// ProtocolVersions are the revisions with an initialize handshake this
+// server speaks, newest first. The client's revision is answered when it is
+// one of them, else the newest.
 var ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // JSON-RPC error codes.
@@ -18,8 +23,12 @@ const (
 	CodeMethodNotFound = -32601
 	CodeInvalidParams  = -32602
 	CodeInternalError  = -32603
-	// CodeResourceNotFound is MCP's code for an unknown resource URI.
+	// CodeResourceNotFound is MCP's code for an unknown resource URI
+	// (CodeInvalidParams since ModernVersion).
 	CodeResourceNotFound = -32002
+	// CodeHeaderMismatch and CodeUnsupportedVersion came with ModernVersion.
+	CodeHeaderMismatch     = -32020
+	CodeUnsupportedVersion = -32022
 )
 
 // message is any JSON-RPC message: a request (ID and Method), a

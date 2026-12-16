@@ -10,6 +10,7 @@ use App\Exceptions\GitHeadUnavailable;
 use App\Exceptions\MissingApiAbility;
 use App\Exceptions\UnresolvedReferences;
 use App\Http\Routing\RouteFamily;
+use App\Services\OAuth\OAuthEndpoints;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Http\JsonResponse;
@@ -30,18 +31,18 @@ final class ApiExceptionRenderer
     {
         $exceptions->dontReport([ApiError::class, MissingApiAbility::class]);
 
-        $exceptions->render(static fn (Throwable $e, Request $request): ?JsonResponse => RouteFamily::of($request) === RouteFamily::Api ? self::render($e) : null);
+        $exceptions->render(static fn (Throwable $e, Request $request): ?JsonResponse => RouteFamily::of($request) === RouteFamily::Api ? self::render($e, $request) : null);
     }
 
-    public static function render(Throwable $e): JsonResponse
+    public static function render(Throwable $e, Request $request): JsonResponse
     {
         return match (true) {
             $e instanceof ApiError => self::error($e->status, $e->errorCode, $e->getMessage()),
             $e instanceof MissingApiAbility => self::error(403, 'missing_ability', $e->getMessage(), ['ability' => $e->ability->value]),
-            $e instanceof AuthenticationException => self::error(401, 'unauthenticated', 'Sign in again: this token is missing, expired or revoked.'),
+            $e instanceof AuthenticationException => self::error(401, 'unauthenticated', 'Sign in again: this token is missing, expired or revoked.', headers: self::challenge($request)),
             $e instanceof ValidationException => self::error(422, 'validation_failed', 'Some fields are invalid.', ['fields' => $e->errors()]),
             $e instanceof DomainRuleViolation => self::error($e->status, 'rule_violation', $e->getMessage(), $e->field === 'general' ? [] : ['fields' => [$e->field => [$e->getMessage()]]]),
-            $e instanceof UnresolvedReferences => self::render($e->toDomainRuleViolation()),
+            $e instanceof UnresolvedReferences => self::render($e->toDomainRuleViolation(), $request),
             $e instanceof GitHeadUnavailable => self::error(422, 'rule_violation', $e->getMessage()),
             $e instanceof HttpExceptionInterface => self::http($e),
             default => self::error(500, 'server_error', 'Something went wrong on the server. It has been logged.'),
@@ -55,6 +56,17 @@ final class ApiExceptionRenderer
     public static function error(int $status, string $code, string $message, array $extra = [], array $headers = []): JsonResponse
     {
         return new JsonResponse(['error' => ['code' => $code, 'message' => $message, ...$extra]], $status, $headers);
+    }
+
+    /**
+     * Tells an AI app where to sign in (RFC 9728, docs/16 §7.7): the MCP
+     * server passes this header on.
+     *
+     * @return array<string, string>
+     */
+    private static function challenge(Request $request): array
+    {
+        return ['WWW-Authenticate' => resolve(OAuthEndpoints::class)->challenge($request->bearerToken() !== null)];
     }
 
     private static function http(HttpExceptionInterface $e): JsonResponse

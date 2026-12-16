@@ -212,7 +212,7 @@ export const questionGroups: QuestionGroup[] = [
                 id: 'ai-agent-deploy',
                 q: 'Can an AI coding agent deploy to my own server?',
                 a: [
-                    'Yes. The `launchroom` CLI includes an MCP server for Claude Code, Cursor, VS Code, Codex and other editors. The agent can deploy, follow the rollout, read why a deploy failed, apply the suggested fix and check the logs, with only the permissions you approve for its token.',
+                    'Yes. Your dashboard has an MCP server at `/mcp` for Claude, Cursor, VS Code, Codex and other AI apps. Add the address and sign in from the app. The agent can deploy, follow the rollout, read why a deploy failed, apply the suggested fix and check the logs, with only the permissions you approve for its token.',
                 ],
                 links: [{ href: '/docs/projects/ai-agents', label: 'AI agents' }],
             },

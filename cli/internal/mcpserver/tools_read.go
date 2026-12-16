@@ -154,7 +154,7 @@ func (s *server) whoamiTool(ctx context.Context, _ *mcp.Request, _ WhoamiIn) (Wh
 			fmt.Fprintf(&b, ", service %s (%s)", out.Linked.Service.Name, out.Linked.Service.ID)
 		}
 		b.WriteString(".\n")
-	} else {
+	} else if !c.remote {
 		fmt.Fprintf(&b, "Workspace %s isn't linked to a project: pass project (and environment, service) to the tools, or ask the person to run `launchroom link`.\n", out.Workspace)
 	}
 	if len(out.HiddenTools) > 0 {
@@ -163,6 +163,9 @@ func (s *server) whoamiTool(ctx context.Context, _ *mcp.Request, _ WhoamiIn) (Wh
 			names[i] = h.Name + " (" + h.Reason + ")"
 		}
 		more := "More access: `launchroom login --abilities " + strings.Join(recommended, ",") + "`."
+		if c.remote {
+			more = "More access: " + reconnect
+		}
 		if me.Token.FullAccess {
 			more = "The token already has full access; only a team owner or admin can widen the person's role."
 		}
@@ -196,7 +199,7 @@ func (s *server) listProjects(ctx context.Context, _ *mcp.Request, in PageIn) (P
 	}
 	projects, meta, err := c.client.ProjectsPage(ctx, in.Cursor, limit)
 	if err != nil {
-		return ProjectsOut{}, "", explain(err)
+		return ProjectsOut{}, "", c.explain(err)
 	}
 	out := ProjectsOut{Projects: nonNil(projects), NextCursor: deref(meta.NextCursor)}
 	var b strings.Builder
@@ -256,13 +259,13 @@ func (s *server) projectOverview(ctx context.Context, w Where) (ProjectOut, erro
 	if project == nil {
 		p, err := c.client.Project(ctx, t.Environment.ProjectID)
 		if err != nil {
-			return ProjectOut{}, explain(err)
+			return ProjectOut{}, c.explain(err)
 		}
 		project = &p
 	}
 	services, err := c.client.Services(ctx, t.Environment.ID)
 	if err != nil {
-		return ProjectOut{}, explain(err)
+		return ProjectOut{}, c.explain(err)
 	}
 	out := ProjectOut{Project: *project, Environment: t.Environment, Services: nonNil(services), OtherEnvironments: []api.EnvironmentRef{}}
 	for _, e := range project.Environments {
@@ -343,7 +346,7 @@ func (s *server) listDeployments(ctx context.Context, _ *mcp.Request, in ListDep
 	}
 	list, meta, err := c.client.DeploymentsPage(ctx, t.Environment.ID, serviceID, in.Cursor, limit)
 	if err != nil {
-		return DeploymentsOut{}, "", explain(err)
+		return DeploymentsOut{}, "", c.explain(err)
 	}
 	out := DeploymentsOut{Deployments: nonNil(list), NextCursor: deref(meta.NextCursor)}
 	var b strings.Builder
@@ -430,7 +433,7 @@ func (s *server) getDeploymentFailure(ctx context.Context, _ *mcp.Request, in De
 	}
 	r, err := c.client.DeploymentFailure(ctx, d.ID)
 	if err != nil {
-		return FailureOut{}, "", explain(err)
+		return FailureOut{}, "", c.explain(err)
 	}
 	r.Excerpt = nonNil(r.Excerpt)
 	r.Hints = nonNil(r.Hints)

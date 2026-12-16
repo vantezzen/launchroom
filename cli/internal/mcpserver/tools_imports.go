@@ -49,7 +49,7 @@ func (s *server) listImportRuns(ctx context.Context, _ *mcp.Request, in ListImpo
 	}
 	list, err := c.client.ProjectImports(ctx)
 	if err != nil {
-		return ImportRunsOut{}, "", explain(err)
+		return ImportRunsOut{}, "", c.explain(err)
 	}
 	limit := in.Limit
 	if limit == 0 {
@@ -94,7 +94,7 @@ func (s *server) getImportRun(ctx context.Context, _ *mcp.Request, in GetImportR
 	if id == "" {
 		list, err := c.client.ProjectImports(ctx)
 		if err != nil {
-			return ImportRunOut{}, "", explain(err)
+			return ImportRunOut{}, "", c.explain(err)
 		}
 		if len(list) == 0 {
 			return ImportRunOut{}, "", mcp.Errorf("This team has no imports yet.")
@@ -109,7 +109,7 @@ func (s *server) getImportRun(ctx context.Context, _ *mcp.Request, in GetImportR
 	}
 	run, err := c.client.ProjectImport(ctx, id)
 	if err != nil {
-		return ImportRunOut{}, "", explain(err)
+		return ImportRunOut{}, "", c.explain(err)
 	}
 	run.Projects = nonNil(run.Projects)
 	run.Questions = nonNil(run.Questions)

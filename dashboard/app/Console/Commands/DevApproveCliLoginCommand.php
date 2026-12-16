@@ -6,7 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Api\ApproveCliLogin;
 use App\Console\InstanceOwner;
-use App\Data\Api\ApproveCliLoginInput;
+use App\Data\Api\ApproveSignInInput;
 use App\Data\Audit\AuditActor;
 use App\Enums\ApiAbility;
 use App\Models\CliLoginRequest;
@@ -60,7 +60,7 @@ final class DevApproveCliLoginCommand extends Command
             ? array_map(trim(...), explode(',', $abilities))
             : array_map(static fn (ApiAbility $ability): string => $ability->value, ApiAbility::defaults());
 
-        $approve->handle($login, $user, ApproveCliLoginInput::validateAndCreate([
+        $approve->handle($login, $user, ApproveSignInInput::validateAndCreate([
             'team' => $team->public_id,
             'abilities' => $list,
             'expiresInDays' => (int) $this->option('days'),

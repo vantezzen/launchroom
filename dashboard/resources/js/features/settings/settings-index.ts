@@ -73,14 +73,6 @@ export function accountSettingsIndex(
         },
 
         {
-            target: 'tokens',
-            label: 'Connect your editor',
-            hint: 'Let an AI agent deploy and fix',
-            keywords: ['mcp', 'ai', 'agent', 'cursor', 'claude', 'editor'],
-            anchor: 'connect',
-        },
-
-        {
             target: 'appearance',
             label: 'Theme',
             hint: 'Light, dark or system',

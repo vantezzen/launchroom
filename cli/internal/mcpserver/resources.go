@@ -60,7 +60,7 @@ func (r *resources) Read(ctx context.Context, uri string) ([]mcp.ResourceContent
 		}
 		body, err := c.client.ConfigSchema(ctx)
 		if err != nil {
-			return nil, explain(err)
+			return nil, c.explain(err)
 		}
 		return []mcp.ResourceContents{{URI: uri, MimeType: "application/schema+json", Text: string(body)}}, nil
 	}
@@ -76,7 +76,7 @@ func (r *resources) Read(ctx context.Context, uri string) ([]mcp.ResourceContent
 		if m[2] == "" {
 			d, err := c.client.Deployment(ctx, m[1])
 			if err != nil {
-				return nil, explain(err)
+				return nil, c.explain(err)
 			}
 			return jsonContents(uri, s.outcome(ctx, c, d), nil)
 		}
@@ -84,7 +84,7 @@ func (r *resources) Read(ctx context.Context, uri string) ([]mcp.ResourceContent
 			return c.client.DeploymentLogs(ctx, m[1], cursor)
 		}, func(l api.LogLine) int { return l.Number }, nil, resourceLines)
 		if err != nil {
-			return nil, explain(err)
+			return nil, c.explain(err)
 		}
 		var b strings.Builder
 		for _, l := range w.lines {
@@ -101,7 +101,7 @@ func (r *resources) Read(ctx context.Context, uri string) ([]mcp.ResourceContent
 			return c.client.CommandRunOutput(ctx, m[1], cursor)
 		}, func(l api.CommandOutputLine) int { return l.Number }, nil, resourceLines)
 		if err != nil {
-			return nil, explain(err)
+			return nil, c.explain(err)
 		}
 		return []mcp.ResourceContents{{URI: uri, MimeType: "text/plain", Text: untrusted("command output", outputBody(w.lines))}}, nil
 	}

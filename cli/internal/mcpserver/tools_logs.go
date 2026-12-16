@@ -55,7 +55,7 @@ func (s *server) getDeploymentLogs(ctx context.Context, _ *mcp.Request, in Deplo
 		return c.client.DeploymentLogs(ctx, d.ID, cursor)
 	}, func(l api.LogLine) int { return l.Number }, in.After, limit)
 	if err != nil {
-		return DeploymentLogsOut{}, "", explain(err)
+		return DeploymentLogsOut{}, "", c.explain(err)
 	}
 	out := DeploymentLogsOut{DeploymentID: d.ID, Lines: w.lines, NextAfter: w.nextAfter, HasMore: w.hasMore, Finished: w.finished, Skipped: w.skipped}
 	for i := range out.Lines {
@@ -130,7 +130,7 @@ func (s *server) getLogs(ctx context.Context, _ *mcp.Request, in LogsIn) (LogsOu
 	}
 	entries, meta, err := c.client.EnvironmentLogs(ctx, t.Environment.ID, q)
 	if err != nil {
-		return LogsOut{}, "", explain(err)
+		return LogsOut{}, "", c.explain(err)
 	}
 	limit := in.Limit
 	if limit == 0 {

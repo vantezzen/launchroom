@@ -14,6 +14,7 @@ use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottlePasswordResets;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\UseDashboardOrigin;
+use App\Http\OAuth\OAuthExceptionRenderer;
 use App\Http\Routing\RouteFamily;
 use App\Support\Queue\JobLanes;
 use App\Support\SensitiveInput;
@@ -42,6 +43,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // Settings → API tokens, CLI sign-in approval, API reference (web group inside).
             Route::group([], __DIR__.'/../routes/api-tokens.php');
+
+            // Signing AI apps in to the MCP server: metadata, registration and
+            // tokens (no web group) and the consent page (web group inside).
+            Route::group([], __DIR__.'/../routes/oauth.php');
 
             // Private registries: a team's sign-in details for upstream
             // registries (web group inside).
@@ -133,6 +138,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // One error format for /api/v1 (docs/16 §2.1); registered first so it
         // answers before the web renderers below.
         ApiExceptionRenderer::register($exceptions);
+        OAuthExceptionRenderer::register($exceptions);
 
         // Secrets are never flashed to the session as old input (docs/09 R12).
         $exceptions->dontFlash(SensitiveInput::KEYS);

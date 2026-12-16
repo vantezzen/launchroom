@@ -19,6 +19,7 @@ Your apps run on the servers, not in the control plane. They keep serving when t
                  │          horizon    (background jobs: deployments, builds, git, alerts)           │
                  │          reverb     (live updates in the browser, "check now" nudges to servers)  │
                  │          scheduler  (periodic work)                                               │
+                 │          mcp        (the address AI apps connect to)                              │
                  │          postgres · valkey                                                        │
                  │          zot        (image registry)                                              │
                  │          headscale  (private network coordination, idle with one server)          │
@@ -46,6 +47,7 @@ build, run and serve your apps next to the dashboard.
 | **horizon** | Control plane | Background workers: deployments, builds, git sync, backups, alerts. |
 | **reverb** | Control plane | Realtime updates in the browser, live logs, and content-free "check now" nudges to servers. |
 | **scheduler** | Control plane | Periodic work: liveness checks, backup schedules, DNS checks, updates. |
+| **mcp** | Control plane | The [MCP server](/docs/projects/ai-agents) at `/mcp` for AI apps. Holds no keys; uses the token each app brings. |
 | **Postgres** | Control plane | The control plane's database. Backed up by launchroom itself. |
 | **Valkey** | Control plane | Queues, cache and locks; shared certificate storage for multiple edges. |
 | **Zot** | Control plane | The image registry: your built images, build caches and mirrors of base images. |

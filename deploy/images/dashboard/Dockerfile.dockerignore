@@ -7,6 +7,7 @@
 !deploy/daemon/compose.yml
 !protocol/schema/
 !dashboard/
+!cli/
 
 dashboard/.env
 dashboard/.env.*
@@ -30,4 +31,5 @@ dashboard/database/*.sqlite*
 dashboard/.phpunit.cache
 dashboard/.phpunit.result.cache
 dashboard/tests/
+cli/bin/
 **/.DS_Store

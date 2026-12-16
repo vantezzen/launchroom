@@ -20,7 +20,7 @@ final readonly class UrlGuard
     public const array PRIVATE_RANGES = ['10.0.0.0/8', '100.64.0.0/10', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'];
 
     /** The control plane's own compose services and loopback names: never reachable, even with the override. */
-    public const array RESERVED_HOSTS = ['localhost', 'dashboard', 'horizon', 'scheduler', 'reverb', 'postgres', 'valkey', 'redis', 'zot', 'registry', 'launchroomd', 'daemon', 'agent', 'caddy', 'metadata', 'metadata.google.internal'];
+    public const array RESERVED_HOSTS = ['localhost', 'dashboard', 'horizon', 'scheduler', 'reverb', 'mcp', 'postgres', 'valkey', 'redis', 'zot', 'registry', 'launchroomd', 'daemon', 'agent', 'caddy', 'metadata', 'metadata.google.internal'];
 
     /**
      * @param  list<string>  $allowedSchemes

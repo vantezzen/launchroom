@@ -6,7 +6,7 @@ namespace App\Http\Controllers\ApiTokens;
 
 use App\Actions\Api\ApproveCliLogin;
 use App\Actions\Api\DenyCliLogin;
-use App\Data\Api\ApproveCliLoginInput;
+use App\Data\Api\ApproveSignInInput;
 use App\Data\Api\CliLoginRequestData;
 use App\Enums\ApiAbility;
 use App\Enums\CliLoginStatus;
@@ -109,7 +109,7 @@ final class CliLoginController extends Controller
         return to_route('cli-login.show', $hints);
     }
 
-    public function approve(Request $request, string $code, ApproveCliLoginInput $input, #[CurrentUser] User $user, ApproveCliLogin $approve): RedirectResponse
+    public function approve(Request $request, string $code, ApproveSignInInput $input, #[CurrentUser] User $user, ApproveCliLogin $approve): RedirectResponse
     {
         $login = $this->entered($request, $code);
         Gate::authorize('answer', $login);

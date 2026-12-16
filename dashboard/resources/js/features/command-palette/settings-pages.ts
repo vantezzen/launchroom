@@ -48,7 +48,7 @@ export const SETTINGS_PAGES: SettingsPageEntry[] = [
         group: 'Account',
         url: () => editTokens().url,
         keywords:
-            'cli token api access robot ci github actions deploy hook webhook mcp ai agent editor cursor claude connect',
+            'cli token api access robot ci github actions deploy hook webhook',
     },
     {
         label: 'Appearance',

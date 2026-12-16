@@ -122,23 +122,29 @@ type inflight struct {
 // Request is the context of one tools/call: progress and the client's
 // roots.
 type Request struct {
-	srv      *Server
+	srv *Server
+	// send delivers messages to the client waiting for this call.
+	send     func(message)
 	token    json.RawMessage
 	progress atomic.Int64
 }
 
-// Progress sends notifications/progress with message when the client asked
+// Progress sends notifications/progress with text when the client asked
 // for progress (a progressToken); progress counts up by one per call.
-func (r *Request) Progress(message string) {
+func (r *Request) Progress(text string) {
 	if r == nil || len(r.token) == 0 {
 		return
 	}
 	n := r.progress.Add(1)
-	r.srv.notify("notifications/progress", map[string]any{
+	params, err := json.Marshal(map[string]any{
 		"progressToken": r.token,
 		"progress":      n,
-		"message":       message,
+		"message":       text,
 	})
+	if err != nil {
+		return
+	}
+	r.send(message{JSONRPC: "2.0", Method: "notifications/progress", Params: params})
 }
 
 // Roots asks the client for its roots; nil when it doesn't offer any.
@@ -268,7 +274,8 @@ func (s *Server) request(ctx context.Context, m message) {
 	if m.Method == "initialize" {
 		// Answered inline so that the capabilities are known before any
 		// other request runs.
-		res, err := s.initialize(m.Params)
+		res, roots, err := s.initialize(m.Params)
+		s.roots.Store(roots)
 		s.answer(m.ID, res, err)
 		return
 	}
@@ -287,7 +294,7 @@ func (s *Server) request(ctx context.Context, m message) {
 			delete(s.inflight, key)
 			s.mu.Unlock()
 		}()
-		res, err := s.handle(ctx, m)
+		res, err := s.handle(ctx, m, s.write)
 		if f.cancelled.Load() {
 			return // the client no longer waits for an answer
 		}
@@ -295,7 +302,7 @@ func (s *Server) request(ctx context.Context, m message) {
 	}()
 }
 
-func (s *Server) handle(ctx context.Context, m message) (res any, err error) {
+func (s *Server) handle(ctx context.Context, m message, send func(message)) (res any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			s.logf("panic in %s: %v", m.Method, r)
@@ -313,7 +320,7 @@ func (s *Server) handle(ctx context.Context, m message) (res any, err error) {
 		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":
-		return s.callTool(ctx, m.Params)
+		return s.callTool(ctx, m.Params, send)
 	case "resources/list":
 		if s.Resources == nil {
 			return map[string]any{"resources": []Resource{}}, nil
@@ -358,18 +365,31 @@ func (s *Server) handle(ctx context.Context, m message) (res any, err error) {
 	return nil, &RPCError{Code: CodeMethodNotFound, Message: "unknown method " + m.Method}
 }
 
-func (s *Server) initialize(params json.RawMessage) (any, error) {
+// initialize also answers whether the client offers roots/list.
+func (s *Server) initialize(params json.RawMessage) (res any, roots bool, err error) {
 	var p initializeParams
 	if err := json.Unmarshal(params, &p); err != nil {
-		return nil, &RPCError{Code: CodeInvalidParams, Message: "initialize: " + err.Error()}
+		return nil, false, &RPCError{Code: CodeInvalidParams, Message: "initialize: " + err.Error()}
 	}
-	s.roots.Store(p.Capabilities.Roots != nil)
 	version := ProtocolVersions[0]
 	for _, v := range ProtocolVersions {
 		if v == p.ProtocolVersion {
 			version = v
 		}
 	}
+	return initializeResult{
+		ProtocolVersion: version,
+		Capabilities:    s.capabilities(),
+		ServerInfo:      s.info(),
+		Instructions:    s.Instructions,
+	}, p.Capabilities.Roots != nil, nil
+}
+
+func (s *Server) info() implementation {
+	return implementation{Name: s.Name, Title: s.Title, Version: s.Version}
+}
+
+func (s *Server) capabilities() map[string]any {
 	caps := map[string]any{"tools": map[string]any{"listChanged": false}}
 	if s.Resources != nil {
 		caps["resources"] = map[string]any{"listChanged": false, "subscribe": false}
@@ -377,12 +397,7 @@ func (s *Server) initialize(params json.RawMessage) (any, error) {
 	if len(s.Prompts) > 0 {
 		caps["prompts"] = map[string]any{"listChanged": false}
 	}
-	return initializeResult{
-		ProtocolVersion: version,
-		Capabilities:    caps,
-		ServerInfo:      implementation{Name: s.Name, Title: s.Title, Version: s.Version},
-		Instructions:    s.Instructions,
-	}, nil
+	return caps
 }
 
 func (s *Server) tools(ctx context.Context) []Tool {
@@ -392,7 +407,7 @@ func (s *Server) tools(ctx context.Context) []Tool {
 	return s.Tools(ctx)
 }
 
-func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, error) {
+func (s *Server) callTool(ctx context.Context, params json.RawMessage, send func(message)) (any, error) {
 	var p callParams
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, &RPCError{Code: CodeInvalidParams, Message: "tools/call: " + err.Error()}
@@ -418,7 +433,7 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, err
 	if err := tool.InputSchema.Validate(value); err != nil {
 		return errorResult("Invalid arguments: " + err.Error()), nil
 	}
-	req := &Request{srv: s, token: p.Meta.ProgressToken}
+	req := &Request{srv: s, send: send, token: p.Meta.ProgressToken}
 	if string(req.token) == "null" {
 		req.token = nil
 	}
@@ -493,31 +508,25 @@ func (s *Server) call(ctx context.Context, method string, params any) (json.RawM
 	}
 }
 
-func (s *Server) notify(method string, params any) {
-	p, err := json.Marshal(params)
-	if err != nil {
-		return
-	}
-	s.write(message{JSONRPC: "2.0", Method: method, Params: p})
+func (s *Server) answer(id json.RawMessage, res any, err error) {
+	s.write(s.response(id, res, err))
 }
 
-func (s *Server) answer(id json.RawMessage, res any, err error) {
+// response is the JSON-RPC answer to request id.
+func (s *Server) response(id json.RawMessage, res any, err error) message {
 	if err != nil {
 		var rpc *RPCError
 		if errors.As(err, &rpc) {
-			s.write(message{JSONRPC: "2.0", ID: id, Error: rpc})
-			return
+			return message{JSONRPC: "2.0", ID: id, Error: rpc}
 		}
 		s.logf("request failed: %v", err)
-		s.write(message{JSONRPC: "2.0", ID: id, Error: &RPCError{Code: CodeInternalError, Message: err.Error()}})
-		return
+		return message{JSONRPC: "2.0", ID: id, Error: &RPCError{Code: CodeInternalError, Message: err.Error()}}
 	}
 	raw, mErr := json.Marshal(res)
 	if mErr != nil {
-		s.write(message{JSONRPC: "2.0", ID: id, Error: &RPCError{Code: CodeInternalError, Message: "encoding the result failed"}})
-		return
+		return message{JSONRPC: "2.0", ID: id, Error: &RPCError{Code: CodeInternalError, Message: "encoding the result failed"}}
 	}
-	s.write(message{JSONRPC: "2.0", ID: id, Result: raw})
+	return message{JSONRPC: "2.0", ID: id, Result: raw}
 }
 
 func (s *Server) writeError(id json.RawMessage, code int, msg string) {

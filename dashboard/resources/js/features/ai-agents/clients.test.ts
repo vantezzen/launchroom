@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
-import { AGENT_ABILITIES, AGENT_CLIENTS, loginCommand } from './clients';
+import {
+    AGENT_ABILITIES,
+    AGENT_CLIENTS,
+    loginCommand,
+    needsHttps,
+    remoteClients,
+} from './clients';
 
 describe('AI agent setup (docs/16 §7.6)', () => {
     it('gives every editor a command and a snippet that starts launchroom mcp, never a token', () => {
@@ -22,6 +28,38 @@ describe('AI agent setup (docs/16 §7.6)', () => {
         expect(loginCommand(['read', 'deploy'])).toBe(
             'launchroom login --abilities read,deploy',
         );
+    });
+});
+
+describe('connecting by address (docs/16 §7.7)', () => {
+    const url = 'https://launchroom.example.com/mcp';
+
+    it('puts the address into every command and file, and no token', () => {
+        for (const client of remoteClients(url)) {
+            expect(
+                client.command ?? client.snippet ?? client.steps,
+            ).toBeTruthy();
+
+            for (const text of [client.command, client.snippet]) {
+                if (text !== undefined) {
+                    expect(text).toContain(url);
+                    expect(text.toLowerCase()).not.toContain('token');
+                }
+            }
+
+            if (
+                client.snippet !== undefined &&
+                !client.file?.endsWith('.toml')
+            ) {
+                expect(() => JSON.parse(client.snippet ?? '')).not.toThrow();
+            }
+        }
+    });
+
+    it('asks for HTTPS except on the same computer', () => {
+        expect(needsHttps(url)).toBe(false);
+        expect(needsHttps('http://localhost:8080/mcp')).toBe(false);
+        expect(needsHttps('http://203.0.113.7:8080/mcp')).toBe(true);
     });
 });
 

@@ -49,7 +49,7 @@ func (s *server) listAppUpdates(ctx context.Context, _ *mcp.Request, in ListAppU
 	}
 	list, err := c.client.AppUpdates(ctx, projectID)
 	if err != nil {
-		return AppUpdatesOut{}, "", explain(err)
+		return AppUpdatesOut{}, "", c.explain(err)
 	}
 	list = nonNil(list)
 	if len(list) == 0 {
@@ -127,7 +127,7 @@ func (s *server) applyAppUpdate(ctx context.Context, req *mcp.Request, in ApplyA
 	}
 	list, err := c.client.AppUpdates(ctx, t.Environment.ProjectID)
 	if err != nil {
-		return AppUpdateOut{}, "", explain(err)
+		return AppUpdateOut{}, "", c.explain(err)
 	}
 	var u *api.AppUpdate
 	for i := range list {
@@ -154,7 +154,7 @@ func (s *server) applyAppUpdate(ctx context.Context, req *mcp.Request, in ApplyA
 	}
 	res, err := c.client.ApplyAppUpdate(ctx, t.Environment.ID, t.Service.ID, api.StartAppUpdateRequest{Tag: tag, ReleaseNotesRead: in.ReleaseNotesRead})
 	if err != nil {
-		return AppUpdateOut{}, "", explain(err)
+		return AppUpdateOut{}, "", c.explain(err)
 	}
 	out := AppUpdateOut{Update: res}
 	if in.wanted() {

@@ -40,6 +40,7 @@ var cpServices = []struct{ name, title, pin string }{
 	{"horizon", "Background jobs", "LR_DASHBOARD_IMAGE"},
 	{"scheduler", "Schedule", "LR_DASHBOARD_IMAGE"},
 	{"reverb", "Live updates", "LR_DASHBOARD_IMAGE"},
+	{"mcp", "AI apps (MCP)", "LR_DASHBOARD_IMAGE"},
 	{"zot", "Image registry", "LR_ZOT_IMAGE"},
 	{"headscale", "Private network", "LR_HEADSCALE_IMAGE"},
 	{"dockerd-guard", "Docker access guard", "LR_DAEMON_IMAGE"},
@@ -48,7 +49,7 @@ var cpServices = []struct{ name, title, pin string }{
 
 // restartable are the services the restart fix may restart. Postgres and
 // Valkey are only ever started, never restarted from here.
-var restartable = []string{"dashboard", "horizon", "reverb", "scheduler", "zot", "headscale"}
+var restartable = []string{"dashboard", "horizon", "reverb", "scheduler", "mcp", "zot", "headscale"}
 
 const cpProject = "launchroom"
 

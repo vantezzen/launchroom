@@ -36,8 +36,8 @@ export function defaultAbilities(
 }
 
 /**
- * The abilities a sign-in starts with: the ones the CLI asked for
- * (`launchroom login --abilities`) that the role allows, else the defaults.
+ * The abilities a sign-in starts with: the ones the CLI or AI app
+ * asked for that the role allows, else the defaults.
  */
 export function startingAbilities(
     team: TeamOption | null | undefined,

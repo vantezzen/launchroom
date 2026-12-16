@@ -8412,9 +8412,10 @@
                 "enum": [
                     "dashboard",
                     "cli",
+                    "mcp",
                     "robot"
                 ],
-                "description": "Where a token was created: Settings → Tokens & CLI, a CLI sign-in, or Settings → Tokens & CLI (For CI)."
+                "description": "Where a token was created: Settings → Tokens & CLI, a CLI sign-in, an AI app's sign-in to the MCP server, or Settings → Tokens & CLI (For CI)."
             },
             "ApiTokenData": {
                 "type": "object",

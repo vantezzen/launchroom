@@ -5,12 +5,14 @@ import {
     ChartColumnStacked,
     FolderKanban,
     ListChecks,
+    Plug,
     ScrollText,
     Server,
     Settings,
     ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
+import { mcpServer } from '@/routes';
 import { index as activity } from '@/routes/activity';
 import { index as analytics } from '@/routes/analytics';
 import { index as teamLogs } from '@/routes/logs';
@@ -64,7 +66,7 @@ export function badge(count: number): string | undefined {
  * this list, so they can't drift. The main group follows daily use:
  * Projects (home, where deploys happen), Servers, Logs (the first stop
  * when something breaks), Analytics, Security (its count is what pulls
- * people in). Activity, Docs and Settings are reached less often and sit
+ * people in). Activity, MCP, Docs and Settings are reached less often and sit
  * at the bottom; Backups is a Settings page.
  */
 export function teamNavItems(signals: Signals): TeamNavItem[] {
@@ -152,6 +154,14 @@ export function teamNavItems(signals: Signals): TeamNavItem[] {
             signal: signals.openAlertCount > 0,
             countOnMore: true,
             keywords: 'alerts feed events history what happened',
+            placement: 'bottom',
+        },
+        {
+            title: 'MCP',
+            href: mcpServer(),
+            icon: Plug,
+            keywords:
+                'ai agent app assistant claude cursor codex vs code gemini connect',
             placement: 'bottom',
         },
         {

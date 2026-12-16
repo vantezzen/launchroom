@@ -1,8 +1,6 @@
-import { Head } from '@inertiajs/react';
-import { Bot, ChevronRight, Sparkles, SquareTerminal } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { Bot, ChevronRight, Plug, SquareTerminal } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { TimeAgo } from '@/components/time-ago';
-import { AgentSetup } from '@/features/ai-agents/agent-setup';
 import {
     CliCard,
     PersonalTokensCard,
@@ -10,7 +8,7 @@ import {
 import { DeployHooksCard } from '@/features/deploy-hooks/deploy-hooks-card';
 import { RobotTokensCard } from '@/features/robot-tokens/robot-tokens-card';
 import SettingsLayout from '@/features/settings/settings-layout';
-import { plural } from '@/lib/format';
+import { mcpServer } from '@/routes';
 
 type Ci = {
     teamName: string;
@@ -48,13 +46,19 @@ const GUIDE = [
     },
     {
         id: 'agents',
-        icon: Sparkles,
-        title: 'For an AI agent',
-        text: 'Connect Claude Code, Cursor or another editor through the CLI.',
+        icon: Plug,
+        title: 'For an AI app',
+        text: 'Connect Claude, Cursor and others on the MCP page.',
     },
 ] as const;
 
-/** "Which one do I need?" as three jump links (D124). */
+const TILE =
+    'group flex items-start gap-3 rounded-xl border bg-card p-4 shadow-card transition-colors duration-fast hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex-col sm:gap-2.5';
+
+/**
+ * "Which one do I need?" (D124): two jump links, and the MCP page for AI
+ * apps.
+ */
 function Guide({ hasCi }: { hasCi: boolean }) {
     return (
         <nav
@@ -62,32 +66,40 @@ function Guide({ hasCi }: { hasCi: boolean }) {
             className="grid gap-2 sm:grid-cols-3"
         >
             {GUIDE.filter((entry) => hasCi || entry.id !== 'ci').map(
-                ({ id, icon: Icon, title, text }) => (
-                    <a
-                        key={id}
-                        href={`#${id}`}
-                        className="group flex items-start gap-3 rounded-xl border bg-card p-4 shadow-card transition-colors duration-fast hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex-col sm:gap-2.5"
-                    >
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-recessed">
-                            <Icon
-                                aria-hidden="true"
-                                className="size-4 text-muted-foreground"
-                            />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="flex items-center gap-1 type-label">
-                                {title}
-                                <ChevronRight
+                ({ id, icon: Icon, title, text }) => {
+                    const content = (
+                        <>
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-recessed">
+                                <Icon
                                     aria-hidden="true"
-                                    className="size-3.5 text-faint transition-transform duration-fast group-hover:translate-x-0.5"
+                                    className="size-4 text-muted-foreground"
                                 />
                             </span>
-                            <span className="type-small text-muted-foreground">
-                                {text}
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="flex items-center gap-1 type-label">
+                                    {title}
+                                    <ChevronRight
+                                        aria-hidden="true"
+                                        className="size-3.5 text-faint transition-transform duration-fast group-hover:translate-x-0.5"
+                                    />
+                                </span>
+                                <span className="type-small text-muted-foreground">
+                                    {text}
+                                </span>
                             </span>
-                        </span>
-                    </a>
-                ),
+                        </>
+                    );
+
+                    return id === 'agents' ? (
+                        <Link key={id} href={mcpServer()} className={TILE}>
+                            {content}
+                        </Link>
+                    ) : (
+                        <a key={id} href={`#${id}`} className={TILE}>
+                            {content}
+                        </a>
+                    );
+                },
             )}
         </nav>
     );
@@ -122,38 +134,11 @@ function Audience({
     );
 }
 
-/** "2 signed in from the CLI, last used 3 minutes ago": agents use these. */
-function CliSignIns({ tokens }: { tokens: App.Data.Api.ApiTokenData[] }) {
-    const cli = tokens.filter((token) => token.client === 'cli');
-    const last = cli
-        .map((token) => token.lastUsedAt)
-        .filter((at): at is string => at !== null)
-        .sort()
-        .at(-1);
-
-    if (cli.length === 0) {
-        return <>Agents use your CLI sign-in, so nothing is connected yet.</>;
-    }
-
-    return (
-        <>
-            Agents use your CLI sign-in. You have{' '}
-            {plural(cli.length, 'CLI sign-in')}
-            {last !== undefined && (
-                <>
-                    , last used <TimeAgo value={last} />
-                </>
-            )}
-            . Revoke one under Your tokens.
-        </>
-    );
-}
-
 /**
  * Settings → Tokens & CLI (D124, docs/16 §1.3): every way in from outside
  * the dashboard on one page, by who uses it, with the CLI install shown
- * once. Replaces the API tokens, Robot tokens and AI agents pages (their
- * URLs redirect to the matching section).
+ * once. Replaces the API tokens and Robot tokens pages (their URLs
+ * redirect to the matching section). AI apps have the MCP page.
  */
 export default function Tokens({
     tokens,
@@ -164,9 +149,6 @@ export default function Tokens({
     cliInstall,
     ci,
 }: Props) {
-    const team =
-        teamOptions.find((entry) => entry.current) ?? teamOptions[0] ?? null;
-
     return (
         <>
             <Head title="Tokens & CLI" />
@@ -211,14 +193,6 @@ export default function Tokens({
                     />
                 </Audience>
             )}
-
-            <Audience
-                id="agents"
-                title="For an AI agent"
-                lead={<CliSignIns tokens={tokens} />}
-            >
-                <AgentSetup team={team} cliInstall={cliInstall} cliAbove />
-            </Audience>
         </>
     );
 }

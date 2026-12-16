@@ -50,7 +50,7 @@ func (s *server) listEnv(ctx context.Context, _ *mcp.Request, in Where) (EnvOut,
 	}
 	vars, err := c.client.Variables(ctx, t.Environment.ID, t.Service.ID)
 	if err != nil {
-		return EnvOut{}, "", explain(err)
+		return EnvOut{}, "", c.explain(err)
 	}
 	out := EnvOut{Service: t.Service.ID, Variables: make([]EnvVar, 0, len(vars))}
 	var b strings.Builder
@@ -95,7 +95,7 @@ func (s *server) setVariable(ctx context.Context, _ *mcp.Request, in SetVariable
 	}
 	vars, err := c.client.Variables(ctx, t.Environment.ID, t.Service.ID)
 	if err != nil {
-		return SetVariableOut{}, "", explain(err)
+		return SetVariableOut{}, "", c.explain(err)
 	}
 	typ := api.VariableTypeConfig
 	if in.Secret {
@@ -115,14 +115,14 @@ func (s *server) setVariable(ctx context.Context, _ *mcp.Request, in SetVariable
 		}
 		updated, err := c.client.UpdateVariable(ctx, t.Environment.ID, v.ID, fields)
 		if err != nil {
-			return SetVariableOut{}, "", explain(err)
+			return SetVariableOut{}, "", c.explain(err)
 		}
 		out.Type, out.Action = updated.Type, "updated"
 		return out, setText(out, t), nil
 	}
 	created, err := c.client.CreateVariable(ctx, t.Environment.ID, t.Service.ID, in.Key, in.Value, typ)
 	if err != nil {
-		return SetVariableOut{}, "", explain(err)
+		return SetVariableOut{}, "", c.explain(err)
 	}
 	out.Type, out.Action = created.Type, "created"
 	return out, setText(out, t), nil
@@ -152,7 +152,7 @@ func (s *server) getConfig(ctx context.Context, _ *mcp.Request, in ConfigIn) (Co
 	}
 	e, err := c.client.ExportConfig(ctx, t.Environment.ID, 0)
 	if err != nil {
-		return ConfigOut{}, "", explain(err)
+		return ConfigOut{}, "", c.explain(err)
 	}
 	return ConfigOut{Config: e}, capText(fmt.Sprintf("%s as %s (staged changes included):\n%s\n", t.Environment.Name, e.Path, e.Content)), nil
 }
@@ -179,7 +179,7 @@ func (s *server) checkConfig(ctx context.Context, _ *mcp.Request, in CheckConfig
 	}
 	r, err := c.client.CheckConfig(ctx, t.Environment.ID, in.Content, in.Diff)
 	if err != nil {
-		return CheckConfigOut{}, "", explain(err)
+		return CheckConfigOut{}, "", c.explain(err)
 	}
 	r.Errors, r.Warnings, r.Ignored, r.Changes = nonNil(r.Errors), nonNil(r.Warnings), nonNil(r.Ignored), nonNil(r.Changes)
 	var b strings.Builder

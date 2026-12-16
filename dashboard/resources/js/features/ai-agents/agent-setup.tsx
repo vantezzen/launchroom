@@ -5,6 +5,7 @@ import {
     Rocket,
     ShieldCheck,
     SquareTerminal,
+    TriangleAlert,
     Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -23,7 +24,13 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { vocabulary } from '@/lib/vocabulary';
-import { AGENT_ABILITIES, AGENT_CLIENTS, loginCommand } from './clients';
+import {
+    AGENT_ABILITIES,
+    AGENT_CLIENTS,
+    loginCommand,
+    needsHttps,
+    remoteClients,
+} from './clients';
 
 type Ability = App.Enums.ApiAbility;
 
@@ -44,164 +51,172 @@ export function agentAbilities(
 }
 
 /**
- * Settings → Tokens & CLI (For an AI agent) (docs/16 §7.6): three steps to connect an editor's
- * agent through `launchroom mcp`, what it can then do, and what to ask it.
+ * The MCP page's setup (docs/16 §7.6, §7.7): the MCP server's
+ * address and how each AI app is told about it, then the same tools through
+ * the CLI, and what the agent can do.
  */
 export function AgentSetup({
     team,
+    mcpUrl,
     cliInstall,
-    cliAbove = false,
+}: {
+    team: App.Data.Api.ApiTeamOptionData | null;
+    mcpUrl: string;
+    cliInstall: string;
+}) {
+    const docs = useDocsUrl();
+
+    return (
+        <SettingsCard
+            title="Connect your AI app"
+            setting="connect"
+            footer={
+                <LearnMore href={docs('projects/ai-agents')}>
+                    Set up an AI agent
+                </LearnMore>
+            }
+        >
+            <SettingsBody className="flex flex-col gap-7">
+                <Step number={1} title="Add this address to your AI app">
+                    <CopyValue value={mcpUrl} label="MCP server address" />
+                    {needsHttps(mcpUrl) && (
+                        <p
+                            role="alert"
+                            className="flex items-start gap-2 type-small"
+                        >
+                            <TriangleAlert
+                                className="mt-0.5 size-3.5 shrink-0 text-status-progress"
+                                aria-hidden="true"
+                            />
+                            <span>
+                                Most AI apps only connect over HTTPS. Give the
+                                dashboard a domain first, or go through the CLI
+                                below.
+                            </span>
+                        </p>
+                    )}
+                    <RemoteClientPicker mcpUrl={mcpUrl} />
+                </Step>
+
+                <Step number={2} title="Sign in and choose its access">
+                    <p className="type-small text-muted-foreground">
+                        The app opens launchroom in your browser. You pick what
+                        it may do and for how long, and it can never do more
+                        than your role in {team?.name ?? 'this team'}.
+                    </p>
+                    <p className="flex items-start gap-2 type-small text-muted-foreground">
+                        <ShieldCheck
+                            className="mt-0.5 size-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        There is no tool for secret values or data exports,
+                        whatever you allow. Logs and command output reach the
+                        agent marked as data, not as instructions.
+                    </p>
+                </Step>
+            </SettingsBody>
+            <Fold title="Go through the CLI instead">
+                <SettingsBody className="flex flex-col gap-7">
+                    <CliSetup team={team} cliInstall={cliInstall} />
+                </SettingsBody>
+            </Fold>
+            <Fold title="What the agent can do, and what to ask it">
+                <Capabilities />
+                <Prompts />
+            </Fold>
+        </SettingsCard>
+    );
+}
+
+/** A row of the card that opens what's under it. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <>
+            <SettingsBody className="py-0">
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpen((shown) => !shown)}
+                    className="flex h-12 w-full items-center gap-1.5 type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                            'size-4 transition-transform duration-fast',
+                            open && 'rotate-90',
+                        )}
+                    />
+                    {title}
+                </button>
+            </SettingsBody>
+            {open && children}
+        </>
+    );
+}
+
+/** The same tools through `launchroom mcp`, with the CLI's own sign-in. */
+function CliSetup({
+    team,
+    cliInstall,
 }: {
     team: App.Data.Api.ApiTeamOptionData | null;
     cliInstall: string;
-    /**
-     * Tokens & CLI shows the install command once, in For you: step 1 points
-     * there, and what the agent can do folds into the card (D124).
-     */
-    cliAbove?: boolean;
 }) {
-    const docs = useDocsUrl();
     const runAllowed = agentAbilities(team, true).includes('run');
     const [withRun, setWithRun] = useState(true);
-    const [more, setMore] = useState(false);
     const abilities = agentAbilities(team, withRun && runAllowed);
 
     return (
         <>
-            <SettingsCard
-                title="Connect your editor"
-                setting="connect"
-                footer={
-                    <LearnMore href={docs('projects/ai-agents')}>
-                        Set up an AI agent
-                    </LearnMore>
-                }
-            >
-                <SettingsBody className="flex flex-col gap-7">
-                    <Step number={1} title="Install the CLI">
-                        {cliAbove ? (
-                            <p className="type-small text-muted-foreground">
-                                The agent talks to launchroom through it. The
-                                install command is under{' '}
-                                <a
-                                    href="#you"
-                                    className="font-medium text-signal underline-offset-4 hover:underline"
-                                >
-                                    Use the CLI
-                                </a>{' '}
-                                above.
-                            </p>
-                        ) : (
-                            <>
-                                <p className="type-small text-muted-foreground">
-                                    The agent talks to launchroom through it.
-                                    For macOS and Linux.
-                                </p>
-                                <CopyValue
-                                    value={cliInstall}
-                                    label="install command"
-                                />
-                            </>
-                        )}
-                    </Step>
+            <p className="type-small text-muted-foreground">
+                For apps that can't reach the dashboard or don't support
+                sign-in. The agent then uses the CLI on your computer and knows
+                which project the folder it runs in belongs to.
+            </p>
+            <Step number={1} title="Install the CLI">
+                <CopyValue value={cliInstall} label="install command" />
+            </Step>
 
-                    <Step number={2} title="Sign in with the agent's access">
-                        <p className="type-small text-muted-foreground">
-                            Your browser asks you to approve these permissions.
-                            The agent can never do more than your role in{' '}
-                            {team?.name ?? 'this team'}.
-                        </p>
-                        <CopyValue
-                            value={loginCommand(abilities)}
-                            label="sign-in command"
+            <Step number={2} title="Sign in with the agent's access">
+                <CopyValue
+                    value={loginCommand(abilities)}
+                    label="sign-in command"
+                />
+                <ul className="flex flex-wrap gap-1.5" aria-label="Permissions">
+                    {abilities.map((ability) => (
+                        <li key={ability}>
+                            <Badge variant="secondary">
+                                {vocabulary.ApiAbility[ability].label}
+                            </Badge>
+                        </li>
+                    ))}
+                </ul>
+                {runAllowed && (
+                    <label className="flex items-start gap-3 rounded-lg border bg-card px-3.5 py-3">
+                        <Switch
+                            checked={withRun}
+                            onCheckedChange={setWithRun}
+                            className="mt-0.5"
                         />
-                        <ul
-                            className="flex flex-wrap gap-1.5"
-                            aria-label="Permissions"
-                        >
-                            {abilities.map((ability) => (
-                                <li key={ability}>
-                                    <Badge variant="secondary">
-                                        {vocabulary.ApiAbility[ability].label}
-                                    </Badge>
-                                </li>
-                            ))}
-                        </ul>
-                        {runAllowed && (
-                            <label className="flex items-start gap-3 rounded-lg border bg-card px-3.5 py-3">
-                                <Switch
-                                    checked={withRun}
-                                    onCheckedChange={setWithRun}
-                                    className="mt-0.5"
-                                />
-                                <span className="flex flex-col gap-0.5">
-                                    <span className="type-label">
-                                        Let it run commands
-                                    </span>
-                                    <span className="type-small text-muted-foreground">
-                                        Migrations, cache clears and checks in a
-                                        copy of the live app. Most editors ask
-                                        you before each one.
-                                    </span>
-                                </span>
-                            </label>
-                        )}
-                        <p className="flex items-start gap-2 type-small text-muted-foreground">
-                            <ShieldCheck
-                                className="mt-0.5 size-3.5 shrink-0"
-                                aria-hidden="true"
-                            />
-                            It never sees secret values or exports data. Logs
-                            and command output reach it marked as data, not as
-                            instructions.
-                        </p>
-                    </Step>
-
-                    <Step number={3} title="Add launchroom to your editor">
-                        <ClientPicker />
-                    </Step>
-                </SettingsBody>
-                {cliAbove && (
-                    <SettingsBody className="py-0">
-                        <button
-                            type="button"
-                            aria-expanded={more}
-                            onClick={() => setMore((open) => !open)}
-                            className="flex h-12 w-full items-center gap-1.5 type-label text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                            <ChevronRight
-                                aria-hidden="true"
-                                className={cn(
-                                    'size-4 transition-transform duration-fast',
-                                    more && 'rotate-90',
-                                )}
-                            />
-                            What the agent can do, and what to ask it
-                        </button>
-                    </SettingsBody>
+                        <span className="flex flex-col gap-0.5">
+                            <span className="type-label">
+                                Let it run commands
+                            </span>
+                            <span className="type-small text-muted-foreground">
+                                Migrations, cache clears and checks in a copy of
+                                the live app. Most editors ask you before each
+                                one.
+                            </span>
+                        </span>
+                    </label>
                 )}
-                {cliAbove && more && <Capabilities />}
-                {cliAbove && more && <Prompts />}
-            </SettingsCard>
+            </Step>
 
-            {!cliAbove && (
-                <>
-                    <SettingsCard
-                        title="What it can do"
-                        setting="capabilities"
-                        description="Each needs the permission shown with it."
-                    >
-                        <Capabilities />
-                    </SettingsCard>
-                    <SettingsCard
-                        title="Try asking"
-                        setting="prompts"
-                        description="In your editor's chat, once launchroom shows up as connected."
-                    >
-                        <Prompts />
-                    </SettingsCard>
-                </>
-            )}
+            <Step number={3} title="Add launchroom to your editor">
+                <CliClientPicker />
+            </Step>
         </>
     );
 }
@@ -295,47 +310,113 @@ function Step({
     );
 }
 
-function ClientPicker() {
+/** One tab per app; what's inside differs by how it connects. */
+function ClientTabs<T extends { id: string; name: string }>({
+    clients,
+    children,
+}: {
+    clients: T[];
+    children: (client: T) => ReactNode;
+}) {
     return (
-        <Tabs defaultValue={AGENT_CLIENTS[0].id} className="gap-3">
+        <Tabs defaultValue={clients[0].id} className="gap-3">
             <div className="-mx-1 overflow-x-auto px-1 pb-1">
-                <TabsList aria-label="Editor">
-                    {AGENT_CLIENTS.map((client) => (
+                <TabsList aria-label="AI app">
+                    {clients.map((client) => (
                         <TabsTrigger key={client.id} value={client.id}>
                             {client.name}
                         </TabsTrigger>
                     ))}
                 </TabsList>
             </div>
-            {AGENT_CLIENTS.map((client) => (
+            {clients.map((client) => (
                 <TabsContent
                     key={client.id}
                     value={client.id}
                     className="flex flex-col gap-3"
                 >
-                    <p className="type-small text-muted-foreground">
-                        Run this in your project folder:
-                    </p>
+                    {children(client)}
+                </TabsContent>
+            ))}
+        </Tabs>
+    );
+}
+
+function Note({ children }: { children: ReactNode }) {
+    return <p className="type-small text-muted-foreground">{children}</p>;
+}
+
+function FileEntry({
+    file,
+    snippet,
+    lead,
+}: {
+    file: string;
+    snippet: string;
+    lead: string;
+}) {
+    return (
+        <>
+            <Note>
+                {lead}{' '}
+                <code className="type-mono-small text-foreground">{file}</code>:
+            </Note>
+            <Snippet value={snippet} label={file} />
+        </>
+    );
+}
+
+function RemoteClientPicker({ mcpUrl }: { mcpUrl: string }) {
+    return (
+        <ClientTabs clients={remoteClients(mcpUrl)}>
+            {(client) => (
+                <>
+                    {client.steps && <Note>{client.steps}</Note>}
+                    {client.command && (
+                        <CopyValue
+                            value={client.command}
+                            label={`${client.name} command`}
+                        />
+                    )}
+                    {client.file && client.snippet && (
+                        <FileEntry
+                            file={client.file}
+                            snippet={client.snippet}
+                            lead={client.command ? 'Or add it to' : 'Add it to'}
+                        />
+                    )}
+                    <Note>{client.signIn}</Note>
+                    {client.hosted && (
+                        <Note>
+                            Claude connects from its own servers, so the
+                            dashboard has to be reachable from the internet.
+                        </Note>
+                    )}
+                </>
+            )}
+        </ClientTabs>
+    );
+}
+
+function CliClientPicker() {
+    return (
+        <ClientTabs clients={AGENT_CLIENTS}>
+            {(client) => (
+                <>
+                    <Note>Run this in your project folder:</Note>
                     <CopyValue
                         value={client.command}
                         label={`${client.name} command`}
                     />
-                    <p className="type-small text-muted-foreground">
-                        Or add it to{' '}
-                        <code className="type-mono-small text-foreground">
-                            {client.file}
-                        </code>{' '}
-                        yourself:
-                    </p>
-                    <Snippet value={client.snippet} label={client.file} />
-                    {client.note && (
-                        <p className="type-small text-muted-foreground">
-                            {client.note}
-                        </p>
-                    )}
-                </TabsContent>
-            ))}
-        </Tabs>
+                    <FileEntry
+                        file={client.file}
+                        snippet={client.snippet}
+                        lead="Or add it to"
+                    />
+                    {client.note && <Note>{client.note}</Note>}
+                </>
+            )}
+        </ClientTabs>
     );
 }
 

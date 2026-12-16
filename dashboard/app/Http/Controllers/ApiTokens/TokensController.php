@@ -20,9 +20,9 @@ use Inertia\Response;
 /**
  * Settings → Tokens & CLI (D124, docs/16 §1.3): one page for every way in
  * from outside the dashboard, by who uses it. For you: the CLI and your
- * personal tokens. For CI: the team's robot tokens and deploy hooks. For an
- * AI agent: the `launchroom mcp` setup. Creating stays on each card's own
- * endpoint; this only reads.
+ * personal tokens. For CI: the team's robot tokens and deploy hooks. AI
+ * apps have their own page (McpServerController). Creating stays on each
+ * card's own endpoint; this only reads.
  */
 final class TokensController extends Controller
 {

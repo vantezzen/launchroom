@@ -14,20 +14,11 @@ import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import {
-    AbilityFields,
-    startingAbilities,
-    lifetimeEnd,
-    lifetimeLabel,
-} from '@/features/api-tokens/ability-fields';
+    SignInChoices,
+    useSignInForm,
+} from '@/features/api-tokens/sign-in-choices';
 import { AuthFrame } from '@/features/auth/auth-frame';
 import { approve, deny, enter } from '@/routes/cli-login';
 import { noLayout } from '@/lib/pages';
@@ -225,16 +216,8 @@ function Approve({
     /** `launchroom login --full-access`, only mentioned. */
     requestedFullAccess: boolean;
 }) {
-    const initial = teams.find((team) => team.current) ?? teams[0];
-
-    const form = useForm({
-        team: initial?.id ?? '',
-        abilities: startingAbilities(initial, suggested),
-        fullAccess: false,
-        expiresInDays: defaultLifetime,
-    });
+    const form = useSignInForm(teams, suggested, defaultLifetime);
     const [denying, setDenying] = useState(false);
-    const team = teams.find((entry) => entry.id === form.data.team);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -242,16 +225,6 @@ function Approve({
     };
 
     const machine = login.hostname ?? 'Unknown machine';
-    const requestedLabels = requested.map(
-        (ability) =>
-            team?.abilities.find((option) => option.value === ability)?.label ??
-            ability,
-    );
-    const asked = [
-        ...(requestedFullAccess ? ['Full access'] : []),
-        ...requestedLabels,
-    ];
-
     return (
         <>
             <Head title="CLI sign-in" />
@@ -307,103 +280,15 @@ function Approve({
                         </div>
                     )}
 
-                    <div
-                        className={
-                            teams.length > 1
-                                ? 'grid items-start gap-4 sm:grid-cols-2'
-                                : 'grid gap-4'
-                        }
-                    >
-                        {teams.length > 1 && (
-                            <div className="grid gap-2">
-                                <Label htmlFor="team">Team</Label>
-                                <Select
-                                    value={form.data.team}
-                                    onValueChange={(value) => {
-                                        const next = teams.find(
-                                            (entry) => entry.id === value,
-                                        );
-                                        form.setData({
-                                            ...form.data,
-                                            team: value,
-                                            abilities: startingAbilities(
-                                                next,
-                                                suggested,
-                                            ),
-                                        });
-                                    }}
-                                >
-                                    <SelectTrigger id="team" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {teams.map((entry) => (
-                                            <SelectItem
-                                                key={entry.id}
-                                                value={entry.id}
-                                            >
-                                                {entry.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <InputError message={form.errors.team} />
-                            </div>
-                        )}
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="lifetime">
-                                Stays signed in for
-                            </Label>
-                            <Select
-                                value={String(form.data.expiresInDays)}
-                                onValueChange={(value) =>
-                                    form.setData('expiresInDays', Number(value))
-                                }
-                            >
-                                <SelectTrigger id="lifetime" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {lifetimes.map((days) => (
-                                        <SelectItem
-                                            key={days}
-                                            value={String(days)}
-                                        >
-                                            {lifetimeLabel(days)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="type-small text-muted-foreground">
-                                {lifetimeEnd(form.data.expiresInDays)}
-                            </p>
-                        </div>
-                    </div>
-
-                    {asked.length > 0 && (
-                        <p className="type-small text-muted-foreground">
-                            The CLI also asked for {asked.join(', ')}. Choose it
-                            below only if you need it.
-                        </p>
-                    )}
-
-                    <AbilityFields
-                        key={form.data.team}
-                        legend="Access"
-                        idPrefix="cli-ability"
-                        team={team}
-                        value={form.data.abilities}
-                        onChange={(abilities) =>
-                            form.setData('abilities', abilities)
-                        }
-                        fullAccess={form.data.fullAccess}
-                        onFullAccessChange={(fullAccess) =>
-                            form.setData('fullAccess', fullAccess)
-                        }
-                    >
-                        <InputError message={form.errors.abilities} />
-                    </AbilityFields>
+                    <SignInChoices
+                        form={form}
+                        teams={teams}
+                        lifetimes={lifetimes}
+                        suggested={suggested}
+                        asker="The CLI"
+                        requested={requested}
+                        requestedFullAccess={requestedFullAccess}
+                    />
 
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <Button

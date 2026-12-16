@@ -60,7 +60,7 @@ func (s *server) getMetrics(ctx context.Context, _ *mcp.Request, in MetricsIn) (
 	}
 	a, err := c.client.Analytics(ctx, t.Environment.ID, serviceID, rng)
 	if err != nil {
-		return MetricsOut{}, "", explain(err)
+		return MetricsOut{}, "", c.explain(err)
 	}
 	a.Services, a.Paths, a.Deploys = nonNil(a.Services), nonNil(a.Paths), nonNil(a.Deploys)
 	top := a.Paths
@@ -139,7 +139,7 @@ func (s *server) decodeRay(ctx context.Context, _ *mcp.Request, in RayIn) (RayOu
 	}
 	tr, err := c.client.DecodeTrace(ctx, value)
 	if err != nil {
-		return RayOut{}, "", explain(err)
+		return RayOut{}, "", c.explain(err)
 	}
 	out := RayOut{Trace: tr, Logs: []api.LogEntry{}}
 	if (in.IncludeLogs == nil || *in.IncludeLogs) && tr.Service != nil && tr.LogsFrom != nil && tr.LogsTo != nil {
@@ -230,7 +230,7 @@ func (s *server) listPreviews(ctx context.Context, _ *mcp.Request, in PreviewsIn
 	}
 	list, err := c.client.OpenPreviews(ctx, projectID, in.PR, in.OpenOnly)
 	if err != nil {
-		return PreviewsOut{}, "", explain(err)
+		return PreviewsOut{}, "", c.explain(err)
 	}
 	out := PreviewsOut{Previews: nonNil(list)}
 	var b, titles strings.Builder
@@ -284,7 +284,7 @@ func (s *server) waitForPreview(ctx context.Context, req *mcp.Request, in WaitPr
 	for {
 		list, err := c.client.Previews(ctx, projectID, in.PR)
 		if err != nil {
-			return WaitPreviewOut{}, "", explain(err)
+			return WaitPreviewOut{}, "", c.explain(err)
 		}
 		if len(list) == 0 {
 			return WaitPreviewOut{}, "", mcp.Errorf("No preview for pull request #%d in this project (previews may be off, or it was opened before they were on).", in.PR)

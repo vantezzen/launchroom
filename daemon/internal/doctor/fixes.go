@@ -26,7 +26,7 @@ const (
 	// (creates, starts or recreates it from compose.yml and .env).
 	FixStart FixID = "start"
 	// FixRestart restarts an unhealthy dashboard, horizon, reverb,
-	// scheduler, zot or headscale container. Never postgres or valkey.
+	// scheduler, mcp, zot or headscale container. Never postgres or valkey.
 	FixRestart FixID = "restart"
 	// FixClearScheduleLocks clears the scheduler's overlap locks.
 	FixClearScheduleLocks FixID = "clear-schedule-locks"

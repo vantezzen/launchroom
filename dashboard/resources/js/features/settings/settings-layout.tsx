@@ -133,13 +133,13 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         'passkey',
                     ],
                 },
-                // D124 (docs/16 §1.3): the CLI, personal and robot tokens,
-                // deploy hooks and AI agents on one page, by who uses them.
+                // D124 (docs/16 §1.3): the CLI, personal and robot tokens and
+                // deploy hooks on one page, by who uses them.
                 {
                     id: 'tokens',
                     label: 'Tokens & CLI',
                     icon: KeyRound,
-                    summary: 'CLI, CI tokens and AI agents',
+                    summary: 'CLI, your tokens and CI',
                     keywords: [
                         'cli',
                         'token',

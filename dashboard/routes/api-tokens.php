@@ -7,6 +7,7 @@ use App\Http\Controllers\ApiTokens\ApiDocsController;
 use App\Http\Controllers\ApiTokens\ApiTokenController;
 use App\Http\Controllers\ApiTokens\CliLoginController;
 use App\Http\Controllers\ApiTokens\DeployHookController;
+use App\Http\Controllers\ApiTokens\McpServerController;
 use App\Http\Controllers\ApiTokens\RobotTokenController;
 use App\Http\Controllers\ApiTokens\TokensController;
 use Illuminate\Support\Facades\Route;
@@ -26,8 +27,8 @@ Route::post('api/v1/hooks/{hook}', DeployHookCallController::class)
     ->name('deploy-hooks.call');
 
 Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
-    // Settings → Tokens & CLI (D124): one page for personal tokens, robot tokens,
-    // deploy hooks and AI agents. The three old pages redirect to its cards.
+    // Settings → Tokens & CLI (D124): one page for personal tokens, robot tokens and
+    // deploy hooks. The old pages redirect to its cards.
     Route::get('settings/tokens', TokensController::class)->name('tokens');
     Route::permanentRedirect('settings/api-tokens', '/settings/tokens#you')->name('api-tokens.index');
     Route::post('settings/api-tokens', [ApiTokenController::class, 'store'])
@@ -36,8 +37,9 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::delete('settings/api-tokens/{apiToken}', [ApiTokenController::class, 'destroy'])
         ->name('api-tokens.destroy');
 
-    // Settings → Tokens & CLI (For an AI agent) (docs/16 §7.6): connect an editor's agent through `launchroom mcp`.
-    Route::permanentRedirect('settings/ai-agents', '/settings/tokens#agents')->name('ai-agents');
+    // MCP in the sidebar (docs/16 §7.7). `/mcp` itself is the MCP server.
+    Route::get('mcp-server', McpServerController::class)->name('mcp-server');
+    Route::permanentRedirect('settings/ai-agents', '/mcp-server')->name('ai-agents');
 
     // Settings → Tokens & CLI (For CI) (docs/16 §1.4): team-owned, `{robotToken}` binds the team's robot tokens only.
     Route::permanentRedirect('settings/robot-tokens', '/settings/tokens#ci')->name('robot-tokens.index');

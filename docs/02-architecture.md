@@ -28,6 +28,7 @@
 | **dashboard** | Laravel 13, Inertia 3, React 19, FrankenPHP | control-plane host | All user intent and state: teams, projects, environments, services, variables, domains, deployments, servers. Computes desired state per server. Scheduler (placement). GitHub integration. Registry token issuer. |
 | **horizon** | Laravel Horizon | control-plane host | Queue workers: webhook processing, deployment orchestration steps, desired-state recomputation, GitHub status updates, cleanup jobs. |
 | **reverb** | Laravel Reverb | control-plane host | Browser realtime (status, logs, staged-change counts, presence). Daemon nudges ("your desired state changed", "a task is waiting"). |
+| **mcp** | Go (`launchroom-mcp`, in the dashboard image) | control-plane host | The MCP server at `<dashboard>/mcp` for AI apps. Passes each request's own token to the public API; no keys, no state ([16](16-api-and-cli.md) §7.7, D165). |
 | **postgres** | PostgreSQL 17/18 | control-plane host | Source of truth. Backed up by launchroom itself. |
 | **valkey** | Valkey (Redis-compatible) | control-plane host | Queues, cache, locks, Reverb scaling, log fan-out buffers. |
 | **zot** | Zot registry | control-plane host | App images, BuildKit registry cache, mirrors of base images (Railpack builder/runtime, Postgres, Caddy…). |
@@ -105,7 +106,7 @@ Roles are chosen at enrollment (join token) and can be changed later on Servers 
  DNS: *.apps.example.com → VPS   (or <svc>-<env>.<ip>.sslip.io until a domain is set)
  ┌──────────────────────────── VPS, ~/launchroom ────────────────────────────┐
  │ caddy (edge) ──▶ app containers on per-project networks                    │
- │ dashboard, horizon, reverb, scheduler, postgres, valkey, zot               │
+ │ dashboard, horizon, reverb, scheduler, mcp, postgres, valkey, zot          │
  │ daemon (roles: edge, runtime, build)  ·  buildkitd started on demand        │
  │ headscale: disabled                                                       │
  └───────────────────────────────────────────────────────────────────────────┘
@@ -120,7 +121,7 @@ No mesh and no extra moving parts. Builds run locally. On servers with less than
 | dockerd-guard, launchroomd | -900 | |
 | dashboard, horizon | -500 | 192m each |
 | reverb, scheduler | -500 | |
-| zot, headscale | -200 | |
+| zot, headscale, mcp | -200 | |
 | BuildKit | +1000 ([04](04-build-and-deploy.md) §5.2) | |
 
 Rootless Docker can't set negative values; there the guard and launchroomd get 0 and the doctor warns. A positive score for app containers on the control-plane host (300, databases 100) through the policy floor is planned, not built.

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ func (s *server) listCommands(ctx context.Context, _ *mcp.Request, in Where) (Co
 	}
 	cat, err := c.client.Commands(ctx, t.Environment.ID, t.Service.ID)
 	if err != nil {
-		return CommandsOut{}, "", explain(err)
+		return CommandsOut{}, "", c.explain(err)
 	}
 	cat.Commands = nonNil(cat.Commands)
 	var b strings.Builder
@@ -114,7 +115,7 @@ func (s *server) runCommand(ctx context.Context, req *mcp.Request, in RunCommand
 	if in.Name != "" {
 		cat, err := c.client.Commands(ctx, t.Environment.ID, t.Service.ID)
 		if err != nil {
-			return RunOut{}, "", explain(err)
+			return RunOut{}, "", c.explain(err)
 		}
 		var found *api.Command
 		for i := range cat.Commands {
@@ -131,7 +132,7 @@ func (s *server) runCommand(ctx context.Context, req *mcp.Request, in RunCommand
 	}
 	run, err := c.client.StartCommandRun(ctx, t.Environment.ID, t.Service.ID, api.StartCommandRunRequest{Argv: in.Argv, Name: in.Name, TimeoutSeconds: in.TimeoutSeconds})
 	if err != nil {
-		return RunOut{}, "", explain(err)
+		return RunOut{}, "", c.explain(err)
 	}
 	if in.Wait != nil && !*in.Wait {
 		out := RunOut{Run: run, Output: []api.CommandOutputLine{}}
@@ -139,12 +140,12 @@ func (s *server) runCommand(ctx context.Context, req *mcp.Request, in RunCommand
 	}
 	out, err := s.followRun(ctx, req, c, run)
 	if err != nil {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && !errors.Is(context.Cause(ctx), mcp.ErrDisconnected) {
 			// The person or client stopped the call: stop the command this
-			// call started too, on a fresh context (ctx is done).
-			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			// call started too, on a context that isn't done.
+			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			_, _ = c.client.CancelCommandRun(stop, run.ID) //nolint:contextcheck // ctx is cancelled; the cancel must still reach the server
+			_, _ = c.client.CancelCommandRun(stop, run.ID)
 		}
 		return RunOut{}, "", err
 	}
@@ -160,7 +161,7 @@ func (s *server) followRun(ctx context.Context, req *mcp.Request, c *conn, run a
 	for {
 		lines, meta, err := c.client.CommandRunOutput(ctx, run.ID, cursor)
 		if err != nil {
-			return out, explain(err)
+			return out, c.explain(err)
 		}
 		if len(lines) > 0 {
 			out.OutputLines += len(lines)
@@ -185,7 +186,7 @@ func (s *server) followRun(ctx context.Context, req *mcp.Request, c *conn, run a
 		}
 		next, err := c.client.CommandRun(ctx, run.ID)
 		if err != nil {
-			return out, explain(err)
+			return out, c.explain(err)
 		}
 		if next.Status != out.Run.Status {
 			req.Progress(fmt.Sprintf("%s: %s", run.ID, words(next.Status)))
@@ -283,7 +284,7 @@ func (s *server) getCommandRun(ctx context.Context, _ *mcp.Request, in CommandRu
 	}
 	run, err := c.client.CommandRun(ctx, in.Run)
 	if err != nil {
-		return CommandRunOut{}, "", explain(err)
+		return CommandRunOut{}, "", c.explain(err)
 	}
 	limit := in.Limit
 	if limit == 0 {
@@ -293,7 +294,7 @@ func (s *server) getCommandRun(ctx context.Context, _ *mcp.Request, in CommandRu
 		return c.client.CommandRunOutput(ctx, run.ID, cursor)
 	}, func(l api.CommandOutputLine) int { return l.Number }, in.After, limit)
 	if err != nil {
-		return CommandRunOut{}, "", explain(err)
+		return CommandRunOut{}, "", c.explain(err)
 	}
 	for i := range w.lines {
 		w.lines[i].Text = clip(w.lines[i].Text)
@@ -325,7 +326,7 @@ func (s *server) cancelCommandRun(ctx context.Context, _ *mcp.Request, in Cancel
 	}
 	run, err := c.client.CancelCommandRun(ctx, in.Run)
 	if err != nil {
-		return CancelRunOut{}, "", explain(err)
+		return CancelRunOut{}, "", c.explain(err)
 	}
 	return CancelRunOut{Run: run}, fmt.Sprintf("%s is %s.\n", run.ID, words(run.Status)), nil
 }

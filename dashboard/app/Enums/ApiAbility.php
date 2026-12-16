@@ -115,6 +115,17 @@ enum ApiAbility: string
     }
 
     /**
+     * What an AI agent needs for the whole deploy → diagnose → fix loop
+     * (docs/16 §7.6): the MCP server's OAuth scopes and the AI agents card.
+     *
+     * @return list<self>
+     */
+    public static function forAiAgents(): array
+    {
+        return [self::Read, self::Deploy, self::Fix, self::EnvRead, self::EnvWrite, self::Run];
+    }
+
+    /**
      * @return list<string>
      */
     public static function values(): array

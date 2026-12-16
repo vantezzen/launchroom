@@ -24,11 +24,12 @@ var APIAbilityValues = []string{APIAbilityRead, APIAbilityDeploy, APIAbilityEnvR
 const (
 	APITokenClientDashboard = "dashboard"
 	APITokenClientCli       = "cli"
+	APITokenClientMcp       = "mcp"
 	APITokenClientRobot     = "robot"
 )
 
 // APITokenClientValues lists every APITokenClient value in the API's order.
-var APITokenClientValues = []string{APITokenClientDashboard, APITokenClientCli, APITokenClientRobot}
+var APITokenClientValues = []string{APITokenClientDashboard, APITokenClientCli, APITokenClientMcp, APITokenClientRobot}
 
 // AnalyticsRange values (components.schemas.AnalyticsRange).
 const (

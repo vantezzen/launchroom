@@ -11,10 +11,10 @@ use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Data;
 
 /**
- * Approving a CLI sign-in: into which of the member's teams, with which
+ * Approving a sign-in of the CLI or an AI app (docs/16 §4, §7.7): into which of the member's teams, with which
  * abilities and for how long.
  */
-final class ApproveCliLoginInput extends Data
+final class ApproveSignInInput extends Data
 {
     /**
      * @param  list<string>  $abilities  ApiAbility values (ignored with full access)

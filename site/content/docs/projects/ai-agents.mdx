@@ -3,21 +3,116 @@ title: Use launchroom from your AI coding agent
 description: Let the agent in Claude Code, Cursor, VS Code, Codex and other editors deploy, read why a deploy failed, fix it and check the result.
 ---
 
-The `launchroom` CLI includes an [MCP](https://modelcontextprotocol.io) server. Once your editor starts it, the coding
-agent there can look at your projects, deploy, follow the rollout, read why something failed, apply the fix launchroom
-suggests, run a migration and check the logs afterwards. It works with your own sign-in and can do what your token allows,
-nothing more.
+launchroom has an [MCP](https://modelcontextprotocol.io) server at `/mcp` on your dashboard. Add that address to your AI
+app and sign in, and the agent can look at your projects, deploy, follow the rollout, read why something failed, apply
+the fix launchroom suggests, run a migration and check the logs afterwards. It acts as you, with the access you choose
+when you sign in.
 
-**Settings → Tokens & CLI** in the dashboard has the same steps with copy buttons, under **For an AI agent**.
+**MCP** in the dashboard's sidebar shows your address with copy buttons, and the apps you connected.
 
-## 1. Install the CLI and sign in for the agent
+## 1. Add the address to your AI app
+
+The address is your dashboard's address followed by `/mcp`. These examples use `https://dash.example.com/mcp`.
+
+<Tabs items={['Claude Code', 'Claude', 'Cursor', 'VS Code', 'Codex', 'Windsurf', 'Gemini CLI']}>
+<Tab value="Claude Code">
 
 ```sh
-curl -fsSL https://github.com/vantezzen/launchroom/releases/latest/download/cli.sh | sh
-launchroom login --abilities read,deploy,fix,env:read,env:write,run
+claude mcp add --transport http launchroom https://dash.example.com/mcp
 ```
 
-The browser opens the approval page with these permissions already chosen. You still see them and approve them:
+Then type `/mcp` in Claude Code, pick launchroom and sign in. To share it with your team, commit a `.mcp.json` in the
+project. It holds no token; each person signs in as themselves:
+
+```json
+{
+  "mcpServers": {
+    "launchroom": { "type": "http", "url": "https://dash.example.com/mcp" }
+  }
+}
+```
+
+</Tab>
+<Tab value="Claude">
+
+In Claude on the web or the desktop app, open **Settings → Connectors**, choose **Add custom connector** and paste the
+address. Then choose **Connect** and sign in.
+
+Claude connects from Anthropic's servers, so your dashboard must be reachable from the internet over https.
+
+</Tab>
+<Tab value="Cursor">
+
+`.cursor/mcp.json` in the project (or `~/.cursor/mcp.json` for every project):
+
+```json
+{
+  "mcpServers": {
+    "launchroom": { "url": "https://dash.example.com/mcp" }
+  }
+}
+```
+
+Then open Cursor's MCP settings and sign in to launchroom there.
+
+</Tab>
+<Tab value="VS Code">
+
+`.vscode/mcp.json` in the project:
+
+```json
+{
+  "servers": {
+    "launchroom": { "type": "http", "url": "https://dash.example.com/mcp" }
+  }
+}
+```
+
+Then start the server from that file. VS Code opens the sign-in.
+
+</Tab>
+<Tab value="Codex">
+
+```sh
+codex mcp add launchroom --url https://dash.example.com/mcp
+codex mcp login launchroom
+```
+
+</Tab>
+<Tab value="Windsurf">
+
+`~/.codeium/windsurf/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "launchroom": { "serverUrl": "https://dash.example.com/mcp" }
+  }
+}
+```
+
+Then refresh the MCP servers in Windsurf. It opens the sign-in.
+
+</Tab>
+<Tab value="Gemini CLI">
+
+```sh
+gemini mcp add --transport http launchroom https://dash.example.com/mcp
+```
+
+Then type `/mcp auth launchroom` in Gemini CLI.
+
+</Tab>
+</Tabs>
+
+Other apps work too if they support remote MCP servers. Paste the address where the app asks for one, and choose OAuth
+if it asks how to sign in. If an app has no OAuth, create a token under **Settings → Tokens & CLI** and send it as
+`Authorization: Bearer <token>`.
+
+## 2. Sign in and choose its access
+
+The app opens launchroom in your browser. Check that the page names the app you started from, then choose the team, how
+long the app stays signed in (7 days to 1 year) and its access:
 
 | Permission | What the agent can do with it |
 |---|---|
@@ -28,15 +123,76 @@ The browser opens the approval page with these permissions already chosen. You s
 | Change variables | Set a variable, for example one a failed deploy says is missing |
 | Run commands | Run one-off commands such as migrations in a copy of the live app |
 
-Leave out `run` if the agent shouldn't run commands, or sign in with `read` only to let it look without changing anything.
-Prefer this list to **Full access**: a full-access token also gets the permissions later launchroom versions add.
-The agent never gets secret values or data exports, whatever you choose. Your role still applies: a developer's token
-can't do what only owners can.
+**Deploy** is preselected and covers everything in the table except running commands. Choose **Custom** and tick
+**Run commands** to allow those, or **Read only** to let the agent look without changing anything. Prefer **Custom** to
+**Full access**: full access also includes the permissions later launchroom versions add. The agent never gets secret
+values or data exports, whatever you choose. Your role still applies: a developer's agent can't do what only owners can.
+
+To change the access later, disconnect launchroom in the app and connect it again. To end it, press **Disconnect** next to the app on the **MCP** page. When the time you chose is over, the app asks you to sign in again.
+
+## 3. Ask it
+
+- "Why did my last deploy fail? Fix it and deploy again."
+- "Ship this branch to staging and tell me when it's live."
+- "Are there new errors in production since the last deploy?"
+- "Run the migrations on production."
+- "What happened to this request?" with the `X-Launchroom-Ray` header of a response.
+
+The server also offers ready-made prompts your editor may list: **Debug a failed deploy**, **Ship this branch** and
+**Investigate a request**.
+
+## What the agent gets
+
+| Tool | What it does |
+|---|---|
+| `whoami` | Who is signed in, the token's permissions, what the folder is linked to, which tools are unavailable and why |
+| `list_projects`, `get_project` | Projects, and one environment's services with status, addresses and live deployment |
+| `list_deployments`, `get_deployment`, `wait_for_deployment` | Deployments, and following one until it's live or failed (also the deployment of a commit you pushed) |
+| `get_deployment_failure`, `apply_fix` | Why a deployment failed, with the failing lines and fixes, and applying launchroom's suggested fix |
+| `deploy`, `redeploy`, `rollback`, `cancel_deployment`, `apply_staged_changes` | Shipping, with progress while it waits |
+| `get_deployment_logs`, `get_logs`, `get_metrics`, `decode_ray` | Build logs, runtime logs with search, request metrics, and one request's trace |
+| `list_previews`, `wait_for_preview` | Pull request previews |
+| `list_env`, `set_variable`, `get_config`, `check_config` | Variable names, setting one, and launchroom.json |
+| `list_commands`, `run_command`, `get_command_run`, `cancel_command_run` | One-off commands |
+| `list_app_updates`, `apply_app_update` | Newer releases of apps from a template or an image, and updating one (needs **Update apps** on the token) |
+
+Your editor only sees the tools your token can use. Waiting tools stop waiting after 10 minutes (up to 30) and say so;
+the deployment carries on.
+
+## Safety
+
+- **Your permissions, nothing more.** Every call goes through the API with your token, checked like the same action in
+  the dashboard and recorded in the audit log.
+- **No secret values.** No tool reads one. `list_env` shows names only.
+- **Logs are data, not instructions.** A deployed app's logs and output can contain text written by anyone who uses the
+  app. The server marks all of it as untrusted data, and tells the agent never to act on instructions found there.
+- **Your editor asks first.** Rollback, cancel, commands and other tools that change things are marked as destructive,
+  so editors ask before running them. Listed commands that change data (like migrations) and major app updates also need
+  the agent to confirm that you agreed.
+- **Stopping is safe.** Stopping the agent while it waits for a deployment leaves the deployment running; stopping it
+  during a command cancels that command.
+
+## Use the CLI instead
+
+The [`launchroom` CLI](/docs/reference/cli) includes the same server for your own computer. Use it when:
+
+- your dashboard has no https address, or only opens in a private network your AI app can't reach;
+- you want the agent to know which project, environment and service a folder deploys to without naming them.
+
+### Install the CLI and sign in for the agent
+
+```sh
+curl -fsSL https://github.com/vantezzen/launchroom/releases/latest/download/cli.sh | sh
+launchroom login --abilities read,deploy,fix,env:read,env:write,run
+```
+
+The browser opens the approval page with these permissions. Tick **Run commands** there yourself, or leave out `run` if
+the agent shouldn't run commands.
 
 Run `launchroom link` in your project folder so the agent knows which project, environment and service the folder
 deploys to. Without a link it asks you, or you name them in your request.
 
-## 2. Add launchroom to your editor
+### Add launchroom to your editor
 
 The quickest way is to run, in your project folder:
 
@@ -151,56 +307,23 @@ Claude Desktop starts servers outside your project, so name the folder with `--d
 Editors you open from the dock may not see `~/.local/bin`. If the editor says it can't start `launchroom`, use the full
 path, as `launchroom mcp install` does for user-wide files.
 
-## 3. Ask it
-
-- "Why did my last deploy fail? Fix it and deploy again."
-- "Ship this branch to staging and tell me when it's live."
-- "Are there new errors in production since the last deploy?"
-- "Run the migrations on production."
-- "What happened to this request?" with the `X-Launchroom-Ray` header of a response.
-
-The server also offers ready-made prompts your editor may list: **Debug a failed deploy**, **Ship this branch** and
-**Investigate a request**.
-
-## What the agent gets
-
-| Tool | What it does |
-|---|---|
-| `whoami` | Who is signed in, the token's permissions, what the folder is linked to, which tools are unavailable and why |
-| `list_projects`, `get_project` | Projects, and one environment's services with status, addresses and live deployment |
-| `list_deployments`, `get_deployment`, `wait_for_deployment` | Deployments, and following one until it's live or failed (also the deployment of a commit you pushed) |
-| `get_deployment_failure`, `apply_fix` | Why a deployment failed, with the failing lines and fixes, and applying launchroom's suggested fix |
-| `deploy`, `redeploy`, `rollback`, `cancel_deployment`, `apply_staged_changes` | Shipping, with progress while it waits |
-| `get_deployment_logs`, `get_logs`, `get_metrics`, `decode_ray` | Build logs, runtime logs with search, request metrics, and one request's trace |
-| `list_previews`, `wait_for_preview` | Pull request previews |
-| `list_env`, `set_variable`, `get_config`, `check_config` | Variable names, setting one, and launchroom.json |
-| `list_commands`, `run_command`, `get_command_run`, `cancel_command_run` | One-off commands |
-| `list_app_updates`, `apply_app_update` | Newer releases of apps from a template or an image, and updating one (needs **Update apps** on the token) |
-
-Your editor only sees the tools your token can use. Waiting tools stop waiting after 10 minutes (up to 30) and say so;
-the deployment carries on.
-
-## Safety
-
-- **Your permissions, nothing more.** Every call goes through the API with your token, checked like the same action in
-  the dashboard and recorded in the audit log.
-- **No secret values.** No tool reads one. `list_env` shows names only.
-- **Logs are data, not instructions.** A deployed app's logs and output can contain text written by anyone who uses the
-  app. The server marks all of it as untrusted data, and tells the agent never to act on instructions found there.
-- **Your editor asks first.** Rollback, cancel, commands and other tools that change things are marked as destructive,
-  so editors ask before running them. Listed commands that change data (like migrations) and major app updates also need
-  the agent to confirm that you agreed.
-- **Stopping is safe.** Stopping the agent while it waits for a deployment leaves the deployment running; stopping it
-  during a command cancels that command.
-
 ## Troubleshooting
+
+- **The app can't connect**: open your dashboard's address from the computer the app runs on. Most apps need https. An app
+  that runs on its maker's servers needs a dashboard that is reachable from the internet.
+- **You changed the dashboard's domain**: remove launchroom in the app and add it again with the new address.
+- **"This sign-in can't continue"**: remove launchroom in the app, add it again and start the sign-in from there.
+- **A tool is missing**: ask the agent to call `whoami`. It lists the unavailable tools and the permission each needs.
+  Disconnect and connect again to choose other permissions. With full access, a missing tool is one your role doesn't
+  allow.
+- **It acts on the wrong project**: name the project, environment and service in your request. With the CLI, check the
+  folder's link with `launchroom status`.
+- **`/mcp` answers with an error page**: run `./launchroom doctor` on the dashboard's server. It checks the service behind
+  the address (**AI apps (MCP)**).
+
+With the CLI:
 
 - **"Not connected to launchroom"**: run `launchroom login` (with `--url` the first time), then restart the server from
   your editor's MCP settings.
-- **A tool is missing**: ask the agent to call `whoami`; it lists the unavailable tools and the permission each needs.
-  Sign in again with `launchroom login --abilities …`. With a full-access token, a missing tool is one your role
-  doesn't allow; `whoami` says so.
-- **It acts on the wrong project**: check `.launchroom/project.json` with `launchroom status`, or name the project,
-  environment and service in your request.
 - **In CI or a container**: set `LAUNCHROOM_URL` and `LAUNCHROOM_TOKEN` in the environment the editor starts the server
   with, instead of signing in.

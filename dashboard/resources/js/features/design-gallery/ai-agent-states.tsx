@@ -39,8 +39,9 @@ function team(
     };
 }
 
-const INSTALL =
+const CLI_INSTALL =
     'curl -fsSL https://github.com/vantezzen/launchroom/releases/latest/download/cli.sh | sh';
+const MCP_URL = 'https://launchroom.example.com/mcp';
 
 function Frame({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -52,9 +53,9 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * Settings → Tokens & CLI (For an AI agent) (docs/16 §7.6): an owner (every permission, the
- * "Let it run commands" switch), a developer (no commands) and a viewer
- * (read only).
+ * The MCP page's setup (docs/16 §7.6): an owner (under the CLI, every
+ * permission and the "Let it run commands" switch), a developer (no
+ * commands) and a viewer whose dashboard has no HTTPS yet.
  */
 export default function AiAgentStates() {
     return (
@@ -65,7 +66,8 @@ export default function AiAgentStates() {
                         'owner',
                         LABELS.map(([value]) => value),
                     )}
-                    cliInstall={INSTALL}
+                    mcpUrl={MCP_URL}
+                    cliInstall={CLI_INSTALL}
                 />
             </Frame>
             <Frame label="A developer: commands aren't available to the role">
@@ -77,13 +79,15 @@ export default function AiAgentStates() {
                         'env:write',
                         'fix',
                     ])}
-                    cliInstall={INSTALL}
+                    mcpUrl={MCP_URL}
+                    cliInstall={CLI_INSTALL}
                 />
             </Frame>
-            <Frame label="A viewer: read only">
+            <Frame label="A viewer on a dashboard without HTTPS">
                 <AgentSetup
                     team={team('viewer', ['read'])}
-                    cliInstall={INSTALL}
+                    mcpUrl="http://203.0.113.7:8080/mcp"
+                    cliInstall={CLI_INSTALL}
                 />
             </Frame>
         </div>

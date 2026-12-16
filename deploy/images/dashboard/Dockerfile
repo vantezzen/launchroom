@@ -12,7 +12,8 @@
 #               ships composer and Node so `vite` (and its wayfinder plugin, which
 #               calls `php artisan`) can run in the same image.
 #   production  Code, vendor (no dev deps) and built assets baked in. The same
-#               image runs web, horizon, reverb and scheduler (see entrypoint.sh).
+#               image runs web, horizon, reverb and scheduler (see entrypoint.sh),
+#               and the MCP server (launchroom-mcp, a Go binary of cli/).
 #
 # Multi-arch (`docker buildx build --platform linux/amd64,linux/arm64`): the
 # platform-independent work (composer install, the Vite build) runs once, on
@@ -26,6 +27,8 @@
 ARG FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.4-trixie@sha256:b32a81ad4db40b528ada04087f47e22833f260266e73b3d88c62fd54e2a29aa6
 ARG COMPOSER_IMAGE=composer:2@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac
 ARG NODE_IMAGE=node:24-trixie-slim@sha256:7f486cabe892bff8fef04c0f7da8dba84a560be3e4e2740b7a86afc57ebec315
+# A copy of deploy/pins.env (deploy/release/check-pins.sh).
+ARG GO_IMAGE=golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 
 # PHP extensions on top of the FrankenPHP defaults (sodium ships with the base
 # image; install-php-extensions skips what exists). One list for base and
@@ -162,6 +165,19 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-audit --no-fund \
     && npm run build
 
+# mcp: the MCP server at /mcp (docs/16 §7.7), cross-compiled from the CLI's
+# module (standard library and this repository only).
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS mcp
+
+WORKDIR /src/cli
+COPY cli/go.mod cli/go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY cli/ ./
+ARG TARGETOS TARGETARCH VERSION=0.0.0-dev
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/launchroom-mcp ./cmd/launchroom-mcp
+
 FROM base AS production
 
 ARG UID=1000
@@ -187,6 +203,8 @@ COPY --chown=root:root deploy/daemon/compose.yml /var/www/install/daemon-compose
 # Protocol schemas: every rendered NodeState is validated against them before
 # it is published (launchroom.protocol.schema_path, NodeStateValidator).
 COPY --chown=root:root protocol/schema/v1 /var/www/protocol/schema/v1
+
+COPY --from=mcp --chmod=0755 /out/launchroom-mcp /usr/local/bin/launchroom-mcp
 
 # Code is root-owned and read-only for the runtime user; only storage/ and
 # bootstrap/cache are writable.

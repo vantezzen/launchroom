@@ -192,6 +192,10 @@ services:
     <<: *dashboard
     cpus: 2
     mem_limit: 1g
+    environment:
+      <<: *dashboard-env
+      # As in production: AI apps' /mcp (answers 502 until `make up-mcp`).
+      CADDY_SERVER_EXTRA_DIRECTIVES: reverse_proxy /mcp mcp:8090
     # FrankenPHP classic mode serving public/ on :8000 (image CMD).
     ports:
       - 127.0.0.1:${LR_DEV_DASHBOARD_PORT:-8000}:8000
@@ -322,6 +326,32 @@ services:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
       interval: 10s
       timeout: 3s
+      retries: 6
+
+  # The MCP server (profile "mcp", `make up-mcp`, docs/16 §7.7), compiled from
+  # cli/ on start: http://localhost:8000/mcp through the dashboard. Restart it
+  # after changing Go code.
+  mcp:
+    image: launchroom-dev-go:dev
+    pull_policy: never
+    labels: *labels
+    profiles: [mcp]
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 1g
+    working_dir: /src/cli
+    command: ["go", "run", "./cmd/launchroom-mcp"]
+    environment:
+      LAUNCHROOM_MCP_API_URL: http://dashboard:8000
+    volumes:
+      - ../cli:/src/cli:ro
+      - go-mod:/go/pkg/mod
+      - go-build:/home/launchroom/.cache/go-build
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 90s
       retries: 6
 
   # Dev-only Forgejo (profile "forgejo", `make up-forgejo`, docs/19 §8): a real

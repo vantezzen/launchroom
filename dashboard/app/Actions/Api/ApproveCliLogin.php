@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Api;
 
 use App\Actions\Audit\RecordAuditEvent;
-use App\Data\Api\ApproveCliLoginInput;
+use App\Data\Api\ApproveSignInInput;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\ApiTokenClient;
@@ -30,7 +30,7 @@ final readonly class ApproveCliLogin
         private RecordAuditEvent $audit,
     ) {}
 
-    public function handle(CliLoginRequest $request, User $user, ApproveCliLoginInput $input, AuditActor $actor): CliLoginRequest
+    public function handle(CliLoginRequest $request, User $user, ApproveSignInInput $input, AuditActor $actor): CliLoginRequest
     {
         $team = Team::query()
             ->where('public_id', $input->team)
