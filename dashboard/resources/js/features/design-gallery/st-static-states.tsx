@@ -189,6 +189,7 @@ const detail = {
         probationUntil: null,
         title: null,
         rolledBackBecause: null,
+        preview: null,
     },
     projectName: 'acme',
     revision: 7,

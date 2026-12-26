@@ -4,6 +4,13 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### CPU steal, disk wait and the server test (2026-12-21, D168)
+
+Additive. New daemon features `hostSteal` and `serverTest`, always announced.
+
+- `Report.metrics.host[].stealPct?` and `iowaitPct?` (`hostSteal`): the share of all CPUs' time the hypervisor gave to other guests (`/proc/stat` steal) and the share spent idle with disk I/O outstanding (iowait), 0–100, minute averages. `cpuPct` keeps its meaning (everything but idle and iowait, so steal is part of it) for dashboards that don't read the new fields.
+- Task `server_test` (`serverTest`), spec `{}`: about a minute of CPU and disk measurements in launchroomd's own code (no containers, no external tools), one at a time per server, phases and sizes fixed by launchroomd. Result `serverTest` (`ServerTestResult`): `startedAt`, `durationMs`, `arch`, `cpu {cores, singleMbps, allMbps, singleSpreadPct, stealPct?}`, `disk {writeMbps?, readMbps?, randomReadIops?, fsyncP50Ms?, fsyncP99Ms?}`, `diskSkipped?` (`low_space`, `failed`).
+
 ### Keyed build secrets hash (2026-12-14)
 
 Not breaking (same field, same shape).

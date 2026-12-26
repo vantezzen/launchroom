@@ -11,7 +11,8 @@ import (
 func TestPrintSystemImages(t *testing.T) {
 	var out bytes.Buffer
 	printSystemImages(&out)
-	want := "buildkit=" + policy.BuildkitImageDigest + "\n" +
+	want := "browser=" + policy.BrowserImageDigest + "\n" +
+		"buildkit=" + policy.BuildkitImageDigest + "\n" +
 		"caddy=" + policy.DefaultSystemImageDigests[names.SystemCaddy][0] + "\n" +
 		"files=" + policy.FilesImageDigest + "\n" +
 		"tailscale=" + policy.TailscaleImageDigest + "\n"

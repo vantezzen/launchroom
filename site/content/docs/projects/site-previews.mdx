@@ -1,0 +1,36 @@
+---
+title: Site previews
+description: A picture of each live site on its project card, taken by one of your servers a minute after a deployment goes live.
+---
+
+A minute after a deployment goes live, launchroom takes a picture of its home page and shows it on the project card and
+on preview environment cards. The picture shows the address the card names, so you can check at a glance that the right
+page is live.
+
+## How the picture is taken
+
+One of your servers opens `https://<your domain>/` in a browser that runs for a few seconds and is removed afterwards:
+
+- 1440 × 900 pixels at double resolution, light mode, once the page stops loading or after 10 seconds.
+- The browser can reach the public internet only. It can't reach your servers' private networks, other apps on the
+  server or the cloud provider's metadata service.
+- A server with less than 1.5 GB of memory, or one that is busy or low on disk space, skips the picture.
+- It needs up to 1 GB of memory and one CPU core for those seconds, and downloads the browser image (about 230 MB) the
+  first time.
+
+When no picture can be taken, launchroom uses the page's share image (`og:image`), else its icon and title.
+
+## What is never captured
+
+Environments that only team members can open (preview protection or environment protection) and domains with an IP
+allow-list are never opened. Their cards say "Protected, no preview".
+
+## Where pictures are kept
+
+Pictures are stored by the dashboard and shown only to members who can see the deployment. launchroom keeps them for the
+newest three deployments of each service.
+
+## Turn site previews off
+
+Instance owners can turn them off in **Settings → System → Site previews**. Pictures already taken stay until their
+deployments are pruned.

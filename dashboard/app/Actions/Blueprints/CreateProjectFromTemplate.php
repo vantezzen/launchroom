@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateDefinition;
 use App\Support\Templates\TemplateInvalid;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Start from a template" (docs/17 §3–4): the template compiled with the
@@ -50,15 +51,22 @@ final readonly class CreateProjectFromTemplate
             throw DomainRuleViolation::on($e->field ?? 'template', $e->problems[0] ?? $e->getMessage());
         }
 
-        return $this->create->handle(
-            $team,
-            $name,
-            $translation->blueprint,
-            $template->needsRepository() ? $data->repository : null,
-            $template->needsRepository() ? $data->branch : null,
-            ['source' => 'template', 'template' => $template->id, ...($teamTemplate === null ? [] : ['teamTemplate' => $teamTemplate])],
-            $user,
-            $actor,
-        );
+        return DB::transaction(function () use ($team, $name, $translation, $template, $data, $teamTemplate, $user, $actor): Project {
+            $project = $this->create->handle(
+                $team,
+                $name,
+                $translation->blueprint,
+                $template->needsRepository() ? $data->repository : null,
+                $template->needsRepository() ? $data->branch : null,
+                ['source' => 'template', 'template' => $template->id, ...($teamTemplate === null ? [] : ['teamTemplate' => $teamTemplate])],
+                $user,
+                $actor,
+            );
+
+            // Every app of the template gets "You're live" when it first goes live (D166).
+            $project->services()->update(['from_template' => $template->id]);
+
+            return $project;
+        });
     }
 }

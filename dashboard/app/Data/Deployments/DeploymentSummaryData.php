@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Deployments;
 
+use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
@@ -57,5 +58,7 @@ final class DeploymentSummaryData extends Data
         public ?string $title = null,
         /** launchroom rolled back from this version because it kept failing after it went live (probation): why. */
         public ?string $rolledBackBecause = null,
+        /** The picture of its home page once it went live (D166); null: none started (not live yet, no public domain, setting off). */
+        public ?SitePreviewData $preview = null,
     ) {}
 }

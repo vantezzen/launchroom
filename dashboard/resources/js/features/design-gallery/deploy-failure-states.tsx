@@ -53,6 +53,7 @@ function summary(overrides: Partial<Summary> = {}): Summary {
         probationUntil: null,
         title: 'GREETING added',
         rolledBackBecause: null,
+        preview: null,
         ...overrides,
     };
 }

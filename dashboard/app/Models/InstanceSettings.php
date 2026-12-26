@@ -57,6 +57,7 @@ use Spatie\LaravelData\DataCollection;
  * @property string|null $node_state_config_hash sha256 of the configuration every NodeState was last rendered with (RefreshNodeStates)
  * @property RecoveryStateData|null $recovery_state
  * @property string|null $update_channel stable|beta chosen in Settings → Updates; null = config `launchroom.updates.channel`, else beta on a pre-release version, stable otherwise (ReleaseChecker::channel)
+ * @property bool $site_previews pictures of live sites (Settings → System, D166; default on)
  * @property bool $auto_update install new releases automatically at night (docs/11 §4; off by default)
  * @property int|null $auto_update_by the instance owner who turned automatic updates on (their actor)
  * @property Carbon|null $auto_update_changed_at
@@ -227,6 +228,7 @@ final class InstanceSettings extends Model
             'registry_config_written_at' => 'datetime',
             'recovery_state' => RecoveryStateData::class,
             'auto_update' => 'boolean',
+            'site_previews' => 'boolean',
             'auto_update_changed_at' => 'datetime',
             'dashboard_legacy_urls' => DataCollection::class.':'.LegacyOriginEntryData::class,
             'dashboard_switched_at' => 'datetime',

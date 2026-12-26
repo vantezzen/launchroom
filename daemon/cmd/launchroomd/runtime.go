@@ -24,6 +24,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/access"
 	"github.com/vantezzen/launchroom/daemon/internal/ambassadord"
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
+	"github.com/vantezzen/launchroom/daemon/internal/browser"
 	"github.com/vantezzen/launchroom/daemon/internal/bucketmirror"
 	"github.com/vantezzen/launchroom/daemon/internal/build"
 	"github.com/vantezzen/launchroom/daemon/internal/build/buildkitd"
@@ -54,6 +55,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/registry"
 	"github.com/vantezzen/launchroom/daemon/internal/sealed"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
+	"github.com/vantezzen/launchroom/daemon/internal/servertest"
 	"github.com/vantezzen/launchroom/daemon/internal/session"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/staticsite"
@@ -327,6 +329,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		AllowPrivate: cfg.FirewallAllowPrivate, MeshInterface: mesh.Interface, Log: log.With("component", "firewall"), Now: rt.now,
 		AmbassadorNetwork: names.AmbassadorNetwork, Mesh: rt.meshRules, Access: rt.access.Rules,
 		ImportNetwork: names.ImportNetwork, ImportGateway: cfg.ImportSubnet.Addr().Next(), ImportRelayPort: importrelay.Port,
+		BrowserNetwork: names.BrowserNetwork, BrowserGateway: browser.Gateway(cfg.BrowserSubnet).Addr(), BrowserProxyPort: browser.ProxyPort,
 	})
 	// Docker itself refuses to put a container on a launchroom network while
 	// the firewall can't cover it (fail closed, docs/05 §1).
@@ -340,6 +343,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.addFeatures(ingress.Features)
 	rt.addFeatures(rt.hibernationFeatures)
 	rt.addFeatures(rt.hostInspectionFeatures)
+	rt.addFeatures(rt.screenshotFeatures)
 	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{OnChange: rt.kickReconcile, OnProbe: rt.kickReport})
 	rt.sealingKey = priv
 	rt.rec = reconcile.New(reconcile.Options{
@@ -1367,6 +1371,9 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	h[state.TaskCleanup] = rt.cleanupTask
 	h[state.TaskCertRetry] = rt.certRetryTask
 	h[state.TaskCronRequest] = rt.cronRequestTask
+	h[state.TaskServerTest] = servertest.New(servertest.Options{
+		Dir: rt.cfg.DataDir, Free: freeBytes, Now: rt.now, Log: rt.log.With("component", "servertest"),
+	}).Handler()
 	if d, ok := rt.docker.(inspect.Docker); ok {
 		h[state.TaskInspectContainer] = inspect.Handler(inspect.Options{
 			Docker: d, Workload: rt.workloadSpec, Now: rt.now,
@@ -1378,8 +1385,15 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	if d, ok := rt.docker.(docker.ForeignOps); ok {
 		h[state.TaskHostInspection] = hostinspect.Handler(hostinspect.Options{Docker: d, Log: rt.log.With("component", "hostinspect"), Now: rt.now})
 	}
+	rt.addScreenshotHandler(h)
 	rt.addHibernationHandlers(h)
 	return h
+}
+
+// freeBytes is the free space of dir's filesystem (the server test's disk part).
+func freeBytes(dir string) (int64, bool) {
+	fs, ok := hostinfo.Filesystem(dir)
+	return fs.FreeMB << 20, ok
 }
 
 // cleanupTask frees disk now ("Free space now", task cleanup): the

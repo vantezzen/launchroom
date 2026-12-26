@@ -67,6 +67,25 @@ final readonly class TeamAttention
      */
     public function for(Team $team, User $user, array $summaries): array
     {
+        // Nothing older than a week (U26): a problem that old is in Activity.
+        // A server that is down stays: it is the team's state right now.
+        $since = now()->subDays(self::MAX_AGE_DAYS);
+
+        return array_values(array_filter($this->all($team, $user, $summaries), static fn (AttentionItemData $item): bool => $item->kind === 'server' || ! $item->at instanceof CarbonInterface || $item->at->gte($since)));
+    }
+
+    /**
+     * Every row however old, most urgent first: the systems badge (D167,
+     * App\Queries\SystemStatus) counts what still needs someone, not only
+     * this week's. Without `$suggestions` it leaves out what is the user's
+     * own work in progress or a suggestion (staged changes, the replica
+     * hint), which also skips the staged-changes diff.
+     *
+     * @param  list<ProjectSummaryData>  $summaries  ProjectSummaries::for($team)
+     * @return list<AttentionItemData>
+     */
+    public function all(Team $team, User $user, array $summaries, bool $suggestions = true): array
+    {
         if (! $user->hasTeamPermission($team, Permission::View)) {
             return [];
         }
@@ -75,18 +94,13 @@ final readonly class TeamAttention
             ...$this->services($summaries),
             ...$this->servers($team),
             ...$this->runtimeFindings($team),
-            ...$this->replicaHints($team),
+            ...($suggestions ? $this->replicaHints($team) : []),
             ...$this->backups($team),
             ...$this->security($team),
             ...$this->updates($team),
-            ...$this->environments($team),
+            ...$this->environments($team, $suggestions),
             ...$this->previews($team),
         ];
-
-        // Nothing older than a week (U26): a problem that old is in Activity.
-        // A server that is down stays: it is the team's state right now.
-        $since = now()->subDays(self::MAX_AGE_DAYS);
-        $items = array_values(array_filter($items, static fn (AttentionItemData $item): bool => $item->kind === 'server' || ! $item->at instanceof CarbonInterface || $item->at->gte($since)));
 
         // Most urgent first, newest first within a state.
         usort($items, static fn (AttentionItemData $a, AttentionItemData $b): int => [$b->state->rank(), $b->at?->getTimestamp() ?? 0] <=> [$a->state->rank(), $a->at?->getTimestamp() ?? 0]);
@@ -427,7 +441,7 @@ final readonly class TeamAttention
      *
      * @return list<AttentionItemData>
      */
-    private function environments(Team $team): array
+    private function environments(Team $team, bool $staged = true): array
     {
         $items = [];
         $environments = Environment::query()
@@ -457,7 +471,7 @@ final readonly class TeamAttention
                 );
             }
 
-            $count = $this->staged->get($environment)->count;
+            $count = $staged ? $this->staged->get($environment)->count : 0;
 
             if ($count > 0) {
                 $items[] = new AttentionItemData(

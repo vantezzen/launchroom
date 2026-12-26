@@ -15,6 +15,7 @@ import {
 } from '@/components/settings/settings-card';
 import { ErrorDetails } from '@/features/servers/error-details';
 import SettingsLayout from '@/features/settings/settings-layout';
+import { SitePreviewsSetting } from '@/features/site-previews/site-previews-setting';
 import { formatBytes, formatMemory } from '@/lib/format';
 
 type System = App.Data.Instance.System.SystemHealthData;
@@ -551,7 +552,13 @@ function Versions({ system }: { system: System }) {
  * the main server. What needs a look comes first, with the command that
  * fixes it; then services, background jobs, storage, protection, versions.
  */
-export default function SystemSettings({ system }: { system: System }) {
+export default function SystemSettings({
+    system,
+    sitePreviews,
+}: {
+    system: System;
+    sitePreviews: boolean;
+}) {
     return (
         <>
             <Head title="System" />
@@ -561,6 +568,7 @@ export default function SystemSettings({ system }: { system: System }) {
             <Jobs system={system} />
             <Storage system={system} />
             <Protection system={system} />
+            <SitePreviewsSetting enabled={sitePreviews} />
             <Checks checks={system.checks} />
             <Versions system={system} />
         </>

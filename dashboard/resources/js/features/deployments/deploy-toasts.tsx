@@ -18,14 +18,28 @@ type Update = App.Data.Broadcasts.DeploymentUpdatedData;
 /** One toast per deployment outcome, however many listeners are mounted. */
 const announced = new Set<string>();
 
-/** Services whose progress and "is live" another surface shows (the first-live card). */
-const quiet = new Set<string>();
+/** Environments whose open canvas shows "You're live" (D166) instead of the toast. */
+const momentCanvases = new Map<string, number>();
 
-/** Silences progress and "is live" toasts for a service; returns the undo. */
-export function quietDeployToasts(serviceId: string): () => void {
-    quiet.add(serviceId);
+/**
+ * The canvas of this environment is open and shows live moments: a go-live
+ * the server marks as one gets no "is live" toast there. Returns the undo.
+ */
+export function showLiveMomentsOn(environmentId: string): () => void {
+    momentCanvases.set(
+        environmentId,
+        (momentCanvases.get(environmentId) ?? 0) + 1,
+    );
 
-    return () => quiet.delete(serviceId);
+    return () => {
+        const left = (momentCanvases.get(environmentId) ?? 1) - 1;
+
+        if (left > 0) {
+            momentCanvases.set(environmentId, left);
+        } else {
+            momentCanvases.delete(environmentId);
+        }
+    };
 }
 
 /** What a running deployment is doing, for its progress toast. */
@@ -47,8 +61,10 @@ function deploymentArgs(project: string, event: Update) {
 }
 
 /**
- * "web is live · Open" and "web failed to deploy · See why". The toast id
- * is the deployment's, so the outcome replaces its progress toast.
+ * "web is live" with Visit (the site) and Details (the deployment), and
+ * "web failed to deploy" with See why. The toast id is the deployment's,
+ * so the outcome replaces its progress toast. A first site whose canvas is
+ * open shows "You're live" there instead (D166).
  */
 function announceOutcome(project: string, name: string, event: Update) {
     const key = `${event.deploymentId}:${event.status}`;
@@ -63,7 +79,8 @@ function announceOutcome(project: string, name: string, event: Update) {
     // event after the container crashed or the service was stopped.
     if (
         event.status === 'active' &&
-        (quiet.has(event.serviceId) || storeContradictsLive(event))
+        ((event.liveMoment && momentCanvases.has(event.environmentId)) ||
+            storeContradictsLive(event))
     ) {
         toast.dismiss(event.deploymentId);
 
@@ -74,12 +91,21 @@ function announceOutcome(project: string, name: string, event: Update) {
     const options = { id: event.deploymentId, duration: 6_000 };
 
     if (event.status === 'active') {
+        const site = event.url;
+
         watchLiveToast(event);
         toast.success(`${name} is live`, {
             ...options,
             description: undefined,
-            action: { label: 'Open', onClick: open },
-            cancel: undefined,
+            // Visit leads; sonner draws `cancel` first, so Details sits left of it.
+            action: site
+                ? {
+                      label: 'Visit',
+                      onClick: () =>
+                          window.open(site, '_blank', 'noopener,noreferrer'),
+                  }
+                : { label: 'Details', onClick: open },
+            cancel: site ? { label: 'Details', onClick: open } : undefined,
         });
     } else if (event.status === 'failed') {
         toast.error(`${name} failed to deploy`, {
@@ -274,7 +300,7 @@ export function MyDeployToasts() {
             return;
         }
 
-        if (!isInProgress(event.status) || quiet.has(event.serviceId)) {
+        if (!isInProgress(event.status)) {
             return;
         }
 

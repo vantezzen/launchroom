@@ -21,7 +21,10 @@ import { ChecksCard } from '@/features/deployments/checks-card';
 import { FailureCard, fixAction } from '@/features/deployments/failure-card';
 import type { QuotedLine } from '@/features/deployments/failure-card';
 import { DeploymentImpact } from '@/features/deployments/deployment-impact';
-import { OverviewCard } from '@/features/deployments/overview-card';
+import {
+    OverviewCard,
+    pagePreview,
+} from '@/features/deployments/overview-card';
 import {
     deploymentLogsHref,
     RelatedCards,
@@ -92,7 +95,8 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
 
 /**
  * Deployment detail (direction §9.7, flows §5–6): a beautiful technical
- * page. Header (logo, commit message, who and when, actions) → overview
+ * page. Header (logo, commit message, who and when, actions; Visit leads
+ * while it serves a site, D166) → overview (the site's picture first)
  * card → explained failure → steps with their lines (the failed step opens
  * on the error, with search and follow) → related cards.
  * Everything in one `wide` container; the raw id sits in the overview
@@ -188,6 +192,21 @@ function DeploymentPage({
             ? environment.name
             : deployment.environmentName;
     const fix = fixAction(detail, abilities.deploy);
+
+    // A live site: Visit is the primary action (D166).
+    const site =
+        !pending &&
+        deployment.status === 'active' &&
+        deployment.isActive &&
+        deployment.stopped === null
+            ? (deployment.urls[0] ?? null)
+            : null;
+    // The picture is taken a minute after going live, without an event.
+    const pictureComing = pagePreview(deployment)?.pending === true;
+    useLiveProps(['detail'], {
+        while: !pending && pictureComing,
+        everyMs: 5_000,
+    });
 
     const refreshDetail = () => liveReload(['detail']);
     // The checks of a waiting push change without a status event (D111).
@@ -491,6 +510,20 @@ function DeploymentPage({
                                     }
                                 >
                                     Promote
+                                </Button>
+                            )}
+                            {/* The result is the site (D166): Visit leads. */}
+                            {site && (
+                                // Phones wrap the actions: Visit leads there too.
+                                <Button asChild className="max-sm:order-first">
+                                    <a
+                                        href={site}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        Visit
+                                        <ArrowUpRight aria-hidden="true" />
+                                    </a>
                                 </Button>
                             )}
                         </>

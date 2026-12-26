@@ -76,6 +76,8 @@ var TaskFeatures = map[string]DaemonFeature{
 	string(TaskCronRequest):                             FeatureCronRequest,
 	string(TaskHostInspection):                          FeatureHostInspection,
 	string(TaskObjectCopy):                              FeatureObjectCopy,
+	string(TaskServerTest):                              FeatureServerTest,
+	string(TaskScreenshot):                              FeatureScreenshot,
 }
 
 // AllFeatures are the features of this protocol version, including those a
@@ -96,6 +98,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
 	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
 	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck,
+	FeatureHostSteal, FeatureServerTest, FeatureScreenshot,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;

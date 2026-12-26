@@ -17,6 +17,7 @@ use App\Models\ServerEnrollment;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Hibernation\HibernationSummary;
+use App\Queries\Metrics\HostSteal;
 use App\Support\InstallCommands;
 use App\Support\Servers\HostRoleLimits;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,6 +44,8 @@ final readonly class ServerPages
         private ServerIngressSwitchView $ingressSwitch,
         private PublicEntryOverview $publicEntry,
         private ServerHardening $hardening,
+        private HostSteal $steal,
+        private ServerTests $serverTests,
     ) {}
 
     /**
@@ -156,6 +159,10 @@ final readonly class ServerPages
             $props['hibernation'] = $this->hibernation->forServer($server);
             // Automatic security updates and fail2ban, in At a glance (D164).
             $props['hardening'] = $this->hardening->for($server);
+            // CPU other customers of the host take: a notice when sustained (D168).
+            $props['steal'] = $server->status === ServerStatus::Revoked ? null : $this->steal->forServer($server);
+            // "Test this server", its one-time offer and the last result (D168).
+            $props['serverTest'] = $server->status === ServerStatus::Revoked ? null : $this->serverTests->for($server, $gate->allows('update', $server));
         }
 
         if ($overview || $settings) {

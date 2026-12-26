@@ -273,3 +273,47 @@ func TestBuildCPUIsHostUsageNotAWorkload(t *testing.T) {
 		t.Fatalf("build CPU: %+v", m)
 	}
 }
+
+// TestStealAndIOWait: steal counts as busy in cpuPct (its meaning for older
+// dashboards) and is reported on its own; iowait is idle in cpuPct and
+// reported on its own (D168).
+func TestStealAndIOWait(t *testing.T) {
+	p := newFakeProc(t)
+	clk := &clock{time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)}
+	c := New(Options{ProcRoot: p.dir, Now: clk.now})
+	stat := func(user, idle, iowait, steal uint64) {
+		p.write("stat", fmt.Sprintf("cpu  %d 0 0 %d %d 0 0 %d 0 0\n", user, idle, iowait, steal))
+	}
+	stat(1000, 8000, 500, 500)
+	c.Sample(context.Background())
+	// +1000 jiffies: 300 user, 400 idle, 100 iowait, 200 steal.
+	clk.t = clk.t.Add(15 * time.Second)
+	stat(1300, 8400, 600, 700)
+	c.Sample(context.Background())
+	clk.t = clk.t.Add(time.Minute)
+	c.Sample(context.Background())
+	m := c.Pending()
+	if m == nil || len(m.Host) != 1 {
+		t.Fatalf("%+v", m)
+	}
+	h := m.Host[0]
+	if h.CPUPct == nil || *h.CPUPct != 50 || h.StealPct == nil || *h.StealPct != 20 || h.IOWaitPct == nil || *h.IOWaitPct != 10 {
+		t.Errorf("cpu %v steal %v iowait %v", h.CPUPct, h.StealPct, h.IOWaitPct)
+	}
+}
+
+func TestParseCPUTimesWithoutSteal(t *testing.T) {
+	// Old kernels list only user nice system idle (and iowait).
+	ct, ok := ParseCPUTimes([]byte("cpu  10 0 5 80 5\n"))
+	if !ok || ct.Total != 100 || ct.Idle != 85 || ct.IOWait != 5 || ct.Steal != 0 {
+		t.Fatalf("%+v %v", ct, ok)
+	}
+	later := CPUTimes{Total: 200, Idle: 170, IOWait: 10}
+	sh, ok := later.Since(ct)
+	if !ok || sh.Busy != 15 || sh.Steal != 0 || sh.IOWait != 5 {
+		t.Fatalf("%+v %v", sh, ok)
+	}
+	if _, ok := ct.Since(later); ok {
+		t.Fatal("counters going backwards must not produce shares")
+	}
+}

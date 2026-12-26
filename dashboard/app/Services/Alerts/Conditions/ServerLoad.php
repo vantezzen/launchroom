@@ -30,7 +30,7 @@ abstract readonly class ServerLoad extends AlertCondition
             ->whereIn('server_id', array_keys($servers))
             ->where('resolution', 1)
             ->where('at', '>=', $now->subMinutes(self::WINDOW_MINUTES)->toIso8601String())
-            ->get(['server_id', 'at', 'cpu_pct', 'mem_used_mb', 'mem_total_mb']);
+            ->get(['server_id', 'at', 'cpu_pct', 'steal_pct', 'mem_used_mb', 'mem_total_mb']);
 
         /** @var array<int, list<float>> $values */
         $values = [];

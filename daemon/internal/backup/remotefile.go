@@ -176,6 +176,16 @@ func publicAddr(a netip.Addr) bool {
 	return !inPrefixes(a, remoteNonPublic)
 }
 
+// AlwaysBlocked reports addresses never dialled, whatever an allow-list
+// says (metadata and the mesh).
+func AlwaysBlocked(a netip.Addr) bool { return inPrefixes(a.Unmap(), remoteBlocked) }
+
+// PublicAddr is publicAddr for other packages that dial by the same rules
+// (the site preview proxy, D166).
+func PublicAddr(a netip.Addr) bool {
+	return publicAddr(a.Unmap()) && !inPrefixes(a.Unmap(), remoteBlocked)
+}
+
 // allowed checks one resolved address for a URL of scheme.
 func (o RemoteOptions) allowed(a netip.Addr, scheme string) error {
 	a = a.Unmap()

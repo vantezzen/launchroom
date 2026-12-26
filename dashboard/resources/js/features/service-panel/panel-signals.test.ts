@@ -40,6 +40,15 @@ describe('secondarySignals', () => {
         ).toEqual([]);
     });
 
+    it('leaves out a crash launchroom restarted once the service is live again', () => {
+        const crashed = alert('service_crashed', 'Crashed');
+
+        expect(secondarySignals('live', [crashed], null)).toEqual([]);
+        expect(secondarySignals('starting', [crashed], null)).toEqual([
+            crashed,
+        ]);
+    });
+
     it('keeps alerts that say something else', () => {
         const errors = alert('error_rate_high', 'Errors 8%', 'warning');
 

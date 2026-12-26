@@ -267,6 +267,8 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                               'failed jobs',
                               'disk',
                               'database size',
+                              'site previews',
+                              'screenshots',
                           ],
                       },
                       {

@@ -27,6 +27,11 @@ import { ServerLinks } from '@/features/servers/server-links';
 import { IngressSwitchCard } from '@/features/servers/ingress-switch-card';
 import { PublicEntryNotice } from '@/features/servers/public-entry';
 import { ServerNotices } from '@/features/servers/server-notices';
+import {
+    ServerTestOffer,
+    ServerTestSection,
+} from '@/features/servers/server-test';
+import { CpuStealNotice } from '@/features/servers/cpu-steal-notice';
 import { ServerRoles } from '@/features/servers/server-roles';
 import { ServerRuntime } from '@/features/servers/server-runtime';
 import { ServerSettings } from '@/features/servers/server-settings';
@@ -75,6 +80,10 @@ type Props = {
     hibernation?: App.Data.Hibernation.ServerHibernationData | null;
     /** Overview, At a glance: automatic security updates and fail2ban (D164); null on a Mac. */
     hardening?: App.Data.Servers.ServerHardeningData | null;
+    /** Overview: CPU other customers of the host take; a notice when sustained (D168). */
+    steal?: App.Data.Servers.HostStealData | null;
+    /** Overview: "Test this server", its one-time offer and the last result (D168). */
+    serverTest?: App.Data.Servers.ServerTestData | null;
     /** Overview: "Switch this server", installed beside another proxy (D141). */
     ingressSwitch?: App.Data.Servers.IngressSwitchViewData | null;
     /** Overview, Settings. */
@@ -397,6 +406,8 @@ export default function ShowServer({
     hibernation = null,
     ingressSwitch = null,
     hardening = null,
+    steal = null,
+    serverTest = null,
     retiredVolumes,
     canConfirmVolumeDeletion,
     mesh,
@@ -505,6 +516,14 @@ export default function ShowServer({
                                 notices={server.notices}
                                 diskHref={`${show(server.id).url}#disk`}
                             />
+                            {!revoked && (
+                                <CpuStealNotice
+                                    serverId={server.id}
+                                    serverName={server.name}
+                                    steal={steal}
+                                    canMove={server.canUpdateAppearance}
+                                />
+                            )}
                             <ServerAttention
                                 server={server}
                                 retiredVolumes={retiredVolumes ?? []}
@@ -512,6 +531,13 @@ export default function ShowServer({
                             />
                             {smallServerHint && !revoked && (
                                 <SmallServerHint hint={smallServerHint} />
+                            )}
+                            {!revoked && (
+                                <ServerTestOffer
+                                    serverId={server.id}
+                                    serverName={server.name}
+                                    test={serverTest}
+                                />
                             )}
                         </>
                     )}
@@ -577,6 +603,11 @@ export default function ShowServer({
                                 asOf={asOf}
                             />
                         )}
+
+                        <ServerTestSection
+                            serverId={server.id}
+                            test={serverTest}
+                        />
 
                         <ServerGlance
                             server={server}

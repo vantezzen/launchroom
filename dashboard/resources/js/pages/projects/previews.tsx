@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ObjectCard } from '@/components/cards/object-card';
+import { SitePreview, sitePreviewState } from '@/components/site-preview';
 import { UrlCard } from '@/features/previews/url-card';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { LearnMore } from '@/components/patterns/learn-more';
@@ -112,7 +113,14 @@ function PreviewTile({
                         : undefined
                 }
                 media={
-                    url ? (
+                    // The site's picture once there is one; protected
+                    // previews are never captured and keep the address card.
+                    preview.sitePreview &&
+                    ['picture', 'icon', 'waiting'].includes(
+                        sitePreviewState(preview.sitePreview),
+                    ) ? (
+                        <SitePreview preview={preview.sitePreview} />
+                    ) : url ? (
                         <UrlCard url={url.replace(/^https:\/\//, '')} />
                     ) : undefined
                 }

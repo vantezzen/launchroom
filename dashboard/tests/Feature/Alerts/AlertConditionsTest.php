@@ -64,7 +64,7 @@ function hostMinutes(int $serverId, int $minutes, array $values): void
         DB::table('server_metric_samples')->upsert([[
             'server_id' => $serverId, 'resolution' => 1, 'at' => CarbonImmutable::now()->startOfMinute()->subMinutes($i)->toIso8601String(),
             'cpu_pct' => 10.0, 'mem_used_mb' => 1000, 'mem_total_mb' => 8000, 'disk_used_mb' => 10_000, 'disk_total_mb' => 100_000, ...$values,
-        ]], ['server_id', 'resolution', 'at'], ['cpu_pct', 'mem_used_mb', 'mem_total_mb', 'disk_used_mb', 'disk_total_mb']);
+        ]], ['server_id', 'resolution', 'at'], ['cpu_pct', 'mem_used_mb', 'mem_total_mb', 'disk_used_mb', 'disk_total_mb', ...(array_key_exists('steal_pct', $values) ? ['steal_pct'] : [])]);
     }
 }
 
@@ -88,6 +88,16 @@ test('CPU and memory alert after the configured duration and resolve with hyster
     ($this->evaluate)();
     expect(firing(AlertRule::CpuHigh))->toBeNull()
         ->and($cpu?->refresh()->resolve_reason)->toBe('CPU is back to normal.');
+});
+
+test('CPU that other customers of the host take doesn\'t count as the server being busy (D168)', function (): void {
+    hostMinutes($this->server->id, 10, ['cpu_pct' => 95.0, 'steal_pct' => 40.0]);
+    ($this->evaluate)();
+    expect(firing(AlertRule::CpuHigh))->toBeNull();
+
+    hostMinutes($this->server->id, 10, ['cpu_pct' => 99.0, 'steal_pct' => 5.0]);
+    ($this->evaluate)();
+    expect(firing(AlertRule::CpuHigh)?->summary)->toContain('CPU averaged 94%');
 });
 
 test('thresholds follow the team settings, and too few minutes never alert', function (): void {

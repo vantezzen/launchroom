@@ -21,6 +21,7 @@ import { Logo } from '@/components/logo';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { ProjectIcon } from '@/components/project-icon';
+import { SitePreview } from '@/components/site-preview';
 import { nodeCue, Status, StatusIcon } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import {
@@ -455,6 +456,8 @@ function Card({ project }: { project: Summary }) {
             media={
                 empty ? (
                     <EmptyPicture />
+                ) : project.preview ? (
+                    <SitePreview preview={project.preview} />
                 ) : (
                     <MiniCanvas canvas={project.canvas} logos={project.logos} />
                 )

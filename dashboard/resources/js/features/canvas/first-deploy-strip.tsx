@@ -57,10 +57,8 @@ export function FirstDeployStrip({
                     <span
                         key={step.label}
                         className={cn(
-                            'flex-1 rounded-full',
+                            'flex-1 rounded-full transition-colors duration-base',
                             TONE[step.status],
-                            step.status === 'running' &&
-                                'motion-safe:animate-pulse',
                         )}
                     />
                 ))}

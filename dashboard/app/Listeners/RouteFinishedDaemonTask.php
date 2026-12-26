@@ -11,6 +11,7 @@ use App\Actions\Security\AdvanceInvestigation;
 use App\Actions\Security\FailInventory;
 use App\Actions\Services\RecordPlanResult;
 use App\Actions\Sessions\FinishSession;
+use App\Actions\SitePreviews\RecordSitePreview;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
@@ -47,6 +48,7 @@ final readonly class RouteFinishedDaemonTask
         private AdvanceInvestigation $advanceInvestigation,
         private FinishCommandRun $finishCommand,
         private RecordCronRequestRun $recordCronRequest,
+        private RecordSitePreview $recordSitePreview,
     ) {}
 
     public function handle(DaemonTaskFinished $event): void
@@ -77,7 +79,8 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::CronRequest => $this->recordCronRequest->handle(...),
             // Object copies belong to import items: AdvanceImportsOnTask moves their run (D144).
             DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy,
-            DaemonTaskType::HostInspection => null,
+            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest => null,
+            DaemonTaskType::Screenshot => $this->recordSitePreview->handle(...),
         };
 
         if ($owner !== null) {

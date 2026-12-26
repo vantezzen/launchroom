@@ -22,6 +22,7 @@ final class ActivityFiltersData extends Data
         'changes' => ['service', 'project', 'copy'],
         'team' => ['server', 'member'],
         'alerts' => ['alert'],
+        'recoveries' => ['recovery'],
     ];
 
     public const int PAGE = 50;
@@ -31,7 +32,7 @@ final class ActivityFiltersData extends Data
     public function __construct(
         #[PublicIdOf('prj')]
         public ?string $project = null,
-        #[In(['deploys', 'promotions', 'changes', 'team', 'alerts'])]
+        #[In(['deploys', 'promotions', 'changes', 'team', 'alerts', 'recoveries'])]
         public ?string $kind = null,
         #[In(['open'])]
         public ?string $state = null,

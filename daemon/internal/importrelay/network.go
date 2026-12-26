@@ -38,6 +38,9 @@ func EnsureNetwork(ctx context.Context, c NetworkClient, serverID string, subnet
 		return fmt.Errorf("importrelay: network %s exists with subnet %v, want %s (remove it or change LR_IMPORT_SUBNET)", names.ImportNetwork, n.Subnets, subnet)
 	}
 	labels := docker.ManagedLabels(serverID)
+	// The system label keeps the reconciler from removing it while no
+	// import container is attached yet.
+	labels[names.LabelSystem] = names.SystemImport
 	labels[names.LabelNetwork] = "system-import"
 	_, err = c.CreateNetwork(ctx, docker.NetworkCreate{Name: names.ImportNetwork, Subnet: subnet, Labels: labels})
 	return err

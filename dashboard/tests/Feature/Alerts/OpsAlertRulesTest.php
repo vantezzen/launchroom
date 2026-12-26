@@ -161,7 +161,8 @@ test('control_plane_degraded fires on a watchdog restart or a dashboard that isn
     $this->server->forceFill(['control_plane_health' => $health(['ready' => true, 'restarts' => [['service' => 'horizon', 'at' => now()->subMinutes(10)->toIso8601ZuluString(), 'reason' => 'unhealthy']]])])->save();
     ($this->evaluate)();
     $alert = ($this->firing)(AlertRule::ControlPlaneDegraded);
-    expect($alert?->summary)->toContain('launchroom restarted Horizon at 11:50 UTC: its health check failed 3 times.');
+    expect($alert?->summary)->toContain('launchroom restarted Horizon at 11:50 UTC: its health check failed 3 times.')
+        ->and($alert?->title)->toBe('launchroom restarted Horizon on '.$this->server->name);
 
     CarbonImmutable::setTestNow('2026-11-17 13:00:00');
     $once = $health(['ready' => false], $this->server->refresh()->control_plane_health);
@@ -171,11 +172,29 @@ test('control_plane_degraded fires on a watchdog restart or a dashboard that isn
 
     $this->server->forceFill(['control_plane_health' => $health(['ready' => false], $once)])->save();
     ($this->evaluate)();
-    expect(($this->firing)(AlertRule::ControlPlaneDegraded)?->summary)->toContain('doesn’t answer its readiness check');
+    expect(($this->firing)(AlertRule::ControlPlaneDegraded)?->summary)->toContain('doesn’t answer its readiness check')
+        ->and(($this->firing)(AlertRule::ControlPlaneDegraded)?->title)->toBe('The dashboard doesn’t answer on '.$this->server->name);
 
     $this->server->forceFill(['control_plane_health' => $health(['ready' => true])])->save();
     ($this->evaluate)();
     expect(($this->firing)(AlertRule::ControlPlaneDegraded))->toBeNull();
+});
+
+test('control_plane_degraded names the services that aren’t running in its title', function (): void {
+    // Down for 10 minutes: merged with "now" 10 minutes ago, checked now.
+    $report = fn (array $names): ControlPlaneHealthData => ControlPlaneHealthData::merge(null, [
+        'checkedAt' => now()->toIso8601ZuluString(),
+        'ready' => true,
+        'services' => array_map(static fn (string $name): array => ['name' => $name, 'state' => 'exited'], $names),
+    ], CarbonImmutable::now()->subMinutes(10));
+
+    $this->server->forceFill(['control_plane_health' => $report(['horizon'])])->save();
+    ($this->evaluate)();
+    expect(($this->firing)(AlertRule::ControlPlaneDegraded)?->title)->toBe('Horizon isn’t running on '.$this->server->name);
+
+    $this->server->forceFill(['control_plane_health' => $report(['dashboard', 'horizon', 'reverb', 'zot'])])->save();
+    ($this->evaluate)();
+    expect(($this->firing)(AlertRule::ControlPlaneDegraded)?->title)->toBe('The dashboard, Horizon and 2 more aren’t running on '.$this->server->name);
 });
 
 test('queue_backlog fires when the oldest waiting job is older than 5 minutes', function (): void {

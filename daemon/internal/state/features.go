@@ -210,10 +210,19 @@ const FeatureBuildCacheScopes DaemonFeature = "buildCacheScopes"
 // docs/14 §3). Older daemons refuse the field (strict decoding).
 const FeatureBackupEndpointCheck DaemonFeature = "backupEndpointCheck"
 
+// FeatureHostSteal announces Report.metrics.host[].stealPct and iowaitPct:
+// the CPU time other guests took from this server and the time spent
+// waiting for the disk, apart from cpuPct (D168).
+const FeatureHostSteal DaemonFeature = "hostSteal"
+
+// FeatureServerTest announces the server_test task: a bounded CPU and disk
+// measurement on request ("Test this server", D168).
+const FeatureServerTest DaemonFeature = "serverTest"
+
 // SupportedFeatures is what this launchroomd announces in every report;
 // conditional features (sessions, access, data transfer, waf) are added by
 // the components that check their local policy or capability.
-var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck}
+var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck, FeatureHostSteal, FeatureServerTest}
 
 // maxFeatures bounds Report.host.features (raised from 64 in D147: 58
 // features by then, and every release adds some).

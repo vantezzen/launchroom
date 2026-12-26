@@ -1,0 +1,30 @@
+---
+title: When a site goes live
+description: What launchroom shows when a deploy goes live, from the "You're live" view of a new project to the toast of every later deploy.
+---
+
+## You're live
+
+When a project's first site goes live, **You're live** opens at the top right of its canvas. It shows:
+
+- A picture of the home page, so you can check that the right page is live. For the first minute it says "Taking a
+  picture of the site" (see [Site previews](/docs/projects/site-previews)).
+- The address with **Visit** and a copy button.
+- How long the deploy took, from its start until traffic switched to it.
+- Next steps that still apply: use your own domain, deploy on every push (for repositories added by URL) and keep a
+  backup off the server.
+
+It also opens when services from a template or an import go live for the first time, also in an existing project.
+Services that went live together share one view.
+
+You're live never blocks the canvas. It closes with ✕ or Esc, closes for your whole team, and is gone an hour after the
+deploy. On phones it is the first item of the service list.
+
+## Every later deploy
+
+Later deploys show a toast: "web is live" with **Visit**, which opens the site, and **Details**, which opens the
+deployment. A service without a public address shows **Details** only. The node on the canvas shows the new version
+taking over with a check next to its status.
+
+The deployment page of a live site leads with the same picture and **Visit**. Logs, Roll back and Redeploy sit next to
+it.

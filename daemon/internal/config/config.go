@@ -140,6 +140,13 @@ const (
 	// EnvImportSubnet is the import relay's network lr-system-import
 	// (default 10.232.2.0/24, D142).
 	EnvImportSubnet = "LR_IMPORT_SUBNET"
+	// EnvBrowserSubnet is the site preview browser's network lr-system-browser
+	// (default 10.232.3.0/24, D166); its first host is the capture proxy.
+	EnvBrowserSubnet = "LR_BROWSER_SUBNET"
+	// EnvBrowserAllowLocal ("on", dev fake servers only) lets site preview
+	// captures reach loopback and private addresses and accept any
+	// certificate: dev apps live on *.localhost behind Caddy's local CA.
+	EnvBrowserAllowLocal = "LR_BROWSER_ALLOW_LOCAL"
 	// EnvCertStorageUpstream is the local Valkey the control-plane host serves
 	// on its mesh IP for the edges' certificate storage (system.certStorage;
 	// default 127.0.0.1:6380, where the control-plane compose publishes it).
@@ -264,6 +271,11 @@ type Config struct {
 	// ImportSubnet is lr-system-import's subnet; its first host is the
 	// gateway the import relay listens on (D142).
 	ImportSubnet netip.Prefix
+	// BrowserSubnet is lr-system-browser's subnet; its first host is the
+	// gateway the capture proxy listens on (D166).
+	BrowserSubnet netip.Prefix
+	// BrowserAllowLocal is LR_BROWSER_ALLOW_LOCAL=on (dev only).
+	BrowserAllowLocal bool
 	// CertStorageUpstream is the local Valkey (host:port) served on the mesh
 	// IP when the NodeState asks for it (control-plane host).
 	CertStorageUpstream string
@@ -726,6 +738,24 @@ func loadBuildConfig(cfg *Config, get func(string) string) []error {
 	}
 	if cfg.ImportSubnet.Overlaps(cfg.BuildSubnet) || cfg.ImportSubnet.Overlaps(cfg.AmbassadorSubnet) {
 		errs = append(errs, fmt.Errorf("config: %s overlaps %s or %s", EnvImportSubnet, EnvBuildSubnet, EnvAmbassadorSubnet))
+	}
+	cfg.BrowserSubnet = netip.MustParsePrefix("10.232.3.0/24")
+	if v := get(EnvBrowserSubnet); v != "" {
+		p, err := netip.ParsePrefix(v)
+		if err != nil || !p.Addr().Is4() || p.Bits() > 29 || p.Masked() != p {
+			errs = append(errs, fmt.Errorf("config: %s must be a canonical IPv4 CIDR of at least /29, got %q", EnvBrowserSubnet, v))
+		}
+		cfg.BrowserSubnet = p
+	}
+	if cfg.BrowserSubnet.Overlaps(cfg.BuildSubnet) || cfg.BrowserSubnet.Overlaps(cfg.AmbassadorSubnet) || cfg.BrowserSubnet.Overlaps(cfg.ImportSubnet) {
+		errs = append(errs, fmt.Errorf("config: %s overlaps %s, %s or %s", EnvBrowserSubnet, EnvBuildSubnet, EnvAmbassadorSubnet, EnvImportSubnet))
+	}
+	switch v := get(EnvBrowserAllowLocal); v {
+	case "", "off":
+	case "on":
+		cfg.BrowserAllowLocal = true
+	default:
+		errs = append(errs, fmt.Errorf("config: %s must be on or off, got %q", EnvBrowserAllowLocal, v))
 	}
 	if v := get(EnvAmbassadorBinary); v != "" {
 		if !filepath.IsAbs(v) {

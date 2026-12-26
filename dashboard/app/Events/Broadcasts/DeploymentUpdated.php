@@ -32,6 +32,8 @@ final readonly class DeploymentUpdated implements ShouldBroadcast
         public ?string $projectId = null,
         public ?string $serviceName = null,
         public ?string $commitSha = null,
+        public ?string $url = null,
+        public bool $liveMoment = false,
     ) {}
 
     /**
@@ -65,6 +67,8 @@ final readonly class DeploymentUpdated implements ShouldBroadcast
             $this->projectId,
             $this->serviceName,
             $this->commitSha,
+            $this->url,
+            $this->liveMoment,
         )->toArray();
     }
 }

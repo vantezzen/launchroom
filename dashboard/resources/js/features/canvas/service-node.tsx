@@ -27,6 +27,7 @@ import { NODE_WIDTH } from './auto-layout';
 import { useServiceMetrics } from './canvas-metrics';
 import type { ServiceFlowNode } from './types';
 import { formatCompact, formatMemory, formatShare } from '@/lib/format';
+import { LiveCheck } from '@/components/live-check';
 import { Logo } from '@/components/logo';
 import { ServiceGlyph } from '@/components/service-glyph';
 import { StagedChip } from '@/features/staged-changes/effects';
@@ -36,6 +37,7 @@ import { statusDetail } from '@/features/service-status/live-status';
 import { index as backupSettings } from '@/routes/backups';
 import { BackupFact } from './backup-fact';
 import { FirstDeployStrip } from './first-deploy-strip';
+import { useGoLive } from './use-go-live';
 import { brokenReferencesLabel, nodeSignals } from './node-facts';
 
 /** Settings → Backups, where storage is added (the setup card). */
@@ -108,13 +110,15 @@ function scheduleLine(cron: string | null): string | null {
  * dashed signal outline + chip, and what is staged in words ("1 variable
  * and 2 settings", opens the review). A staged removal: dimmed, name struck
  * through, "Removed when applied". Degraded: amber ring + chip. Failed:
- * only the status line turns red.
+ * only the status line turns red. Going live while on screen: the status
+ * cross-fades and a check draws once (240 ms), then the dot returns (D166).
  */
 export const ServiceNode = memo(function ServiceNode({
     data,
     selected,
 }: NodeProps<ServiceFlowNode>) {
     const usage = useServiceMetrics(data.id);
+    const goLive = useGoLive(data.status.state);
     const actions = useContext(NodeActionsContext);
     const staged = data.staged !== null;
     const brokenReferences = data.brokenReferences;
@@ -243,13 +247,31 @@ export const ServiceNode = memo(function ServiceNode({
 
                 <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex min-w-0 items-center gap-2">
-                        <Status
-                            state={data.status.state}
-                            cue={nodeCue(data.status)}
-                            label={data.status.label}
-                            detail={statusDetail(data.status) ?? undefined}
-                            className="min-w-0 type-small"
-                        />
+                        {/* Status changes cross-fade; going live draws
+                            the check once (D166). */}
+                        <span
+                            key={`${data.status.state}:${goLive}`}
+                            className="flex min-w-0 motion-safe:animate-in motion-safe:duration-base motion-safe:ease-enter motion-safe:fade-in-0"
+                        >
+                            {goLive ? (
+                                <span className="inline-flex min-w-0 items-center gap-1.5 type-small">
+                                    <LiveCheck className="size-3.5" />
+                                    <span className="truncate">
+                                        {data.status.label}
+                                    </span>
+                                </span>
+                            ) : (
+                                <Status
+                                    state={data.status.state}
+                                    cue={nodeCue(data.status)}
+                                    label={data.status.label}
+                                    detail={
+                                        statusDetail(data.status) ?? undefined
+                                    }
+                                    className="min-w-0 type-small"
+                                />
+                            )}
+                        </span>
                         <AlertsChip
                             alerts={nodeSignals(data)}
                             size="sm"

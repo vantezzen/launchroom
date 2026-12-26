@@ -1,4 +1,5 @@
 import { ChevronRight, Plus, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { AlertsChip } from '@/components/attention-chip';
 import { nodeCue, Status } from '@/components/status';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { brokenReferencesLabel, nodeSignals } from './node-facts';
  */
 export function CanvasList({
     nodes,
+    header,
     onOpen,
     onAdd,
 }: {
@@ -25,9 +27,12 @@ export function CanvasList({
     onOpen: (serviceId: string) => void;
     /** The phone's way to add (the floating toolbar is desktop only). */
     onAdd?: () => void;
+    /** Above the groups, scrolling with them ("You're live" on phones, D166). */
+    header?: ReactNode;
 }) {
     return (
         <div className="flex flex-col gap-8 overflow-y-auto px-4 pt-5 pb-24">
+            {header}
             {GROUPS.map((group) => {
                 const members = nodes.filter(
                     (node) => groupOf(node) === group.id,

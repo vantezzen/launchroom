@@ -81,7 +81,9 @@ test('a one-click app creates its services with generated secrets and deploys', 
         ->and($store->plaintext($project, $databaseUrl))->toBe('${{postgres.DATABASE_URL}}')
         ->and(Domain::query()->where('kind', DomainKind::Custom->value)->sole()->hostname)->toBe('stats.example.com')
         ->and(Deployment::query()->count())->toBeGreaterThan(0)
-        ->and(AuditEvent::query()->where('action', 'project.imported')->sole()->meta)->toMatchArray(['source' => 'template', 'template' => 'umami']);
+        ->and(AuditEvent::query()->where('action', 'project.imported')->sole()->meta)->toMatchArray(['source' => 'template', 'template' => 'umami'])
+        // Its first go-live gets "You're live" (D166).
+        ->and($services->pluck('from_template')->unique()->all())->toBe(['umami']);
 
     // Generated values never leave the server: not in logs, audit entries or the response.
     expect(implode("\n", $logged))->not->toContain($value)
@@ -142,7 +144,10 @@ test('adding from the catalog on a canvas stages the services next to the existi
     // The project already had a postgres: the template's database is postgres-2.
     expect(Service::query()->where('project_id', $project->id)->pluck('slug')->sort()->values()->all())->toBe(['postgres', 'postgres-2', 'umami'])
         ->and($store->plaintext($project, $url))->toBe('${{postgres-2.DATABASE_URL}}')
-        ->and(Deployment::query()->count())->toBe(0);
+        ->and(Deployment::query()->count())->toBe(0)
+        // The template's services remember it, the existing one doesn't (D166).
+        ->and($umami->from_template)->toBe('umami')
+        ->and(Service::query()->where('project_id', $project->id)->where('slug', 'postgres')->sole()->from_template)->toBeNull();
 
     $other = Projects::create(Team::factory()->create(), 'Other');
     $this->actingAs($this->developer)->post(route('projects.catalog.store', [$other, $other->production()->sole(), 'umami']))->assertNotFound();

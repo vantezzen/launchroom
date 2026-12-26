@@ -15,6 +15,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 
+	"github.com/vantezzen/launchroom/daemon/internal/browser"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -41,6 +42,9 @@ const (
 	// classStaticRead is the never-started helper a static site's files are
 	// read from: an app image, no network, no mounts (D149).
 	classStaticRead
+	// classBrowser is the site preview browser (D166): the pinned browser
+	// image, launchroomd's exact flags, only the browser network.
+	classBrowser
 )
 
 const (
@@ -73,6 +77,8 @@ func classify(name string, labels map[string]string) class {
 		return classForeignRead
 	case labels[names.LabelHelper] == names.HelperStatic:
 		return classStaticRead
+	case labels[names.LabelHelper] == names.HelperBrowser:
+		return classBrowser
 	}
 	switch name {
 	case names.CaddyContainer:
@@ -229,6 +235,8 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		hostAllowed = append(hostAllowed, "GroupAdd")
 	case classAccessHelper:
 		hostAllowed = append(hostAllowed, "ReadonlyRootfs")
+	case classBrowser:
+		hostAllowed = append(hostAllowed, "ReadonlyRootfs", "Tmpfs", "OomScoreAdj")
 	case classWorkload:
 		// Bounded by policy.CheckContainer (D130).
 		hostAllowed = append(hostAllowed, "ShmSize", "Tmpfs")
@@ -273,6 +281,8 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		return s.checkForeignRead(ctx, name, cfg, hc, endpoints)
 	case classStaticRead:
 		return checkStaticRead(name, cfg, hc, endpoints)
+	case classBrowser:
+		return s.checkBrowser(ctx, name, cfg, hc, endpoints, pol)
 	case classAccessHelper:
 		return s.checkAccessHelper(ctx, name, cfg, hc, endpoints, pol)
 	case classWorkload:
@@ -460,6 +470,86 @@ func checkStaticRead(name string, cfg *container.Config, hc *container.HostConfi
 		return deny("static helpers mount nothing")
 	}
 	return nil
+}
+
+// checkBrowser: the site preview browser (D166, docs/09 R63). The pinned
+// browser image with exactly launchroomd's entrypoint and flags (the proxy
+// flag names the browser network's gateway; the dev flag that ignores
+// certificates is never accepted), as nobody, only on lr-system-browser,
+// cap-drop ALL, no-new-privileges, a read-only root with one /tmp tmpfs,
+// an init, bounded memory without swap, CPU, pids and a raised OOM score,
+// no environment, mounts, ports or restart. Execs and uploads are refused
+// (no shape).
+func (s *Server) checkBrowser(ctx context.Context, name string, cfg *container.Config, hc *container.HostConfig, endpoints map[string]bool, pol policy.Config) error {
+	switch {
+	case !names.ReBrowser.MatchString(name):
+		return deny("browser name %q is not generated", state.Shorten(name, 64))
+	case policy.CheckSystemImage(names.SystemBrowser, state.ImageRef(cfg.Image), pol) != nil:
+		return deny("browsers run the pinned browser image only")
+	case cfg.User != browser.User || len(cfg.Env) > 0 || cfg.NetworkDisabled:
+		return deny("browsers run as %s without environment", browser.User)
+	case !slices.Equal(cfg.Entrypoint, browser.Entrypoint):
+		return deny("browser entrypoint %q is not allowed", shortArgv(cfg.Entrypoint))
+	case string(hc.NetworkMode) != names.BrowserNetwork || len(endpoints) > 1 || len(endpoints) == 1 && !endpoints[names.BrowserNetwork]:
+		return deny("browsers run on %s only", names.BrowserNetwork)
+	case len(hc.PortBindings) > 0 || len(cfg.ExposedPorts) > 0 || len(hc.Mounts) > 0:
+		return deny("browsers publish no ports and mount nothing")
+	case !slices.Equal(upper(hc.CapDrop), []string{"ALL"}) || len(hc.CapAdd) > 0:
+		return deny("browsers drop every capability")
+	case !sameSet(hc.SecurityOpt, []string{policy.NoNewPrivileges}):
+		return deny("browsers run with no-new-privileges only")
+	case !hc.ReadonlyRootfs || hc.Init == nil || !*hc.Init:
+		return deny("browsers need a read-only root and an init")
+	case len(hc.Tmpfs) != 1 || hc.Tmpfs[browser.Tmp] != browser.TmpfsOptions:
+		return deny("browsers get exactly %s as tmpfs (%s)", browser.Tmp, browser.TmpfsOptions)
+	case hc.Memory <= 0 || hc.Memory > browser.MemoryBytes || hc.MemorySwap != hc.Memory:
+		return deny("browsers need a memory limit of at most %d bytes without swap", browser.MemoryBytes)
+	case hc.NanoCPUs <= 0 || hc.NanoCPUs > browser.NanoCPUs || hc.CPUShares < 0 || hc.CPUShares > 1024:
+		return deny("browsers need a CPU limit of at most one core and a default or lower weight")
+	case hc.PidsLimit == nil || *hc.PidsLimit <= 0 || *hc.PidsLimit > browser.Pids:
+		return deny("browsers need a pids limit of at most %d", browser.Pids)
+	case hc.OomScoreAdj < 0 || hc.OomScoreAdj > 1000:
+		return deny("the OOM score may only be raised (0–1000)")
+	case hc.RestartPolicy.Name != "" && hc.RestartPolicy.Name != container.RestartPolicyDisabled:
+		return deny("browsers are never restarted")
+	}
+	if err := checkLogConfig(hc.LogConfig); err != nil {
+		return deny("container %s: %v", name, err)
+	}
+	info, raw, err := s.inspectNetwork(ctx, nil, names.BrowserNetwork)
+	if err != nil {
+		return err
+	}
+	if !isManaged(info.Labels) || info.Name != names.BrowserNetwork {
+		return notManaged("network", names.BrowserNetwork)
+	}
+	subnet, ok := singleSubnet(raw)
+	if !ok {
+		return deny("%s must have exactly one IPv4 subnet", names.BrowserNetwork)
+	}
+	if !browser.SameArgs(cfg.Cmd, browser.Gateway(subnet)) {
+		return deny("browser flags %q are not launchroomd's", shortArgv(cfg.Cmd))
+	}
+	return nil
+}
+
+// singleSubnet reads the one IPv4 subnet of a network inspect answer.
+func singleSubnet(raw []byte) (netip.Prefix, bool) {
+	var n struct {
+		IPAM struct {
+			Config []struct {
+				Subnet string
+			}
+		}
+	}
+	if json.Unmarshal(raw, &n) != nil || len(n.IPAM.Config) != 1 {
+		return netip.Prefix{}, false
+	}
+	p, err := netip.ParsePrefix(n.IPAM.Config[0].Subnet)
+	if err != nil || !p.Addr().Is4() || p.Masked() != p {
+		return netip.Prefix{}, false
+	}
+	return p, true
 }
 
 func (s *Server) checkForeignRead(ctx context.Context, name string, cfg *container.Config, hc *container.HostConfig, endpoints map[string]bool) error {

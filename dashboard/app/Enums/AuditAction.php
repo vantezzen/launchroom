@@ -168,6 +168,7 @@ enum AuditAction: string
     case FleetUpdateStarted = 'instance.fleet_update_started';
     case FleetUpdateFinished = 'instance.fleet_update_finished';
     case UpdatePreferencesChanged = 'instance.update_preferences_changed';
+    case SitePreviewsChanged = 'instance.site_previews_changed';
     case DnsProviderChanged = 'instance.dns_provider_changed';
     case SharedEdgeChanged = 'server.shared_edge_changed';
     case DomainHstsChanged = 'domain.hsts_changed';

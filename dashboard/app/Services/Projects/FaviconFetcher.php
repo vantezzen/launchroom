@@ -8,10 +8,12 @@ use App\Contracts\DnsResolver;
 use App\Services\Http\SafeHttpClient;
 use App\Services\Http\UrlGuard;
 use App\Support\Html\IconLinks;
+use App\Support\Html\PageMeta;
 use App\Support\Html\Urls;
 use App\Support\Images\IconImage;
 use App\Support\Images\IconSanitizer;
 use App\Support\Images\InvalidImage;
+use App\Support\Images\PreviewImage;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +27,9 @@ use Throwable;
  * pinned, no proxy), redirects are followed by hand (at most 3, each target
  * vetted again), the page is capped at 1 MiB and each image at 256 KiB, and
  * the whole lookup has a 20 s budget. What is found goes through
- * {@see IconSanitizer}; anything else is ignored.
+ * {@see IconSanitizer}; anything else is ignored. site() also returns the
+ * page's title and its og:image (at most 2 MiB, rebuilt by
+ * {@see PreviewImage}) for the site preview fallback (D166).
  */
 final class FaviconFetcher
 {
@@ -49,7 +53,19 @@ final class FaviconFetcher
      */
     public function fetch(string $host): ?array
     {
-        $this->deadline = microtime(true) + self::BUDGET_SECONDS;
+        $facts = $this->site($host, shareImage: false);
+
+        return $facts->icon instanceof IconImage && $facts->iconUrl !== null ? ['icon' => $facts->icon, 'url' => $facts->iconUrl] : null;
+    }
+
+    /**
+     * One look at the home page for its icon, title and (with $shareImage)
+     * its og:image, the site preview fallback (D166): the page is loaded
+     * once for all three.
+     */
+    public function site(string $host, bool $shareImage = true): SiteFacts
+    {
+        $this->deadline = microtime(true) + self::BUDGET_SECONDS + ($shareImage ? 10 : 0);
         $page = null;
 
         foreach (['https', 'http'] as $scheme) {
@@ -62,6 +78,8 @@ final class FaviconFetcher
 
         $origin = "https://{$host}";
         $candidates = [];
+        $meta = new PageMeta(null, null);
+        $finalUrl = null;
 
         if ($page !== null) {
             [$response, $finalUrl] = $page;
@@ -69,10 +87,22 @@ final class FaviconFetcher
 
             if ($response->successful() && str_contains(strtolower($response->header('Content-Type')), 'html')) {
                 $candidates = IconLinks::candidates($response->body(), $finalUrl);
+                $meta = PageMeta::parse($response->body(), $finalUrl);
             }
         }
 
-        $candidates[] = $origin.'/favicon.ico';
+        $preview = $shareImage && $meta->image !== null ? $this->shareImage($meta->image) : null;
+        [$icon, $iconUrl] = $this->icon([...$candidates, $origin.'/favicon.ico'], $origin);
+
+        return new SiteFacts($icon, $iconUrl, $meta->title, $preview, $finalUrl);
+    }
+
+    /**
+     * @param  list<string>  $candidates
+     * @return array{IconImage|null, string|null}
+     */
+    private function icon(array $candidates, string $origin): array
+    {
         $iconClient = $this->client(IconSanitizer::MAX_BYTES);
 
         foreach (array_slice(array_values(array_unique($candidates)), 0, self::MAX_ICON_ATTEMPTS + 1) as $url) {
@@ -87,13 +117,30 @@ final class FaviconFetcher
             }
 
             try {
-                return ['icon' => IconSanitizer::sanitize($bytes), 'url' => str_starts_with($url, 'data:') ? $origin.'/' : $url];
+                return [IconSanitizer::sanitize($bytes), str_starts_with($url, 'data:') ? $origin.'/' : $url];
             } catch (InvalidImage $e) {
                 Log::info('Project icon candidate refused.', ['url' => mb_substr($url, 0, 200), 'reason' => $e->getMessage()]);
             }
         }
 
-        return null;
+        return [null, null];
+    }
+
+    private function shareImage(string $url): ?PreviewImage
+    {
+        $result = $this->follow($this->client(PreviewImage::MAX_BYTES), $url, ['Accept' => 'image/webp,image/png,image/jpeg;q=0.9']);
+
+        if ($result === null || ! $result[0]->successful()) {
+            return null;
+        }
+
+        try {
+            return PreviewImage::sanitize($result[0]->body());
+        } catch (InvalidImage $e) {
+            Log::info('Site preview image refused.', ['url' => mb_substr($url, 0, 200), 'reason' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     private function client(int $maxBytes): SafeHttpClient

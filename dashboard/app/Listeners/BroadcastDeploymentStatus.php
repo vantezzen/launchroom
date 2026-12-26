@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace App\Listeners;
 
+use App\Enums\DeploymentStatus;
 use App\Events\Broadcasts\DeploymentUpdated;
 use App\Events\CanvasChanged;
 use App\Events\DeploymentStatusChanged;
 use App\Models\Deployment;
 use App\Models\Membership;
+use App\Queries\LiveMoment;
 
 /**
  * Pushes deployment status changes to open dashboards (environment and
  * deployment channels, and the member channel of whoever started it).
+ * Going live also carries the address and whether it is a live moment.
  */
-final class BroadcastDeploymentStatus
+final readonly class BroadcastDeploymentStatus
 {
+    public function __construct(private LiveMoment $moments) {}
+
     public function handle(DeploymentStatusChanged $event): void
     {
         $deployment = Deployment::query()
             ->whereKey($event->deploymentId)
-            ->with(['environment:id,public_id,project_id', 'environment.project:id,public_id', 'serviceInstance:id,service_id', 'serviceInstance.service:id,public_id,name'])
+            ->with(['environment:id,public_id,project_id,kind', 'environment.project:id,public_id', 'serviceInstance:id,service_id', 'serviceInstance.service:id,public_id,name'])
             ->first();
 
         if ($deployment === null) {
@@ -33,6 +38,11 @@ final class BroadcastDeploymentStatus
             ->where('user_id', $deployment->actor_id)
             ->value('public_id');
 
+        // Going live: the address for the toast's Visit, and whether the
+        // canvas celebrates it instead (D166).
+        $live = $event->to === DeploymentStatus::Active;
+        $host = $live ? LiveMoment::address($deployment->serviceInstance) : null;
+
         broadcast(new DeploymentUpdated(
             $deployment->public_id,
             $deployment->environment->public_id,
@@ -43,6 +53,8 @@ final class BroadcastDeploymentStatus
             projectId: $deployment->environment->project->public_id,
             serviceName: $deployment->serviceInstance->service->name,
             commitSha: $deployment->commit_sha,
+            url: $host === null ? null : 'https://'.$host,
+            liveMoment: $live && $this->moments->isMoment($deployment),
         ));
 
         // Canvas nodes show the service's deployment status.

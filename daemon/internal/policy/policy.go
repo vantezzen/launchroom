@@ -55,6 +55,7 @@ const (
 //	buildkit: docker.io/moby/buildkit:v0.34.0-rootless (multi-arch index digest)
 //	tailscale: docker.io/tailscale/tailscale:v1.104.1 (multi-arch index digest)
 //	files:    docker.io/library/busybox:1.37.0-glibc (multi-arch index digest)
+//	browser:  docker.io/chromedp/headless-shell:160.0.8195.45 (multi-arch index digest)
 var DefaultSystemImageDigests = systemImageDigests(launchroomCaddyDigest)
 
 // launchroomCaddyDigest is the index digest of this release's launchroom-caddy
@@ -94,6 +95,8 @@ func systemImageDigests(caddyDigest string) map[string][]string {
 		names.SystemTailscale: {TailscaleImageDigest},
 		// The volume SFTP helper: no network, no capabilities, read-only root.
 		names.SystemFiles: {FilesImageDigest},
+		// The site preview browser: no capabilities, nobody, only the capture proxy (D166).
+		names.SystemBrowser: {BrowserImageDigest},
 	}
 }
 
@@ -115,6 +118,10 @@ const TailscaleImageDigest = "sha256:87c55d6be56ad85b3d8bceca5f87f73de288c609131
 
 // FilesImageDigest pins busybox:1.37.0-glibc, the volume SFTP helper (D67).
 const FilesImageDigest = "sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
+
+// BrowserImageDigest pins chromedp/headless-shell:160.0.8195.45, the site
+// preview browser (D166, docs/09 R63).
+const BrowserImageDigest = "sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0"
 
 // BuildkitImageDigest pins moby/buildkit:v0.34.0-rootless.
 const BuildkitImageDigest = "sha256:65eca3c01cd1180c8f64565c4e3c5983af5145818b0e6fa863385d099eb73855"

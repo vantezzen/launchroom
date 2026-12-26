@@ -101,8 +101,18 @@ type HostMetricSample struct {
 	At time.Time `json:"at"`
 	// Samples is the number of 15 s samples aggregated.
 	Samples int `json:"samples" jsonschema:"minimum=1,maximum=60"`
-	// CPUPct is busy time of all CPUs from /proc/stat, 0–100.
+	// CPUPct is busy time of all CPUs from /proc/stat, 0–100. Busy is
+	// everything but idle and iowait, so it includes StealPct (kept for
+	// dashboards older than feature hostSteal, D168).
 	CPUPct *float64 `json:"cpuPct,omitzero" jsonschema:"nullable,minimum=0,maximum=100"`
+	// StealPct is the share of all CPUs' time the hypervisor gave to other
+	// guests while this one wanted to run (/proc/stat steal), 0–100; part
+	// of CPUPct. Sent by servers with feature hostSteal (D168).
+	StealPct *float64 `json:"stealPct,omitzero" jsonschema:"nullable,minimum=0,maximum=100" lr:"feature=hostSteal"`
+	// IOWaitPct is the share of all CPUs' time spent idle while disk I/O
+	// was outstanding (/proc/stat iowait), 0–100; not part of CPUPct.
+	// Feature hostSteal (D168).
+	IOWaitPct *float64 `json:"iowaitPct,omitzero" jsonschema:"nullable,minimum=0,maximum=100" lr:"feature=hostSteal"`
 	// BuildCPUCores is the managed BuildKit container's CPU, including builds.
 	BuildCPUCores *float64 `json:"buildCpuCores,omitzero" jsonschema:"nullable,minimum=0,maximum=4096"`
 	// MemUsedMB is MemTotal − MemAvailable from /proc/meminfo.
@@ -166,6 +176,8 @@ func (m *ReportMetrics) validate(e *errs, p string) {
 			e.addf(q+".samples", "must be between 1 and 60")
 		}
 		checkFloat(e, q+".cpuPct", s.CPUPct, 100)
+		checkFloat(e, q+".stealPct", s.StealPct, 100)
+		checkFloat(e, q+".iowaitPct", s.IOWaitPct, 100)
 		checkFloat(e, q+".buildCpuCores", s.BuildCPUCores, 4096)
 		checkFloat(e, q+".load1", s.Load1, 1e6)
 		checkNonNegative(e, q, map[string]*int64{

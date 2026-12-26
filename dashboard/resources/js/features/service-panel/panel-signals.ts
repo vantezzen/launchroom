@@ -24,6 +24,15 @@ const SAID_BY_STATUS: Partial<Record<App.Enums.Alerts.AlertRule, Reason[]>> = {
     server_offline: ['server_down'],
 };
 
+/**
+ * Alerts about something launchroom already fixed once the service is live
+ * again (D167): a crash it restarted is a recovery story in Activity, not a
+ * red chip beside "Live" for the alert's hour. The notification still went out.
+ */
+const HANDLED_WHEN: Partial<Record<App.Enums.Alerts.AlertRule, Reason[]>> = {
+    service_crashed: ['live', 'running'],
+};
+
 export function secondarySignals(
     status: Reason,
     alerts: Alert[],
@@ -32,6 +41,7 @@ export function secondarySignals(
     const rest: Signal[] = alerts.filter(
         (alert) =>
             !(SAID_BY_STATUS[alert.rule] ?? []).includes(status) &&
+            !(HANDLED_WHEN[alert.rule] ?? []).includes(status) &&
             // Open vulnerabilities are what Action needed counts.
             !(actionNeeded && alert.rule === 'vulnerability'),
     );

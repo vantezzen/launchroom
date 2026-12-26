@@ -651,6 +651,14 @@ export const vocabulary = {
             expired: { label: 'Expired', tone: 'idle', isTerminal: false },
         },
     },
+    Recoveries: {
+        RecoveryStatus: {
+            watching: { isTerminal: false },
+            restarting: { isTerminal: false },
+            recovered: { isTerminal: false },
+            relapsed: { isTerminal: true },
+        },
+    },
     Registry: {
         RegistryCopyStatus: {
             pending: { isTerminal: false },
@@ -851,6 +859,13 @@ export const vocabulary = {
     },
     StorageEngine: {
         versitygw: { label: 'versitygw' },
+    },
+    Systems: {
+        SystemState: {
+            ok: { label: 'All systems ok', tone: 'active' },
+            needs_you: { label: 'Needs you', tone: 'warning' },
+            empty: { label: 'Nothing running yet', tone: 'idle' },
+        },
     },
     TaskBackedAccessStatus: {
         pending: { isTerminal: false },

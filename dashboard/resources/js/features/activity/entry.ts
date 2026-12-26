@@ -18,6 +18,7 @@ import {
     PackagePlus,
     RefreshCw,
     Rocket,
+    RotateCw,
     Server,
     ShieldAlert,
     ShieldOff,
@@ -49,6 +50,7 @@ const icons: Record<string, LucideIcon> = {
     server: Server,
     member: UserPlus,
     alert: BellRing,
+    recovery: RotateCw,
 };
 
 /** Alerts and service rows say what they're about (`topic`, TeamActivity). */
@@ -68,6 +70,7 @@ const topicIcons: Record<string, LucideIcon> = {
     update: CircleArrowUp,
     hibernation: Moon,
     closed: FolderX,
+    recovery: RotateCw,
 };
 
 export function entryIcon(entry: Entry): LucideIcon {

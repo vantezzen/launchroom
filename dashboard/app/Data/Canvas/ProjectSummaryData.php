@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Canvas;
 
 use App\Data\Alerts\OpenAlertData;
+use App\Data\SitePreviews\SitePreviewData;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
@@ -41,5 +42,7 @@ final class ProjectSummaryData extends Data
          * @var list<OpenAlertData>
          */
         public array $openAlerts = [],
+        /** The site preview of production (D166); null: none yet. */
+        public ?SitePreviewData $preview = null,
     ) {}
 }

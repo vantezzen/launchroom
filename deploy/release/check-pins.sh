@@ -37,6 +37,7 @@ expect LR_VERSITYGW_IMAGE dashboard/resources/templates/versitygw.yaml daemon/te
 expect LR_REGISTRY_IMAGE daemon/test/integration/selfupdate_test.go
 expect LR_STOCK_CADDY_IMAGE deploy/images/caddy/Dockerfile dashboard/config/launchroom.php dev/compose.yml \
 	daemon/internal/policy/policy.go daemon/test/integration/reconcile_test.go
+expect LR_BROWSER_IMAGE dashboard/config/launchroom.php daemon/internal/policy/policy.go
 expect LR_BUSYBOX_IMAGE dashboard/config/launchroom.php daemon/internal/policy/policy.go daemon/test/integration/firewall_test.go
 for arch in AMD64 ARM64; do
 	expect "LR_RESTIC_SHA256_$arch" daemon/Dockerfile deploy/images/dashboard/Dockerfile

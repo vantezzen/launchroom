@@ -36,7 +36,6 @@ test('the checklist is the instance owner\'s or a server-managing team owner\'s,
     $this->actingAs($developer)->get(route('onboarding.show'))->assertForbidden();
     $this->actingAs($developer)->patch(route('onboarding.update'), ['dismissed' => true])->assertForbidden();
     $this->actingAs($developer)->post(route('onboarding.two-factor.dismiss'))->assertForbidden();
-    $this->actingAs($developer)->getJson(route('onboarding.first-app'))->assertForbidden();
     $this->actingAs($developer)->get(route('projects.index'))->assertInertia(fn ($page) => $page->where('onboardingProgress', null));
 
     // An admin may add servers: the team's checklist, without the platform domain.

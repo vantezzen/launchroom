@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Gate;
 /**
  * Whether the server running launchroom is under heavy load (docs/08 §4),
  * from its per-minute host samples (Report.metrics, D40): CPU averaging at
- * least 90 % or memory at least 95 % over the last 5 minutes, with at least
+ * least 90 % (without steal, D168) or memory at least 95 % over the last 5 minutes, with at least
  * 3 minutes reported. The flag is cached for a minute, so the shared prop
  * costs one cache read per page.
  */
@@ -94,7 +94,7 @@ final readonly class ControlPlaneLoad
             ->where('resolution', 1)
             ->where('at', '>', $now->subMinutes(self::WINDOW_MINUTES)->toIso8601String())
             ->where('at', '<=', $now->toIso8601String())
-            ->get(['cpu_pct', 'mem_used_mb', 'mem_total_mb']);
+            ->get(['cpu_pct', 'steal_pct', 'mem_used_mb', 'mem_total_mb']);
 
         $cpu = [];
         $memory = [];
@@ -102,8 +102,11 @@ final readonly class ControlPlaneLoad
         foreach ($rows as $row) {
             $value = Cast::float($row->cpu_pct ?? null);
 
+            // Its own load, without steal (D168): the notice advises more
+            // resources or a build server, which doesn't help against
+            // other customers of the host.
             if ($value !== null) {
-                $cpu[] = $value;
+                $cpu[] = max(0.0, $value - (Cast::float($row->steal_pct ?? null) ?? 0.0));
             }
 
             $used = Cast::float($row->mem_used_mb ?? null);

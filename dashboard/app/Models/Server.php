@@ -77,6 +77,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $last_report_at
  * @property HostStatusData|null $host_status latest Report.host
  * @property Carbon|null $host_status_at
+ * @property Carbon|null $server_test_dismissed_at "Not now" on the one-time offer to test this server, or the first test (D168)
  * @property IngressReportData|null $ingress_status
  * @property Carbon|null $ingress_status_at
  * @property-read ServerIngressSwitch|null $ingressSwitch side-by-side install (D141); null: the edge listens on 80/443
@@ -477,6 +478,7 @@ final class Server extends Model
             'approved_at' => 'datetime',
             'revoked_at' => 'datetime',
             'replaced_at' => 'datetime',
+            'server_test_dismissed_at' => 'datetime',
             'client_certificate_seen_at' => 'datetime',
             'client_certificate_missing_at' => 'datetime',
             'client_certificate_reissue_until' => 'datetime',

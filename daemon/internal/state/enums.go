@@ -143,6 +143,9 @@ const (
 	// TaskHibernation wakes a hibernation group or hibernates it now ("Wake
 	// now", "Hibernate now"; daemon feature "hibernation", docs/24).
 	TaskHibernation TaskType = "hibernation"
+	// TaskServerTest measures the server's CPU and disk for about a minute
+	// ("Test this server"; daemon feature "serverTest", D168).
+	TaskServerTest TaskType = "server_test"
 )
 
 var taskTypes = []string{
@@ -158,6 +161,8 @@ var taskTypes = []string{
 	string(TaskCronRequest),
 	string(TaskHostInspection),
 	string(TaskObjectCopy),
+	string(TaskServerTest),
+	string(TaskScreenshot),
 }
 
 // TaskTypes returns all task types in protocol order.

@@ -359,6 +359,11 @@ type TaskResults struct {
 	HostInspection *HostInspectionResult `json:"hostInspection,omitzero" jsonschema:"nullable"`
 	// ObjectCopy is set for succeeded object_copy tasks (D144).
 	ObjectCopy *ObjectCopyResult `json:"objectCopy,omitzero" jsonschema:"nullable"`
+	// ServerTest is set for succeeded server_test tasks (D168).
+	ServerTest *ServerTestResult `json:"serverTest,omitzero" jsonschema:"nullable"`
+	// Screenshot is set for succeeded screenshot tasks (D166), also when
+	// the capture was skipped or the page failed.
+	Screenshot *ScreenshotResult `json:"screenshot,omitzero" jsonschema:"nullable"`
 }
 
 // ForOutcome returns the results reported for an attempt with outcome o. A
@@ -531,6 +536,12 @@ func (c *TaskCompletion) Validate() error {
 	}
 	if c.ObjectCopy != nil {
 		c.ObjectCopy.validate(&e)
+	}
+	if c.ServerTest != nil {
+		c.ServerTest.validate(&e)
+	}
+	if c.Screenshot != nil {
+		c.Screenshot.validate(&e)
 	}
 	return e.err()
 }

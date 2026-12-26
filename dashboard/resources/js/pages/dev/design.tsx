@@ -66,6 +66,9 @@ import W2TemplateStates, {
     title as w2TemplateTitle,
 } from '@/features/design-gallery/w2-template-states';
 import AddServerStates from '@/features/design-gallery/add-server-states';
+import ServerTestStates, {
+    title as serverTestTitle,
+} from '@/features/design-gallery/server-test-states';
 import W6PanelStates, {
     title as w6PanelTitle,
 } from '@/features/design-gallery/w6-panel-states';
@@ -135,6 +138,15 @@ import BsBucketCopyStates, {
 import W12DatabaseFlavourStates, {
     title as w12DatabaseFlavourTitle,
 } from '@/features/design-gallery/w12-database-flavour-states';
+import QcHandledStates, {
+    title as qcHandledTitle,
+} from '@/features/design-gallery/qc-handled-states';
+import PvSitePreviewStates, {
+    title as pvSitePreviewTitle,
+} from '@/features/design-gallery/pv-site-preview-states';
+import LvLiveMomentStates, {
+    title as lvLiveMomentTitle,
+} from '@/features/design-gallery/lv-live-moment-states';
 
 function Swatch({ name, token }: { name: string; token: string }) {
     return (
@@ -887,6 +899,22 @@ export default function DesignSheet() {
 
                 <Section title="Add a server" id="add-server">
                     <AddServerStates />
+                </Section>
+
+                <Section title={serverTestTitle} id="server-test">
+                    <ServerTestStates />
+                </Section>
+
+                <Section title={qcHandledTitle} id="handled">
+                    <QcHandledStates />
+                </Section>
+
+                <Section title={pvSitePreviewTitle} id="site-previews">
+                    <PvSitePreviewStates />
+                </Section>
+
+                <Section title={lvLiveMomentTitle} id="live-moment">
+                    <LvLiveMomentStates />
                 </Section>
             </Page>
 

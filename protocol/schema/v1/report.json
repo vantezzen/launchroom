@@ -1339,7 +1339,33 @@
               "type": "number",
               "maximum": 100,
               "minimum": 0,
-              "description": "CPUPct is busy time of all CPUs from /proc/stat, 0–100."
+              "description": "CPUPct is busy time of all CPUs from /proc/stat, 0–100. Busy is\neverything but idle and iowait, so it includes StealPct (kept for\ndashboards older than feature hostSteal, D168)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stealPct": {
+          "oneOf": [
+            {
+              "type": "number",
+              "maximum": 100,
+              "minimum": 0,
+              "description": "StealPct is the share of all CPUs' time the hypervisor gave to other\nguests while this one wanted to run (/proc/stat steal), 0–100; part\nof CPUPct. Sent by servers with feature hostSteal (D168)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "iowaitPct": {
+          "oneOf": [
+            {
+              "type": "number",
+              "maximum": 100,
+              "minimum": 0,
+              "description": "IOWaitPct is the share of all CPUs' time spent idle while disk I/O\nwas outstanding (/proc/stat iowait), 0–100; not part of CPUPct.\nFeature hostSteal (D168)."
             },
             {
               "type": "null"

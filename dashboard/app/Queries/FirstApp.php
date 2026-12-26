@@ -26,38 +26,13 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
  * The team's first app (docs/08 §3.1, flows §1 step 4): a production
  * service other than a database whose deployment went live, preferring one
  * with an address, the oldest first. Before any is live, the newest
- * unfinished production deployment, with its steps for the first-live card.
+ * unfinished production deployment, with its steps for Get started.
  */
 final readonly class FirstApp
 {
-    /** How long after going live the canvas still celebrates it. */
-    public const int CARD_MINUTES = 60;
-
     public function for(Team $team, bool $seen = false): ?FirstAppData
     {
         return $this->live($team, $seen) ?? $this->deploying($team, $seen);
-    }
-
-    /**
-     * The first-live card on the canvas (flows §5): while the first deploy
-     * runs and for an hour after it went live, until dismissed. Never for an
-     * app that went live long ago (an existing install), so it stays a
-     * moment rather than a banner.
-     */
-    public function card(Team $team, bool $seen): ?FirstAppData
-    {
-        if ($seen) {
-            return null;
-        }
-
-        $app = $this->for($team);
-
-        return match (true) {
-            ! $app instanceof FirstAppData => null,
-            $app->state === 'deploying' => $app,
-            $app->liveSince?->greaterThan(now()->subMinutes(self::CARD_MINUTES)) === true => $app,
-            default => null,
-        };
     }
 
     private function live(Team $team, bool $seen): ?FirstAppData

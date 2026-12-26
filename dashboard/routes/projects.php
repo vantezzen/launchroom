@@ -20,6 +20,7 @@ use App\Http\Controllers\Projects\DomainController;
 use App\Http\Controllers\Projects\EnvironmentProtectionController;
 use App\Http\Controllers\Projects\ImageImportController;
 use App\Http\Controllers\Projects\ImportController;
+use App\Http\Controllers\Projects\LiveMomentController;
 use App\Http\Controllers\Projects\LiveStatusController;
 use App\Http\Controllers\Projects\LogRetentionController;
 use App\Http\Controllers\Projects\MetricsRedirectController;
@@ -154,6 +155,10 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::put('p/{project}/{environment}/layout', [CanvasController::class, 'layout'])
             ->middleware('throttle:120,1')
             ->name('projects.layout');
+        // Closes "You're live" on this canvas (D166).
+        Route::post('p/{project}/{environment}/-/live-moment/dismiss', [LiveMomentController::class, 'dismiss'])
+            ->middleware('throttle:60,1')
+            ->name('projects.live-moment.dismiss');
 
         Route::post('p/{project}/{environment}/services', [ServiceController::class, 'store'])->name('projects.services.store');
         Route::get('p/{project}/{environment}/s/{service}/{tab}', [CanvasController::class, 'movedTab'])

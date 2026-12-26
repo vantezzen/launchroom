@@ -36,6 +36,7 @@ use Spatie\LaravelData\DataCollection;
  * @property string|null $icon
  * @property DataCollection<int, ConnectionVariableData>|null $connection_variables what a connection to it injects (D65), null: the default naming
  * @property BlueprintOrigin|null $imported_from where an import brought it from (D134)
+ * @property string|null $from_template the catalog template it was added from (D166 "You're live")
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Project $project

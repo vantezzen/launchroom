@@ -48,6 +48,8 @@ type TopBarProps = {
     children?: ReactNode;
     /** Right side, before the page's `<TopBarActions>`. */
     actions?: ReactNode;
+    /** The far right, after the page's actions (the systems badge, D167). */
+    trailing?: ReactNode;
     /** Rendered under the bar (e.g. "auto-deploy paused"). */
     below?: ReactNode;
     className?: string;
@@ -78,7 +80,13 @@ function PhoneMenuButton() {
  * On phones the mark opens the navigation sheet; search is in the
  * bottom bar (PhoneNav).
  */
-export function TopBar({ children, actions, below, className }: TopBarProps) {
+export function TopBar({
+    children,
+    actions,
+    trailing,
+    below,
+    className,
+}: TopBarProps) {
     const slot = useContext(TopBarSlotContext);
 
     return (
@@ -101,6 +109,7 @@ export function TopBar({ children, actions, below, className }: TopBarProps) {
                         ref={slot?.setNode}
                         className="flex items-center gap-2 empty:hidden"
                     />
+                    {trailing}
                 </div>
             </div>
             {below}

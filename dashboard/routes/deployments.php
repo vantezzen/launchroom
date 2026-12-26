@@ -9,6 +9,7 @@ use App\Http\Controllers\Deployments\DeploymentLogsController;
 use App\Http\Controllers\Deployments\ProjectDeploymentsController;
 use App\Http\Controllers\Deployments\ServiceDeploymentsController;
 use App\Http\Controllers\Deployments\ServiceLifecycleController;
+use App\Http\Controllers\SitePreviews\SitePreviewController;
 use App\Http\Controllers\StagedChanges\StagedChangesController;
 use App\Http\Controllers\Variables\RawVariablesController;
 use App\Http\Controllers\Variables\RevealVariableController;
@@ -37,6 +38,9 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::get('p/{project}/{environment}/d/{deployment}/logs', DeploymentLogsController::class)
             ->middleware('throttle:600,1')
             ->name('deployments.logs');
+        Route::get('p/{project}/{environment}/d/{deployment}/preview/{kind}', SitePreviewController::class)
+            ->whereIn('kind', ['image', 'icon'])
+            ->name('deployments.site-preview');
         Route::post('p/{project}/{environment}/d/{deployment}/rollback', [DeploymentController::class, 'rollback'])->name('deployments.rollback');
         // What a rollback changes, for its dialog (D118).
         Route::get('p/{project}/{environment}/d/{deployment}/-/rollback-preview', [DeploymentController::class, 'rollbackPreview'])->name('deployments.rollback-preview');

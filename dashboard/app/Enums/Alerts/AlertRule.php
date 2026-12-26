@@ -81,7 +81,7 @@ enum AlertRule: string
             self::ServiceUnhealthy => 'A replica is down, unhealthy or restarting again and again for 3 minutes.',
             self::ErrorRateHigh => 'Server errors (5xx) out of all requests, once there are at least 50.',
             self::ServerOffline => 'No contact for 5 minutes. You get another message when it is back.',
-            self::CpuHigh => 'Average over the whole server.',
+            self::CpuHigh => 'Average over the whole server, without CPU other customers of the host take.',
             self::MemoryHigh => 'Memory in use out of what the server has.',
             self::DiskFull => 'The disk Docker stores images, volumes and builds on.',
             self::CertificateExpiring => 'Renewal starts 30 days before expiry, so this alert means renewal keeps failing.',

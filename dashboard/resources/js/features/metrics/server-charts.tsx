@@ -22,6 +22,65 @@ function last(values: (number | null)[]): number | null {
     return null;
 }
 
+function peak(values: (number | null)[] | undefined): number {
+    return Math.max(0, ...(values ?? []).map((v) => v ?? 0));
+}
+
+/**
+ * The CPU chart's lines (D168): one line while the host takes nothing;
+ * with steal of 1% or more in the range, the server's own use and the
+ * share other customers of the host took apart; disk wait (not part of
+ * CPU in use) once it reaches 5%.
+ */
+export function cpuSeries(
+    host: App.Data.Metrics.HostSeriesData,
+    times: number[],
+): TimeSeries[] {
+    const steal = host.stealPct ?? [];
+    const iowait = host.iowaitPct ?? [];
+    const out: TimeSeries[] = [];
+
+    if (peak(steal) >= 1) {
+        out.push(
+            {
+                key: 'own',
+                label: 'Used by this server',
+                slot: 1,
+                points: points(
+                    host.cpuPct.map((v, i) =>
+                        v === null ? null : Math.max(0, v - (steal[i] ?? 0)),
+                    ),
+                    times,
+                ),
+            },
+            {
+                key: 'steal',
+                label: 'Taken by other customers',
+                slot: 3,
+                points: points(steal, times),
+            },
+        );
+    } else {
+        out.push({
+            key: 'cpu',
+            label: 'CPU',
+            slot: 1,
+            points: points(host.cpuPct, times),
+        });
+    }
+
+    if (peak(iowait) >= 5) {
+        out.push({
+            key: 'iowait',
+            label: 'Waiting for the disk',
+            slot: 2,
+            points: points(iowait, times),
+        });
+    }
+
+    return out;
+}
+
 function ChartCard({
     title,
     now,
@@ -118,7 +177,7 @@ export function ServerCharts({
                 <TimeSeriesChart
                     markGaps
                     title="CPU in use"
-                    series={one('cpu', 'CPU', host.cpuPct)}
+                    series={cpuSeries(host, times)}
                     yMax={100}
                     formatValue={percent}
                     markers={markers}

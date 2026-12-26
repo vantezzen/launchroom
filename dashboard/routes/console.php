@@ -122,6 +122,12 @@ Schedule::command('launchroom:commands:prune')->dailyAt('04:47')->withoutOverlap
 // Hibernation events: kept 30 days (docs/24 §12).
 Schedule::command('launchroom:hibernation:prune')->dailyAt('04:49')->withoutOverlapping(120);
 
+// Recovery stories (D167): kept 30 days; watches that never became one, a day.
+Schedule::command('launchroom:recoveries:prune')->dailyAt('04:51')->withoutOverlapping(120);
+
+// Site previews (D166): the newest 3 deployments per service keep theirs; orphaned files go.
+Schedule::command('launchroom:site-previews:prune')->dailyAt('04:55')->withoutOverlapping(120);
+
 // Public API (docs/16): expired CLI sign-ins, old idempotency keys, long-expired tokens.
 Schedule::command('launchroom:api:prune')->dailyAt('04:53')->withoutOverlapping(120);
 

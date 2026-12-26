@@ -1945,6 +1945,66 @@
       ],
       "description": "SameHostSource names the database a same_host import reads."
     },
+    "ScreenshotSpec": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 262,
+          "description": "URL is \"https://\u003chostname\u003e/\": a domain of the deployment, no port,\nuser info, query or fragment."
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(?:localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*:[0-9]{1,5})(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)+@sha256:[a-f0-9]{64}$",
+          "description": "Image is the browser image; its digest must be the pinned \"browser\"\ncomponent's (policy.BrowserImageDigest)."
+        },
+        "viewport": {
+          "$ref": "#/$defs/ScreenshotViewport"
+        },
+        "waitMs": {
+          "type": "integer",
+          "maximum": 10000,
+          "minimum": 1000,
+          "description": "WaitMs is how long the page may take to go quiet after its load event."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url",
+        "image",
+        "viewport",
+        "waitMs"
+      ],
+      "description": "ScreenshotSpec asks for a picture of one page."
+    },
+    "ScreenshotViewport": {
+      "properties": {
+        "width": {
+          "type": "integer",
+          "maximum": 1920,
+          "minimum": 320
+        },
+        "height": {
+          "type": "integer",
+          "maximum": 1200,
+          "minimum": 320
+        },
+        "scale": {
+          "type": "integer",
+          "maximum": 2,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "width",
+        "height",
+        "scale"
+      ],
+      "description": "ScreenshotViewport is the browser window in CSS pixels and the device scale factor (the picture is width×scale by height×scale)."
+    },
     "Sealed": {
       "properties": {
         "sealed": {
@@ -2035,6 +2095,12 @@
         "image"
       ],
       "description": "SelfUpdateSpec asks the daemon to update itself (scope \"daemon\", the default) or, on the control-plane host only, the whole control plane (scope \"control_plane\", docs/11 §4)."
+    },
+    "ServerTestSpec": {
+      "properties": {},
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ServerTestSpec asks launchroomd to measure this server's CPU and disk for about a minute (daemon feature \"serverTest\")."
     },
     "SessionSpec": {
       "properties": {
@@ -2791,6 +2857,25 @@
       "if": {
         "properties": {
           "type": {
+            "const": "screenshot"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/ScreenshotSpec"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
             "const": "self_update"
           }
         },
@@ -2802,6 +2887,25 @@
         "properties": {
           "spec": {
             "$ref": "#/$defs/SelfUpdateSpec"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "server_test"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/ServerTestSpec"
           }
         }
       }
@@ -2914,7 +3018,9 @@
         "hibernation",
         "cron_request",
         "host_inspection",
-        "object_copy"
+        "object_copy",
+        "server_test",
+        "screenshot"
       ]
     },
     "leaseExpiresAt": {

@@ -399,3 +399,32 @@ func TestBuildRulesetImportRelay(t *testing.T) {
 		t.Fatalf("spec %+v", spec)
 	}
 }
+
+// TestBuildBrowserChain (D166, docs/09 R63): the site preview browser's
+// network reaches the capture proxy on its gateway and nothing else.
+func TestBuildBrowserChain(t *testing.T) {
+	gw := netip.MustParseAddr("10.232.3.1")
+	rs := Build(Spec{Bridges: []string{"br-aaaaaaaaaaaa"}, BrowserBridge: "br-bbbbbbbbbbbb", BrowserGateway: gw, BrowserProxyPort: 15434})
+	if got := chain(rs, ChainBrowser); !slices.Equal(got, []string{"ct state established,related accept", "drop"}) {
+		t.Fatalf("browser = %q", got)
+	}
+	in := chain(rs, ChainInput)
+	accept := index(in, `iifname "br-bbbbbbbbbbbb" ip daddr 10.232.3.1/32 tcp dport 15434 accept`)
+	jump := index(in, `iifname "br-bbbbbbbbbbbb" jump browser`)
+	if accept < 0 || jump < 0 || accept > jump {
+		t.Fatalf("input:\n%s", rs)
+	}
+	fwd := chain(rs, ChainForward)
+	if index(fwd, `iifname "br-bbbbbbbbbbbb" jump browser`) < 0 || index(fwd, `iifname "br-bbbbbbbbbbbb" jump egress`) >= 0 || index(in, `iifname "br-bbbbbbbbbbbb" jump host`) >= 0 {
+		t.Fatalf("browser bridge treated like an environment network:\n%s", rs)
+	}
+	if strings.Contains(Build(Spec{Bridges: []string{"br-aaaaaaaaaaaa"}}).String(), "browser") {
+		t.Fatal("browser chain without the network")
+	}
+
+	m := New(Options{Networks: func(context.Context) ([]docker.Network, error) { return nil, nil }, BrowserNetwork: "lr-system-browser", BrowserGateway: gw, BrowserProxyPort: 15434})
+	spec := m.Spec([]docker.Network{{Name: "lr-system-browser", Bridge: "br-bbbbbbbbbbbb"}, {Name: "lr-e_x", Bridge: "br-aaaaaaaaaaaa"}})
+	if spec.BrowserBridge != "br-bbbbbbbbbbbb" || spec.BrowserGateway != gw || spec.BrowserProxyPort != 15434 || slices.Contains(spec.Bridges, "br-bbbbbbbbbbbb") {
+		t.Fatalf("spec %+v", spec)
+	}
+}

@@ -15,10 +15,12 @@ use App\Models\User;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateDefinition;
 use App\Support\Templates\TemplateInvalid;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Add from catalog" on a canvas (docs/17 §4): the template's services
  * added to this environment, staged like any other addition (docs/06 §4).
+ * The services remember the template, for "You're live" (D166).
  */
 final readonly class AddTemplateToEnvironment
 {
@@ -48,14 +50,23 @@ final readonly class AddTemplateToEnvironment
             throw DomainRuleViolation::on($e->field ?? 'template', $e->problems[0] ?? $e->getMessage());
         }
 
-        return $this->apply->handle(
-            $project,
-            $environment,
-            $translation->blueprint,
-            $template->needsRepository() ? $data->repository : null,
-            $template->needsRepository() ? $data->branch : null,
-            $user,
-            $actor,
-        );
+        return DB::transaction(function () use ($project, $environment, $translation, $template, $data, $user, $actor): array {
+            $services = $this->apply->handle(
+                $project,
+                $environment,
+                $translation->blueprint,
+                $template->needsRepository() ? $data->repository : null,
+                $template->needsRepository() ? $data->branch : null,
+                $user,
+                $actor,
+            );
+
+            // Its first go-live gets "You're live" (D166), like a new project's.
+            Service::query()
+                ->whereKey(array_map(static fn (Service $service): int => $service->id, array_values($services)))
+                ->update(['from_template' => $template->id]);
+
+            return $services;
+        });
     }
 }

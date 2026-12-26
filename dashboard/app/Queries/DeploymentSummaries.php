@@ -6,12 +6,14 @@ namespace App\Queries;
 
 use App\Data\Deployments\DeploymentSummaryData;
 use App\Data\Deployments\ServiceStoppedData;
+use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\CheckGateState;
 use App\Enums\DeploymentFilter;
 use App\Enums\DeploymentStatus;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
+use App\Models\SitePreview;
 use App\Models\User;
 use App\Services\Git\AvatarOrigins;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +43,7 @@ final class DeploymentSummaries
             'rollbackOf:id,public_id',
             // A version launchroom rolled back from says so (probation, D118).
             'supersededBy:id,rollback_reason',
+            'sitePreview',
         ]);
     }
 
@@ -176,6 +179,9 @@ final class DeploymentSummaries
             title: $deployment->title,
             rolledBackBecause: $deployment->status === DeploymentStatus::Superseded && str_starts_with((string) $deployment->supersededBy?->rollback_reason, $deployment->public_id.' ')
                 ? $deployment->supersededBy?->rollback_reason
+                : null,
+            preview: $deployment->sitePreview instanceof SitePreview
+                ? SitePreviewData::fromModel($deployment->sitePreview, $service->project->public_id, $deployment->environment->public_id, $deployment->public_id)
                 : null,
         );
     }

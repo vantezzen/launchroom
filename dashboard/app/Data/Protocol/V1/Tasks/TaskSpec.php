@@ -122,6 +122,8 @@ abstract class TaskSpec extends Data
             DaemonTaskType::CronRequest => CronRequestTaskSpec::class,
             DaemonTaskType::ObjectCopy => ObjectCopySpec::class,
             DaemonTaskType::HostInspection => HostInspectionSpec::class,
+            DaemonTaskType::ServerTest => ServerTestSpec::class,
+            DaemonTaskType::Screenshot => ScreenshotSpec::class,
         };
     }
 

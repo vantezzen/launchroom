@@ -28,8 +28,10 @@ use App\Http\Controllers\Servers\ServerIngressSwitchController;
 use App\Http\Controllers\Servers\ServerMetricsController;
 use App\Http\Controllers\Servers\ServerMoveController;
 use App\Http\Controllers\Servers\ServerReplacementController;
+use App\Http\Controllers\Servers\ServerTestController;
 use App\Http\Controllers\Settings\SystemController;
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\Systems\HandledForYouController;
 use App\Http\Controllers\Teams\CurrentTeamController;
 use App\Http\Controllers\Teams\InvitationAcceptanceController;
 use App\Http\Controllers\Teams\InvitationController;
@@ -111,10 +113,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('onboarding/two-factor/dismiss', [OnboardingController::class, 'dismissTwoFactor'])
         ->middleware('throttle:10,1')
         ->name('onboarding.two-factor.dismiss');
-    Route::get('onboarding/first-app', [OnboardingController::class, 'firstApp'])->name('onboarding.first-app');
-    Route::post('onboarding/first-app/dismiss', [OnboardingController::class, 'dismissFirstApp'])
-        ->middleware('throttle:10,1')
-        ->name('onboarding.first-app.dismiss');
     Route::put('onboarding/domain', [OnboardingController::class, 'domain'])->name('onboarding.domain');
     Route::post('onboarding/domain/confirm', [OnboardingController::class, 'confirmDomain'])
         ->middleware('throttle:20,1')
@@ -130,8 +128,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     Route::get('activity', TeamActivityController::class)->name('activity.index');
 
+    // The systems badge and the Handled for you view (D167, docs/08 §26).
+    Route::get('handled', [HandledForYouController::class, 'show'])->name('handled.show');
+    Route::get('handled/-/status', [HandledForYouController::class, 'status'])
+        ->middleware('throttle:120,1')
+        ->name('handled.status');
+    Route::get('handled/-/data', [HandledForYouController::class, 'data'])
+        ->middleware('throttle:60,1')
+        ->name('handled.data');
+
     // Settings → System (G41): control-plane health, instance owners.
     Route::get('settings/system', [SystemController::class, 'show'])->name('system.show');
+    Route::put('settings/system/site-previews', [SystemController::class, 'updateSitePreviews'])->name('system.site-previews');
 
     // Request analytics of every project (docs/15 §5.4).
     Route::get('analytics', [TeamAnalyticsController::class, 'show'])->name('analytics.index');
@@ -230,6 +238,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('servers/{server}/free-space', [ServerDiskController::class, 'freeSpace'])
         ->middleware('throttle:6,1')
         ->name('servers.free-space');
+    // "Test this server" (a typed server_test task, D168) and "Not now" on its offer.
+    Route::post('servers/{server}/test', [ServerTestController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('servers.test.store');
+    Route::post('servers/{server}/test/dismiss', [ServerTestController::class, 'dismiss'])
+        ->middleware('throttle:20,1')
+        ->name('servers.test.dismiss');
     // Replace a dead server (docs/14 §5.3).
     Route::get('servers/{server}/replace', [ServerReplacementController::class, 'show'])->name('servers.replace');
     Route::post('servers/{server}/replace', [ServerReplacementController::class, 'store'])

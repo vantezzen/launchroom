@@ -2916,6 +2916,80 @@
       ],
       "description": "SchedulerFact is a library that runs scheduled or repeating jobs inside the app's own process (node-cron, APScheduler, sidekiq-cron, Spring @Scheduled, …): such jobs don't run while the app hibernates (docs/24 §3.3)."
     },
+    "ScreenshotResult": {
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "captured",
+            "failed",
+            "skipped"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "small",
+            "busy",
+            "disk",
+            "unreachable",
+            "blocked",
+            "tls",
+            "http_status",
+            "timeout",
+            "browser"
+          ]
+        },
+        "status": {
+          "type": "integer",
+          "maximum": 599,
+          "minimum": 100,
+          "description": "Status is the page's HTTP status (reason http_status)."
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 1048576,
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+        },
+        "width": {
+          "type": "integer",
+          "maximum": 3840,
+          "minimum": 1,
+          "description": "Width and Height are the picture's size in pixels."
+        },
+        "height": {
+          "type": "integer",
+          "maximum": 2400,
+          "minimum": 1
+        },
+        "finalUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "FinalURL is where the page ended up after redirects."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Title is the page's title, plain text (at most 200 characters)."
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "outcome",
+        "capturedAt",
+        "durationMs"
+      ],
+      "description": "ScreenshotResult is TaskCompletion.screenshot."
+    },
     "SecurityPatchResult": {
       "properties": {
         "ecosystem": {
@@ -3040,6 +3114,173 @@
         "rolledBack"
       ],
       "description": "SelfUpdateResult describes a finished self_update (docs/11 §4)."
+    },
+    "ServerTestCPU": {
+      "properties": {
+        "cores": {
+          "type": "integer",
+          "maximum": 1024,
+          "minimum": 1,
+          "description": "Cores is the number of cores the all-core phase used."
+        },
+        "singleMbps": {
+          "type": "number",
+          "minimum": 0,
+          "description": "SingleMBps is the work done on one core, in MB of input per second."
+        },
+        "allMbps": {
+          "type": "number",
+          "minimum": 0,
+          "description": "AllMBps is the work done on all cores together."
+        },
+        "singleSpreadPct": {
+          "type": "number",
+          "maximum": 100,
+          "minimum": 0,
+          "description": "SingleSpreadPct is how much the single-core rate varied between\nhalf-second slices (slowest against the median, 0–100): a dedicated\ncore stays within a few percent."
+        },
+        "stealPct": {
+          "oneOf": [
+            {
+              "type": "number",
+              "maximum": 100,
+              "minimum": 0,
+              "description": "StealPct is the CPU time other guests took during the all-core phase\n(/proc/stat steal), 0–100; omitted when it couldn't be read."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "cores",
+        "singleMbps",
+        "allMbps",
+        "singleSpreadPct"
+      ],
+      "description": "ServerTestCPU is the CPU part: the same compression work on one core, then on every core at once."
+    },
+    "ServerTestDisk": {
+      "properties": {
+        "writeMbps": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "description": "WriteMBps is sequential writing including the final fsync."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "readMbps": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "description": "ReadMBps is sequential reading past the page cache (O_DIRECT);\nomitted where the filesystem doesn't support it."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "randomReadIops": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "description": "RandomReadIops is 4 KiB reads at random offsets per second (O_DIRECT)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fsyncP50Ms": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "description": "FsyncP50Ms and FsyncP99Ms are the latencies of a 4 KiB write plus fsync."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fsyncP99Ms": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "ServerTestDisk is the disk part, on the filesystem of launchroomd's data directory."
+    },
+    "ServerTestResult": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "arch": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Arch is the CPU architecture (Go's GOARCH: amd64, arm64), which picks\nthe reference the dashboard compares with."
+        },
+        "cpu": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ServerTestCPU"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disk": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ServerTestDisk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diskSkipped": {
+          "type": "string",
+          "enum": [
+            "low_space",
+            "failed"
+          ],
+          "description": "DiskSkipped is set when the disk part was left out."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "durationMs",
+        "arch"
+      ],
+      "description": "ServerTestResult is TaskCompletion.serverTest: what one server test measured."
     },
     "SessionCommandResult": {
       "properties": {
@@ -3715,6 +3956,28 @@
         {
           "$ref": "#/$defs/ObjectCopyResult",
           "description": "ObjectCopy is set for succeeded object_copy tasks (D144)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "serverTest": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ServerTestResult",
+          "description": "ServerTest is set for succeeded server_test tasks (D168)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "screenshot": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ScreenshotResult",
+          "description": "Screenshot is set for succeeded screenshot tasks (D166), also when\nthe capture was skipped or the page failed."
         },
         {
           "type": "null"

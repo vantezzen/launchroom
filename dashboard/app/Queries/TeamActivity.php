@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Data\Activity\ActivityEntryData;
 use App\Data\Activity\ActivityFiltersData;
 use App\Data\Activity\ActivityOpenAlertsData;
+use App\Data\Systems\RecoveryStoryData;
 use App\Enums\ActorType;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
@@ -26,6 +27,7 @@ use App\Models\Environment;
 use App\Models\EnvironmentPromotion;
 use App\Models\Hibernation\HibernationEvent;
 use App\Models\Project;
+use App\Models\Recoveries\Recovery;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
@@ -33,6 +35,7 @@ use App\Models\Transfers\DataCopyRun;
 use App\Models\User;
 use App\Support\Hibernation\FreedMemory;
 use App\Support\Links;
+use App\Support\Recoveries\RecoveryWords;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Collection;
 
@@ -46,7 +49,7 @@ use Illuminate\Support\Collection;
  * groups by day. Built from domain tables; the audit log keeps the full
  * trail.
  */
-final class TeamActivity
+final readonly class TeamActivity
 {
     /** Open alerts sent with the pinned group (its count is exact). */
     public const int OPEN_SHOWN = 20;
@@ -56,6 +59,8 @@ final class TeamActivity
 
     /** Deployments of one group start within this many seconds of each other. */
     private const int GROUP_WINDOW = 600;
+
+    public function __construct(private RecoveryStories $recoveries = new RecoveryStories) {}
 
     /**
      * The feed, newest first: at most `$filters->limit + 1` entries, so the
@@ -76,6 +81,11 @@ final class TeamActivity
         $wants = static fn (string $kind): bool => $kinds === null || in_array($kind, $kinds, true);
         // Alerts (docs/15 §3.6) include servers, so they don't need a project.
         $alerts = $wants('alert') ? $this->alerts($teamId, $projects, $filters->project !== null, $filters->state === 'open', $limit) : [];
+
+        // launchroom's own watchdog (D90) restarts aren't about a project.
+        if ($wants('recovery') && $filters->project === null) {
+            array_push($alerts, ...$this->watchdog($teamId));
+        }
 
         if ($projects->isEmpty()) {
             return array_slice($alerts, 0, $limit);
@@ -110,6 +120,10 @@ final class TeamActivity
 
         if ($wants('service')) {
             array_push($entries, ...$this->hibernation($teamId, $environments, $projects, $limit));
+        }
+
+        if ($wants('recovery')) {
+            array_push($entries, ...$this->restarts($teamId, $environments, $projects, $limit));
         }
 
         usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => [$b->at, $b->id] <=> [$a->at, $a->id]);
@@ -600,6 +614,73 @@ final class TeamActivity
         }
 
         return $entries;
+    }
+
+    /**
+     * Restarts that brought a live container back (D167): "launchroom
+     * restarted web in production", the story under it, at the moment it
+     * went wrong. Automatic rollbacks are rollback rows already.
+     *
+     * @param  Collection<int, Environment>  $environments
+     * @param  Collection<int, Project>  $projects
+     * @return list<ActivityEntryData>
+     */
+    private function restarts(int $teamId, Collection $environments, Collection $projects, int $limit): array
+    {
+        $entries = [];
+
+        foreach ($this->recoveries->restartsIn($teamId, array_values(array_map(intval(...), $environments->keys()->all())), $limit) as $recovery) {
+            $environment = $environments->get($recovery->environment_id);
+            $project = $environment instanceof Environment ? $projects->get($environment->project_id) : null;
+
+            if (! $environment instanceof Environment || ! $project instanceof Project) {
+                continue;
+            }
+
+            $environment->setRelation('project', $project);
+            $recovery->serviceInstance->setRelation('environment', $environment);
+
+            $entries[] = new ActivityEntryData(
+                id: 'rcv_'.$recovery->id,
+                kind: 'recovery',
+                at: $recovery->started_at->toIso8601String(),
+                actor: null,
+                title: "restarted {$recovery->serviceInstance->service->name} in {$environment->name}",
+                detail: RecoveryWords::activityDetail($recovery->kind, $recovery->cause, $recovery->backAfterSeconds()),
+                environmentId: $environment->public_id,
+                environmentName: $environment->name,
+                href: Links::service($recovery->serviceInstance, 'logs'),
+                projectId: $project->public_id,
+                projectName: $project->name,
+                status: 'resolved',
+                topic: 'recovery',
+            );
+        }
+
+        return $entries;
+    }
+
+    /**
+     * The watchdog's restarts of launchroom's own services (D90), for the
+     * team of the dashboard's server.
+     *
+     * @return list<ActivityEntryData>
+     */
+    private function watchdog(int $teamId): array
+    {
+        return array_map(static fn (RecoveryStoryData $story): ActivityEntryData => new ActivityEntryData(
+            id: $story->id,
+            kind: 'recovery',
+            at: $story->at->toIso8601String(),
+            actor: null,
+            title: 'restarted one of its own services',
+            detail: "{$story->title}.",
+            environmentId: null,
+            environmentName: null,
+            href: null,
+            status: 'resolved',
+            topic: 'launchroom',
+        ), $this->recoveries->watchdog($teamId, now()->subDays(Recovery::RETENTION_DAYS)));
     }
 
     /**

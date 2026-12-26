@@ -91,6 +91,8 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_AMBASSADOR_BIN` | | next to launchroomd | `launchroom-ambassador` executable |
 | `LR_AMBASSADOR_SUBNET` | | `10.232.1.0/24` | the ambassador's own network |
 | `LR_IMPORT_SUBNET` | | `10.232.2.0/24` | the import relay's network `lr-system-import` (same-server database copies, D142) |
+| `LR_BROWSER_SUBNET` | | `10.232.3.0/24` | the site preview browser's network `lr-system-browser` (D166) |
+| `LR_BROWSER_ALLOW_LOCAL` | | `off` | `on` lets site preview captures reach loopback and private addresses and accept any certificate (dev fake servers only, D166) |
 | `LR_LINK_PROBE` | | `on` | `off`: no link probe listener and no measurements, whatever the NodeState says |
 | `LR_INTERACTIVE_SESSIONS` | | `on` | `on`, `console`, `data` or `off` (local policy for D35 sessions) |
 | `LR_DATA_TRANSFERS` | | `on` | `off`: no data imports or exports here (D55) |

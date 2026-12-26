@@ -65,6 +65,9 @@ services:
       # the laptop (the dev network's gateway) as a fake Cloudflare range:
       # LR_DEV_CLOUDFLARE_IPS=192.168.147.1/32 dev/bin/compose.sh up -d server-1
       LR_CLOUDFLARE_IPS: ${LR_DEV_CLOUDFLARE_IPS:-}
+      # Site previews (D166): the browser may open the dev apps on loopback
+      # with Caddy's local CA. Dev only; never set on a real server.
+      LR_BROWSER_ALLOW_LOCAL: "on"
     volumes:
       - daemon-bin:/opt/launchroom/bin:ro # built by `make dev-daemon`
     healthcheck:

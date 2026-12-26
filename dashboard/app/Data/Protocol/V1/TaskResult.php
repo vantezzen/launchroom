@@ -37,6 +37,8 @@ final class TaskResult extends Data
         public ?CronRequestResult $cronRequest = null,
         public ?ObjectCopyResult $objectCopy = null,
         public ?HostInspectionResult $hostInspection = null,
+        public ?ServerTestResult $serverTest = null,
+        public ?ScreenshotResult $screenshot = null,
     ) {}
 
     /**

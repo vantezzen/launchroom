@@ -1,0 +1,12 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "screenshot": {
+    "outcome": "skipped",
+    "reason": "small",
+    "capturedAt": "2026-12-21T10:01:01Z",
+    "durationMs": 3
+  }
+}

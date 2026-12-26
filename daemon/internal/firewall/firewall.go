@@ -62,6 +62,12 @@ type Options struct {
 	ImportNetwork   string
 	ImportGateway   netip.Addr
 	ImportRelayPort uint16
+	// BrowserNetwork is the name of the site preview browser's network
+	// (lr-system-browser); its bridge gets the browser chain, and
+	// BrowserGateway:BrowserProxyPort is the one destination it reaches.
+	BrowserNetwork   string
+	BrowserGateway   netip.Addr
+	BrowserProxyPort uint16
 	// Mesh returns the current cross-server rules (mesh IP, meshAllow,
 	// certificate storage peers, ambassador upstreams), already filtered by
 	// the local policy floor. nil = none.
@@ -128,6 +134,10 @@ func (m *Manager) Spec(nets []docker.Network) Spec {
 		}
 		if m.o.ImportNetwork != "" && n.Name == m.o.ImportNetwork {
 			s.ImportBridge, s.ImportGateway, s.ImportRelayPort = n.Bridge, m.o.ImportGateway, m.o.ImportRelayPort
+			continue
+		}
+		if m.o.BrowserNetwork != "" && n.Name == m.o.BrowserNetwork {
+			s.BrowserBridge, s.BrowserGateway, s.BrowserProxyPort = n.Bridge, m.o.BrowserGateway, m.o.BrowserProxyPort
 			continue
 		}
 		s.Bridges = append(s.Bridges, n.Bridge)

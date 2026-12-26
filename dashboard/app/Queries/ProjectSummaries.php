@@ -13,6 +13,7 @@ use App\Data\Canvas\NodeStatusData;
 use App\Data\Canvas\ProjectLastDeploymentData;
 use App\Data\Canvas\ProjectSummaryData;
 use App\Data\Canvas\ServiceProblemData;
+use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\DeploymentStatus;
 use App\Enums\DomainKind;
 use App\Enums\EnvironmentKind;
@@ -24,6 +25,7 @@ use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\ServiceInstance;
+use App\Models\SitePreview;
 use App\Models\Team;
 use App\Queries\Hibernation\HibernationSummary;
 use App\Services\Git\AvatarOrigins;
@@ -31,6 +33,7 @@ use App\Support\Canvas\NodeStatus;
 use App\Support\Canvas\ServiceGlyph;
 use App\Support\Canvas\ServiceProblems;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -104,8 +107,9 @@ final readonly class ProjectSummaries
         $requests = $this->requests($production, $grouped);
         $alerts = (new OpenAlerts)->forProjects($team->id, $projectIds);
         $freed = HibernationSummary::freedByEnvironment(array_map(intval(...), array_keys($grouped)));
+        $previews = $this->sitePreviews($projects, $production, $grouped, $domains);
 
-        $summaries = array_values($projects->map(static function (Project $project) use ($byEnvironment, $latest, $serviceStatuses, $domains, $lastDeployments, $deploys, $thumbnails, $requests, $alerts, $freed): ProjectSummaryData {
+        $summaries = array_values($projects->map(static function (Project $project) use ($byEnvironment, $latest, $serviceStatuses, $domains, $lastDeployments, $deploys, $thumbnails, $requests, $alerts, $freed, $previews): ProjectSummaryData {
             $logos = [];
             $updated = $project->updated_at;
 
@@ -158,6 +162,7 @@ final readonly class ProjectSummaries
                 iconUrl: $project->iconUrl(),
                 requests: $requests[$project->id] ?? null,
                 openAlerts: $alerts[$project->id] ?? [],
+                preview: $previews[$project->id] ?? null,
             );
         })->all());
 
@@ -251,6 +256,66 @@ final readonly class ProjectSummaries
         }
 
         return $custom + $generated;
+    }
+
+    /**
+     * The site preview of each project's production (D166): the newest one
+     * of the address the card shows, else the newest of any production
+     * service. Older deployments' previews stand in while a new one is
+     * taken.
+     *
+     * @param  Collection<int, Project>  $projects
+     * @param  array<int, Environment>  $production
+     * @param  array<int, list<ServiceInstance>>  $byEnvironment
+     * @param  array<int, string>  $domains  project id => primary hostname
+     * @return array<int, SitePreviewData>
+     */
+    private function sitePreviews(Collection $projects, array $production, array $byEnvironment, array $domains): array
+    {
+        $projectOf = [];
+
+        foreach ($production as $projectId => $environment) {
+            foreach ($byEnvironment[$environment->id] ?? [] as $instance) {
+                $projectOf[$instance->id] = $projectId;
+            }
+        }
+
+        if ($projectOf === []) {
+            return [];
+        }
+
+        $rows = SitePreview::query()
+            ->whereIn('deployment_id', Deployment::query()->select('id')->whereIn('service_instance_id', array_keys($projectOf)))
+            ->with('deployment:id,public_id,service_instance_id')
+            ->orderByDesc('deployment_id')
+            ->limit(count($projectOf) * 4)
+            ->get();
+
+        /** @var array<int, SitePreview> $chosen */
+        $chosen = [];
+
+        foreach ($rows as $row) {
+            $projectId = $projectOf[$row->deployment->service_instance_id];
+            $primary = $domains[$projectId] ?? null;
+            $current = $chosen[$projectId] ?? null;
+
+            if (! $current instanceof SitePreview || ($row->host === $primary && $current->host !== $primary)) {
+                $chosen[$projectId] = $row;
+            }
+        }
+
+        $byId = $projects->keyBy('id');
+        $result = [];
+
+        foreach ($chosen as $projectId => $row) {
+            $project = $byId->get($projectId);
+
+            if ($project instanceof Project) {
+                $result[$projectId] = SitePreviewData::fromModel($row, $project->public_id, $production[$projectId]->public_id, $row->deployment->public_id);
+            }
+        }
+
+        return $result;
     }
 
     /**

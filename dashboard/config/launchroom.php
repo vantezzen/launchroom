@@ -163,6 +163,9 @@ return [
             // busybox 1.37.0-glibc (multi-arch index): the SFTP helper of volume
             // access (D67, daemon policy.FilesImageDigest).
             'files' => env('LAUNCHROOM_FILES_IMAGE', 'docker.io/library/busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e'),
+            // chromedp/headless-shell 160.0.8195.45 (multi-arch index): the site
+            // preview browser (D166, daemon policy.BrowserImageDigest).
+            'browser' => env('LAUNCHROOM_BROWSER_IMAGE', 'docker.io/chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0'),
         ],
     ],
 

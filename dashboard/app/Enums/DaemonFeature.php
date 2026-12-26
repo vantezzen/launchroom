@@ -149,4 +149,10 @@ enum DaemonFeature: string
     case BuildCacheScopes = 'buildCacheScopes';
     /** `BackupDestination.privateNetwork`: restic reaches s3 endpoints only through launchroomd's address check, public addresses unless the destination allows a private network (docs/14 §3). */
     case BackupEndpointCheck = 'backupEndpointCheck';
+    /** `Report.metrics.host[].stealPct`/`iowaitPct`: CPU time other guests took and time spent waiting for the disk, apart from `cpuPct` (D168). Without it a server's steal is unknown, not zero. */
+    case HostSteal = 'hostSteal';
+    /** The `server_test` task and `TaskCompletion.serverTest`: "Test this server" (D168). */
+    case ServerTest = 'serverTest';
+    /** The `screenshot` task and `TaskCompletion.screenshot`: site preview pictures, announced on rootful Linux hosts with launchroom's firewall enforced (D166). */
+    case Screenshot = 'screenshot';
 }

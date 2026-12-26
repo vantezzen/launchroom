@@ -62,7 +62,7 @@ final readonly class ControlPlaneDegraded extends AlertCondition
             return [];
         }
 
-        $reasons = $this->reasons($health, $now);
+        [$reasons, $title] = $this->reasons($health, $now);
 
         if ($reasons === []) {
             return [];
@@ -72,7 +72,7 @@ final readonly class ControlPlaneDegraded extends AlertCondition
             team: $this->team($server->team_id),
             rule: AlertRule::ControlPlaneDegraded,
             subject: 'control_plane:services',
-            title: 'launchroom has trouble on '.$server->name,
+            title: $title.' on '.$server->name,
             summary: mb_substr(implode(' ', $reasons).' Your apps keep running.', 0, 1000),
             href: route('system.show', [], false),
             server: $server,
@@ -80,13 +80,21 @@ final readonly class ControlPlaneDegraded extends AlertCondition
     }
 
     /**
-     * @return list<string>
+     * The sentences for the summary and a title naming what fails, worst
+     * first: services that aren't running or ran out of memory, then a
+     * dashboard that doesn't answer, then restarts.
+     *
+     * @return array{0: list<string>, 1: string}
      */
     private function reasons(ControlPlaneHealthData $health, CarbonImmutable $now): array
     {
         $out = [];
+        $down = [];
+        $oom = [];
+        $restarted = [];
+        $notReady = $health->notReadyReports >= self::NOT_READY_REPORTS;
 
-        if ($health->notReadyReports >= self::NOT_READY_REPORTS) {
+        if ($notReady) {
             $out[] = 'The dashboard doesn’t answer its readiness check.';
         }
 
@@ -95,16 +103,44 @@ final readonly class ControlPlaneDegraded extends AlertCondition
 
             if ($service['oomKilled']) {
                 $out[] = ucfirst($name).' ran out of memory.';
+                $oom[] = $name;
             } elseif ($service['badSince'] !== null && CarbonImmutable::parse($service['badSince'])->lessThanOrEqualTo($now->subMinutes(self::DOWN_MINUTES))) {
                 $out[] = ucfirst($name).' isn’t running ('.$service['state'].').';
+                $down[] = $name;
             }
         }
 
         foreach ($health->restartsSince($now->subMinutes(self::RESTART_WINDOW_MINUTES)) as $restart) {
             $at = CarbonImmutable::parse($restart['at'])->format('H:i');
-            $out[] = 'launchroom restarted '.(self::NAMES[$restart['service']] ?? $restart['service'])." at {$at} UTC: ".(self::REASONS[$restart['reason']] ?? $restart['reason']).'.';
+            $name = self::NAMES[$restart['service']] ?? $restart['service'];
+            $out[] = 'launchroom restarted '.$name." at {$at} UTC: ".(self::REASONS[$restart['reason']] ?? $restart['reason']).'.';
+            $restarted[] = $name;
         }
 
-        return array_values(array_unique($out));
+        $title = match (true) {
+            $down !== [] => ucfirst($this->names($down)).(count($down) === 1 ? ' isn’t running' : ' aren’t running'),
+            $oom !== [] => ucfirst($this->names($oom)).' ran out of memory',
+            $notReady => 'The dashboard doesn’t answer',
+            $restarted !== [] => 'launchroom restarted '.$this->names($restarted),
+            default => '',
+        };
+
+        return [array_values(array_unique($out)), $title];
+    }
+
+    /**
+     * "Horizon", "Horizon and Reverb", "the dashboard, Horizon and 5 more".
+     *
+     * @param  list<string>  $names
+     */
+    private function names(array $names): string
+    {
+        $names = array_values(array_unique($names));
+
+        return match (true) {
+            count($names) === 1 => $names[0],
+            count($names) === 2 => "{$names[0]} and {$names[1]}",
+            default => "{$names[0]}, {$names[1]} and ".(count($names) - 2).' more',
+        };
     }
 }

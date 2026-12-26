@@ -14,6 +14,8 @@ import {
     stoppedLine,
 } from '@/features/deployments/format';
 import { SECTION_LABELS } from '@/features/logs/sections';
+import { liveDeploymentStatus } from '@/features/service-status/live-status';
+import { useServiceStatus } from '@/features/service-status/store';
 import { deviceKind, deviceStatus } from '@/features/servers/format';
 import { useNow } from '@/hooks/use-now';
 import { cn } from '@/lib/utils';
@@ -79,16 +81,39 @@ export function DeploymentStage({ detail }: { detail: Detail }) {
  * it took, and the steps as one segmented bar. The Steps section is the
  * one per-step list.
  */
-export function DeploymentSummaryStrip({ detail }: { detail: Detail }) {
+export function DeploymentSummaryStrip({
+    detail,
+    probation = null,
+}: {
+    detail: Detail;
+    /** "Watching for problems until 14:05…" while it is on probation. */
+    probation?: string | null;
+}) {
     const rows = stepRows(detail);
+    const deployment = detail.deployment;
+    const service = liveDeploymentStatus(
+        useServiceStatus(deployment.environmentId, deployment.serviceId),
+    );
+    // The page title says the outcome already (D166): the caption stays only
+    // where it adds something, what replaced it or what the service does now.
+    const caption =
+        deployment.status === 'superseded' ||
+        (service !== null && deployment.isActive && !deployment.stopped);
 
     return (
         <div className="flex flex-col gap-3 border-b px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                <StoryCaption detail={detail} rows={rows} bare />
+                {caption && (
+                    <span aria-live="polite" className="min-w-0">
+                        <StoryCaption detail={detail} rows={rows} bare />
+                    </span>
+                )}
                 <Outcome detail={detail} rows={rows} bare />
             </div>
             <StepBar detail={detail} rows={rows} />
+            {probation && (
+                <p className="type-small text-muted-foreground">{probation}</p>
+            )}
         </div>
     );
 }
@@ -219,6 +244,11 @@ function StoryCaption({
     bare?: boolean;
 }) {
     const deployment = detail.deployment;
+    const service = liveDeploymentStatus(
+        useServiceStatus(deployment.environmentId, deployment.serviceId),
+    );
+    const instead =
+        service && deployment.isActive && !deployment.stopped ? service : null;
     const step = decidingStep(rows);
     const where = step ? STEP_LABELS[step.section] : null;
     const servers =
@@ -262,6 +292,16 @@ function StoryCaption({
                 </Caption>
             );
         default:
+            // The live version of a service that should run but doesn't
+            // says what the service does ("Crashed"), as its header does.
+            if (instead) {
+                return (
+                    <Caption bare={bare} state={instead.state}>
+                        {instead.label}
+                    </Caption>
+                );
+            }
+
             return (
                 <Caption
                     bare={bare}

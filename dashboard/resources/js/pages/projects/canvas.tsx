@@ -21,7 +21,7 @@ import { useLiveStatus } from '@/features/service-status/store';
 import { ChannelEvents } from '@/components/channel-events';
 import { liveReload } from '@/lib/live-reload';
 import { channelName } from '@/lib/realtime';
-import { FirstLiveCard } from '@/features/projects/first-live-card';
+import { LiveMomentSlot } from '@/features/projects/live-moment';
 import { usePanelNavigation } from '@/features/service-panel/use-panel-navigation';
 import { ServicePanel } from '@/features/service-panel/service-panel';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -44,6 +44,8 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     preview: App.Data.Previews.PreviewCanvasData | null;
     /** A full visit of the Deployments tab: its list (deep links draw complete). */
     deployments?: App.Data.Deployments.ServiceDeploymentsData | null;
+    /** "You're live" (D166): a first site that went live within the hour. */
+    liveMoment?: App.Data.LiveMoment.LiveMomentData | null;
 };
 
 export default function ProjectCanvas({
@@ -60,6 +62,7 @@ export default function ProjectCanvas({
     externalSuggestions,
     preview,
     deployments,
+    liveMoment,
 }: Props) {
     const queryClient = useQueryClient();
     // The props bring the nodes, the live-status store their status (D108):
@@ -139,7 +142,7 @@ export default function ProjectCanvas({
             />
             <EnvironmentLiveUpdates
                 environments={[environment.id]}
-                only={['nodes', 'edges', 'volumes', 'panel']}
+                only={['nodes', 'edges', 'volumes', 'panel', 'liveMoment']}
             />
             {shownPanel && (
                 // The open service's restart count and last exit change
@@ -188,6 +191,14 @@ export default function ProjectCanvas({
                             {isMobile && nodes.length > 0 ? (
                                 <>
                                     <CanvasList
+                                        header={
+                                            <LiveMomentSlot
+                                                moment={liveMoment}
+                                                environment={environment.id}
+                                                hidden={!!shownPanel}
+                                                placement="inline"
+                                            />
+                                        }
                                         nodes={nodes}
                                         onOpen={(id) => openService(id)}
                                         onAdd={
@@ -243,10 +254,13 @@ export default function ProjectCanvas({
                                     }
                                 />
                             )}
-                            <FirstLiveCard
-                                project={project.id}
-                                environment={environment.id}
-                            />
+                            {!(isMobile && nodes.length > 0) && (
+                                <LiveMomentSlot
+                                    moment={liveMoment}
+                                    environment={environment.id}
+                                    hidden={!!shownPanel}
+                                />
+                            )}
                             {shownPanel && activeNode && (
                                 <ServicePanel
                                     key={activeNode.id}

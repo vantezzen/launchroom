@@ -86,18 +86,6 @@ final readonly class OnboardingChecklist
         return is_int($teamId) ? Team::query()->whereKey($teamId)->first() : null;
     }
 
-    /**
-     * Whether the first-live card was closed in this scope.
-     */
-    public function firstAppSeen(OnboardingScope $scope, ?Team $team): bool
-    {
-        $onboarding = InstanceSettings::current()->onboarding;
-
-        return $scope === OnboardingScope::Team && $team instanceof Team
-            ? $onboarding?->forTeam($team->id)->firstAppSeenAt !== null
-            : $onboarding?->firstAppSeenAt !== null;
-    }
-
     public function for(User $user, ?OnboardingScope $scope = null): OnboardingData
     {
         $settings = InstanceSettings::current();

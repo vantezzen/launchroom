@@ -42,7 +42,9 @@
           "hibernation",
           "cron_request",
           "host_inspection",
-          "object_copy"
+          "object_copy",
+          "server_test",
+          "screenshot"
         ]
       },
       "type": "array",

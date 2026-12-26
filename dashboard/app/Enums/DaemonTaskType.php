@@ -48,4 +48,8 @@ enum DaemonTaskType: string
     case ObjectCopy = 'object_copy';
     /** Reads another platform's containers, volumes and networks on a server for an import, while the server's own switch allows it (D143; feature `hostInspection`). */
     case HostInspection = 'host_inspection';
+    /** Measures a server's CPU and disk for about a minute ("Test this server", D168; feature `serverTest`). */
+    case ServerTest = 'server_test';
+    /** Takes a picture of a live deployment's home page for its site preview (D166; feature `screenshot`). */
+    case Screenshot = 'screenshot';
 }

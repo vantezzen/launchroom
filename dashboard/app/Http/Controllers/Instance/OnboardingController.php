@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Instance;
 
 use App\Actions\Instance\ConfirmAppsDomain;
-use App\Actions\Instance\DismissFirstAppCard;
 use App\Actions\Instance\DismissTwoFactorRecommendation;
 use App\Actions\Instance\SetAppsDomain;
 use App\Actions\Instance\UpdateOnboarding;
@@ -19,11 +18,9 @@ use App\Enums\Domains\DnsCheckStatus;
 use App\Enums\Instance\OnboardingScope;
 use App\Enums\ToastType;
 use App\Http\Controllers\Controller;
-use App\Http\Routing\CurrentTeam;
 use App\Http\Toast;
 use App\Models\Team;
 use App\Models\User;
-use App\Queries\FirstApp;
 use App\Queries\OnboardingChecklist;
 use App\Services\Dns\DnsCheck;
 use App\Services\Dns\EdgeAddresses;
@@ -84,30 +81,6 @@ final class OnboardingController extends Controller
         Gate::authorize('onboard', [$checklist->teamOf($user)]);
 
         $dismiss->handle($user);
-
-        return back();
-    }
-
-    /**
-     * The first-live card on the project canvas (flows §5): the team's first
-     * app while its first deploy runs and for a while after it went live,
-     * until dismissed (once per instance, or per team for a team owner). JSON;
-     * null when there is nothing to show.
-     */
-    public function firstApp(FirstApp $firstApp, #[CurrentUser] User $user, OnboardingChecklist $checklist, #[CurrentTeam] Team $team): JsonResponse
-    {
-        $scope = $this->scope($checklist, $user, $team);
-        Gate::authorize('view', $team);
-
-        return response()->json(['firstApp' => $firstApp->card($team, $checklist->firstAppSeen($scope, $team))])->header('Cache-Control', 'no-store');
-    }
-
-    public function dismissFirstApp(DismissFirstAppCard $dismiss, #[CurrentUser] User $user, OnboardingChecklist $checklist, #[CurrentTeam] Team $team): RedirectResponse
-    {
-        Gate::authorize('onboard', [$team]);
-        $scope = $this->scope($checklist, $user, $team);
-
-        $dismiss->handle($scope === OnboardingScope::Team ? $team : null);
 
         return back();
     }

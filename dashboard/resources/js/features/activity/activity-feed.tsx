@@ -31,7 +31,8 @@ type ActivityKindFilter =
     | 'promotions'
     | 'changes'
     | 'team'
-    | 'alerts';
+    | 'alerts'
+    | 'recoveries';
 
 function capitalise(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -183,6 +184,7 @@ const KINDS: TimeRangeOption<ActivityKindFilter>[] = [
     { value: 'changes', label: 'Changes' },
     { value: 'team', label: 'Team' },
     { value: 'alerts', label: 'Alerts' },
+    { value: 'recoveries', label: 'Recoveries' },
 ];
 
 /**
@@ -336,9 +338,11 @@ export function ActivityFeed({
                 <EmptyState icon={History}>
                     {filters.state === 'open'
                         ? 'No open alerts. Everything is running as expected.'
-                        : filters.kind || filters.project
-                          ? 'No matching activity yet.'
-                          : 'Deploys, promotions and changes will show up here.'}
+                        : filters.kind === 'recoveries' && !filters.project
+                          ? 'When launchroom restarts a service that stopped responding, the story shows up here.'
+                          : filters.kind || filters.project
+                            ? 'No matching activity yet.'
+                            : 'Deploys, promotions and changes will show up here.'}
                 </EmptyState>
             ) : (
                 days.map((day) => (

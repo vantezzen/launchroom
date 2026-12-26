@@ -57,6 +57,10 @@ const (
 	// import relay's network (lr-system-import, D142): nothing but replies;
 	// the relay's port on the gateway is accepted before the jump.
 	ChainImport = "import"
+	// ChainBrowser filters everything the site preview browser sends through
+	// its network (lr-system-browser, D166): nothing but replies; its one
+	// destination, the capture proxy on the gateway, is accepted in input.
+	ChainBrowser = "browser"
 )
 
 // DockerGWBridge is the bridge Docker Swarm creates on every node to connect
@@ -170,6 +174,12 @@ type Spec struct {
 	ImportBridge    string
 	ImportGateway   netip.Addr
 	ImportRelayPort uint16
+	// BrowserBridge is the interface of the site preview browser's network
+	// (lr-system-browser, "" = none); BrowserGateway and BrowserProxyPort the
+	// only destination it reaches: launchroomd's capture proxy (D166).
+	BrowserBridge    string
+	BrowserGateway   netip.Addr
+	BrowserProxyPort uint16
 }
 
 // AccessRule is one temporary access port and the sources that may reach it.
@@ -390,6 +400,18 @@ func Build(spec Spec) Ruleset {
 		in = append(in, Rule{IIF: spec.ImportBridge, Verdict: "jump " + ChainImport})
 		imp = append(imp, Rule{Established: true, Verdict: "accept"}, Rule{Verdict: "drop"})
 	}
+	var brw []Rule
+	if spec.BrowserBridge != "" {
+		// The browser's network carries only its connections to the
+		// capture proxy on the gateway: no DNS, no internet, no other host
+		// port, no other bridge.
+		if spec.BrowserGateway.IsValid() && spec.BrowserProxyPort != 0 {
+			in = append(in, Rule{IIF: spec.BrowserBridge, Dst: single(spec.BrowserGateway), Proto: "tcp", DPort: spec.BrowserProxyPort, Verdict: "accept"})
+		}
+		fwd = append(fwd, Rule{IIF: spec.BrowserBridge, Verdict: "jump " + ChainBrowser})
+		in = append(in, Rule{IIF: spec.BrowserBridge, Verdict: "jump " + ChainBrowser})
+		brw = append(brw, Rule{Established: true, Verdict: "accept"}, Rule{Verdict: "drop"})
+	}
 	var amb []Rule
 	if spec.AmbassadorBridge != "" {
 		// The ambassador's own network carries only its connections to the
@@ -499,6 +521,9 @@ func Build(spec Spec) Ruleset {
 	}
 	if spec.ImportBridge != "" {
 		chains = append(chains, Chain{Name: ChainImport, Rules: imp})
+	}
+	if spec.BrowserBridge != "" {
+		chains = append(chains, Chain{Name: ChainBrowser, Rules: brw})
 	}
 	chains = append(chains,
 		Chain{Name: ChainForward, Hook: "forward", Rules: fwd},

@@ -22,6 +22,7 @@ import { Link } from '@inertiajs/react';
 import { show as serverPage } from '@/routes/servers';
 import { formatBytes, plural, shortSha } from '@/lib/format';
 import { CopyButton } from '@/components/copy-button';
+import { SitePreview, sitePreviewState } from '@/components/site-preview';
 import { DeploymentStatus } from './deployment-status';
 
 type Detail = App.Data.Deployments.DeploymentDetailData;
@@ -36,6 +37,50 @@ function staticFiles(
     ].filter((part): part is string => part !== null);
 
     return parts.length > 0 ? parts.join(', ') : null;
+}
+
+/** How long after going live a missing picture still counts as coming. */
+const PICTURE_SOON_MS = 3 * 60_000;
+
+/**
+ * The picture of the page a finished deployment served (D166): the stored
+ * preview, or, right after going live, "being taken". Null: no column.
+ */
+export function pagePreview(
+    deployment: App.Data.Deployments.DeploymentSummaryData,
+    now = Date.now(),
+): App.Data.SitePreviews.SitePreviewData | null {
+    if (deployment.preview) {
+        // Nothing found: the facts keep the full width.
+        return sitePreviewState(deployment.preview) === 'nothing'
+            ? null
+            : deployment.preview;
+    }
+
+    const host = deployment.urls[0]?.replace(/^https:\/\//, '') ?? null;
+    const since = deployment.finishedAt ? Date.parse(deployment.finishedAt) : 0;
+
+    if (
+        host === null ||
+        deployment.status !== 'active' ||
+        !deployment.isActive ||
+        now - since > PICTURE_SOON_MS
+    ) {
+        return null;
+    }
+
+    return {
+        pending: true,
+        source: null,
+        host,
+        imageUrl: null,
+        width: null,
+        height: null,
+        iconUrl: null,
+        title: null,
+        reason: null,
+        takenAt: null,
+    };
 }
 
 function Fact({
@@ -58,9 +103,11 @@ function Fact({
 /**
  * Overview card (direction §9.7). While a deployment is under way, the
  * stage sits left (`DeploymentStage`: servers, build server, step bar) and
- * the facts right. A finished one has no picture to show: the summary
- * strip (headline, how long, the step bar) runs across the top and the
- * facts get the full width (DPL-1). A push that failed on launchroom.json
+ * the facts right. A finished one: the summary strip (headline, how long,
+ * the step bar) runs across the top, and the facts don't repeat status or
+ * duration. One that served a site leads with its picture on the left
+ * (D166), opening the site while it is live; otherwise the facts get the
+ * full width (DPL-1). A push that failed on launchroom.json
  * ran nothing: only status, source and what it would have served (DPL-4).
  * A quiet footer holds when, revision and the raw deployment id.
  */
@@ -84,22 +131,55 @@ export function OverviewCard({
         (pending ||
             isInProgress(deployment.status) ||
             deployment.status === 'ready');
+    // A finished deployment's summary strip says its status and how long it
+    // took: the facts below don't repeat them (D166).
+    const summarised = !staged && !configOnly;
+    const preview = summarised ? pagePreview(deployment) : null;
+    const site =
+        deployment.status === 'active' &&
+        deployment.isActive &&
+        !deployment.stopped
+            ? (deployment.urls[0] ?? null)
+            : null;
 
     return (
         <section
             aria-label="Overview"
             className="overflow-hidden rounded-[14px] border bg-card shadow-card"
         >
-            {!staged && !configOnly && (
-                <DeploymentSummaryStrip detail={detail} />
+            {summarised && (
+                <DeploymentSummaryStrip detail={detail} probation={probation} />
             )}
             <div
                 className={cn(
                     'grid gap-6 p-5',
-                    staged &&
+                    (staged || preview) &&
                         'lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-8',
                 )}
             >
+                {/* The result first (D166): the page it serves, opening it. */}
+                {preview &&
+                    (site ? (
+                        <a
+                            href={site}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Visit ${site.replace(/^https:\/\//, '')}`}
+                            className="group/preview block self-start rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                        >
+                            <SitePreview
+                                preview={preview}
+                                variant="page"
+                                className="transition-colors duration-fast group-hover/preview:border-(--border-strong)"
+                            />
+                        </a>
+                    ) : (
+                        <SitePreview
+                            preview={preview}
+                            variant="page"
+                            className="self-start"
+                        />
+                    ))}
                 {staged &&
                     (pending ? (
                         <div
@@ -109,25 +189,38 @@ export function OverviewCard({
                     ) : (
                         <DeploymentStage detail={detail} />
                     ))}
-                <dl className="grid min-w-0 grid-cols-2 content-start gap-x-6 gap-y-6 sm:grid-cols-4">
-                    <Fact label="Status">
-                        <span aria-live="polite">
-                            {configOnly ? (
-                                <Status state="failed" label="Not deployed" />
-                            ) : (
-                                <DeploymentStatus deployment={deployment} />
-                            )}
-                        </span>
-                        {probation && (
-                            <span className="mt-1 block type-small text-muted-foreground">
-                                {probation}
+                <dl
+                    className={cn(
+                        'grid min-w-0 grid-cols-2 content-start gap-x-6 gap-y-6',
+                        preview ? 'sm:grid-cols-3' : 'sm:grid-cols-4',
+                    )}
+                >
+                    {!summarised && (
+                        <Fact label="Status">
+                            <span aria-live="polite">
+                                {configOnly ? (
+                                    <Status
+                                        state="failed"
+                                        label="Not deployed"
+                                    />
+                                ) : (
+                                    <DeploymentStatus deployment={deployment} />
+                                )}
                             </span>
-                        )}
-                    </Fact>
+                            {probation && (
+                                <span className="mt-1 block type-small text-muted-foreground">
+                                    {probation}
+                                </span>
+                            )}
+                        </Fact>
+                    )}
                     {deployment.rollbackReason && (
                         <Fact
                             label="Rolled back automatically"
-                            className="col-span-2 sm:col-span-4"
+                            className={cn(
+                                'col-span-2',
+                                preview ? 'sm:col-span-3' : 'sm:col-span-4',
+                            )}
                         >
                             <span className="block max-w-[72ch]">
                                 {deployment.rollbackReason}
@@ -136,23 +229,25 @@ export function OverviewCard({
                     )}
                     {!configOnly && (
                         <>
-                            <Fact label="Duration">
-                                {deployment.durationSeconds !== null ? (
-                                    <Duration
-                                        seconds={deployment.durationSeconds}
-                                    />
-                                ) : (
-                                    <Elapsed
-                                        since={deployment.startedAt}
-                                        until={deployment.finishedAt}
-                                        fallback={
-                                            <span className="text-muted-foreground">
-                                                Not started
-                                            </span>
-                                        }
-                                    />
-                                )}
-                            </Fact>
+                            {!summarised && (
+                                <Fact label="Duration">
+                                    {deployment.durationSeconds !== null ? (
+                                        <Duration
+                                            seconds={deployment.durationSeconds}
+                                        />
+                                    ) : (
+                                        <Elapsed
+                                            since={deployment.startedAt}
+                                            until={deployment.finishedAt}
+                                            fallback={
+                                                <span className="text-muted-foreground">
+                                                    Not started
+                                                </span>
+                                            }
+                                        />
+                                    )}
+                                </Fact>
+                            )}
                             <Fact label="Environment">{environmentName}</Fact>
                             <Fact label="Built on">
                                 {pending ? null : detail.buildServer ? (
@@ -189,7 +284,13 @@ export function OverviewCard({
                             )}
                         </>
                     )}
-                    <Fact label="Source" className="col-span-2 sm:col-span-4">
+                    <Fact
+                        label="Source"
+                        className={cn(
+                            'col-span-2',
+                            preview ? 'sm:col-span-3' : 'sm:col-span-4',
+                        )}
+                    >
                         {deployment.commitSha ? (
                             <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                                 {branch && (
@@ -230,7 +331,10 @@ export function OverviewCard({
                                 ? 'Would have served'
                                 : 'Domains'
                         }
-                        className="col-span-2 sm:col-span-4"
+                        className={cn(
+                            'col-span-2',
+                            preview ? 'sm:col-span-3' : 'sm:col-span-4',
+                        )}
                     >
                         {deployment.urls.length > 0 ? (
                             <ul className="flex flex-col gap-1">

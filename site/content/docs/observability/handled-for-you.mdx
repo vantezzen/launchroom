@@ -1,0 +1,39 @@
+---
+title: Handled for you
+description: The systems badge, what launchroom looks after by itself, and the problems it fixed without you.
+---
+
+The top right of every team page shows one status for everything launchroom watches.
+
+- **All systems ok**: nothing needs you.
+- **1 thing needs you** or **3 things need you**, with a warning icon: something needs a decision or a fix. On phones the badge shows the icon and the count.
+
+The badge counts the same problems as **Needs you** on the Projects page and the open alerts in **Activity**, so it never says ok while either shows a problem. Changes you staged yourself and suggestions such as available app updates are not counted. Before the first server is connected, there is no badge.
+
+## What the view shows
+
+Select the badge to open **Handled for you**. Press Esc to close it. To link to it, use `<dashboard>/handled`.
+
+1. **Needs you**: the problems first, each with a link to where it is fixed. Only shown while something needs you.
+2. **Your servers**: each server with its status and roles.
+3. **Runs by itself**:
+   - **Backups**: how many ran this week, the last one, and the last automatic test restore. See [Backups](/docs/databases/backups).
+   - **Certificates**: how many domains are on HTTPS and when the next renewal starts. Renewal starts 30 days before a certificate expires.
+   - **Security updates**: updates launchroom applied to your apps in the last 30 days.
+   - **Restarts and rollbacks**: problems launchroom fixed this week.
+   - **Server hardening**: servers with automatic security updates and login protection on.
+   - **launchroom itself**: the dashboard, background jobs and live updates are restarted when they stop responding.
+4. **Fixed this week**: what launchroom repaired, for example "web stopped responding at 03:12. Restarted, back in 8 seconds."
+
+## Recoveries
+
+launchroom records a recovery when a running service of the live deployment:
+
+- fails its health check and is restarted, then passes again, or
+- crashes and is restarted by its restart policy.
+
+A recovery counts once the service has run for 2 minutes after the restart. A service that keeps crashing is not a recovery: it stays a problem in Needs you and raises the [alert](/docs/observability/alerts) for crashing services.
+
+Automatic rollbacks after a failed release and restarts of launchroom's own services appear in the same list.
+
+Recoveries also appear in **Activity**. Select the **Recoveries** filter to see only them. They never send a notification and never count in the badge. launchroom keeps them for 30 days.

@@ -60,7 +60,10 @@ const (
 	// HelperStatic marks the never-started helper a static site's files
 	// are read from (an app image, D149).
 	HelperStatic = "static"
-	RoleUpdater  = "updater"
+	// HelperBrowser marks a site preview's browser container (D166): the
+	// only container that may join BrowserNetwork.
+	HelperBrowser = "browser"
+	RoleUpdater   = "updater"
 )
 
 // System components: NodeState.system keys and LabelSystem values.
@@ -73,6 +76,11 @@ const (
 	// SystemAmbassador is built locally from launchroomd's own binary, so
 	// the dashboard does not choose its image (docs/05 §3).
 	SystemAmbassador = "ambassador"
+	// SystemBrowser is the headless browser of site previews (D166).
+	SystemBrowser = "browser"
+	// SystemImport marks lr-system-import, the import relay's network
+	// (D142); it has no container of its own.
+	SystemImport = "import"
 )
 
 // Host-side name prefixes. The dashboard generates lr-e_<hash> environment
@@ -88,6 +96,7 @@ const (
 	AccessHelperPrefix = "lr-acc-"
 	ForeignReadPrefix  = "lr-xvol-"
 	StaticHelperPrefix = "lr-stat-"
+	BrowserPrefix      = "lr-brw-"
 	UpdaterPrefix      = SystemPrefix + "update-"
 	// LocalImagePrefix is the repository prefix of images launchroomd
 	// imports itself (the volume helper).
@@ -112,6 +121,9 @@ const (
 	// throwaways with a same-host source join it, and they reach nothing on
 	// it but launchroomd's relay on its gateway.
 	ImportNetwork = SystemPrefix + "import"
+	// BrowserNetwork is the site preview browser's bridge (D166): it reaches
+	// nothing on it but launchroomd's capture proxy on its gateway.
+	BrowserNetwork = SystemPrefix + "browser"
 	// BuildkitAppArmorProfile is the host profile the installers load on
 	// hosts with kernel.apparmor_restrict_unprivileged_userns=1 (D58).
 	BuildkitAppArmorProfile = "launchroom-buildkit"
@@ -145,6 +157,7 @@ var (
 	ReAccessHelper = regexp.MustCompile(`^` + AccessHelperPrefix + `[a-f0-9]{12}$`)
 	ReForeignRead  = regexp.MustCompile(`^` + ForeignReadPrefix + `[a-f0-9]{12}$`)
 	ReStaticHelper = regexp.MustCompile(`^` + StaticHelperPrefix + `[a-f0-9]{12}$`)
+	ReBrowser      = regexp.MustCompile(`^` + BrowserPrefix + `[a-f0-9]{12}$`)
 	ReUpdater      = regexp.MustCompile(`^` + UpdaterPrefix + `[a-z0-9]{26}$`)
 )
 
@@ -176,6 +189,9 @@ func ForeignReadHelper() string { return ForeignReadPrefix + randomHex(6) }
 
 // StaticHelper returns a fresh static-site helper container name.
 func StaticHelper() string { return StaticHelperPrefix + randomHex(6) }
+
+// BrowserContainer returns a fresh site preview browser container name.
+func BrowserContainer() string { return BrowserPrefix + randomHex(6) }
 
 // AccessHelper returns a fresh access helper container name.
 func AccessHelper() string { return AccessHelperPrefix + randomHex(6) }

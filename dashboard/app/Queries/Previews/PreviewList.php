@@ -11,6 +11,7 @@ use App\Data\Previews\PreviewLinkData;
 use App\Data\Previews\PreviewRuleData;
 use App\Data\Previews\PreviewUrlData;
 use App\Data\Previews\ShareLinkData;
+use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\DeploymentStatus;
 use App\Enums\Hibernation\HibernationOutcome;
 use App\Enums\PreviewStrategy;
@@ -21,6 +22,7 @@ use App\Models\Previews\PreviewSettings;
 use App\Models\Previews\PreviewShareLink;
 use App\Models\Project;
 use App\Models\ServiceInstance;
+use App\Models\SitePreview;
 use App\Services\Previews\PreviewAccess;
 use App\Services\Previews\PreviewGate;
 use App\Support\Variables\SystemVariables;
@@ -75,6 +77,11 @@ final readonly class PreviewList
             ->with(['service', 'previewCloneSource.environment', 'previewCloneSource.service'])
             ->get()
             ->groupBy('environment_id');
+
+        $sitePreviews = SitePreview::query()
+            ->whereIn('deployment_id', $deployments->flatten()->pluck('id')->all())
+            ->get()
+            ->keyBy('deployment_id');
 
         $groups = HibernationGroup::query()
             ->whereIn('environment_id', $environmentIds)
@@ -134,6 +141,19 @@ final readonly class PreviewList
             }
 
             $group = $environment === null ? null : $groups->get($environment->id);
+            $sitePreview = null;
+
+            foreach ($current as $deployment) {
+                if (! $deployment instanceof Deployment) {
+                    continue;
+                }
+
+                $row = $sitePreviews->get($deployment->id);
+
+                if ($row instanceof SitePreview && $environment !== null && ($sitePreview === null || 'https://'.$row->host === ($urls[0]->url ?? null))) {
+                    $sitePreview = SitePreviewData::fromModel($row, $project->public_id, $environment->public_id, $deployment->public_id);
+                }
+            }
 
             $list[] = new PreviewData(
                 id: $preview->public_id,
@@ -187,6 +207,7 @@ final readonly class PreviewList
                     refused: $group->last_wake?->outcome === HibernationOutcome::Refused && $group->state->isAsleep(),
                     wakeUrl: route('hibernation.environments.wake', ['project' => $project->public_id, 'environment' => $environment->public_id], false),
                 ) : null,
+                sitePreview: $sitePreview,
             );
         }
 

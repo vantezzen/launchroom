@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use LogicException;
@@ -76,6 +77,7 @@ use LogicException;
  * @property RuntimeFindingData|null $runtime_finding the first known problem seen in its runtime logs while live (G12, DetectRuntimeFindings)
  * @property string|null $title what changed, in words ("GREETING added", "First deploy"; DeploymentTitles); null: the commit or the trigger says it
  * @property bool $short_gap the old copy stops before the new one starts, allowed for this deployment (docs/04 §8 "Short gap")
+ * @property Carbon|null $live_moment_dismissed_at someone closed "You're live" for it (D166)
  * @property bool $no_cache built again without BuildKit's layer cache and without reusing an image (D132 "Rebuild without cache")
  * @property string|null $static_site served by the edge from its build's files, without a container (D149): the site id (StaticSiteSpec::idFor), decided at rollout by StaticRuntime; null: it runs as a container
  * @property list<array{ecosystem: string, name: string, version: string, fixed: string}>|null $security_patches the security patches its build is sent (D140, BuildInputs.securityPatches); null: none
@@ -211,6 +213,16 @@ final class Deployment extends Model
     public function steps(): HasMany
     {
         return $this->hasMany(DeploymentStep::class);
+    }
+
+    /**
+     * The picture of its home page once it went live (D166).
+     *
+     * @return HasOne<SitePreview, $this>
+     */
+    public function sitePreview(): HasOne
+    {
+        return $this->hasOne(SitePreview::class);
     }
 
     /**
@@ -427,6 +439,7 @@ final class Deployment extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'went_live_at' => 'datetime',
+            'live_moment_dismissed_at' => 'datetime',
             'image_pruned_at' => 'datetime',
             'hold_traffic' => 'boolean',
             'short_gap' => 'boolean',

@@ -15,13 +15,39 @@ import (
 )
 
 type hostReading struct {
-	cpuPct, load1                          *float64
+	cpuPct, stealPct, iowaitPct, load1     *float64
 	buildCPU                               *float64
 	memUsed, memTotal, diskUsed, diskTotal *float64
 	rxBps, txBps                           *float64
 }
 
-type cpuTimes struct{ total, idle uint64 }
+// CPUTimes are the aggregate jiffies of /proc/stat's "cpu" line.
+type CPUTimes struct{ Total, Idle, IOWait, Steal uint64 }
+
+// CPUShares are percentages of all CPUs' time between two readings.
+type CPUShares struct {
+	// Busy is everything but idle and iowait (steal included).
+	Busy float64
+	// Steal is time the hypervisor ran other guests while this one wanted to run.
+	Steal float64
+	// IOWait is idle time with disk I/O outstanding.
+	IOWait float64
+}
+
+// Since returns the shares between prev and t; ok=false when the counters
+// didn't advance or went backwards.
+func (t CPUTimes) Since(prev CPUTimes) (CPUShares, bool) {
+	if t.Total <= prev.Total || t.Idle < prev.Idle || t.Steal < prev.Steal || t.IOWait < prev.IOWait {
+		return CPUShares{}, false
+	}
+	dt := float64(t.Total - prev.Total)
+	pct := func(v uint64) float64 { return min(100, max(0, float64(v)/dt*100)) }
+	return CPUShares{
+		Busy:   pct(t.Total - prev.Total - (t.Idle - prev.Idle)),
+		Steal:  pct(t.Steal - prev.Steal),
+		IOWait: pct(t.IOWait - prev.IOWait),
+	}, true
+}
 
 type netCounters struct{ rx, tx uint64 }
 
@@ -40,9 +66,10 @@ func (c *Collector) read(rel string) ([]byte, bool) {
 func (c *Collector) sampleHost(ctx context.Context, now time.Time) hostReading {
 	var h hostReading
 	if cur, ok := c.cpuTimes(); ok {
-		if p := c.prevCPU; p != nil && cur.total > p.total && cur.idle >= p.idle {
-			dt, di := float64(cur.total-p.total), float64(cur.idle-p.idle)
-			h.cpuPct = ptr(min(100, max(0, (dt-di)/dt*100)))
+		if p := c.prevCPU; p != nil {
+			if sh, ok := cur.Since(*p); ok {
+				h.cpuPct, h.stealPct, h.iowaitPct = ptr(sh.Busy), ptr(sh.Steal), ptr(sh.IOWait)
+			}
 		}
 		c.prevCPU = &cur
 	}
@@ -75,28 +102,40 @@ func (c *Collector) sampleHost(ctx context.Context, now time.Time) hostReading {
 	return h
 }
 
-// cpuTimes parses the aggregate "cpu" line of /proc/stat: total of user,
-// nice, system, idle, iowait, irq, softirq, steal (guest time is included in
-// user); idle = idle + iowait.
-func (c *Collector) cpuTimes() (cpuTimes, bool) {
+// cpuTimes reads the aggregate CPU times of /proc/stat.
+func (c *Collector) cpuTimes() (CPUTimes, bool) {
 	data, ok := c.read("stat")
 	if !ok {
-		return cpuTimes{}, false
+		return CPUTimes{}, false
 	}
+	return ParseCPUTimes(data)
+}
+
+// ParseCPUTimes parses the aggregate "cpu" line of /proc/stat: total of
+// user, nice, system, idle, iowait, irq, softirq, steal (guest time is
+// included in user); idle = idle + iowait. Kernels or hypervisors without
+// steal accounting report 0 there (or omit the field).
+func ParseCPUTimes(data []byte) (CPUTimes, bool) {
 	line, _, _ := bytes.Cut(data, []byte("\n"))
 	f := strings.Fields(string(line))
 	if len(f) < 5 || f[0] != "cpu" {
-		return cpuTimes{}, false
+		return CPUTimes{}, false
 	}
-	var t cpuTimes
+	var t CPUTimes
 	for i, s := range f[1:min(len(f), 9)] {
 		v, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
-			return cpuTimes{}, false
+			return CPUTimes{}, false
 		}
-		t.total += v
-		if i == 3 || i == 4 {
-			t.idle += v
+		t.Total += v
+		switch i {
+		case 3:
+			t.Idle += v
+		case 4:
+			t.Idle += v
+			t.IOWait = v
+		case 7:
+			t.Steal = v
 		}
 	}
 	return t, true

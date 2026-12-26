@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Previews;
 
+use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\Previews\PreviewStatus;
 use Spatie\LaravelData\Data;
 
@@ -47,5 +48,7 @@ final class PreviewData extends Data
         public ?string $failedDeploymentId = null,
         /** Its hibernation group, while it has one (docs/24 §13.2). */
         public ?PreviewHibernationData $hibernation = null,
+        /** The picture of its home page (D166); null: none yet. Protected previews are never captured (`reason` `protected`). */
+        public ?SitePreviewData $sitePreview = null,
     ) {}
 }

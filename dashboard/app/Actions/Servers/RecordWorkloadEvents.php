@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Actions\Servers;
 
+use App\Actions\Recoveries\TrackRecoveries;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\Holds\Hold;
 use App\Data\Protocol\V1\LogLine;
 use App\Data\Protocol\V1\WorkloadEvent;
+use App\Data\Services\HealthcheckSettings;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\DeploymentStatus;
+use App\Enums\HealthcheckType;
 use App\Enums\LogSourceKind;
 use App\Enums\WorkloadEventKind;
 use App\Enums\WorkloadEventReason;
@@ -45,11 +48,14 @@ use Carbon\CarbonImmutable;
  * deployment, into the log after the exit line, as do the last lines of a
  * stopped, removed or health-restarted container (G8); while a deployment
  * rolls out, the container's output is in the log already (startup output).
+ * Events of a live deployment also feed the recovery stories (D167,
+ * TrackRecoveries).
  */
 final readonly class RecordWorkloadEvents
 {
     public function __construct(
         private DeploymentLogMasker $masker,
+        private TrackRecoveries $recoveries,
     ) {}
 
     /**
@@ -91,7 +97,13 @@ final readonly class RecordWorkloadEvents
             }
 
             $section = LogSections::current($deployment);
-            $line = $this->context($server, $deployment, $placement)->line($event);
+            $context = $this->context($server, $deployment, $placement);
+            $line = $context->line($event);
+
+            // A live container's restarts become recovery stories (D167).
+            if ($section === 'runtime') {
+                $this->recoveries->handle($server, $deployment, $event, $context->healthcheck instanceof HealthcheckSettings && $context->healthcheck->type !== HealthcheckType::None);
+            }
             $lines = [['time' => $event->at, 'stream' => 'system', 'text' => $line['text'], 'step' => $section, 'level' => $line['level']]];
 
             $output = array_map(fn (LogLine $out): array => [

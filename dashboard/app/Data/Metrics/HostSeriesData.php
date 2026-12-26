@@ -21,6 +21,8 @@ final class HostSeriesData extends Data
      * @param  list<float|null>  $netRxBps
      * @param  list<float|null>  $netTxBps
      * @param  list<float|null>  $load1
+     * @param  list<float|null>  $stealPct  part of cpuPct taken by other guests (D168); all null for servers without feature hostSteal
+     * @param  list<float|null>  $iowaitPct  idle time with disk I/O outstanding, not part of cpuPct
      */
     public function __construct(
         public array $cpuPct,
@@ -31,5 +33,7 @@ final class HostSeriesData extends Data
         public array $netRxBps,
         public array $netTxBps,
         public array $load1,
+        public array $stealPct = [],
+        public array $iowaitPct = [],
     ) {}
 }

@@ -1,0 +1,85 @@
+---
+title: Server performance
+description: How launchroom notices when other customers of your provider slow down a server, what disk wait means, and how to test a server's CPU and disk.
+---
+
+A virtual server shares a physical machine with other customers of the provider. launchroom watches whether they take
+CPU time your server needs, and you can test a server's CPU and disk on request.
+
+## CPU taken by other customers
+
+A virtual server's CPU cores are slices of the provider's physical cores. When the machine holds more busy servers than
+it has cores, the hypervisor makes yours wait while another server runs. Linux counts that waiting time as **steal**.
+Your apps run slower than the plan promises, even though the server itself looks only partly busy.
+
+Every server reports steal once a minute. launchroom shows it only when it matters:
+
+- **Sustained steal**: when other customers took 10% or more of the server's CPU on average over the last hour, the
+  server page shows a notice, for example _Other customers on this host take 22% of fsn-1's CPU_.
+- **Below that**, overviews show one line: _Gets its full CPU_, or _Gets most of its CPU_ between 2% and 10%.
+- **The CPU chart** on the server page splits the server's own use from the share other customers took as soon as steal
+  reaches 1% in the chosen range.
+
+A few percent now and then is normal on shared plans. The notice waits for an hour so a neighbour's backup doesn't raise
+it.
+
+### What to do about it
+
+Only the provider can change who shares the machine:
+
+1. Ask the provider's support to move the server to a less busy host. Mention the steal percentage from the notice.
+2. Or move your services to another server: **Move services** on the notice opens the move page.
+3. Plans with dedicated CPU cores don't share their cores and have no steal.
+
+The **CPU stays high** alert counts only the server's own load, so steal never raises it. Some hypervisors don't report
+steal at all. On those servers the server test below still shows busy neighbours through its steadiness and all-core
+lines.
+
+## Disk wait
+
+**Disk wait** (iowait) is the time the CPU sits idle while the server waits for the disk. The CPU chart shows it as
+_Waiting for the disk_ once it reaches 5%.
+
+Disk wait never raises a notice. It also rises on a quiet server with one slow write, and it drops when the CPU is
+busy, so a high value alone doesn't prove a slow disk. The server test measures the disk directly.
+
+## Test this server
+
+The server test measures how fast a server's CPU and disk are and compares them with a dedicated server. Run it on the
+server page under **Server test → Test this server**. launchroom also offers it once after a new server connects.
+
+The test takes about a minute and uses the CPU and disk it measures, so **apps on that server run slower while it
+runs**. It never runs by itself. Only people who may change the server can start it.
+
+What it measures:
+
+| Line | What it measures |
+|---|---|
+| One core | How much data one core compresses per second |
+| All cores | The same work on every core at once |
+| Shared with other customers | The steal during the all-core part |
+| Steadiness | How much one core's speed changes from second to second |
+| Writing | Writing a large file, including saving it to the disk |
+| Reading | Reading the file back past the memory cache |
+| Small reads | 4 KiB reads at random places, one at a time, per second |
+| Saved writes | How long a small write takes until the disk confirms it, as databases do on every commit |
+
+The disk part uses launchroom's data directory and removes its files afterwards. It needs about 1.3 GB of free space
+and is left out below that.
+
+### Reading the results
+
+Each line has a number and a sentence comparing it with a reference:
+
+- **One core**: a dedicated server core does about 150 MB/s (Intel and AMD) or 120 MB/s (ARM). From 70% of that it is
+  _about as fast as a dedicated server core_. Shared plans often land between 40% and 70%.
+- **All cores**: dedicated cores together reach 75% or more of one core times the number of cores. Below 50%, the cores
+  are likely shared with other customers.
+- **Shared with other customers**: under 2% is noise. 10% or more means other customers slow the server down.
+- **Steadiness**: a dedicated core keeps its speed within about 15%. Drops of 40% or more point at busy neighbours.
+- **Disk**: a local NVMe SSD writes 500 MB/s or more, reads 1,000 MB/s or more, does over 8,000 small reads per
+  second and saves a write in under 10 ms. Network storage and spinning disks do fewer than 1,500 small reads and can
+  take 30 ms or more to save a write. Databases notice both.
+
+The numbers come from launchroom's own test, so compare them with these references and with other launchroom tests,
+not with other benchmarks. The references are estimates and may change as more servers are tested.

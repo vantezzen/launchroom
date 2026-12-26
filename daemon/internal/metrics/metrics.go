@@ -2,7 +2,8 @@
 // per minute and buffers the completed minutes until a report carrying them
 // was accepted by the dashboard (docs/design/direction.md §8.2, docs/03 §1).
 //
-// Host: CPU % from /proc/stat deltas, memory from /proc/meminfo, the disk of
+// Host: CPU % from /proc/stat deltas (steal and iowait shares separately,
+// D168), memory from /proc/meminfo, the disk of
 // Docker's root dir (else the data dir), rx/tx bytes/s of the physical
 // interfaces from /proc/net/dev deltas, load1. Workloads: Docker's one-shot
 // stats of running managed workload containers (CPU time deltas, memory
@@ -57,7 +58,7 @@ type Collector struct {
 	o Options
 
 	// Sampling state (only touched by Sample).
-	prevCPU  *cpuTimes
+	prevCPU  *CPUTimes
 	prevNet  map[string]netCounters
 	prevNetT time.Time
 	prevCtr  map[string]ctrReading
@@ -161,7 +162,7 @@ func (c *Collector) Ack(m *state.ReportMetrics) {
 type hostAcc struct {
 	minute                      time.Time
 	samples                     int
-	cpu, load                   avg
+	cpu, steal, iowait, load    avg
 	buildCPU                    avg
 	memUsed, memTotal           avg
 	diskUsed, diskTotal, rx, tx avg
@@ -244,7 +245,8 @@ func (c *Collector) rollLocked(now time.Time) bool {
 func (a *hostAcc) sample() (state.HostMetricSample, bool) {
 	s := state.HostMetricSample{
 		At: a.minute, Samples: min(max(a.samples, 1), 60),
-		CPUPct: a.cpu.float(100), Load1: a.load.float(100),
+		CPUPct: a.cpu.float(100), StealPct: a.steal.float(100), IOWaitPct: a.iowait.float(100),
+		Load1:         a.load.float(100),
 		BuildCPUCores: a.buildCPU.float(1000),
 		MemUsedMB:     a.memUsed.int(), MemTotalMB: a.memTotal.int(),
 		DiskUsedMB: a.diskUsed.int(), DiskTotalMB: a.diskTotal.int(),
@@ -266,6 +268,8 @@ func (c *Collector) addHostLocked(now time.Time, h hostReading) {
 	a := c.hostAcc
 	a.samples++
 	a.cpu.add(h.cpuPct)
+	a.steal.add(h.stealPct)
+	a.iowait.add(h.iowaitPct)
 	a.buildCPU.add(h.buildCPU)
 	a.load.add(h.load1)
 	a.memUsed.add(h.memUsed)

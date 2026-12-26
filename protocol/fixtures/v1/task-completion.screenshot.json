@@ -1,0 +1,16 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "screenshot": {
+    "outcome": "captured",
+    "image": "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
+    "width": 1,
+    "height": 1,
+    "finalUrl": "https://shop.example.com/en",
+    "title": "Shop | Fresh coffee, roasted weekly",
+    "capturedAt": "2026-12-21T10:01:12Z",
+    "durationMs": 7420
+  }
+}

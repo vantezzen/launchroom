@@ -33,7 +33,7 @@ final readonly class ServerMetrics
     /** "Used by" shows this many projects in colour; the rest fold into "Other". */
     public const int TOP_PROJECTS = 4;
 
-    private const array HOST_KEYS = ['cpu_pct', 'mem_used_mb', 'mem_total_mb', 'mem_pct', 'disk_used_mb', 'disk_total_mb', 'disk_pct', 'net_rx_bps', 'net_tx_bps', 'load1'];
+    private const array HOST_KEYS = ['cpu_pct', 'steal_pct', 'iowait_pct', 'mem_used_mb', 'mem_total_mb', 'mem_pct', 'disk_used_mb', 'disk_total_mb', 'disk_pct', 'net_rx_bps', 'net_tx_bps', 'load1'];
 
     /**
      * @param  list<Server>  $servers
@@ -201,7 +201,7 @@ final readonly class ServerMetrics
             $range,
             $window->bucket,
             $window->timestamps($count),
-            new HostSeriesData($f('cpu_pct'), $f('mem_used_mb'), $f('mem_pct'), $f('disk_used_mb'), $f('disk_pct'), $f('net_rx_bps'), $f('net_tx_bps'), $f('load1')),
+            new HostSeriesData($f('cpu_pct'), $f('mem_used_mb'), $f('mem_pct'), $f('disk_used_mb'), $f('disk_pct'), $f('net_rx_bps'), $f('net_tx_bps'), $f('load1'), $f('steal_pct'), $f('iowait_pct')),
             $current,
             $this->usedBy($usage, $current?->memTotalMb),
             $rows,
@@ -227,7 +227,7 @@ final readonly class ServerMetrics
         }
 
         $rows = DB::table('server_metric_samples')
-            ->selectRaw('server_id, '.MetricWindow::BUCKET_SQL.', avg(cpu_pct) as cpu_pct, avg(mem_used_mb) as mem_used_mb, max(mem_total_mb) as mem_total_mb,
+            ->selectRaw('server_id, '.MetricWindow::BUCKET_SQL.', avg(cpu_pct) as cpu_pct, avg(steal_pct) as steal_pct, avg(iowait_pct) as iowait_pct, avg(mem_used_mb) as mem_used_mb, max(mem_total_mb) as mem_total_mb,
                 avg(disk_used_mb) as disk_used_mb, max(disk_total_mb) as disk_total_mb, avg(net_rx_bps) as net_rx_bps, avg(net_tx_bps) as net_tx_bps, avg(load1) as load1', $window->bucketBinding())
             ->whereIn('server_id', $serverIds)
             ->where('resolution', $window->resolution())
@@ -252,6 +252,8 @@ final readonly class ServerMetrics
             $diskUsed = Cast::float($row->disk_used_mb ?? null);
             $values = [
                 'cpu_pct' => Cast::round(Cast::float($row->cpu_pct ?? null), 1),
+                'steal_pct' => Cast::round(Cast::float($row->steal_pct ?? null), 1),
+                'iowait_pct' => Cast::round(Cast::float($row->iowait_pct ?? null), 1),
                 'mem_used_mb' => Cast::round($memUsed, 0),
                 'mem_total_mb' => Cast::round($memTotal, 0),
                 'disk_total_mb' => Cast::round($diskTotal, 0),
