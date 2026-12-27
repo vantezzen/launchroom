@@ -28,7 +28,8 @@ test('static routes and paths round-trip through RouteSpec', function (): void {
         ->and($routes[0]->static?->spa)->toBeTrue()
         ->and($routes[0]->upstreams)->toBe([])
         ->and($routes[0]->paths[0]['static']['site'] ?? null)->toBe('f4b3ed0a6f1f6655b64ab3939a65cbacbe07c534ac335e087a29ef3b6b824396')
-        ->and($routes[1]->static?->base)->toBe('/app');
+        ->and($routes[1]->static?->base)->toBe('/app')
+        ->and($routes[2]->assets?->versions)->toHaveCount(2);
 });
 
 test('static site ids are the SHA-256 of image and root, and the fixture passes the dashboard\'s validator', function (): void {
@@ -60,6 +61,21 @@ test('the validator refuses a static route with upstreams, an unknown site and a
         ->toContain('staticSites[1].id: is not the id of this image and root')
         ->toContain("routes[1].static.fallback[0]: is the route's own site")
         ->toContain('routes[1].static.fallback[1]: references unknown static site');
+});
+
+test('the validator refuses assets on a route without an app, unknown sites and unsafe headers', function (): void {
+    $state = json_decode((string) file_get_contents(ProtocolSchemas::root().'/fixtures/v1/node-state.static-site.json'), true);
+    $assets = $state['routes'][2]['assets'];
+    $state['routes'][0]['assets'] = $assets;
+    $state['routes'][2]['assets'] = [...$assets, 'versions' => [['site' => str_repeat('b', 64)]], 'headers' => ['Set-Cookie' => 'a=b', 'X-A' => '{env.X}']];
+
+    $problems = implode("\n", array_map(strval(...), resolve(NodeStateValidator::class)->problems((string) json_encode($state))));
+
+    expect($problems)
+        ->toContain('routes[0].assets: only a route that proxies to an app has assets')
+        ->toContain('routes[2].assets.versions[0].site: references unknown static site')
+        ->toContain('routes[2].assets.headers["Set-Cookie"]: is a header a route may not set')
+        ->toContain('routes[2].assets.headers["X-A"]: must not contain { or }');
 });
 
 test('a report\'s static sites are read with their states and failures', function (): void {

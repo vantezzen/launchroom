@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import type { AssetsInfo } from './assets.js';
 import { isLaunchroomHandler } from './cache-install.js';
 import type { BuildCompleteContext, PrerenderOutput } from './types.js';
 import { ADAPTER_NAME, VERSION } from './version.js';
@@ -66,6 +67,8 @@ export interface LaunchroomNextSummary {
   cacheHandlerSource: CacheHandlerSource;
   routes: { appPages: number; appRoutes: number; pages: number; pagesApi: number; staticFiles: number; prerendered: number; isr: number; edge: number };
   isrRoutes: string[];
+  /** Hashed assets the edge may serve (adapter 0.4.0 on). */
+  assets: AssetsInfo | null;
 }
 
 /** Internal, generated and variant outputs that are not user-facing routes. */
@@ -191,7 +194,7 @@ export function buildManifest(ctx: BuildCompleteContext): LaunchroomNextManifest
   };
 }
 
-export function summarize(m: LaunchroomNextManifest): LaunchroomNextSummary {
+export function summarize(m: LaunchroomNextManifest, assets: AssetsInfo | null = null): LaunchroomNextSummary {
   return {
     v: 1,
     adapterVersion: m.adapter.version,
@@ -218,5 +221,6 @@ export function summarize(m: LaunchroomNextManifest): LaunchroomNextSummary {
       .map((r) => r.pathname)
       .filter((p) => p.length <= 256)
       .slice(0, MAX_SUMMARY_ISR),
+    assets,
   };
 }

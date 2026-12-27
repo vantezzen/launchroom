@@ -1,0 +1,32 @@
+---
+title: Next.js without settings
+date: 2026-12-27
+summary: Pages opened before a deployment keep working, redirects use your domain, and work in after() finishes before a container stops. launchroom's edge now serves the hashed files of Next.js apps.
+tags: [Deploy]
+---
+
+launchroom now covers the points of the Next.js self-hosting guide that needed your own setup. Your code and `next.config` stay as they are.
+
+## Pages stay intact after a deployment
+
+A page opened before a deployment still asks for the previous version's JavaScript. The new containers don't have those files, so the page could break on the next click.
+
+The edge now serves the files under `/_next/static` itself and keeps those of earlier versions: the previous one always, and versions replaced in the last 7 days. During an update with several replicas, every page finds the files of its own version. Your app no longer spends CPU on them.
+
+## Your domain in `request.url`
+
+In route handlers and `proxy.ts`, `request.url` was the address the server listens on, `https://0.0.0.0:3000`. A redirect built from it sent visitors there. It is now your domain.
+
+launchroom also corrects such redirects for apps in other frameworks.
+
+## Also new
+
+- **`after()`**: a Next.js container has 30 seconds to finish its work when it stops, before it was 10.
+- **Optimized images** take at most 512 MB of disk per replica. Next.js alone allows half of the free disk.
+- **The shared cache** for several replicas starts from the pages rendered during the build.
+
+## Get it
+
+Update your servers, then deploy each Next.js app once with a new build. It needs Next.js 15.4 or later.
+
+[Next.js on launchroom](/docs/builds/frameworks/nextjs#what-works-without-settings)

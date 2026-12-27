@@ -121,12 +121,15 @@ final class DeploySettings extends Data
     /** launchroomd's own grace period: a web service without a setting renders no stop spec. */
     public const int STOP_TIMEOUT_WEB = 10;
 
+    /** Next.js runs after() callbacks once a response is sent, also while it shuts down. */
+    public const int STOP_TIMEOUT_NEXT = 30;
+
     /** Workers and crons finish a job before they exit (POLY12, PHP-13). */
     public const int STOP_TIMEOUT_PROCESS = 30;
 
     /**
      * How long a stop waits: the explicit setting, else the build's hint
-     * for the process ($hint, a Laravel queue worker gets 60 s), else 30 s
+     * ($hint, a Laravel queue worker gets 60 s, a Next.js app 30 s), else 30 s
      * for workers and crons and 10 s for web services.
      */
     public function stopTimeout(ServiceKind $kind, ?int $hint = null): int

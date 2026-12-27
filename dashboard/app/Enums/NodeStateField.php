@@ -52,6 +52,7 @@ enum NodeStateField: string
     case RouteRateLimit = 'routes[].rateLimit';
     case StaticSites = 'staticSites';
     case RouteStatic = 'routes[].static';
+    case RouteAssets = 'routes[].assets';
     case RoutePathStatic = 'routes[].paths[].static';
     case RouteBotCheck = 'routes[].botCheck';
     case IngressBotCheck = 'ingress.botCheck';
@@ -105,6 +106,7 @@ enum NodeStateField: string
             self::RouteMaintenance => DaemonFeature::FinalCopy,
             self::RouteRateLimit => DaemonFeature::RateLimit,
             self::StaticSites, self::RouteStatic, self::RoutePathStatic => DaemonFeature::EdgeStatic,
+            self::RouteAssets => DaemonFeature::EdgeAssets,
             self::RouteBotCheck, self::IngressBotCheck => DaemonFeature::BotCheck,
             self::BucketMirrors => DaemonFeature::BucketMirror,
             self::WorkloadMeilisearch => DaemonFeature::Meilisearch,
@@ -151,7 +153,8 @@ enum NodeStateField: string
      * is deleted (D170); a server that never had claims gets the volume
      * without one, and one that had them gets no new version either (D170); so does a
      * server with data on network storage it no longer can mount, and
-     * without data that storage is left out (D170).
+     * without data that storage is left out (D170); the app serves its
+     * hashed files itself (D171).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -161,7 +164,7 @@ enum NodeStateField: string
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
-            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites,
+            self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites, self::RouteAssets,
             self::RouteBotCheck, self::IngressBotCheck, self::WorkloadMeilisearch, self::Storages,
             self::VolumeClaim, self::GoneServers, self::TakenOver => FeatureDowngrade::DropField,
             self::PreparedVolume, self::RouteStatic, self::RoutePathStatic, self::DeletionStorage, self::DeletionCopy,

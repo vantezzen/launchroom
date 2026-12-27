@@ -54,7 +54,7 @@ export const questionGroups: QuestionGroup[] = [
                 id: 'coolify-dokploy-launchroom',
                 q: 'Coolify, Dokploy or launchroom: which one should I use?',
                 a: [
-                    'All three run apps and databases in Docker on servers you own. Coolify and Dokploy are older and have larger communities and more one-click templates. launchroom is new (v0.1.x) and focuses on the workflow of a hosting platform: previews with their own database, health-checked deploys with one-click rollback, request analytics, a web firewall and vulnerability checks, without SSH from the dashboard.',
+                    'All three run apps and databases in Docker on servers you own. Coolify and Dokploy are older and have larger communities and more one-click templates. launchroom is managed like a hosting platform. You get previews with their own database, health-checked deploys with one-click rollback, request analytics, a web firewall and vulnerability checks, without SSH from the dashboard.',
                     'Each comparison page lists where the other tool is the better pick.',
                 ],
                 links: [
@@ -200,7 +200,7 @@ export const questionGroups: QuestionGroup[] = [
                 id: 'self-hosted-paas-secure',
                 q: 'Is a self-hosted PaaS secure?',
                 a: [
-                    'It depends on how it reaches your servers. launchroom has no SSH access and no shell on the host: each server fetches signed instructions and checks them against its own rules, which refuse privileged containers and host mounts even when the dashboard asks for them. Every public app sits behind a web firewall with the OWASP Core Rule Set, and every environment has its own network.',
+                    'It depends on how it reaches your servers. launchroom never logs into your servers: each server fetches signed instructions and checks them against its own rules, which refuse privileged containers and host mounts even when the dashboard asks for them. Every public app sits behind a web firewall with the OWASP Core Rule Set, and every environment has its own network.',
                     'You still keep the operating system up to date.',
                 ],
                 links: [

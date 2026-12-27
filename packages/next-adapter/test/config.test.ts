@@ -12,12 +12,12 @@ describe('applyLaunchroomConfig', () => {
     const r = applyLaunchroomConfig(input, build, {});
     assert.equal(r.config.output, 'standalone');
     assert.equal((input as { output?: string }).output, undefined);
-    assert.deepEqual(ids(r.changes), ['output-standalone']);
+    assert.deepEqual(ids(r.changes), ['output-standalone', 'immutable-assets', 'image-cache-limit']);
     assert.deepEqual(r.warnings, []);
   });
 
   it('keeps an explicit standalone or export setting', () => {
-    assert.deepEqual(applyLaunchroomConfig({ output: 'standalone' }, build, {}).changes, []);
+    assert.deepEqual(ids(applyLaunchroomConfig({ output: 'standalone' }, build, {}).changes), ['immutable-assets', 'image-cache-limit']);
     const exp = applyLaunchroomConfig({ output: 'export' }, build, {});
     assert.equal(exp.config.output, 'export');
     assert.deepEqual(ids(exp.warnings), ['output-export']);
@@ -45,6 +45,21 @@ describe('applyLaunchroomConfig', () => {
     assert.deepEqual(ids(bad.warnings), ['deployment-id-invalid']);
   });
 
+  it('limits the image cache and names hashed files permanently where Next supports it', () => {
+    const at = (nextVersion: string, input = {}, env = {}) => applyLaunchroomConfig(input, { phase: 'phase-production-build', nextVersion, projectDir: '/app' }, env).config;
+    assert.equal(at('16.5.3').supportsImmutableAssets, true);
+    assert.equal(at('16.5.3').images?.maximumDiskCacheSize, 512 * 1024 * 1024);
+    assert.equal(at('16.2.0').supportsImmutableAssets, undefined);
+    assert.equal(at('16.1.6').images, undefined);
+    assert.equal(at('').images, undefined);
+    assert.equal(at('16.5.3', { output: 'export' }).images, undefined);
+    const own = at('16.5.3', { supportsImmutableAssets: false, images: { maximumDiskCacheSize: 0, qualities: [75] } });
+    assert.equal(own.supportsImmutableAssets, false);
+    assert.deepEqual(own.images, { maximumDiskCacheSize: 0, qualities: [75] });
+    assert.equal(at('16.5.3', {}, { LAUNCHROOM_NEXT_CACHE: 'redis' }).images?.customCacheHandler, false);
+    assert.equal(at('16.5.3', { images: { customCacheHandler: true } }, { LAUNCHROOM_NEXT_CACHE: 'redis' }).images?.customCacheHandler, true);
+  });
+
   it('sets outputFileTracingRoot and turbopack.root together for a repo root above the project', () => {
     const r = applyLaunchroomConfig(
       { outputFileTracingRoot: '/', turbopack: { root: '/', rules: {} } },
@@ -53,7 +68,7 @@ describe('applyLaunchroomConfig', () => {
     );
     assert.equal(r.config.outputFileTracingRoot, '/repo');
     assert.deepEqual(r.config.turbopack, { root: '/repo', rules: {} });
-    assert.deepEqual(ids(r.changes), ['output-standalone', 'tracing-root']);
+    assert.deepEqual(ids(r.changes), ['output-standalone', 'immutable-assets', 'tracing-root', 'image-cache-limit']);
   });
 
   it('refuses a repo root that does not contain the project', () => {

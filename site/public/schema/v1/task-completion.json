@@ -156,6 +156,49 @@
       ],
       "description": "AppliedPreset is a launchroom preset that matched and the decisions it applied."
     },
+    "AssetOutput": {
+      "properties": {
+        "root": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "Root is the folder inside the image."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$",
+          "description": "Path is the URL path the app serves the folder at, with its base path."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$",
+          "description": "Version is the id in the build's asset URLs (?dpl=)."
+        },
+        "headers": {
+          "oneOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "Headers are response headers the app sets on every file there."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "root",
+        "path"
+      ],
+      "description": "AssetOutput is a build's folder of hashed files (BuildSummary.assets)."
+    },
     "BackupResult": {
       "properties": {
         "snapshotId": {
@@ -710,6 +753,17 @@
             "unknown-server"
           ],
           "description": "StaticKept says why a static site keeps its container (the edge\ncan't do what it needs, or \"Run as a container\" is set)."
+        },
+        "assets": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AssetOutput",
+              "description": "Assets is the app's folder of hashed files the edge can serve and keep\nacross deployments (D171). Omitted: only the app serves them."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

@@ -1,9 +1,34 @@
 ---
 title: Next.js
-description: How launchroom builds and runs Next.js apps, including the deployment adapter, the server actions key, Auth.js and the shared cache for more than one replica.
+description: What works without settings, and how launchroom builds and runs Next.js apps, including the deployment adapter, the server actions key, Auth.js and the shared cache for more than one replica.
 ---
 
 launchroom applies the Next.js preset to every app with `next` in its dependencies, except a static export (`output: 'export'`), which is served as a [static site](/docs/builds/static-sites) without a container.
+
+## What works without settings
+
+| Feature | On launchroom |
+|---|---|
+| Image optimization (`next/image`) | Works, including `sharp`. Optimized images are kept on the server, at most 512 MB per replica. |
+| Streaming, Suspense, Partial Prerendering, server-sent events | Sent to the visitor as they are rendered, also compressed. |
+| ISR, `'use cache'`, `revalidateTag` | Work on one replica. For more, launchroom adds a [shared cache](#more-than-one-replica). |
+| Server actions | Keep working after a deployment and on every replica. |
+| `after()` | Has 30 seconds to finish when a container stops. Change it under **Settings → Deploy → Rollout → Stop timeout**. |
+| `proxy.ts` and middleware | Run in the Node.js server. |
+| `request.url` and `nextUrl.origin` | Your domain, so `NextResponse.redirect(new URL('/login', request.url))` stays on your site. |
+
+These need the launchroom deployment adapter, so Next.js 15.4 or later. Apps built before you updated launchroom get them with their next build.
+
+### After a deployment
+
+A page that a visitor opened before a deployment still asks for the previous version's files. launchroom's edge serves the files under `/_next/static` itself and keeps those of earlier versions:
+
+- the previous version's always, and versions replaced in the last 7 days, up to 6 versions in total
+- during an update with several replicas, every page finds the files of its own version
+- the files don't use your app's CPU, and don't wake it when it hibernates
+- `proxy.ts` and middleware don't run for these files
+
+If `headers()` in `next.config` sets headers on some of these files or under conditions, your app serves them instead.
 
 ## What launchroom sets up
 
@@ -46,8 +71,7 @@ the app as **Next.js cache**, and Review & apply says why it is there.
   Changing the replica count later is a restart.
 - **Per deployment**: entries are stored per deployment, so a new version starts with an empty cache and never serves
   pages of the previous one. Revalidated tags apply across deployments.
-- **Prerendered pages**: `next build` has no cache server, so each prerendered page renders once more on its first
-  request after a deploy. From then on the replicas share it.
+- **Prerendered pages**: the replicas start from the pages `next build` rendered.
 - **When the cache is down**: every read is a miss and the app keeps serving, with a cache in each replica's memory
   until the node is back.
 - **Your own handler**: a `cacheHandler` or `cacheHandlers` in `next.config` stays in use, and launchroom adds no cache.

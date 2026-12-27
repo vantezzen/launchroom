@@ -25,8 +25,11 @@ function main(argv) {
     try {
         const r = finalize(distDir === undefined ? { projectDir } : { projectDir, distDir });
         console.log(`[launchroom] standalone output: ${r.serverEntry} (public: ${r.copiedPublic ? 'copied' : 'none'}, static: ${r.copiedStatic ? 'copied' : 'none'})`);
+        if (!r.serverHook) {
+            console.log('[launchroom] warning: this Next.js version writes another server.js, so request.url in the app is the address the server listens on.');
+        }
         if (r.manifest) {
-            console.log(SUMMARY_MARKER + JSON.stringify(summarize(r.manifest)));
+            console.log(SUMMARY_MARKER + JSON.stringify(summarize(r.manifest, r.assets)));
         }
         else {
             console.log('[launchroom] no launchroom-next-manifest.json (the adapter did not run during next build)');

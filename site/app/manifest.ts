@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     return {
         name: 'launchroom',
         short_name: 'launchroom',
-        description: 'One place to deploy. Open source, on servers you choose.',
+        description: 'The comfort of a cloud host, on your server. Free and open source.',
         start_url: '/',
         display: 'browser',
         background_color: '#ffffff',

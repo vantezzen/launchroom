@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import { readAssets, type AssetsInfo } from './assets.js';
 import { MANIFEST_FILE, type LaunchroomNextManifest } from './manifest.js';
 
 export interface FinalizeOptions {
@@ -18,6 +20,10 @@ export interface FinalizeResult {
   copiedPublic: boolean;
   copiedStatic: boolean;
   manifest: LaunchroomNextManifest | null;
+  /** The hashed assets a proxy may serve itself; null when only the app can. */
+  assets: AssetsInfo | null;
+  /** Whether server.js loads the hook that gives the app its public address (server-hook.cts). */
+  serverHook: boolean;
 }
 
 export class FinalizeError extends Error {
@@ -32,6 +38,22 @@ function readJSON<T>(file: string): T | null {
   }
 }
 
+const HOOK_FILE = 'launchroom-server.cjs';
+const HOOK_REQUIRE = `require('./${HOOK_FILE}')`;
+
+/**
+ * Makes server.js load server-hook.cts right after Next. The edit must match
+ * exactly once; otherwise server.js stays as Next wrote it. Idempotent.
+ */
+function installServerHook(serverEntry: string): boolean {
+  const code = fs.readFileSync(serverEntry, 'utf8');
+  if (code.includes(HOOK_REQUIRE)) return true;
+  if ((code.match(/^require\('next'\);?$/gm) ?? []).length !== 1) return false;
+  fs.copyFileSync(fileURLToPath(new URL('./server-hook.cjs', import.meta.url)), path.join(path.dirname(serverEntry), HOOK_FILE));
+  fs.writeFileSync(serverEntry, code.replace(/^require\('next'\);?$/m, (line) => `${line}\n${HOOK_REQUIRE}`));
+  return true;
+}
+
 function copyDir(src: string, dest: string): boolean {
   if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) return false;
   fs.rmSync(dest, { recursive: true, force: true });
@@ -42,7 +64,7 @@ function copyDir(src: string, dest: string): boolean {
 }
 
 /**
- * Completes a standalone build: copies `public/` and `<distDir>/static` next to
+ * Completes a standalone build: installs the server hook, copies `public/` and `<distDir>/static` next to
  * the standalone `server.js` (Next leaves them out on purpose: they are meant
  * for a CDN) and places the launchroom manifest there.
  *
@@ -71,9 +93,12 @@ export function finalize(opts: FinalizeOptions): FinalizeResult {
   }
 
   const copiedPublic = copyDir(path.join(projectDir, 'public'), path.join(appDir, 'public'));
-  const copiedStatic = copyDir(path.join(distDir, 'static'), path.join(appDir, path.relative(projectDir, distDir), 'static'));
+  const staticDir = path.join(appDir, path.relative(projectDir, distDir), 'static');
+  const copiedStatic = copyDir(path.join(distDir, 'static'), staticDir);
+  const serverHook = installServerHook(serverEntry);
+  const assets = copiedStatic ? readAssets(projectDir, distDir, staticDir) : null;
   if (manifest) {
     fs.writeFileSync(path.join(appDir, MANIFEST_FILE), JSON.stringify(manifest, null, 2) + '\n');
   }
-  return { appDir, serverEntry, copiedPublic, copiedStatic, manifest };
+  return { appDir, serverEntry, copiedPublic, copiedStatic, manifest, assets, serverHook };
 }

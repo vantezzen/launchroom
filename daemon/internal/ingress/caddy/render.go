@@ -753,6 +753,9 @@ func (o Options) appRoutes(r Route) []any {
 		// A static site (D149): the edge serves the build's files.
 		return append(sub, o.staticRoutes(r.Spec.Static, r.StaticRoots)...)
 	}
+	// Before the wake handler: a page left open doesn't wake a sleeping app
+	// for a file the edge has.
+	sub = append(sub, assetRoutes(r.Spec.Assets, r.StaticRoots)...)
 	wake := o.wakeRoute(r)
 	if wake != nil {
 		// Hibernation (docs/24 §6): the wake handler holds the request
@@ -786,6 +789,11 @@ func encodeRoute() obj {
 	return obj{"handle": []any{obj{"handler": "encode", "encodings": obj{"zstd": obj{}, "gzip": obj{}}, "prefer": []string{"zstd", "gzip"}}}}
 }
 
+// listenAddress matches a redirect to the address an app listens on
+// (0.0.0.0, [::]): frameworks that build absolute URLs from it send visitors
+// to an address that never works, so the edge puts the route's own there.
+const listenAddress = `^https?://(0\.0\.0\.0|\[::\])(?::[0-9]+)?(/.*)?$`
+
 // proxyHandler is the reverse proxy to dials (static: with upstreams; the
 // wake handler's routes take theirs from the module instead).
 func (o Options) proxyHandler(dials []string, static bool) obj {
@@ -815,7 +823,9 @@ func (o Options) proxyHandler(dials []string, static bool) obj {
 	// overwritten, like the forwarded headers.
 	set := forwardedHeaders()
 	set[RealIPHeader] = []string{"{http.vars.client_ip}"}
-	proxy["headers"] = obj{"request": forwardedRequestOps(set)}
+	proxy["headers"] = obj{"request": forwardedRequestOps(set), "response": obj{"replace": obj{"Location": []any{obj{
+		"search_regexp": listenAddress, "replace": "{http.request.scheme}://{http.request.hostport}$2",
+	}}}}}
 	return proxy
 }
 

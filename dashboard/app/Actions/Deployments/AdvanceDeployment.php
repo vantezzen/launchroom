@@ -55,6 +55,7 @@ use App\Services\Deployments\RolloutStatus;
 use App\Services\Deployments\StaticRuntime;
 use App\Services\Holds\Holds;
 use App\Services\Ingress\EdgeServers;
+use App\Services\NodeStates\EdgeAssets;
 use App\Services\NodeStates\MeshReadiness;
 use App\Services\Registry\UpstreamAuth;
 use App\Support\Deployments\DetectedPort;
@@ -179,6 +180,7 @@ final readonly class AdvanceDeployment
         private ImageRegistry $registry,
         private RequestCronPlacements $requestCrons,
         private StaticRuntime $staticRuntime,
+        private EdgeAssets $edgeAssets,
     ) {}
 
     public function handle(int $deploymentId): void
@@ -735,6 +737,14 @@ final readonly class AdvanceDeployment
             return $this->fail($deployment, DeploymentFailureClass::PlacementError, $e->getMessage());
         }
 
+        // The edges copy its hashed files meanwhile (D171); checkHealth waits a moment for them.
+        $assets = EdgeAssets::siteOf($deployment, $spec->kind);
+
+        if ($assets !== null) {
+            $deployment->forceFill(['asset_site' => $assets])->save();
+            NodeStateInvalidated::edges($deployment->team_id);
+        }
+
         $versions = $this->render($servers, $deployment);
         // The versions let the step say "Waiting for server-2 to pick up the change" (D68).
         $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($servers), 'versions' => (object) $versions]);
@@ -1146,6 +1156,10 @@ final readonly class AdvanceDeployment
         // admit it on the mesh (docs/05 §3), else requests touching them fail.
         $allHealthy = $placements->every(fn (Placement $placement): bool => $placement->phase === WorkloadPhase::Healthy && $this->meshReadiness->ready($placement));
 
+        if ($allHealthy && ! $this->edgeAssets->ready($deployment)) {
+            return false;
+        }
+
         if ($allHealthy && $placements->count() < $spec->scaling->replicas && $this->isRolling($deployment)) {
             return $this->rollNext($deployment, $spec, $placements);
         }
@@ -1449,8 +1463,8 @@ final readonly class AdvanceDeployment
 
         $servers = $this->ids([
             ...$deployment->placements()->pluck('server_id')->all(),
-            // A static site's files leave the edges (D149).
-            ...($deployment->static_site === null ? [] : EdgeServers::ids($deployment->team_id)),
+            // A static site's or a new version's files leave the edges (D149, D171).
+            ...($deployment->static_site === null && $deployment->asset_site === null ? [] : EdgeServers::ids($deployment->team_id)),
         ]);
         // Their last events and output lines still arrive (D68).
         RetiredWorkloads::remember($deployment->placements()->get());

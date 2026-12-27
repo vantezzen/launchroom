@@ -30,7 +30,7 @@ export function CopyCommand({
     return (
         <div
             className={cn(
-                'flex h-11 min-w-0 items-center gap-3 text-left rounded-control border border-border-strong bg-card pr-1.5 pl-4 font-mono text-[13px] text-foreground shadow-card',
+                'flex min-h-11 min-w-0 items-center gap-3 text-left rounded-control border border-border-strong bg-card pr-1.5 pl-4 font-mono text-[13px] text-foreground shadow-card',
                 className,
             )}
         >
@@ -40,14 +40,14 @@ export function CopyCommand({
             <code
                 tabIndex={0}
                 aria-label={`Command: ${command}`}
-                className="min-w-0 flex-1 overflow-x-auto rounded-sm whitespace-nowrap [scrollbar-width:none]"
+                className="min-w-0 flex-1 rounded-sm py-2.5 break-words sm:overflow-x-auto sm:py-0 sm:whitespace-nowrap sm:[scrollbar-width:none]"
             >
                 {command}
             </code>
             <button
                 type="button"
                 onClick={copy}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-hover active:scale-[0.97] hover:text-foreground"
                 aria-label={copied ? 'Copied' : 'Copy command'}
             >
                 {copied ? (

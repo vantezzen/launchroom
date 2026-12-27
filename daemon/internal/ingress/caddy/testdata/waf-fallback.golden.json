@@ -356,6 +356,16 @@
                                   "{http.vars.client_ip}"
                                 ]
                               }
+                            },
+                            "response": {
+                              "replace": {
+                                "Location": [
+                                  {
+                                    "replace": "{http.request.scheme}://{http.request.hostport}$2",
+                                    "search_regexp": "^https?://(0\\.0\\.0\\.0|\\[::\\])(?::[0-9]+)?(/.*)?$"
+                                  }
+                                ]
+                              }
                             }
                           },
                           "health_checks": {
@@ -444,6 +454,16 @@
                                 ],
                                 "X-Real-IP": [
                                   "{http.vars.client_ip}"
+                                ]
+                              }
+                            },
+                            "response": {
+                              "replace": {
+                                "Location": [
+                                  {
+                                    "replace": "{http.request.scheme}://{http.request.hostport}$2",
+                                    "search_regexp": "^https?://(0\\.0\\.0\\.0|\\[::\\])(?::[0-9]+)?(/.*)?$"
+                                  }
                                 ]
                               }
                             }

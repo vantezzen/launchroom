@@ -1096,6 +1096,65 @@
       ],
       "description": "Resources are container limits."
     },
+    "RouteAssetVersion": {
+      "properties": {
+        "site": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Site is in NodeState.staticSites."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "site"
+      ],
+      "description": "RouteAssetVersion is one version's files."
+    },
+    "RouteAssets": {
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$"
+        },
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/RouteAssetVersion"
+          },
+          "type": "array",
+          "maxItems": 6,
+          "minItems": 1
+        },
+        "headers": {
+          "oneOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object",
+              "description": "Headers are response headers to set on the files."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "versions"
+      ],
+      "description": "RouteAssets answers GET and HEAD requests under path from the files of these versions, newest first; a request that names a version (?dpl=) looks there first."
+    },
     "RouteBotCheck": {
       "properties": {
         "mode": {
@@ -1464,6 +1523,17 @@
             {
               "$ref": "#/$defs/RouteStatic",
               "description": "Static serves the route from a static site's files instead of\nproxying (D149, daemon feature edgeStatic). A static route has no\nupstreams and is never stopped, in maintenance, a redirect or\nclient-certificate route; paths, protection, the firewall, rate\nlimits, the allow-list and headers apply as on any route."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assets": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteAssets",
+              "description": "Assets serves the app's hashed files from the edge, the current and\nearlier versions' (D171, daemon feature edgeAssets). Only on routes\nthat proxy to an app."
             },
             {
               "type": "null"

@@ -1,63 +1,112 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRight, Database, Network, ShieldCheck } from 'lucide-react';
 import { Screenshot } from '@/components/screenshot';
 import { ButtonLink } from '@/components/marketing/button';
 import { CopyCommand } from '@/components/marketing/copy-command';
 import { DemoVideo } from '@/components/marketing/demo-video';
 import { GitHubMark } from '@/components/marketing/github-mark';
-import { CheckCard, PrivacyStrip, regions, ShotCard, ShotFrame } from '@/components/marketing/insights';
-import { ConnectMoment, JoinMoment } from '@/components/marketing/moments';
+import { CanvasStage } from '@/components/marketing/canvas-stage';
+import { ImportPicture, OneFolderPicture, PictureCard, SmallServerPicture } from '@/components/marketing/reasons';
+import {
+    Chapter,
+    HostChoice,
+    ManagedStage,
+    ProductionCard,
+    PushStage,
+    RecoveryStage,
+    RollbackStage,
+} from '@/components/marketing/story';
+import { regions, ShotFrame } from '@/components/marketing/insights';
 import { Container, MoreLink, Section, SectionHeading } from '@/components/marketing/section';
-import { SecurityMoment } from '@/components/marketing/security-model';
+import { ScalingStage } from '@/components/marketing/scaling';
+import { SecurityMoment, SecurityUpdate } from '@/components/marketing/security-model';
 import { JsonLd } from '@/components/marketing/seo-page';
 import { whatIsLaunchroom } from '@/lib/seo/faq';
-import {
-    FreeVisual,
-    InstallVisual,
-    PullRequestPreview,
-    ServerView,
-    StaysYoursVisual,
-} from '@/components/marketing/showcase';
-import { WalkthroughButton, WalkthroughDialog, WalkthroughDock } from '@/components/marketing/walkthrough';
+import { PullRequestPreview } from '@/components/marketing/showcase';
+import { OverviewButton, VideoDialog } from '@/components/marketing/walkthrough';
 import { YouTubeVideo } from '@/components/youtube-video';
 import { eventAttributes } from '@/lib/analytics';
 import { githubUrl, installCommand, licenseUrl, siteUrl, tutorialVideo } from '@/lib/shared';
 
-const included = [
-    'Zero-downtime releases',
-    'Instant rollback',
-    'HTTPS on every domain',
-    'Encrypted variables',
-    'Backups to your S3',
-    'Request analytics',
-    'Web firewall',
-    'Vulnerability checks',
-    'Logs, metrics and alerts',
-    'Teams and 2FA',
-    'API and CLI',
+const builds = [
+    'Next.js',
+    'Laravel',
+    'Django',
+    'Rails',
+    'FastAPI',
+    'Node.js',
+    'PHP',
+    'WordPress',
+    'Static sites',
+    'Dockerfile',
+    'Docker image',
+    'Compose file',
 ];
 
-const faq = [
+const differences = [
+    { icon: ShieldCheck, title: 'Web firewall included', text: 'It checks every request from the first deploy.' },
+    {
+        icon: Database,
+        title: 'A database for each preview',
+        text: 'Each pull request gets a new one or a copy from a backup.',
+    },
+    {
+        icon: Network,
+        title: 'Several servers, set up for you',
+        text: 'launchroom adds the private network, the image registry and the routing.',
+    },
+];
+
+const faq: { q: string; a: string; more?: { href: string; text: string } }[] = [
     {
         q: 'Is launchroom free?',
         a: 'Yes. launchroom is open source under the MIT license. There is no paid edition, no account with us and no usage limit. You pay your server provider, nothing else.',
     },
     {
-        q: 'Where does it run?',
-        a: 'On your own server: any Linux machine with Docker, such as a VPS. The dashboard, your apps and your databases run there. Nothing is hosted by us.',
+        q: 'Do I need to know how to run a server?',
+        a: 'You need to rent one and open a terminal on it once, to paste the install command. The guide shows both. After that you work in the dashboard in your browser.',
+        more: { href: '/docs/getting-started/get-a-server', text: 'Get a server' },
+    },
+    {
+        q: 'What do I still take care of?',
+        a: 'You rent the server, point your domain at it and connect S3 storage for the backups. You get an alert when something needs you, for example when a disk fills up or a server stops responding. The installer can turn on automatic security updates for the operating system, and new launchroom versions install from the dashboard or automatically at night.',
+        more: { href: '/docs/operations/updates', text: 'Updates' },
+    },
+    {
+        q: 'Can I keep teams or clients apart?',
+        a: 'Yes. One launchroom can hold several teams, each with its own projects, members and settings. Members get one of four roles, from owner to viewer.',
+        more: { href: '/docs/teams-and-security/teams-and-roles', text: 'Teams and roles' },
     },
     {
         q: 'Do I need more than one server?',
         a: 'No. One VPS runs the dashboard, the builds, your apps and their databases. Add a second machine when you want builds elsewhere or more capacity.',
     },
     {
-        q: 'Can my computer at home join?',
-        a: 'Yes. It connects out to your VPS and joins the private network by itself. You don’t open ports, set up a tunnel or need a static IP, and you can keep using the machine for everything else.',
+        q: 'How do visitors reach an app on my computer at home?',
+        a: 'They connect to your VPS. It has the public address and the certificate, and passes each request to your computer over the private network. Your router needs no open ports and no static IP. If the computer only builds, visitors never connect to it at all.',
+    },
+    {
+        q: 'How does it compare to other platforms?',
+        a: 'launchroom is managed: backups with weekly restore tests, a web firewall, analytics and previews with their own database are part of it, and a new server gets its private network, image registry and routing when it joins. The comparison pages list the differences for each platform, including where the other one is the better choice.',
+        more: { href: '/alternatives', text: 'Comparisons' },
     },
     {
         q: 'Do I need to know Docker?',
         a: 'No. launchroom detects Next.js, Laravel, Django, FastAPI, Node servers, static sites and more, and builds them without a Dockerfile. If your repository has one, launchroom uses it.',
+    },
+    {
+        q: 'What does the installer change on my server?',
+        a: 'It creates one folder and starts containers. If the server needs it, the installer asks before it installs Docker, adds a swap file, raises a file watcher limit, loads a security profile for builds or turns on automatic security updates and fail2ban. Your other containers and files stay as they are.',
+        more: { href: '/docs/getting-started/install#what-the-installer-may-ask', text: 'Every change, listed' },
+    },
+    {
+        q: 'What happens when a server fails?',
+        a: 'With several servers, launchroom moves your apps to a healthy one about 90 seconds after a server stops reporting. Databases stay with their disk: you pick a replacement server and launchroom restores them from the latest backup. With one server, you restore everything on a new one with your recovery kit.',
+        more: { href: '/docs/servers/replace-a-server', text: 'Replace a server' },
+    },
+    {
+        q: 'What runs underneath?',
+        a: 'Docker runs your apps, Caddy serves HTTPS and WireGuard connects your servers. launchroom sets up all three.',
     },
     {
         q: 'What happens to my apps if the dashboard goes down?',
@@ -65,7 +114,7 @@ const faq = [
     },
     {
         q: 'Is it secure?',
-        a: 'Every public service sits behind a web firewall with the OWASP Core Rule Set, and launchroom checks the packages of every running image against public vulnerability data. The dashboard never logs into your servers: there is no SSH and no shell access, and each server checks the signed instructions it fetches against its own rules. Secrets are encrypted, and every project environment has its own network.',
+        a: 'Every public service sits behind a web firewall with the OWASP Core Rule Set, and launchroom checks the packages of every running image against public vulnerability data. The dashboard never logs into your servers. Each server fetches signed instructions and checks them against its own rules. Secrets are encrypted, and every project environment has its own network.',
     },
 ];
 
@@ -98,34 +147,33 @@ export default function HomePage() {
                     ],
                 }}
             />
-            <section aria-labelledby="hero-title" className="pt-16 pb-16 sm:pt-24 sm:pb-24">
+            <section aria-labelledby="hero-title" className="pt-12 pb-16 sm:pt-16 sm:pb-24">
                 <Container className="flex flex-col items-center text-center">
                     <a
-                        href={githubUrl}
-                        {...eventAttributes('github-click', { placement: 'hero' })}
-                        className="mb-8 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[13px] text-muted-foreground shadow-card transition-colors duration-150 hover:border-border-strong hover:text-foreground"
+                        href={licenseUrl}
+                        className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[13px] text-muted-foreground shadow-card transition-colors duration-150 hover:border-border-strong hover:text-foreground"
                     >
-                        <GitHubMark className="size-3.5" />
-                        Free and open source · MIT
+                        Self-hosted, free and open source
                         <ArrowRight className="size-3.5" aria-hidden="true" />
                     </a>
                     <h1 id="hero-title" className="type-hero text-balance text-foreground">
-                        One place to deploy.
+                        The comfort of a cloud host.{' '}
+                        <span className="lr-highlight sm:mx-auto sm:block sm:w-fit">On your server.</span>
                     </h1>
-                    <p className="mt-6 max-w-[620px] text-lg leading-8 text-pretty text-muted-foreground sm:text-xl sm:leading-8">
-                        Everything a cloud host does for your apps, on your own server. Pick a repository, a domain and
-                        a database, and launchroom wires up everything for you.{' '}
-                        <span className="text-foreground">Free and open source.</span>
+                    <p className="mt-5 max-w-[640px] text-[17px] leading-7 text-pretty text-muted-foreground sm:text-lg">
+                        launchroom handles the pain points of self-hosting, so you can concentrate on your product.
+                        HTTPS, daily backups, a web firewall, automatic rollback and pull request previews are set up
+                        for you.
                     </p>
-                    <CopyCommand command={installCommand} placement="hero" className="mt-10 w-full max-w-[600px]" />
+                    <CopyCommand command={installCommand} placement="hero" className="mt-8 w-full max-w-[600px]" />
                     <p className="mt-3 text-[13px] text-muted-foreground">
-                        Run it on your server.{' '}
+                        Runs on a Linux server.{' '}
                         <Link
                             href="/docs/getting-started/get-a-server"
                             {...eventAttributes('cta-click', { target: 'get-a-server', placement: 'hero' })}
                             className="text-foreground underline decoration-border-strong underline-offset-4 transition-colors duration-150 hover:decoration-foreground"
                         >
-                            No server yet? Get one in a few minutes
+                            Get one for about €6 a month
                         </Link>
                     </p>
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
@@ -136,252 +184,238 @@ export default function HomePage() {
                             Install guide
                         </ButtonLink>
                         <ButtonLink
-                            href="/docs"
+                            href={githubUrl}
                             variant="secondary"
-                            {...eventAttributes('cta-click', { target: 'docs', placement: 'hero' })}
+                            {...eventAttributes('github-click', { placement: 'hero' })}
                         >
-                            <BookOpen className="size-4" aria-hidden="true" />
-                            Read the docs
+                            <GitHubMark className="size-4" />
+                            Star on GitHub
                         </ButtonLink>
                     </div>
-                    <WalkthroughButton className="mt-6" />
-                    <p className="mt-4 text-[13px] text-muted-foreground">
-                        Runs on your server · Free, MIT licensed · No account needed
-                    </p>
+                    <OverviewButton className="mt-6" />
                 </Container>
 
-                <Container className="mt-16 sm:mt-20">
-                    <div className="rounded-[20px] border border-border bg-frame p-1.5 shadow-float sm:p-2">
+                <Container className="mt-12 sm:mt-14">
+                    <div className="rounded-[20px] border border-border bg-background p-1.5 shadow-float sm:p-2">
                         <Screenshot
                             id="canvas"
-                            preload
                             caption={false}
-                            sizes="(min-width: 1200px) 1180px, 150vw"
-                            className="[&>div]:aspect-[16/10] [&>div]:rounded-[14px] sm:[&>div]:aspect-auto [&_img]:-mt-[17%] [&_img]:-ml-[38%] [&_img]:w-[150%] [&_img]:max-w-none sm:[&_img]:m-0 sm:[&_img]:w-full"
+                            sizes="(min-width: 1200px) 1180px, 230vw"
+                            className="[&>div]:aspect-[16/10] [&>div]:rounded-[14px] sm:[&>div]:aspect-auto [&_img]:-mt-[39%] [&_img]:-ml-[110%] [&_img]:w-[227%] [&_img]:max-w-none sm:[&_img]:m-0 sm:[&_img]:w-full"
                         />
+                    </div>
+                    <p className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[15px] text-muted-foreground">
+                        Our own launchroom handled 234 million requests in 30 days on one €12 server.
+                        <MoreLink href="/case-study">See the setup</MoreLink>
+                    </p>
+                </Container>
+            </section>
+
+            <section
+                aria-labelledby="managed-title"
+                className="border-t border-border bg-frame pt-20 sm:pt-28 pb-20 sm:pb-24"
+            >
+                <Container>
+                    <SectionHeading id="managed-title" title="Managed, on your own server." align="center">
+                        This is acme-store, a small online shop. launchroom takes care of everything around its code.
+                    </SectionHeading>
+                    <ManagedStage className="mx-auto mt-12 max-w-[1080px]" />
+                    <div className="mx-auto mt-14 max-w-[1080px]">
+                        <h3 className="text-center text-[20px] font-semibold tracking-[-0.02em]">
+                            What’s different from Coolify
+                        </h3>
+                        <ul className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-3">
+                            {differences.map(({ icon: Icon, title, text }) => (
+                                <li key={title} className="flex gap-3.5">
+                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-border bg-card shadow-card">
+                                        <Icon className="size-[18px]" aria-hidden="true" />
+                                    </span>
+                                    <span className="flex flex-col gap-1">
+                                        <span className="text-[15px] leading-5 font-semibold">{title}</span>
+                                        <span className="text-[14px] leading-[22px] text-muted-foreground">{text}</span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="mt-8 flex justify-center">
+                            <MoreLink href="/alternatives/coolify">Full comparison</MoreLink>
+                        </div>
                     </div>
                 </Container>
             </section>
 
-            <Section tone="frame" labelledBy="what-title">
-                <SectionHeading
-                    id="what-title"
-                    label="What launchroom is"
-                    title="The comfort of a cloud host. On your server."
-                    align="center"
-                />
-                <div className="mt-14 grid gap-4 md:grid-cols-3">
-                    <WhatCard
-                        title="Installs itself"
-                        text="Run one command on any Linux server. launchroom sets up everything it needs, including HTTPS for its own address."
-                        visual={<InstallVisual />}
-                    />
-                    <WhatCard
-                        title="Your server stays yours"
-                        text="launchroom keeps to one folder and leaves your other apps and files alone. You never touch Docker."
-                        visual={<StaysYoursVisual />}
-                    />
-                    <WhatCard
-                        title="Free and open source"
-                        text="MIT licensed, with every feature included. There is no paid edition and no account with us."
-                        visual={<FreeVisual />}
-                    />
+            <Chapter
+                id="canvas-title"
+                when="Day one"
+                title="Your whole project on one canvas."
+                text="The canvas shows your apps and databases and how they connect. Import a project from Heroku or start with an empty one."
+                after={
+                    <>
+                        <MoreLink href="/migrate">Import from eleven platforms</MoreLink>
+                        <MoreLink href="/features/databases">Databases</MoreLink>
+                    </>
+                }
+            >
+                <CanvasStage className="mx-auto max-w-[1040px]" />
+            </Chapter>
+
+            <Chapter
+                id="push-title"
+                when="The first push"
+                title="Push your code. It’s online."
+                text="launchroom recognizes the framework, builds the new version and checks that it works before visitors see it."
+                tone="frame"
+                after={<MoreLink href="/features/deployments">Deployments</MoreLink>}
+            >
+                <PushStage className="mx-auto max-w-[1040px]" />
+                <ul className="mx-auto mt-8 flex max-w-[820px] flex-wrap justify-center gap-2">
+                    {builds.map((b) => (
+                        <li
+                            key={b}
+                            className="rounded-full border border-border bg-card px-3 py-1 text-[14px] text-foreground"
+                        >
+                            {b}
+                        </li>
+                    ))}
+                </ul>
+            </Chapter>
+
+            <Chapter
+                id="preview-title"
+                when="The first pull request"
+                title="Try the change before customers do."
+                text="The next change adds saved cards to the checkout. launchroom deploys the pull request to its own address, with its own database, and posts the link."
+                after={<MoreLink href="/docs/projects/previews">Previews</MoreLink>}
+            >
+                <div className="mx-auto max-w-[620px]">
+                    <PullRequestPreview />
                 </div>
-            </Section>
+            </Chapter>
 
-            <Section id="features" labelledBy="deploy-title">
-                <SectionHeading
-                    id="deploy-title"
-                    label="Deploy"
-                    title="Drop in a database. It’s connected."
-                    align="center"
-                >
-                    Pick a repository and a domain, then drop a database onto the canvas. launchroom builds the app,
-                    gets the certificate and hands the app its database credentials. Every push deploys.
-                </SectionHeading>
-                <ConnectMoment className="mx-auto mt-12 max-w-[980px]" />
-                <div className="mt-8 flex justify-center">
-                    <MoreLink href="/features/deployments">Deployments and previews</MoreLink>
-                </div>
-            </Section>
+            <Chapter
+                id="servers-title"
+                when="The shop grows"
+                title="Add servers as you need them."
+                text="Each new server joins with one command over a private network and takes one job: builds, apps or traffic. The shop and its address stay the same."
+                tone="frame"
+                after={<MoreLink href="/features/servers">Servers</MoreLink>}
+            >
+                <ScalingStage className="mx-auto max-w-[1120px]" />
+            </Chapter>
 
-            <Section tone="frame" labelledBy="servers-title">
-                <SectionHeading
-                    id="servers-title"
-                    label="Servers"
-                    title="Your computer at home builds. Your VPS serves."
-                    align="center"
-                >
-                    Run one line on a second machine and it joins. The two connect over a private network on their own,
-                    with no ports to open. Tell launchroom what each machine does, and the app and its database can even
-                    live on different servers.
-                </SectionHeading>
-                <JoinMoment className="mx-auto mt-12 max-w-[980px]" />
-                <p className="mt-8 text-center text-[15px] text-muted-foreground">
-                    One server is enough to start. More join the same way.{' '}
-                    <MoreLink href="/features/servers">Servers</MoreLink>
-                </p>
-            </Section>
+            <Chapter
+                id="rollback-title"
+                when="A bad release"
+                title="Automatic rollback for failed deploys."
+                text="The gift card release crashes. launchroom goes back to the version before it and tells the team what broke, so the shop stays open."
+                after={<MoreLink href="/docs/projects/rollback">Rollback</MoreLink>}
+            >
+                <RollbackStage className="mx-auto max-w-[1040px]" />
+            </Chapter>
 
-            <Section labelledBy="analytics-title">
-                <SectionHeading
-                    id="analytics-title"
-                    label="Analytics"
-                    title="See your traffic without a tracking script."
-                    align="center"
-                >
-                    launchroom counts the requests to every service where they enter your server. Each service and
-                    project gets requests per hour by status, its top paths, referrers and clients. There is nothing to
-                    add to your app.
-                </SectionHeading>
+            <Chapter
+                id="security-title"
+                when="The first attack"
+                title="A web firewall in front of your app."
+                text="Bots find every public address. launchroom blocks common attacks before they reach the shop, counts the traffic and reports packages that need a security update."
+                tone="frame"
+                after={
+                    <>
+                        <MoreLink href="/features/security">Security</MoreLink>
+                        <MoreLink href="/features/analytics">Analytics</MoreLink>
+                    </>
+                }
+            >
+                <SecurityMoment className="mx-auto max-w-[1120px]" />
+                <SecurityUpdate className="mx-auto mt-5 max-w-[1120px]" />
                 <ShotFrame
                     id="analytics-service"
                     region={regions.analyticsTop}
                     phoneRegion={regions.analyticsPhone}
-                    className="mx-auto mt-12 max-w-[1120px]"
+                    className="mx-auto mt-5 max-w-[1120px]"
                 />
-                <div className="mx-auto mt-4 grid max-w-[1120px] gap-4 md:grid-cols-2">
-                    <ShotCard
-                        id="analytics-service"
-                        region={regions.analyticsPaths}
-                        title="Paths, referrers and clients"
-                    >
-                        The most requested paths with their share of 4xx and 5xx, where visitors came from, and how many
-                        requests were bots.
-                    </ShotCard>
-                    <ShotCard
-                        id="analytics-overview"
-                        region={regions.overviewChartLeft}
-                        title="Every project in one view"
-                    >
-                        Requests per project for the whole team, with the change against the week before.
-                    </ShotCard>
-                </div>
-                <PrivacyStrip className="mx-auto mt-4 max-w-[1120px]" />
-                <div className="mt-8 flex justify-center">
-                    <MoreLink href="/features/analytics">Analytics and metrics</MoreLink>
-                </div>
-            </Section>
+            </Chapter>
 
-            <Section tone="frame" labelledBy="security-title">
-                <SectionHeading
-                    id="security-title"
-                    label="Security"
-                    title="Every app protected from the first deploy."
-                    align="center"
-                >
-                    A web firewall stops common attacks before they reach your app. Every project runs on its own
-                    network, and launchroom tells you when a package you use needs a security update.
+            <Chapter
+                id="recovery-title"
+                when="The server breaks"
+                title="Automatic backups and full recovery."
+                text="A disk fails overnight. You choose a new server, and launchroom puts the apps, databases and files back on it from the latest backup. If launchroom ran on the failed server too, the installer restores it first."
+                after={<MoreLink href="/features/databases">Backups and recovery</MoreLink>}
+            >
+                <RecoveryStage className="mx-auto max-w-[1040px]" />
+            </Chapter>
+
+            <section aria-labelledby="own-title" className="pt-4 pb-20 sm:pb-28">
+                <Container>
+                    <ProductionCard />
+                </Container>
+            </section>
+
+            <Section tone="frame" labelledBy="host-title">
+                <SectionHeading id="host-title" title="Runs on any Linux server." align="center">
+                    launchroom is open source, so there is no account to create and nothing to pay us.
                 </SectionHeading>
-                <SecurityMoment className="mx-auto mt-12 max-w-[1120px]" />
-                <div className="mx-auto mt-4 grid max-w-[1120px] gap-4 lg:grid-cols-12">
-                    <ShotCard
-                        id="security-firewall"
-                        region={regions.firewallChart}
-                        title="Web firewall, on by default"
-                        className="lg:col-span-7"
-                    >
-                        The OWASP Core Rule Set stops SQL injection, cross-site scripting and scanners before they reach
-                        your app. You see what it blocked and from which network.
-                    </ShotCard>
-                    <ShotCard
-                        id="security-finding"
-                        region={regions.findingFound}
-                        title="A look inside the container"
-                        className="lg:col-span-5"
-                    >
-                        After an alert, launchroom checks the running container for new files and processes and lists
-                        the next steps.
-                    </ShotCard>
-                    <ShotCard
-                        id="security-inventory"
-                        region={regions.inventoryLodash}
-                        title="Every package, one search"
-                        className="lg:col-span-7"
-                    >
-                        Find out which services run lodash 4.17.20 or Node.js 20, and which runtimes reached their end
-                        of life.
-                    </ShotCard>
-                    <CheckCard
-                        title="Alerts only when you need to act"
-                        items={[
-                            'The code runs in a live, public service',
-                            'High or critical, and a fix exists',
-                            'Or the flaw is known to be exploited',
-                        ]}
-                        className="lg:col-span-5"
-                    >
-                        Everything else is listed under Other findings and never notifies.
-                    </CheckCard>
-                </div>
-                <div className="mt-8 flex justify-center">
-                    <MoreLink href="/features/security">Security</MoreLink>
+                <HostChoice className="mx-auto mt-10 max-w-[900px]" />
+                <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3">
+                    <MoreLink href="/docs/getting-started/get-a-server">Servers that fit</MoreLink>
+                    <MoreLink href="/docs/servers/run-at-home">Run it at home</MoreLink>
+                    <MoreLink href="/alternatives">Compare platforms</MoreLink>
                 </div>
             </Section>
 
-            <Section labelledBy="view-title">
-                <SectionHeading id="view-title" label="Overview" title="Everything on one screen." align="center">
-                    See each server with its load, and which service takes how much CPU and memory.
+            <Section labelledBy="start-title">
+                <SectionHeading id="start-title" title="Start with one command." align="center">
+                    Run it on the server and open the dashboard in your browser. The installer sets up the rest.
                 </SectionHeading>
-                <ServerView className="mx-auto mt-12 max-w-[1080px]" />
-                <div className="mt-8 flex justify-center">
-                    <MoreLink href="/features/analytics">Analytics and metrics</MoreLink>
-                </div>
-            </Section>
-
-            <Section tone="frame" labelledBy="preview-title">
-                <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-                    <div className="flex flex-col gap-6">
-                        <SectionHeading id="preview-title" label="Previews" title="A preview for every pull request.">
-                            Open a pull request and launchroom deploys it with its own address and its own database,
-                            then posts the link in the pull request. Merge, and it goes to production.
-                        </SectionHeading>
-                        <MoreLink href="/docs/projects/previews">Previews</MoreLink>
-                    </div>
-                    <PullRequestPreview />
-                </div>
+                <ul className="mt-12 grid gap-5 lg:grid-cols-3">
+                    <PictureCard
+                        title="A small server is enough"
+                        picture={<SmallServerPicture />}
+                        more={{ href: '/docs/getting-started/get-a-server', text: 'Servers you can pick' }}
+                    >
+                        2 vCPU and 4 GB of memory run the dashboard, the builds and your first apps.
+                    </PictureCard>
+                    <PictureCard
+                        title="Bring your projects along"
+                        picture={<ImportPicture />}
+                        more={{ href: '/migrate', text: 'All eleven platforms' }}
+                    >
+                        Import from Coolify, Vercel, Heroku, Railway and others, including the data in your databases.
+                        The old platform keeps serving until you switch.
+                    </PictureCard>
+                    <PictureCard
+                        title="It stays in one folder"
+                        picture={<OneFolderPicture />}
+                        more={{ href: '/docs/getting-started/install#uninstall', text: 'Install and uninstall' }}
+                    >
+                        launchroom runs in Docker and uses ports 80 and 443. The installer asks before it changes
+                        anything outside its folder, and one command removes launchroom again.
+                    </PictureCard>
+                </ul>
             </Section>
 
             <DemoVideo />
 
-            <Section labelledBy="own-title">
-                <div className="grid gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
-                    <div className="flex flex-col gap-8">
-                        <SectionHeading
-                            id="own-title"
-                            label="Why launchroom"
-                            title="Rent the server. Own the platform."
-                        >
-                            A VPS and launchroom do what a hosting platform does, for the price of the VPS. You pick the
-                            provider and the region, and your data stays on your machines.
-                        </SectionHeading>
-                        <div className="flex flex-wrap gap-3">
-                            <ButtonLink
-                                href={githubUrl}
-                                {...eventAttributes('github-click', { placement: 'open-source' })}
-                            >
-                                <GitHubMark className="size-4" />
-                                View on GitHub
-                            </ButtonLink>
-                            <ButtonLink href={licenseUrl} variant="secondary">
-                                MIT license
-                            </ButtonLink>
-                        </div>
-                    </div>
-                    <div className="flex flex-col gap-4">
-                        <p className="type-label text-muted-foreground">Included, free</p>
-                        <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-                            {included.map((i) => (
-                                <li key={i} className="border-t border-border py-3 text-[15px]">
-                                    {i}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+            <Section id="walkthrough" labelledBy="walkthrough-title">
+                <SectionHeading
+                    id="walkthrough-title"
+                    label="Walkthrough"
+                    title="See all of it before you install."
+                    align="center"
+                >
+                    In 20 minutes, from the install command to a running app and through every part of the dashboard.
+                </SectionHeading>
+                <YouTubeVideo {...tutorialVideo} className="mx-auto mt-12 max-w-[1080px]" />
+                <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3">
+                    <MoreLink href={githubUrl}>Read the code</MoreLink>
+                    <MoreLink href={`${githubUrl}/actions/workflows/ci.yml`}>See the tests run</MoreLink>
+                    <MoreLink href={`${githubUrl}#verify-the-release`}>Verify a release</MoreLink>
+                    <MoreLink href="/changelog">Changelog</MoreLink>
                 </div>
             </Section>
 
-            <Section tone="frame" labelledBy="faq-title">
+            <Section labelledBy="faq-title">
                 <div className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
                     <SectionHeading id="faq-title" label="FAQ" title="Questions and answers." />
                     <div className="flex flex-col">
@@ -397,31 +431,24 @@ export default function HomePage() {
                                     </span>
                                 </summary>
                                 <p className="mt-3 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">{f.a}</p>
+                                {f.more ? (
+                                    <div className="mt-3">
+                                        <MoreLink href={f.more.href}>{f.more.text}</MoreLink>
+                                    </div>
+                                ) : null}
                             </details>
                         ))}
                     </div>
                 </div>
             </Section>
 
-            <Section id="walkthrough" labelledBy="walkthrough-title">
-                <SectionHeading
-                    id="walkthrough-title"
-                    label="Walkthrough"
-                    title="All of launchroom in 20 minutes."
-                    align="center"
-                >
-                    From the install command to a running app, then through every part of the dashboard.
-                </SectionHeading>
-                <YouTubeVideo {...tutorialVideo} className="mx-auto mt-12 max-w-[1080px]" />
-            </Section>
-
             <section aria-labelledby="cta-title" className="py-24 sm:py-32">
                 <Container className="flex flex-col items-center text-center">
-                    <h2 id="cta-title" className="type-section max-w-[20ch] text-balance">
-                        Your one place to deploy is one command away.
+                    <h2 id="cta-title" className="type-section max-w-[22ch] text-balance">
+                        Put your first app online.
                     </h2>
-                    <p className="mt-4 text-muted-foreground">Free, open source, on your own server.</p>
-                    <CopyCommand command={installCommand} placement="closing" className="mt-10 w-full max-w-[560px]" />
+                    <p className="mt-4 text-muted-foreground">Free and open source.</p>
+                    <CopyCommand command={installCommand} placement="closing" className="mt-10 w-full max-w-[600px]" />
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <ButtonLink
                             href="/docs/getting-started/install"
@@ -448,20 +475,7 @@ export default function HomePage() {
                     </div>
                 </Container>
             </section>
-            <WalkthroughDock />
-            <WalkthroughDialog />
+            <VideoDialog />
         </>
-    );
-}
-
-function WhatCard({ title, text, visual }: { title: string; text: string; visual: ReactNode }) {
-    return (
-        <div className="flex flex-col overflow-hidden rounded-card border border-border bg-card shadow-card">
-            <div className="h-[280px] border-b border-border bg-recessed">{visual}</div>
-            <div className="flex flex-col gap-2 p-6">
-                <h3 className="type-heading">{title}</h3>
-                <p className="text-[15px] leading-6 text-muted-foreground">{text}</p>
-            </div>
-        </div>
     );
 }

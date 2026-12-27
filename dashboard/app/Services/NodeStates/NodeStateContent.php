@@ -12,6 +12,7 @@ use App\Data\Protocol\V1\HibernationGroupSpec;
 use App\Data\Protocol\V1\ImageFacts;
 use App\Data\Protocol\V1\MeshAllowRule;
 use App\Data\Protocol\V1\NetworkSpec;
+use App\Data\Protocol\V1\NextBuildInfo;
 use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Protocol\V1\StaticOutput;
@@ -124,6 +125,7 @@ final readonly class NodeStateContent
         private WafRoutes $waf,
         private HibernationGroups $hibernation,
         private StaticSites $staticSites,
+        private EdgeAssets $edgeAssets,
         private BucketStandbys $standbys,
         private DeclaredStorages $storages,
         private StorageClaims $claims,
@@ -283,7 +285,10 @@ final readonly class NodeStateContent
         $edge = $server->hasRole(ServerRole::Edge);
         // Static deployments whose files the edges keep (D149).
         $static = $edge ? $this->staticSites->deployments($server->team_id) : [];
-        $routes = $edge ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $served, $previews, $static, $held), $server), $server) : [];
+        // The hashed files of apps in containers (D171).
+        $assets = $edge && FeatureGate::accepts($server, NodeStateField::RouteAssets) ? $this->edgeAssets->deployments($server->team_id) : [];
+        $sites = $this->staticSites->specs($static, $assets);
+        $routes = $edge ? $this->waf->apply($this->edgeRouting->apply($this->routes($server, array_values($placements->all()), $served, $previews, $static, $held, $assets, array_fill_keys(array_column($sites, 'id'), true)), $server), $server) : [];
 
         return [
             'networks' => array_values($networks),
@@ -298,7 +303,7 @@ final readonly class NodeStateContent
             // What may hibernate here (docs/24 §4.1); a standby copy never does.
             'hibernation' => $this->hibernation->for($server, $placements, $served, $routes),
             'cronRequests' => $cronRequests,
-            'staticSites' => $this->staticSites->specs($static),
+            'staticSites' => $sites,
             // Copies this server keeps in sync (D160).
             'bucketMirrors' => $this->standbys->mirrorsFrom($server, $served),
         ];
@@ -638,8 +643,8 @@ final readonly class NodeStateContent
 
     /**
      * Every other service stops with its stop signal and timeout (G30): the
-     * service's setting, else the build's hint for the process, else 30 s
-     * for workers and crons. A web service without a setting keeps
+     * service's setting, else the build's hint, else 30 s for workers and
+     * crons. A web service without a setting keeps
      * launchroomd's default (10 s, nothing rendered, so its container
      * isn't recreated). Init stays on: it forwards the signal.
      *
@@ -664,12 +669,17 @@ final readonly class NodeStateContent
     /**
      * The build's stop timeout for a worker or cron that runs one of its
      * suggested processes (protocol ProcessSuggestion.stopTimeout: a
-     * Laravel queue worker or Celery needs 60 s to finish a job).
+     * Laravel queue worker or Celery needs 60 s to finish a job). A Next.js
+     * app finishes work it started in after() before it exits, so it gets
+     * STOP_TIMEOUT_NEXT; from adapter 0.4.0 on, so an update of launchroom
+     * recreates no running container.
      */
     private function stopHint(ServiceSpec $spec, Deployment $deployment): ?int
     {
         if (! $spec->kind->requiresParent()) {
-            return null;
+            $next = $deployment->plan?->summary?->next;
+
+            return $next instanceof NextBuildInfo && version_compare($next->adapterVersion, '0.4.0', '>=') ? DeploySettings::STOP_TIMEOUT_NEXT : null;
         }
 
         foreach ($deployment->plan->summary->processes ?? [] as $process) {
@@ -858,9 +868,11 @@ final readonly class NodeStateContent
      * @param  list<WorkloadSpec>  $workloads
      * @param  list<Deployment>  $static  the team's static deployments the edges keep (StaticSites)
      * @param  array<int, true>  $held  held instance ids
+     * @param  array<int, list<Deployment>>  $assets  deployments whose hashed files the edges keep, by instance (EdgeAssets)
+     * @param  array<string, true>  $sites  the sites this state lists
      * @return list<RouteSpec>
      */
-    private function routes(Server $server, array $placements, array $workloads, PreviewRoutes $previews, array $static = [], array $held = []): array
+    private function routes(Server $server, array $placements, array $workloads, PreviewRoutes $previews, array $static = [], array $held = [], array $assets = [], array $sites = []): array
     {
         $rendered = array_flip(array_map(static fn (WorkloadSpec $workload): string => $workload->id, $workloads));
         $edges = EdgeServers::ids($server->team_id);
@@ -957,6 +969,7 @@ final readonly class NodeStateContent
                     loadBalancing: $preferLocal ? 'prefer_local' : null,
                     service: $instance->public_id,
                     static: $entry['static'] ?? null,
+                    assets: $this->edgeAssets->route($assets[$instance->id] ?? [], $sites, $instance->active_deployment_id),
                 ), $canonical, $targets($environment), $rules);
 
                 if ($route instanceof RouteSpec) {
@@ -1181,7 +1194,8 @@ final readonly class NodeStateContent
         return $placement->phase === WorkloadPhase::Healthy
             && $placement->deployment->status === DeploymentStatus::HealthChecking
             && ! $placement->deployment->hold_traffic
-            && $this->meshReadiness->ready($placement);
+            && $this->meshReadiness->ready($placement)
+            && $this->edgeAssets->ready($placement->deployment);
     }
 
     /**

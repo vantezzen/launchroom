@@ -1,4 +1,4 @@
-import { ArrowDown, Check, EyeOff, X } from 'lucide-react';
+import { ArrowDown, Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Screenshot } from '@/components/screenshot';
 import { cn } from '@/lib/cn';
@@ -15,11 +15,6 @@ type Region = { x: number; y: number; width: number; height: number };
 export const regions = {
     analyticsTop: { x: 0, y: 0, width: 1440, height: 800 },
     analyticsLists: { x: 272, y: 800, width: 1146, height: 510 },
-    analyticsPaths: { x: 280, y: 808, width: 740, height: 430 },
-    overviewChartLeft: { x: 280, y: 345, width: 740, height: 430 },
-    firewallChart: { x: 24, y: 88, width: 1126, height: 470 },
-    findingFound: { x: 466, y: 735, width: 600, height: 400 },
-    inventoryLodash: { x: 16, y: 130, width: 1150, height: 210 },
     analyticsPhone: { x: 280, y: 130, width: 740, height: 660 },
     securityPhone: { x: 280, y: 160, width: 740, height: 660 },
     overviewChart: { x: 272, y: 340, width: 1146, height: 405 },
@@ -70,109 +65,6 @@ export function ShotFrame({
                     className={cn(inner, 'sm:hidden')}
                 />
             ) : null}
-        </div>
-    );
-}
-
-export function ShotCard({
-    id,
-    region,
-    title,
-    children,
-    sizes = '(min-width: 1024px) 600px, 100vw',
-    className,
-}: {
-    id: string;
-    region?: Region;
-    title: string;
-    children: ReactNode;
-    sizes?: string;
-    className?: string;
-}) {
-    return (
-        <div
-            className={cn(
-                'flex flex-col overflow-hidden rounded-card border border-border bg-card shadow-card',
-                className,
-            )}
-        >
-            <div className="border-b border-border bg-recessed p-3 sm:p-4">
-                <Screenshot id={id} region={region} caption={false} sizes={sizes} className="[&>div]:rounded-[10px]" />
-            </div>
-            <div className="flex flex-col gap-1.5 p-5 sm:p-6">
-                <h3 className="type-heading">{title}</h3>
-                <p className="text-[15px] leading-6 text-muted-foreground">{children}</p>
-            </div>
-        </div>
-    );
-}
-
-export function CheckCard({
-    title,
-    items,
-    icon,
-    children,
-    className,
-}: {
-    title: string;
-    items: string[];
-    icon?: ReactNode;
-    children?: ReactNode;
-    className?: string;
-}) {
-    return (
-        <div className={cn('flex flex-col gap-5 rounded-card border border-border bg-card p-6 shadow-card', className)}>
-            <div className="flex items-center gap-3">
-                {icon ? (
-                    <span className="flex size-9 items-center justify-center rounded-[10px] border border-border bg-recessed text-foreground">
-                        {icon}
-                    </span>
-                ) : null}
-                <h3 className="type-heading">{title}</h3>
-            </div>
-            <ul className="flex flex-col gap-3 text-[15px]">
-                {items.map((i) => (
-                    <li key={i} className="flex gap-3">
-                        <Check className="mt-1 size-4 shrink-0 text-status-ok" aria-hidden="true" />
-                        <span>{i}</span>
-                    </li>
-                ))}
-            </ul>
-            {children ? <p className="mt-auto text-[14px] leading-6 text-muted-foreground">{children}</p> : null}
-        </div>
-    );
-}
-
-const privacy = [
-    'Counted at the edge, on your server',
-    'No IP addresses or locations',
-    'No query strings, IDs become :id',
-    'No cookies and no script in your app',
-];
-
-/** The privacy facts of request analytics as one wide strip. */
-export function PrivacyStrip({ className }: { className?: string }) {
-    return (
-        <div
-            className={cn(
-                'flex flex-col gap-5 rounded-card border border-border bg-card p-6 shadow-card lg:flex-row lg:items-center lg:gap-10',
-                className,
-            )}
-        >
-            <div className="flex shrink-0 items-center gap-3">
-                <span className="flex size-9 items-center justify-center rounded-[10px] border border-border bg-recessed text-foreground">
-                    <EyeOff className="size-[18px]" aria-hidden="true" />
-                </span>
-                <h3 className="type-heading">Private by design</h3>
-            </div>
-            <ul className="grid flex-1 gap-3 text-[15px] sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-                {privacy.map((i) => (
-                    <li key={i} className="flex gap-2.5">
-                        <Check className="mt-1 size-4 shrink-0 text-status-ok" aria-hidden="true" />
-                        <span>{i}</span>
-                    </li>
-                ))}
-            </ul>
         </div>
     );
 }

@@ -1,0 +1,8 @@
+{
+  "name": "next-features",
+  "version": "1.0.0",
+  "private": true,
+  "description": "launchroom dev fixture: the features of Next.js' self-hosting guide in one app (next/image, streaming and Suspense, Partial Prerendering, 'use cache', server actions, after(), server-sent events)",
+  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "dependencies": { "next": "16.5.3", "react": "19.3.1", "react-dom": "19.3.1" }
+}

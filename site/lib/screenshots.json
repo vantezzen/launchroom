@@ -15,18 +15,18 @@
     }
   },
   "add-database": {
-    "alt": "Add database sheet with engine choices PostgreSQL, MySQL, Redis, Valkey, MongoDB and ClickHouse, a version picker and a service name.",
-    "caption": "Six database engines, credentials generated per environment.",
+    "alt": "Add a database sheet with PostgreSQL selected among PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB, ClickHouse and Meilisearch, extensions, a version picker, a service name, and the web app selected under Connect it to.",
+    "caption": "Pick an engine and the apps that connect to it. Credentials are generated per environment.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACwAQCdASoQAAsAAsBMJaQAAu186xUgAP7tScSkI7n3cyS7VkwJ85IrOgAAAA=="
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAADQAQCdASoQAAsAAsBMJaQAAud+W7dkyAD+7f2R87ek6xw04gBAAAAA"
     },
     "dark": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcb6XKofboagRcJXQAA"
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vb08yktBduOieLYAAAA"
     }
   },
   "add-database-mariadb": {
@@ -285,7 +285,7 @@
     }
   },
   "canvas": {
-    "alt": "Project canvas for the shop project in production: web and api in a Public group, a worker in an App group and a PostgreSQL 18 database in a Data group, connected by DATABASE_URL. Every service shows Live or Running.",
+    "alt": "Project canvas for the acme-store project in production: a Next.js web app and a Laravel API in a Public group, a queue worker, and a PostgreSQL 18 and a Redis 7 database in a Data group, connected by API_URL, DATABASE_URL and REDIS_URL. Every service is live or running, and both databases were backed up today.",
     "caption": "Every service in a project on one canvas, grouped by what it does and wired by the variables it shares.",
     "scale": 2,
     "light": {
@@ -296,7 +296,7 @@
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbxJPqSkrHkT9AAAA=="
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAACwAQCdASoQAAoAAsBMJaQAAueJWIfAAP768G4gJPRv+wAA"
     }
   },
   "canvas-alt": {
@@ -520,18 +520,18 @@
     }
   },
   "database-backups": {
-    "alt": "Backups tab of orders-db: backed up 6 hours ago, daily schedule, retention 7 daily, 4 weekly, 3 monthly, last verified 6 days ago, point-in-time recovery on with a 7-day window, and a snapshot list.",
+    "alt": "Backups settings of a PostgreSQL database: backed up 6 hours ago, daily schedule, retention 7 daily, 4 weekly, 3 monthly, last verified 5 hours ago, point-in-time recovery on with a 7-day window, and a snapshot list.",
     "caption": "Scheduled, verified backups with point-in-time recovery, right on the database.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vbfqiiQTe5SzMFY8AAA"
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAsAAsBMJaVnyAGIAAD+9tzV7Yih4g9+rTzAAAA="
     },
     "dark": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vZug2nqpN3/eU9uvAAA"
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vZ4jxWhW7JjUsivj9UzyEgAAA=="
     }
   },
   "database-browse": {
@@ -1000,18 +1000,18 @@
     }
   },
   "pitr": {
-    "alt": "Snapshot list with 'Any point in time' selected and a date-time picker set to a second inside the recovery window, above the restore options.",
+    "alt": "Point-in-time recovery is on: a date and time picker set to a second inside the recovery window with a Restore button, status Continuous, reaching back 7 days, above the list of daily snapshots.",
     "caption": "Restore to any second inside the retention window.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAsAAsBMJaQAA3AA/va1/CGpp1G8R1rMwIAA"
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAsAAsBMJaVTAAGIAAD+9tymSWO1GnCJMdK3AAA="
     },
     "dark": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAACQAQCdASoQAAsAAsBMJaQAAudFrAAA/vrwlVcIJTCd7vUOAAA="
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaWDrAGIAAD+9kz9maGPg8zkQ3koToz9yqp4AAA="
     }
   },
   "previews": {

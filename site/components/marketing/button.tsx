@@ -24,7 +24,7 @@ export function ButtonLink({
 } & Omit<ComponentProps<'a'>, 'href'>) {
     const external = /^https?:\/\//.test(href);
     const classes = cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap transition-[background-color,opacity,color] duration-150',
+        'inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap transition-[background-color,opacity,color,scale] duration-150 active:scale-[0.97]',
         size === 'sm' ? 'h-8 px-3 text-[13px]' : 'h-10 px-4 text-sm',
         styles[variant],
         className,

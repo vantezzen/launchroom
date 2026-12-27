@@ -336,7 +336,7 @@ describe('shared cache config', () => {
     const dir = tmpProject();
     const paths = installCacheHandler(dir, 'dpl_9');
     const files = fs.readdirSync(paths.dir).sort();
-    assert.deepEqual(files, ['cache-handler.mjs', 'codec.mjs', 'deployment.mjs', 'resp.mjs', 'shared.mjs', 'use-cache-handler.mjs']);
+    assert.deepEqual(files, ['cache-handler.mjs', 'codec.mjs', 'deployment.mjs', 'resp.mjs', 'seeds.mjs', 'shared.mjs', 'use-cache-handler.mjs']);
     const { deploymentId } = (await import(path.join(paths.dir, 'deployment.mjs'))) as { deploymentId: string };
     assert.equal(deploymentId, 'dpl_9');
     for (const f of files) {

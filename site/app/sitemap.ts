@@ -9,6 +9,7 @@ export const dynamic = 'force-static';
 
 export default function sitemap(): MetadataRoute.Sitemap {
     const guides = [
+        '/case-study',
         '/cost-calculator',
         '/questions',
         ...seoFamilies.flatMap((f) => [f.path, ...f.pages.map((p) => `${f.path}/${p.slug}`)]),

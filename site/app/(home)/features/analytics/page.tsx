@@ -182,7 +182,7 @@ export default function Page() {
                     more={{ href: '/docs/observability/console-and-data', text: 'Console and Data' }}
                 >
                     Open a console in any replica as the container’s own user. Sessions are time-limited and recorded in
-                    the audit log. There is no shell on the server itself.
+                    the audit log.
                 </FeatureRow>
             </Section>
             <Section tone="frame" labelledBy="facts-title">

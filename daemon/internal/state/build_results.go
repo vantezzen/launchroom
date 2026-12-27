@@ -189,6 +189,9 @@ type BuildSummary struct {
 	// StaticKept says why a static site keeps its container (the edge
 	// can't do what it needs, or "Run as a container" is set).
 	StaticKept StaticKept `json:"staticKept,omitzero"`
+	// Assets is the app's folder of hashed files the edge can serve and keep
+	// across deployments (D171). Omitted: only the app serves them.
+	Assets *AssetOutput `json:"assets,omitzero" jsonschema:"nullable"`
 }
 
 // Limits of NextBuildInfo.
@@ -306,6 +309,9 @@ func (s *BuildSummary) validate(e *errs, p string) {
 		e.addf(p+".builder", "must be dockerfile or railpack")
 	}
 	e.check(p+".builderReason", s.BuilderReason)
+	if s.Assets != nil {
+		s.Assets.validate(e, p+".assets")
+	}
 	if s.Static != nil {
 		s.Static.validate(e, p+".static")
 		if s.StaticKept != "" {

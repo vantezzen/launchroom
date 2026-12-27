@@ -199,7 +199,7 @@ func (nextjs) Name() string { return "nextjs" }
 
 // Version 3: adapter from 15.4 (lockfile version), deployment id below it,
 // generated server actions key, Auth.js, health under basePath.
-func (nextjs) Version() int { return 3 }
+func (nextjs) Version() int { return 4 }
 
 func (nextjs) Match(f Facts, i Info) bool {
 	_, ok := f.PackageJSON.Dep("next")

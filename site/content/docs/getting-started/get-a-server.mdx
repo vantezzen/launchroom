@@ -21,6 +21,32 @@ Every provider asks the same questions when you create a server. Pick these:
 | Network | A public IPv4 address. IPv6 alone works for the dashboard, but some visitors can't reach it. |
 | Login | An SSH key if the provider asks for one, else a root password it shows or emails you. |
 
+### Sizes that fit
+
+These plans have 2 vCPU and 4 GB of memory, enough for the dashboard, builds and your first apps. Take the larger size
+when you already know you'll run several databases or build big apps.
+
+| Provider | Start with | More room (8 GB) | About per month |
+|---|---|---|---|
+| [Hetzner Cloud](https://www.hetzner.com/cloud/cost-optimized) | **CX23**, or **CAX11** (Arm) | CX33 | €6 |
+| [OVHcloud VPS](https://www.ovhcloud.com/en/vps/) | **VPS-1** | The next VPS size | €4 to €5 |
+| [Vultr](https://www.vultr.com/pricing/) | **Cloud Compute, 2 vCPU and 4 GB** | 4 vCPU and 8 GB | $20 |
+| [DigitalOcean](https://www.digitalocean.com/pricing/droplets) | **Basic, 2 vCPU and 4 GB** | Basic, 4 vCPU and 8 GB | $24 |
+| [Akamai (Linode)](https://www.akamai.com/cloud/pricing/cpu) | **Linode 4 GB** | Linode 8 GB | $24 |
+| [AWS Lightsail](https://aws.amazon.com/lightsail/pricing/) | **4 GB, General Purpose** | 8 GB, General Purpose | $24 |
+| [AWS EC2](https://aws.amazon.com/ec2/pricing/on-demand/) | **t4g.medium** (Arm) or **t3.medium** | t4g.large or t3.large | $25 to $30, plus disk and IPv4 |
+| [Google Compute Engine](https://cloud.google.com/compute/vm-instance-pricing) | **e2-medium** | e2-standard-2 | $25, plus disk and IPv4 |
+| [Azure](https://azure.microsoft.com/pricing/details/virtual-machines/linux/) | **B2als v2** | B4als v2 | $27, plus disk and IPv4 |
+
+Prices are from December 2026, for the smaller size, before tax. EC2, Google and Azure prices are for US regions.
+Prices and availability change by region, so check the provider's page before you order.
+
+On EC2, Google and Azure you choose the disk yourself. Set it to 40 GB or more: the default can be as small as 8 GB.
+Their firewalls block web traffic until you allow it.
+
+If you pick an Arm server, images you deploy as they are must exist for Arm. Apps that launchroom builds from your
+repository are built for the server they run on.
+
 Firewalls: if the provider has one in front of the server, allow incoming TCP 80 and 443 (and 443/UDP for HTTP/3).
 launchroom needs nothing else open: other servers connect out to it.
 

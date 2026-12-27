@@ -128,7 +128,7 @@ export function buildManifest(ctx) {
         warnings,
     };
 }
-export function summarize(m) {
+export function summarize(m, assets = null) {
     return {
         v: 1,
         adapterVersion: m.adapter.version,
@@ -155,5 +155,6 @@ export function summarize(m) {
             .map((r) => r.pathname)
             .filter((p) => p.length <= 256)
             .slice(0, MAX_SUMMARY_ISR),
+        assets,
     };
 }

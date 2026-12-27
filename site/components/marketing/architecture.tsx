@@ -65,7 +65,7 @@ export function ArchitectureDiagram() {
                     <div className="flex flex-col gap-2 p-4">
                         <div className="flex items-center gap-2">
                             <span className="size-2 rounded-full bg-status-ok" />
-                            <span className="font-mono text-[13px] font-medium">home-desktop</span>
+                            <span className="font-mono text-[13px] font-medium">home-tower</span>
                             <span className="type-small text-muted-foreground">at home</span>
                         </div>
                         <div className="rounded-[10px] border border-border bg-recessed px-3 py-2 text-[13px]">

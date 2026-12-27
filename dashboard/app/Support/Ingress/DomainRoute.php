@@ -9,6 +9,7 @@ use App\Data\Domains\DomainHeaderData;
 use App\Data\Domains\DomainPathData;
 use App\Data\Domains\DomainRateLimitData;
 use App\Data\Domains\DomainRedirectData;
+use App\Data\Protocol\V1\RouteAssets;
 use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Specs\DomainSpec;
@@ -45,6 +46,7 @@ final class DomainRoute
         ?string $loadBalancing = null,
         ?string $service = null,
         ?RouteStatic $static = null,
+        ?RouteAssets $assets = null,
     ): RouteSpec {
         return new RouteSpec(
             id: $id,
@@ -57,6 +59,7 @@ final class DomainRoute
             loadBalancing: $static instanceof RouteStatic ? null : $loadBalancing,
             service: $service,
             static: $static,
+            assets: $static instanceof RouteStatic ? null : $assets,
         );
     }
 
@@ -152,6 +155,7 @@ final class DomainRoute
             $route->rateLimit = null;
             $route->botCheck = null;
             $route->static = null;
+            $route->assets = null;
 
             return $route;
         }
@@ -159,6 +163,8 @@ final class DomainRoute
         if ($domain->targetPort !== null && ! $route->stopped && ! $route->maintenance && ! $route->static instanceof RouteStatic) {
             $route->upstreams = self::onPort($route->upstreams, $domain->targetPort);
             $route->loadBalancing = null;
+            // Another port is another app.
+            $route->assets = null;
 
             if ($route->upstreams === []) {
                 return null;

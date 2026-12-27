@@ -105,6 +105,8 @@ final class BuildSummary extends Data
         public ?StaticOutput $static = null,
         /** Why a static site keeps its container (D149); never with `static`. */
         public ?StaticKept $staticKept = null,
+        /** The app's folder of hashed files the edge can serve and keep across deployments (D171). */
+        public ?AssetOutput $assets = null,
     ) {}
 
     /**

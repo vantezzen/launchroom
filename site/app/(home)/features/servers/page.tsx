@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PlatformStage } from '@/components/marketing/platform-stage';
 import { Screenshot } from '@/components/screenshot';
 import { ArchitectureDiagram } from '@/components/marketing/architecture';
 import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
@@ -43,10 +44,11 @@ export default function Page() {
             </Section>
             <Section tone="frame" labelledBy="mesh-title">
                 <FeatureRow
+                    wide
                     id="mesh-title"
                     label="Private network"
                     title="The database can live on another server."
-                    visual={<Screenshot id="server-network" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
+                    visual={<PlatformStage />}
                     points={[
                         'Apps reach a database by the same name, wherever it runs',
                         'Ports open on the private network only, and only for the servers that use them',

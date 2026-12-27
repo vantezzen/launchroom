@@ -10,7 +10,11 @@
 // stored with the entries, and `get` checks an entry's tags against them:
 // an expired tag is a miss, a stale one (revalidateTag with a profile) asks
 // Next to render the entry again.
+//
+// A page the store doesn't have comes from the build output while it is
+// current (seeds.mts).
 import { decode, encode } from './codec.mjs';
+import { seedReader, type SeedReader } from './seeds.mjs';
 import { sharedCache, tagsExpired, tagsStale, type SharedCache } from './shared.mjs';
 
 /** Next's header with an ISR entry's tags (implicit path tags included). */
@@ -52,15 +56,18 @@ function headerTags(value: Value): string[] {
 
 export default class LaunchroomCacheHandler {
   private readonly store: SharedCache;
+  private readonly seed: SeedReader | null;
 
-  constructor(_options?: unknown) {
+  constructor(options?: unknown, seeds: (options: unknown) => SeedReader | null = seedReader) {
     this.store = sharedCache();
+    // Not during `next build`: without a server there is nothing to start from.
+    this.seed = this.store.remote ? seeds(options) : null;
   }
 
   async get(key: string, ctx: GetContext = {}): Promise<{ value: unknown; lastModified: number; cacheControl?: unknown } | null> {
     try {
       const raw = await this.store.get('i:' + key);
-      if (!raw) return null;
+      if (!raw) return await this.fromBuild(key, ctx);
       const entry = decode<StoredEntry>(raw.toString('utf8'));
       const value = entry.v as Value;
       const tags = isFetch(value) ? [...(ctx.tags ?? []), ...(ctx.softTags ?? []), ...(entry.t ?? [])] : headerTags(value);
@@ -76,6 +83,16 @@ export default class LaunchroomCacheHandler {
     } catch {
       return null;
     }
+  }
+
+  /** The build's own copy, unless a tag of it was revalidated since (or the store can't say). */
+  private async fromBuild(key: string, ctx: GetContext): Promise<{ value: unknown; lastModified: number; cacheControl?: unknown } | null> {
+    if (!this.seed) return null;
+    const seed = await this.seed(key, ctx);
+    if (!seed) return null;
+    const states = await this.store.knownTagStates(headerTags(seed.value as Value));
+    if (!states || tagsExpired(states, seed.lastModified, Date.now())) return null;
+    return tagsStale(states, seed.lastModified) ? { ...seed, lastModified: -1 } : seed;
   }
 
   async set(key: string, data: unknown, ctx: SetContext = {}): Promise<void> {

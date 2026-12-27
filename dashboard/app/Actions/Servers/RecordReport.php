@@ -372,7 +372,7 @@ final readonly class RecordReport
         $ids = Deployment::query()
             ->where('team_id', $server->team_id)
             ->where('status', DeploymentStatus::HealthChecking->value)
-            ->whereIn('static_site', $changed)
+            ->where(static fn (Builder $query) => $query->whereIn('static_site', $changed)->orWhereIn('asset_site', $changed))
             ->pluck('id')
             ->all();
 

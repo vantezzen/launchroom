@@ -86,7 +86,7 @@ func TestPresetTable(t *testing.T) {
 				if !slices.Contains(decisionIDs(r), NextAdapterDecision) || slices.Contains(decisionIDs(r), "standalone") {
 					t.Fatalf("decisions = %v", decisionIDs(r))
 				}
-				if r.Applied.Version != 3 {
+				if r.Applied.Version != 4 {
 					t.Fatalf("nextjs preset version %d", r.Applied.Version)
 				}
 				bv := r.Plan.BuildVariables

@@ -120,7 +120,7 @@ func TestSummaryMatchesNextBuildInfo(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	ts = slices.DeleteFunc(ts, func(k string) bool { return k == "v" }) // the line format version
+	ts = slices.DeleteFunc(ts, func(k string) bool { return k == "v" || k == "assets" }) // the line format version; BuildSummary.assets
 	slices.Sort(ts)
 	slices.Sort(tsRoutes)
 	if want := jsonNames(reflect.TypeFor[state.NextBuildInfo]()); !slices.Equal(ts, want) {

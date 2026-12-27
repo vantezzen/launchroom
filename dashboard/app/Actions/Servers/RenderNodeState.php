@@ -271,7 +271,7 @@ final readonly class RenderNodeState
             }
 
             if ($problem->section === 'routes' && isset($state->routes[$index])) {
-                foreach ([$state->routes[$index]->static?->site, ...array_map(static fn (array $path): ?string => $path['static']['site'] ?? null, $state->routes[$index]->paths ?? [])] as $site) {
+                foreach ([$state->routes[$index]->static?->site, $state->routes[$index]->assets->versions[0]['site'] ?? null, ...array_map(static fn (array $path): ?string => $path['static']['site'] ?? null, $state->routes[$index]->paths ?? [])] as $site) {
                     if ($site !== null) {
                         $sites[$site] = true;
                     }
@@ -301,7 +301,7 @@ final readonly class RenderNodeState
         $inFlight = DeploymentStatus::values(DeploymentStatus::inFlight());
         $attributed = $publicIds === [] && $sites === [] ? [] : Deployment::query()
             ->where('team_id', $server->team_id)
-            ->where(static fn (Builder $query) => $query->whereIn('public_id', array_keys($publicIds))->orWhereIn('static_site', array_keys($sites)))
+            ->where(static fn (Builder $query) => $query->whereIn('public_id', array_keys($publicIds))->orWhereIn('static_site', array_keys($sites))->orWhereIn('asset_site', array_keys($sites)))
             ->whereIn('status', $inFlight)
             ->orderBy('id')
             ->pluck('id')

@@ -24,12 +24,12 @@ export function Panel({ className, children, label }: { className?: string; chil
 }
 
 const steps: Array<{ name: string; detail: string; time: string; state: StatusState }> = [
-    { name: 'Queued', detail: 'On home-desktop', time: '1s', state: 'active' },
-    { name: 'Clone', detail: 'acme/storefront @ 3b7d5e1', time: '2s', state: 'active' },
-    { name: 'Build', detail: 'Next.js detected · npm ci · next build', time: '48s', state: 'active' },
+    { name: 'Queued', detail: 'On home-tower', time: '1s', state: 'active' },
+    { name: 'Clone', detail: 'acme/storefront @ a41c7d9', time: '2s', state: 'active' },
+    { name: 'Build', detail: 'Next.js detected · pnpm install · next build', time: '48s', state: 'active' },
     { name: 'Push image', detail: 'sha256:9f2c…e41a · 182 MB', time: '6s', state: 'active' },
-    { name: 'Start', detail: '2 replicas next to the running version', time: '4s', state: 'active' },
-    { name: 'Health check', detail: 'GET / answered 200 · 2 of 2', time: '3s', state: 'active' },
+    { name: 'Start', detail: 'Next to the running version', time: '4s', state: 'active' },
+    { name: 'Health check', detail: 'GET /health answered 200', time: '3s', state: 'active' },
     { name: 'Switch traffic', detail: 'Old version drains its requests', time: '1s', state: 'active' },
 ];
 
@@ -43,9 +43,9 @@ export function DeployTimeline({ className }: { className?: string }) {
             <div className="flex items-center gap-3 border-b border-border px-5 py-4">
                 <GitCommitHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">fix: order totals with discounts</p>
+                    <p className="truncate text-sm font-medium">feat: gift cards at checkout</p>
                     <p className="truncate type-small text-muted-foreground">
-                        <span className="font-mono">3b7d5e1</span> · main · web · production
+                        <span className="font-mono">a41c7d9</span> · main · web · production
                     </p>
                 </div>
                 <StatusPill state="active" label="Live" />
@@ -80,7 +80,7 @@ export function DeployTimeline({ className }: { className?: string }) {
 
 const diff: Array<{ sign: '+' | '−' | '~'; key: string; value: string }> = [
     { sign: '~', key: 'api · NEXT_CACHE', value: 'redis → valkey' },
-    { sign: '+', key: 'api · STRIPE_WEBHOOK_URL', value: 'https://acme-store.com/hooks' },
+    { sign: '+', key: 'api · ORDER_EXPORT', value: 'enabled' },
     { sign: '~', key: 'web · replicas', value: '2 → 3' },
     { sign: '−', key: 'worker · LEGACY_QUEUE', value: 'orders-v1' },
 ];

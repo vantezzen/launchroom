@@ -83,6 +83,35 @@
         "spa": true,
         "base": "/app"
       }
+    },
+    {
+      "id": "rt_01J9Z8X7W6V5T4S3R2Q1P0N9P8",
+      "hosts": [
+        "app.example.com"
+      ],
+      "tls": "acme",
+      "upstreams": [
+        {
+          "address": "100.64.0.9:31003",
+          "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9P4"
+        }
+      ],
+      "service": "sin_01J9Z8X7W6V5T4S3R2Q1P0N9P9",
+      "assets": {
+        "path": "/_next/static",
+        "versions": [
+          {
+            "site": "a9bffb24cf9680f65c2c950a0ef5b636b3d3faf62b58538fdaa56bc5a9ac4e3c",
+            "version": "dpl_01J9Z8X7W6V5T4S3R2Q1P0N9Q1"
+          },
+          {
+            "site": "cf14ff984501625b436559804c159b7f3c7f5cc8515e215a6dba36525b300392"
+          }
+        ],
+        "headers": {
+          "Access-Control-Allow-Origin": "*"
+        }
+      }
     }
   ],
   "firewall": {

@@ -112,7 +112,7 @@ export const alternativePages: SeoPage[] = [
             'Next.js support from the team that builds Next.js',
             'Scaling for traffic spikes and scale to zero, with no capacity planning',
             'No server to rent, patch or back up',
-            'A mature, widely used product. launchroom is new (v0.1.x) and has a smaller community',
+            'A mature, widely used product',
         ],
         faq: [
             {
@@ -211,7 +211,7 @@ export const alternativePages: SeoPage[] = [
             'A large add-on marketplace',
             'Managed Postgres with Continuous Protection and compliance-ready Private Spaces',
             'No servers to operate, with Salesforce-backed support',
-            'A large community. launchroom is new (v0.1.x)',
+            'A large community',
         ],
         faq: [
             {
@@ -305,7 +305,7 @@ export const alternativePages: SeoPage[] = [
             'No servers to run or maintain',
             'Multi-region replicas routed to the nearest region',
             'Per-second billing and a free plan without a card',
-            'Years of production use. launchroom is new (v0.1.x) and has a smaller community',
+            'Years of production use',
         ],
         faq: [
             {
@@ -334,12 +334,12 @@ export const alternativePages: SeoPage[] = [
             'launchroom and Coolify both deploy apps and databases to your own servers. Compare previews, backups, the web firewall, multiple servers and imports.',
         label: 'Coolify',
         title: 'launchroom and Coolify, side by side.',
-        lead: 'Both are free, open-source platforms that deploy apps and databases to your own servers. launchroom runs its own program on each server and never logs in over SSH. Each pull request preview gets its own database.',
+        lead: 'Both are free, open-source platforms that deploy apps and databases to your own servers. They differ in how much you set up. launchroom is managed: backups, restore tests, the web firewall, preview databases and the network between servers come with it. Coolify leaves more of those choices to you.',
         visual: { kind: 'servers' },
         facts: [
             {
-                title: 'No SSH from the dashboard',
-                text: 'launchroomd on each server connects out to the dashboard and applies a signed description of what it should run.',
+                title: 'Backups run without a schedule from you',
+                text: 'Connect S3 storage once. Every production database is then backed up daily, and launchroom restores a backup each week to check it.',
             },
             {
                 title: 'Previews with their own database',
@@ -355,13 +355,14 @@ export const alternativePages: SeoPage[] = [
                 title: 'Who launchroom fits',
                 points: [
                     'You want each preview to run against its own database',
-                    'You want a web firewall and backups with weekly restore checks built in',
+                    'You want backups, restore tests and a web firewall to work without configuring each one',
                     'You want to add servers at home or behind NAT without opening ports',
                 ],
             },
             {
                 title: 'Who Coolify fits',
                 points: [
+                    'You want to choose and configure the parts yourself, such as the proxy, the registry and the load balancer',
                     'You want a project with years of production use and a large community',
                     'You want hundreds of one-click services',
                     'You want a hosted control plane: Coolify Cloud manages the dashboard for servers you bring',
@@ -388,6 +389,16 @@ export const alternativePages: SeoPage[] = [
                     'launchroomd on each server connects out. No SSH',
                     'SSH from the dashboard, with an optional Sentinel container for metrics',
                 ),
+                row(
+                    'Setting up backups',
+                    'On for every production database once S3 storage is connected. Restored and checked every week',
+                    'You add a schedule for each database, and test restores yourself',
+                ),
+                row(
+                    'One app on several servers',
+                    'launchroom sets up the private network, the image registry and the routing',
+                    'You provide a registry and a load balancer. Each server needs access to the registry',
+                ),
                 row('Builds', lr.builds, 'Nixpacks, Railpack, static, Dockerfile and Docker Compose'),
                 row(
                     'Previews per pull request',
@@ -409,7 +420,7 @@ export const alternativePages: SeoPage[] = [
             ],
         },
         theyAreBetter: [
-            'Years of production use and the largest community in this space, with about 68,000 GitHub stars. launchroom is new (v0.1.x)',
+            'Years of production use and the largest community in this space, with about 68,000 GitHub stars',
             'About 400 one-click service templates',
             'More database engines and more backup destinations',
             'A hosted control plane option, Coolify Cloud',
@@ -510,7 +521,7 @@ export const alternativePages: SeoPage[] = [
             'Mature managed Postgres with point-in-time recovery, run for you',
             'Horizontal autoscaling with no capacity planning',
             'No servers to patch or monitor',
-            'A larger user base and track record. launchroom is new (v0.1.x)',
+            'A larger user base and track record',
         ],
         faq: [
             {
@@ -611,7 +622,7 @@ export const alternativePages: SeoPage[] = [
             'A global CDN with edge functions and nothing to operate',
             'A free tier for static sites with unlimited deploy previews',
             'Built-in Forms, Identity and a large set of build plugins',
-            'A mature platform. launchroom is new (v0.1.x)',
+            'A mature platform',
         ],
         faq: [
             {
@@ -714,7 +725,7 @@ export const alternativePages: SeoPage[] = [
             'About 700 templates',
             'More builder choices and integrations with secret managers such as Vault, Infisical and Doppler',
             'A company behind it with hosted options and enterprise features',
-            'A larger community, with about 39,000 GitHub stars. launchroom is new (v0.1.x)',
+            'A larger community, with about 39,000 GitHub stars',
         ],
         faq: [
             {
@@ -809,7 +820,7 @@ export const alternativePages: SeoPage[] = [
             'Micro-VMs that boot fast and scale to zero',
             'Canary and blue-green deploy strategies',
             'HA Managed Postgres with automatic failover, run for you',
-            'A long track record. launchroom is new (v0.1.x)',
+            'A long track record',
         ],
         faq: [
             {
@@ -913,7 +924,7 @@ export const alternativePages: SeoPage[] = [
             'Deep PHP and Laravel tooling: PHP versions, Octane, Horizon and queues on the server itself',
             'Servers provisioned at your cloud provider or as Laravel VPS from the dashboard',
             'Managed database clusters with read replicas',
-            'A large community. launchroom is new (v0.1.x)',
+            'A large community',
         ],
         faq: [
             {
@@ -1015,7 +1026,7 @@ export const alternativePages: SeoPage[] = [
             'No server to maintain, with autoscaling and scale to zero',
             'First-party Laravel integrations such as managed queues, Octane, Reverb and Nightwatch',
             'Edge networking and DDoS mitigation from Laravel',
-            'A team behind it that builds Laravel. launchroom is new (v0.1.x)',
+            'A team behind it that builds Laravel',
         ],
         faq: [
             {
@@ -1114,7 +1125,7 @@ export const alternativePages: SeoPage[] = [
             'More than a decade of production use and a large plugin ecosystem',
             'A wide choice of builders with Heroku-compatible conventions',
             'A small footprint with no control-plane database to run',
-            'A stable, well-documented CLI. launchroom is new (v0.1.x)',
+            'A stable, well-documented CLI',
         ],
         faq: [
             {
@@ -1200,7 +1211,7 @@ export const alternativePages: SeoPage[] = [
             'The longest track record in this space, since 2017',
             'Low resource needs, from 1 GB of memory',
             'More than 300 one-click apps',
-            'Docker Swarm clustering. launchroom is new (v0.1.x) and has a smaller community',
+            'Docker Swarm clustering',
         ],
         faq: [
             {
@@ -1294,7 +1305,7 @@ export const alternativePages: SeoPage[] = [
             'Nothing to install or keep running beyond Docker',
             'Run in production by 37signals for HEY and Basecamp, and the default in Rails 8',
             'Flexible server and role layouts across providers from one file',
-            'A larger community. launchroom is new (v0.1.x)',
+            'A larger community',
         ],
         faq: [
             {
@@ -1384,7 +1395,7 @@ export const alternativePages: SeoPage[] = [
             'A polished commercial product with about 750 one-click services',
             'White-labeling, Cloudflare Tunnel and GPU support',
             'One-click installs on cloud marketplaces such as DigitalOcean, AWS and Vultr',
-            'A large user base. launchroom is new (v0.1.x)',
+            'A large user base',
         ],
         faq: [
             {

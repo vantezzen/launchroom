@@ -9,6 +9,8 @@ It:
 - pins `outputFileTracingRoot` when the build context root is known (monorepos);
 - copies `public/` and `.next/static` next to the standalone `server.js`, which Next leaves out on purpose;
 - writes `launchroom-next-manifest.json` (routes, middleware/proxy, image optimization, ISR routes, server entry) for the launchroom dashboard;
+- gives the app its public address behind a proxy: `request.url` in route handlers and `proxy.ts` is `https://your-domain/…` instead of `https://0.0.0.0:3000/…` ([Public address](#public-address));
+- limits the disk space for optimized images to 512 MB;
 - with `LAUNCHROOM_NEXT_CACHE=redis`, installs a shared cache handler for both Next.js cache APIs, so replicas share ISR, the fetch cache, `'use cache'` and `revalidateTag` through Valkey or Redis ([Shared cache](#shared-cache)).
 
 Zero runtime dependencies (the cache handler has its own small Redis client), ESM, MIT.
@@ -54,7 +56,7 @@ LAUNCHROOM_NEXT_FINALIZE=manual next build && npx launchroom-next-finalize
 
 ## Environment variables
 
-All of them are optional and read at build time.
+All of them are optional and, unless noted, read at build time.
 
 | Variable | Effect |
 |---|---|
@@ -62,6 +64,7 @@ All of them are optional and read at build time.
 | `LAUNCHROOM_REPO_ROOT` | Absolute path of the build context root. Sets `outputFileTracingRoot` and `turbopack.root` (they must match) if the project is inside it. |
 | `LAUNCHROOM_NEXT_FINALIZE` | `manual` disables the exit hook (run `launchroom-next-finalize` yourself). |
 | `LAUNCHROOM_NEXT_CACHE` | `redis` installs the shared cache handlers ([Shared cache](#shared-cache)). `local` (the default) leaves Next's own cache. Other values warn (`cache-mode-unknown`). A `cacheHandler`/`cacheHandlers` in `next.config` is always kept (`cache-handler-kept`). |
+| `LAUNCHROOM_NEXT_SERVER_HOOK` | Runtime. `off` disables the [public address](#public-address) hook. |
 | `LAUNCHROOM_NEXT_CACHE_URL` | Runtime, read by the shared cache handlers: `redis://[user:password@]host[:port][/db]` or `rediss://…`. Without it they cache in memory. |
 
 `next dev` is never modified.
@@ -74,6 +77,9 @@ All of them are optional and read at build time.
 | `output: 'standalone'` | kept |
 | `output: 'export'` | kept, with a warning (a static export has no server; launchroom serves it as static files) |
 | `deploymentId` set | kept; `LAUNCHROOM_DEPLOYMENT_ID` is ignored with a warning if it differs |
+| `supportsImmutableAssets` unset (16.3 and later) | `true`: hashed files get names without `?dpl=`, so browsers keep unchanged ones across deployments. A server must keep serving the files of earlier versions for open pages |
+| `images.maximumDiskCacheSize` unset (16.1.7 and later) | 512 MB. Next's default is half of the free disk |
+| `images.customCacheHandler` unset, with the shared cache (16.2 and later) | `false`: optimized images stay on each replica's disk |
 | `cacheHandler` / `cacheHandlers` | kept and reported in the manifest (`cacheHandlerSource: "own"`) |
 
 ## Manifest
@@ -83,7 +89,7 @@ All of them are optional and read at build time.
 ```jsonc
 {
   "schemaVersion": 1,
-  "adapter": { "name": "launchroom", "version": "0.2.0" },
+  "adapter": { "name": "launchroom", "version": "0.4.0" },
   "nextVersion": "16.4.2",
   "buildId": "…",
   "deploymentId": "dpl_…",
@@ -123,7 +129,7 @@ At runtime both read `LAUNCHROOM_NEXT_CACHE_URL` and share one connection per pr
 - **Tags**: revalidations go into one hash, `lrn:tags` (tag → `{s: stale, e: expired}` in ms), shared by all deployments. Every read checks the entry's tags against it: an expired tag is a miss, a stale tag (`revalidateTag(tag, profile)`) asks Next to render again. That is how `revalidateTag` on one replica reaches the others; Next's own tags manifest is per process.
 - **TTLs**: from the entry's `expire`. Entries over 8 MB and dynamic `'use cache'` entries (`expire: 0`) aren't stored.
 - **Failures**: any error or timeout (500 ms) is a miss, and writes are dropped. After three failures in a row the handlers keep entries in a 32 MB in-memory LRU for 30 seconds, then try the server again. Without a URL they only use memory.
-- **Build**: `next build` loads the handlers too, without a URL, so prerenders are cached in memory and each prerendered page renders once more on its first request. From then on it is shared.
+- **Prerendered pages**: a page the server doesn't have is read from the build output, through Next's own file handler, while it is within its revalidate time and none of its tags was revalidated since. If the server can't be asked, the page renders. `next build` loads the handlers without a URL and caches in memory.
 
 Why the files go into the project: Next records handler paths relative to the dist dir in `required-server-files.json` and traces only files under `outputFileTracingRoot` into `.next/standalone` (verified on 16.4.2). A handler in the adapter's own directory outside the project would be missing from the standalone output; inside the project it is traced and copied like any server file. The modules are `.mjs`, so they load as ESM whatever the project's `type`.
 
@@ -144,9 +150,19 @@ export default {
 
 Use a Valkey or Redis with an eviction policy such as `allkeys-lru` and a `maxmemory`; never the one your job queue uses (queues need `noeviction`).
 
+## Public address
+
+The standalone server builds `request.url` from the address it listens on. Behind a proxy, the documented `NextResponse.redirect(new URL('/login', request.url))` in a route handler then sends visitors to `https://0.0.0.0:3000/login`. Next's `experimental.trustHostHeader` doesn't help: self-hosted builds write it as `false`.
+
+`finalize()` copies `launchroom-server.cjs` next to `server.js` and loads it after `require('next')`. It takes the address from `X-Forwarded-Host` and `X-Forwarded-Proto`, else from `Host`. **Your proxy must overwrite these headers**, otherwise a client chooses the address your app sees. launchroom's edge does. A `server.js` in another format is left unchanged, with a warning.
+
+## Hashed files
+
+The summary line's `assets` says where the hashed files are (`dir`, relative to the project), the URL path they are served at (`path`) and the headers `next.config` sets on all of them (`headers`), for a proxy that serves them itself. It is `null` when `headers()` has conditions, path parameters or rules for some of the files.
+
 ## How it works
 
-Verified against the published `next` packages 16.2.0 and 16.4.2. Re-check these points when raising the supported Next version.
+Verified against the published `next` packages 15.4.0, 15.5.0, 16.2.0, 16.4.2 and 16.5.3. Re-check these points when raising the supported Next version.
 
 ### Loading
 
@@ -167,7 +183,8 @@ Next has read `NEXT_ADAPTER_PATH` (then `experimental.adapterPath`) since 15.4, 
 
 | Next | `modifyConfig` context | `onBuildComplete` context |
 | --- | --- | --- |
-| 15.4, 15.5 | none | `{ routes, outputs }`, `outputs` a flat list of `{ type, … }` |
+| 15.4.0 | none | never called: no manifest and no summary line |
+| 15.4.1 and later, 15.5 | none | `{ routes, outputs }`, `outputs` a flat list of `{ type, … }` |
 | 16.0, 16.1 | `{ phase }` | complete (`routes` instead of `routing`) |
 | 16.2 | `{ phase, nextVersion }` | complete |
 | 16.3 and later | `{ phase, nextVersion, projectDir }` | complete |

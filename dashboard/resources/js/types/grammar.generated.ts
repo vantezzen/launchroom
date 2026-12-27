@@ -3,6 +3,7 @@
 
 export const grammar = {
     accessPrefix: new RegExp("^[0-9a-f.:]{2,45}/[0-9]{1,3}$"),
+    assetVersion: new RegExp("^[A-Za-z0-9_-]{1,128}$"),
     backupTag: new RegExp("^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,128}$"),
     base64: new RegExp("^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"),
     bucket: new RegExp("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"),
@@ -129,7 +130,7 @@ export const limits = {
 
 export const protocolConstants = {
     apiVersion: "launchroom.vantezzen.io/v1",
-    buildRecipe: "r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
+    buildRecipe: "r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 rocket1 php1 nextjs4 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
     meshRange: "100.64.0.0/10",
     networkPrefix: "lr-e_",
     registryAddress: "127.0.0.1:5000",

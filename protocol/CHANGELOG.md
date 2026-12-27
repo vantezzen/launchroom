@@ -4,6 +4,13 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Hashed files of apps served by the edge (2026-12-27, D171)
+
+Additive. New daemon feature `edgeAssets`, announced together with `edgeStatic`.
+
+- `BuildSummary.assets?` `{root, path, version?, headers?}`: the image's folder of files that never change under their name, the URL path the app serves it at, the id in the build's URLs (`?dpl=`) and the response headers the app sets on every file.
+- `routes[].assets?` `{path, versions: [{site, version?}], headers?}`: 1 to 6 versions, newest first, each `site` in `NodeState.staticSites`. The edge answers GET and HEAD from these files; anything else goes to the app. Not valid on stopped, maintenance, redirect, static or client-certificate routes.
+
 ### Storage (2026-12-26, D170)
 
 Additive. New daemon feature `storage`, announced only with Docker 26 or newer and when dockerd-guard reads the host's mount table. Documents without the new fields are byte-equal to before, and existing volumes keep their spec hash.

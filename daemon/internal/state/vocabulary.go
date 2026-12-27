@@ -111,7 +111,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
 	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck,
 	FeatureHostSteal, FeatureServerTest, FeatureScreenshot, FeatureSystemUsage, FeatureDBMaintenance, FeatureSchemaCounts,
-	FeatureStorage, FeatureStorageClaims, FeatureStreamTransfer, FeatureNetworkStorage,
+	FeatureStorage, FeatureStorageClaims, FeatureStreamTransfer, FeatureNetworkStorage, FeatureEdgeAssets,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -174,6 +174,7 @@ func ProtocolVocabulary() Vocabulary {
 			"hibernationKey":       reHibernationKey.String(),
 			"schedulerLibrary":     reSchedulerLibrary.String(),
 			"routePathPrefix":      reRoutePathPrefix.String(),
+			"assetVersion":         reAssetVersion.String(),
 			"redirectUrl":          reRedirectURL.String(),
 			"accessPrefix":         reAccessPrefix.String(),
 			"containerUser":        reContainerUser.String(),

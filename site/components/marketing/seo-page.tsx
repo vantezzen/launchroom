@@ -310,7 +310,7 @@ export function ClosingInstall({ placement }: { placement: Placement }) {
                     Install launchroom on your server with one command.
                 </h2>
                 <p className="mt-4 text-muted-foreground">Free, open source, no account needed.</p>
-                <CopyCommand command={installCommand} placement={placement} className="mt-8 w-full max-w-[560px]" />
+                <CopyCommand command={installCommand} placement={placement} className="mt-8 w-full max-w-[600px]" />
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <ButtonLink
                         href="/docs/getting-started/get-a-server"

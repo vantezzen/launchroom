@@ -27,7 +27,10 @@ export interface NextConfigLike {
   turbopack?: { root?: string; [key: string]: unknown };
   cacheHandler?: string | undefined;
   cacheHandlers?: Record<string, string | undefined> | undefined;
+  supportsImmutableAssets?: boolean | undefined;
   images?: {
+    maximumDiskCacheSize?: number | undefined;
+    customCacheHandler?: boolean | undefined;
     unoptimized?: boolean;
     loader?: string;
     loaderFile?: string;

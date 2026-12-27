@@ -10,7 +10,11 @@
 // stored with the entries, and `get` checks an entry's tags against them:
 // an expired tag is a miss, a stale one (revalidateTag with a profile) asks
 // Next to render the entry again.
+//
+// A page the store doesn't have comes from the build output while it is
+// current (seeds.mts).
 import { decode, encode } from './codec.mjs';
+import { seedReader } from './seeds.mjs';
 import { sharedCache, tagsExpired, tagsStale } from './shared.mjs';
 /** Next's header with an ISR entry's tags (implicit path tags included). */
 const TAGS_HEADER = 'x-next-cache-tags';
@@ -23,14 +27,17 @@ function headerTags(value) {
 }
 export default class LaunchroomCacheHandler {
     store;
-    constructor(_options) {
+    seed;
+    constructor(options, seeds = seedReader) {
         this.store = sharedCache();
+        // Not during `next build`: without a server there is nothing to start from.
+        this.seed = this.store.remote ? seeds(options) : null;
     }
     async get(key, ctx = {}) {
         try {
             const raw = await this.store.get('i:' + key);
             if (!raw)
-                return null;
+                return await this.fromBuild(key, ctx);
             const entry = decode(raw.toString('utf8'));
             const value = entry.v;
             const tags = isFetch(value) ? [...(ctx.tags ?? []), ...(ctx.softTags ?? []), ...(entry.t ?? [])] : headerTags(value);
@@ -49,6 +56,18 @@ export default class LaunchroomCacheHandler {
         catch {
             return null;
         }
+    }
+    /** The build's own copy, unless a tag of it was revalidated since (or the store can't say). */
+    async fromBuild(key, ctx) {
+        if (!this.seed)
+            return null;
+        const seed = await this.seed(key, ctx);
+        if (!seed)
+            return null;
+        const states = await this.store.knownTagStates(headerTags(seed.value));
+        if (!states || tagsExpired(states, seed.lastModified, Date.now()))
+            return null;
+        return tagsStale(states, seed.lastModified) ? { ...seed, lastModified: -1 } : seed;
     }
     async set(key, data, ctx = {}) {
         try {

@@ -40,7 +40,7 @@ export default function Page() {
                         <Screenshot
                             id="security-firewall"
                             caption={false}
-                            region={{ x: 24, y: 0, width: 1126, height: 948 }}
+                            region={{ x: 24, y: 0, width: 1126, height: 430 }}
                             sizes="(min-width: 1200px) 1180px, 100vw"
                         />
                     }
@@ -180,7 +180,7 @@ export default function Page() {
                     visual={<SignedStateCard />}
                     points={[
                         'Servers fetch signed instructions and check them against their own rules',
-                        'No SSH and no remote shell from the dashboard',
+                        'Servers only connect out to the dashboard, which never logs into them',
                         'Docker is reached through a guard that allows only what launchroom needs',
                     ]}
                     more={{ href: '/docs/teams-and-security/security-model', text: 'Security model' }}

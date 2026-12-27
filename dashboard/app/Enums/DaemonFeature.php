@@ -169,4 +169,6 @@ enum DaemonFeature: string
     case NetworkStorage = 'networkStorage';
     /** `VolumeExportSpec.transfer.stream` and `VolumeImportSpec.stream`: files go from one server to another in pieces, through the dashboard (D170, docs/14 §13.5). */
     case StreamTransfer = 'streamTransfer';
+    /** `RouteSpec.assets`: an app's hashed files served by the edge, the current and earlier versions' (D171). */
+    case EdgeAssets = 'edgeAssets';
 }

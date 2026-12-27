@@ -72,6 +72,8 @@ final class RouteSpec extends Data
         public ?array $rateLimit = null,
         public ?RouteStatic $static = null,
         public ?array $botCheck = null,
+        /** Edges with the `edgeAssets` feature (D171): the app's hashed files, served by the edge. */
+        public ?RouteAssets $assets = null,
     ) {}
 
     public static function fromProtocol(object $wire): self
@@ -179,6 +181,7 @@ final class RouteSpec extends Data
         }
 
         $static = Wire::object($wire, 'static');
+        $assets = Wire::object($wire, 'assets');
 
         return new self(
             Wire::string($wire, 'id'),
@@ -200,6 +203,7 @@ final class RouteSpec extends Data
             $rateLimit,
             $static === null ? null : RouteStatic::fromProtocol($static),
             $botCheck,
+            $assets === null ? null : RouteAssets::fromProtocol($assets),
         );
     }
 
@@ -350,6 +354,10 @@ final class RouteSpec extends Data
 
         if ($this->botCheck !== null) {
             $wire['botCheck'] = $this->botCheck;
+        }
+
+        if ($this->assets instanceof RouteAssets) {
+            $wire['assets'] = $this->assets->toProtocol();
         }
 
         return $wire;

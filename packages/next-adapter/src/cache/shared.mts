@@ -175,6 +175,20 @@ export class SharedCache {
     return out;
   }
 
+  /** Like tagStates, but null when the server didn't answer: then nobody knows what other replicas revalidated. */
+  async knownTagStates(tags: readonly string[]): Promise<Map<string, TagState> | null> {
+    // Asks also without tags: the answer says the server is there.
+    const unique = [...new Set([...tags, ''])];
+    const r = await this.run(['HMGET', TAGS_KEY, ...unique]);
+    if (r === FALLBACK || !Array.isArray(r)) return null;
+    const out = new Map<string, TagState>();
+    unique.forEach((tag, i) => {
+      const state = tagStateOf(r[i]);
+      if (state) out.set(tag, state);
+    });
+    return out;
+  }
+
   /**
    * Records a revalidation of `tags`, like Next's own tags manifest: without
    * durations the tags expire now; with durations they turn stale now and

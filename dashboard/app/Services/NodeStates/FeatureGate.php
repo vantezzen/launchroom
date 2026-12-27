@@ -136,6 +136,9 @@ final class FeatureGate
                 NodeStateField::RouteRateLimit => self::eachRoute($state, static function (RouteSpec $route): void {
                     $route->rateLimit = null;
                 }),
+                NodeStateField::RouteAssets => self::eachRoute($state, static function (RouteSpec $route): void {
+                    $route->assets = null;
+                }),
                 NodeStateField::RouteBotCheck => self::eachRoute($state, static function (RouteSpec $route): void {
                     $route->botCheck = null;
                 }),

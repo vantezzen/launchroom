@@ -1,62 +1,16 @@
-import { Box, Database, FolderClosed, GitPullRequest, Layers, LoaderCircle, Server, Workflow } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { Box, Database, GitPullRequest, Layers, LoaderCircle, Server, Workflow } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { LogoMark } from '@/components/logo';
 import { Device } from '@/components/marketing/device';
-import { GitHubMark } from '@/components/marketing/github-mark';
 import { StatusIcon } from '@/components/status';
+import { Moment } from '@/components/marketing/moments';
 import { cn } from '@/lib/cn';
 
 /*
  * Static compositions built from the dashboard's design and the device
  * renders. Illustrations only: no live data.
  */
-
-/** Card visual: one command, then the server is ready. */
-export function InstallVisual() {
-    return (
-        <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-5">
-            <Device render="server" width={200} />
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 type-small">
-                <StatusIcon state="active" className="size-3" />
-                Ready at <span className="font-mono">launch.acme.dev</span>
-            </span>
-        </div>
-    );
-}
-
-/** Card visual: launchroom keeps to its folder, the rest of the machine is untouched. */
-export function StaysYoursVisual() {
-    return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-6">
-            <Device render="server" width={230} />
-            <ul className="flex w-full max-w-[260px] flex-col divide-y divide-border rounded-control border border-border bg-card text-[12px] shadow-card">
-                <li className="flex items-center gap-2 px-3 py-2">
-                    <LogoMark className="size-3.5" />
-                    launchroom
-                    <span className="ml-auto text-muted-foreground">one folder</span>
-                </li>
-                <li className="flex items-center gap-2 px-3 py-2">
-                    <FolderClosed className="size-3.5" aria-hidden="true" />
-                    Everything else
-                    <span className="ml-auto text-muted-foreground">untouched</span>
-                </li>
-            </ul>
-        </div>
-    );
-}
-
-export function FreeVisual() {
-    return (
-        <div className="flex h-full flex-col items-center justify-center gap-2 px-6 py-6 text-center">
-            <span className="text-[64px] leading-none font-semibold tracking-[-0.05em] text-foreground">$0</span>
-            <span className="type-small text-muted-foreground">per server, per seat, per build</span>
-            <span className="mt-3 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 font-mono text-[12px] shadow-card">
-                <GitHubMark className="size-3.5" />
-                MIT license
-            </span>
-        </div>
-    );
-}
 
 type Row = { icon: ComponentType<{ className?: string }>; name: string; cpu: number; mem: string; replicas?: string };
 
@@ -102,7 +56,7 @@ export function ServerView({ className }: { className?: string }) {
     return (
         <div
             role="img"
-            aria-label="Server overview. vps-fra-1 is online at 34% CPU and 5.2 of 8 GB memory, running web, api, postgres, worker and redis with their CPU and memory. home-tower is the build server and is building acme/storefront at 72% CPU."
+            aria-label="Server overview. vps-fra-1 is online at 34% CPU and 3.1 of 8 GB memory, running web, api, postgres, worker and redis with their CPU and memory. home-tower is the build server and is building acme/storefront at 72% CPU."
             className={cn('grid gap-4 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]', className)}
         >
             <div aria-hidden="true" className="overflow-hidden rounded-sheet border border-border bg-card shadow-float">
@@ -135,8 +89,8 @@ export function ServerView({ className }: { className?: string }) {
                     <Tile label="CPU" value="34" unit="%">
                         <Spark points={[22, 28, 25, 31, 27, 35, 30, 41, 33, 29, 36, 34]} />
                     </Tile>
-                    <Tile label="Memory" value="5.2" unit="of 8 GB">
-                        <Spark points={[4.6, 4.7, 4.7, 4.8, 5.0, 4.9, 5.1, 5.0, 5.2, 5.1, 5.2, 5.2]} />
+                    <Tile label="Memory" value="3.1" unit="of 8 GB">
+                        <Spark points={[2.7, 2.8, 2.8, 2.9, 3.0, 2.9, 3.0, 3.0, 3.1, 3.0, 3.1, 3.1]} />
                     </Tile>
                 </div>
                 <div className="border-t border-border">
@@ -230,11 +184,14 @@ export function ServerView({ className }: { className?: string }) {
 }
 
 /** A pull request with launchroom's preview comment. */
+const at = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
+
 export function PullRequestPreview({ className }: { className?: string }) {
     return (
-        <div
-            role="img"
-            aria-label="Pull request 142, Checkout with saved cards. launchroom commented: preview is live at its own address with its own database."
+        <Moment
+            replay
+            threshold={0.4}
+            label="Pull request 142, Checkout with saved cards. launchroom commented: preview is live at its own address with its own database."
             className={cn('flex flex-col gap-3', className)}
         >
             <div
@@ -246,8 +203,8 @@ export function PullRequestPreview({ className }: { className?: string }) {
                 <span className="ml-auto font-mono text-[12px] text-muted-foreground">#142</span>
             </div>
             <div
-                aria-hidden="true"
-                className="ml-6 flex flex-col gap-3 rounded-card border border-border bg-card p-5 shadow-card"
+                className="lr-in ml-6 flex flex-col gap-3 rounded-card border border-border bg-card p-5 shadow-card"
+                style={at(350)}
             >
                 <div className="flex items-center gap-2">
                     <span className="flex size-6 items-center justify-center rounded-[7px] bg-foreground text-background">
@@ -265,17 +222,22 @@ export function PullRequestPreview({ className }: { className?: string }) {
                         ['web', 'pr-142.acme-store.dev'],
                         ['api', 'api.pr-142.acme-store.dev'],
                         ['postgres', 'own database, seeded'],
-                    ].map(([s, v]) => (
+                    ].map(([s, v], i) => (
                         <div
                             key={s}
                             className="flex items-center gap-3 border-b border-border px-3 py-2 text-[12px] last:border-b-0"
                         >
                             <span className="w-16 font-mono text-muted-foreground">{s}</span>
-                            <span className={cn('truncate', s !== 'postgres' && 'font-mono text-signal')}>{v}</span>
+                            <span
+                                className={cn('lr-swap-in truncate', s !== 'postgres' && 'font-mono text-signal')}
+                                style={at(800 + i * 200)}
+                            >
+                                {v}
+                            </span>
                         </div>
                     ))}
                 </div>
             </div>
-        </div>
+        </Moment>
     );
 }

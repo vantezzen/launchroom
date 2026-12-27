@@ -38,11 +38,11 @@ export async function GET() {
                 <span style={{ fontSize: 34, fontWeight: 600, letterSpacing: '-0.01em' }}>launchroom</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-                <span style={{ fontSize: 104, fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1 }}>
-                    One place to deploy.
+                <span style={{ fontSize: 88, fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1 }}>
+                    The comfort of a cloud host. On your server.
                 </span>
                 <span style={{ fontSize: 32, color: '#4d4d4d', lineHeight: 1.35, maxWidth: 940 }}>
-                    Everything a cloud host does for your apps, on your own server. Free and open source.
+                    A self-hosted PaaS for one server or several.
                 </span>
             </div>
             <div style={{ display: 'flex', gap: 28, fontSize: 24, color: '#4d4d4d', fontFamily: 'Geist Mono' }}>

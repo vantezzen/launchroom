@@ -295,6 +295,7 @@ final class NodeStateValidator
             $this->at = ['routes', $i];
             $this->route($i, $route, $wlIds);
             $this->routeStatic("routes[{$i}]", $route, $siteIds);
+            $this->routeAssets("routes[{$i}]", $route, $siteIds);
             $this->unique('routes.id', $i, $this->str($route['id'] ?? null), $routeIds);
 
             // Like Go: the index is the host's position in all routes' hosts.
@@ -926,15 +927,7 @@ final class NodeStateValidator
             $this->unique("{$p}.upstreams", $j, $this->str($workload).'|'.$this->str($upstream['port'] ?? null).'|'.$this->str($address), $upstreams);
         }
 
-        foreach ((is_array($route['headers'] ?? null) ? $route['headers'] : []) as $name => $value) {
-            if (is_string($value) && (str_contains($value, '{') || str_contains($value, '}'))) {
-                $this->add("{$p}.headers[\"{$name}\"]", 'must not contain { or }');
-            }
-
-            if (RouteRules::deniedHeader((string) $name)) {
-                $this->add("{$p}.headers[\"{$name}\"]", 'is a header a route may not set');
-            }
-        }
+        $this->responseHeaders($p, $route['headers'] ?? null);
 
         $protection = $route['protection'] ?? null;
 
@@ -1146,6 +1139,54 @@ final class NodeStateValidator
 
             if ($this->list($path['upstreams'] ?? []) !== []) {
                 $this->add("{$p}.paths[{$j}].upstreams", 'a static path has no upstreams');
+            }
+        }
+    }
+
+    /**
+     * RouteSpec.assets (D171, Go RouteSpec.validateAssets): known sites,
+     * each once, only on a route that proxies to an app.
+     *
+     * @param  array<array-key, mixed>  $route
+     * @param  array<string, true>  $sites
+     */
+    private function routeAssets(string $p, array $route, array $sites): void
+    {
+        $assets = is_array($route['assets'] ?? null) ? $route['assets'] : null;
+
+        if ($assets === null) {
+            return;
+        }
+
+        if (($route['stopped'] ?? false) === true || ($route['maintenance'] ?? false) === true || isset($route['redirect']) || isset($route['static']) || isset($route['clientAuth'])) {
+            $this->add("{$p}.assets", 'only a route that proxies to an app has assets');
+        }
+
+        $seen = [];
+
+        foreach ($this->list($assets['versions'] ?? []) as $i => $version) {
+            $site = $this->str($version['site'] ?? null);
+
+            if (! isset($sites[$site])) {
+                $this->add("{$p}.assets.versions[{$i}].site", "references unknown static site {$site}");
+            }
+
+            $this->unique("{$p}.assets.versions", $i, $site, $seen);
+        }
+
+        $this->responseHeaders("{$p}.assets", $assets['headers'] ?? null);
+    }
+
+    /** Response headers the edge sets (Go validateResponseHeaders). */
+    private function responseHeaders(string $p, mixed $headers): void
+    {
+        foreach (is_array($headers) ? $headers : [] as $name => $value) {
+            if (is_string($value) && (str_contains($value, '{') || str_contains($value, '}'))) {
+                $this->add("{$p}.headers[\"{$name}\"]", 'must not contain { or }');
+            }
+
+            if (RouteRules::deniedHeader((string) $name)) {
+                $this->add("{$p}.headers[\"{$name}\"]", 'is a header a route may not set');
             }
         }
     }

@@ -1,6 +1,6 @@
 {
   "name": "@vantezzen/launchroom-next-adapter",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Next.js deployment adapter for launchroom: standalone output, deploymentId, static assets, a build manifest and a shared cache handler.",
   "license": "MIT",
   "author": "vantezzen",

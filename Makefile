@@ -442,7 +442,7 @@ SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/instal
 	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/launchroom-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh deploy/test/hardening-real.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
 	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/dev-disk.sh dev/bin/dev-nfs.sh dev/nfs/start.sh dev/dind/disks.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
-	dev/cli-e2e.sh dev/git-e2e.sh dev/go/fetch-restic.sh \
+	dev/cli-e2e.sh dev/git-e2e.sh dev/next-e2e.sh dev/go/fetch-restic.sh \
 	dev/apps-e2e.sh dev/apps-e2e/fixture-gen.sh dev/apps-e2e/lib.sh $(wildcard dev/apps-e2e/gen/*.sh dev/apps-e2e/cases/*.sh)
 
 lint-deploy: ## Install bundle and tooling: shellcheck, generated installers up to date, pin copies, digest-pinned release Dockerfiles
@@ -539,7 +539,7 @@ test-next-adapter: ## Next.js adapter package: npm ci, tsc build, node:test unit
 # never fetch the adapter from npm. SHA256SUMS pins the exact bytes.
 next-adapter: test-next-adapter ## Next.js adapter: build, test and vendor dist/ into launchroomd (updates SHA256SUMS)
 	$(NODE_RUN) -v "$(CURDIR)/daemon/internal/build/nextadapter:/vendor" $(NODE_IMAGE) sh -c '\
-		rm -rf /vendor/assets && mkdir -p /vendor/assets/dist/cache && cp dist/*.js /vendor/assets/dist/ && cp dist/cache/*.mjs /vendor/assets/dist/cache/ && \
+		rm -rf /vendor/assets && mkdir -p /vendor/assets/dist/cache && cp dist/*.js dist/*.cjs /vendor/assets/dist/ && cp dist/cache/*.mjs /vendor/assets/dist/cache/ && \
 		node -e "const p=require(\"./package.json\");process.stdout.write(JSON.stringify({name:p.name,version:p.version,type:\"module\",main:\"./dist/index.js\",license:p.license},null,2)+\"\\n\")" > /vendor/assets/package.json && \
 		cd /vendor/assets && find . -type f | sed "s|^\./||" | LC_ALL=C sort | xargs sha256sum > /vendor/SHA256SUMS && \
 		chown -R $(LR_DEV_UID):$(LR_DEV_GID) /vendor/assets /vendor/SHA256SUMS'
@@ -650,6 +650,9 @@ fixture-gen: ## Generate a pristine sample app with its framework's generator in
 
 test-next-cache: dev/.env ## Shared Next.js cache e2e (D155): e2e-next-cache at two replicas, revalidateTag on one reaches the other (make up + dev-daemon; KEEP=1 keeps the project)
 	sh dev/next-cache-e2e.sh
+
+test-next-features: dev/.env ## Next.js hosting e2e (D171): e2e-next-features at two replicas, real address, streaming, images, files of the previous version after an update (make up + dev-daemon; KEEP=1 keeps the project)
+	sh dev/next-e2e.sh
 
 test-apps: dev/.env ## Sample apps end to end: import each fixture with no settings, deploy, assert from outside, pr-1 preview (APPS="next16-stock …"|all; make up + dev-daemon)
 	@test -n "$(APPS)" || { echo "usage: make test-apps APPS=\"<fixture> …\"|all" >&2; exit 2; }

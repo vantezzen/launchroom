@@ -76,7 +76,7 @@ describe('adapter', () => {
     assert.deepEqual(lines, []);
     const cfg = await a.modifyConfig!({}, { phase: 'phase-production-build', nextVersion: '16.4.2', projectDir: '/app' });
     assert.equal(cfg.output, 'standalone');
-    assert.deepEqual(lines, ["[launchroom] output: 'standalone'"]);
+    assert.deepEqual(lines, ["[launchroom] output: 'standalone'", '[launchroom] supportsImmutableAssets: true', '[launchroom] images.maximumDiskCacheSize: 512 MB']);
   });
 
   it('onBuildComplete writes the manifest into distDir', async () => {

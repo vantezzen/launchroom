@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">One place to deploy.</h3>
+<h3 align="center">The comfort of a cloud host. On your server.</h3>
 
 <p align="center">
   <a href="https://github.com/vantezzen/launchroom/actions/workflows/ci.yml"><img src="https://github.com/vantezzen/launchroom/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -19,17 +19,28 @@
   <a href="https://launchroom.vantezzen.io/docs/getting-started/install">Install guide</a>
 </p>
 
-Everything a cloud host does for your apps, on your own server. Pick a repository, a domain and a database, and launchroom wires up the rest: it builds the app, gets the certificate, hands the app its database credentials and deploys every push without downtime. launchroom is free and open source under the MIT license, with every feature included and no account with us.
+launchroom is a self-hosted PaaS for your apps and databases, on one server or several.
+
+- **Deploy from git.** Pick a repository and a domain. launchroom builds the app, gets the certificate and deploys every push without downtime.
+- **Add servers with one command.** launchroom sets up the private network, the image registry and the routing between them. You don't exchange SSH keys.
+- **Managed on your server.** Production databases are backed up daily, and a backup is restored every week to check it. Every public app sits behind a web firewall.
+- **Used in production.** Our own projects run on one VPS for €12 a month, which handled 234 million requests in 30 days ([case study](https://launchroom.vantezzen.io/case-study)).
+- **Free and open source.** MIT licensed, every feature included, no account with us.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/public/screenshots/canvas-dark.webp">
   <img src="site/public/screenshots/canvas-light.webp" alt="A project canvas in the launchroom dashboard">
 </picture>
 
+<p align="center">
+  <a href="https://youtu.be/AbxMD7d4I5U"><img src=".github/assets/overview-video.jpg" alt="Watch launchroom in 30 seconds on YouTube" width="480"></a><br>
+  <a href="https://youtu.be/AbxMD7d4I5U">Watch launchroom in 30 seconds</a> or the <a href="https://youtu.be/73LkaA3ZYMk">20 minute walkthrough</a>
+</p>
+
 ## Highlights
 
-- **Add a server with one line.** Run the command from the dashboard on another machine and it joins. Servers connect over a private network on their own: no SSH keys, no ports to open.
-- **Your computer at home builds, your VPS serves.** A machine behind your router can be a build server; launchroom routes builds to it and ships the images to the servers that run them.
+- **Your computer at home builds, your VPS serves.** launchroom sends builds to the machine at home and ships the images to the servers that run them.
+- **Run apps at home too.** Visitors connect to your VPS, which passes requests to the machine at home over the private network. You open no ports on your router.
 - **Drop in a database.** Add Postgres, MySQL, MariaDB, Redis/Valkey, MongoDB or ClickHouse to the canvas and it is connected: credentials, private network path and startup order are set up for you. Backups go to your own S3 storage, with point-in-time recovery for Postgres.
 - **A preview for every pull request.** Each pull request gets its own address and its own database, and the link is posted in the pull request.
 - **Every server on one screen.** See each server's load, which service takes how much CPU and memory, and how the servers are connected.
@@ -38,6 +49,14 @@ Everything a cloud host does for your apps, on your own server. Pick a repositor
 - **Your server stays yours.** launchroom keeps to one folder, never logs into your servers and keeps your apps running when the dashboard is down.
 
 Also included: HTTPS on every domain, encrypted variables, logs, metrics and alerts, teams and 2FA, templates and Compose import, `launchroom.json` config as code, a public API and the `launchroom` CLI.
+
+## Before you rely on it
+
+- Set up [backups](https://launchroom.vantezzen.io/docs/databases/backups) and save the [recovery kit](https://launchroom.vantezzen.io/docs/databases/restore-and-disaster-recovery).
+- The dashboard runs on one server and is not highly available. Your apps keep running while it is down.
+- There are about 30 app templates. For anything else, import a Compose file or deploy an image.
+
+[How launchroom compares](https://launchroom.vantezzen.io/alternatives) to other platforms, including where they are the better choice. Something missing or broken? [Open an issue](https://github.com/vantezzen/launchroom/issues).
 
 ## Install
 

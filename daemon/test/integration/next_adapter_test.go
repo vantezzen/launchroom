@@ -53,7 +53,7 @@ func TestBuildNextAdapterAndRun(t *testing.T) {
 	adapterBuild := time.Since(start)
 	s := out.Summary
 	t.Logf("adapter build: %s in %s; start=%q framework=%s", out.Image, adapterBuild.Round(time.Second), s.StartCommand, s.Framework)
-	if len(s.Presets) != 1 || s.Presets[0].Name != "nextjs" || s.Presets[0].Version != 3 {
+	if len(s.Presets) != 1 || s.Presets[0].Name != "nextjs" || s.Presets[0].Version != 4 {
 		t.Fatalf("presets %+v", s.Presets)
 	}
 	var ids []string
@@ -80,6 +80,9 @@ func TestBuildNextAdapterAndRun(t *testing.T) {
 		n.ServerEntry != ".next/standalone/server.js" || !n.Middleware || n.Routes.AppPages < 2 || n.Routes.AppRoutes < 1 ||
 		!slices.Equal(n.ISRRoutes, []state.HTTPPath{"/isr"}) || n.CacheHandler {
 		t.Fatalf("next summary %+v", *n)
+	}
+	if a := s.Assets; a == nil || a.Root != "/app/.next/standalone/.next/static" || a.Path != "/_next/static" || string(a.Version) != string(itDeployment) {
+		t.Fatalf("assets %+v", s.Assets)
 	}
 	done := state.TaskCompletion{TypeMeta: state.NewTypeMeta(state.KindTaskCompletion), Attempt: 1, Outcome: state.OutcomeSucceeded,
 		TaskResults: state.TaskResults{Build: &state.BuildResult{Image: out.Image, DurationMs: out.Duration.Milliseconds(), Summary: &out.Summary}}}

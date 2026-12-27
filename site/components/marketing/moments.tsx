@@ -1,5 +1,5 @@
 'use client';
-import { Check, Database, Globe, LoaderCircle, Plus } from 'lucide-react';
+import { Check, Database, Globe, LoaderCircle, Plus, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Device } from '@/components/marketing/device';
 import { cn } from '@/lib/cn';
@@ -11,7 +11,22 @@ import { cn } from '@/lib/cn';
  * `prefers-reduced-motion: no-preference`. Without JavaScript or with
  * reduced motion the end state shows right away.
  */
-export function Moment({ className, label, children }: { className?: string; label: string; children: ReactNode }) {
+export function Moment({
+    className,
+    label,
+    children,
+    threshold = 0.45,
+    replay = false,
+}: {
+    className?: string;
+    /** Describes a picture. Without it, the content is read as ordinary text. */
+    label?: string;
+    children: ReactNode;
+    /** The share of the picture that has to be in view before it plays. */
+    threshold?: number;
+    /** Shows a button below the picture that plays it again. */
+    replay?: boolean;
+}) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = ref.current;
@@ -24,17 +39,51 @@ export function Moment({ className, label, children }: { className?: string; lab
                     io.disconnect();
                 }
             },
-            { threshold: 0.45 },
+            { threshold },
         );
         io.observe(el);
         return () => io.disconnect();
-    }, []);
-    return (
-        <div ref={ref} role="img" aria-label={label} className={cn('lr-moment', className)}>
-            <div aria-hidden="true" className="contents">
-                {children}
-            </div>
+    }, [threshold]);
+    const again = () => {
+        const el = ref.current;
+        if (!el) return;
+        delete el.dataset.play;
+        // Without this read the browser merges both changes and nothing restarts.
+        void el.offsetWidth;
+        el.dataset.play = '';
+    };
+    const button = replay ? (
+        <div className="lr-replay mt-3 flex justify-center">
+            <button
+                type="button"
+                onClick={again}
+                aria-label="Replay animation"
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-control px-3 text-[13px] text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-hover hover:text-foreground active:scale-[0.97]"
+            >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Replay
+            </button>
         </div>
+    ) : null;
+    if (!label) {
+        return (
+            <>
+                <div ref={ref} className={cn('lr-moment', className)}>
+                    {children}
+                </div>
+                {button}
+            </>
+        );
+    }
+    return (
+        <>
+            <div ref={ref} role="img" aria-label={label} className={cn('lr-moment', className)}>
+                <div aria-hidden="true" className="contents">
+                    {children}
+                </div>
+            </div>
+            {button}
+        </>
     );
 }
 
@@ -141,7 +190,7 @@ export function JoinMoment({ className }: { className?: string }) {
             <div className="flex flex-col gap-8 px-5 pt-6 pb-8 sm:px-10 sm:pt-8">
                 <div className="mx-auto w-full max-w-[560px] rounded-control border border-border bg-card px-4 py-3 font-mono text-[12px] leading-5 shadow-card">
                     <span className="text-muted-foreground">home-tower $ </span>
-                    <span className="lr-j-type break-all text-foreground">
+                    <span className="lr-j-type block break-words text-foreground">
                         curl -fsSL https://launch.acme.dev/install/server.sh | sudo env LR_JOIN_TOKEN=… sh
                     </span>
                 </div>

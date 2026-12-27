@@ -26,6 +26,7 @@ export default function Page() {
                         caption={false}
                         sizes="(min-width: 1200px) 1180px, 100vw"
                         frameless
+                        region={{ x: 274, y: 545, width: 1140, height: 312 }}
                     />
                 }
             />
@@ -76,12 +77,7 @@ export default function Page() {
                     id="preview-title"
                     label="Previews"
                     title="A full copy of your app for every pull request."
-                    visual={
-                        <div className="flex flex-col gap-4">
-                            <PreviewCard />
-                            <Screenshot id="previews" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />
-                        </div>
-                    }
+                    visual={<PreviewCard />}
                     points={[
                         'Its own URL and its own database',
                         'A status and a comment in the pull request',

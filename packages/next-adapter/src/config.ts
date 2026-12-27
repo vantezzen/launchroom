@@ -1,10 +1,14 @@
 import path from 'node:path';
 
 import { cacheHandlerPaths } from './cache-install.js';
+import { atLeast } from './semver.js';
 import type { Env, Logger, ModifyConfigContext, NextConfigLike } from './types.js';
 
 /** launchroom deployment ids (and anything else Next embeds as `?dpl=`): URL-safe, bounded. */
 const DEPLOYMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** What optimized images may take of a container's disk (next.config wins). */
+export const IMAGE_CACHE_BYTES = 512 * 1024 * 1024;
 
 export interface ConfigChange {
   /** Machine-readable id of the decision ("output-standalone", "deployment-id", …). */
@@ -71,6 +75,13 @@ export function applyLaunchroomConfig(input: NextConfigLike, ctx: ModifyConfigCo
     }
   }
 
+  // Hashed files get names without ?dpl= (Next 16.3), so browsers keep the
+  // unchanged ones across deployments.
+  if (atLeast(ctx.nextVersion, 16, 3) && config.output === 'standalone' && config.supportsImmutableAssets === undefined) {
+    config.supportsImmutableAssets = true;
+    changes.push({ id: 'immutable-assets', message: 'supportsImmutableAssets: true' });
+  }
+
   // 3. Output file tracing root: the root of what is available in the build
   //    (launchroom's build context), so standalone traces workspace packages
   //    and Next does not walk above it looking for lockfiles.
@@ -89,7 +100,14 @@ export function applyLaunchroomConfig(input: NextConfigLike, ctx: ModifyConfigCo
     }
   }
 
-  // 4. Shared cache (LAUNCHROOM_NEXT_CACHE=redis): the adapter's handlers for
+  // 4. Optimized images: Next keeps them in the container, by default up to
+  //    half of the server's free disk (limit since 16.1.7).
+  if (atLeast(ctx.nextVersion, 16, 1, 7) && config.output === 'standalone' && config.images?.maximumDiskCacheSize === undefined) {
+    config.images = { ...(config.images ?? {}), maximumDiskCacheSize: IMAGE_CACHE_BYTES };
+    changes.push({ id: 'image-cache-limit', message: `images.maximumDiskCacheSize: ${IMAGE_CACHE_BYTES / 1024 / 1024} MB` });
+  }
+
+  // 5. Shared cache (LAUNCHROOM_NEXT_CACHE=redis): the adapter's handlers for
   //    both cache APIs, reading LAUNCHROOM_NEXT_CACHE_URL at runtime. Next 15
   //    ignores the top-level cacheHandlers (it read experimental.cacheHandlers),
   //    so setting it is harmless there. The app's own handler always wins.
@@ -108,6 +126,11 @@ export function applyLaunchroomConfig(input: NextConfigLike, ctx: ModifyConfigCo
       const paths = cacheHandlerPaths(ctx.projectDir);
       config.cacheHandler = paths.handler;
       config.cacheHandlers = { ...(config.cacheHandlers ?? {}), default: paths.useCache, remote: paths.useCache };
+      // Optimized images stay on each replica's disk: in the small shared
+      // cache they would push out pages. Next plans to turn this on by default.
+      if (atLeast(ctx.nextVersion, 16, 2) && config.images?.customCacheHandler === undefined) {
+        config.images = { ...(config.images ?? {}), customCacheHandler: false };
+      }
       cacheInstall = { projectDir: ctx.projectDir, deploymentId: config.deploymentId || null };
       changes.push({ id: 'cache-handler', message: 'Shared cache: cacheHandler and cacheHandlers use LAUNCHROOM_NEXT_CACHE_URL at runtime.' });
     }

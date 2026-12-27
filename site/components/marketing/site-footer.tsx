@@ -18,6 +18,7 @@ const columns = [
         title: 'Guides',
         links: [
             ...seoFamilies.map((f) => ({ href: f.path, label: f.navLabel })),
+            { href: '/case-study', label: 'Case study' },
             { href: '/cost-calculator', label: 'Cost calculator' },
             { href: '/questions', label: 'Questions' },
         ],
@@ -50,7 +51,7 @@ export function SiteFooter() {
                 <div className="flex flex-col items-start gap-4">
                     <Logo />
                     <p className="max-w-[30ch] text-sm text-muted-foreground">
-                        One place to deploy, on your own server. Free and open source.
+                        A managed platform on your own server. Free and open source.
                     </p>
                     <ThemeToggle />
                 </div>

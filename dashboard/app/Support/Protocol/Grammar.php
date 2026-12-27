@@ -16,6 +16,10 @@ final class Grammar
 
     public const string ACCESS_PREFIX_BODY = '[0-9a-f.:]{2,45}/[0-9]{1,3}';
 
+    public const string ASSET_VERSION = '/^[A-Za-z0-9_-]{1,128}$/D';
+
+    public const string ASSET_VERSION_BODY = '[A-Za-z0-9_-]{1,128}';
+
     public const string BACKUP_TAG = '/^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,128}$/D';
 
     public const string BACKUP_TAG_BODY = '[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9_.-]{1,128}';
@@ -260,7 +264,7 @@ final class Grammar
 
     public const string API_VERSION = 'launchroom.vantezzen.io/v1';
 
-    public const string BUILD_RECIPE = 'r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 rocket1 php1 nextjs3 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2';
+    public const string BUILD_RECIPE = 'r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 rocket1 php1 nextjs4 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2';
 
     public const string MESH_RANGE = '100.64.0.0/10';
 

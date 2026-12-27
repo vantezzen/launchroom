@@ -174,6 +174,41 @@
     --color-fd-ring: var(--signal);
 }
 
+/* A dark card on a light page: Tailwind resolves the --color-* tokens on :root, so they are set again here. */
+div.dark {
+    color-scheme: dark;
+    --color-frame: var(--frame);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-recessed: var(--recessed);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-faint: var(--faint);
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
+    --color-hover: var(--hover);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-map-land: var(--map-land);
+    --color-signal: var(--signal);
+    --color-signal-soft: var(--signal-soft);
+    --color-status-ok: var(--status-ok);
+    --color-status-ok-soft: var(--status-ok-soft);
+    --color-status-progress: var(--status-progress);
+    --color-status-progress-soft: var(--status-progress-soft);
+    --color-status-error: var(--status-error);
+    --color-status-error-soft: var(--status-error-soft);
+    --color-status-idle: var(--status-idle);
+    --color-diff-add: var(--diff-add);
+    --color-diff-remove: var(--diff-remove);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --shadow-card: var(--elevation-card);
+    --shadow-float: var(--elevation-float);
+}
+
 .dark #nd-sidebar {
     --color-fd-muted: var(--hover);
     --color-fd-secondary: var(--hover);
@@ -288,6 +323,23 @@
     }
 }
 
+:root {
+    /* Motion on the marketing pages: things enter with --lr-out and move with --lr-in-out. */
+    --lr-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --lr-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+@media (min-width: 768px) {
+    .lr-carry {
+        --lr-carry-x: -36%;
+        --lr-carry-y: -10%;
+    }
+}
+
+.lr-highlight {
+    color: var(--signal);
+}
+
 html > body[data-scroll-locked] {
     margin-right: 0px !important;
     --removed-body-scroll-bar-size: 0px !important;
@@ -342,7 +394,16 @@ html > body[data-scroll-locked] {
     opacity: 0;
 }
 
+/* The replay button takes its space from the start and shows once the picture has played. */
+.lr-replay {
+    visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+    .lr-moment[data-play] + .lr-replay {
+        visibility: visible;
+    }
+
     /* Drop a database: ghost → node lands → line draws → pill → "Connected". */
     .lr-moment[data-armed]:not([data-play]) :is(.lr-c-db, .lr-c-pill, .lr-c-connected) {
         opacity: 0;
@@ -447,6 +508,110 @@ html > body[data-scroll-locked] {
         animation: lr-move-bar 500ms cubic-bezier(0.645, 0.045, 0.355, 1) 2700ms both;
     }
 
+    /* Shared pieces: a result settles in, a line grows. --d is the delay. */
+    .lr-moment[data-armed]:not([data-play]) .lr-in {
+        opacity: 0;
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-grow-x {
+        transform: scaleX(0);
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-grow-y {
+        transform: scaleY(0);
+    }
+    .lr-moment[data-armed]:not([data-play]) :is(.lr-pop-in, .lr-from-left, .lr-swap-in, .lr-carried) {
+        opacity: 0;
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-swap-out {
+        opacity: 1;
+    }
+    .lr-moment[data-armed]:not([data-play]) :is(.lr-reveal-down, .lr-typed) {
+        clip-path: inset(0 100% 100% 0);
+    }
+    .lr-moment[data-play] .lr-in {
+        animation: lr-enter 480ms var(--lr-out) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-pop-in {
+        animation: lr-pop-in 280ms var(--lr-out) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-from-left {
+        animation: lr-from-left 480ms var(--lr-out) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-swap-in {
+        animation: lr-fade-in 200ms ease var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-swap-out {
+        animation: lr-fade-out 200ms ease var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-typed {
+        animation: lr-type 560ms steps(8, end) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-reveal-down {
+        animation: lr-reveal-down 520ms var(--lr-in-out) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-grow-x {
+        transform-origin: left;
+        animation: lr-draw-x 420ms var(--lr-in-out) var(--d, 0ms) both;
+    }
+    .lr-moment[data-play] .lr-grow-y {
+        transform-origin: top;
+        animation: lr-draw-y 420ms var(--lr-in-out) var(--d, 0ms) both;
+    }
+    .lr-bar {
+        transform-box: fill-box;
+        transform-origin: bottom;
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-bar {
+        transform: scaleY(0);
+    }
+    .lr-moment[data-play] .lr-bar {
+        animation: lr-draw-y 640ms var(--lr-out) var(--d, 0ms) both;
+    }
+
+    /* A database is carried from the list onto the canvas: cursor and card move as one. */
+    .lr-moment[data-play] .lr-carry {
+        animation: lr-carry 850ms var(--lr-in-out) 2500ms both;
+    }
+    .lr-moment[data-play] .lr-carried {
+        animation: lr-pop-in 240ms var(--lr-out) 2300ms both;
+    }
+    .lr-moment[data-play] .lr-carry-cursor {
+        animation: lr-carry-cursor 1900ms ease 2050ms both;
+    }
+
+    /* The hero's second line takes its colour once, from left to right. */
+    .lr-highlight {
+        background: linear-gradient(90deg, var(--signal) 50%, var(--foreground) 50%) 0 0 / 200% 100%;
+        background-clip: text;
+        color: transparent;
+        animation: lr-highlight 800ms var(--lr-in-out) 450ms both;
+    }
+
+    /*
+     * The story's thread follows the scroll: the line runs down its track, the
+     * tip leads it, and the label takes its outline when the tip arrives, near
+     * the middle of the screen.
+     */
+    @supports (animation-timeline: view()) {
+        .lr-thread {
+            view-timeline: --lr-thread block;
+        }
+        .lr-thread-line,
+        .lr-thread-tip {
+            transform-origin: top;
+            animation: lr-draw-y linear both;
+            animation-timeline: --lr-thread;
+            animation-range: cover 14% cover 48%;
+        }
+        .lr-thread-tip {
+            animation-name: lr-thread-tip;
+        }
+        .lr-thread-label {
+            animation: lr-thread-label linear both;
+            animation-timeline: --lr-thread;
+            animation-range: cover 46% cover 52%;
+        }
+    }
+
     /* A server joins: the line types → the tower switches on → the link draws → roles appear. */
     .lr-moment[data-armed]:not([data-play]) :is(.lr-j-tower, .lr-j-status, .lr-j-role, .lr-j-linklabel) {
         opacity: 0;
@@ -487,6 +652,60 @@ html > body[data-scroll-locked] {
     }
     .lr-moment[data-play] .lr-j-role {
         animation: lr-settle-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) 2700ms both;
+    }
+}
+
+@keyframes lr-enter {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+    }
+}
+
+@keyframes lr-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+}
+
+@keyframes lr-from-left {
+    from {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+}
+
+@keyframes lr-reveal-down {
+    from {
+        clip-path: inset(0 0 100% 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+
+/* The list is left of the canvas on wide screens and above it on phones. */
+@keyframes lr-carry {
+    from {
+        transform: translate(var(--lr-carry-x, 11%), var(--lr-carry-y, -85%));
+    }
+}
+
+@keyframes lr-carry-cursor {
+    from,
+    to {
+        opacity: 0;
+    }
+    12%,
+    82% {
+        opacity: 1;
+    }
+}
+
+@keyframes lr-highlight {
+    from {
+        background-position: 100% 0;
     }
 }
 
@@ -552,6 +771,20 @@ html > body[data-scroll-locked] {
 @keyframes lr-draw-x {
     from {
         transform: scaleX(0);
+    }
+}
+
+@keyframes lr-thread-tip {
+    from {
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes lr-thread-label {
+    from {
+        border-color: var(--border-strong);
+        color: var(--muted-foreground);
+        transform: scale(0.94);
     }
 }
 

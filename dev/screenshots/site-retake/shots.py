@@ -10,6 +10,8 @@ docker run --rm --network launchroom-dev_default --label launchroom.dev=true \
 Then: node site/scripts/import-screenshots.mjs <raw dir> (in the site node
 container). Security shots (security-*) are taken by dev/screenshots/security.
 """
+# canvas, database-backups, pitr, add-database: seed the demo team (demo.php), then its acme-store project
+# (demo-canvas.php, -backups, -layout, -deploy) and append the printed "acme.*" lines to seed.txt.
 import datetime
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
@@ -89,7 +91,9 @@ def a_add_database(page):
     page.get_by_role("button", name="Add").last.click(); page.wait_for_timeout(800)
     click_text(page, "Database", exact=True)
     page.wait_for_timeout(800)
-    page.get_by_text("MongoDB", exact=True).first.click(); page.wait_for_timeout(1200)
+    page.set_default_timeout(8000)
+    page.get_by_text("Relational, the default").first.click(); page.wait_for_timeout(600)
+    page.get_by_role("dialog").get_by_text("web", exact=True).first.click(); page.wait_for_timeout(800)
 
 
 def a_add_server_roles(page):
@@ -208,7 +212,6 @@ def a_logs(page):
 
 
 def a_pitr(page):
-    page.get_by_text("Any point in time", exact=True).first.click(); page.wait_for_timeout(1200)
     scroll_heading_top(page, "Point-in-time recovery", 200)
 
 
@@ -300,14 +303,14 @@ def a_promote(page):
 # id: (path, width, height, dpr, full_page, action)
 SHOTS = {
     "activity": ("/activity", 1440, 900, 2, False, None),
-    "add-database": (MONGO, 1440, 1000, 2, False, a_add_database),
+    "add-database": (demo_env("acme.web"), 1440, 1000, 2, False, a_add_database),
     "add-server": ("/servers/new", 1440, 998, 2, True, a_add_server),
     "add-server-roles": ("/servers/new", 1440, 900, 2, False, a_add_server_roles),
     "ai-dockerfile": (demo("landing.site", "/settings/build"), 1440, 900, 2, False, a_ai_dockerfile),
     "alerts": ("/settings/notifications", 1440, 900, 2, True, None),
     "api-tokens": ("/settings/api-tokens", 1440, 1000, 2, False, None),
     "backup-settings": ("/settings/backups", 1440, 900, 2, True, None),
-    "canvas": (SHOP, 1440, 900, 2, False, None),
+    "canvas": (demo_env("acme.web"), 1440, 900, 2, False, None),
     "canvas-alt": (ACME, 1440, 900, 2, False, None),
     "capabilities": (f"{JOBS}/s/{JOBS_WEB}/settings/advanced", 1440, 900, 2, False, a_capabilities),
     "cli-sign-in": ("CLI", 1440, 1010, 2, True, None),
@@ -319,7 +322,7 @@ SHOTS = {
     "console": (f"{P3}/s/{P3_NODE}/console", 1440, 1000, 2, False, a_console),
     "cron": (f"{JOBS}/s/{JOBS_CRON}/settings/schedule", 1440, 900, 2, False, None),
     "dashboard-domain": ("/settings/dashboard-domain", 1440, 900, 2, True, None),
-    "database-backups": (f"{PITR}/s/{PITR_DB}/settings/backups", 1440, 1000, 2, False, None),
+    "database-backups": (demo("acme.postgres", "/settings/backups"), 1440, 1000, 2, False, None),
     "database-browse": (f"{P3}/s/{P3_PG}/data", 1440, 1000, 2, False, a_data_browse),
     "database-data": (f"{P3}/s/{P3_PG}/data", 1440, 1000, 2, False, a_data_query),
     "deployment": (f"{SHOP}/d/dpl_01M59SM3EQGV7HDQX9E43ZVRNB", 1440, 900, 2, False, None),
@@ -333,7 +336,7 @@ SHOTS = {
     "metrics": (f"{SHOP}/metrics", 1440, 900, 2, True, a_metrics),
     "mtls": ("/settings/instance-security", 1440, 900, 2, True, None),
     "onboarding": ("/onboarding", 1440, 900, 2, False, None),
-    "pitr": (f"{PITR}/s/{PITR_DB}/settings/backups", 1440, 1000, 2, False, a_pitr),
+    "pitr": (demo("acme.postgres", "/settings/backups"), 1440, 1000, 2, False, a_pitr),
     "previews": ("/p/prj_01M5AVNP34QRTV484YQ4JK0MXC/previews", 1440, 900, 2, False, None),
     "private-network": ("/settings/network", 1440, 900, 2, True, None),
     "projects": ("/projects", 1440, 1211, 2, False, None),
@@ -459,7 +462,7 @@ def clean_page(page, sid, path):
         html = re.sub(r"\.shop-[a-z0-9]{6}\.localhost", ".shop.localhost", html)
         m = re.search(r'(<script data-page="app" type="application/json">)(.*?)(</script>)', html, re.S)
         if m:
-            data = json.loads(m.group(2)); data["props"]["version"] = "0.1.0-dev"  # as in the other pictures
+            data = json.loads(m.group(2)); data["props"]["version"] = "0.1.8"; data["props"]["onboardingProgress"] = None  # as in the other pictures
             PATCH.get(sid, lambda props: None)(data["props"])
             html = html[:m.start(2)] + json.dumps(data).replace("</", "<\\/") + html[m.end(2):]
         route.fulfill(response=r, body=html)

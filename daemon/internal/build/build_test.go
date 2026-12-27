@@ -345,7 +345,7 @@ func TestParseNextSummary(t *testing.T) {
 	c := &nextCapture{sink: sinkFunc(func(_ string, _ state.LogStream, text string) { got = append(got, text) })}
 	c.Line("build", state.StreamStdout, "#14 unrelated")
 	c.Line("build", state.StreamStdout, line)
-	info := c.result()
+	info, _ := c.result()
 	if info == nil || len(got) != 2 {
 		t.Fatalf("summary not captured (or line not forwarded): %v", got)
 	}
@@ -360,16 +360,16 @@ func TestParseNextSummary(t *testing.T) {
 		`{"v":1,"adapterVersion":"0.1.0","nextVersion":"16.4.2","routes":{"appPages":-1}}`,
 		`not json`,
 	} {
-		if parseNextSummary(bad) != nil {
+		if info, _ := parseNextSummary(bad, "/app"); info != nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
-	if info := parseNextSummary(`{"v":1,"adapterVersion":"0.1.0","nextVersion":"16.4.2","serverEntry":"../x","middlewareRuntime":"bad runtime!"}`); info == nil ||
+	if info, _ := parseNextSummary(`{"v":1,"adapterVersion":"0.1.0","nextVersion":"16.4.2","serverEntry":"../x","middlewareRuntime":"bad runtime!"}`, "/app"); info == nil ||
 		info.ServerEntry != "" || info.MiddlewareRuntime != "" {
 		t.Fatalf("invalid optional fields must be dropped: %+v", info)
 	}
 	// Adapter 0.3.0: whose cache handler; ignored without one or when unknown.
-	if info := parseNextSummary(`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":true,"cacheHandlerSource":"launchroom"}`); info == nil ||
+	if info, _ := parseNextSummary(`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":true,"cacheHandlerSource":"launchroom"}`, "/app"); info == nil ||
 		info.CacheHandlerSource != state.NextCacheHandlerLaunchroom {
 		t.Fatalf("cache handler source: %+v", info)
 	}
@@ -377,14 +377,42 @@ func TestParseNextSummary(t *testing.T) {
 		`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":false,"cacheHandlerSource":"own"}`,
 		`{"v":1,"adapterVersion":"0.3.0","nextVersion":"16.4.2","cacheHandler":true,"cacheHandlerSource":"someone"}`,
 	} {
-		if info := parseNextSummary(odd); info == nil || info.CacheHandlerSource != "" {
+		if info, _ := parseNextSummary(odd, "/app"); info == nil || info.CacheHandlerSource != "" {
 			t.Errorf("%s: %+v", odd, info)
 		}
 	}
 	stderr := &nextCapture{sink: sinkFunc(func(string, state.LogStream, string) {})}
 	stderr.Line("build", state.StreamStderr, line)
-	if stderr.result() != nil {
+	if info, _ := stderr.result(); info != nil {
 		t.Fatal("only stdout carries the summary")
+	}
+}
+
+func TestParseNextAssets(t *testing.T) {
+	parse := func(assets string) *state.AssetOutput {
+		t.Helper()
+		info, out := parseNextSummary(`{"v":1,"adapterVersion":"0.4.0","nextVersion":"16.5.3","deploymentId":"dpl_1","assets":`+assets+`}`, "/app/apps/web")
+		if info == nil {
+			t.Fatalf("summary dropped for %s", assets)
+		}
+		return out
+	}
+	got := parse(`{"dir":".next/standalone/apps/web/.next/static","path":"/shop/_next/static","headers":{"x-frame-options":"DENY"}}`)
+	if got == nil || got.Root != "/app/apps/web/.next/standalone/apps/web/.next/static" || got.Path != "/shop/_next/static" || got.Version != "dpl_1" || got.Headers["x-frame-options"] != "DENY" {
+		t.Fatalf("assets = %+v", got)
+	}
+	for _, bad := range []string{
+		`null`,
+		`{"dir":"../../etc","path":"/_next/static"}`,
+		`{"dir":".next/standalone/../../secrets","path":"/_next/static"}`,
+		`{"dir":"src","path":"/_next/static"}`,
+		`{"dir":".next/standalone/.next/static","path":"/"}`,
+		`{"dir":".next/standalone/.next/static","path":"/_next/static","headers":{"x-a":"{env.SECRET}"}}`,
+		`{"dir":".next/standalone/.next/static","path":"/_next/static","headers":{"set-cookie":"a=b"}}`,
+	} {
+		if out := parse(bad); out != nil {
+			t.Errorf("accepted %s: %+v", bad, out)
+		}
 	}
 }
 

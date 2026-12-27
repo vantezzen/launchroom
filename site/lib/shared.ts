@@ -2,9 +2,9 @@ import { createGetUrl } from 'fumadocs-core/source';
 
 export const appName = 'launchroom';
 export const siteUrl = 'https://launchroom.vantezzen.io';
-export const tagline = 'One place to deploy.';
+export const tagline = 'The comfort of a cloud host. On your server.';
 export const description =
-    'launchroom is a free, open-source deploy platform that runs on your own server. Deploy from git, add databases and previews, and add more servers with one command.';
+    'launchroom is a free, open-source, self-hosted PaaS for one server or several. Deploy from git, add databases and previews, and join more servers with one command.';
 
 export const docsRoute = '/docs';
 export const docsContentRoute = '/llms.mdx/docs';
@@ -29,6 +29,14 @@ const demoVideoUrl = process.env.NEXT_PUBLIC_LR_DEMO_VIDEO_URL ?? '';
 export const demoVideo: { src: string; poster?: string; title: string } | null = demoVideoUrl
     ? { src: demoVideoUrl, title: 'A server at home joins launchroom and takes its first build' }
     : null;
+
+/** The 30 second overview on YouTube: the button under the landing page's hero opens it. */
+export const overviewVideo = {
+    id: 'AbxMD7d4I5U',
+    title: 'launchroom in 30 seconds',
+    poster: '/video/overview.jpg',
+    length: '30 s',
+};
 
 /** The full walkthrough on YouTube: the landing page and the docs start page show it. */
 export const tutorialVideo = {

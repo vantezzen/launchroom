@@ -532,9 +532,9 @@ jobs:
         run: |
           set -euo pipefail
           vendor=../../daemon/internal/build/nextadapter
-          diff <(cd dist && ls ./*.js ./cache/*.mjs) <(cd "$vendor/assets/dist" && ls ./*.js ./cache/*.mjs) \
+          diff <(cd dist && ls ./*.js ./*.cjs ./cache/*.mjs) <(cd "$vendor/assets/dist" && ls ./*.js ./*.cjs ./cache/*.mjs) \
             || { echo "::error::vendored file list differs from dist/: run make next-adapter"; exit 1; }
-          for f in dist/*.js dist/cache/*.mjs; do
+          for f in dist/*.js dist/*.cjs dist/cache/*.mjs; do
             cmp "$f" "$vendor/assets/$f" || { echo "::error::$f differs from the vendored copy: run make next-adapter"; exit 1; }
           done
           (cd "$vendor/assets" && sha256sum -c ../SHA256SUMS)

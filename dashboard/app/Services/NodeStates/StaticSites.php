@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\NodeStates;
 
-use App\Data\Protocol\V1\StaticOutput;
+use App\Data\Protocol\V1\RouteAssets;
 use App\Data\Protocol\V1\StaticSiteSpec;
 use App\Enums\DeploymentStatus;
 use App\Models\Deployment;
@@ -24,6 +24,9 @@ final class StaticSites
 {
     /** Superseded static deployments per service whose files stay on the edges. */
     public const int RETAINED = 3;
+
+    /** NodeState.staticSites holds at most this many. */
+    public const int MAX_SITES = 1024;
 
     /**
      * The static deployments whose sites the edges keep, with what routes
@@ -87,20 +90,33 @@ final class StaticSites
 
     /**
      * The NodeState entries of $deployments, one per site (a promotion or a
-     * rollback of the same image shares it), ordered by id.
+     * rollback of the same image shares it), ordered by id, and of $assets
+     * (EdgeAssets). At most MAX_SITES: beyond it the oldest asset versions
+     * are left out, whose files the app or nobody serves then.
      *
      * @param  list<Deployment>  $deployments
+     * @param  array<int, list<Deployment>>  $assets  by service instance, newest first
      * @return list<StaticSiteSpec>
      */
-    public function specs(array $deployments): array
+    public function specs(array $deployments, array $assets = []): array
     {
         $sites = [];
+        $wanted = array_map(static fn (Deployment $deployment): array => [$deployment, $deployment->static_site, $deployment->plan?->summary?->static], $deployments);
 
-        foreach ($deployments as $deployment) {
-            $output = $deployment->plan?->summary?->static;
-            $site = $deployment->static_site;
+        for ($age = 0; $age < RouteAssets::MAX_VERSIONS; $age++) {
+            foreach ($assets as $versions) {
+                if (isset($versions[$age])) {
+                    $wanted[] = [$versions[$age], $versions[$age]->asset_site, $versions[$age]->plan?->summary?->assets];
+                }
+            }
+        }
 
-            if ($site === null || isset($sites[$site]) || ! $output instanceof StaticOutput || $deployment->image === null) {
+        foreach ($wanted as [$deployment, $site, $output]) {
+            if (count($sites) === self::MAX_SITES) {
+                break;
+            }
+
+            if ($site === null || isset($sites[$site]) || $output === null || $deployment->image === null) {
                 continue;
             }
 

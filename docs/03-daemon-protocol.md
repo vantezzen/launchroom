@@ -825,6 +825,10 @@ Feature `rateLimit`, announced while the running launchroom-caddy carries the la
 
 `mode` `block`|`log`; 1 to 8 unique rules, `prefix` a `routePathPrefix` (omitted: the whole route), `requests` 1 to 100,000, `windowSeconds` 1 to 3,600; `except` ≤ 16 unique prefixes. Refused on redirect, stopped, maintenance and client-certificate routes. Results ride in `RequestMetricSample.rateLimited`/`rateDetected` (§13.4 is unchanged). Semantics: [22](22-security-center.md) §6.8. The feature `cloudflareTrust` (no field) says the edge takes the visitor from `CF-Connecting-IP` on connections from Cloudflare's ranges ([05](05-networking-ingress.md) §4).
 
+#### Hashed files of an app (`RouteSpec.assets`, D171)
+
+Feature `edgeAssets`. `path` is a `routePathPrefix`; `versions` 1 to 6, newest first, unique, each `site` declared in `staticSites`, `version` the id in the build's asset URLs (`?dpl=`); `headers` ≤ 16 with the rules of `RouteSpec.headers`. Refused on stopped, maintenance, redirect, static and client-certificate routes. A file no version has goes to the app ([05](05-networking-ingress.md) §4.5). Without the feature the field and its sites are left out, and the app serves its files.
+
 #### Bot protection (`RouteSpec.botCheck`, `IngressSpec.botCheck`, D158)
 
 Feature `botCheck`, announced while the running launchroom-caddy carries the label `io.vantezzen.launchroom.botcheck=1` (also before a key arrives: the dashboard sends the key only to edges that announce it).

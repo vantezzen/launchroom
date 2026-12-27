@@ -363,7 +363,7 @@ func (m *Manager) Features() []state.DaemonFeature {
 		out = append(out, state.FeatureBotCheck)
 	}
 	if m.StaticReady() {
-		out = append(out, state.FeatureEdgeStatic)
+		out = append(out, state.FeatureEdgeStatic, state.FeatureEdgeAssets)
 	}
 	return out
 }
@@ -426,6 +426,11 @@ func (m *Manager) staticRoots(routes []Route, on bool) []Route {
 		if s := out[i].Spec.Static; s != nil {
 			sites = append(sites, s.Sites()...)
 		}
+		if a := out[i].Spec.Assets; a != nil {
+			for _, v := range a.Versions {
+				sites = append(sites, v.Site)
+			}
+		}
 		for _, p := range out[i].Spec.Paths {
 			if p.Static != nil {
 				sites = append(sites, p.Static.Sites()...)
@@ -443,10 +448,10 @@ func (m *Manager) staticRoots(routes []Route, on bool) []Route {
 	return out
 }
 
-// hasStatic reports whether any route serves a static site.
+// hasStatic reports whether any route serves files from the static volume.
 func hasStatic(routes []Route) bool {
 	for _, r := range routes {
-		if r.Spec.Static != nil || slices.ContainsFunc(r.Spec.Paths, func(p state.RoutePath) bool { return p.Static != nil }) {
+		if r.Spec.Static != nil || r.Spec.Assets != nil || slices.ContainsFunc(r.Spec.Paths, func(p state.RoutePath) bool { return p.Static != nil }) {
 			return true
 		}
 	}

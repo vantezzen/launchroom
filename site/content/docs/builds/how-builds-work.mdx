@@ -198,7 +198,7 @@ A service with several replicas updates one replica at a time: start a new repli
 
 A service that keeps data in a volume, and every database, stops the old version before the new one starts, because two copies can't safely share one data directory. Deploys of these services have a short downtime. For an app that handles two copies on its data, switch on **Two copies during a deploy** under Settings → Deploy → Rollout. See [scaling](/docs/projects/scaling).
 
-A stopping replica gets `SIGTERM` and time to finish its work before it is killed: 10 seconds for web services, 30 seconds for workers and cron jobs, or what the framework needs (60 seconds for Laravel queue workers, Horizon and Celery, 30 seconds for Sidekiq, GoodJob and Solid Queue). Change it under Settings → Deploy → Rollout → **Stop timeout**, up to 5 minutes.
+A stopping replica gets `SIGTERM` and time to finish its work before it is killed: 10 seconds for web services, 30 seconds for Next.js apps, workers and cron jobs, or what the framework needs (60 seconds for Laravel queue workers, Horizon and Celery, 30 seconds for Sidekiq, GoodJob and Solid Queue). Change it under Settings → Deploy → Rollout → **Stop timeout**, up to 5 minutes.
 
 ## Rollback
 

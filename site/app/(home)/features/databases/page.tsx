@@ -16,8 +16,8 @@ export default function Page() {
         <>
             <FeatureHero
                 label="Databases and backups"
-                title="Lose the server, keep everything."
-                lead="Add a database to the canvas and connect it to your app. Backups go to your own S3-compatible bucket, encrypted before they leave the server, and launchroom checks every week that they restore."
+                title="Databases with backups that restore."
+                lead="Add a database to the canvas and connect it to your app. launchroom backs it up every day to your own S3 bucket, encrypted before it leaves the server, and checks every week that the backup restores."
                 docsHref="/docs/databases/managed-databases"
                 visual={
                     <Screenshot
@@ -52,9 +52,16 @@ export default function Page() {
                     label="Point-in-time recovery"
                     title="Restore Postgres to the second."
                     reverse
-                    visual={<Screenshot id="pitr" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
+                    visual={
+                        <Screenshot
+                            id="pitr"
+                            caption={false}
+                            region={{ x: 579, y: 360, width: 778, height: 304 }}
+                            sizes="(min-width: 1024px) 700px, 100vw"
+                        />
+                    }
                     points={[
-                        'Changes are shipped every 30 seconds, plus a daily full backup',
+                        'Changes are shipped every 30 seconds, plus a daily full backup. Losing the server can cost about the last minute',
                         'Restore as a new database next to the old one, or in place',
                         'Move apps and domains to the restored copy in one step',
                     ]}
@@ -90,7 +97,14 @@ export default function Page() {
                     label="Data tab"
                     title="Look inside without a database client."
                     reverse
-                    visual={<Screenshot id="database-data" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
+                    visual={
+                        <Screenshot
+                            id="database-data"
+                            caption={false}
+                            sizes="(min-width: 1024px) 1400px, 200vw"
+                            region={{ x: 745, y: 300, width: 668, height: 608 }}
+                        />
+                    }
                     more={{ href: '/docs/observability/console-and-data', text: 'Console and Data' }}
                 >
                     Browse tables and run queries in the dashboard. It is read-only by default. Writes are allowed per

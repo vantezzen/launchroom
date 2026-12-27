@@ -1,7 +1,6 @@
 package state
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -649,6 +648,10 @@ type RouteSpec struct {
 	// client-certificate route; paths, protection, the firewall, rate
 	// limits, the allow-list and headers apply as on any route.
 	Static *RouteStatic `json:"static,omitzero" jsonschema:"nullable" lr:"feature=edgeStatic"`
+	// Assets serves the app's hashed files from the edge, the current and
+	// earlier versions' (D171, daemon feature edgeAssets). Only on routes
+	// that proxy to an app.
+	Assets *RouteAssets `json:"assets,omitzero" jsonschema:"nullable" lr:"feature=edgeAssets"`
 }
 
 // RouteProtection guards a route.
@@ -885,6 +888,7 @@ func (s *NodeState) Validate() error {
 		p := idx("routes", i)
 		r.validate(&e, p, wlSet)
 		r.validateStatic(&e, p, sites)
+		r.validateAssets(&e, p, sites)
 		routeIDs = append(routeIDs, r.ID)
 		allHosts = append(allHosts, r.Hosts...)
 	}
@@ -1190,24 +1194,7 @@ func (r RouteSpec) validate(e *errs, p string, workloads map[WorkloadID]bool) {
 	if len(r.Headers) > MaxRouteHeaders {
 		e.addf(p+".headers", "at most %d headers", MaxRouteHeaders)
 	}
-	for name, v := range r.Headers {
-		hp := fmt.Sprintf("%s.headers[%q]", p, truncate(string(name)))
-		e.check(hp, name)
-		if DeniedResponseHeader(string(name)) {
-			e.addf(hp, "launchroom sets or protects this header itself")
-		}
-		checkText(e, hp, v, maxHeaderValue)
-		for _, c := range v {
-			if c < 0x20 && c != '\t' || c == 0x7f {
-				e.addf(hp, "contains control characters")
-				break
-			}
-		}
-		if strings.ContainsAny(v, "{}") {
-			// Caddy would expand {placeholders} such as {env.*} in header values.
-			e.addf(hp, "must not contain { or }")
-		}
-	}
+	validateResponseHeaders(e, p, r.Headers)
 	if r.Protection != nil {
 		r.Protection.validate(e, p+".protection")
 	}

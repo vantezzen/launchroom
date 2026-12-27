@@ -306,7 +306,7 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	var next *nextCapture
 	buildSink := LogSink(sink)
 	if res.nextAdapter {
-		next = &nextCapture{sink: sink}
+		next = &nextCapture{sink: sink, appDir: path.Join("/app", res.appDir)}
 		buildSink = next
 	}
 	var patches *secpatch.Capture
@@ -329,8 +329,8 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	}
 	out.Image = img
 	if next != nil {
-		if info := next.result(); info != nil {
-			out.Summary.Next = info
+		if info, assets := next.result(); info != nil {
+			out.Summary.Next, out.Summary.Assets = info, assets
 		} else {
 			sink.Line("build", state.StreamStderr, "warning: the launchroom Next.js adapter reported no build summary (cached build step?)")
 		}
@@ -350,6 +350,8 @@ type resolved struct {
 	plan        []byte
 	steps       map[string]string
 	nextAdapter bool
+	// appDir is the app's folder under /app in the image (a workspace app; "" = /app).
+	appDir string
 	// dockerfile builds
 	dockerfileDir  string
 	dockerfileName string
@@ -611,6 +613,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 			}
 		}
 		if ws != nil {
+			r.appDir = ws.App
 			ws.patch(&preset.Plan)
 		}
 		if err := applyPatch(rp.result.Plan, preset.Plan); err != nil {
