@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
 
 test('login screen can be rendered', function (): void {
@@ -59,11 +58,13 @@ test('users can logout', function (): void {
 
 test('users are rate limited', function (): void {
     $user = User::factory()->create();
+    $attempt = fn (string $email) => $this->post(route('login.store'), ['email' => $email, 'password' => 'wrong-password']);
 
-    RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 5);
+    foreach (range(1, 5) as $ignored) {
+        $attempt($user->email)->assertSessionHasErrors('email');
+    }
 
-    $this->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'wrong-password',
-    ])->assertTooManyRequests();
+    // Another spelling of the address counts towards the same limit.
+    $attempt(strtoupper($user->email))->assertTooManyRequests();
+    $attempt('someone-else@example.com')->assertSessionHasErrors('email');
 });

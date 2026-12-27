@@ -1,13 +1,10 @@
 ---
 title: Attached disks and network storage
-# OPEN: set this to the day of the release.
 date: 2026-12-27
 summary: Attach more disks, connect network storage over NFS and move databases, Buckets and volumes between them. The Storage page shows which services use which disk.
 screenshot: storage
 tags: [Servers, Data]
 ---
-
-{/* OPEN before the release: the date above, and the version if the release notes name one. */}
 
 Until now, every service kept its data on its server's built-in disk. When a database filled that disk, you needed a larger server. You can now attach another disk or connect network storage, and move the database there.
 
@@ -18,6 +15,8 @@ Until now, every service kept its data on its server's built-in disk. When a dat
 The disks built into your servers have their own pages here too, with a link to the server.
 
 ## Before you update
+
+Storage is part of launchroom 0.2.0.
 
 - Storage needs a Linux server with **Docker 26 or newer**. Everything else in launchroom works as before on older versions. The Storage page says which servers need an update.
 - **Volumes you deleted that were still there are removed now.** launchroom couldn't delete some volumes, for example of services that had been moved between servers. You had already confirmed these deletions. Each server carries them out at its first start after the update.

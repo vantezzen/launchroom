@@ -33,7 +33,10 @@ ARG GO_IMAGE=golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d96179
 # PHP extensions on top of the FrankenPHP defaults (sodium ships with the base
 # image; install-php-extensions skips what exists). One list for base and
 # build-php, so the native build stages see the same platform as the image.
-ARG PHP_EXTENSIONS="pdo_pgsql pgsql redis sodium intl pcntl zip opcache bcmath"
+# redis comes from PECL, where a new release can break a build of the same
+# commit (6.4.0 did: the pinned image's installer enables its new phpser
+# option without the header it needs), so its version is pinned.
+ARG PHP_EXTENSIONS="pdo_pgsql pgsql redis-6.3.0 sodium intl pcntl zip opcache bcmath"
 
 FROM ${COMPOSER_IMAGE} AS composer
 FROM ${NODE_IMAGE} AS node

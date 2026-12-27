@@ -13,13 +13,13 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\LoginRateLimiter;
 use SensitiveParameter;
 
 final class FortifyServiceProvider extends ServiceProvider
@@ -82,11 +82,7 @@ final class FortifyServiceProvider extends ServiceProvider
     {
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
 
-        RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->string(Fortify::username())->toString()).'|'.$request->ip());
-
-            return Limit::perMinute(5)->by($throttleKey);
-        });
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)->by(resolve(LoginRateLimiter::class)->throttleKeyFor($request)));
 
         // Revealing values: 10/min per user and 20/min per IP (review L4).
         RateLimiter::for('secret-reveal', function (Request $request): array {
