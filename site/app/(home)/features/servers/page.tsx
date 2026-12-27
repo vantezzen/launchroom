@@ -1,18 +1,54 @@
-import type { Metadata } from 'next';
 import { PlatformStage } from '@/components/marketing/platform-stage';
 import { Screenshot } from '@/components/screenshot';
 import { ArchitectureDiagram } from '@/components/marketing/architecture';
-import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
+import { FactGrid, FeatureFooter, FeatureHero, type FeatureFaq } from '@/components/marketing/feature-page';
 import { FeatureRow, Section, SectionHeading } from '@/components/marketing/section';
 import { JoinMoment } from '@/components/marketing/moments';
 import { ServerView } from '@/components/marketing/showcase';
+import { featureMetadata } from '@/lib/feature-metadata';
 
-export const metadata: Metadata = {
-    title: 'Servers',
-    description:
-        'Run launchroom on one VPS and add more servers with one line each, including the machine at home. They connect themselves.',
-    alternates: { canonical: '/features/servers' },
-};
+export const metadata = featureMetadata(
+    '/features/servers',
+    'Multi-server hosting without Kubernetes',
+    'Start on one VPS and add servers with one command each. launchroom sets up the private network, the image registry and the routing between them.',
+);
+
+const faq: FeatureFaq[] = [
+    {
+        q: 'What happens when a server fails?',
+        a: 'About 90 seconds after the last contact, launchroom starts its apps without a volume on your other servers. Databases and apps with files belong to one server. You restore them on another one from their latest backup.',
+        more: { href: '/docs/servers/replace-a-server', text: 'Replace a server' },
+    },
+    {
+        q: 'Do I need Kubernetes or Docker Swarm?',
+        a: 'No. launchroom runs containers with Docker on each server and does the planning itself: which server builds, where an app runs and how requests get there. You don’t write any cluster configuration.',
+        more: { href: '/docs/how-it-works/architecture', text: 'Architecture' },
+    },
+    {
+        q: 'Can I install it on a server that already runs nginx or Docker Compose?',
+        a: 'Your containers and files stay as they are. launchroom needs ports 80 and 443, so nginx or another web server can’t use them at the same time. It can import your Compose apps. To try it without touching a running server, use a spare one.',
+        more: { href: '/docs/migrate/from-another-platform', text: 'Move existing apps' },
+    },
+    {
+        q: 'Is one server enough?',
+        a: 'Yes. One VPS runs the dashboard, the builds, your apps and their databases. Add a server when you want builds elsewhere, more capacity or a second way in for visitors.',
+    },
+    {
+        q: 'Which machines can join?',
+        a: 'Linux machines with an x86_64 or arm64 processor, such as a VPS, a mini PC or an old desktop. Macs with OrbStack, Docker Desktop or Colima can join too.',
+        more: { href: '/docs/servers/add-a-server', text: 'Requirements' },
+    },
+    {
+        q: 'Do I have to open ports or exchange SSH keys?',
+        a: 'No. A new server connects out to your launchroom, and launchroom sets up the encrypted private network. Only servers that receive visitors need ports 80 and 443.',
+        more: { href: '/docs/how-it-works/mesh', text: 'Private network' },
+    },
+    {
+        q: 'Do my apps stay online when the dashboard is down?',
+        a: 'Yes. Each server keeps its last instructions and continues to run and serve your apps. You can’t deploy or change settings until the dashboard is back.',
+        more: { href: '/docs/operations/when-the-dashboard-is-down', text: 'When the dashboard is down' },
+    },
+];
 
 export default function Page() {
     return (
@@ -94,7 +130,7 @@ export default function Page() {
                     ]}
                 />
             </Section>
-            <FeatureFooter current="/features/servers" />
+            <FeatureFooter current="/features/servers" faq={faq} />
         </>
     );
 }

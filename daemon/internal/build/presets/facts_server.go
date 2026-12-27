@@ -15,6 +15,7 @@ func gatherServerFacts(fsys fs.FS, f *Facts) {
 	gatherJVM(fsys, f)
 	gatherDotNet(fsys, f)
 	gatherRust(fsys, f)
+	gatherGo(fsys, f)
 	f.DockerfileWorkdir = dockerfileWorkdir(fsys)
 }
 

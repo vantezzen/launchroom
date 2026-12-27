@@ -37,6 +37,7 @@ const (
 	probeTimeout   = 20 * time.Second
 	freshFor       = 30 * time.Second
 	measureEvery   = 30 * time.Minute
+	sweepEvery     = time.Minute
 	measureShare   = 50 // measuring takes at most 1/50 of the time
 	emptyTimeout   = 6 * time.Hour
 	measureTimeout = 2 * time.Hour

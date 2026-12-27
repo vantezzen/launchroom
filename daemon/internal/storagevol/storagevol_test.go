@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
 
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
@@ -166,7 +167,7 @@ func TestCapabilities(t *testing.T) {
 		storagevol.VerbCheck: {"CHOWN"},
 	} {
 		h := storagevol.Helper{Image: "x", Server: "srv_01J9Z8X7W6V5T4S3R2Q1P0N9M8", Storage: "sto_01J9Z8X7W6V5T4S3R2Q1P0N9M8", HostDevice: "/dev/sdb",
-			Command: storagevol.Command{Verb: v, Pass: state.CopyLive}}
+			Command: storagevol.Command{Verb: v, Pass: state.CopyLive, Disk: state.StorageDevice{Device: "8:16"}}}
 		switch v {
 		case storagevol.VerbCopy:
 			h.Source, h.Target = place, place
@@ -183,8 +184,13 @@ func TestCapabilities(t *testing.T) {
 		if !slices.Equal(hc.CapAdd, want) || !hc.ReadonlyRootfs || hc.NetworkMode != "none" || !cfg.NetworkDisabled {
 			t.Errorf("%s: %+v", v, hc)
 		}
-		if (v == storagevol.VerbFormat) != (len(hc.Devices) == 1 && hc.Devices[0].CgroupPermissions == "rw") {
-			t.Errorf("%s: device rights %+v", v, hc.Devices)
+		// Only format gets the server's own device node, and only that disk.
+		own := len(hc.Mounts) == 1 && hc.Mounts[0].Type == mount.TypeBind && hc.Mounts[0].Source == "/dev/sdb" && hc.Mounts[0].Target == storagevol.Device
+		if (v == storagevol.VerbFormat) != (own && slices.Equal(hc.DeviceCgroupRules, []string{"b 8:16 rw"})) {
+			t.Errorf("%s: mounts %+v, device rules %q", v, hc.Mounts, hc.DeviceCgroupRules)
+		}
+		if (v == storagevol.VerbIdentify) != (len(hc.Devices) == 1 && hc.Devices[0].CgroupPermissions == "r") {
+			t.Errorf("%s: devices %+v", v, hc.Devices)
 		}
 		// What Docker hands back after a JSON round trip is still the helper.
 		raw, _ := json.Marshal(hc)

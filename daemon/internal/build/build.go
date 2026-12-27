@@ -522,8 +522,10 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 	prePlan := presets.ResolvePrePlan(facts, string(bs.Preset), disabled)
 	for _, env := range []map[string]string{presets.PlanEnv(facts), prePlan.RailpackEnv} {
 		for k, v := range env {
-			if _, set := rpEnv[k]; !set {
+			if own, set := rpEnv[k]; !set {
 				rpEnv[k] = v
+			} else if k == presets.RailpackPackages {
+				rpEnv[k] = presets.MergePackages(own, v)
 			}
 		}
 	}
@@ -692,8 +694,16 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 	}
 	p := state.Port(port)
 	s.Port = &p
-	if rp.info.Provider == "node" && b.o.Resources != nil {
-		limitNodeBuild(rp.result.Plan, b.o.Resources(), job.Env)
+	if b.o.Resources != nil {
+		switch resources := b.o.Resources(); rp.info.Provider {
+		case "node":
+			limitNodeBuild(rp.result.Plan, "build", resources, job.Env)
+		case "rust":
+			limitCargoBuild(rp.result.Plan, resources, job.Env)
+			fallthrough
+		default:
+			limitNodeBuild(rp.result.Plan, frontendStep, resources, job.Env)
+		}
 	}
 	if len(job.Inputs.SecurityPatches) > 0 {
 		r.secPlan = b.patchDependencies(rp, job, planDir, sink)

@@ -1,0 +1,10 @@
+---
+title: Formatting a new disk works on all servers
+date: 2026-12-27
+summary: Setting up a blank disk could fail with "The disk isn’t there any more." although it was connected and formatted.
+tags: [Servers, Data]
+---
+
+launchroom formats a blank disk before it stores data on it. On most servers Linux didn't notice the new file system, and the setup ended with "The disk isn’t there any more."
+
+This is fixed. If a disk of yours is in this state, update launchroom and click **Try again** on the storage. The disk isn't formatted a second time.

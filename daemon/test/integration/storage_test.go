@@ -44,6 +44,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/storage"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 )
 
 // Storages (D170) on small loop disks of this dind's own: every device the
@@ -150,6 +151,47 @@ func (d *loopDisk) link(t *testing.T) {
 	if err := os.Symlink("../../"+d.name, l); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// udev links the disk by uuid the way the real one does: only once this
+// server's own device node was closed after writing, never for a copy of the
+// node in a container.
+func (d *loopDisk) udev(t *testing.T, uuid state.FilesystemUUID) {
+	t.Helper()
+	d.uuid = uuid
+	want, err := hex.DecodeString(strings.ReplaceAll(string(uuid), "-", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.InotifyAddWatch(fd, "/dev/"+d.name, unix.IN_CLOSE_WRITE); err != nil {
+		t.Fatal(err)
+	}
+	events := os.NewFile(uintptr(fd), "inotify") //nolint:gosec // a descriptor
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for buf := make([]byte, 4096); ; {
+			if _, err := events.Read(buf); err != nil {
+				return
+			}
+			got := make([]byte, len(want))
+			node, err := os.Open("/dev/" + d.name)
+			if err != nil {
+				continue
+			}
+			_, err = node.ReadAt(got, 1024+0x68) // ext4's s_uuid
+			_ = node.Close()
+			if err == nil && bytes.Equal(got, want) {
+				d.link(t)
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() { _ = events.Close(); <-done })
 }
 
 func (d *loopDisk) detach(t *testing.T) {
@@ -491,9 +533,7 @@ func (d *loopDisk) formatSpec() *state.StorageSetupSpec {
 func (s *storageEnv) format(t *testing.T, d *loopDisk) state.StorageSpec {
 	t.Helper()
 	spec := d.formatSpec()
-	// udev creates the link as soon as the filesystem exists.
-	d.uuid = spec.Storage.UUID
-	d.link(t)
+	d.udev(t, spec.Storage.UUID)
 	res, err := s.m.Setup(t.Context(), spec)
 	if err != nil || res.Marker == nil || res.Marker.Storage != spec.Storage.ID {
 		t.Fatalf("format: %+v %v", res, err)
@@ -635,6 +675,19 @@ func TestStorageSetup(t *testing.T) {
 	if res, err := s.m.Setup(ctx, &state.StorageSetupSpec{Action: state.StorageCreate, Storage: sto}); err != nil {
 		t.Errorf("repeated: %+v %v", res, err)
 	}
+	// A disk that was formatted while the server missed it (up to 0.2.0): the
+	// next try only opens it, and that is enough for the server to notice.
+	missed := newLoopDisk(t, 600<<20)
+	s.c.Files = append(s.c.Files, missed.file)
+	s.restart(t)
+	old := missed.formatSpec()
+	if out, err := exec.CommandContext(ctx, "mkfs.ext4", "-q", "-U", string(old.Storage.UUID), "-L", "launchroom", "/dev/"+missed.name).CombinedOutput(); err != nil { //nolint:gosec,forbidigo // the test's own loop disk
+		t.Fatalf("%v %s", err, out)
+	}
+	missed.udev(t, old.Storage.UUID)
+	if res, err := s.m.Setup(ctx, old); err != nil || res.Marker == nil {
+		t.Errorf("a disk the server missed: %+v %v", res, err)
+	}
 	other := sto
 	other.ID = state.StorageID(randomID("sto"))
 	if res, err := s.m.Setup(ctx, &state.StorageSetupSpec{Action: state.StorageCreate, Storage: other}); err == nil || res == nil || res.Refusal != state.SetupMarkerExists {
@@ -689,6 +742,45 @@ func TestStorageIdentifyUnmounted(t *testing.T) {
 			t.Fatalf("%+v", s.m.Report(t.Context()))
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// A guard that was killed leaves its probe behind, created and not started.
+// It holds the storage's volume until launchroomd removes it.
+func TestStorageLeftoverProbe(t *testing.T) {
+	d := newLoopDisk(t, 600<<20)
+	s := setupStorage(t, d)
+	ctx := t.Context()
+	sto := s.format(t, d)
+	h := storagevol.Helper{
+		Image: state.ImageRef(names.StorageToolsImage + "@" + s.c.Digest), Server: s.serverID, Storage: sto.ID,
+		Command: storagevol.Command{Verb: storagevol.VerbProbe},
+	}
+	cfg, hc, err := h.Container()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.engine.CreateContainer(ctx, &docker.ContainerCreate{Name: h.NewName(), Config: cfg, HostConfig: hc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.engine.RemoveContainer(context.Background(), id) })
+	volume := names.StorageVolume(sto.ID)
+	if err := s.engine.RemoveVolume(ctx, volume); err == nil {
+		t.Fatal("the leftover doesn't hold the volume")
+	}
+	r := &storage.Runner{Docker: s.engine, Server: s.serverID, Digest: s.c.Digest, Log: slog.New(slog.DiscardHandler), LeftoverAfter: time.Second}
+	r.SweepProbes(ctx)
+	if _, err := s.engine.InspectContainer(ctx, id); err != nil {
+		t.Fatalf("removed at first sight: %v", err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	r.SweepProbes(ctx)
+	if _, err := s.engine.InspectContainer(ctx, id); !errors.Is(err, docker.ErrNotFound) {
+		t.Fatalf("still there: %v", err)
+	}
+	if err := s.engine.RemoveVolume(ctx, volume); err != nil {
+		t.Fatalf("the volume can't be removed: %v", err)
 	}
 }
 
@@ -1184,8 +1276,7 @@ func TestStorageSetupKilled(t *testing.T) {
 	d := newLoopDisk(t, 4<<30)
 	s := setupStorage(t, d)
 	spec := d.formatSpec()
-	d.uuid = spec.Storage.UUID
-	d.link(t)
+	d.udev(t, spec.Storage.UUID)
 	c := s.c
 	c.Setup = spec
 	killed := s.kill(t, c, s.helperRuns("format"))

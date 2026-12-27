@@ -53,6 +53,31 @@ type PlanPatch struct {
 	// just these paths (relative to the app directory). Runtime layers such
 	// as the mise toolchain stay.
 	DeployOnly []string
+	// Frontend builds the app's JavaScript assets in a step of their own,
+	// before the "build" step compiles the server (Laravel Rust and Go).
+	Frontend *FrontendBuild
+	// SkipDependencyCompile drops the Rust provider's compile of the bare
+	// dependencies: its result never reaches the build step, so every
+	// dependency would be compiled twice.
+	SkipDependencyCompile bool
+	// PrependBuildCommands are shell commands run before the "build" step's own.
+	PrependBuildCommands []string
+}
+
+// FrontendBuild is an app's asset build with Node.js. Only Output leaves its
+// step: node_modules never reaches the runtime image.
+type FrontendBuild struct {
+	// Manifests are copied before the install, so the install stays cached
+	// while only sources change. Empty copies the whole app first (install
+	// scripts may read any file).
+	Manifests []string
+	Install   string
+	Build     string
+	// CacheName and CacheDir name the package manager's download cache ("" = none).
+	CacheName string
+	CacheDir  string
+	// Output is the folder (relative to the app) the server build takes over.
+	Output string
 }
 
 // Effect is the contribution of one decision.
@@ -113,7 +138,7 @@ type Preset interface {
 
 // All returns the presets in matching order (most specific first).
 func All() []Preset {
-	ps := []Preset{laravel{}, symfony{}, rails{}, phoenix{}, django{}, pythonASGI{}, jvm{}, dotnet{}, rocket{}, phpPlain{}}
+	ps := []Preset{laravel{}, symfony{}, rails{}, phoenix{}, django{}, pythonASGI{}, jvm{}, dotnet{}, laravelRust{}, laravelGo{}, rocket{}, phpPlain{}}
 	ps = append(ps, javascriptPresets()...)
 	return append(ps, staticSPA{}, staticFiles{}, nodeServer{})
 }
@@ -300,6 +325,11 @@ func merge(dst *Effect, src Effect) {
 	if src.Plan.DeployOnly != nil {
 		dst.Plan.DeployOnly = slices.Clone(src.Plan.DeployOnly)
 	}
+	if src.Plan.Frontend != nil {
+		dst.Plan.Frontend = src.Plan.Frontend
+	}
+	dst.Plan.SkipDependencyCompile = dst.Plan.SkipDependencyCompile || src.Plan.SkipDependencyCompile
+	dst.Plan.PrependBuildCommands = append(dst.Plan.PrependBuildCommands, src.Plan.PrependBuildCommands...)
 	dst.RuntimeEnv = mergeMap(dst.RuntimeEnv, src.RuntimeEnv)
 	dst.Processes = append(dst.Processes, src.Processes...)
 	if src.ReleaseCommand != nil {

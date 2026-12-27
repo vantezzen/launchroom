@@ -100,7 +100,8 @@ export function DatabasePicker({
     const isOn = (engine: string) =>
         databases.some((db) => db.engine === engine && db.selected);
     const php = frameworks.some((framework) =>
-        /laravel|php|symfony/i.test(framework),
+        // Laravel Rust and Laravel Go bring their drivers in the binary.
+        /laravel(?![ -](rust|go))|php|symfony/i.test(framework),
     );
 
     const toggle = (engine: Engine) => {

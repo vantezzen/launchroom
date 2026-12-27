@@ -8973,6 +8973,27 @@ perDayMb: number,
 freeMb: number,
 daysLeft: number,
 };
+export type DiskGrowerData = {
+instanceId: string,
+name: string,
+detail: string,
+perDayMb: number,
+href: string,
+};
+export type DiskGrowthData = {
+disk: string,
+totalMb: number,
+points: App.Data.Servers.DiskGrowthPointData[],
+perDayMb: number | null,
+service: string | null,
+servicePerDayMb: number | null,
+serviceGrows: boolean,
+};
+export type DiskGrowthPointData = {
+at: string,
+usedMb: number,
+serviceMb: number | null,
+};
 export type DiskVolumeData = {
 id: string,
 label: string,

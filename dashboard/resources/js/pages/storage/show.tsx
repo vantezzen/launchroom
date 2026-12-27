@@ -6,7 +6,14 @@ import { index, show } from '@/routes/storage';
 type PageData = App.Data.Storage.StorageShowPageData;
 
 /** One storage (D170): how full it is, who uses it, how fast it is, and its old copies. */
-export default function StorageShow({ page }: { page: PageData }) {
+export default function StorageShow({
+    page,
+    growth,
+}: {
+    page: PageData;
+    /** Deferred. */
+    growth?: App.Data.Servers.DiskGrowthData | null;
+}) {
     const { storage } = page;
     const busy =
         page.moves.length > 0 ||
@@ -23,7 +30,7 @@ export default function StorageShow({ page }: { page: PageData }) {
         <>
             <Head title={storage.name} />
             <StorageLive teamId={page.teamId} busy={busy} />
-            <StorageDetail page={page} />
+            <StorageDetail page={page} growth={growth} />
         </>
     );
 }

@@ -209,6 +209,7 @@ Frameworks read their address from their own variables. The preset names them, a
 | Django, FastAPI, Flask, Litestar | `FORWARDED_ALLOW_IPS` |
 | Phoenix | `PHX_HOST` from `DOMAIN` |
 | NextAuth 4 | `NEXTAUTH_URL` from `PUBLIC_URL` |
+| Laravel Rust, Laravel Go | `APP_URL`, and `SERVER_PORT` from `PORT` |
 | Rocket | `ROCKET_PORT` from `PORT` |
 
 Allowed-hosts lists hold the service's domains, its slug and `localhost`. Trusted proxies are the addresses launchroom's proxy connects from. Workers and cron jobs get the same values as their app. A service without a domain gets none of the domain-based values. A variable you set with the same key always wins, and **Settings → Build** lists these under "Set for each environment from its address".

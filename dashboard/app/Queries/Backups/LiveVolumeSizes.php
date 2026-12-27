@@ -51,11 +51,41 @@ final class LiveVolumeSizes
                 continue;
             }
 
-            foreach ($breakdown->volumes as $usage) {
-                // An old copy has its volume's id and another name (D170): it never counts as the volume.
-                if (! $usage->retired && ($usage->name === null || ($names[$usage->id] ?? null) === $usage->name)) {
-                    $out[$usage->id] = $usage->sizeMb * self::MIB;
-                }
+            $out = [...$out, ...self::read($breakdown, $names)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The same from one server's measurement.
+     *
+     * @param  iterable<Volume>  $volumes
+     * @return array<string, int> volume public id => bytes
+     */
+    public static function in(DiskBreakdownData $breakdown, iterable $volumes): array
+    {
+        $names = [];
+
+        foreach ($volumes as $volume) {
+            $names[$volume->public_id] = $volume->dockerName();
+        }
+
+        return self::read($breakdown, $names);
+    }
+
+    /**
+     * @param  array<string, string>  $names  volume public id => Docker name
+     * @return array<string, int>
+     */
+    private static function read(DiskBreakdownData $breakdown, array $names): array
+    {
+        $out = [];
+
+        foreach ($breakdown->volumes as $usage) {
+            // An old copy has its volume's id and another name (D170): it never counts as the volume.
+            if (! $usage->retired && ($usage->name === null || ($names[$usage->id] ?? null) === $usage->name)) {
+                $out[$usage->id] = $usage->sizeMb * self::MIB;
             }
         }
 

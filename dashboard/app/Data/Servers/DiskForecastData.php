@@ -28,8 +28,9 @@ final class DiskForecastData extends Data
         };
     }
 
-    public function sentence(): string
+    /** @param  string  $disk  what "It" is, when the sentence before is about something else */
+    public function sentence(string $disk = 'It'): string
     {
-        return 'It grew by about '.DiskSize::text($this->perDayMb).' a day recently and has '.DiskSize::text($this->freeMb).' left.';
+        return $disk.' grew by about '.DiskSize::text($this->perDayMb).' a day recently and has '.DiskSize::text($this->freeMb).' left.';
     }
 }

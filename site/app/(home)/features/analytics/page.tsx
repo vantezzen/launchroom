@@ -1,32 +1,66 @@
-import type { Metadata } from 'next';
+import { EdgeReduction, regions, ShotFrame } from '@/components/marketing/insights';
+import { ProductionTraffic } from '@/components/marketing/reasons';
+import { FactGrid, FeatureFooter, FeatureHero, type FeatureFaq } from '@/components/marketing/feature-page';
+import { FeatureRow, Section } from '@/components/marketing/section';
 import { Screenshot } from '@/components/screenshot';
-import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
-import { EdgeReduction, regions } from '@/components/marketing/insights';
-import { FeatureRow, Section, SectionHeading } from '@/components/marketing/section';
-import { ServerView } from '@/components/marketing/showcase';
+import { featureMetadata } from '@/lib/feature-metadata';
 
-export const metadata: Metadata = {
-    title: 'Analytics and metrics',
-    description:
-        'Request analytics per service and project without a tracking script: requests by status, top paths, referrers and clients, counted on your own server. Plus server and service metrics, searchable logs and alerts.',
-    alternates: { canonical: '/features/analytics' },
-};
+export const metadata = featureMetadata(
+    '/features/analytics',
+    'Web analytics without cookies or a script',
+    'See requests, top pages, referrers and errors for every app on your server. No tracking script and no cookies. Metrics, logs and alerts included.',
+);
+
+const faq: FeatureFaq[] = [
+    {
+        q: 'How does it work without a script?',
+        a: 'Every request passes through launchroom’s web server before it reaches your app. launchroom counts it there. Your pages don’t load anything extra, and ad blockers have nothing to block.',
+        more: { href: '/docs/observability/analytics', text: 'Analytics' },
+    },
+    {
+        q: 'Can I use it for a site that isn’t hosted with launchroom?',
+        a: 'No. launchroom counts requests to the apps it runs. A site on another server needs to move to launchroom first.',
+        more: { href: '/migrate', text: 'Move to launchroom' },
+    },
+    {
+        q: 'Do I need a cookie banner?',
+        a: 'launchroom’s analytics set no cookies and store no IP addresses. Whether you need a banner depends on what else your pages load and on the law in your country.',
+    },
+    {
+        q: 'Which personal data is stored?',
+        a: 'No IP addresses, no cookies, no full addresses with query strings and no browser details. launchroom keeps the path, the status, the site the visitor came from and whether it was a browser or a bot.',
+        more: { href: '/docs/observability/analytics#privacy', text: 'Privacy' },
+    },
+    {
+        q: 'Does it replace Google Analytics, Umami or Plausible?',
+        a: 'It shows traffic, not people. There are no unique visitors, sessions, countries or custom events. If you need those, you can run Umami or Plausible on the same server.',
+        more: { href: '/self-host/umami', text: 'Self-host Umami' },
+    },
+    {
+        q: 'How long is the data kept?',
+        a: 'Request counts for a year. Pages and referrers for 90 days. You can change how long pages and referrers are kept.',
+    },
+    {
+        q: 'Do I still need Grafana?',
+        a: 'Not for the load of your servers and apps, their logs and alerts. If you want your own metrics and dashboards, you can run Grafana as an app.',
+        more: { href: '/self-host/grafana', text: 'Self-host Grafana' },
+    },
+];
 
 export default function Page() {
     return (
         <>
             <FeatureHero
                 label="Analytics and metrics"
-                title="See your traffic without a tracking script."
-                lead="launchroom counts requests where they enter your server. Every service and project gets requests per hour by status, its top paths, referrers and clients, next to the load, logs and alerts of your servers. Nothing to install, nothing to add to your app."
+                title="Web analytics without a tracking script."
+                lead="launchroom hosts your sites and counts every request as it arrives. No script, no cookies, and nothing to add to your pages."
                 docsHref="/docs/observability/analytics"
+                framed={false}
                 visual={
-                    <Screenshot
+                    <ShotFrame
                         id="analytics-service"
-                        preload
-                        caption={false}
-                        sizes="(min-width: 1200px) 1180px, 100vw"
-                        frameless
+                        region={regions.analyticsTop}
+                        phoneRegion={regions.analyticsPhone}
                     />
                 }
             />
@@ -34,182 +68,122 @@ export default function Page() {
                 <FeatureRow
                     id="privacy-title"
                     label="Privacy"
-                    title="Counted at the edge, without addresses or cookies."
+                    title="Only what you need to know."
                     visual={<EdgeReduction />}
-                    points={[
-                        'No IP addresses, locations, cookies or full user agents',
-                        'Query strings are cut before the line leaves the proxy',
-                        'IDs, UUIDs and tokens in paths become :id',
-                        'No script in your pages and nothing to set up',
-                    ]}
-                    more={{ href: '/docs/observability/analytics', text: 'Analytics' }}
+                    points={['Counted on your own server', 'IDs in paths become :id', 'Bots are counted separately']}
+                    more={{ href: '/docs/observability/analytics#privacy', text: 'What is stored' }}
                 >
-                    The proxy in front of your apps already sees every request. launchroom reduces each one to its path,
-                    status, the host of the referrer and whether it came from a browser or a bot, and counts them per 10
-                    minutes on your server.
+                    IP addresses, cookies and tracking parameters are removed before anything is counted. The
+                    crossed-out parts are never stored.
                 </FeatureRow>
             </Section>
             <Section labelledBy="paths-title">
                 <FeatureRow
                     id="paths-title"
-                    label="Per service"
-                    title="Which paths get the traffic, and which fail."
+                    label="Traffic"
+                    title="Top pages, referrers and errors."
                     wide
                     visual={
-                        <Screenshot
+                        <ShotFrame
                             id="analytics-service"
-                            caption={false}
                             region={regions.analyticsLists}
-                            sizes="(min-width: 1200px) 1180px, 100vw"
+                            phoneRegion={{ x: 272, y: 800, width: 740, height: 510 }}
                         />
                     }
                     points={[
-                        'Top paths with their share of 4xx and 5xx responses',
-                        'Referrers by host, and how much traffic comes from bots',
-                        'Day, week or month, with the change against the period before',
-                    ]}
-                >
-                    Open a project’s Analytics tab, or narrow it to one service. A broken route or a bot probing for
-                    /wp-login.php stands out in the list.
-                </FeatureRow>
-            </Section>
-            <Section tone="frame" labelledBy="team-title">
-                <FeatureRow
-                    id="team-title"
-                    label="Team overview"
-                    title="Every project in one view."
-                    wide
-                    visual={
-                        <Screenshot
-                            id="analytics-overview"
-                            caption={false}
-                            region={{ x: 272, y: 340, width: 1146, height: 880 }}
-                            sizes="(min-width: 1200px) 1180px, 100vw"
-                        />
-                    }
-                    points={[
-                        'Requests per hour stacked by project',
-                        'Share, change and error rate per project',
-                        'The busiest paths across all projects',
-                        'A 24-hour chart on every project card',
+                        'Hour, day, week or month',
+                        'For one app, a project or the whole team',
+                        'Compared with the period before',
                     ]}
                     more={{ href: '/docs/observability/analytics', text: 'Analytics' }}
                 >
-                    Analytics in the sidebar adds up every project of your team. Select one to see its paths, then a
-                    service.
+                    See which pages people open, which sites send them and which pages return errors.
+                </FeatureRow>
+            </Section>
+            <Section tone="frame" labelledBy="own-title">
+                <FeatureRow
+                    id="own-title"
+                    label="In production"
+                    title="It counted 234 million requests for us."
+                    reverse
+                    visual={<ProductionTraffic />}
+                    more={{ href: '/case-study', text: 'Read the case study' }}
+                >
+                    These are our own projects on one €12 server. The chart shows the numbers from launchroom’s
+                    Analytics page.
                 </FeatureRow>
             </Section>
             <Section labelledBy="metrics-title">
                 <FeatureRow
                     id="metrics-title"
                     label="Metrics"
-                    title="Latency and errors next to every deploy."
+                    title="Response times and load for every app."
                     wide
                     visual={
-                        <Screenshot
+                        <ShotFrame
                             id="metrics"
-                            caption={false}
-                            region={{ x: 0, y: 0, width: 1440, height: 1030 }}
-                            sizes="(min-width: 1200px) 1180px, 100vw"
+                            region={{ x: 272, y: 84, width: 1146, height: 916 }}
+                            phoneRegion={{ x: 272, y: 84, width: 560, height: 500 }}
                         />
                     }
                     points={[
-                        'Requests, status codes, latency percentiles and bandwidth per route',
-                        'CPU and memory per service and replica',
-                        'A marker for every deploy on every chart',
+                        'Requests, errors, latency and bandwidth',
+                        'CPU and memory for each app and copy',
+                        'Also for every server',
                     ]}
                     more={{ href: '/docs/observability/metrics', text: 'Metrics' }}
                 >
-                    The Metrics tab shows how a service behaves: latency, errors and resources, with the deploy that
-                    came before a change.
+                    See how fast each app answers and how much CPU and memory it uses.
                 </FeatureRow>
             </Section>
-            <Section tone="frame" labelledBy="servers-title">
-                <SectionHeading id="servers-title" label="Servers" title="All the load, in one view.">
-                    The servers page shows the combined load of your servers, where they are and how they connect. Each
-                    server page lists the services running on it with their CPU and memory.
-                </SectionHeading>
-                <ServerView className="mt-12" />
-            </Section>
-            <Section labelledBy="logs-title">
+            <Section tone="frame" labelledBy="logs-title">
                 <FeatureRow
                     id="logs-title"
                     label="Logs"
-                    title="One search across every service."
-                    visual={<Screenshot id="logs" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
-                    points={[
-                        'Build and runtime logs, live or from the past',
-                        'A histogram with deploy markers, filters by level, service and environment',
-                        'Retention you choose per environment',
-                    ]}
-                    more={{ href: '/docs/observability/logs', text: 'Logs' }}
-                >
-                    Search a project, an environment or the whole team. The histogram shows when errors started, and the
-                    deploy marker next to it shows which release came before.
-                </FeatureRow>
-            </Section>
-            <Section tone="frame" labelledBy="alerts-title">
-                <FeatureRow
-                    id="alerts-title"
-                    label="Alerts"
-                    title="Hear about it where you work."
-                    reverse
+                    title="One search for all logs."
+                    wide
                     visual={
-                        <Screenshot
-                            id="alerts"
-                            caption={false}
-                            region={{ x: 0, y: 0, width: 1440, height: 1100 }}
-                            sizes="(min-width: 1024px) 700px, 100vw"
+                        <ShotFrame
+                            id="logs"
+                            region={{ x: 258, y: 222, width: 1174, height: 540 }}
+                            phoneRegion={{ x: 938, y: 222, width: 494, height: 540 }}
                         />
                     }
                     points={[
-                        'Failed deploys, unreachable servers, error rates, full disks, failed backups',
-                        'Vulnerabilities that need action and a web firewall that stopped',
-                        'Email, Slack, Discord and signed webhooks',
+                        'Build and runtime logs, live or from the past',
+                        'Filters for level, environment and deployment',
+                        'You choose how long they are kept',
                     ]}
-                    more={{ href: '/docs/observability/alerts', text: 'Alerts' }}
+                    more={{ href: '/docs/observability/logs', text: 'Logs' }}
                 >
-                    Set the thresholds once per team. launchroom sends one message per problem and one when it is
-                    resolved.
+                    Search every app at once and see the matching lines together.
                 </FeatureRow>
             </Section>
-            <Section labelledBy="console-title">
-                <FeatureRow
-                    id="console-title"
-                    label="Console"
-                    title="A shell in a running container, in the browser."
-                    visual={<Screenshot id="console" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />}
-                    more={{ href: '/docs/observability/console-and-data', text: 'Console and Data' }}
-                >
-                    Open a console in any replica as the container’s own user. Sessions are time-limited and recorded in
-                    the audit log.
-                </FeatureRow>
-            </Section>
-            <Section tone="frame" labelledBy="facts-title">
+            <Section labelledBy="facts-title">
                 <h2 id="facts-title" className="sr-only">
                     Details
                 </h2>
                 <FactGrid
                     facts={[
                         {
-                            title: 'Built in',
-                            text: 'Analytics, metrics and logs run on your server. No external service, no extra container.',
+                            title: 'Alerts',
+                            text: 'Failed deploys, offline servers, full disks and failed backups. Most rules are on by default.',
+                        },
+                        { title: 'Where you are', text: 'Alerts go to email, Slack, Discord or a signed webhook.' },
+                        {
+                            title: 'Console',
+                            text: 'Open a terminal in a running app from the browser. Sessions are listed in the audit log.',
                         },
                         {
-                            title: 'Kept as long as you need',
-                            text: 'Paths and referrers hourly for 7 days and daily for 90 days, both configurable.',
+                            title: 'Kept for months',
+                            text: 'Request counts for a year, pages and referrers for 90 days.',
                         },
-                        {
-                            title: 'API',
-                            text: 'Read the analytics of the team, an environment or a service with an API token.',
-                        },
-                        { title: 'Link quality', text: 'Latency and bandwidth between every pair of servers.' },
-                        { title: 'Activity', text: 'Deploys, promotions and changes in one timeline.' },
-                        { title: 'CLI', text: 'Follow logs from your terminal or CI with the launchroom CLI.' },
+                        { title: 'API', text: 'Read the numbers with an API token.' },
+                        { title: 'CLI', text: 'Follow logs from your terminal or CI.' },
                     ]}
                 />
             </Section>
-            <FeatureFooter current="/features/analytics" />
+            <FeatureFooter current="/features/analytics" faq={faq} />
         </>
     );
 }

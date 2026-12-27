@@ -120,11 +120,25 @@ start)
 	done
 	;;
 watch)
+	# Like udev, a new filesystem counts only once the server's own device node
+	# is closed after writing. Looking at the disks every second would also see
+	# what was written through a container's copy of the node, which no real
+	# server does (D173).
+	watched="" before=""
 	while :; do
-		links || true
+		now="$(loops)"
+		for d in $(echo "$now" | awk '{ print $1 }'); do
+			case " $watched " in *" $d "*) continue ;; esac
+			node "$d"
+			inotifyd "$0" "/dev/$d:w" &
+			watched="$watched $d"
+		done
+		[ "$now" = "$before" ] || links || true
+		before="$now"
 		sleep 1
 	done
 	;;
+w) links ;; # called by inotifyd above
 add)
 	size="${2:-}" fs="${3:-}"
 	case "$size" in [2-5]) ;; *) echo "SIZE is 2 to 5 (GB)" >&2; exit 2 ;; esac

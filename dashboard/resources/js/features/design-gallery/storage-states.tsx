@@ -16,6 +16,7 @@ import {
     StorageCard,
 } from '@/features/storage/storage-card';
 import { StorageOptions } from '@/features/storage/storage-picker';
+import { DiskGrowthStates } from './disk-growth-states';
 import { HandoverStates } from './handover-states';
 import { StorageStep } from '@/features/storage/storage-step';
 import { SuggestionStates } from './suggestion-states';
@@ -898,6 +899,11 @@ export default function StorageStates() {
                 ))}
             </div>
             <SuggestionStates />
+            <Block name="Growth and prediction">
+                <div id="disk-growth">
+                    <DiskGrowthStates />
+                </div>
+            </Block>
             <Block name="Network storage on its page">
                 <div id="network-section">
                     <NetworkSection page={page(nas)} />

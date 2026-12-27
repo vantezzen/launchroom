@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -31,6 +32,8 @@ type Tools interface {
 	Attached(ctx context.Context, h storagevol.Helper, in io.Reader, each func(storagevol.Line) error) (storagevol.Line, error)
 	// Sweep removes helpers no running call belongs to.
 	Sweep(ctx context.Context)
+	// SweepProbes removes only probes that were left behind.
+	SweepProbes(ctx context.Context)
 }
 
 // HelperDocker is what the helpers need from Docker (docker.Engine).
@@ -43,6 +46,11 @@ type HelperDocker interface {
 
 const removeTimeout = 30 * time.Second
 
+// probeLeftover is how long a probe of somebody else has to be there before it
+// counts as left behind. dockerd-guard runs its own for 20 s and has 10 s more
+// to remove them.
+const probeLeftover = 3 * time.Minute
+
 // Runner is Tools over Docker.
 type Runner struct {
 	Docker HelperDocker
@@ -50,12 +58,18 @@ type Runner struct {
 	// Digest is the pinned digest of the storage tools image ("" = none).
 	Digest string
 	Log    *slog.Logger
+	// LeftoverAfter replaces probeLeftover (tests).
+	LeftoverAfter time.Duration
 
 	mu     sync.Mutex
 	active map[string]bool
 	pull   sync.Mutex
 	failed pullFailure // under pull
 	sweep  sync.Mutex
+	// probes: when this launchroomd first saw a probe it didn't start, under
+	// sweep. Not Docker's creation time: that is the server's clock, which can
+	// jump, and this only counts time that passed.
+	probes map[string]time.Time
 }
 
 // pullRetry: every check of every disk needs the image, so a registry that
@@ -219,7 +233,14 @@ func (r *Runner) Upload(ctx context.Context, h storagevol.Helper, tar []byte) er
 
 // Sweep implements Tools: helpers a launchroomd that was killed left behind.
 // A copy among them would go on writing without anyone watching it.
-func (r *Runner) Sweep(ctx context.Context) {
+func (r *Runner) Sweep(ctx context.Context) { r.remove(ctx, isHelper) }
+
+// SweepProbes implements Tools. The guard removes its probes itself, unless it
+// was killed or Docker took too long to create one. Such a container keeps the
+// storage's volume from being removed.
+func (r *Runner) SweepProbes(ctx context.Context) { r.remove(ctx, isProbe) }
+
+func (r *Runner) remove(ctx context.Context, which func(docker.Container) bool) {
 	// One at a time: who sweeps next relies on the helpers being gone.
 	r.sweep.Lock()
 	defer r.sweep.Unlock()
@@ -231,14 +252,37 @@ func (r *Runner) Sweep(ctx context.Context) {
 	r.mu.Lock()
 	active := maps.Clone(r.active)
 	r.mu.Unlock()
+	leftover := r.leftover(cs)
 	for _, c := range cs {
-		if !isHelper(c) || active[c.Name] || c.Labels[names.LabelHelper] == names.HelperStorageProbe {
-			continue // dockerd-guard runs probes of its own and removes them itself
+		if !which(c) || active[c.Name] || isProbe(c) && !leftover[c.ID] {
+			continue
 		}
 		if err := r.Docker.RemoveContainer(ctx, c.ID); err != nil && !errors.Is(err, docker.ErrNotFound) {
 			r.Log.Warn("leftover storage helper not removed", "container", c.Name, "err", err)
 		}
 	}
+}
+
+// leftover are the probes that are there for longer than anybody uses one.
+func (r *Runner) leftover(cs []docker.Container) map[string]bool {
+	seen, old := map[string]time.Time{}, map[string]bool{}
+	for _, c := range cs {
+		if !isProbe(c) || !names.ReStorageProbe.MatchString(c.Name) {
+			continue
+		}
+		at, ok := r.probes[c.ID]
+		if !ok {
+			at = time.Now()
+		}
+		seen[c.ID] = at
+		old[c.ID] = time.Since(at) >= cmp.Or(r.LeftoverAfter, probeLeftover)
+	}
+	r.probes = seen
+	return old
+}
+
+func isProbe(c docker.Container) bool {
+	return c.Labels[names.LabelHelper] == names.HelperStorageProbe
 }
 
 func isHelper(c docker.Container) bool {

@@ -3,6 +3,7 @@ import { FileUp, KeyRound, TriangleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/logo';
+import { FormErrors } from '@/components/patterns/form-errors';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { OptionCards } from '@/components/patterns/option-cards';
 import { Page, PageHeader } from '@/components/patterns/page';
@@ -159,6 +160,7 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
 
     const deploy = (deployNow: boolean) => {
         setDeploying(true);
+        setErrors({});
         router.post(
             store().url,
             { ...payload, name, deploy: deployNow },
@@ -180,7 +182,6 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
             service.notes.filter((note) => note.kind === 'refused').length,
         0,
     );
-    const serverError = Object.values(errors)[0];
     // The names the file reads (`${DB_PASSWORD}`), for the .env card's summary.
     const asked = preview?.inputs ?? [];
     const blocked = loading
@@ -587,11 +588,16 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                                     </p>
                                 )}
                             </div>
-                            {serverError && !errors.name && (
-                                <p className="type-body text-status-error">
-                                    {serverError}
-                                </p>
-                            )}
+                            <FormErrors
+                                errors={errors}
+                                shown={[
+                                    'name',
+                                    source === 'paste'
+                                        ? 'compose'
+                                        : 'repository',
+                                ]}
+                                title="The project wasn’t created"
+                            />
                             <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                                 <p className="type-small text-muted-foreground">
                                     {plural(services.length, 'service')} in

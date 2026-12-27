@@ -3,6 +3,7 @@ import { useReactFlow } from '@xyflow/react';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
+import { FormErrors } from '@/components/patterns/form-errors';
 import { SidePanel } from '@/components/patterns/sheet';
 import { Button } from '@/components/ui/button';
 import { NODE_HEIGHT, NODE_WIDTH } from '@/features/canvas/auto-layout';
@@ -83,6 +84,18 @@ export const choices: {
     },
 ];
 
+/** The fields of each form that show their own error; FormErrors has the rest. */
+const SHOWN_ERRORS: Record<Choice, string[]> = {
+    github: ['repository', 'branch', 'rootDirectory', 'name'],
+    catalog: [],
+    database: ['version', 'source', 'name', 'storage', 'connectTo*'],
+    bucket: ['name', 'storage', 'buckets*'],
+    external: ['name', 'keys', 'values*', 'connectTo*'],
+    image: ['image', 'reference', 'source', 'name', 'port'],
+    worker: ['parentServiceId', 'name', 'startCommand'],
+    cron: ['parentServiceId', 'name', 'startCommand'],
+};
+
 /**
  * "Add a service" (docs/08 §1, U30): a Git repository, the catalog, a
  * database, a bucket, an external service, an image, a worker or a cron as two columns of equal rows
@@ -158,6 +171,7 @@ export function AddServiceSheet({
 
     const submit = (payload: AddServicePayload) => {
         setProcessing(true);
+        setErrors({});
         router.post(
             services.store([project, environment]).url,
             { ...payload, position: placement() },
@@ -276,6 +290,13 @@ export function AddServiceSheet({
                                 : parents
                         }
                         {...formProps}
+                    />
+                )}
+                {choice !== null && (
+                    <FormErrors
+                        errors={errors}
+                        shown={SHOWN_ERRORS[choice]}
+                        title="The service wasn’t added"
                     />
                 )}
             </div>

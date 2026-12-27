@@ -33,7 +33,7 @@ final class DetectedPlanData extends Data
         'next' => 'Next.js', 'nextjs' => 'Next.js', 'nuxt' => 'Nuxt', 'remix' => 'Remix', 'astro' => 'Astro',
         'vite' => 'Vite', 'sveltekit' => 'SvelteKit', 'svelte' => 'Svelte', 'react-router' => 'React Router',
         'express' => 'Express', 'fastify' => 'Fastify', 'nestjs' => 'NestJS', 'hono' => 'Hono',
-        'laravel' => 'Laravel', 'symfony' => 'Symfony', 'django' => 'Django', 'fastapi' => 'FastAPI', 'flask' => 'Flask',
+        'laravel' => 'Laravel', 'laravel-rust' => 'Laravel Rust', 'laravel-go' => 'Laravel Go', 'symfony' => 'Symfony', 'django' => 'Django', 'fastapi' => 'FastAPI', 'flask' => 'Flask',
         'rails' => 'Rails', 'spring-boot' => 'Spring Boot', 'static-spa' => 'Static site', 'static' => 'Static site',
         'node' => 'Node.js', 'python' => 'Python', 'php' => 'PHP', 'go' => 'Go', 'ruby' => 'Ruby', 'bun' => 'Bun', 'deno' => 'Deno',
         'phoenix' => 'Phoenix', 'java' => 'Java', 'aspnetcore' => 'ASP.NET Core', 'dotnet' => '.NET', 'rocket' => 'Rocket', 'litestar' => 'Litestar',
@@ -47,6 +47,9 @@ final class DetectedPlanData extends Data
         'node' => 'Node', 'bun' => 'Bun', 'deno' => 'Deno', 'php' => 'PHP', 'python' => 'Python',
         'ruby' => 'Ruby', 'go' => 'Go', 'java' => 'Java', 'rust' => 'Rust', 'elixir' => 'Elixir',
     ];
+
+    /** Railpack providers whose apps use Node.js only to build their assets, with the toolchain that is the runtime. */
+    private const array COMPILED = ['golang' => 'go', 'rust' => 'rust'];
 
     /**
      * @param  list<ResolvedPackage>  $packages  toolchain versions and where each came from
@@ -120,7 +123,10 @@ final class DetectedPlanData extends Data
         $packages = $summary->packages ?? [];
         $runtime = null;
 
-        foreach (self::RUNTIMES as $name => $label) {
+        $compiled = self::COMPILED[(string) $summary->provider] ?? null;
+        $runtimes = $compiled === null ? self::RUNTIMES : [$compiled => self::RUNTIMES[$compiled]];
+
+        foreach ($runtimes as $name => $label) {
             foreach ($packages as $package) {
                 if ($package->name === $name) {
                     $runtime = [$label.' '.$package->version, $package->source];

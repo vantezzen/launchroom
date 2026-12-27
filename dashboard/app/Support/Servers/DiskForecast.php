@@ -54,7 +54,40 @@ final class DiskForecast
             return null;
         }
 
+        $steps = self::steps($points);
+        $perDay = self::median($steps);
+        $free = max(0, $now['total'] - $now['used']);
+
+        if ($perDay === null || (! $warned && ($steps[0] ?? 0) <= 0) || $perDay < self::MIN_PER_DAY_MB || $free / $perDay > ($warned ? self::KEEP_DAYS : self::WARN_DAYS)) {
+            return null;
+        }
+
+        return new DiskForecastData($perDay, $free, round($free / $perDay, 1));
+    }
+
+    /**
+     * The same rate without the warning's conditions, for the graph and for
+     * the volumes on a disk. Null without a day of history.
+     *
+     * @param  array<int, array{used: int, total: int}>  $points
+     */
+    public static function perDay(array $points): ?int
+    {
+        return self::median(self::steps($points));
+    }
+
+    /**
+     * @param  array<int, array{used: int, total: int}>  $points
+     * @return array<int, int> growth in MB by step
+     */
+    private static function steps(array $points): array
+    {
+        $now = $points[0] ?? null;
         $steps = [];
+
+        if ($now === null) {
+            return [];
+        }
 
         for ($i = 0; $i < self::STEPS; $i++) {
             // A resized disk starts over: growth before it was on another disk.
@@ -67,18 +100,18 @@ final class DiskForecast
             }
         }
 
-        if (count($steps) < self::MIN_STEPS || (! $warned && ($steps[0] ?? 0) <= 0)) {
+        return $steps;
+    }
+
+    /** @param  array<int, int>  $steps */
+    private static function median(array $steps): ?int
+    {
+        if (count($steps) < self::MIN_STEPS) {
             return null;
         }
 
         sort($steps);
-        $perDay = $steps[intdiv(count($steps) - 1, 2)] * intdiv(24, self::STEP_HOURS);
-        $free = max(0, $now['total'] - $now['used']);
 
-        if ($perDay < self::MIN_PER_DAY_MB || $free / $perDay > ($warned ? self::KEEP_DAYS : self::WARN_DAYS)) {
-            return null;
-        }
-
-        return new DiskForecastData($perDay, $free, round($free / $perDay, 1));
+        return $steps[intdiv(count($steps) - 1, 2)] * intdiv(24, self::STEP_HOURS);
     }
 }

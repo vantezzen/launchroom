@@ -217,6 +217,15 @@ foreach ($r->deployments as $d) { echo "LR:".$d->public_id."\n"; }' | head -n 1)
 	[ -n "$DEPLOYMENT_ID" ]
 }
 
+# redeployed: deploys the app of the last deployed project again like its
+# Redeploy action (redeploy above starts nothing without staged changes), then
+# waits until that deployment is active.
+redeployed() {
+	DEPLOYMENT_ID="$(art launchroom:dev:redeploy --project="$PROJECT_ID" --instance="$INSTANCE_ID" 2>/dev/null | sed -n 's/.*"deployments":\["\([^"]*\)".*/\1/p')"
+	[ -n "$DEPLOYMENT_ID" ] || { DETAIL="the redeploy did not start"; return 1; }
+	wait_deployment "$INSTANCE_ID" "$DEPLOYMENT_ID"
+}
+
 # --- requests ---------------------------------------------------------------
 
 # fetch HOST PATH [curl args…]: HTTPS request from the host through the dev

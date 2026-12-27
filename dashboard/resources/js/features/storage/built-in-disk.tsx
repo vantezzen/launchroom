@@ -15,6 +15,7 @@ import { deviceKind, deviceStatus } from '@/features/servers/format';
 import { DiskCleanup, dockerFiles } from '@/features/servers/server-disk';
 import { store as testServer } from '@/routes/servers/test';
 import { Fact, RetiredData, SpacePanel, SpeedSection } from './detail-parts';
+import { DiskGrowth } from './disk-growth';
 import { bytesOf, TYPE_LABEL, usedPercent } from './format';
 import { StorageMovePanel } from './move-panel';
 import { OldCopies } from './old-copies';
@@ -32,10 +33,12 @@ type PageData = App.Data.Storage.BuiltInDiskPageData;
 export function BuiltInDisk({
     page,
     suggestions,
+    growth,
 }: {
     page: PageData;
     /** Undefined until the deferred prop is there. */
     suggestions?: App.Data.Storage.StorageSuggestionData[];
+    growth?: App.Data.Servers.DiskGrowthData | null;
 }) {
     const { host, disk, can } = page;
     const { busy, run } = useStorageAction();
@@ -95,6 +98,10 @@ export function BuiltInDisk({
                     />
                 </KeepPlace>
             </div>
+
+            <KeepPlace>
+                <DiskGrowth growth={growth} />
+            </KeepPlace>
 
             {page.moves.length > 0 && (
                 <Section title="Moving now">

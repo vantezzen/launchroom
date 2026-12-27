@@ -8,6 +8,7 @@ use App\Actions\Storage\DismissStorageSuggestion;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Queries\Storage\DiskGrowth;
 use App\Queries\Storage\StorageSuggestions;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,14 @@ final class StorageSuggestionController extends Controller
         Gate::authorize('moveData', $serviceInstance);
 
         return new JsonResponse(['suggestion' => $suggestions->forService($serviceInstance, $user)]);
+    }
+
+    /** How the disk its data is on fills up (D172), for the same page. */
+    public function growth(ServiceInstance $serviceInstance, DiskGrowth $growth): JsonResponse
+    {
+        Gate::authorize('view', $serviceInstance);
+
+        return new JsonResponse(['growth' => $growth->forService($serviceInstance)]);
     }
 
     public function dismiss(ServiceInstance $serviceInstance, #[CurrentUser] User $user, DismissStorageSuggestion $dismiss): RedirectResponse

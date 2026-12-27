@@ -1,0 +1,12 @@
+[package]
+name = "guestbook"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "0.7", features = ["database-postgres", "redis"] }
+tokio = { version = "1", features = ["macros"] }

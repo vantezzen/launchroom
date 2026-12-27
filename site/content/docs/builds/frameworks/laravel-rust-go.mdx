@@ -1,0 +1,92 @@
+---
+title: Laravel for Rust and Go
+description: How launchroom builds and runs Laravel Rust and Laravel Go apps, with their assets, migrations, queue worker and scheduler.
+---
+
+launchroom applies the Laravel Rust preset to apps with `laravel-rust` in `Cargo.toml`, and the Laravel Go preset to apps that require `go.laravel.com` in `go.mod`. A new app from Laravel's starter project deploys without settings.
+
+<Callout type="warn" title="Both frameworks are betas">
+Laravel Rust and Laravel Go can change until they reach version 1.0, and an update of the framework may need an update of launchroom.
+</Callout>
+
+## What launchroom sets up
+
+| Decision | What it does |
+|---|---|
+| Build the assets with Node.js | Installs the packages from `package.json` and runs the `build` script before the binary is compiled. Node.js and `node_modules` don't end up in the running app. |
+| Run migrations once per deploy | `migrate --force` of your app runs as the release command, before traffic moves. |
+| Listen on the service's port | `SERVER_HOST` is `0.0.0.0` and `SERVER_PORT` follows the service's port. |
+| Generate APP_KEY | When the service has no `APP_KEY`, launchroom creates one as a secret variable per environment and keeps it across deploys. |
+| Set APP_URL to the service's address | `APP_URL` follows each environment's domain, also in previews. |
+| Production settings | `APP_ENV=production`, `APP_DEBUG=false`, logs to the service's **Logs**, and session cookies over HTTPS only. |
+| Keep sessions, cache and jobs in the database | `SESSION_DRIVER`, `CACHE_STORE` and `QUEUE_CONNECTION` are `database`, as in the starter project. Only when the app has a database driver. |
+| Health check | The health path your app sets, `/up` in a new app. |
+
+### Database
+
+When you import the repository, launchroom preselects a PostgreSQL database and connects it through `DATABASE_URL`. MySQL works the same way when your app includes its driver.
+
+SQLite keeps its data in a file inside the container, so the data is lost on every deploy. The plan warns about it.
+
+### Processes to add
+
+The import offers these processes next to the app:
+
+- **Queue worker process**: `queue:work`. It gets 60 seconds to finish running jobs when it stops, and restarts on every deploy.
+- **Scheduler process**: `schedule:work`. Run it as one replica, because every replica runs every task.
+
+### Uploads
+
+When your code stores files on the local disk, **Keep files across deploys** offers a volume for them. A service with a volume runs as one replica.
+
+## What you might still do
+
+### Trust launchroom's proxy
+
+Both frameworks set trusted proxies in code. Without them, absolute links your app generates can start with `http://`, and the visitor's IP address is the proxy's.
+
+In Laravel Go, in `bootstrap/app.go`:
+
+```go
+Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+	m.TrustedProxies = []string{"*"}
+},
+```
+
+In Laravel Rust, on the middleware in `src/app.rs`:
+
+```rust
+middleware.trust_proxies(["*"])
+```
+
+Apps on launchroom are only reachable through its proxy, unless you publish a port yourself.
+
+### Several domains
+
+In production both frameworks answer requests for the host in `APP_URL` and its subdomains, and reject other hosts with the status 400. If a service has domains that don't share a parent, allow them in code: `middleware.TrustHosts` in Laravel Go, `middleware.trust_hosts` in Laravel Rust.
+
+### Redis or Valkey
+
+Connect the database to the app, which sets `REDIS_URL`. Then set `CACHE_STORE`, `SESSION_DRIVER` or `QUEUE_CONNECTION` to `redis`.
+
+### Commit Cargo.lock
+
+The Laravel Rust starter project comes without a `Cargo.lock`. Without it, every build picks the newest versions of all packages. Run `cargo build` once on your computer and commit the file. The plan warns while it is missing.
+
+## Limits
+
+- **Server-side rendering**: Inertia's server-side rendering needs Node.js next to the app, which launchroom doesn't add. Leave `INERTIA_SSR` off, or use [your own Dockerfile](/docs/builds/frameworks/dockerfiles).
+- **Reverb**: both frameworks describe `reverb:start` as a tool for development, so launchroom doesn't offer it as a process.
+- **Build time**: the first build of a Laravel Rust app compiles every package. For the starter project that took 16 minutes on 2 CPU cores. After a change to the app's code, the next build took 40 seconds. The first build of a Laravel Go app took 2 minutes.
+
+## Turn a decision off
+
+Open **Settings → Build → Preset decisions**, select **×** on the chip and save. A variable you set always wins over the preset's.
+
+## Next steps
+
+<Cards>
+  <Card title="Laravel" href="/docs/builds/frameworks/laravel" description="Laravel apps in PHP." />
+  <Card title="Variables" href="/docs/projects/variables" description="Generated values and variables that follow domains." />
+  <Card title="Dockerfiles" href="/docs/builds/frameworks/dockerfiles" description="What launchroom applies to your own Dockerfile." />
+</Cards>

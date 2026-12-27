@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { RemoteAccessButton } from '@/features/remote-access/remote-access';
 import { useServiceBackups } from '@/features/backups/use-service-backups';
 import { VolumeBackupSwitch } from '@/features/backups/volume-backup-switch';
+import { ServiceDiskGrowth } from '@/features/storage/disk-growth';
 import { MoveStorageDialog } from '@/features/storage/move-dialog';
 import {
     HandoverPanel,
@@ -1073,6 +1074,9 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
                         )}
                     </>
                 )}
+            {active && placed && (
+                <ServiceDiskGrowth instanceId={node.instanceId} />
+            )}
             {canAdd && (
                 <>
                     <AddVolumeDialog

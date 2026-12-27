@@ -15,7 +15,14 @@ export const metadata: Metadata = {
     title,
     description: summary,
     alternates: { canonical: '/case-study' },
-    openGraph: { type: 'article', title, description: summary, url: '/case-study', publishedTime: date },
+    openGraph: {
+        type: 'article',
+        title,
+        description: summary,
+        url: '/case-study',
+        publishedTime: date,
+        images: ['/og.png'],
+    },
 };
 
 /*

@@ -166,7 +166,8 @@ func (w *world) Idle(dev state.DeviceNumber) (hostmounts.Disk, error) {
 	return hostmounts.Disk{}, hostmounts.ErrNoDevice
 }
 
-func (w *world) Sweep(context.Context) {}
+func (w *world) Sweep(context.Context)       {}
+func (w *world) SweepProbes(context.Context) {}
 
 func (w *world) Attached(_ context.Context, h storagevol.Helper, in io.Reader, _ func(storagevol.Line) error) (storagevol.Line, error) {
 	w.mu.Lock()

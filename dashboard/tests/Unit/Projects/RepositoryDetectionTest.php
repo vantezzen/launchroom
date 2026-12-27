@@ -41,6 +41,17 @@ test('top-level app folders count; a lone docs site keeps the root as the app', 
         ]);
 });
 
+test('a compiled app with a package.json for its assets is one app of its language', function (string $manifest, string $runtime): void {
+    $files = ['package.json', 'package-lock.json', '.env.example', 'resources/js/app.tsx', 'services/services.go', 'src/main.rs', 'database/migrations/users.rs'];
+
+    expect(RepositoryLayout::apps([$manifest, ...$files], 'shop'))->toBe([
+        ['rootDirectory' => '', 'name' => 'shop', 'runtime' => $runtime, 'selected' => true, 'envExample' => '.env.example'],
+    ]);
+
+    $apps = RepositoryLayout::apps(['package.json', 'apps/web/package.json', 'apps/api/'.$manifest, 'apps/api/package.json'], 'shop');
+    expect(array_column($apps, 'runtime', 'rootDirectory'))->toBe(['apps/api' => $runtime, 'apps/web' => 'node']);
+})->with([['Cargo.toml', 'rust'], ['go.mod', 'go']]);
+
 test('.env.example keys are parsed without keeping more than the value of selectors', function (): void {
     $variables = DatabaseSuggestions::parseEnvExample("# comment\nexport APP_KEY=\nDB_CONNECTION=\"pgsql\" # db\nREDIS_HOST=127.0.0.1\n  not a line\n");
 
@@ -59,6 +70,10 @@ test('databases are suggested only from unmistakable variables', function (array
     'sqlite url' => [['DATABASE_URL' => 'file:./dev.db'], []],
     'valkey' => [['VALKEY_URL' => 'redis://x'], ['valkey']],
     'redis queue' => [['QUEUE_CONNECTION' => 'redis'], ['redis']],
+    'laravel rust skeleton' => [['DB_CONNECTION' => 'postgres', 'DATABASE_URL' => 'postgres://postgres@127.0.0.1/laravel', 'SESSION_DRIVER' => 'database', 'REDIS_URL' => 'redis://127.0.0.1:6379', 'CACHE_STORE' => 'database', 'QUEUE_CONNECTION' => 'database'], ['postgres']],
+    'laravel go skeleton' => [['DATABASE_URL' => 'postgres://postgres@127.0.0.1/laravel', 'SESSION_DRIVER' => 'database', 'REDIS_URL' => 'redis://127.0.0.1:6379', 'CACHE_STORE' => 'database', 'QUEUE_CONNECTION' => 'database'], ['postgres']],
+    'laravel go with redis' => [['DATABASE_URL' => 'postgres://x', 'SESSION_DRIVER' => 'database', 'REDIS_URL' => 'redis://x', 'CACHE_STORE' => 'redis', 'QUEUE_CONNECTION' => 'database'], ['postgres', 'redis']],
+    'redis url alone' => [['REDIS_URL' => 'redis://x', 'CACHE_STORE' => 'database'], ['redis']],
     'nothing' => [['APP_NAME' => 'x', 'STRIPE_KEY' => ''], []],
 ]);
 

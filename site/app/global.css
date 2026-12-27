@@ -548,6 +548,10 @@ html > body[data-scroll-locked] {
     .lr-moment[data-play] .lr-reveal-down {
         animation: lr-reveal-down 520ms var(--lr-in-out) var(--d, 0ms) both;
     }
+    /* The restore marker runs back from now to the second before the mistake. */
+    .lr-moment[data-play] .lr-seek {
+        animation: lr-seek 900ms var(--lr-in-out) 1300ms both;
+    }
     .lr-moment[data-play] .lr-grow-x {
         transform-origin: left;
         animation: lr-draw-x 420ms var(--lr-in-out) var(--d, 0ms) both;
@@ -673,6 +677,12 @@ html > body[data-scroll-locked] {
     from {
         opacity: 0;
         transform: translateX(-20px);
+    }
+}
+
+@keyframes lr-seek {
+    from {
+        transform: translateX(50%);
     }
 }
 

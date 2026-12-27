@@ -40,7 +40,6 @@ final class ImportAppData extends Data
         public array $secrets = [],
         #[Max(100)]
         public array $variables = [],
-        #[Max(12)]
         public array $externals = [],
     ) {}
 
@@ -52,6 +51,8 @@ final class ImportAppData extends Data
         return [
             'secrets' => ['sometimes', 'array', 'max:8'],
             'secrets.*' => ['nullable', 'string', 'max:4096'],
+            // Without a rule of its own, a list of strings is `required`, which refuses the empty list of an app without any.
+            'externals' => ['sometimes', 'array', 'max:12'],
             'externals.*' => ['string', 'max:40'],
         ];
     }

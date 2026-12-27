@@ -257,6 +257,9 @@ final class ServiceGlyph
             str_contains($key, 'remix'), str_contains($key, 'react router'), str_contains($key, 'react-router') => 'remix',
             str_contains($key, 'astro') => 'astro',
             str_contains($key, 'svelte') => 'svelte',
+            // Laravel Rust and Laravel Go go by their language (D174).
+            in_array($key, ['laravel rust', 'laravel-rust'], true) => 'rust',
+            in_array($key, ['laravel go', 'laravel-go'], true) => 'go',
             str_contains($key, 'laravel') => 'laravel',
             str_contains($key, 'symfony'), $key === 'php' => 'php',
             str_contains($key, 'django') => 'django',

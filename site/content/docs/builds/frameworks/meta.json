@@ -1,4 +1,4 @@
 {
   "title": "Framework guides",
-  "pages": ["index", "nextjs", "javascript", "laravel", "php", "django", "rails", "phoenix", "other-languages", "dockerfiles"]
+  "pages": ["index", "nextjs", "javascript", "laravel", "laravel-rust-go", "php", "django", "rails", "phoenix", "other-languages", "dockerfiles"]
 }

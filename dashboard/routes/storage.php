@@ -90,6 +90,10 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
         ->middleware('throttle:120,1')
         ->name('services.storage-suggestion.show');
 
+    Route::get('services/{serviceInstance}/disk-growth', [StorageSuggestionController::class, 'growth'])
+        ->middleware('throttle:120,1')
+        ->name('services.disk-growth');
+
     Route::post('services/{serviceInstance}/storage-suggestion/dismiss', [StorageSuggestionController::class, 'dismiss'])
         ->middleware('throttle:20,1')
         ->name('services.storage-suggestion.dismiss');

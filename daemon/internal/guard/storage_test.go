@@ -425,11 +425,40 @@ func TestStorageHelpers(t *testing.T) {
 		mut(&req.HostConfig.Devices[0])
 		t.Run("identify with "+what, func(t *testing.T) { check(h, name, req, "not launchroomd's") })
 	}
-	_, req := whole(storagevol.VerbProbe)
+	for what, mut := range map[string]func(*container.HostConfig){
+		"another path":   func(hc *container.HostConfig) { hc.Mounts[0].Source = "/dev/sda" },
+		"all devices":    func(hc *container.HostConfig) { hc.Mounts[0].Source = "/dev" },
+		"another target": func(hc *container.HostConfig) { hc.Mounts[0].Target = "/dev/sda" },
+		"propagation": func(hc *container.HostConfig) {
+			hc.Mounts[0].BindOptions = &mount.BindOptions{Propagation: mount.PropagationRShared}
+		},
+		"a second mount": func(hc *container.HostConfig) {
+			hc.Mounts = append(hc.Mounts, mount.Mount{Type: mount.TypeBind, Source: "/etc", Target: "/etc"})
+		},
+		"every disk":    func(hc *container.HostConfig) { hc.DeviceCgroupRules = []string{"b *:* rw"} },
+		"a second rule": func(hc *container.HostConfig) { hc.DeviceCgroupRules = append(hc.DeviceCgroupRules, "b 8:0 rw") },
+		"mknod":         func(hc *container.HostConfig) { hc.DeviceCgroupRules = []string{"b 8:16 rwm"} },
+		"a device": func(hc *container.HostConfig) {
+			hc.Devices = []container.DeviceMapping{{PathOnHost: "/dev/sda", PathInContainer: "/dev/x", CgroupPermissions: "rw"}}
+		},
+	} {
+		name, req := format(disk, "/dev/sdb")
+		mut(req.HostConfig)
+		t.Run("format with "+what, func(t *testing.T) { check(h, name, req, "not launchroomd's") })
+	}
+	name, req := whole(storagevol.VerbProbe)
+	req.HostConfig.DeviceCgroupRules = []string{"b 8:16 rw"}
+	check(h, name, req, "not launchroomd's")
+	// The shape of 0.2.0: a launchroomd that isn't updated yet.
+	name, req = format(disk, "/dev/sdb")
+	req.HostConfig.Mounts, req.HostConfig.DeviceCgroupRules = nil, nil
+	req.HostConfig.Devices = []container.DeviceMapping{{PathOnHost: "/dev/sdb", PathInContainer: storagevol.Device, CgroupPermissions: "rw"}}
+	check(h, name, req, "not launchroomd's")
+	_, req = whole(storagevol.VerbProbe)
 	check(h, "lr-stp-x", req, "not generated")
 	check(h, "lr-std-0123456789ab", req, "not generated")
 
-	name, req := data(storagevol.VerbReadAttributes, dst, nil)
+	name, req = data(storagevol.VerbReadAttributes, dst, nil)
 	req.HostConfig.Mounts[0].ReadOnly = false
 	check(h, name, req, "not launchroomd's")
 	name, req = data(storagevol.VerbMeasure, dst, nil)

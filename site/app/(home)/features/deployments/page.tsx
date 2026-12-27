@@ -1,15 +1,47 @@
-import type { Metadata } from 'next';
 import { Screenshot } from '@/components/screenshot';
-import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
+import { FactGrid, FeatureFooter, FeatureHero, type FeatureFaq } from '@/components/marketing/feature-page';
 import { FeatureRow, Section } from '@/components/marketing/section';
 import { DeployTimeline, PreviewCard, PromoteDiff } from '@/components/marketing/visuals';
+import { featureMetadata } from '@/lib/feature-metadata';
 
-export const metadata: Metadata = {
-    title: 'Deployments and previews',
-    description:
-        'Push to deploy on your own server. launchroom builds without a Dockerfile, releases with zero downtime and gives every pull request a preview.',
-    alternates: { canonical: '/features/deployments' },
-};
+export const metadata = featureMetadata(
+    '/features/deployments',
+    'Zero-downtime deployments and PR previews',
+    'Push to git and your app goes live on your own server without downtime. Automatic rollback and a preview with its own database for every pull request.',
+);
+
+const faq: FeatureFaq[] = [
+    {
+        q: 'Is every deployment free of downtime?',
+        a: 'Apps without a volume are. A database or an app with a volume stops for a moment, because two copies can’t safely share the same files. For an app that can handle it, you can switch on two copies during a deploy.',
+        more: { href: '/docs/projects/scaling#zero-downtime-deploys', text: 'Zero-downtime deploys' },
+    },
+    {
+        q: 'Do I need a Dockerfile?',
+        a: 'No. launchroom detects the framework, shows you the build plan and lets you change every step. If your repository has a Dockerfile, launchroom builds that instead.',
+        more: { href: '/docs/builds/how-builds-work', text: 'How builds work' },
+    },
+    {
+        q: 'Does a rollback also undo my database migrations?',
+        a: 'No. A rollback brings back the app and its settings, not the data. Write migrations that the previous version can live with, or restore the database to an earlier point in time.',
+        more: { href: '/docs/projects/rollback', text: 'Rollback' },
+    },
+    {
+        q: 'Can a preview use real data?',
+        a: 'A preview starts with an empty database and can run your seed command. It can also get a copy from the latest backup of staging. Production data has to be allowed by an owner or admin first.',
+        more: { href: '/docs/projects/previews', text: 'Previews' },
+    },
+    {
+        q: 'Which git providers work?',
+        a: 'GitHub, GitLab, Gitea and Forgejo, with previews for pull requests. Any other git server works over SSH, without previews.',
+        more: { href: '/docs/builds/git-providers', text: 'Git providers' },
+    },
+    {
+        q: 'Do builds slow down my apps?',
+        a: 'Builds can run on their own server, for example a computer at home. The finished image then goes to the servers that run your apps.',
+        more: { href: '/features/servers', text: 'Servers' },
+    },
+];
 
 export default function Page() {
     return (
@@ -129,7 +161,7 @@ export default function Page() {
                     ]}
                 />
             </Section>
-            <FeatureFooter current="/features/deployments" />
+            <FeatureFooter current="/features/deployments" faq={faq} />
         </>
     );
 }

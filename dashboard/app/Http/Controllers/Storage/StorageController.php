@@ -11,6 +11,7 @@ use App\Actions\Storage\DetachStorage;
 use App\Actions\Storage\RemoveStorage;
 use App\Actions\Storage\RenameStorage;
 use App\Actions\Storage\RetryStorageSetup;
+use App\Data\Servers\DiskGrowthData;
 use App\Data\Storage\AddStorageInput;
 use App\Data\Storage\RenameStorageInput;
 use App\Data\Storage\StorageChoicesQuery;
@@ -23,6 +24,7 @@ use App\Models\Storage\Storage;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Storage\BuiltInDiskPage;
+use App\Queries\Storage\DiskGrowth;
 use App\Queries\Storage\StoragePages;
 use App\Queries\Storage\StorageSuggestions;
 use App\Services\Storage\StorageChoices;
@@ -64,15 +66,18 @@ final class StorageController extends Controller
         return response()->json($pages->index($team, $user)->servers);
     }
 
-    public function show(Storage $storage, #[CurrentUser] User $user, StoragePages $pages): Response
+    public function show(Storage $storage, #[CurrentUser] User $user, StoragePages $pages, DiskGrowth $growth): Response
     {
         Gate::authorize('view', $storage);
 
-        return Inertia::render('storage/show', ['page' => $pages->show($storage, $user)]);
+        return Inertia::render('storage/show', [
+            'page' => $pages->show($storage, $user),
+            'growth' => Inertia::defer(static fn (): ?DiskGrowthData => $growth->of($storage), 'growth'),
+        ]);
     }
 
     /** A server's built-in disk, which has no storage record. */
-    public function builtIn(Server $server, #[CurrentUser] User $user, BuiltInDiskPage $page, StorageSuggestions $suggestions): Response
+    public function builtIn(Server $server, #[CurrentUser] User $user, BuiltInDiskPage $page, StorageSuggestions $suggestions, DiskGrowth $growth): Response
     {
         Gate::authorize('view', $server);
         abort_unless(in_array($server->status, ServerStatus::approved(), true), 404);
@@ -80,6 +85,7 @@ final class StorageController extends Controller
         return Inertia::render('storage/built-in', [
             'page' => $page->for($server, $user),
             'suggestions' => Inertia::defer(static fn (): array => $suggestions->forBuiltInDisk($server, $user), 'suggestions'),
+            'growth' => Inertia::defer(static fn (): ?DiskGrowthData => $growth->of($server), 'growth'),
         ]);
     }
 

@@ -3,11 +3,14 @@ import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ButtonLink } from './button';
 import { CopyCommand } from './copy-command';
-import { Container, Section, SectionHeading } from './section';
+import { Container, MoreLink, Section, SectionHeading } from './section';
+import { JsonLd } from './seo-page';
 import { featurePages } from '@/lib/features';
-import { installCommand } from '@/lib/shared';
+import { installCommand, siteUrl } from '@/lib/shared';
 
-/** Shared frame for /features/* pages: hero, sections, facts, next pages, install. */
+export type FeatureFaq = { q: string; a: string; more?: { href: string; text: string } };
+
+/** Shared frame for /features/* pages: hero, sections, facts, questions, next pages, install. */
 export function FeatureHero({
     label,
     title,
@@ -65,10 +68,59 @@ export function FactGrid({ facts }: { facts: Array<{ title: string; text: string
     );
 }
 
-export function FeatureFooter({ current }: { current: string }) {
+export function FeatureFooter({ current, faq }: { current: string; faq: FeatureFaq[] }) {
+    const page = featurePages.find((f) => f.href === current);
     const others = featurePages.filter((f) => f.href !== current);
     return (
         <>
+            <JsonLd
+                data={{
+                    '@context': 'https://schema.org',
+                    '@graph': [
+                        {
+                            '@type': 'BreadcrumbList',
+                            itemListElement: [
+                                { '@type': 'ListItem', position: 1, name: 'launchroom', item: siteUrl },
+                                { '@type': 'ListItem', position: 2, name: page?.title, item: `${siteUrl}${current}` },
+                            ],
+                        },
+                        {
+                            '@type': 'FAQPage',
+                            mainEntity: faq.map((f) => ({
+                                '@type': 'Question',
+                                name: f.q,
+                                acceptedAnswer: { '@type': 'Answer', text: f.a },
+                            })),
+                        },
+                    ],
+                }}
+            />
+            <Section labelledBy="faq-title">
+                <div className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+                    <SectionHeading id="faq-title" title="Questions and answers." />
+                    <div className="flex flex-col">
+                        {faq.map((f, i) => (
+                            <details key={f.q} open={i === 0} className="group border-b border-border py-5 first:pt-0">
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[16px] font-medium [&::-webkit-details-marker]:hidden">
+                                    {f.q}
+                                    <span
+                                        aria-hidden="true"
+                                        className="text-xl leading-none text-muted-foreground transition-transform duration-150 group-open:rotate-45"
+                                    >
+                                        +
+                                    </span>
+                                </summary>
+                                <p className="mt-3 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">{f.a}</p>
+                                {f.more ? (
+                                    <div className="mt-3">
+                                        <MoreLink href={f.more.href}>{f.more.text}</MoreLink>
+                                    </div>
+                                ) : null}
+                            </details>
+                        ))}
+                    </div>
+                </div>
+            </Section>
             <Section tone="frame" labelledBy="more-title">
                 <SectionHeading id="more-title" title="More of launchroom" />
                 <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -94,7 +146,13 @@ export function FeatureFooter({ current }: { current: string }) {
                     <h2 id="install-title" className="type-section text-balance">
                         Install it on your server with one command.
                     </h2>
+                    <p className="mt-4 text-muted-foreground">
+                        You need a Linux server, best with 2 CPU cores and 4 GB of memory.
+                    </p>
                     <CopyCommand command={installCommand} placement="feature" className="mt-8 w-full max-w-[600px]" />
+                    <div className="mt-6">
+                        <MoreLink href="/docs/getting-started/get-a-server">Which server to rent</MoreLink>
+                    </div>
                 </Container>
             </section>
         </>

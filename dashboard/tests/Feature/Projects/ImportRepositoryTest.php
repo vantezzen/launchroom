@@ -311,3 +311,28 @@ test('the secret switch on import starts where VariableType suggests it', functi
         expect(VariableType::suggestFor($vector['key']) === VariableType::Secret)->toBe($vector['secret'], $vector['key']);
     }
 });
+
+test('an app with nothing to add imports with the empty lists the import page sends', function (): void {
+    Queue::fake();
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [
+        'name' => 'Plain', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [['name' => 'web', 'rootDirectory' => null, 'port' => 3000, 'framework' => null, 'externals' => [], 'variables' => [], 'secrets' => [], 'processes' => []]],
+        'databases' => [],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(Service::query()->where('name', 'web')->exists())->toBeTrue();
+});
+
+test('an import error names the field and the position of its app', function (): void {
+    // The import page shows these beside its button, since no field does (FormErrors).
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [
+            ['name' => 'web', 'port' => 3000],
+            ['name' => 'api', 'port' => 8000, 'externals' => array_fill(0, 13, 'stripe')],
+        ],
+    ])->assertSessionHasErrors(['apps.1.externals']);
+
+    expect(Project::query()->exists())->toBeFalse();
+});

@@ -1,0 +1,25 @@
+---
+title: Laravel for Rust and Go
+date: 2026-12-27
+summary: Import a Laravel Rust or Laravel Go app and deploy it without settings, with its database, migrations, queue worker and scheduler.
+tags: [Deploy]
+---
+
+launchroom now supports the new versions of Laravel for Rust and Go. Import the repository, keep the suggested PostgreSQL database and deploy.
+
+## What launchroom takes care of
+
+- **The build**: the assets with Node.js first, then the Rust or Go app.
+- **Migrations**: run once per deploy, before traffic moves to the new version.
+- **Settings**: `APP_KEY`, `APP_URL`, the port and the database connection.
+- **Processes**: the import offers the queue worker and the scheduler.
+
+Both frameworks are betas and can change until version 1.0. Laravel apps in PHP work as before.
+
+## Importing repositories works again
+
+**Create and deploy** on the import page did nothing when the repository's `.env.example` named no outside service such as Stripe. Importing any repository works again. If a project or service can't be created, the page now always shows the reason next to the button.
+
+## Learn more
+
+- [Laravel for Rust and Go in the docs](/docs/builds/frameworks/laravel-rust-go)

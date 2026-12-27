@@ -69,7 +69,7 @@ const faq: { q: string; a: string; more?: { href: string; text: string } }[] = [
     },
     {
         q: 'What do I still take care of?',
-        a: 'You rent the server, point your domain at it and connect S3 storage for the backups. You get an alert when something needs you, for example when a disk fills up or a server stops responding. The installer can turn on automatic security updates for the operating system, and new launchroom versions install from the dashboard or automatically at night.',
+        a: 'You rent the server, point your domain at it and connect S3-compatible storage for the backups. You get an alert when something needs you, for example when a disk fills up or a server stops responding. The installer can turn on automatic security updates for the operating system, and new launchroom versions install from the dashboard or automatically at night.',
         more: { href: '/docs/operations/updates', text: 'Updates' },
     },
     {

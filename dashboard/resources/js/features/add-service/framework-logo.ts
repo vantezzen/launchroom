@@ -4,6 +4,8 @@
  */
 const frameworks: [RegExp, string][] = [
     [/next/i, 'nextjs'],
+    [/laravel[ -]rust/i, 'rust'],
+    [/laravel[ -]go/i, 'go'],
     [/laravel/i, 'laravel'],
     [/django/i, 'django'],
     [/fastapi/i, 'fastapi'],

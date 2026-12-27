@@ -27,7 +27,7 @@ final class CommandCatalogue
      * Frameworks whose presets list commands: a live build of one without
      * the list was made before launchroomd had them.
      */
-    private const array FRAMEWORKS_WITH_COMMANDS = ['laravel', 'symfony', 'rails', 'django', 'phoenix'];
+    private const array FRAMEWORKS_WITH_COMMANDS = ['laravel', 'laravel-rust', 'laravel-go', 'symfony', 'rails', 'django', 'phoenix'];
 
     public function for(ServiceInstance $instance): CommandCatalogueData
     {

@@ -27,6 +27,8 @@ final class PlanSuggestionsData extends Data
 
     public const string LARAVEL_SQLITE_REASON = 'Laravel uses SQLite by default, and its file would be reset on every deploy';
 
+    public const string LARAVEL_DATABASE_REASON = 'Laravel keeps sessions, cache and jobs in the database';
+
     /**
      * @param  list<SuggestedProcessData>  $processes
      * @param  list<SuggestedDatabaseData>  $databases
@@ -52,6 +54,11 @@ final class PlanSuggestionsData extends Data
         // unless the repository already asks for a database server.
         if ($framework === 'laravel') {
             $databases[] = new SuggestedDatabaseData(DatabaseEngine::Postgres, self::LARAVEL_SQLITE_REASON, [trim($rootDirectory, '/')], fallback: true);
+        }
+
+        // Laravel Rust and Laravel Go with a database driver (D174).
+        if (in_array($framework, ['laravel-rust', 'laravel-go'], true) && ($summary->runtimeEnv['SESSION_DRIVER'] ?? null) === 'database') {
+            $databases[] = new SuggestedDatabaseData(DatabaseEngine::Postgres, self::LARAVEL_DATABASE_REASON, [trim($rootDirectory, '/')], fallback: true);
         }
 
         if (! in_array($framework, self::REFERENCES_EVERY_DRIVER, true)) {

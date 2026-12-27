@@ -68,6 +68,8 @@ names the gaps it covers.
 | `rr7-ssr` | `create-react-router@7` default template (from GitHub, not versioned) | `probe`: `/probe` (`request.url`) |
 | `express-api` | `express-generator --no-view` + `npm install` | `probe`: `/probe` (`req.secure`, `req.ip`) |
 | `deno-serve` | `deno init --serve` + `deno install` | |
+| `laravel-rust-stock` | Laravel's skeleton for Rust (beta) at a pinned commit, without its notes for coding assistants. It has no `Cargo.lock` | |
+| `laravel-go-stock` | Laravel's skeleton for Go (beta) at a pinned commit, without its notes for coding assistants | |
 | `rust-rocket` | Rocket's hello world (hand-written) + `cargo generate-lockfile` | |
 | `go-gin` | Gin's quick start (hand-written) + `go mod tidy` | |
 | `spring-boot-actuator` | Spring Initializr (Maven, Java 21, Web, Actuator) | |

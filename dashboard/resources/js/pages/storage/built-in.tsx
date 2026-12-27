@@ -10,10 +10,13 @@ type PageData = App.Data.Storage.BuiltInDiskPageData;
 export default function StorageBuiltIn({
     page,
     suggestions,
+    growth,
 }: {
     page: PageData;
     /** Deferred. */
     suggestions?: App.Data.Storage.StorageSuggestionData[];
+    /** Deferred. */
+    growth?: App.Data.Servers.DiskGrowthData | null;
 }) {
     const cleaning = page.disk.cleanupTask?.status;
 
@@ -30,7 +33,11 @@ export default function StorageBuiltIn({
                 }
                 late="suggestions"
             />
-            <BuiltInDisk page={page} suggestions={suggestions} />
+            <BuiltInDisk
+                page={page}
+                suggestions={suggestions}
+                growth={growth}
+            />
         </>
     );
 }

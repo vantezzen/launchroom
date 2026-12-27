@@ -117,9 +117,22 @@ large files fast and still be slow for a database.
 When a server has more than its built-in disk, **Add a database** and the other forms that keep data ask where it goes.
 Choosing a storage also chooses its server. Without a choice the first deploy picks a server and uses its built-in disk.
 
+## Disk growth
+
+The **Growth** graph shows how a disk filled up over the last 30 days: the space used, how much of it is one service, the
+disk's size as a line, and a dashed prediction of when it will be full. It is on the page of each disk on the **Storage**
+page and in a service's **Settings → Volumes**.
+
+- The prediction continues the growth of the last two days as a straight line. It needs a day of reports from the server.
+- A single import or build doesn't count as growth.
+- Servers measure the size of each service every 30 minutes. The first graph of a new service appears within a few hours.
+
+When a disk will be full within a week, launchroom sends an [alert](/docs/observability/alerts) that names the service
+that makes it grow.
+
 ## When a disk fills up
 
-If one service takes much of a disk that is filling up, launchroom suggests what to do about it: clean up the database, move
+If one service makes a disk fill up, or takes much of one that is nearly full, launchroom suggests what to do about it: clean up the database, move
 the service to another storage of the server, or add a disk. The suggestion is on the **Storage** page, the disk's page, the server's page and in
 the service's **Settings → Volumes**. Nothing moves until you start it. **Dismiss** hides the suggestion until the disk or the
 service has clearly grown.

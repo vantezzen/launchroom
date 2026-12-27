@@ -28,10 +28,10 @@ import { cn } from '@/lib/cn';
  * thread runs into its label, so the sections read as one line. The pictures
  * play once in view with the shared `.lr-in` / `.lr-grow-*` classes.
  */
-const at = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
-const dots =
+export const at = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
+export const dots =
     'absolute inset-0 [background-image:radial-gradient(var(--border-strong)_1px,transparent_1px)] [background-size:20px_20px] opacity-60';
-const stage = 'relative overflow-hidden rounded-sheet border border-border bg-background shadow-float';
+export const stage = 'relative overflow-hidden rounded-sheet border border-border bg-background shadow-float';
 
 export function Chapter({
     id,
@@ -423,7 +423,7 @@ export function RecoveryStage({ className }: { className?: string }) {
             replay
             threshold={0.4}
             className={cn(stage, className)}
-            label="A server is offline. Its last backup is in S3 storage. A new server gets the web app, the database and the uploads back from it."
+            label="A server is offline. Its last backup is in S3-compatible storage. A new server gets the web app, the database and the uploads back from it."
         >
             <div className={dots} />
             <div className="relative grid gap-2 p-6 sm:grid-cols-[minmax(0,5fr)_minmax(20px,2fr)_minmax(0,4fr)_minmax(20px,2fr)_minmax(0,5fr)] sm:p-10">
@@ -448,7 +448,7 @@ export function RecoveryStage({ className }: { className?: string }) {
                         <Archive className="size-8" strokeWidth={1.5} />
                     </span>
                     <span className="mt-3 text-[15px] font-semibold">Latest backup</span>
-                    <span className="text-[13px] text-muted-foreground">Encrypted, in your S3 storage</span>
+                    <span className="text-[13px] text-muted-foreground">Encrypted, in your own bucket</span>
                 </div>
                 {arrow(800)}
                 <div className="flex flex-col items-center text-center">

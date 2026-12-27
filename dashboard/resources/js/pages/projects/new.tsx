@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Logo } from '@/components/logo';
+import { FormErrors } from '@/components/patterns/form-errors';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
@@ -37,6 +38,8 @@ import {
     laravelWithoutDatabase,
 } from '@/features/new-project/import-plan-asks';
 import type { DatabaseChoice } from '@/features/new-project/database-picker';
+import { importErrorSubject } from '@/features/new-project/import-errors';
+import type { SentImport } from '@/features/new-project/import-errors';
 import { NewProjectStart } from '@/features/new-project/new-project-start';
 import {
     NoServerNotice,
@@ -50,6 +53,7 @@ import {
     useRepositoryInspection,
 } from '@/features/new-project/queries';
 import { usePlanPreview } from '@/features/add-service/use-plan-preview';
+import { readableError } from '@/lib/form-errors';
 import { cn } from '@/lib/utils';
 import { edit as gitSettings } from '@/routes/git';
 import { importMethod, index as projectsIndex } from '@/routes/projects';
@@ -515,6 +519,8 @@ export default function ImportRepository({
     >({});
     const [name, setName] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // What the errors' list positions refer to, whatever is picked since.
+    const [sent, setSent] = useState<SentImport | null>(null);
     const [deploying, setDeploying] = useState(false);
     // "Deploy an image" (U04): `?image=…` keeps the step on reload and Back.
     const [image, setImage] = useState<string | null>(() =>
@@ -697,70 +703,66 @@ export default function ImportRepository({
 
         setDeploying(true);
         setErrors({});
-        router.post(
-            store().url,
-            {
-                name,
-                repository: repository.id,
-                branch,
-                deploy: deployNow,
-                apps: selectedApps.map((app) => {
-                    const plan = plans[app.rootDirectory]?.plan ?? null;
+        const payload = {
+            name,
+            repository: repository.id,
+            branch,
+            deploy: deployNow,
+            apps: selectedApps.map((app) => {
+                const plan = plans[app.rootDirectory]?.plan ?? null;
 
-                    return {
-                        name: app.name,
-                        rootDirectory: app.rootDirectory || null,
-                        port: appPort(app, plan),
-                        framework: plan?.framework ?? null,
-                        externals: app.externals ?? [],
-                        variables: Object.entries(app.variables ?? {})
-                            .filter(([, entry]) => entry.value !== '')
-                            .map(([key, entry]) => ({
-                                key,
-                                value: entry.value,
-                                secret: entry.secret,
-                            })),
-                        secrets: Object.fromEntries(
-                            Object.entries(app.secrets ?? {}).filter(
-                                ([key, value]) =>
-                                    value !== '' &&
-                                    (plan?.requiredSecrets ?? []).some(
-                                        (secret) => secret.name === key,
-                                    ),
-                            ),
+                return {
+                    name: app.name,
+                    rootDirectory: app.rootDirectory || null,
+                    port: appPort(app, plan),
+                    framework: plan?.framework ?? null,
+                    externals: app.externals ?? [],
+                    variables: Object.entries(app.variables ?? {})
+                        .filter(([, entry]) => entry.value !== '')
+                        .map(([key, entry]) => ({
+                            key,
+                            value: entry.value,
+                            secret: entry.secret,
+                        })),
+                    secrets: Object.fromEntries(
+                        Object.entries(app.secrets ?? {}).filter(
+                            ([key, value]) =>
+                                value !== '' &&
+                                (plan?.requiredSecrets ?? []).some(
+                                    (secret) => secret.name === key,
+                                ),
                         ),
-                        // Suggested workers the user kept (each becomes a
-                        // worker service).
-                        processes: (
-                            plans[app.rootDirectory]?.suggestions?.processes ??
-                            []
-                        )
-                            .filter(
-                                (process) =>
-                                    !(
-                                        skippedProcesses[app.rootDirectory] ??
-                                        []
-                                    ).includes(process.name),
-                            )
-                            .map((process) => ({
-                                name: process.name,
-                                command: process.command,
-                            })),
-                    };
-                }),
-                databases: selectedDatabases.map((db) => ({
-                    engine: db.engine,
-                    name: db.name,
-                    connectTo: db.connectTo.filter((root) =>
-                        selectedApps.some((app) => app.rootDirectory === root),
                     ),
-                })),
-            },
-            {
-                onError: (failed) => setErrors(failed),
-                onFinish: () => setDeploying(false),
-            },
-        );
+                    // Suggested workers the user kept (each becomes a
+                    // worker service).
+                    processes: (
+                        plans[app.rootDirectory]?.suggestions?.processes ?? []
+                    )
+                        .filter(
+                            (process) =>
+                                !(
+                                    skippedProcesses[app.rootDirectory] ?? []
+                                ).includes(process.name),
+                        )
+                        .map((process) => ({
+                            name: process.name,
+                            command: process.command,
+                        })),
+                };
+            }),
+            databases: selectedDatabases.map((db) => ({
+                engine: db.engine,
+                name: db.name,
+                connectTo: db.connectTo.filter((root) =>
+                    selectedApps.some((app) => app.rootDirectory === root),
+                ),
+            })),
+        };
+        setSent(payload);
+        router.post(store().url, payload, {
+            onError: (failed) => setErrors(failed),
+            onFinish: () => setDeploying(false),
+        });
     };
 
     const reset = () => {
@@ -771,8 +773,23 @@ export default function ImportRepository({
         remember(null, null);
     };
 
-    const errorFor = (index: number): string | undefined =>
-        index >= 0 ? errors[`apps.${index}.name`] : undefined;
+    // The fields below that show their own error; FormErrors has the rest.
+    const shownErrors = [
+        'name',
+        ...selectedApps.flatMap((app, index) => [
+            `apps.${index}.name`,
+            // The port has a field only once it is changed.
+            ...(app.port != null ? [`apps.${index}.port`] : []),
+        ]),
+    ];
+
+    const errorFor = (index: number, field: string): string | undefined => {
+        const path = `apps.${index}.${field}`;
+
+        return shownErrors.includes(path) && errors[path]
+            ? readableError(path, errors[path])
+            : undefined;
+    };
 
     if (image !== null && !repository) {
         return (
@@ -963,12 +980,12 @@ export default function ImportRepository({
                                     buildServerOnline={buildServerOnline}
                                     error={errorFor(
                                         selectedApps.indexOf(apps[index]),
+                                        'name',
                                     )}
-                                    portError={
-                                        errors[
-                                            `apps.${selectedApps.indexOf(apps[index])}.port`
-                                        ]
-                                    }
+                                    portError={errorFor(
+                                        selectedApps.indexOf(apps[index]),
+                                        'port',
+                                    )}
                                     onChange={(next) =>
                                         setApps((current) =>
                                             current.map((item, i) =>
@@ -1083,15 +1100,14 @@ export default function ImportRepository({
                                     </p>
                                 )}
                             </div>
-                            {(errors.repository ||
-                                errors.apps ||
-                                errors.branch) && (
-                                <p className="type-body text-status-error">
-                                    {errors.repository ??
-                                        errors.apps ??
-                                        errors.branch}
-                                </p>
-                            )}
+                            <FormErrors
+                                errors={errors}
+                                shown={shownErrors}
+                                subject={(path) =>
+                                    importErrorSubject(sent, path)
+                                }
+                                title="The project wasn’t created"
+                            />
                             <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="flex flex-col gap-1 type-small text-muted-foreground">
                                     <p>

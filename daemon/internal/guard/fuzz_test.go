@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,7 +96,15 @@ func FuzzCheckCreate(f *testing.F) {
 		if hc.Privileged || len(hc.Binds) > 0 || hc.PidMode != "" || hc.IpcMode == "host" || hc.UsernsMode != "" || len(hc.DeviceRequests) > 0 {
 			t.Fatalf("accepted a privileged container: %s", body)
 		}
+		// Only the format helper has a device rule and a bind, both of its disk.
+		format := req.Labels[names.LabelHelper] == names.HelperStorageFormat
+		if len(hc.DeviceCgroupRules) > 0 && (!format || !slices.Equal(hc.DeviceCgroupRules, []string{"b 8:16 rw"})) {
+			t.Fatalf("accepted device rules %q", hc.DeviceCgroupRules)
+		}
 		for _, m := range hc.Mounts {
+			if format && len(hc.Mounts) == 1 && m.Type == "bind" && m.Source == "/dev/sdb" && m.Target == storagevol.Device {
+				continue
+			}
 			if m.Type != "volume" {
 				t.Fatalf("accepted a %s mount", m.Type)
 			}

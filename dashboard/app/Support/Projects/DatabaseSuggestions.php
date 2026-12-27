@@ -61,6 +61,10 @@ final class DatabaseSuggestions
         $redis = self::first($keys, ['REDIS_URL', 'REDIS_HOST', 'REDIS_PORT', 'REDIS_PASSWORD', 'KV_URL', 'VALKEY_URL', 'VALKEY_HOST']);
         $cacheStore = strtolower($variables['CACHE_STORE'] ?? $variables['CACHE_DRIVER'] ?? $variables['QUEUE_CONNECTION'] ?? $variables['SESSION_DRIVER'] ?? '');
 
+        if ($redis === 'REDIS_URL' && self::namesOtherDrivers($variables)) {
+            $redis = null;
+        }
+
         if ($redis !== null) {
             $engine = str_starts_with($redis, 'VALKEY') ? DatabaseEngine::Valkey : DatabaseEngine::Redis;
             $suggestions[] = ['engine' => $engine, 'reason' => "{$redis} in {$source}"];
@@ -87,6 +91,21 @@ final class DatabaseSuggestions
     }
 
     /**
+     * Whether sessions, cache and queue all name a driver other than Redis:
+     * REDIS_URL is then a placeholder, as in the `.env.example` of Laravel
+     * Rust and Laravel Go (D174).
+     *
+     * @param  array<string, string>  $variables
+     */
+    private static function namesOtherDrivers(array $variables): bool
+    {
+        return array_all(
+            ['SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION'],
+            static fn (string $key): bool => ! in_array(strtolower($variables[$key] ?? ''), ['', 'redis'], true),
+        );
+    }
+
+    /**
      * @param  array<string, string>  $variables
      * @return array{0: DatabaseEngine, 1: string}|null
      */
@@ -95,7 +114,7 @@ final class DatabaseSuggestions
         $connection = strtolower($variables['DB_CONNECTION'] ?? '');
 
         if (in_array($connection, ['pgsql', 'postgres', 'postgresql'], true)) {
-            return [DatabaseEngine::Postgres, 'DB_CONNECTION=pgsql in '.$source];
+            return [DatabaseEngine::Postgres, 'DB_CONNECTION='.$connection.' in '.$source];
         }
 
         if ($connection === 'mysql') {

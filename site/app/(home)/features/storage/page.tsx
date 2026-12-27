@@ -1,6 +1,5 @@
-import type { Metadata } from 'next';
 import { Screenshot } from '@/components/screenshot';
-import { FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
+import { FeatureFooter, FeatureHero, type FeatureFaq } from '@/components/marketing/feature-page';
 import { MoreLink, Section, SectionHeading } from '@/components/marketing/section';
 import {
     AccessVisual,
@@ -16,13 +15,35 @@ import {
     StorageStage,
     UploadCode,
 } from '@/components/marketing/storage-visuals';
+import { featureMetadata } from '@/lib/feature-metadata';
 
-export const metadata: Metadata = {
-    title: 'Storage and S3 buckets on your own server',
-    description:
-        'S3-compatible Buckets for uploads, databases on attached disks and files on a NAS. Add storage in the dashboard and move services between disks.',
-    alternates: { canonical: '/features/storage' },
-};
+export const metadata = featureMetadata(
+    '/features/storage',
+    'launchroom Buckets: S3-compatible storage',
+    'Store uploads in launchroom Buckets on your own server, with the S3-compatible library you already use. Attach disks and a NAS for databases and files.',
+);
+
+const faq: FeatureFaq[] = [
+    {
+        q: 'Which libraries work with launchroom Buckets?',
+        a: 'The AWS SDKs, the s3 disk in Laravel and other S3-compatible clients. Versioning and lifecycle rules aren’t supported.',
+        more: { href: '/docs/databases/buckets', text: 'Buckets' },
+    },
+    {
+        q: 'Are uploads part of the backups?',
+        a: 'Yes. Files in a Bucket are stored on a normal volume, and scheduled backups include them.',
+        more: { href: '/docs/databases/backups', text: 'Backups' },
+    },
+    {
+        q: 'Can I keep the files at a provider instead?',
+        a: 'Yes, at Cloudflare R2, Amazon S3 or Backblaze B2. You choose for each environment, for example R2 for production and your own server for staging. Your code stays the same.',
+    },
+    {
+        q: 'What happens when a disk is full?',
+        a: 'You get an alert before that. Then you move the app or database to a larger disk in the dashboard. It keeps running while the data is copied and stops for the last changes.',
+        more: { href: '/docs/servers/storage', text: 'Storage' },
+    },
+];
 
 const requirements = [
     {
@@ -51,7 +72,7 @@ export default function Page() {
             <FeatureHero
                 label="Storage"
                 title="Your apps’ data, on your own disks."
-                lead="Uploads go into an S3 bucket on your server. Databases and files go on the disk you choose: the one built in, one you attach, or a NAS."
+                lead="Uploads go into a launchroom Bucket. Databases and files go on the disk you choose: the one built in, one you attach, or a NAS."
                 docsHref="/docs/servers/storage"
                 visual={<StorageStage />}
                 framed={false}
@@ -61,7 +82,7 @@ export default function Page() {
                 <SectionHeading
                     id="buckets-title"
                     label="Buckets"
-                    title="An S3 bucket on your own server."
+                    title="launchroom Buckets for your uploads."
                     align="center"
                 >
                     Add a Bucket to the canvas and connect it to your app. launchroom creates the keys and passes them
@@ -71,10 +92,10 @@ export default function Page() {
 
                 <div className="mt-16 grid items-center gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
                     <div className="flex flex-col gap-4">
-                        <h3 className="type-title text-balance">Works with your S3 library</h3>
+                        <h3 className="type-title text-balance">S3-compatible</h3>
                         <p className="type-lead text-pretty text-muted-foreground">
-                            The AWS SDKs, Laravel’s s3 disk and other S3 clients work with it. Each upload is stored as
-                            a normal file on your disk, and scheduled backups include it.
+                            Use the AWS SDKs, Laravel’s s3 disk or another S3-compatible client. Each upload is stored
+                            as a normal file on your disk, and scheduled backups include it.
                         </p>
                         <MoreLink href="/docs/databases/buckets#connecting-an-app">Connect an app</MoreLink>
                     </div>
@@ -177,7 +198,7 @@ export default function Page() {
                     ))}
                 </div>
             </Section>
-            <FeatureFooter current="/features/storage" />
+            <FeatureFooter current="/features/storage" faq={faq} />
         </>
     );
 }

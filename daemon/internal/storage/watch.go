@@ -45,6 +45,7 @@ func (m *Manager) Run(ctx context.Context) {
 	defer m.jobs.Wait()
 	defer wg.Wait()
 	wg.Go(func() { m.measureLoop(ctx) })
+	wg.Go(func() { m.sweepLoop(ctx) })
 	t := time.NewTicker(pollEvery)
 	defer t.Stop()
 	last, saved, savedAt := "", "", time.Time{}
@@ -65,6 +66,21 @@ func (m *Manager) Run(ctx context.Context) {
 		case <-t.C:
 		case <-m.poke:
 			last = "" // look at everything again
+		}
+	}
+}
+
+// sweepLoop: a probe the guard left behind is recognized by its age only, so
+// one look at the start isn't enough.
+func (m *Manager) sweepLoop(ctx context.Context) {
+	t := time.NewTicker(sweepEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			m.o.Tools.SweepProbes(ctx)
 		}
 	}
 }

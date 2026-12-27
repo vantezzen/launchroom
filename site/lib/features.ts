@@ -18,14 +18,14 @@ export const featurePages = [
         href: '/features/databases',
         title: 'Databases and backups',
         short: 'Databases',
-        summary: 'Managed databases with encrypted backups to your own S3.',
+        summary: 'Managed databases with encrypted, tested backups.',
         icon: 'database',
     },
     {
         href: '/features/storage',
         title: 'Storage',
         short: 'Storage',
-        summary: 'S3 buckets, attached disks and network storage for your apps.',
+        summary: 'launchroom Buckets, attached disks and network storage for your apps.',
         icon: 'disk',
     },
     {

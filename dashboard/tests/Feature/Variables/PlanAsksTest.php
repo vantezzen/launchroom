@@ -75,6 +75,27 @@ test('importing a Laravel app preselects Postgres as a fallback', function (): v
         ->and(PlanSuggestionsData::fromSummary(paSummary('next'), '')->databases)->toBe([]);
 });
 
+test('importing Laravel Rust or Laravel Go preselects Postgres when the app has a database driver', function (string $framework): void {
+    $suggestions = PlanSuggestionsData::fromSummary(paSummary($framework, ['runtimeEnv' => ['SESSION_DRIVER' => 'database']]), '');
+
+    expect($suggestions->databases)->toHaveCount(1)
+        ->and($suggestions->databases[0]->engine)->toBe(DatabaseEngine::Postgres)
+        ->and($suggestions->databases[0]->fallback)->toBeTrue()
+        ->and(PlanSuggestionsData::fromSummary(paSummary($framework), '')->databases)->toBe([]);
+})->with(['laravel-rust', 'laravel-go']);
+
+test('a compiled app shows its language as the runtime, not the Node.js that builds its assets', function (string $provider, string $framework, string $tool, string $name, string $runtime): void {
+    $plan = DetectedPlanData::fromSummary(paSummary($framework, ['provider' => $provider, 'packages' => [
+        ['name' => 'node', 'version' => '24.11.0', 'source' => 'RAILPACK_PACKAGES'],
+        ['name' => $tool, 'version' => '1.2.3', 'source' => 'manifest'],
+    ]]));
+
+    expect($plan->framework)->toBe($name)->and($plan->runtime)->toBe($runtime);
+})->with([
+    ['rust', 'laravel-rust', 'rust', 'Laravel Rust', 'Rust 1.2.3'],
+    ['golang', 'laravel-go', 'go', 'Laravel Go', 'Go 1.2.3'],
+]);
+
 /**
  * @param  array<string, mixed>  $web
  * @param  array<string, mixed>|null  $worker
@@ -111,6 +132,9 @@ test('scaling a Laravel app out warns about per-replica sessions and a scheduler
     expect($warnings->for($project, $spec, $web, $laravel))->toHaveCount(1)
         ->and($warnings->for($project, $spec, $web, $laravel)[0])->toContain('SESSION_DRIVER')
         ->and($warnings->for($project, $spec, $scheduler, $laravel)[0])->toContain('scheduler')
+        // Laravel Go keeps sessions in cookies unless told otherwise; its scheduler still runs once per replica.
+        ->and($warnings->for($project, $spec, $web, paSummary('laravel-go')))->toBe([])
+        ->and($warnings->for($project, $spec, $scheduler, paSummary('laravel-go'))[0])->toContain('scheduler')
         ->and($warnings->for($project, $spec, $web, paSummary('next')))->toBe([])
         ->and($warnings->for($project, $spec, $web, paSummary('next', ['warnings' => [['code' => 'isr-cache-warning', 'message' => 'ISR needs a shared cache.']]])))->toBe(['ISR needs a shared cache.']);
 });

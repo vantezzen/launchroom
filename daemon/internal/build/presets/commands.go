@@ -31,6 +31,24 @@ func laravelCommands() []state.CommandSuggestion {
 	}
 }
 
+// compiledLaravelCommands are the ones Laravel Rust and Laravel Go build
+// into the app's binary. db:seed is left out: the skeletons' seeders are
+// for development.
+func compiledLaravelCommands(bin string, database bool) []state.CommandSuggestion {
+	var out []state.CommandSuggestion
+	if database {
+		out = append(out,
+			command("migrate-status", "Show migration status", "Lists every migration and whether it has run.", false, bin, "migrate:status"),
+			command("migrate", "Run migrations", "Runs the migrations that haven't run yet.", true, bin, "migrate", "--force"),
+			command("queue-failed", "Show failed jobs", "Lists the jobs that failed.", false, bin, "queue:failed"),
+		)
+	}
+	return append(out,
+		command("cache-clear", "Clear the cache", "Clears the app's cache store. A memory or file cache lives in each container, so this only helps with a shared store such as Redis or the database.", false, bin, "cache:clear"),
+		command("queue-restart", "Restart queue workers", "Tells the queue workers to restart once they finish their current job.", false, bin, "queue:restart"),
+	)
+}
+
 func symfonyCommands(migrate []string) []state.CommandSuggestion {
 	var out []state.CommandSuggestion
 	if migrate != nil {

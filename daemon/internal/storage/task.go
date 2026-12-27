@@ -275,13 +275,28 @@ func (m *Manager) setupLook(ctx context.Context, e *entry, s *state.StorageSetup
 					return l, ctx.Err()
 				}
 			}
-			return l, refuseSetup(state.SetupMissing, "it isn't connected to this server")
+			return l, m.notThere(s)
 		case state.StorageMismatch:
 			return l, refuseSetup(m.mismatch(l.probe, s.Storage), l.msg)
 		default:
 			return l, fmt.Errorf("the storage couldn't be checked: %s", l.msg)
 		}
 	}
+}
+
+// notThere tells a disk that is gone from one the server has but doesn't know
+// by its filesystem yet.
+func (m *Manager) notThere(s *state.StorageSetupSpec) error {
+	if s.Action == state.StorageFormat {
+		disks, err := m.o.Host.Disks()
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(disks, func(d hostmounts.Disk) bool { return d.Device == s.Disk.Device && d.Matches(*s.Disk) }) {
+			return errors.New("the disk is formatted, but the server doesn't show its new filesystem yet. Try again, it isn't formatted a second time")
+		}
+	}
+	return refuseSetup(state.SetupMissing, "it isn't connected to this server")
 }
 
 // mismatch: the server's own filesystem, or one launchroom can't use.
@@ -348,6 +363,15 @@ func (m *Manager) format(ctx context.Context, s *state.StorageSetupSpec) error {
 		Command: storagevol.Command{Verb: storagevol.VerbFormat, Disk: *s.Disk, UUID: s.Storage.UUID}, HostDevice: "/dev/" + found.Name,
 	}, nil)
 	m.scan.Unlock()
+	if errors.Is(err, docker.ErrGuardRefused) {
+		// The disk changed since the look above, or an update has replaced
+		// launchroomd and not dockerd-guard yet.
+		m.o.Log.Warn("formatting was refused", "storage", s.Storage.ID, "err", err)
+		if !before {
+			_ = os.Remove(m.journal(uuid))
+		}
+		return errors.New("the server refused to format the disk, and nothing was written. If the server is being updated, try again once that is done")
+	}
 	if err != nil {
 		return err // the journal stays: nobody knows how far it got
 	}

@@ -294,11 +294,15 @@ func (h Helper) Container() (*container.Config, *container.HostConfig, error) {
 		if !strings.HasPrefix(h.HostDevice, "/dev/") {
 			return nil, nil, errors.New("storage helper: no device")
 		}
-		perm := "r"
 		if v == VerbFormat {
-			perm = "rw"
+			// The server's own device node, not a copy: udev watches that one
+			// and learns the new filesystem's UUID when it is closed after
+			// writing. The rule allows this one disk only.
+			hc.Mounts = []mount.Mount{{Type: mount.TypeBind, Source: h.HostDevice, Target: Device}}
+			hc.DeviceCgroupRules = []string{"b " + string(h.Command.Disk.Device) + " rw"}
+		} else {
+			hc.Devices = []container.DeviceMapping{{PathOnHost: h.HostDevice, PathInContainer: Device, CgroupPermissions: "r"}}
 		}
-		hc.Devices = []container.DeviceMapping{{PathOnHost: h.HostDevice, PathInContainer: Device, CgroupPermissions: perm}}
 	}
 	cfg := &container.Config{Image: string(h.Image), Entrypoint: []string{Entrypoint}, Cmd: h.Command.Args(), Labels: labels, NetworkDisabled: true}
 	if h.Command.Verb.Attached() {
@@ -340,6 +344,9 @@ func normalize(in *container.HostConfig) *container.HostConfig {
 	if len(hc.Devices) == 0 {
 		hc.Devices = nil
 	}
+	if len(hc.DeviceCgroupRules) == 0 {
+		hc.DeviceCgroupRules = nil
+	}
 	if len(hc.Mounts) == 0 {
 		hc.Mounts = nil
 	}
@@ -376,6 +383,6 @@ func Requested(cfg *container.Config, hc *container.HostConfig) (*container.Conf
 		&container.HostConfig{
 			NetworkMode: hc.NetworkMode, CapDrop: hc.CapDrop, CapAdd: hc.CapAdd, SecurityOpt: hc.SecurityOpt, ReadonlyRootfs: hc.ReadonlyRootfs,
 			Mounts: hc.Mounts, RestartPolicy: hc.RestartPolicy, LogConfig: hc.LogConfig, Privileged: hc.Privileged, Binds: hc.Binds,
-			Resources: container.Resources{Memory: hc.Memory, MemorySwap: hc.MemorySwap, PidsLimit: hc.PidsLimit, CPUShares: hc.CPUShares, Devices: hc.Devices},
+			Resources: container.Resources{Memory: hc.Memory, MemorySwap: hc.MemorySwap, PidsLimit: hc.PidsLimit, CPUShares: hc.CPUShares, Devices: hc.Devices, DeviceCgroupRules: hc.DeviceCgroupRules},
 		}
 }

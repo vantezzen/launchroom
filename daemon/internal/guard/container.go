@@ -250,7 +250,7 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 	case classStorageProbe, classStorageSetup, classStorageFormat, classStorageIdentify, classStorageData:
 		// Compared as a whole (checkStorageHelper).
 		cfgAllowed = append(cfgAllowed, "OpenStdin", "StdinOnce")
-		hostAllowed = append(hostAllowed, "ReadonlyRootfs", "Devices")
+		hostAllowed = append(hostAllowed, "ReadonlyRootfs", "Devices", "DeviceCgroupRules")
 	case classWorkload:
 		// Bounded by policy.CheckContainer (D130).
 		hostAllowed = append(hostAllowed, "ShmSize", "Tmpfs")

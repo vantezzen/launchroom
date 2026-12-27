@@ -21,7 +21,8 @@ version="${2:-0.0.0-dev}"
 caddy="${3:-}"
 storage="${4:-}"
 mkdir -p "$out"
-for bin in launchroomd:launchroomd dockerd-guard:dockerd-guard ambassador:launchroom-ambassador mise:launchroom-mise; do
+# launchroomd last: a running fake server restarts all of them when it changes.
+for bin in dockerd-guard:dockerd-guard ambassador:launchroom-ambassador mise:launchroom-mise launchroomd:launchroomd; do
 	name="${bin#*:}"
 	go build -trimpath -buildvcs=false \
 		-ldflags "-s -w -X main.version=$version -X github.com/vantezzen/launchroom/daemon/internal/policy.launchroomCaddyDigest=$caddy -X github.com/vantezzen/launchroom/daemon/internal/policy.launchroomStorageDigest=$storage" \

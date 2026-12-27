@@ -53,13 +53,14 @@ type Facts struct {
 	BuildEnv []string
 	// JS are facts from JavaScript framework config files and lockfiles.
 	JS JSFacts
-	// PHP, Ruby, Elixir, JVM, DotNet and Rust are the server ecosystems' facts.
+	// PHP, Ruby, Elixir, JVM, DotNet, Rust and Go are the server ecosystems' facts.
 	PHP    PHPFacts
 	Ruby   RubyFacts
 	Elixir ElixirFacts
 	JVM    JVMFacts
 	DotNet DotNetFacts
 	Rust   RustFacts
+	Go     GoFacts
 	// DockerfileWorkdir is the last WORKDIR of the app's Dockerfile, if any.
 	DockerfileWorkdir string
 }
@@ -79,6 +80,7 @@ var probed = []string{
 	"index.js", "index.ts", "server.js", "server.ts", "src/index.js", "src/index.ts", "src/server.js", "src/server.ts",
 	"next.config.js", "next.config.mjs", "next.config.ts", "vite.config.js", "vite.config.ts", "vite.config.mjs",
 	"Dockerfile", "Containerfile", "Procfile", "railpack.json", "go.mod", "Gemfile",
+	"Cargo.toml", "Cargo.lock", "src/main.rs", ".npmrc", "npm-shrinkwrap.json", "pnpm-workspace.yaml",
 	".pnp.cjs",
 }
 

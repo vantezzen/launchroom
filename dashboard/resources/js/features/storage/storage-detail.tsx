@@ -13,6 +13,7 @@ import InputError from '@/components/input-error';
 import { Callout } from '@/components/patterns/callout';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { EmptyState } from '@/components/patterns/empty-state';
+import { KeepPlace } from '@/components/patterns/keep-place';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
@@ -49,6 +50,7 @@ import {
 } from '@/routes/storage';
 import { storageLed, storageStatus, TYPE_LABEL } from './format';
 import { Fact, RetiredData, SpacePanel, SpeedSection } from './detail-parts';
+import { DiskGrowth } from './disk-growth';
 import { HandoverPanel, TakeoverNotes } from './handover-panel';
 import { StorageMovePanel } from './move-panel';
 import { OldCopies } from './old-copies';
@@ -60,7 +62,13 @@ import { ServiceRows } from './service-list';
 
 type PageData = App.Data.Storage.StorageShowPageData;
 
-export function StorageDetail({ page }: { page: PageData }) {
+export function StorageDetail({
+    page,
+    growth,
+}: {
+    page: PageData;
+    growth?: App.Data.Servers.DiskGrowthData | null;
+}) {
     const { storage, can } = page;
     const onItsWay = page.handover !== null && page.handover.phase !== 'ended';
     const { state, label } = onItsWay
@@ -189,6 +197,10 @@ export function StorageDetail({ page }: { page: PageData }) {
                     canManage={can.manage}
                 />
             </div>
+
+            <KeepPlace>
+                <DiskGrowth growth={growth} />
+            </KeepPlace>
 
             {page.handover && (
                 <HandoverPanel move={page.handover} canManage={can.manage} />

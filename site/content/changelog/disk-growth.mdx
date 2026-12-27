@@ -1,0 +1,27 @@
+---
+title: Disk growth and prediction
+date: 2026-12-27
+summary: See how fast a database grows and on which day its disk will be full. The alert names the service that fills the disk.
+tags: [Servers, Data]
+---
+
+launchroom now records the size of every database, Bucket and volume, and shows where the growth leads.
+
+## The graph
+
+The **Growth** graph shows how much of a disk was used over the last 30 days, how much of that is one service, and when the disk will be full at the current rate. You find it in two places:
+
+- **Storage**: on the page of each disk and network storage.
+- **Settings → Volumes** of a database, a Bucket or an app with a volume.
+
+The disks built into your servers show their past use right after the update. The sizes of single services are recorded from the update on, and attached storage has the history of up to one week.
+
+## The alert names the service
+
+The alert for a disk that will be full within a week now says which service makes it grow, for example "umami-db will fill the disk of server-1 in about 3 days". It also suggests what to do: clean up the database, move it to another storage, or add a disk of a certain size.
+
+The suggestion is about the service that grows. Until now it was about the largest one.
+
+## Learn more
+
+- [Disk growth in the docs](/docs/servers/storage#disk-growth)

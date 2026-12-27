@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { ReactNode } from 'react';
 import { hasLogo, Logo } from '@/components/logo';
+import { FormErrors } from '@/components/patterns/form-errors';
 import { OptionCards } from '@/components/patterns/option-cards';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Section } from '@/components/patterns/section';
@@ -327,6 +328,18 @@ export function ImageImport({
                                 </p>
                             )}
                         </div>
+                        <FormErrors
+                            errors={errors}
+                            shown={[
+                                'name',
+                                'image',
+                                'serviceName',
+                                ...(detected !== null || portChoice === 'web'
+                                    ? ['port']
+                                    : []),
+                            ]}
+                            title="The project wasn’t created"
+                        />
                         <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                             <p className="type-small text-muted-foreground">
                                 {port

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries\Storage;
 
 use App\Data\Servers\DiskForecastData;
+use App\Data\Servers\DiskGrowerData;
 use App\Data\Storage\StorageServiceData;
 use App\Data\Storage\StorageSituation;
 use App\Enums\ServerStatus;
@@ -52,6 +53,7 @@ final readonly class CrowdedDisks
         private ServerDisk $disk,
         private StorageUsage $usage,
         private StorageMovePlan $plan,
+        private DiskGrowth $growth,
     ) {}
 
     /**
@@ -75,9 +77,14 @@ final readonly class CrowdedDisks
         $out = [];
 
         foreach ($disks as [$on, $total, $free, $forecast]) {
-            $top = $on instanceof Server
-                ? $this->onServer($on, $services["server:{$on->id}"] ?? [])
-                : (isset($conflicts[$on->id]) ? null : $this->onStorage($on, $services["storage:{$on->id}"] ?? [], $total - $free));
+            // On two servers at once: that comes first, and nothing moves from there.
+            if ($on instanceof Storage && isset($conflicts[$on->id])) {
+                continue;
+            }
+
+            $here = $services[($on instanceof Server ? 'server:' : 'storage:').$on->id] ?? [];
+            $top = $this->grower($on, $here, $forecast)
+                ?? ($on instanceof Server ? $this->onServer($on, $here) : $this->onStorage($on, $here, $total - $free));
 
             if (! $top instanceof StorageServiceData || isset($out[$top->instanceId]) || ($only instanceof ServiceInstance && $only->public_id !== $top->instanceId)) {
                 continue;
@@ -137,6 +144,19 @@ final readonly class CrowdedDisks
         usort($out, static fn (array $a, array $b): int => $a[2] / $a[1] <=> $b[2] / $b[1]);
 
         return $out;
+    }
+
+    /**
+     * On a disk that fills up, the service that makes it grow (D172): moving
+     * the largest one would leave the growth where it is.
+     *
+     * @param  list<StorageServiceData>  $services
+     */
+    private function grower(Server|Storage $on, array $services, ?DiskForecastData $forecast): ?StorageServiceData
+    {
+        $grower = $forecast instanceof DiskForecastData ? $this->growth->grower($on, $forecast->perDayMb) : null;
+
+        return $grower instanceof DiskGrowerData ? array_find($services, static fn (StorageServiceData $service): bool => $service->instanceId === $grower->instanceId) : null;
     }
 
     /**

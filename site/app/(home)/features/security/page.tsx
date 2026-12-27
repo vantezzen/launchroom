@@ -1,192 +1,157 @@
-import type { Metadata } from 'next';
-import { Screenshot } from '@/components/screenshot';
-import { FactGrid, FeatureFooter, FeatureHero } from '@/components/marketing/feature-page';
-import { ActionRules } from '@/components/marketing/insights';
-import { FeatureRow, Section } from '@/components/marketing/section';
+import { PatchStage } from '@/components/marketing/feature-visuals';
+import { ActionRules, ShotFrame } from '@/components/marketing/insights';
+import { SecurityMoment } from '@/components/marketing/security-model';
 import { SignedStateCard } from '@/components/marketing/visuals';
+import { FactGrid, FeatureFooter, FeatureHero, type FeatureFaq } from '@/components/marketing/feature-page';
+import { FeatureRow, Section } from '@/components/marketing/section';
+import { Screenshot } from '@/components/screenshot';
+import { featureMetadata } from '@/lib/feature-metadata';
 
-export const metadata: Metadata = {
-    title: 'Security',
-    description:
-        'A web firewall with the OWASP Core Rule Set on every public service, vulnerability checks that only alert when you need to act, container investigations and a package inventory. On your own server, with no central patch channel.',
-    alternates: { canonical: '/features/security' },
-};
+export const metadata = featureMetadata(
+    '/features/security',
+    'Web firewall and automatic security updates',
+    'A web firewall in front of every app on your server, vulnerability checks after every build and automatic updates for packages with known flaws.',
+);
+
+const faq: FeatureFaq[] = [
+    {
+        q: 'Can an automatic update break my app?',
+        a: 'launchroom only installs fixes within the same major version and checks the new version before visitors see it. If it keeps crashing, the previous version comes back. Your next push gets the fix as well, even if your repository still asks for the old version. You can switch the updates off for each app.',
+        more: { href: '/docs/security/security-updates', text: 'Security updates' },
+    },
+    {
+        q: 'What if the firewall blocks a real visitor?',
+        a: 'Open the blocked request on the Security page and add an exception for it. You can also set an app to log only, which shows what would be blocked without blocking it.',
+        more: { href: '/docs/security/firewall-exceptions', text: 'Exceptions' },
+    },
+    {
+        q: 'Can I install it on a server that already runs nginx or Docker Compose?',
+        a: 'Your containers and files stay as they are. launchroom needs ports 80 and 443, so nginx or another web server can’t use them at the same time. It can import your Compose apps. To try it without touching a running server, use a spare one.',
+        more: { href: '/docs/migrate/from-another-platform', text: 'Move existing apps' },
+    },
+    {
+        q: 'Does it work with my own Dockerfile?',
+        a: 'The firewall and the vulnerability checks do. Automatic updates don’t, because launchroom builds your Dockerfile exactly as you wrote it. You see the fixed version and update it yourself.',
+    },
+    {
+        q: 'Is my app safe with this?',
+        a: 'It is better protected against common attacks. A firewall can’t catch everything, and a flaw in your own code still needs a fix from you.',
+        more: { href: '/docs/security/web-firewall', text: 'What the firewall checks' },
+    },
+    {
+        q: 'Does launchroom send my data anywhere?',
+        a: 'To check for flaws, your launchroom sends package names and versions to the public OSV database, without anything about your projects. You can switch this off.',
+        more: { href: '/docs/security/privacy-and-data', text: 'Privacy and data' },
+    },
+    {
+        q: 'What about the server itself?',
+        a: 'The installer can turn on automatic security updates and fail2ban for the operating system. The hardening guide covers the rest.',
+        more: { href: '/docs/servers/basic-hardening', text: 'Basic hardening' },
+    },
+];
 
 export default function Page() {
     return (
         <>
             <FeatureHero
                 label="Security"
-                title="Protected from the first deploy."
-                lead="Every public service sits behind a web firewall, and launchroom checks the packages of every running image against public vulnerability data. You hear about it when you need to act, with a look inside the container and the next steps."
+                title="A web firewall for every app you deploy."
+                lead="launchroom blocks common attacks, checks your packages for known flaws and installs the fixes. All of it is on from the first deploy."
                 docsHref="/docs/security"
-                visual={
-                    <Screenshot
-                        id="security-page"
-                        preload
-                        caption={false}
-                        sizes="(min-width: 1200px) 1180px, 100vw"
-                        frameless
-                    />
-                }
+                framed={false}
+                visual={<SecurityMoment />}
             />
             <Section tone="frame" labelledBy="firewall-title">
                 <FeatureRow
                     id="firewall-title"
                     label="Web firewall"
-                    title="A web firewall in front of every service."
+                    title="See what was blocked."
                     wide
                     visual={
-                        <Screenshot
+                        <ShotFrame
                             id="security-firewall"
-                            caption={false}
                             region={{ x: 24, y: 0, width: 1126, height: 430 }}
-                            sizes="(min-width: 1200px) 1180px, 100vw"
+                            phoneRegion={{ x: 824, y: 70, width: 326, height: 280 }}
                         />
                     }
                     points={[
-                        'OWASP Core Rule Set 4.25 in the proxy, set to Block by default',
-                        'Log only per service, with what it would have blocked and a one-click switch',
-                        'An exception for a false positive from the blocked request',
-                        'Events keep the client’s network, never the full address',
+                        'Rules from the OWASP Core Rule Set',
+                        'Exceptions for requests blocked by mistake',
+                        'Log only for each app, to try it first',
                     ]}
                     more={{ href: '/docs/security/web-firewall', text: 'Web firewall' }}
                 >
-                    SQL injection, cross-site scripting, code execution and scanners are stopped before they reach your
-                    app. The Security page shows what was blocked, from which network and which services are targeted
-                    most. The firewall filters common attacks. A vulnerable app still needs its fix.
+                    The Security page shows every attack type and the apps they aim at.
                 </FeatureRow>
             </Section>
-            <Section labelledBy="checks-title">
+            <Section labelledBy="patch-title">
+                <FeatureRow
+                    id="patch-title"
+                    label="Security updates"
+                    title="Automatic security updates."
+                    wide
+                    visual={<PatchStage />}
+                    points={[
+                        'Fixes within the same major version',
+                        'Goes back to the previous version if it keeps crashing',
+                        'Can be switched off for each app',
+                    ]}
+                    more={{ href: '/docs/security/security-updates', text: 'Security updates' }}
+                >
+                    When a package has a known flaw and a fix, launchroom rebuilds your app with the fixed version and
+                    deploys it.
+                </FeatureRow>
+            </Section>
+            <Section tone="frame" labelledBy="checks-title">
                 <FeatureRow
                     id="checks-title"
                     label="Vulnerability checks"
-                    title="Alerts only when you need to act."
+                    title="Alerts only when you have to act."
                     visual={<ActionRules />}
                     points={[
-                        'Packages and runtimes of every live image, with their lockfiles',
-                        'Matched against OSV, CISA’s list of exploited flaws and endoflife.date',
                         'Checked after every build and every 6 hours',
+                        'Everything else is listed without an alert',
                     ]}
                     more={{ href: '/docs/security/alert-levels', text: 'Alert levels' }}
                 >
-                    A vulnerable package only raises an alert when its code can run in a public service and there is
-                    something to do about it. Development dependencies, browser-only code and unreachable flaws are
-                    listed under Other findings and stay quiet.
+                    Many known flaws can’t be used against your app. launchroom marks one as urgent only when all of
+                    these points are true.
                 </FeatureRow>
             </Section>
-            <Section tone="frame" labelledBy="investigate-title">
+            <Section labelledBy="investigate-title">
                 <FeatureRow
                     id="investigate-title"
                     label="Investigations"
-                    title="Look inside the container after an alert."
+                    title="A look inside after an alert."
                     reverse
                     visual={
                         <Screenshot
                             id="security-finding"
                             caption={false}
-                            region={{ x: 462, y: 690, width: 764, height: 940 }}
+                            region={{ x: 462, y: 1140, width: 764, height: 366 }}
                             sizes="(min-width: 1024px) 700px, 100vw"
                         />
                     }
                     points={[
-                        'New or changed files and running processes of each replica',
-                        'Firewall hits that match the kind of flaw, and the requests around them',
-                        'Next steps: update the package, redeploy, restore a backup, change secrets',
+                        'New files and unknown processes',
+                        'Attacks that match the flaw',
+                        'The next steps to take',
                     ]}
                     more={{ href: '/docs/security/investigations', text: 'Investigations' }}
                 >
-                    When a finding needs action, launchroom checks the service right away, so the alert already says
-                    what it found. A clean result doesn’t prove nothing happened, and the report says so.
-                </FeatureRow>
-            </Section>
-            <Section labelledBy="inventory-title">
-                <FeatureRow
-                    id="inventory-title"
-                    label="Inventory"
-                    title="Every package, one search."
-                    visual={
-                        <Screenshot id="security-inventory" caption={false} sizes="(min-width: 1024px) 700px, 100vw" />
-                    }
-                    points={[
-                        'Search by name and version across every project',
-                        'Runtimes and engines with the end of their support',
-                        'A newer patch release when one has been out for a month',
-                    ]}
-                    more={{ href: '/docs/security/inventory', text: 'Inventory' }}
-                >
-                    Find out which services run lodash 4.17.20 or Node.js 20 without opening a single repository.
-                </FeatureRow>
-            </Section>
-            <Section tone="frame" labelledBy="alerts-title">
-                <FeatureRow
-                    id="alerts-title"
-                    label="Alerts"
-                    title="Two alert rules, on by default."
-                    reverse
-                    visual={
-                        <Screenshot
-                            id="alerts"
-                            caption={false}
-                            region={{ x: 574, y: 2432, width: 764, height: 200 }}
-                            sizes="(min-width: 1024px) 700px, 100vw"
-                        />
-                    }
-                    points={[
-                        'A service needs a security update: findings marked Action needed',
-                        'The web firewall stops working on a server for 5 minutes',
-                        'Email, Slack, Discord and signed webhooks',
-                    ]}
-                    more={{ href: '/docs/observability/alerts', text: 'Alerts' }}
-                >
-                    Blocked attacks and Other findings entries never notify. The message names the service, the package
-                    and the fix, and what the investigation found.
-                </FeatureRow>
-            </Section>
-            <Section labelledBy="channel-title">
-                <FeatureRow
-                    id="channel-title"
-                    label="Your instance decides"
-                    title="No central patch channel."
-                    wide
-                    visual={
-                        <FactGrid
-                            facts={[
-                                {
-                                    title: 'Public data only',
-                                    text: 'Each instance pulls OSV, CISA KEV and endoflife.date itself. OSV gets package names and versions, nothing about your projects.',
-                                },
-                                {
-                                    title: 'Rules ship with releases',
-                                    text: 'The firewall’s rule set is pinned in launchroom’s proxy image and changes only with a signed release.',
-                                },
-                                {
-                                    title: 'Switch sources off',
-                                    text: 'Turn each source off in the settings. Inventory and the firewall keep working without them.',
-                                },
-                            ]}
-                        />
-                    }
-                >
-                    launchroom runs no service that sends advisories, firewall rules or “patch now” commands to your
-                    instance. Such a channel would be one place to reach every installation at once.
+                    launchroom checks the affected app right away, so the alert already says what it found.
                 </FeatureRow>
             </Section>
             <Section tone="frame" labelledBy="signed-title">
                 <FeatureRow
                     id="signed-title"
                     label="The platform"
-                    title="Nobody logs into your servers."
+                    title="launchroom never logs into your servers."
                     visual={<SignedStateCard />}
-                    points={[
-                        'Servers fetch signed instructions and check them against their own rules',
-                        'Servers only connect out to the dashboard, which never logs into them',
-                        'Docker is reached through a guard that allows only what launchroom needs',
-                    ]}
+                    points={['No SSH keys to steal from the dashboard', 'Servers only connect out']}
                     more={{ href: '/docs/teams-and-security/security-model', text: 'Security model' }}
                 >
-                    Someone with full control of the dashboard can still only ask a server for what its rules allow.
-                    Privileged containers and host mounts are refused on the server itself.
+                    Your servers fetch signed instructions and refuse anything their own rules don’t allow.
                 </FeatureRow>
             </Section>
             <Section labelledBy="facts-title">
@@ -195,34 +160,22 @@ export default function Page() {
                 </h2>
                 <FactGrid
                     facts={[
+                        { title: 'Package search', text: 'Find every app that runs a certain version of a package.' },
+                        { title: 'Bot protection', text: 'A short check page keeps scrapers away from your site.' },
                         {
                             title: 'Encrypted secrets',
                             text: 'Encrypted at rest and never logged or returned by the API.',
                         },
-                        {
-                            title: 'Networks per environment',
-                            text: 'Each project environment has its own network. Apps can’t reach launchroom’s own services.',
-                        },
-                        {
-                            title: 'Audit log you can verify',
-                            text: 'A hash chain with signed checkpoints, forwarded to syslog, a webhook or S3.',
-                        },
+                        { title: 'Audit log', text: 'See who changed what, and check that nobody edited the log.' },
                         {
                             title: 'Two-factor and passkeys',
-                            text: 'Roles per team, and API tokens that belong to one team and expire.',
+                            text: 'Four roles for each team, and API tokens that expire.',
                         },
-                        {
-                            title: 'Protected previews',
-                            text: 'Previews are behind a login or share link. Pull requests from forks never see secrets.',
-                        },
-                        {
-                            title: 'Signed releases',
-                            text: 'The installer and updates check release signatures before anything runs.',
-                        },
+                        { title: 'Signed releases', text: 'The installer checks the signature before anything runs.' },
                     ]}
                 />
             </Section>
-            <FeatureFooter current="/features/security" />
+            <FeatureFooter current="/features/security" faq={faq} />
         </>
     );
 }

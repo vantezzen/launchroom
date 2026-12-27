@@ -164,7 +164,8 @@ A service's `GitSource` points at a repository with `provider` (github/gitlab/gi
 | `volume_copies` | `public_id` (`vcp_`), `team_id`, `server_id`, `storage_id`, `volume_id` (null once the volume is gone), `volume_public_id`, `service_public_id`, `environment_public_id`, `docker_name` (unique per server), `label`, `size_bytes`, `reason` (moved/moved_back/restored/unfinished), `storage_move_id`, `status` (kept/requested/deleted), `requested_at/by`, `deleted_at`, `message` | Old copies. Kept until a person deletes them; `unfinished` ones are deleted right away and never shown |
 | `volume_doubts` | `public_id`, `team_id`, `volume_id`, `server_id`, `storage_id`, `docker_name` (unique with volume and server), `size_bytes` | A second place that holds a volume's data, found after launchroom was restored from a backup. Deleted when someone picks ([14](14-backup-and-restore.md) §19.5) |
 | `storage_suggestion_dismissals` | `team_id`, `service_instance_id` (unique), `server_id`, `storage_id` (null = own disk), `data_bytes`, `total_bytes`, `free_bytes`, `dismissed_by` | A dismissed suggestion with how full things were then; it returns when they are clearly worse ([14](14-backup-and-restore.md) §19.10) |
-| `storage_usage_samples` | `storage_id`, `at`, `used_mb`, `total_mb` | Every 10 minutes, for a storage's forecast |
+| `storage_usage_samples` | `storage_id`, `at`, `used_mb`, `total_mb` | Every 10 minutes, kept 30 days, for a storage's forecast and its graph |
+| `volume_usage_samples` | `volume_id`, `at`, `used_mb`, `server_id`, `storage_id` (where the data was then; null storage = the server's own disk) | One per measurement of the server (every 30 minutes), for the service that makes a disk grow (D172) |
 
 ### Config as code ([18](18-config-as-code.md) §8, D45)
 | Table | Key columns | Notes |

@@ -37,7 +37,7 @@ it.
 | CPU stays high | On, 90 % for 10 min | Average CPU of the whole server stays above the threshold | The average drops 10 points below it |
 | Memory stays high | On, 90 % for 10 min | Memory in use out of what the server has | The average drops 10 points below it |
 | A disk is nearly full | On, 90 % | The server's disk or an added [storage](/docs/servers/storage) is this full | Usage is 5 points below the threshold |
-| A disk will be full soon | On | Less than a week left at the growth of the last two days, on a disk that is at least half full. A single import or build doesn't count | More than ten days left, or it stopped growing that fast |
+| A disk will be full soon | On | Less than a week left at the growth of the last two days, on a disk that is at least half full. A single import or build doesn't count. The alert names the service that makes the disk grow | More than ten days left, or it stopped growing that fast |
 | Storage goes missing | On | A disk or network share that launchroom uses isn't there for 2 minutes. Its services wait | It is back |
 | Two servers use the same disk | On | A disk that belongs to one server shows up on a second one | Only one server uses it, or you confirm that the share is shared |
 | A move to another storage needs approval | On | A service would be down for much longer than the move dialog said | You confirm or cancel the move |

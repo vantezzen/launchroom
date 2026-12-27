@@ -12,6 +12,9 @@ type PackageJSON struct {
 	Name    string            `json:"name"`
 	Main    string            `json:"main"`
 	Scripts map[string]string `json:"scripts"`
+	// NodeEngine is engines.node, PackageManager the packageManager field ("pnpm@10.4.1").
+	NodeEngine     string `json:"-"`
+	PackageManager string `json:"-"`
 	// Deps merges dependencies and devDependencies (name → version range).
 	Deps map[string]string `json:"-"`
 	// Dependencies are only the dependencies (kept when Railpack prunes
@@ -41,11 +44,20 @@ func parsePackageJSON(s string) *PackageJSON {
 		Scripts         map[string]string `json:"scripts"`
 		Dependencies    map[string]string `json:"dependencies"`
 		DevDependencies map[string]string `json:"devDependencies"`
+		PackageManager  string            `json:"packageManager"`
+		// Raw: old packages write engines as a list, which must not hide the rest.
+		Engines json.RawMessage `json:"engines"`
 	}
 	if json.Unmarshal([]byte(s), &raw) != nil {
 		return nil
 	}
-	p := &PackageJSON{Name: raw.Name, Main: raw.Main, Scripts: raw.Scripts, Deps: map[string]string{}, Dependencies: raw.Dependencies}
+	p := &PackageJSON{Name: raw.Name, Main: raw.Main, Scripts: raw.Scripts, Deps: map[string]string{}, Dependencies: raw.Dependencies, PackageManager: raw.PackageManager}
+	var engines struct {
+		Node string `json:"node"`
+	}
+	if json.Unmarshal(raw.Engines, &engines) == nil {
+		p.NodeEngine = engines.Node
+	}
 	for k, v := range raw.DevDependencies {
 		p.Deps[k] = v
 	}

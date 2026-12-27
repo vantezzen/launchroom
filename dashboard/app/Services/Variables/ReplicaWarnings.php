@@ -42,8 +42,11 @@ final readonly class ReplicaWarnings
     {
         $warnings = [];
 
-        if ($summary instanceof BuildSummary && strtolower((string) $summary->framework) === 'laravel') {
-            if ($service->kind === ServiceKind::App) {
+        $framework = strtolower((string) $summary?->framework);
+
+        if (in_array($framework, ['laravel', 'laravel-rust', 'laravel-go'], true)) {
+            // Laravel Rust and Laravel Go keep sessions in cookies unless told otherwise (D174).
+            if ($framework === 'laravel' && $service->kind === ServiceKind::App) {
                 $warnings = [...$warnings, ...$this->laravelState($project, $spec, $service)];
             }
 

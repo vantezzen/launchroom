@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -434,6 +435,14 @@ func TestInterruptedFormat(t *testing.T) {
 	if res, _ := w.m.Setup(ctx, task); res == nil || res.Refusal != state.SetupNotBlank {
 		t.Fatalf("somebody else's data: %+v", res)
 	}
+	fail = fmt.Errorf("create: %w: no", docker.ErrGuardRefused)
+	if res, err := w.m.Setup(ctx, task); res != nil || err == nil || strings.Contains(err.Error(), "dockerd-guard") {
+		t.Fatalf("refused by the guard: %+v %v", res, err)
+	}
+	fail = nil
+	if res, _ := w.m.Setup(ctx, task); res == nil || res.Refusal != state.SetupNotBlank {
+		t.Fatalf("a refused format counts as started: %+v", res)
+	}
 	fail = errors.New("killed")
 	if res, err := w.m.Setup(ctx, task); res != nil || err == nil {
 		t.Fatalf("%+v %v", res, err)
@@ -447,6 +456,20 @@ func TestInterruptedFormat(t *testing.T) {
 	task.Disk.Serial = "s2"
 	if res, _ := w.m.Setup(ctx, task); res == nil || res.Refusal != state.SetupChanged {
 		t.Fatalf("another disk: %+v", res)
+	}
+}
+
+// A formatted disk the server still has isn't reported as gone.
+func TestSetupNotThere(t *testing.T) {
+	w := newWorld(t)
+	task := &state.StorageSetupSpec{Storage: diskSpec(sto1), Action: state.StorageFormat, Disk: &state.StorageDevice{Device: "8:16", SizeBytes: 1 << 30, Serial: "s1"}}
+	var gone *setupRefusal
+	if err := w.m.notThere(task); !errors.As(err, &gone) || gone.r != state.SetupMissing {
+		t.Fatalf("a pulled disk: %v", err)
+	}
+	w.sys = []hostmounts.Disk{{Name: "sdb", Device: "8:16", SizeBytes: 1 << 30, Serial: "s1"}}
+	if err := w.m.notThere(task); err == nil || errors.As(err, &gone) {
+		t.Fatalf("a disk that is still connected: %v", err)
 	}
 }
 

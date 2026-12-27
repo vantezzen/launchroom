@@ -15,6 +15,7 @@ use App\Actions\Security\RecordWafReport;
 use App\Actions\Servers\Ingress\ObserveIngressSwitch;
 use App\Actions\Storage\RecordStorage;
 use App\Actions\Storage\RecordTakeovers;
+use App\Actions\Storage\RecordVolumeUsage;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\Deployments\ProbeProgressData;
 use App\Data\Deployments\PullProgressData;
@@ -111,6 +112,7 @@ final readonly class RecordReport
         private RecordBucketMirrors $bucketMirrors,
         private CatchUpDesiredVersion $catchUp,
         private RecordStorage $storage,
+        private RecordVolumeUsage $volumeUsage,
         private FindVolumeDoubts $doubts,
         private RecordTakeovers $takeovers,
     ) {}
@@ -168,11 +170,13 @@ final readonly class RecordReport
                 $host = HostStatusData::fromProtocol($report->host);
                 // A refusal is delivered once: the page keeps showing the last one.
                 $host->lastRefusal ??= $server->host_status?->lastRefusal;
+                $lastMeasuredAt = $server->host_status?->health?->disk?->measuredAt;
                 $server->forceFill([
                     'host_status' => $host,
                     'host_status_at' => now(),
                     'daemon_version' => $report->host->daemonVersion,
                 ]);
+                $this->volumeUsage->handle($server, $lastMeasuredAt);
 
                 // launchroomd crashed, got stuck or the machine restarted (also delivered once).
                 $exit = is_array($report->host->daemon) ? DaemonExitData::fromReport($report->host->daemon) : null;

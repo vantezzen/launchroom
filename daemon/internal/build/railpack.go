@@ -45,15 +45,15 @@ type railpackPlan struct {
 	php    *phpMinor // the PHP version launchroom chose, planning again keeps it
 }
 
-// limitNodeBuild leaves explicit settings alone and changes only the build
-// step: these limits must never reach the app's runtime environment.
-func limitNodeBuild(p *rpplan.BuildPlan, resources buildkitd.Resources, env map[string]secret.Secret) {
+// limitNodeBuild leaves explicit settings alone and changes only the step
+// that builds JavaScript: these limits must never reach the app's runtime environment.
+func limitNodeBuild(p *rpplan.BuildPlan, name string, resources buildkitd.Resources, env map[string]secret.Secret) {
 	if !resources.Small && !resources.Tight || resources.NodeHeapMB <= 0 {
 		return
 	}
 	for i := range p.Steps {
 		step := &p.Steps[i]
-		if step.Name != "build" {
+		if step.Name != name {
 			continue
 		}
 		if step.Variables == nil {
@@ -208,7 +208,15 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 			return err
 		}
 	}
-	if len(patch.AppendBuildCommands) == 0 && len(patch.BuildVariables) == 0 && len(patch.BuildFiles) == 0 {
+	if patch.Frontend != nil {
+		if err := addFrontend(p, *patch.Frontend); err != nil {
+			return err
+		}
+	}
+	if patch.SkipDependencyCompile {
+		skipDependencyCompile(p)
+	}
+	if len(patch.AppendBuildCommands) == 0 && len(patch.PrependBuildCommands) == 0 && len(patch.BuildVariables) == 0 && len(patch.BuildFiles) == 0 {
 		return nil
 	}
 	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "build" })
@@ -216,6 +224,13 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 		return fmt.Errorf("the plan has no build step to patch")
 	}
 	st := &p.Steps[idx]
+	if len(patch.PrependBuildCommands) > 0 {
+		first, err := presetCommands(patch.PrependBuildCommands)
+		if err != nil {
+			return err
+		}
+		st.Commands = append(first, st.Commands...)
+	}
 	if len(patch.BuildFiles) > 0 {
 		if st.Assets == nil {
 			st.Assets = map[string]string{}
@@ -231,12 +246,11 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 		}
 		st.Commands = append(files, st.Commands...)
 	}
-	for _, c := range patch.AppendBuildCommands {
-		if strings.ContainsRune(c, '\'') {
-			return fmt.Errorf("preset command contains a single quote")
-		}
-		st.Commands = append(st.Commands, rpplan.NewExecShellCommand(c, rpplan.ExecOptions{CustomName: c}))
+	last, err := presetCommands(patch.AppendBuildCommands)
+	if err != nil {
+		return err
 	}
+	st.Commands = append(st.Commands, last...)
 	if len(patch.BuildVariables) > 0 {
 		if st.Variables == nil {
 			st.Variables = map[string]string{}
@@ -244,6 +258,116 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 		maps.Copy(st.Variables, patch.BuildVariables)
 	}
 	return nil
+}
+
+// presetCommands are a preset's commands as plan commands (Railpack wraps
+// them in a single-quoted shell string).
+func presetCommands(commands []string) ([]rpplan.Command, error) {
+	out := make([]rpplan.Command, 0, len(commands))
+	for _, c := range commands {
+		if strings.ContainsRune(c, '\'') {
+			return nil, fmt.Errorf("preset command contains a single quote")
+		}
+		out = append(out, rpplan.NewExecShellCommand(c, rpplan.ExecOptions{CustomName: c}))
+	}
+	return out, nil
+}
+
+// frontendStep builds the JavaScript assets of a compiled app (PlanPatch.Frontend).
+const frontendStep = "frontend"
+
+// addFrontend adds the asset build between the toolchain and the "build"
+// step. The build step takes the output folder over before it compiles, so
+// a binary can embed it, and the two never use memory at the same time.
+func addFrontend(p *rpplan.BuildPlan, f presets.FrontendBuild) error {
+	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "build" })
+	if idx < 0 || len(p.Steps[idx].Inputs) == 0 {
+		return fmt.Errorf("the plan has no build step to build the frontend for")
+	}
+	if slices.ContainsFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == frontendStep }) {
+		return fmt.Errorf("the plan already has a %s step", frontendStep)
+	}
+	if f.Output == "" || strings.HasPrefix(f.Output, "/") || strings.Contains(f.Output, "..") {
+		return fmt.Errorf("frontend output %q must be relative to the app directory", f.Output)
+	}
+	step := rpplan.NewStep(frontendStep)
+	step.Inputs = []rpplan.Layer{p.Steps[idx].Inputs[0]}
+	step.Variables = map[string]string{"CI": "true", "NPM_CONFIG_FUND": "false", "NPM_CONFIG_UPDATE_NOTIFIER": "false"}
+	if f.CacheName != "" {
+		if p.Caches == nil {
+			p.Caches = map[string]*rpplan.Cache{}
+		}
+		if _, ok := p.Caches[f.CacheName]; !ok {
+			p.Caches[f.CacheName] = rpplan.NewCache(f.CacheDir)
+		}
+		step.Caches = []string{f.CacheName}
+	}
+	for _, m := range f.Manifests {
+		step.Commands = append(step.Commands, rpplan.NewCopyCommand(m, m))
+	}
+	everything := rpplan.NewCopyCommand(".", ".")
+	if len(f.Manifests) == 0 {
+		step.Commands = append(step.Commands, everything)
+	}
+	step.Commands = append(step.Commands, rpplan.NewExecCommand(f.Install))
+	if len(f.Manifests) > 0 {
+		step.Commands = append(step.Commands, everything)
+	}
+	// The folder exists even when the build writes elsewhere, so taking it over can't fail.
+	step.Commands = append(step.Commands, rpplan.NewExecCommand(f.Build), rpplan.NewExecCommand("mkdir -p "+f.Output))
+	p.Steps[idx].Inputs = append(p.Steps[idx].Inputs, rpplan.NewStepLayer(frontendStep, rpplan.Filter{Include: []string{f.Output}}))
+	p.Steps = slices.Insert(p.Steps, idx, *step)
+	return nil
+}
+
+// skipDependencyCompile removes the Rust provider's compile of an empty app
+// from the install step. Its compiled files stay behind in /app, which the
+// build step doesn't take over. The build step gets the install step's
+// download caches instead. An install command of the user's stays.
+func skipDependencyCompile(p *rpplan.BuildPlan) {
+	install := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "install" })
+	build := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "build" })
+	if install < 0 || build < 0 {
+		return
+	}
+	exec := func(cmd string) func(rpplan.Command) bool {
+		return func(c rpplan.Command) bool {
+			ex, ok := c.(rpplan.ExecCommand)
+			return ok && ex.Cmd == cmd
+		}
+	}
+	commands := p.Steps[install].Commands
+	from := slices.IndexFunc(commands, exec("mkdir -p src"))
+	if from < 0 || !slices.ContainsFunc(commands[from:], exec("cargo build --release")) {
+		return
+	}
+	p.Steps[install].Commands = slices.Clone(commands[:from])
+	for _, cache := range p.Steps[install].Caches {
+		if !slices.Contains(p.Steps[build].Caches, cache) {
+			p.Steps[build].Caches = append(p.Steps[build].Caches, cache)
+		}
+	}
+}
+
+// limitCargoBuild bounds how many crates compile at once on small servers:
+// each rustc takes hundreds of megabytes.
+func limitCargoBuild(p *rpplan.BuildPlan, resources buildkitd.Resources, env map[string]secret.Secret) {
+	if !resources.Small && !resources.Tight || resources.Workers <= 0 {
+		return
+	}
+	if _, supplied := env["CARGO_BUILD_JOBS"]; supplied {
+		return
+	}
+	for i := range p.Steps {
+		if step := &p.Steps[i]; step.Name == "build" {
+			if step.Variables == nil {
+				step.Variables = map[string]string{}
+			}
+			if _, supplied := step.Variables["CARGO_BUILD_JOBS"]; !supplied {
+				step.Variables["CARGO_BUILD_JOBS"] = fmt.Sprint(resources.Workers)
+			}
+		}
+	}
 }
 
 const buildFileAsset = "launchroom:"

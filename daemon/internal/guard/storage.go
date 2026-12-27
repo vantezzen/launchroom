@@ -454,6 +454,9 @@ func (s *Server) checkStorageHelper(ctx context.Context, cls class, name, self s
 	if err := h.SameContainer(cfg, hc); err != nil {
 		return deny("storage helper: %v", err)
 	}
+	if cls == classStorageFormat {
+		return nil // its one mount is the device checkDisk found
+	}
 	if err := s.checkMounts(ctx, cls, hc, nil); err != nil {
 		return err
 	}

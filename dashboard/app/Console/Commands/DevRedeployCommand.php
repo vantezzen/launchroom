@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Actions\Deployments\DeployEnvironment;
+use App\Actions\Deployments\RedeployService;
 use App\Console\InstanceOwner;
 use App\Data\Audit\AuditActor;
 use App\Models\Deployment;
@@ -16,14 +17,15 @@ use Illuminate\Console\Command;
 
 /**
  * Local-dev harness helper (dev/apps-e2e): deploys a project's production
- * environment again, like "Deploy" with nothing staged. `--json` prints the
- * new deployments' ids. Refuses outside `local`.
+ * environment again, like "Deploy" with nothing staged; `--instance` deploys
+ * one service again, like its "Redeploy". `--json` prints the new
+ * deployments' ids. Refuses outside `local`.
  */
-#[Signature('launchroom:dev:redeploy {--project= : Public id of the project} {--message=dev redeploy : Revision message} {--json : Print the deployment ids as JSON}')]
+#[Signature('launchroom:dev:redeploy {--project= : Public id of the project} {--instance= : Service instance id (sin_…) to deploy again, changed or not} {--message=dev redeploy : Revision message} {--json : Print the deployment ids as JSON}')]
 #[Description('Local dev only: deploy a project’s production environment again')]
 final class DevRedeployCommand extends Command
 {
-    public function handle(DeployEnvironment $deploy): int
+    public function handle(DeployEnvironment $deploy, RedeployService $redeploy): int
     {
         if (! app()->environment('local')) {
             $this->components->error('This command only runs in the local dev environment.');
@@ -45,6 +47,16 @@ final class DevRedeployCommand extends Command
             $this->components->error("Unknown project {$id}.");
 
             return self::FAILURE;
+        }
+
+        $instanceId = $this->option('instance');
+
+        if (is_string($instanceId)) {
+            $instance = $project->production()->sole()->serviceInstances()->where('public_id', $instanceId)->sole();
+            $deployment = $redeploy->handle($instance, null, InstanceOwner::first(), AuditActor::system());
+            $this->line((string) json_encode(['deployments' => [$deployment->public_id]], JSON_UNESCAPED_SLASHES));
+
+            return self::SUCCESS;
         }
 
         $result = $deploy->handle($project->production()->sole(), InstanceOwner::first(), AuditActor::system(), $message);
