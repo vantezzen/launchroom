@@ -56,7 +56,7 @@ export const OPTIONS: Option[] = [
             'Read projects, apps and their domains',
             'Read variables, sealed the moment they arrive',
             'Read database logins to copy your data',
-            'Read backup storage to use a backup instead',
+            'Read the backup destination to use a backup instead',
         ],
     }),
     option({
@@ -200,7 +200,7 @@ export const OPTIONS: Option[] = [
             'Read projects and app definitions: variables, volumes, port mappings, domains',
         ],
         tokenNote:
-            'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which ends on its own after 20 days.',
+            'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which expires after 20 days.',
         codeLabel: 'Two-factor code',
         codeHint:
             'Only when two-factor authentication is on in CapRover. Used for the one sign-in, never stored.',
@@ -998,7 +998,7 @@ export const PROGRESS: App.Data.Imports.Pages.ImportRunProgressData = {
 export const DONE_ISSUES: App.Data.Imports.Pages.ImportDoneData = {
     urlMap: [],
     tone: 'warning',
-    title: '1 of 2 projects runs fully on launchroom. 1 needs a look.',
+    title: '1 of 2 projects runs fully on launchroom. 1 needs attention.',
     rows: [
         {
             tone: 'failed',

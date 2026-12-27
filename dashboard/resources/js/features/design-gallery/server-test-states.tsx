@@ -104,7 +104,7 @@ const sharedReport: App.Data.Servers.ServerTestReportData = {
             'steal',
             'Shared with other customers',
             '23%',
-            'Other customers on this host took this share of its CPU during the test, so apps run slower than the plan promises. Ask the provider about it or move to another server.',
+            'Other customers on this host took this share of its CPU during the test, so apps run slower. Ask the provider about it or move to another server.',
             'warning',
         ),
         line(

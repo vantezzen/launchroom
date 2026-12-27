@@ -69,6 +69,12 @@ import AddServerStates from '@/features/design-gallery/add-server-states';
 import ServerTestStates, {
     title as serverTestTitle,
 } from '@/features/design-gallery/server-test-states';
+import DiskIncidentStates, {
+    title as diskIncidentTitle,
+} from '@/features/design-gallery/disk-incident-states';
+import StorageStates, {
+    title as storageTitle,
+} from '@/features/design-gallery/storage-states';
 import W6PanelStates, {
     title as w6PanelTitle,
 } from '@/features/design-gallery/w6-panel-states';
@@ -578,12 +584,12 @@ export default function DesignSheet() {
                             steps={[
                                 {
                                     id: 'what',
-                                    title: 'What is it',
+                                    title: 'Machine type',
                                     summary: 'Mini PC at home',
                                 },
                                 {
                                     id: 'does',
-                                    title: 'What it does',
+                                    title: 'Roles',
                                     summary: 'Runtime and build',
                                 },
                                 { id: 'connect', title: 'Connect' },
@@ -903,6 +909,14 @@ export default function DesignSheet() {
 
                 <Section title={serverTestTitle} id="server-test">
                     <ServerTestStates />
+                </Section>
+
+                <Section title={diskIncidentTitle} id="disk-incident">
+                    <DiskIncidentStates />
+                </Section>
+
+                <Section title={storageTitle} id="storage">
+                    <StorageStates />
                 </Section>
 
                 <Section title={qcHandledTitle} id="handled">

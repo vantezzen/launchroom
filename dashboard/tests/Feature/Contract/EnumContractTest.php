@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\Backups\WalArchiveState;
@@ -46,6 +47,15 @@ use App\Enums\Sessions\SessionEndReason;
 use App\Enums\Sessions\StartFailure;
 use App\Enums\StaticSites\StaticSiteFailure;
 use App\Enums\StaticSites\StaticSiteState;
+use App\Enums\Storage\StorageBlock;
+use App\Enums\Storage\StorageKind;
+use App\Enums\Storage\StorageSetupAction;
+use App\Enums\Storage\StorageSetupRefusal;
+use App\Enums\Storage\StorageSharing;
+use App\Enums\Storage\StorageState;
+use App\Enums\Storage\StorageUnavailable;
+use App\Enums\Storage\VolumeCopyPass;
+use App\Enums\Storage\VolumeCopyRefusal;
 use App\Enums\TaskFailureClass;
 use App\Enums\Transfers\ImportSourceKind;
 use App\Enums\Updates\UpdateScope;
@@ -155,6 +165,16 @@ test('mirror enums have the schema\'s values', function (string $enum, string $p
     'StaticSiteState' => [StaticSiteState::class, 'report.json#/$defs/StaticSiteStatus/properties/state'],
     'BucketMirrorState' => [BucketMirrorState::class, 'report.json#/$defs/BucketMirrorStatus/properties/state'],
     'StaticSiteFailure' => [StaticSiteFailure::class, 'report.json#/$defs/StaticSiteStatus/properties/failure'],
+    'StorageKind' => [StorageKind::class, 'node-state.json#/$defs/StorageSpec/properties/kind'],
+    'StorageSetupAction' => [StorageSetupAction::class, 'task-lease.json#/$defs/StorageSetupSpec/properties/action'],
+    'StorageSetupRefusal' => [StorageSetupRefusal::class, 'task-completion.json#/$defs/StorageSetupResult/properties/refusal'],
+    'VolumeCopyPass' => [VolumeCopyPass::class, 'task-lease.json#/$defs/VolumeCopySpec/properties/pass'],
+    'FileDetailsMissing' => [FileDetailsMissing::class, 'task-completion.json#/$defs/FileDetails/properties/missing'],
+    'VolumeCopyRefusal' => [VolumeCopyRefusal::class, 'task-completion.json#/$defs/VolumeCopyResult/properties/refusal'],
+    'StorageUnavailable' => [StorageUnavailable::class, 'report.json#/$defs/StorageReport/properties/unavailable'],
+    'StorageState' => [StorageState::class, 'report.json#/$defs/StorageStatus/properties/state'],
+    'StorageSharing' => [StorageSharing::class, 'report.json#/$defs/FoundStorage/properties/sharing'],
+    'StorageBlock' => [StorageBlock::class, 'report.json#/$defs/FoundStorage/properties/blocked'],
 ]);
 
 test('dashboard enums that differ from the schema say why', function (string $enum, string $pointer, array $onlyOurs, array $onlyTheirs): void {

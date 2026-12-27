@@ -7,6 +7,7 @@ namespace App\Actions\Servers;
 use App\Jobs\RenderServerNodeState;
 use App\Models\InstanceSettings;
 use App\Models\Server;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,12 +19,13 @@ use Illuminate\Support\Facades\DB;
  * else invalidates NodeStates for these, so an updated dashboard would leave
  * edges on the previous Caddy until an unrelated change. Runs every minute
  * from the scheduler; idempotent (unchanged content keeps a NodeState's
- * version, and the stored fingerprint stops repeats).
+ * version, and the stored fingerprint stops repeats). Renders that failed
+ * for good are queued again here too.
  */
 final readonly class RefreshNodeStates
 {
     /**
-     * @return int servers queued for a render (0 when nothing changed)
+     * @return int servers queued for a render (0 when nothing changed or failed)
      */
     public function handle(): int
     {
@@ -31,20 +33,21 @@ final readonly class RefreshNodeStates
             $settings = InstanceSettings::lockedForUpdate();
             $fingerprint = $this->fingerprint();
 
-            if ($settings->node_state_config_hash === $fingerprint) {
-                return 0;
-            }
-
+            $all = $settings->node_state_config_hash !== $fingerprint;
             $queued = 0;
 
             foreach (Server::query()->orderBy('id')->get() as $server) {
-                if ($server->status->isApproved()) {
+                $failed = Cache::pull(RenderServerNodeState::failedKey($server->id)) === true;
+
+                if (($all || $failed) && $server->status->isApproved()) {
                     dispatch(new RenderServerNodeState($server->id))->afterCommit();
                     $queued++;
                 }
             }
 
-            $settings->forceFill(['node_state_config_hash' => $fingerprint])->save();
+            if ($all) {
+                $settings->forceFill(['node_state_config_hash' => $fingerprint])->save();
+            }
 
             return $queued;
         });

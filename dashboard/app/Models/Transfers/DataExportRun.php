@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Transfers;
 
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ExportRunStatus;
@@ -36,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $actor_id
  * @property ExportRunStatus $status
  * @property string $file_name
+ * @property FileDetailsMissing|null $details_missing why its files came without their extended attributes
  * @property string|null $error
  * @property Carbon|null $ready_at
  * @property Carbon|null $finished_at
@@ -130,6 +132,7 @@ final class DataExportRun extends Model
             'subject' => DataSubject::class,
             'source' => ExportSource::class,
             'status' => ExportRunStatus::class,
+            'details_missing' => FileDetailsMissing::class,
             'ready_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

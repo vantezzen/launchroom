@@ -28,8 +28,8 @@ export function HowItWorks({
             link: ['security/vulnerability-checks', 'Vulnerability checks'],
         },
         {
-            title: 'Act now, Fixed for you and Worth knowing',
-            body: 'Act now is for a vulnerability that lets attackers run code, get past access checks, reach your data or read it, in code that runs while your public service handles requests, when no automatic update will fix it. Anything known to be exploited counts too. Security updates fix what they can when your app builds, and those show under Fixed for you without a notification. Everything else is listed under Worth knowing.',
+            title: 'Action needed, Fixed automatically and Other findings',
+            body: 'Action needed is for a vulnerability that lets attackers run code, get past access checks, reach your data or read it, in code that runs while your public service handles requests, when no automatic update will fix it. Anything known to be exploited counts too. Security updates fix what they can when your app builds, and those show under Fixed automatically without a notification. Everything else is listed under Other findings.',
             link: ['security/alert-levels', 'Alert levels'],
         },
         {

@@ -134,7 +134,7 @@ final readonly class StartExport
     {
         $preferred = $target->subject === DataSubject::Database
             ? ($source === ExportSource::Live ? $this->placement($instance)->server : DatabaseWorkloads::servingPlacement($instance)?->server)
-            : $volume?->server()->first();
+            : $volume?->taskServer();
 
         $usable = static fn (Server $server): bool => $server->status === ServerStatus::Online && $server->supportsDaemonFeature(DaemonFeature::DataTransfer);
 

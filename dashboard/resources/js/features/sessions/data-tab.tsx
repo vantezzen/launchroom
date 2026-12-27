@@ -6,10 +6,9 @@ import {
     History,
     KeyRound,
     Play,
-    Search,
     Table2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { EmptyState } from '@/components/patterns/empty-state';
@@ -18,7 +17,6 @@ import { MetaLine } from '@/components/patterns/meta-line';
 import { TimeAgo } from '@/components/time-ago';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
     Popover,
     PopoverContent,
@@ -39,6 +37,14 @@ import type { DataResult } from './result-types';
 import { riskyStatement } from './risky-statement';
 import type { Risk } from './risky-statement';
 import { RowSheet } from './row-sheet';
+import {
+    SchemaSidebar,
+    SidebarFilter,
+    SlowNote,
+    tableOf,
+    useSchema,
+} from './schema-sidebar';
+import type { Selection } from './schema-sidebar';
 import { useDataSession } from './use-data-session';
 import { useTabData } from './use-tab-data';
 
@@ -205,17 +211,6 @@ const DIALECT: Record<
     },
 };
 
-type Selection =
-    | {
-          kind: 'table';
-          schema: string;
-          name: string;
-          rows?: number;
-          estimate?: boolean;
-      }
-    | { kind: 'key'; key: string }
-    | null;
-
 function Workspace({
     serviceRef,
     data,
@@ -230,7 +225,7 @@ function Workspace({
     const [selection, setSelection] = useState<Selection>(null);
     const [tab, setTab] = useState('browse');
     const [picking, setPicking] = useState(false);
-    const schema = useSchema(run, data.dialect !== 'redis');
+    const schema = useSchema(run, data.dialect !== 'redis', data.countsLater);
     const select = (next: Selection) => {
         setSelection(next);
         setTab('browse');
@@ -244,7 +239,7 @@ function Workspace({
             {data.dialect !== 'redis' ? (
                 <SchemaSidebar
                     noun={noun}
-                    result={schema}
+                    list={schema}
                     selection={selection}
                     onSelect={select}
                 />
@@ -340,7 +335,7 @@ function Workspace({
                                 <TableBrowser
                                     key={`${selection.schema}.${selection.name}`}
                                     run={run}
-                                    table={selection}
+                                    table={tableOf(selection, schema)}
                                 />
                             ) : selection?.kind === 'key' ? (
                                 <KeyBrowser
@@ -372,175 +367,6 @@ function Workspace({
                 </div>
             </div>
         </div>
-    );
-}
-
-/** The schema (tables or collections), loaded once per session. */
-function useSchema(run: Run, enabled: boolean): DataResult | null {
-    const [result, setResult] = useState<DataResult | null>(null);
-
-    useEffect(() => {
-        if (!enabled) {
-            return;
-        }
-
-        let alive = true;
-        void run({ command: 'schema' }).then(
-            (next) => alive && setResult(next),
-        );
-
-        return () => {
-            alive = false;
-        };
-    }, [run, enabled]);
-
-    return result;
-}
-
-function SidebarFilter({
-    value,
-    onChange,
-    label,
-    placeholder,
-}: {
-    value: string;
-    onChange: (v: string) => void;
-    label: string;
-    placeholder: string;
-}) {
-    return (
-        <div className="relative">
-            <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint"
-            />
-            <Input
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                aria-label={label}
-                placeholder={placeholder}
-                className="h-8 pl-8 type-small"
-            />
-        </div>
-    );
-}
-
-function SchemaSidebar({
-    noun,
-    result,
-    selection,
-    onSelect,
-}: {
-    noun: string;
-    result: DataResult | null;
-    selection: Selection;
-    onSelect: (s: Selection) => void;
-}) {
-    const [filter, setFilter] = useState('');
-
-    const groups = useMemo(() => {
-        const needle = filter.trim().toLowerCase();
-
-        return (result?.schema?.groups ?? [])
-            .map((group) => ({
-                ...group,
-                items: group.items.filter((item) =>
-                    item.name.toLowerCase().includes(needle),
-                ),
-            }))
-            .filter((group) => group.items.length > 0);
-    }, [result, filter]);
-
-    return (
-        <>
-            <SidebarFilter
-                value={filter}
-                onChange={setFilter}
-                label={`Filter ${noun}s`}
-                placeholder={`Filter ${noun}s`}
-            />
-            {result === null ? (
-                <Skeleton className="h-40 rounded-lg" />
-            ) : result.status !== 'ok' ? (
-                <p className="type-small text-status-error">{result.message}</p>
-            ) : groups.length === 0 ? (
-                <p className="px-1 py-2 type-small text-muted-foreground">
-                    {filter ? `No ${noun} matches.` : `No ${noun}s yet.`}
-                </p>
-            ) : (
-                <nav
-                    aria-label={`${noun[0].toUpperCase()}${noun.slice(1)}s`}
-                    className="flex max-h-[min(60vh,560px)] flex-col gap-3 overflow-y-auto"
-                >
-                    {groups.map((group) => (
-                        <div key={group.name} className="flex flex-col gap-0.5">
-                            <p className="px-2 type-small text-faint">
-                                {group.name}
-                            </p>
-                            {group.items.map((item) => {
-                                const active =
-                                    selection?.kind === 'table' &&
-                                    selection.schema === group.name &&
-                                    selection.name === item.name;
-
-                                return (
-                                    <button
-                                        key={item.name}
-                                        type="button"
-                                        aria-current={
-                                            active ? 'true' : undefined
-                                        }
-                                        onClick={() =>
-                                            onSelect({
-                                                kind: 'table',
-                                                schema: group.name,
-                                                name: item.name,
-                                                rows: item.rows,
-                                                estimate: item.estimate,
-                                            })
-                                        }
-                                        className={cn(
-                                            'flex items-center gap-2 rounded-md px-2 py-1.5 text-left type-small transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none',
-                                            active
-                                                ? 'bg-hover text-foreground'
-                                                : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-                                        )}
-                                    >
-                                        <Table2
-                                            aria-hidden="true"
-                                            className="size-3.5 shrink-0"
-                                        />
-                                        <span className="min-w-0 flex-1 truncate">
-                                            {item.name}
-                                        </span>
-                                        {item.kind !== 'table' &&
-                                            item.kind !== 'collection' && (
-                                                <span className="text-faint">
-                                                    {item.kind.replace(
-                                                        '_',
-                                                        ' ',
-                                                    )}
-                                                </span>
-                                            )}
-                                        {item.rows !== undefined && (
-                                            <span
-                                                className="shrink-0 text-faint tabular-nums"
-                                                title={`${rowCount(item.rows, item.estimate, true)} rows`}
-                                            >
-                                                {rowCount(
-                                                    item.rows,
-                                                    item.estimate,
-                                                )}
-                                            </span>
-                                        )}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    ))}
-                </nav>
-            )}
-        </>
     );
 }
 
@@ -707,6 +533,7 @@ function TableBrowser({
     const [page, setPage] = useState(0);
     const [result, setResult] = useState<DataResult | null>(null);
     const [open, setOpen] = useState<number | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let alive = true;
@@ -721,12 +548,13 @@ function TableBrowser({
         return () => {
             alive = false;
         };
-    }, [run, table.schema, table.name, page]);
+    }, [run, table.schema, table.name, page, attempt]);
 
     const go = (by: number) => {
         setResult(null);
         setOpen(null);
         setPage((p) => p + by);
+        setAttempt((n) => n + 1);
     };
     const count = result?.status === 'ok' ? (result.rows?.length ?? 0) : 0;
     const total = rowCount(table.rows, table.estimate, true);
@@ -784,6 +612,8 @@ function TableBrowser({
             </div>
             {result === null ? (
                 <Skeleton className="h-64 rounded-xl" />
+            ) : result.timedOut ? (
+                <SlowNote what="These rows" onRetry={() => go(0)} />
             ) : result.status !== 'ok' ? (
                 <ResultLine result={result} />
             ) : (

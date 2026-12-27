@@ -98,6 +98,7 @@ describe('failedDeployment', () => {
                 detail: null,
                 cause: null,
                 remedy: null,
+                storageId: null,
             }),
         ).toBe('dep_1');
         expect(
@@ -110,6 +111,7 @@ describe('failedDeployment', () => {
                 detail: null,
                 cause: null,
                 remedy: null,
+                storageId: null,
             }),
         ).toBeNull();
     });

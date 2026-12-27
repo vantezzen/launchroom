@@ -37,7 +37,7 @@ export const NEWS_EVENTS: { value: NewsEvent; label: string; short: string }[] =
             ['rolled_back', 'rollbacks'],
             ['preview_ready', 'previews ready'],
             ['import_finished', 'finished imports'],
-            ['import_needs_you', 'imports that need you'],
+            ['import_needs_you', 'imports that need input'],
         ] as const
     ).map(([value, short]) => ({
         value,
@@ -60,7 +60,7 @@ export function newsLine(events: NewsEvent[]): string | null {
             ? words[0]
             : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 
-    return `Also tells you about ${list}`;
+    return `Also notifies about ${list}`;
 }
 
 function Delivery({ channel }: { channel: Channel }) {
@@ -371,7 +371,7 @@ function NewsChoice({
             <div className="flex flex-col gap-1">
                 <p className="type-label">Deploy news for {channel.name}</p>
                 <p className="type-small text-muted-foreground">
-                    Alerts always arrive here. These are extra, for good news.
+                    Alerts are always sent here. Deploy news is optional.
                 </p>
             </div>
             <div className="flex flex-col gap-2.5">

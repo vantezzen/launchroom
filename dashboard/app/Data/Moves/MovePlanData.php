@@ -19,6 +19,8 @@ final class MovePlanData extends Data
      * @param  list<string>  $blockers
      * @param  list<string>  $warnings
      * @param  list<MoveDnsRecordData>  $dns
+     * @param  list<MovePlanItemData>  $leftOut  services that stay for now
+     * @param  list<string>  $unknownImages
      */
     public function __construct(
         public MoveServerData $source,
@@ -37,6 +39,11 @@ final class MovePlanData extends Data
         public ?int $copyBytes,
         /** A backup destination exists, so "back up first" is offered. */
         public bool $canBackUpFirst,
+        public array $leftOut = [],
+        /** Images that don't say whether they run on the target's processor: each to be accepted. */
+        public array $unknownImages = [],
+        /** A blocker is about a registry that didn't answer: checking again may clear it. */
+        public bool $checkAgain = false,
     ) {}
 
     public function startable(): bool

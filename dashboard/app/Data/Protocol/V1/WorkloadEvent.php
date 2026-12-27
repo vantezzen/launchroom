@@ -57,6 +57,8 @@ final class WorkloadEvent extends Data
         public WorkloadFailureCode|null|Optional $code = new Optional,
         /** How a request-path cron's request went (`started` has none; feature `cronRequest`, D139). */
         public CronRequestOutcome|null|Optional $request = new Optional,
+        /** Who has the data now (stopped with `taken_over`). */
+        public EventTakeover|null|Optional $takeover = new Optional,
     ) {}
 
     /**

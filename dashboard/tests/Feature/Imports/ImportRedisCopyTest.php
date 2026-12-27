@@ -122,6 +122,6 @@ test('a Redis copy on a server without redisImports fails with the server named'
     ircTick($server);
 
     expect(ircItem($run)->status)->toBe(ImportItemStatus::Failed)
-        ->and(ircItem($run)->message)->toBe("Update launchroomd on {$server->name} first: copying the keys of a Redis or Valkey database needs a newer release there.")
+        ->and(ircItem($run)->message)->toBe("Update launchroom on {$server->name} first: copying the keys of a Redis or Valkey database needs a newer release there.")
         ->and(DaemonTask::query()->where('team_id', $team->id)->count())->toBe(0);
 });

@@ -150,7 +150,7 @@ export function DnsSwitchGuide({
         return (
             <p className="type-body text-muted-foreground">
                 No DNS record to change: the dashboard and your apps use
-                addresses that follow the server by themselves.
+                addresses that follow the server automatically.
             </p>
         );
     }

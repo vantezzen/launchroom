@@ -22,9 +22,7 @@ export function RecoveryModeBanner() {
                 aria-hidden="true"
                 className="size-3.5 shrink-0 text-status-progress"
             />
-            <span>
-                Recovery mode: the control plane was restored from a backup.
-            </span>
+            <span>Recovery mode: launchroom was restored from a backup.</span>
             <Link
                 href={show()}
                 className="font-medium underline underline-offset-4"

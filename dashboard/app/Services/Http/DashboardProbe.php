@@ -54,7 +54,7 @@ final readonly class DashboardProbe
         $targets = array_values(array_unique(array_filter($targets, static fn (string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP) !== false)));
 
         if ($targets === []) {
-            return DashboardProbeData::failed('There is no address to test: the main server has no public address yet.');
+            return DashboardProbeData::failed('There is no address to test: the dashboard’s server has no public address yet.');
         }
 
         $nonce = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
@@ -139,8 +139,8 @@ final readonly class DashboardProbe
 
         return match (true) {
             $tls => 'HTTPS isn’t ready yet: the certificate is still being issued or isn’t valid.',
-            str_contains($error, 'timed out') || str_contains($error, 'timeout') => 'The test request timed out. Is port 443 open on the main server?',
-            default => 'Couldn’t connect over HTTPS. Is port 443 open on the main server?',
+            str_contains($error, 'timed out') || str_contains($error, 'timeout') => 'The test request timed out. Is port 443 open on the dashboard’s server?',
+            default => 'Couldn’t connect over HTTPS. Is port 443 open on the dashboard’s server?',
         };
     }
 

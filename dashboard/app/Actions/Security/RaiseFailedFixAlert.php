@@ -18,8 +18,8 @@ use Illuminate\Support\Collection;
 /**
  * An automatic security fix that didn't go live (D140, docs/22 §10): one
  * notification per package, on the `vulnerability` rule and the package's
- * subject (`security:<fix key>`), so it shares the alert with "Act now"
- * for the same package. When the package has "Act now" findings their
+ * subject (`security:<fix key>`), so it shares the alert with "Action needed"
+ * for the same package. When the package has "Action needed" findings their
  * alert says it (RaiseVulnerabilityAlert); this raises the alert only for
  * packages without one. Marks the package's failed patches notified either
  * way. Successes never notify. Resolved by the evaluation once no open

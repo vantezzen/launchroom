@@ -13,7 +13,15 @@ import { Spinner } from '@/components/ui/spinner';
 import { deviceStatus } from '@/features/servers/format';
 import { roleLabels, ServerStatus } from '@/features/servers/server-status';
 import { create, index, replace as replaceRoute, show } from '@/routes/servers';
-import { store } from '@/routes/servers/replace';
+import {
+    leftOut as leftOutRoute,
+    storageStep,
+    store,
+} from '@/routes/servers/replace';
+import {
+    StorageStepSection,
+    useStorageStep,
+} from '@/features/storage/storage-step';
 import {
     ReplacementProgress,
     snapshotAge,
@@ -27,6 +35,8 @@ type Props = {
     blockedReason: string | null;
     canEnroll: boolean;
     devices?: Record<string, string>;
+    /** Names of the services the replacement left out. */
+    leftOut?: string[];
 };
 
 /**
@@ -42,6 +52,7 @@ export default function ReplaceServer({
     blockedReason,
     canEnroll,
     devices = {},
+    leftOut = [],
 }: Props) {
     const [target, setTarget] = useState(candidates[0]?.id ?? '');
     const [restore, setRestore] = useState<string[]>(
@@ -49,6 +60,12 @@ export default function ReplaceServer({
             .filter((item) => item.stateful && item.snapshot !== null)
             .map((item) => item.instanceId),
     );
+    const storage = useStorageStep({
+        url: storageStep(server.id).url,
+        target,
+        restore,
+        enabled: replacement === null && blockedReason === null,
+    });
     const stateful = plan.filter((item) => item.stateful);
     const stateless = plan.filter((item) => !item.stateful);
     const chosen = candidates.find((candidate) => candidate.id === target);
@@ -95,6 +112,10 @@ export default function ReplaceServer({
                     />
                 )}
 
+                {replacement !== null && leftOut.length > 0 && (
+                    <LeftOut server={server} target={replacement.newServer} />
+                )}
+
                 {replacement === null && blockedReason !== null && (
                     <div className="flex flex-col items-start gap-4 rounded-xl border bg-card p-5 shadow-card">
                         <p className="max-w-[65ch] type-body">
@@ -115,13 +136,14 @@ export default function ReplaceServer({
                             ...data,
                             replacement: target,
                             restore,
+                            ...storage.choices,
                         })}
                         className="flex flex-col gap-10"
                     >
                         {({ processing, errors }) => (
                             <>
                                 <Section
-                                    title="1. Which server takes over?"
+                                    title="1. Replacement server"
                                     description={`It gets ${server.name}’s roles and labels.`}
                                 >
                                     {candidates.length === 0 ? (
@@ -172,6 +194,13 @@ export default function ReplaceServer({
                                         />
                                     )}
                                     <InputError message={errors.replacement} />
+                                    <InputError
+                                        message={
+                                            errors.places ??
+                                            errors.sourceOff ??
+                                            errors.confirmed
+                                        }
+                                    />
                                 </Section>
 
                                 <Section
@@ -242,7 +271,14 @@ export default function ReplaceServer({
                                     )}
                                 </Section>
 
-                                <Section title="3. Everything else">
+                                <StorageStepSection
+                                    state={storage}
+                                    title="3. Storage"
+                                />
+
+                                <Section
+                                    title={`${storage.step?.shown ? 4 : 3}. Other services`}
+                                >
                                     <p className="type-body text-muted-foreground">
                                         {stateless.length === 0
                                             ? `No other services ran on ${server.name}.`
@@ -250,6 +286,9 @@ export default function ReplaceServer({
                                     </p>
                                 </Section>
 
+                                <InputError
+                                    message={errors.server ?? errors.general}
+                                />
                                 <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card sm:flex-row sm:items-center">
                                     <p className="min-w-0 flex-1 type-small text-muted-foreground">
                                         {chosen
@@ -259,7 +298,11 @@ export default function ReplaceServer({
                                     {/* The rescue path: primary, the key sentence beside it says what ends (U37). */}
                                     <Button
                                         type="submit"
-                                        disabled={processing || target === ''}
+                                        disabled={
+                                            processing ||
+                                            target === '' ||
+                                            !storage.ready
+                                        }
                                     >
                                         {processing && <Spinner />}
                                         Replace {server.name}
@@ -271,6 +314,46 @@ export default function ReplaceServer({
                 )}
             </Page>
         </>
+    );
+}
+
+/** What the replacement left out, with the same choice again. */
+function LeftOut({
+    server,
+    target,
+}: {
+    server: App.Data.Servers.ReplaceableServerData;
+    /** The new server's name. */
+    target: string;
+}) {
+    const storage = useStorageStep({ url: storageStep(server.id).url });
+    const services = storage.step?.rows.flatMap((row) => row.services) ?? [];
+    const anyPicked = services.some((service) => service.place !== 'later');
+
+    return (
+        <Form
+            {...leftOutRoute.form(server.id)}
+            transform={() => storage.choices}
+            className="flex flex-col gap-5"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <StorageStepSection state={storage} title="Left out" />
+                    <InputError message={Object.values(errors)[0]} />
+                    <div>
+                        <Button
+                            type="submit"
+                            disabled={
+                                processing || !storage.ready || !anyPicked
+                            }
+                        >
+                            {processing && <Spinner />}
+                            Restore to {target}
+                        </Button>
+                    </div>
+                </>
+            )}
+        </Form>
     );
 }
 

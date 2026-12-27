@@ -132,7 +132,7 @@ final readonly class DeploymentFactory
         }
 
         if ($instance->storedAtProvider() || $service?->runsNothing() === true) {
-            throw DomainRuleViolation::on('service', 'Its files live at '.($instance->storage_provider ?? $service?->backing?->provider)?->label().', so nothing of it runs on a server.');
+            throw DomainRuleViolation::on('service', 'Its files are stored at '.($instance->storage_provider ?? $service?->backing?->provider)?->label().', so nothing of it runs on a server.');
         }
     }
 
@@ -289,7 +289,8 @@ final readonly class DeploymentFactory
         }
     }
 
-    private function knownImage(ServiceSpec $service): ?string
+    /** The image a deployment of $service runs, when that is known before it starts. */
+    public function knownImage(ServiceSpec $service): ?string
     {
         // Workers and crons take their parent's image when the deployment
         // starts (BuildOrchestrator::fromParent), also a cron of an image (D152).

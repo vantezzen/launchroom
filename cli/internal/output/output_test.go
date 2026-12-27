@@ -30,6 +30,7 @@ func TestStatusLabel(t *testing.T) {
 		api.DeploymentStatusHealthChecking:        "health checking",
 		api.ImportRunStatusWaitingForSafetyBackup: "waiting for safety backup",
 		api.ServiceStatusNotDeployed:              "not deployed",
+		api.ProjectImportStatusNeedsYou:           "needs input",
 	} {
 		if got := StatusLabel(in); got != want {
 			t.Errorf("StatusLabel(%q) = %q, want %q", in, got, want)

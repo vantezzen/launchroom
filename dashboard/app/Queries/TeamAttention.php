@@ -37,7 +37,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
 
 /**
- * "Needs you" on the projects page (docs/08 §13): what in the team needs
+ * "Needs attention" on the projects page (docs/08 §13): what in the team needs
  * the user right now, most urgent first, each with a link to the place that
  * fixes it. Failed services come from the project summaries (no second
  * status pass); then servers that are down, waiting for approval or almost
@@ -50,7 +50,7 @@ use Illuminate\Contracts\Database\Query\Builder;
  */
 final readonly class TeamAttention
 {
-    /** Rows "Needs you" shows before its summary row (U26). */
+    /** Rows "Needs attention" shows before its summary row (U26). */
     public const int ROWS = 3;
 
     /** Older problems are left to Activity. */
@@ -109,7 +109,7 @@ final readonly class TeamAttention
     }
 
     /**
-     * The projects page's "Needs you": the three most urgent rows, the app
+     * The projects page's "Needs attention": the three most urgent rows, the app
      * updates row, and how many more there are (one summary row, U26).
      *
      * @param  list<ProjectSummaryData>  $summaries  ProjectSummaries::for($team)
@@ -314,10 +314,11 @@ final readonly class TeamAttention
                         state: $check->state === HealthCheckState::Critical ? StatusTone::Failed : StatusTone::Warning,
                         title: "{$server->name} is running out of disk space",
                         context: null,
-                        detail: $check->value,
+                        detail: $check->summary ?? $check->value,
                         at: null,
-                        href: $href,
-                        action: 'Open',
+                        // Straight to the service that fills it, when one does (D169).
+                        href: $check->href ?? $href,
+                        action: $check->action ?? 'Open',
                     );
                 }
             }

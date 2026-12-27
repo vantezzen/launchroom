@@ -198,7 +198,7 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
                     description="Paste your compose.yml to see what it becomes before anything is created."
                 />
 
-                <Section title="Your file">
+                <Section title="Compose file">
                     <OptionCards
                         label="Where the file is"
                         value={source}
@@ -340,7 +340,7 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
 
                 {(loading || failure || preview) && (
                     <Section
-                        title="Here’s your project"
+                        title="Preview"
                         description={
                             preview?.preview ? (
                                 <MetaLine>
@@ -396,8 +396,8 @@ export default function ImportCompose({ maxBytes }: { maxBytes: number }) {
 
                 {preview?.preview && (
                     <Section
-                        title="Line by line"
-                        description="What launchroom does with each part of the file."
+                        title="Import details"
+                        description="How each part of the file is imported."
                     >
                         {(preview.notes.length > 0 ||
                             preview.skipped.length > 0) && (

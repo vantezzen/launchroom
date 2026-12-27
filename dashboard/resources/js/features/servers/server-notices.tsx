@@ -70,7 +70,7 @@ export function ServerNotices({
     }
 
     return (
-        <ul className="flex flex-col gap-2" aria-label="What happened">
+        <ul className="flex flex-col gap-2" aria-label="Server notices">
             {notices.map((notice) => {
                 const { state } = healthCheckState[notice.state];
                 const quiet = notice.state === 'ok';
@@ -105,7 +105,7 @@ export function ServerNotices({
                                     href={diskHref}
                                     className="w-fit type-small text-signal underline-offset-4 hover:underline"
                                 >
-                                    See what takes the space
+                                    View disk usage
                                 </Link>
                             )}
                             {notice.trace && <Trace text={notice.trace} />}

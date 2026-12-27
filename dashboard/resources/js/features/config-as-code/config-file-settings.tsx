@@ -290,7 +290,7 @@ export function ConfigFileSettings({
                             ? 'Add an app from a repository first.'
                             : needsRepository
                               ? 'Your apps come from several repositories: pick the one with the file.'
-                              : 'Where the file lives.'
+                              : 'Repository that contains the file.'
                     }
                     htmlFor="config-repository"
                 >

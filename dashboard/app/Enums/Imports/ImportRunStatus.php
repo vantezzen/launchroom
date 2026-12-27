@@ -49,7 +49,7 @@ enum ImportRunStatus: string implements HasTransitionTable
             self::Discovering => 'Reading',
             self::Planning => 'Review',
             self::Running => 'Importing',
-            self::NeedsYou => 'Needs you',
+            self::NeedsYou => 'Needs input',
             self::Finished => 'Imported',
             self::FinishedWithIssues => 'Imported with issues',
             self::Cancelled => 'Cancelled',

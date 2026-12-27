@@ -14,11 +14,11 @@ type Item = App.Data.Security.WorthKnowingItemData;
 const ANCHOR = '#worth-knowing';
 
 /**
- * "Worth knowing" (docs/22 §9.2 part 4): collapsed to one line with the
+ * "Other findings" (docs/22 §9.2 part 4): collapsed to one line with the
  * total by default (D107), so it never competes with what needs action;
  * open, one quiet row per reason with its count, and a row opens the list
  * in a sheet. Notices (packages that couldn't be read, sources failing)
- * stay visible while collapsed. Never notifies. The hero's "worth knowing"
+ * stay visible while collapsed. Never notifies. The hero's "other findings"
  * link (`#worth-knowing`) opens it.
  */
 export function WorthKnowing({
@@ -57,7 +57,7 @@ export function WorthKnowing({
         <Section
             id="worth-knowing"
             className="scroll-mt-20"
-            title="Worth knowing"
+            title="Other findings"
             description={
                 total > 0
                     ? `${total.toLocaleString('en')} findings and facts that don’t need action now`

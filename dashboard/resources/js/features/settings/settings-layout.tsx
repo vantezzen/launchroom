@@ -77,21 +77,19 @@ const SELF_TITLED: AccountPage[] = ['backups'];
 
 /** One sentence under each page title; Move launchroom opens with its own. */
 const descriptions: Partial<Record<AccountPage, string>> = {
-    profile: 'Your name and the email you sign in with.',
-    security: 'How you sign in: two-factor, passkeys and your password.',
-    tokens: 'Ways in from outside the dashboard: your terminal, CI and AI agents.',
-    appearance: 'How the dashboard looks in this browser.',
-    team: 'Who is in this team and what they may do.',
-    git: 'Where your repositories come from.',
+    security: 'Password, passkeys and two-factor sign-in.',
+    tokens: 'API tokens, the CLI and AI agents.',
+    appearance: 'Applies to this browser.',
+
     registries: 'Sign-in details for registries that hold your private images.',
     dns: 'Let launchroom set the DNS records of your domains at Cloudflare.',
-    notifications: 'Where launchroom tells you when something needs you.',
+    notifications: 'Channels and rules for alerts.',
     'dockerfile-generation':
         'Suggest a Dockerfile when launchroom can’t detect how to build an app.',
-    system: 'How launchroom itself is doing on the dashboard’s server.',
+    system: 'Status of launchroom’s own services.',
     updates: 'The version of launchroom and its servers.',
     network: 'Your apps’ domain, the private network and public traffic.',
-    'dashboard-domain': 'The address this dashboard answers on.',
+    'dashboard-domain': 'The address of this dashboard.',
     registry: 'Where app images and the build cache are stored.',
     'instance-security':
         'Server certificates, the audit log and vulnerability data sources.',
@@ -182,7 +180,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                     id: 'backups',
                     label: 'Backups',
                     icon: DatabaseBackup,
-                    summary: 'Storage and what’s protected',
+                    summary: 'Destinations and schedules',
                     keywords: [
                         'backup',
                         'restore',
@@ -293,7 +291,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                           id: 'dashboard-domain',
                           label: 'Dashboard domain',
                           icon: Globe,
-                          summary: 'Where this dashboard answers',
+                          summary: 'Address of this dashboard',
                           keywords: ['url', 'address', 'https'],
                       },
                       {

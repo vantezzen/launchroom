@@ -59,7 +59,7 @@ const URL_FIELD: Record<
 };
 
 /**
- * "Where should we tell you?" (docs/15 §3.6): the four kinds as tiles,
+ * "Add a notification channel" (docs/15 §3.6): the four kinds as tiles,
  * then the one field the chosen kind needs. Adding keeps the page; the new
  * channel's row offers "Send a test" next.
  */
@@ -119,7 +119,7 @@ export function AddChannel({
     return (
         <div className="flex flex-col gap-6">
             <ChoiceTiles<Kind>
-                label="Where should we tell you?"
+                label="Channel type"
                 options={CHANNEL_KINDS}
                 value={kind}
                 onChange={choose}

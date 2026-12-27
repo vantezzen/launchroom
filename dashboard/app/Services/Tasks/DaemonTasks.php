@@ -26,6 +26,7 @@ final readonly class DaemonTasks
      * @param  Server|null  $pin  the only server that may lease it; null: any eligible server of the team
      * @param  ServerRole|null  $role  the role a server of the pool needs
      * @param  string|null  $publicId  a reserved id (a value sealed before the task exists is bound to it)
+     * @param  int|null  $attempts  how often it may start; null: what is usual for the type
      */
     public function create(
         int $teamId,
@@ -38,6 +39,7 @@ final readonly class DaemonTasks
         ?int $deploymentId = null,
         ?string $publicId = null,
         ?int $requestedById = null,
+        ?int $attempts = null,
     ): DaemonTask {
         if ($pin instanceof Server && $pin->team_id !== $teamId) {
             throw new InvalidArgumentException('A task runs on a server of its own team.');
@@ -54,7 +56,7 @@ final readonly class DaemonTasks
             'required_features' => array_map(static fn (DaemonFeature $feature): string => $feature->value, $spec->requiredFeatures()),
             'required_platform' => $spec->platform(),
             'platform_emulation' => $spec->platformEmulation(),
-            'max_attempts' => self::attempts($spec->type()),
+            'max_attempts' => $attempts ?? self::attempts($spec->type()),
             'timeout_seconds' => $timeoutSeconds,
             'purpose' => $purpose,
             'deployment_id' => $deploymentId,
@@ -88,7 +90,8 @@ final readonly class DaemonTasks
             DaemonTaskType::BackupSnapshots, DaemonTaskType::VerifyRestore, DaemonTaskType::Logs, DaemonTaskType::Session,
             DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::Access, DaemonTaskType::InspectContainer,
             DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::CronRequest,
-            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest, DaemonTaskType::Screenshot => 1,
+            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest, DaemonTaskType::DbMaintenance, DaemonTaskType::Screenshot,
+            DaemonTaskType::StorageSetup, DaemonTaskType::VolumeCopy => 1,
         };
     }
 }

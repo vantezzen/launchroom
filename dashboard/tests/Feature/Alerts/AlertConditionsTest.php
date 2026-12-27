@@ -74,7 +74,7 @@ test('CPU and memory alert after the configured duration and resolve with hyster
 
     $cpu = firing(AlertRule::CpuHigh);
     expect($cpu?->subject_key)->toBe('server:'.$this->server->public_id)
-        ->and($cpu?->title)->toBe('fra-1 is busy')
+        ->and($cpu?->title)->toBe('High CPU usage on fra-1')
         ->and($cpu?->severity)->toBe(AlertSeverity::Warning)
         ->and(firing(AlertRule::MemoryHigh)?->title)->toBe('fra-1 is low on memory');
 
@@ -284,7 +284,7 @@ test('alert links land on the filtered view of what is wrong', function (): void
     ($this->evaluate)();
 
     expect(firing(AlertRule::CpuHigh)?->href)->toBe("/servers/{$this->server->public_id}/resources?range=1h")
-        ->and(firing(AlertRule::DiskFull)?->href)->toBe("/servers/{$this->server->public_id}#disk")
+        ->and(firing(AlertRule::DiskFull)?->href)->toBe("/storage/servers/{$this->server->public_id}")
         ->and(firing(AlertRule::CertificateExpiring)?->href)->toBe("{$service}/settings/domains#shop.example.com")
         ->and(firing(AlertRule::WafUnavailable)?->href)->toBe('/security#firewall');
 

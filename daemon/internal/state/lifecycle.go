@@ -66,11 +66,14 @@ const (
 	// Meilisearch restore, import or upgrade copy, D161); it starts again
 	// when the load ends (stopped events).
 	ReasonDataLoad WorkloadEventReason = "data_load"
+	// ReasonTakenOver: launchroomd killed a database that another server took
+	// over while this one didn't answer (stopped events; takeover, D170).
+	ReasonTakenOver WorkloadEventReason = "taken_over"
 )
 
 var workloadEventReasons = []string{
 	string(ReasonDrained), string(ReasonNotDesired), string(ReasonSpecChanged), string(ReasonDuplicate), string(ReasonPortNotBound),
-	string(ReasonHealth), string(ReasonHibernated), string(ReasonTimedOut), string(ReasonDataLoad),
+	string(ReasonHealth), string(ReasonHibernated), string(ReasonTimedOut), string(ReasonDataLoad), string(ReasonTakenOver),
 }
 
 // ProtocolSchema implements SchemaDescriber.
@@ -121,6 +124,8 @@ type WorkloadEvent struct {
 	// 0 for a 2xx answer, else 1) or stopped (timed_out) event that ends
 	// a run of NodeState.cronRequests.
 	Request *CronRequestOutcome `json:"request,omitzero" jsonschema:"nullable" lr:"feature=cronRequest"`
+	// Takeover is set with the reason taken_over.
+	Takeover *EventTakeover `json:"takeover,omitzero" jsonschema:"nullable" lr:"feature=storageClaims"`
 }
 
 // Limits of events.
@@ -171,6 +176,12 @@ func (ev *WorkloadEvent) validate(e *errs, p string) {
 	}
 	if total > MaxEventOutputBytes {
 		e.addf(p+".output", "has %d bytes of text, at most %d allowed", total, MaxEventOutputBytes)
+	}
+	if (ev.Reason == ReasonTakenOver) != (ev.Takeover != nil) {
+		e.addf(p+".takeover", "is required for taken_over and only valid there")
+	}
+	if ev.Takeover != nil {
+		ev.Takeover.validate(e, p+".takeover")
 	}
 	if ev.Request != nil {
 		ev.Request.validate(e, p+".request")

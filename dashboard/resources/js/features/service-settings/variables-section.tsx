@@ -871,8 +871,8 @@ export function VariablesSection({
                                 by launchroom
                             </span>
                             <span className="type-small text-muted-foreground">
-                                Set on every deploy. Your own variable with the
-                                same name wins.
+                                Set on every deploy. A variable you set with the
+                                same name overrides it.
                             </span>
                         </span>
                         <ChevronRight

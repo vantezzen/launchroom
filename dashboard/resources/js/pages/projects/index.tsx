@@ -179,7 +179,7 @@ function hibernation(project: Summary): { count: number; freedMb: number } {
 
 /**
  * The card's one status line (U26): production's word with its icon, and
- * when something needs you, the failing service and **See why**; a project
+ * when something needs attention, the failing service and **See why**; a project
  * without services says Empty with Add a service; a quiet project that
  * hibernates says so.
  */
@@ -621,7 +621,7 @@ function ProjectRow({ project }: { project: Summary }) {
 }
 
 /**
- * "Needs you" (docs/08 §13, U26): the three most urgent things in the team,
+ * "Needs attention" (docs/08 §13, U26): the three most urgent things in the team,
  * each row a link to the place that fixes it, then one summary row for the
  * rest that opens Activity. One muted line when nothing does.
  */
@@ -631,7 +631,7 @@ function NeedsYou({ attention }: { attention: Attention }) {
     if (items.length === 0) {
         return (
             <p className="type-small text-muted-foreground">
-                Nothing needs your attention.
+                No action needed.
             </p>
         );
     }
@@ -642,7 +642,7 @@ function NeedsYou({ attention }: { attention: Attention }) {
     return (
         <section aria-labelledby="needs-you" className="flex flex-col gap-2">
             <h2 id="needs-you" className="type-label">
-                Needs you
+                Needs attention
                 <span className="ml-2 text-muted-foreground tabular-nums">
                     {items.length + more}
                 </span>
@@ -1174,9 +1174,7 @@ export default function ProjectsIndex({
                             ))}
                         </div>
                         <div className="flex flex-col gap-1">
-                            <p className="type-heading">
-                                Your projects will live here
-                            </p>
+                            <p className="type-heading">No projects yet</p>
                             <p className="max-w-[60ch] type-body text-muted-foreground">
                                 {noServer
                                     ? 'Once a server is connected, deploy a repository, an image or a template.'

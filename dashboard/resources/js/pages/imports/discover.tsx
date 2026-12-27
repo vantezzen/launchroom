@@ -152,7 +152,7 @@ function Stopped({
             </Callout>
             {missingScopes.length > 0 && (
                 <ScopeRows
-                    title="What the token is missing"
+                    title="Missing token permissions"
                     rows={missingScopeRows({}, missingScopes)}
                     footnote={option.readOnly}
                 />

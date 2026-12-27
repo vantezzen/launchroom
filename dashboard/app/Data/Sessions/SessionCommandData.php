@@ -41,6 +41,8 @@ final class SessionCommandData extends Data
         public string|null|Optional $key = new Optional,
         public string|null|Optional $statement = new Optional,
         public bool|Optional $allowWrites = new Optional,
+        /** `schema` only: the table list without waiting for exact row counts (D169). */
+        public bool|Optional $skipCounts = new Optional,
         public string|Optional $reason = new Optional,
     ) {}
 
@@ -102,7 +104,7 @@ final class SessionCommandData extends Data
             'key' => ['command' => 'key', 'key' => $value($this->key)],
             'query' => ['command' => 'query', 'statement' => $value($this->statement), 'allowWrites' => $value($this->allowWrites) === true ? true : null],
             'end' => ['command' => 'end', 'reason' => $value($this->reason)],
-            default => ['command' => 'schema'],
+            default => ['command' => 'schema', 'skipCounts' => $value($this->skipCounts) === true ? true : null],
         }, static fn (mixed $v): bool => $v !== null && $v !== '');
     }
 

@@ -50,7 +50,7 @@ function copyDetail(backing: Backing): string | undefined {
 }
 
 /**
- * "Where the files live" on a Bucket service's Source settings (D150): on
+ * "Storage location" on a Bucket service's Source settings (D150): on
  * this server (versitygw, backed up with its volume) or at a provider (the
  * provider keeps them). One row for this environment, the copy while files
  * move, the previews choice, and the other environments in one line.
@@ -94,8 +94,8 @@ export function StorageCard({
                     label="On this server"
                     description={
                         settings.domain
-                            ? `Served at ${settings.domain}. Remove the domain to keep the files at a provider.`
-                            : 'Files live on the service’s volume, so volume backups cover them.'
+                            ? `Served at ${settings.domain}. Remove the domain to use an external provider.`
+                            : 'Files are stored on the service’s volume, so volume backups cover them.'
                     }
                 >
                     {settings.canManage && (
@@ -289,7 +289,7 @@ export function StorageCard({
     return (
         <SettingsCard
             setting="storage"
-            title="Where the files live"
+            title="Storage location"
             description={`In ${settings.environmentName}.`}
             footer={
                 settings.others.length > 0

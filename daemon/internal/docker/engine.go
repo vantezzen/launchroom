@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -62,6 +63,7 @@ type Engine struct {
 	warm        MirrorWarm
 	auth        RegistryAuth
 	isolation   isolation
+	remotes     remoteVolumes
 }
 
 var (
@@ -167,23 +169,72 @@ func (e *Engine) ListContainers(ctx context.Context, labels map[string]string) (
 	if err != nil {
 		return nil, wrap("list containers", err)
 	}
-	out := make([]Container, 0, len(res.Items))
-	for _, s := range res.Items {
-		c, err := e.InspectContainer(ctx, s.ID)
-		if errors.Is(err, ErrNotFound) {
-			continue // removed in between
+	got := make([]Container, len(res.Items))
+	errs := make([]error, len(res.Items))
+	var remote sync.WaitGroup
+	looked := false
+	for i, s := range res.Items {
+		switch {
+		case archiveHelper(s.Labels) && IsManaged(s.Labels, e.serverID):
+			got[i] = fromSummary(s)
+		case e.remote(ctx, s, &looked):
+			remote.Go(func() { got[i], errs[i] = e.inspectRemote(ctx, s) })
+		default:
+			if got[i], errs[i] = e.InspectContainer(ctx, s.ID); errs[i] != nil && !errors.Is(errs[i], ErrNotFound) {
+				return nil, errs[i]
+			}
 		}
-		if err != nil {
-			return nil, err
+	}
+	remote.Wait()
+	out := make([]Container, 0, len(got))
+	for i, c := range got {
+		switch {
+		case errs[i] == nil:
+			out = append(out, c)
+		case !errors.Is(errs[i], ErrNotFound): // else removed in between
+			return nil, errs[i]
 		}
-		out = append(out, c)
 	}
 	return out, nil
 }
 
+// archiveHelper: a helper that is never started, only read from or written to
+// through Docker's archive calls. Docker keeps a container locked during
+// those, so inspecting it would block until a copy that takes hours is done,
+// and nothing on the server would be reconciled meanwhile.
+func archiveHelper(labels map[string]string) bool {
+	h := labels[names.LabelHelper]
+	return h == names.HelperVolume || h == names.HelperStorageSetup
+}
+
+// fromSummary is what the container list knows, which takes no lock.
+func fromSummary(s container.Summary) Container {
+	c := Container{ID: s.ID, Image: s.Image, ImageID: s.ImageID, Labels: maps.Clone(s.Labels), State: ContainerState(s.State), Created: time.Unix(s.Created, 0).UTC(), Networks: map[string]netip.Addr{}}
+	if len(s.Names) > 0 {
+		c.Name = strings.TrimPrefix(s.Names[0], "/")
+	}
+	for _, m := range s.Mounts {
+		if m.Type == mount.TypeVolume && m.Name != "" {
+			c.Volumes = append(c.Volumes, m.Name)
+		}
+	}
+	if s.NetworkSettings != nil {
+		for name, n := range s.NetworkSettings.Networks {
+			if n != nil {
+				c.Networks[name] = n.IPAddress
+			}
+		}
+	}
+	return c
+}
+
 // InspectContainer implements Client.
 func (e *Engine) InspectContainer(ctx context.Context, id string) (Container, error) {
-	ctx, cancel := e.call(ctx)
+	return e.inspect(ctx, id, e.callTimeout)
+}
+
+func (e *Engine) inspect(ctx context.Context, id string, limit time.Duration) (Container, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	res, err := e.api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
@@ -482,7 +533,8 @@ func (e *Engine) ListVolumes(ctx context.Context) ([]Volume, error) {
 	out := make([]Volume, 0, len(res.Items))
 	for _, v := range res.Items {
 		if IsManaged(v.Labels, e.serverID) {
-			out = append(out, Volume{Name: v.Name, Labels: maps.Clone(v.Labels)})
+			e.remotes.learn(v.Name, v.Options)
+			out = append(out, Volume{Name: v.Name, Labels: maps.Clone(v.Labels), Options: maps.Clone(v.Options)})
 		}
 	}
 	return out, nil
@@ -500,11 +552,12 @@ func (e *Engine) CreateVolume(ctx context.Context, v VolumeCreate) error {
 	}
 	ctx, cancel := e.call(ctx)
 	defer cancel()
-	res, err := e.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: v.Name, Driver: "local", Labels: maps.Clone(v.Labels)})
+	res, err := e.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: v.Name, Driver: "local", Labels: maps.Clone(v.Labels), DriverOpts: maps.Clone(v.Options)})
 	if err != nil {
 		return wrap("create volume "+v.Name, err)
 	}
-	if IsManaged(res.Volume.Labels, e.serverID) {
+	e.remotes.learn(v.Name, res.Volume.Options)
+	if IsManaged(res.Volume.Labels, e.serverID) && len(v.Options) == 0 {
 		return nil
 	}
 	// For an existing volume Docker answers from its in-memory volume cache,
@@ -520,6 +573,11 @@ func (e *Engine) CreateVolume(ctx context.Context, v VolumeCreate) error {
 	}
 	if !IsManaged(in.Volume.Labels, e.serverID) {
 		return fmt.Errorf("%w: volume %s already exists", ErrNotManaged, v.Name)
+	}
+	// Docker answers with an existing volume of that name whatever its
+	// options are: data must never go to another disk than asked for.
+	if len(v.Options) > 0 && (!maps.Equal(in.Volume.Options, v.Options) || in.Volume.Labels[names.LabelStorage] != v.Labels[names.LabelStorage]) {
+		return fmt.Errorf("docker: volume %s already exists on another disk", v.Name)
 	}
 	return nil
 }

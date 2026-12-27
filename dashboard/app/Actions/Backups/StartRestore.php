@@ -10,6 +10,8 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Specs\ChangeItem;
+use App\Data\Storage\DataSize;
+use App\Data\Storage\StoragePlaceData;
 use App\Data\Variables\VariableTargetRow;
 use App\Enums\AuditAction;
 use App\Enums\Backups\BackupReason;
@@ -25,8 +27,11 @@ use App\Models\Backups\WalArchive;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Environment;
 use App\Models\Placement;
+use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Models\Storage\Storage;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\User;
 use App\Models\Variable;
@@ -35,10 +40,13 @@ use App\Queries\CurrentEnvironmentSpec;
 use App\Services\Backups\BackupSubjects;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Backups\PointInTimeRecovery;
+use App\Services\Backups\RestorePlan;
 use App\Services\Backups\SnapshotCache;
 use App\Services\Backups\SnapshotTags;
 use App\Services\Environments\EnvironmentIntentCopier;
 use App\Services\Projects\ServiceProvisioner;
+use App\Services\Storage\DataSizes;
+use App\Services\Storage\VolumePlaces;
 use App\Services\Variables\VariableStore;
 use App\Support\Changes\SpecDiff;
 use App\Support\Protocol\Grammar;
@@ -75,6 +83,7 @@ final readonly class StartRestore
         private SnapshotCache $snapshots,
         private RecordAuditEvent $audit,
         private PointInTimeRecovery $pointInTime,
+        private RestorePlan $plan,
     ) {}
 
     /**
@@ -85,7 +94,7 @@ final readonly class StartRestore
      * as any other restore; {@see AdvanceRestores} runs it once the target
      * is held.
      */
-    private function pointInTime(ServiceInstance $source, ?CarbonImmutable $at, RestoreMode $mode, ?string $confirmation, User $user, AuditActor $actor): RestoreRun
+    private function pointInTime(ServiceInstance $source, ?CarbonImmutable $at, RestoreMode $mode, ?string $confirmation, User $user, AuditActor $actor, ?string $storage, bool $confirmed): RestoreRun
     {
         $source->loadMissing(['service', 'environment.project', 'volumes']);
         $archive = WalArchive::query()->where('service_instance_id', $source->id)->first();
@@ -118,6 +127,12 @@ final readonly class StartRestore
             throw DomainRuleViolation::conflict('A copy from another environment into this service is running. Restore once it has finished.');
         }
 
+        $moving = $mode === RestoreMode::InPlace ? StorageMove::blocks($source->id, 'Restore') : null;
+
+        if ($moving !== null) {
+            throw DomainRuleViolation::conflict($moving);
+        }
+
         if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {
             throw DomainRuleViolation::conflict('This database is being upgraded. Restore once the upgrade has finished.');
         }
@@ -130,12 +145,12 @@ final readonly class StartRestore
                 throw DomainRuleViolation::on('confirmation', "Type {$source->service->slug} to confirm. Restoring into this service replaces its data.");
             }
 
-            if (! DatabaseWorkloads::servingPlacement($source) instanceof Placement) {
-                throw DomainRuleViolation::on('service', 'This database isn’t running. Deploy it, or restore as a new service instead.');
-            }
+            $volume = RestorePlan::volume($source);
+            $this->assertRuns($source, $volume);
 
-            $run = DB::transaction(function () use ($source, $base, $destination, $at, $user, $actor): RestoreRun {
-                $safety = $this->backup->handle($source, BackupReason::PreRestore, $user, $actor);
+            $run = DB::transaction(function () use ($source, $volume, $base, $destination, $at, $user, $actor, $storage, $confirmed): RestoreRun {
+                $place = $this->place($source, $volume, DataSizes::backup($base), $storage, $confirmed);
+                $safety = RestorePlan::lost($volume) ? null : $this->backup->handle($source, BackupReason::PreRestore, $user, $actor);
                 $run = new RestoreRun([
                     'team_id' => $source->team_id,
                     'destination_id' => $destination->id,
@@ -144,18 +159,19 @@ final readonly class StartRestore
                     'target_service_instance_id' => $source->id,
                     'mode' => RestoreMode::InPlace,
                     'subject' => BackupSubject::BaseBackup,
-                    'volume_id' => $source->volumes->sortBy('id')->first()?->id,
+                    'volume_id' => $volume?->id,
                     'actor_id' => $user->id,
                     'point_in_time' => $at,
+                    ...$place,
                 ]);
-                $run->status = RestoreRunStatus::WaitingForSafetyBackup;
-                $run->safety_backup_run_id = $safety->id;
+                $run->status = $safety instanceof BackupRun ? RestoreRunStatus::WaitingForSafetyBackup : RestoreRunStatus::WaitingForTarget;
+                $run->safety_backup_run_id = $safety?->id;
                 $run->save();
 
                 return $run;
             });
         } else {
-            [$run, $deployEnvironment] = $this->asNewService($source, (string) $base->snapshot_id, $destination, $user, null);
+            [$run, $deployEnvironment] = $this->asNewService($source, (string) $base->snapshot_id, $destination, $user, null, DataSizes::backup($base), $storage, $confirmed);
             $volume = Volume::query()->where('service_instance_id', $run->target_service_instance_id)->whereNull('removed_at')->orderBy('id')->first();
             $run->forceFill(['subject' => BackupSubject::BaseBackup, 'volume_id' => $volume?->id, 'point_in_time' => $at])->save();
         }
@@ -181,12 +197,14 @@ final readonly class StartRestore
     }
 
     /**
+     * @param  string|null  $storage  `own` or a storage's public id; null: where the data is, or any server's built-in disk for a new service
+     * @param  bool  $confirmed  agreed to the plan's warnings
      * @param  bool  $pointInTime  restore to $at (null: the newest point) from base backup + WAL instead of $snapshotId
      */
-    public function handle(ServiceInstance $source, string $snapshotId, RestoreMode $mode, ?string $confirmation, User $user, AuditActor $actor, bool $pointInTime = false, ?CarbonImmutable $at = null): RestoreRun
+    public function handle(ServiceInstance $source, string $snapshotId, RestoreMode $mode, ?string $confirmation, User $user, AuditActor $actor, bool $pointInTime = false, ?CarbonImmutable $at = null, ?string $storage = null, bool $confirmed = false): RestoreRun
     {
         if ($pointInTime) {
-            return $this->pointInTime($source, $at, $mode, $confirmation, $user, $actor);
+            return $this->pointInTime($source, $at, $mode, $confirmation, $user, $actor, $storage, $confirmed);
         }
 
         if (preg_match(Grammar::SNAPSHOT_ID, $snapshotId) !== 1) {
@@ -229,6 +247,12 @@ final readonly class StartRestore
             throw DomainRuleViolation::conflict('A copy from another environment into this service is running. Restore once it has finished.');
         }
 
+        $moving = $mode === RestoreMode::InPlace ? StorageMove::blocks($source->id, 'Restore') : null;
+
+        if ($moving !== null) {
+            throw DomainRuleViolation::conflict($moving);
+        }
+
         if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {
             throw DomainRuleViolation::conflict('This database is being upgraded. Restore once the upgrade has finished.');
         }
@@ -243,9 +267,10 @@ final readonly class StartRestore
             }
         }
 
+        $size = $this->plan->size($source, $snapshotId, $subject);
         [$run, $deployEnvironment] = $mode === RestoreMode::InPlace
-            ? [$this->inPlace($source, $snapshotId, $destination, $confirmation, $user, $actor, $volume), null]
-            : $this->asNewService($source, $snapshotId, $destination, $user, $volume);
+            ? [$this->inPlace($source, $snapshotId, $destination, $confirmation, $user, $actor, $volume, $size, $storage, $confirmed), null]
+            : $this->asNewService($source, $snapshotId, $destination, $user, $volume, $size, $storage, $confirmed);
 
         $this->audit->handle(new AuditEntryData(
             action: AuditAction::RestoreStarted,
@@ -297,20 +322,23 @@ final readonly class StartRestore
         throw DomainRuleViolation::on('snapshot', 'This snapshot is not a backup of this service. Refresh the snapshot list and pick one from it.');
     }
 
-    private function inPlace(ServiceInstance $source, string $snapshotId, BackupDestination $destination, ?string $confirmation, User $user, AuditActor $actor, ?Volume $volume): RestoreRun
+    private function inPlace(ServiceInstance $source, string $snapshotId, BackupDestination $destination, ?string $confirmation, User $user, AuditActor $actor, ?Volume $volume, DataSize $size, ?string $storage, bool $confirmed): RestoreRun
     {
         if ($confirmation === null || ! hash_equals($source->service->slug, $confirmation)) {
             throw DomainRuleViolation::on('confirmation', "Type {$source->service->slug} to confirm. Restoring into this service replaces its data.");
         }
 
-        if (! $volume instanceof Volume && ! DatabaseWorkloads::servingPlacement($source) instanceof Placement) {
-            throw DomainRuleViolation::on('service', 'This database isn’t running. Deploy it, or restore as a new service instead.');
+        $replaced = $volume ?? RestorePlan::volume($source);
+
+        if (! $volume instanceof Volume) {
+            $this->assertRuns($source, $replaced);
         }
 
-        return DB::transaction(function () use ($source, $snapshotId, $destination, $user, $actor, $volume): RestoreRun {
-            $safety = $volume instanceof Volume
+        return DB::transaction(function () use ($source, $snapshotId, $destination, $user, $actor, $volume, $replaced, $size, $storage, $confirmed): RestoreRun {
+            $place = $this->place($source, $replaced, $size, $storage, $confirmed);
+            $safety = RestorePlan::lost($replaced) ? null : ($volume instanceof Volume
                 ? $this->volumeBackup->handle($source, $volume, BackupReason::PreRestore, $user, $actor)
-                : $this->backup->handle($source, BackupReason::PreRestore, $user, $actor);
+                : $this->backup->handle($source, BackupReason::PreRestore, $user, $actor));
 
             $run = new RestoreRun([
                 'team_id' => $source->team_id,
@@ -322,21 +350,71 @@ final readonly class StartRestore
                 'subject' => $volume instanceof Volume ? BackupSubject::Volume : BackupSubject::Database,
                 'volume_id' => $volume?->id,
                 'actor_id' => $user->id,
+                ...$place,
             ]);
-            $run->status = RestoreRunStatus::WaitingForSafetyBackup;
-            $run->safety_backup_run_id = $safety->id;
+            $run->status = $safety instanceof BackupRun ? RestoreRunStatus::WaitingForSafetyBackup : RestoreRunStatus::WaitingForTarget;
+            $run->safety_backup_run_id = $safety?->id;
             $run->save();
 
             return $run;
         });
     }
 
+    /** A restore into a database runs inside it. One whose disk is gone gets a new place first. */
+    private function assertRuns(ServiceInstance $source, ?Volume $volume): void
+    {
+        if (! RestorePlan::lost($volume) && ! DatabaseWorkloads::servingPlacement($source) instanceof Placement) {
+            throw DomainRuleViolation::on('service', 'This database isn’t running. Deploy it, or restore as a new service instead.');
+        }
+    }
+
+    /**
+     * Plans a restore into $source again, under its server's lock, before
+     * anything is backed up, stopped or emptied (D170).
+     *
+     * @return array{expected_bytes?: int|null, storage_choice?: string|null}
+     */
+    private function place(ServiceInstance $source, ?Volume $volume, DataSize $size, ?string $storage, bool $confirmed): array
+    {
+        $on = $volume?->taskServer();
+
+        if (! $volume instanceof Volume || ! $on instanceof Server) {
+            return ['expected_bytes' => $size->bytes];
+        }
+
+        if ($volume->onSeveralServers() && RestorePlan::elsewhere($volume, $storage)) {
+            throw DomainRuleViolation::on('storage', 'Several servers use this data, so it is restored in the same place. Turn off use by several servers to pick another storage.');
+        }
+
+        $server = Server::query()->whereKey($on->id)->lock(Server::ROW_LOCK)->firstOrFail();
+        $this->plan->assertFits($this->plan->inPlace($source, $volume, $server, $size, $storage ?? VolumePlaces::key($volume)), $confirmed);
+
+        return ['expected_bytes' => $size->bytes, 'storage_choice' => RestorePlan::elsewhere($volume, $storage) ? $storage : null];
+    }
+
+    /**
+     * Plans a restore as a new service: on the chosen storage, or on the
+     * only server's built-in disk. With several servers and no choice the deploy
+     * picks one with room.
+     */
+    private function assertNewFits(ServiceInstance $source, DataSize $size, ?string $storage, bool $confirmed): void
+    {
+        $place = VolumePlaces::storage($source->team_id, $storage);
+        $server = $place instanceof Storage ? $place->servers()->with('server')->first()?->server : RestorePlan::onlyServer($source->team_id);
+
+        if ($server instanceof Server) {
+            $server = Server::query()->whereKey($server->id)->lock(Server::ROW_LOCK)->firstOrFail();
+            $this->plan->assertFits($this->plan->asNew($source, $server, $size, null, $place->public_id ?? StoragePlaceData::OWN), $confirmed);
+        }
+    }
+
     /**
      * @return array{RestoreRun, Environment|null} the run and the environment to deploy now (if nothing else is staged there)
      */
-    private function asNewService(ServiceInstance $source, string $snapshotId, BackupDestination $destination, User $user, ?Volume $volume): array
+    private function asNewService(ServiceInstance $source, string $snapshotId, BackupDestination $destination, User $user, ?Volume $volume, DataSize $size, ?string $storage, bool $confirmed): array
     {
-        return DB::transaction(function () use ($source, $snapshotId, $destination, $user, $volume): array {
+        return DB::transaction(function () use ($source, $snapshotId, $destination, $user, $volume, $size, $storage, $confirmed): array {
+            $this->assertNewFits($source, $size, $storage, $confirmed);
             $environment = Environment::query()->whereKey($source->environment_id)->with('project', 'lastAppliedRevision')->lockForUpdate()->firstOrFail();
             $project = $environment->project;
             $original = $source->service;
@@ -367,12 +445,12 @@ final readonly class StartRestore
                 $this->copyVariables($source, $service, $environment, $user);
 
                 foreach ($source->volumes as $sourceVolume) {
-                    $this->copier->addVolume($target, $sourceVolume->mount_path, $sourceVolume->backup_consistency);
+                    $this->copier->addVolume($target, $sourceVolume->mount_path, $sourceVolume->backup_consistency, $storage);
                 }
 
                 $targetVolume = Volume::query()->where('service_instance_id', $target->id)->where('mount_path', $volume->mount_path)->whereNull('removed_at')->firstOrFail();
             } else {
-                $target = $this->provisioner->provision($service, $environment, actor: $user);
+                $target = $this->provisioner->provision($service, $environment, actor: $user, storage: $storage);
             }
 
             $run = new RestoreRun([
@@ -385,6 +463,7 @@ final readonly class StartRestore
                 'subject' => $targetVolume instanceof Volume ? BackupSubject::Volume : BackupSubject::Database,
                 'volume_id' => $targetVolume?->id,
                 'actor_id' => $user->id,
+                'expected_bytes' => $size->bytes,
             ]);
             $run->status = RestoreRunStatus::WaitingForTarget;
             $run->save();

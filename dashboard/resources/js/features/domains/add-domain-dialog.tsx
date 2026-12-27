@@ -338,7 +338,7 @@ export function AddDomainDialog({
                     <div className="flex flex-col gap-6">
                         <div className="flex flex-col gap-1.5">
                             <DialogTitle>
-                                {ok ? 'You’re all set' : `Point ${added} here`}
+                                {ok ? 'Domain added' : `Point ${added} here`}
                             </DialogTitle>
                             <DialogDescription>
                                 {ok ? (

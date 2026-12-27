@@ -6,6 +6,7 @@ namespace App\Data\Canvas;
 
 use App\Data\Servers\DeviceData;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\StorageType;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
@@ -37,5 +38,16 @@ final class VolumeData extends Data
         public ?CarbonInterface $backupTurnedOffAt = null,
         /** PUT {enabled} (owners/admins; the endpoint authorizes). null for databases. */
         public ?string $backupUrl = null,
+        /** Where it is kept (D170): the storage's id, or null on the server's built-in disk. */
+        public ?string $storageId = null,
+        public ?string $storageName = null,
+        public StorageType $storageType = StorageType::Own,
+        /** Why its storage can't be used now: "data-disk isn't connected to server-1". */
+        public ?string $storageProblem = null,
+        /** Its storage can be used by several servers at once. */
+        public bool $sharedStorage = false,
+        public bool $severalServers = false,
+        /** Why `severalServers` can't change now. */
+        public ?string $accessRefusal = null,
     ) {}
 }

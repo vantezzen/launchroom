@@ -23,6 +23,7 @@ describe('teamNavItems (D114)', () => {
         expect(titles(navGroup(items, 'main'))).toEqual([
             'Projects',
             'Servers',
+            'Storage',
             'Logs',
             'Analytics',
             'Security',
@@ -85,6 +86,7 @@ describe('phoneNav', () => {
 
         expect(titles(bar)).toEqual(['Projects', 'Servers', 'Logs']);
         expect(titles(more)).toEqual([
+            'Storage',
             'Analytics',
             'Security',
             'Activity',
@@ -105,6 +107,7 @@ describe('phoneNav', () => {
 
         expect(titles(bar)).toEqual(['Projects', 'Servers', 'Analytics']);
         expect(titles(more)).toEqual([
+            'Storage',
             'Security',
             'Activity',
             'MCP',
@@ -140,7 +143,7 @@ describe('phoneNav counts (U41)', () => {
 });
 
 describe('teamNavItems: a running import (D134)', () => {
-    it('shows a running import under Search with its count, and a dot while it needs you', () => {
+    it('shows a running import under Search with its count, and a dot while it needs attention', () => {
         const running = {
             id: 'irn_1',
             status: 'running' as const,
@@ -164,7 +167,7 @@ describe('teamNavItems: a running import (D134)', () => {
                 ),
                 'start',
             )[0].dot,
-        ).toBe('Needs you');
+        ).toBe('Needs input');
         expect(navGroup(teamNavItems(signals()), 'start')).toEqual([]);
     });
 });

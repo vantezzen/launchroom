@@ -92,7 +92,7 @@ final readonly class CreateService
 
             foreach ($environments as $environment) {
                 $environment->setRelation('project', $project);
-                $this->provisioner->provision($service, $environment, deploy: $deploy, actor: $user);
+                $this->provisioner->provision($service, $environment, deploy: $deploy, actor: $user, storage: $data->storage);
             }
 
             if ($service->kind === ServiceKind::App) {

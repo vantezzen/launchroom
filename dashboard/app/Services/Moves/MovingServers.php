@@ -23,6 +23,7 @@ final class MovingServers
     {
         /** @var array<int, int> $map */
         $map = ServerMove::query()
+            ->wholeServer()
             ->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::underway()))
             ->when($teamId !== null, static fn ($query) => $query->where('team_id', $teamId))
             ->pluck('target_server_id', 'source_server_id')
@@ -35,6 +36,7 @@ final class MovingServers
     public static function isDraining(int $serverId): bool
     {
         return ServerMove::query()
+            ->wholeServer()
             ->where('source_server_id', $serverId)
             ->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::underway()))
             ->exists();

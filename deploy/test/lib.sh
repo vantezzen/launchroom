@@ -55,9 +55,23 @@ digest_in() {
 	printf '%s' "$d"
 }
 
+STORAGE_TOOLS_IMAGE=launchroom-dev-e2e-storage-tools:test
+# launchroomd asks for the storage helpers' image by its published name.
+STORAGE_TOOLS_NAME=ghcr.io/vantezzen/launchroom-storage-tools
+
+# load_storage_tools VPS: the storage helpers' image (D170) built and loaded
+# into VPS under its published name. Volume copies between servers are checked
+# with it, so launchroomd needs its digest (STORAGE_DIGEST for build_daemon).
+load_storage_tools() {
+	docker build -q --label launchroom.dev=true -t "$STORAGE_TOOLS_IMAGE" -f deploy/images/storage-tools/Dockerfile daemon >/dev/null
+	docker save "$STORAGE_TOOLS_IMAGE" | docker exec -i "$1" docker load -q >/dev/null
+	docker exec "$1" docker tag "$STORAGE_TOOLS_IMAGE" "$STORAGE_TOOLS_NAME:test"
+}
+
 # build_daemon IMAGE CADDY_DIGEST [VERSION]: launchroomd's image built like a
-# release, with that edge Caddy's digest compiled in (daemon/build.sh).
+# release, with that edge Caddy's digest and, if set, STORAGE_DIGEST compiled
+# in (daemon/build.sh).
 build_daemon() {
-	docker build -q ${3:+--build-arg VERSION="$3"} --build-arg CADDY_DIGEST="$2" \
+	docker build -q ${3:+--build-arg VERSION="$3"} --build-arg CADDY_DIGEST="$2" --build-arg STORAGE_DIGEST="${STORAGE_DIGEST:-}" \
 		--label launchroom.dev=true -t "$1" daemon >/dev/null
 }

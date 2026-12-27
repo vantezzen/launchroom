@@ -51,9 +51,10 @@ test('a stateless service left stopped settles the item for good', function (): 
         ->and(MoveItemStatus::Stopped->isActive())->toBeFalse();
 });
 
-test('a move is ready once everything moved, and ends retired or cancelled', function (): void {
+test('a move is ready once everything moved, or complete when only a disk or service moved', function (): void {
     expect(ServerMoveStatus::Running->canTransitionTo(ServerMoveStatus::Ready))->toBeTrue()
-        ->and(ServerMoveStatus::Running->canTransitionTo(ServerMoveStatus::Completed))->toBeFalse()
+        ->and(ServerMoveStatus::Running->canTransitionTo(ServerMoveStatus::Completed))->toBeTrue()
+        ->and(ServerMoveStatus::Cancelling->canTransitionTo(ServerMoveStatus::Completed))->toBeFalse()
         ->and(ServerMoveStatus::Ready->canTransitionTo(ServerMoveStatus::Running))->toBeTrue()
         ->and(ServerMoveStatus::Ready->canTransitionTo(ServerMoveStatus::Completed))->toBeTrue()
         ->and(ServerMoveStatus::Cancelling->canTransitionTo(ServerMoveStatus::Cancelled))->toBeTrue()

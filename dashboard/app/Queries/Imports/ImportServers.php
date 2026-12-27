@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Models\Team;
 use App\Scheduling\SchedulableServer;
 use App\Services\Deployments\Placer;
+use App\Services\Storage\UnwrittenData;
 
 /**
  * The team's servers as the import fit check sees them (docs/25 §3.3 step
@@ -21,7 +22,10 @@ use App\Services\Deployments\Placer;
  */
 final readonly class ImportServers
 {
-    public function __construct(private Placer $placer) {}
+    public function __construct(
+        private Placer $placer,
+        private UnwrittenData $unwritten,
+    ) {}
 
     /**
      * @return list<ImportServerData>
@@ -46,11 +50,14 @@ final readonly class ImportServers
             }
 
             $free = $server->availableMemoryMb ?? ($server->memoryMb === null ? null : $server->memoryMb - $server->reservedMemoryMb - $server->allocatedMemoryMb);
+            // Without what other runs still write there (D170).
+            $freeDisk = $model->host_status?->volumeDiskFreeMb();
+            $unwritten = $freeDisk === null ? 0 : intdiv($this->unwritten->on($model)[0] ?? 0, 1024 * 1024);
             $rows[] = new ImportServerData(
                 id: $model->public_id,
                 name: $server->displayName(),
                 freeMemoryMb: $free === null ? null : max(0, $free),
-                freeDiskMb: $model->host_status?->volumeDiskFreeMb(),
+                freeDiskMb: $freeDisk === null ? null : max(0, $freeDisk - $unwritten),
                 platform: $server->platform,
                 publicIp: $model->public_ipv4 ?? $model->public_ipv6,
                 importRelay: $model->supportsDaemonFeature(DaemonFeature::ImportRelay),

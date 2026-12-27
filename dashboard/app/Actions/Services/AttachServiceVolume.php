@@ -52,7 +52,7 @@ final readonly class AttachServiceVolume
                 throw DomainRuleViolation::on('mountPath', $preview->problem);
             }
 
-            if ($volume->server_id === null) {
+            if (! $volume->isPlaced()) {
                 $pinned = MountedVolumes::pinnedServerId($instance);
 
                 if ($pinned !== null) {

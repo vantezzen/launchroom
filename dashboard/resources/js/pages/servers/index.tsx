@@ -109,7 +109,7 @@ function AtAGlance({
 
     return (
         <dl
-            aria-label="At a glance"
+            aria-label="Server summary"
             className="grid gap-x-6 gap-y-4 border-t pt-4 sm:grid-cols-2 xl:grid-cols-4"
         >
             <Fact icon={<Apps className="size-3.5" />} label="Running">
@@ -262,9 +262,7 @@ export default function ServersIndex({
                             <MetaLine>
                                 {fleetSummary(active, locations.length)}
                             </MetaLine>
-                        ) : (
-                            'Where your apps run.'
-                        )
+                        ) : undefined
                     }
                     actions={
                         <>
@@ -341,7 +339,7 @@ export default function ServersIndex({
                     </ul>
                 )}
 
-                {/* Servers first, then what needs a look (U36). */}
+                {/* Servers first, then what needs attention (U36). */}
                 {notes && (
                     <div className="flex flex-col gap-4">
                         <TrafficEntry

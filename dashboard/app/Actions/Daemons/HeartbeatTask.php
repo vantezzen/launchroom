@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Daemons;
 
 use App\Actions\RemoteAccess\RecordAccessHeartbeat;
+use App\Data\Protocol\V1\CopyProgress;
 use App\Data\Protocol\V1\TaskHeartbeat;
 use App\Data\Protocol\V1\TaskHeartbeatResult;
 use App\Enums\DaemonTaskStatus;
@@ -12,6 +13,7 @@ use App\Enums\DaemonTaskType;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\DaemonTask;
 use App\Models\Server;
+use App\Models\Storage\StorageMoveVolume;
 use App\Services\RemoteAccess\RemoteAccessGate;
 use App\Services\Sessions\SessionGate;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +62,14 @@ final readonly class HeartbeatTask
                 if ($task->cancel_requested_at === null && ! $this->accesses->stillAllowed($task)) {
                     $task->forceFill(['cancel_requested_at' => now()])->save();
                 }
+            }
+
+            // How far a move's copy is (D170); the page reads it from the move.
+            if ($task->type === DaemonTaskType::VolumeCopy && $heartbeat->copy instanceof CopyProgress) {
+                StorageMoveVolume::query()->where('daemon_task_id', $task->id)->update([
+                    'copied_bytes' => $heartbeat->copy->doneBytes,
+                    'total_bytes' => $heartbeat->copy->totalBytes,
+                ]);
             }
 
             return new TaskHeartbeatResult($expires->toImmutable(), $task->cancel_requested_at !== null);

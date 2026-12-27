@@ -392,6 +392,26 @@ services:
       timeout: 3s
       retries: 12
 
+  # An NFS server for Storage (D170; profile "nfs", `make dev-nfs`): host
+  # "nfs", port 2049, folder "/". Privileged because the kernel serves it. No
+  # host ports. Stop it with dev/bin/dev-nfs.sh, which first looks whether a
+  # fake server has it mounted.
+  nfs:
+    image: launchroom-dev-nfs:dev
+    pull_policy: never
+    build:
+      context: ./nfs
+      args:
+        ALPINE_IMAGE: ${LR_ALPINE_IMAGE:?run through make or dev/bin/compose.sh}
+      labels: *labels
+    labels: *labels
+    profiles: [nfs]
+    privileged: true
+    cpus: 1
+    mem_limit: 256m
+    volumes:
+      - nfs-data:/export
+
   # Dev-only S3 target for backups (profile "backups", `make up-backups`):
   # versitygw with its posix backend (MinIO no longer publishes
   # images). Plain http on the compose network only, no host ports. Use it as
@@ -632,5 +652,6 @@ volumes:
   dind-test-docker: { labels: *labels }
   dind-rootless-test-docker: { labels: *labels }
   backups-s3: { labels: *labels }
+  nfs-data: { labels: *labels }
   forgejo-data: { labels: *labels }
   forgejo-config: { labels: *labels }

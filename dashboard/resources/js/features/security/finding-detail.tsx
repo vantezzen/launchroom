@@ -480,7 +480,7 @@ export function HowToFix({ detail }: { detail: Detail }) {
     );
 }
 
-/** The evaluated rules split into "Makes it riskier" and "Makes it safer". */
+/** The evaluated rules split into "Increases risk" and "Reduces risk". */
 function RiskFactors({ checks }: { checks: Detail['checks'] }) {
     const { riskier, safer } = riskFactors(checks);
     const column = (
@@ -510,8 +510,8 @@ function RiskFactors({ checks }: { checks: Detail['checks'] }) {
 
     return (
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-            {column('Makes it riskier', riskier, TriangleAlert)}
-            {column('Makes it safer', safer, ShieldCheck)}
+            {column('Increases risk', riskier, TriangleAlert)}
+            {column('Reduces risk', safer, ShieldCheck)}
         </div>
     );
 }

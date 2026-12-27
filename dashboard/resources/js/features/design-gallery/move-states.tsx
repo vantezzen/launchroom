@@ -3,6 +3,7 @@ import { ControlPlaneMoveSteps } from '@/features/moves/control-plane-move';
 import type { ControlPlaneMoveProps } from '@/features/moves/control-plane-move';
 import { MoveChecklist } from '@/features/moves/move-checklist';
 import type { Checklist } from '@/features/moves/move-checklist';
+import { AcceptImages, MovePlanView } from '@/features/moves/move-plan';
 import { MoveProgress } from '@/features/moves/move-progress';
 import { MovedScreen } from '@/features/moves/moved-screen';
 import type { DnsSwitchData, MoveItem } from '@/features/moves/types';
@@ -200,6 +201,9 @@ function item(
         canStop: false,
         processes: [],
         href: '#',
+        stream: false,
+        checking: false,
+        loadingImage: false,
         ...extra,
     };
 }
@@ -270,6 +274,7 @@ const plan: App.Data.Moves.MovePlanData = {
             rebuild: true,
             stops: [],
             note: null,
+            volumes: [],
         },
         {
             instanceId: 'b',
@@ -282,6 +287,7 @@ const plan: App.Data.Moves.MovePlanData = {
             rebuild: false,
             stops: ['web', 'api'],
             note: null,
+            volumes: ['vol_db'],
         },
     ],
     blockers: [],
@@ -293,7 +299,62 @@ const plan: App.Data.Moves.MovePlanData = {
     downtimeSeconds: 385,
     copyBytes: 3_400_000_000,
     canBackUpFirst: true,
+    leftOut: [],
+    unknownImages: [],
+    checkAgain: false,
 };
+
+const largePlan: App.Data.Moves.MovePlanData = {
+    ...plan,
+    items: [
+        ...plan.items,
+        {
+            instanceId: 'c',
+            service: 'photos',
+            name: 'photos (shop / production)',
+            kind: 'files',
+            engine: 'Files',
+            expectedBytes: 180_000_000_000,
+            downtimeSeconds: 10_845,
+            rebuild: false,
+            stops: ['web'],
+            note: null,
+            volumes: ['vol_photos'],
+        },
+    ],
+    platformTo: null,
+    platformFrom: null,
+    downtimeSeconds: 11_230,
+    copyBytes: 183_400_000_000,
+    leftOut: [
+        {
+            instanceId: 'd',
+            service: 'archive',
+            name: 'archive (blog / production)',
+            kind: 'files',
+            engine: 'Files',
+            expectedBytes: 620_000_000_000,
+            downtimeSeconds: null,
+            rebuild: false,
+            stops: [],
+            note: null,
+            volumes: ['vol_archive'],
+        },
+    ],
+};
+
+const streamed: Item = item(
+    's1',
+    'photos (shop / production)',
+    'files',
+    'importing',
+    {
+        stream: true,
+        expectedBytes: 180_000_000_000,
+        copiedBytes: 41_000_000_000,
+        message: 'Copying it to fsn-2.',
+    },
+);
 
 const preflight: App.Data.Moves.MovePreflightCheckData[] = [
     {
@@ -588,6 +649,112 @@ export function MoveStatesGallery() {
                     stopForm={stop}
                 />
             </Frame>
+            <Frame
+                id="move-plan-large"
+                title="Server move, a large copy and one left out"
+            >
+                <MovePlanView plan={largePlan} onLeaveOut={() => {}} />
+            </Frame>
+            <Frame
+                id="move-plan-images"
+                title="Another processor: a silent registry and an image to accept"
+            >
+                <MovePlanView
+                    plan={{
+                        ...largePlan,
+                        platformFrom: 'linux/amd64',
+                        platformTo: 'linux/arm64',
+                        blockers: [
+                            'ghcr.io gave no answer, so it’s unknown whether the image of photos runs on fsn-2. Try again in a minute.',
+                        ],
+                        checkAgain: true,
+                        leftOut: [],
+                    }}
+                    onCheckAgain={() => {}}
+                />
+                <AcceptImages
+                    images={[
+                        'The image of archive doesn’t say which processors it’s for. If it has no linux/arm64 version, archive stops, doesn’t start on fsn-2 and goes back.',
+                    ]}
+                    accepted={false}
+                    onChange={() => {}}
+                />
+            </Frame>
+            {[
+                {
+                    id: 'image',
+                    title: 'Loading its image before it stops',
+                    entry: {
+                        ...streamed,
+                        status: 'pending' as const,
+                        copiedBytes: null,
+                        loadingImage: true,
+                        message:
+                            'Loading its image on fsn-2. It still runs on hel-1.',
+                    },
+                },
+                {
+                    id: 'image-failed',
+                    title: 'The image didn’t load, nothing stopped',
+                    entry: {
+                        ...streamed,
+                        status: 'failed' as const,
+                        canRetry: true,
+                        copiedBytes: null,
+                        message:
+                            'fsn-2 couldn’t load its image: it didn’t reach the image registry. Check its private network on its page. It still runs on hel-1.',
+                    },
+                },
+                {
+                    id: 'copying',
+                    title: 'A copy straight to the other server',
+                    entry: streamed,
+                },
+                {
+                    id: 'first',
+                    title: 'A copy without a number yet',
+                    entry: { ...streamed, copiedBytes: 0 },
+                },
+                {
+                    id: 'checking',
+                    title: 'Everything arrived, read back from the disk',
+                    entry: {
+                        ...streamed,
+                        copiedBytes: 180_000_000_000,
+                        checking: true,
+                    },
+                },
+                {
+                    id: 'differs',
+                    title: 'The disk didn’t keep it',
+                    entry: {
+                        ...streamed,
+                        status: 'failed' as const,
+                        canRetry: true,
+                        copiedBytes: null,
+                        message:
+                            'fsn-2 didn’t keep the data as it was written. Check the disk of fsn-2 for errors before you try again. It runs on hel-1 again.',
+                    },
+                },
+            ].map((state) => (
+                <Frame
+                    key={state.id}
+                    id={`move-stream-${state.id}`}
+                    title={state.title}
+                >
+                    <MoveProgress
+                        move={{
+                            ...serverMove,
+                            controlPlane: false,
+                            items: [state.entry, items[3]],
+                            done: 1,
+                            failed: state.entry.status === 'failed' ? 1 : 0,
+                        }}
+                        retryForm={stop}
+                        stopForm={stop}
+                    />
+                </Frame>
+            ))}
             <Frame
                 id="move-moved"
                 title="Every other page of the old dashboard"

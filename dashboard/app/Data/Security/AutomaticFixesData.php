@@ -7,7 +7,7 @@ namespace App\Data\Security;
 use Spatie\LaravelData\Data;
 
 /**
- * "Fixed for you" (D140, docs/22 §9.2): what automatic security fixes did
+ * "Fixed automatically" (D140, docs/22 §9.2): what automatic security fixes did
  * in the last 30 days and what is on its way. Counts are of the fixes that
  * went live.
  */

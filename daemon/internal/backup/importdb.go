@@ -723,10 +723,10 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 	e.sweepImports(ctx)
 	var warnings []string
 	jobs := e.parallelJobs(spec, src)
-	stage := ""
+	var stage *docker.Volume
 	if jobs > 0 {
 		var removeStage func()
-		if stage, removeStage, err = e.stageVolume(ctx); err != nil {
+		if stage, removeStage, err = e.stageVolume(ctx, e.storageOf(ctx, t.container)); err != nil {
 			logf("Copying in one stream: %s", err)
 			warnings = append(warnings, "Copied in one stream: the staging volume couldn't be created")
 			jobs = 0
@@ -758,7 +758,7 @@ func (e *Engine) importDatabase(ctx context.Context, task state.TaskID, spec *st
 		res.Format = sniffed.Format
 		if jobs > 0 {
 			var why string
-			if staged, why, err = e.copyParallel(ctx, id, src, jobs, size, tr, logf, progress); err != nil {
+			if staged, why, err = e.copyParallel(ctx, id, stage.Storage(), src, jobs, size, tr, logf, progress); err != nil {
 				return nil, err
 			}
 			if why != "" {
@@ -896,12 +896,12 @@ func limitWarnings(w []string) []string {
 // same-host source (src.sameHost) it also joins the import relay's network
 // and src then points at the relay (D142); remove ends the relay session.
 func (e *Engine) importThrowaway(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string, src *sourceConn) (string, func(), error) {
-	return e.importThrowawayStaged(ctx, t, spec, purpose, src, "")
+	return e.importThrowawayStaged(ctx, t, spec, purpose, src, nil)
 }
 
 // importThrowawayStaged is importThrowaway with a parallel copy's staging
-// volume mounted at /stage ("" = none, D145).
-func (e *Engine) importThrowawayStaged(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string, src *sourceConn, stage string) (string, func(), error) {
+// volume mounted at /stage (nil = none, D145).
+func (e *Engine) importThrowawayStaged(ctx context.Context, t *importTarget, spec *state.DbImportSpec, purpose string, src *sourceConn, stage *docker.Volume) (string, func(), error) {
 	if err := e.checkRuntime(ctx, t.rt.Image, spec.Resources); err != nil {
 		return "", nil, err
 	}

@@ -31,6 +31,7 @@ const (
 	opContainerWait
 	opContainerRemove
 	opContainerLogs
+	opContainerAttach
 	opContainerStats
 	opContainerChanges
 	opContainerTop
@@ -172,6 +173,11 @@ var routes = []route{
 	{http.MethodGet, "/containers/:id/logs", opContainerLogs, map[string]qrule{
 		"stdout": qBool(), "stderr": qBool(), "timestamps": qBool(), "follow": qBool(), "details": qBool(),
 		"tail": qRe(reTail), "since": qRe(reTimestamp), "until": qRe(reTimestamp),
+	}},
+	// Attach: only to the helper that reads or writes file attributes, whose
+	// list must not go through a log (docs/09 §6.7).
+	{http.MethodPost, "/containers/:id/attach", opContainerAttach, map[string]qrule{
+		"stream": qBool(), "stdin": qBool(), "stdout": qBool(), "stderr": qBool(), "logs": qFalse(),
 	}},
 	{http.MethodGet, "/containers/:id/stats", opContainerStats, map[string]qrule{"stream": qBool(), "one-shot": qBool()}},
 	// Container inspection (docs/22 §7.3, docs/09 §6.2): read-only, workload

@@ -73,7 +73,7 @@ export function MoveChecklist({
                 >
                     <p className="max-w-[65ch] type-body">
                         {addresses.length > 0
-                            ? `At your DNS provider, set each record below to ${addresses.join(' and ')}${checklist.previous !== null && checklist.previous.addresses.length > 0 ? `, in place of ${checklist.previous.addresses.join(', ')}` : ''}. Certificates follow by themselves once a record points here.`
+                            ? `At your DNS provider, set each record below to ${addresses.join(' and ')}${checklist.previous !== null && checklist.previous.addresses.length > 0 ? `, in place of ${checklist.previous.addresses.join(', ')}` : ''}. Certificates are issued automatically once a record points here.`
                             : 'No server that serves traffic has a public address yet. The records to set appear here once it reports one.'}
                     </p>
                 </CutoverDnsStep>

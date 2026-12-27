@@ -104,6 +104,9 @@ func (r PostgresRole) CreateSQL() (string, error) {
 		return "", err
 	}
 	until, _ := QuoteLiteral(r.Until.UTC().Format("2006-01-02 15:04:05+00"))
+	// pg_maintain (VACUUM, ANALYZE, REINDEX, …) exists from 17 on. Older
+	// versions have no such role and the owner is a superuser, whose
+	// membership is never granted: the dashboard's buttons do it there (D169).
 	// The DO block reads the role name only from a quoted literal and
 	// builds its statements with format('%I').
 	roleLit, _ := QuoteLiteral(r.Role)
@@ -126,6 +129,7 @@ BEGIN
   IF current_setting('server_version_num')::int >= 140000 THEN
     EXECUTE format('GRANT pg_read_all_data TO %%I', r);
     IF w THEN EXECUTE format('GRANT pg_write_all_data TO %%I', r); END IF;
+    IF w AND current_setting('server_version_num')::int >= 170000 THEN EXECUTE format('GRANT pg_maintain TO %%I', r); END IF;
   ELSE
     FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%%' AND nspname <> 'information_schema' LOOP
       EXECUTE format('GRANT USAGE ON SCHEMA %%I TO %%I', s.nspname, r);

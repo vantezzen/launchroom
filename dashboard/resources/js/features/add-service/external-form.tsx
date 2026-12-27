@@ -190,7 +190,7 @@ function PresetForm({
                     <span className="type-small text-muted-foreground">
                         {preset.checkable
                             ? 'launchroom checks the values read only when you save. Nothing is sent.'
-                            : 'Runs elsewhere. launchroom stores the values; your apps connect.'}
+                            : 'launchroom stores the values and adds them to connected apps.'}
                     </span>
                 </span>
                 <Button

@@ -32,7 +32,7 @@ Every detected value has an **Override** switch. Overrides are stored in launchr
 
 ### Ejecting to railpack.json
 
-To keep the build settings with your code, the **Keep it with your code** card downloads a `railpack.json` with the effective settings: your overrides, otherwise the detected values. Commit it and Railpack reads it on the next build.
+To keep the build settings with your code, the **Build config file** card downloads a `railpack.json` with the effective settings: your overrides, otherwise the detected values. Commit it and Railpack reads it on the next build.
 
 ## Framework presets
 
@@ -109,13 +109,13 @@ An app with its own lockfile, or with a non-Node manifest such as `composer.json
 
 | Setting | Where | Notes |
 |---|---|---|
-| Root directory | Settings → Source | Where the app lives in the repository. Inside a JavaScript workspace, the build runs from the workspace root. See [monorepos](/docs/builds/git-providers#monorepos-and-root-directories). |
+| Root directory | Settings → Source | Path of the app in the repository. Inside a JavaScript workspace, the build runs from the workspace root. See [monorepos](/docs/builds/git-providers#monorepos-and-root-directories). |
 | Install, build commands | Settings → Build → Commands | Override only what differs from the detected values. |
 | Start command, port | Settings → Deploy | Changes restart the service without a rebuild. |
 | Release command | Settings → Deploy | Runs once per deploy before traffic switches, such as migrations. |
 | Dockerfile path | Settings → Build | Shown when the builder is Dockerfile. Defaults to `Dockerfile` in the root directory. |
 | Build stage | Settings → Build | For a multi-stage Dockerfile: the stage to build (`FROM … AS production`). The port and start command come from that stage. Defaults to the last stage. |
-| Watch paths | Settings → Build → When to build | Only pushes that touch these paths deploy. Comma-separated globs. Apps in a workspace have defaults. |
+| Watch paths | Settings → Build → Build triggers | Only pushes that touch these paths deploy. Comma-separated globs. Apps in a workspace have defaults. |
 | Railpack version | Settings → Build | Pinned per service, so a Railpack update never changes a build you didn't ask to change. |
 
 Changes to build settings are staged like every other change and apply on the next deploy.

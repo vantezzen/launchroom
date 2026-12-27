@@ -176,6 +176,7 @@ function status(
         detail: null,
         cause,
         remedy,
+        storageId: null,
     };
 }
 

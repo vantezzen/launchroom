@@ -17,7 +17,7 @@ use App\Models\Team;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Saves "What we tell you about" (docs/15 §3.4): on/off, thresholds and
+ * Saves "Alert rules" (docs/15 §3.4): on/off, thresholds and
  * durations within each rule's bounds. Switching a rule off resolves its
  * open alerts quietly (nobody asked to hear about them any more).
  */

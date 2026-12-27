@@ -44,7 +44,7 @@ type AttentionChipProps = {
 };
 
 /**
- * The one chip for "something here needs you" (design-system §13.3):
+ * The one chip for "something here needs attention" (design-system §13.3):
  * open alerts, Action needed findings, a failing certificate, a stale
  * backup. A calm neutral chip whose icon carries the tone (red ✕ critical,
  * amber ⚠ warning), with a word as the non-colour cue, so a node or card

@@ -323,10 +323,10 @@ function AttackMix({ firewall }: { firewall: Firewall }) {
 
     return (
         <div className="flex min-w-0 flex-col gap-4 border-t p-5 sm:p-6 lg:border-t-0 lg:border-l">
-            <h3 className="type-label text-muted-foreground">Attack mix</h3>
+            <h3 className="type-label text-muted-foreground">Attack types</h3>
             <div
                 role="img"
-                aria-label={`Attack mix: ${rows.map((r) => `${r.label} ${share(r.count, total)}`).join(', ')}`}
+                aria-label={`Attack types: ${rows.map((r) => `${r.label} ${share(r.count, total)}`).join(', ')}`}
                 className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full"
             >
                 {rows.map((r) => (
@@ -431,7 +431,7 @@ function MostTargeted({
 }
 
 /**
- * "Watching, not blocking yet": Log only services with what they would
+ * "Log only": services with what they would
  * have blocked, and a one-click switch.
  */
 function Watching({
@@ -463,7 +463,7 @@ function Watching({
         <div className={cn(card, 'flex flex-col overflow-hidden')}>
             <h3 className="flex items-center gap-2 border-b px-5 py-3 type-label text-muted-foreground">
                 <Eye aria-hidden="true" className="size-4" />
-                Watching, not blocking yet
+                Log only
             </h3>
             <ul className="divide-y">
                 {firewall.watching.map((w) => (

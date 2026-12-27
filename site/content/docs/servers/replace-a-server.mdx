@@ -13,7 +13,7 @@ of these cases. You pick a server that takes over, and launchroom:
 
 
 <Callout title="Replace or move?">
-Replace a server that is gone: its data comes from the latest backups, so writes after them are lost. If the server still runs, [move it](/docs/migrate/move-to-a-new-server#move-a-server-without-the-dashboard) instead (**Move to another server** on its page): each database and volume is copied live, nothing is lost, and no backup storage is needed.
+Replace a server that is gone: its data comes from the latest backups, so writes after them are lost. If the server still runs, [move it](/docs/migrate/move-to-a-new-server#move-a-server-without-the-dashboard) instead (**Move to another server** on its page): each database and volume is copied live, nothing is lost, and no backup destination is needed.
 </Callout>
 
 ## What launchroom already did by itself
@@ -34,7 +34,7 @@ while signed in. The page lists everything that lived on that server.
 
 <Steps>
 <Step>
-### 1. Which server takes over?
+### 1. Replacement server [#1-which-server-takes-over]
 
 Pick an online server, or **Add a new server** and wait until it shows up. The replacement gets:
 
@@ -53,7 +53,16 @@ Anything written after the latest backup is lost, so keep backup schedules short
 [Backups](/docs/databases/backups).
 </Step>
 <Step>
-### 3. Everything else
+### 3. Storage
+
+You see this step when one of the two servers has a [storage](/docs/servers/storage) besides its built-in disk, or when the
+data doesn't fit on the replacement. Choose for each service where its data goes, or **Set up a disk** first.
+
+**Leave out for now** doesn't start the service. To bring it back later, open the replaced server's page, choose a place
+for it under **Left out** and restore it from there.
+</Step>
+<Step>
+### 4. Everything else
 
 Apps and other stateless services that ran there are re-placed after the data is back, so they don't start against an
 empty database. Services that already moved to another server stay where they are.

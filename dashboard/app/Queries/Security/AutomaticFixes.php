@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "Fixed for you" on the Security page (D140, docs/22 §5.7, §9.2): the
+ * "Fixed automatically" on the Security page (D140, docs/22 §5.7, §9.2): the
  * latest automatic fix per (service instance, package, old version) that is
  * on its way, or went live or failed in the last 30 days. A failed one is
  * left out once its version is gone from the service (a later fix or

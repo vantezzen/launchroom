@@ -142,6 +142,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('settings/move/workloads', [ControlPlaneMoveController::class, 'workloads'])
         ->middleware('throttle:6,1')
         ->name('move.workloads');
+    Route::post('settings/move/storage-step', [ControlPlaneMoveController::class, 'storage'])->middleware('throttle:120,1')->name('move.storage-step');
     Route::post('settings/move/items/{item}/retry', [ControlPlaneMoveController::class, 'retry'])
         ->middleware('throttle:20,1')
         ->name('move.retry');

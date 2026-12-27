@@ -34,7 +34,7 @@ use Tests\Support\Projects;
 /*
 | D167, docs/08 §26: one status for the systems badge, from the sources Needs
 | you and Activity read, so it never says ok while either shows a problem;
-| and the Handled for you view behind it.
+| and the System status view behind it.
 */
 
 beforeEach(fn () => Projects::useTestKek());
@@ -62,7 +62,7 @@ test('a team without an approved server has nothing to be ok about', function ()
         ->count->toBe(0);
 });
 
-test('a failed service and an offline server need you, as in Needs you', function (): void {
+test('a failed service and an offline server need attention, as in Needs attention', function (): void {
     $world = DeploymentUi::make();
     $deployment = $world->latest($world->web);
     Deployment::query()->whereKey($deployment->id)->update(['status' => DeploymentStatus::Failed->value]);
@@ -73,21 +73,21 @@ test('a failed service and an offline server need you, as in Needs you', functio
 
     $needsYou = resolve(TeamAttention::class)->all($world->team, $world->member(TeamRole::Viewer), resolve(ProjectSummaries::class)->for($world->team));
 
-    // The same rows Needs you shows: the server, and each service it took down.
+    // The same rows Needs attention shows: the server, and each service it took down.
     expect($status->state)->toBe(SystemState::NeedsYou)
         ->and($status->count)->toBe(count($needsYou))
         ->and(array_map(fn (AttentionItemData $item): string => $item->key, $status->items))->toEqualCanonicalizing(array_map(fn (AttentionItemData $item): string => $item->key, $needsYou))
         ->and(array_unique(array_map(fn (AttentionItemData $item): string => $item->kind, $status->items)))->toEqualCanonicalizing(['service', 'server']);
 });
 
-test('staged changes are work in progress, not something that needs you', function (): void {
+test('staged changes are work in progress, not something that needs attention', function (): void {
     $world = DeploymentUi::make();
     $world->variable('DEBUG', 'true');
 
     expect(systemStatus($world)->state)->toBe(SystemState::Ok);
 });
 
-test('a firing alert no row covers needs you; available updates never do', function (): void {
+test('a firing alert no row covers needs attention; available updates never do', function (): void {
     $world = DeploymentUi::make();
     $raise = resolve(RaiseAlert::class);
     $raise->handle(new AlertSignal(team: $world->team, rule: AlertRule::CpuHigh, subject: 'server:'.$world->server->public_id,

@@ -1,0 +1,66 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y1",
+      "type": "storage_setup",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "storage": {
+          "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "kind": "disk",
+          "filesystem": "ext4",
+          "uuid": "3f0c2b1e-7a54-4c1d-9e2f-8b6a5d4c3b2a"
+        },
+        "action": "format",
+        "disk": {
+          "device": "8:16",
+          "sizeBytes": 107374182400,
+          "serial": "vol0a1b2c3d4e5f"
+        }
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y2",
+      "type": "storage_setup",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "storage": {
+          "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "kind": "mount",
+          "filesystem": "nfs4",
+          "mountPoint": "/mnt/nas"
+        },
+        "action": "create"
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y3",
+      "type": "storage_setup",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "storage": {
+          "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "kind": "mount",
+          "filesystem": "nfs4",
+          "mountPoint": "/mnt/nas"
+        },
+        "action": "adopt",
+        "expect": {
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S9",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M9"
+        }
+      }
+    }
+  ]
+}

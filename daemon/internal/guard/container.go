@@ -45,6 +45,13 @@ const (
 	// classBrowser is the site preview browser (D166): the pinned browser
 	// image, launchroomd's exact flags, only the browser network.
 	classBrowser
+	// The storage helpers (D170, storage.go): the pinned tools image with
+	// exactly the container internal/storagevol builds.
+	classStorageProbe
+	classStorageSetup
+	classStorageFormat
+	classStorageIdentify
+	classStorageData
 )
 
 const (
@@ -66,6 +73,9 @@ var (
 func reflect0(v any) reflect.Value { return reflect.Indirect(reflect.ValueOf(v)) }
 
 func classify(name string, labels map[string]string) class {
+	if cls, ok := storageClasses[labels[names.LabelHelper]]; ok && labels[names.LabelRole] != names.RoleUpdater {
+		return cls
+	}
 	switch {
 	case labels[names.LabelRole] == names.RoleUpdater:
 		return classUpdater
@@ -237,6 +247,10 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		hostAllowed = append(hostAllowed, "ReadonlyRootfs")
 	case classBrowser:
 		hostAllowed = append(hostAllowed, "ReadonlyRootfs", "Tmpfs", "OomScoreAdj")
+	case classStorageProbe, classStorageSetup, classStorageFormat, classStorageIdentify, classStorageData:
+		// Compared as a whole (checkStorageHelper).
+		cfgAllowed = append(cfgAllowed, "OpenStdin", "StdinOnce")
+		hostAllowed = append(hostAllowed, "ReadonlyRootfs", "Devices")
 	case classWorkload:
 		// Bounded by policy.CheckContainer (D130).
 		hostAllowed = append(hostAllowed, "ShmSize", "Tmpfs")
@@ -298,7 +312,9 @@ func (s *Server) checkCreate(ctx context.Context, name string, req *container.Cr
 		if err := s.checkNetworks(ctx, string(hc.NetworkMode), endpoints, false); err != nil {
 			return err
 		}
-		return s.checkMounts(ctx, hc.Mounts, nil)
+		return s.checkMounts(ctx, cls, hc, nil)
+	case classStorageProbe, classStorageSetup, classStorageFormat, classStorageIdentify, classStorageData:
+		return s.checkStorageHelper(ctx, cls, name, "", cfg, hc, endpoints)
 	}
 	return s.checkSystem(ctx, cls, name, cfg, hc, endpoints, pol)
 }
@@ -351,7 +367,7 @@ func (s *Server) checkSystem(ctx context.Context, cls class, name string, cfg *c
 	if hc.PidsLimit == nil || *hc.PidsLimit <= 0 || (hc.Memory <= 0 && cls != classBuildkit) {
 		return deny("container %s: memory and pids limits are required", name)
 	}
-	if err := s.checkMounts(ctx, hc.Mounts, sh.volumes); err != nil {
+	if err := s.checkMounts(ctx, cls, hc, sh.volumes); err != nil {
 		return err
 	}
 	switch cls {
@@ -621,7 +637,7 @@ func (s *Server) checkVolumeHelper(ctx context.Context, name string, cfg *contai
 	case len(hc.PortBindings) > 0 || len(cfg.ExposedPorts) > 0 || len(cfg.Env) > 0 || cfg.User != "":
 		return deny("volume helpers have no ports, environment or user")
 	}
-	return s.checkMounts(ctx, hc.Mounts, nil)
+	return s.checkMounts(ctx, classVolumeHelper, hc, nil)
 }
 
 // checkAccessHelper: the SFTP helper of a volume access (D67, docs/09
@@ -669,7 +685,7 @@ func (s *Server) checkAccessHelper(ctx context.Context, name string, cfg *contai
 	if err := checkLogConfig(hc.LogConfig); err != nil {
 		return deny("container %s: %v", name, err)
 	}
-	return s.checkMounts(ctx, hc.Mounts, nil)
+	return s.checkMounts(ctx, classAccessHelper, hc, nil)
 }
 
 // accessHelperTools are the only programs an exec into an access helper may
@@ -788,12 +804,13 @@ func (s *Server) checkNetworks(ctx context.Context, mode string, endpoints map[s
 
 // checkMounts requires named volumes that are launchroom's (or do not exist
 // yet: Docker creates an empty one). With allowed set, only those names.
-func (s *Server) checkMounts(ctx context.Context, ms []mount.Mount, allowed []string) error {
-	for _, m := range ms {
+// Volumes on a storage follow checkVolumeMount (D170).
+func (s *Server) checkMounts(ctx context.Context, cls class, hc *container.HostConfig, allowed []string) error {
+	for _, m := range hc.Mounts {
 		if m.Type != mount.TypeVolume || m.BindOptions != nil || m.TmpfsOptions != nil || m.ImageOptions != nil {
 			return deny("only named volume mounts are allowed")
 		}
-		if m.VolumeOptions != nil && (m.VolumeOptions.DriverConfig != nil || m.VolumeOptions.Subpath != "" || len(m.VolumeOptions.Labels) > 0 || m.VolumeOptions.NoCopy) {
+		if m.VolumeOptions != nil && (m.VolumeOptions.DriverConfig != nil || len(m.VolumeOptions.Labels) > 0 || m.VolumeOptions.NoCopy) {
 			return deny("volume options are not allowed")
 		}
 		if allowed != nil {
@@ -820,7 +837,11 @@ func (s *Server) checkMounts(ctx context.Context, ms []mount.Mount, allowed []st
 				return notManaged("volume", m.Source)
 			}
 		case asRefusal(err, &re) && re.status == http.StatusNotFound:
+			v = nil
 		default:
+			return err
+		}
+		if err := s.checkVolumeMount(ctx, cls, m, v, hc.RestartPolicy.Name); err != nil {
 			return err
 		}
 	}

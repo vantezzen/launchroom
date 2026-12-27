@@ -9,6 +9,7 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Canvas\PlacementIssueData;
 use App\Data\Specs\ServiceSpec;
+use App\Data\Storage\DataRescueData;
 use App\Enums\AuditAction;
 use App\Enums\DeploymentStatus;
 use App\Enums\PlacementIssueKind;
@@ -19,6 +20,7 @@ use App\Jobs\AdvanceDeploymentJob;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Queries\Storage\DataRescues;
 use App\Scheduling\PlacementFailed;
 use App\Services\Deployments\Placer;
 use App\Services\Deployments\RequestCronPlacements;
@@ -42,7 +44,8 @@ use Illuminate\Support\Facades\Log;
  * - stateful services are never moved (their volume lives there; no fencing,
  *   so no split-brain): the instance is marked degraded
  *   (`placement_issue.kind = stateful_server_down`), audited once, and the
- *   UI offers a restore on another server;
+ *   UI offers what is possible: start it on another server that sees its
+ *   data, move its disk, or restore a backup ({@see DataRescues});
  * - a replica no other server can take stays where it is (it may come back)
  *   and the instance is marked `unplaceable` with the scheduler's reason;
  *   the next liveness tick retries.
@@ -177,11 +180,14 @@ final readonly class EvacuateDeadServer
 
     private function markStatefulDown(ServiceInstance $instance, Server $dead): void
     {
-        if ($instance->placement_issue?->kind === PlacementIssueKind::StatefulServerDown) {
+        $marked = $instance->placement_issue?->kind === PlacementIssueKind::StatefulServerDown;
+        // Asked again every time: another server may see the data by now, or no longer.
+        $rescue = DataRescues::of($instance, $dead);
+        $this->mark($instance, PlacementIssueKind::StatefulServerDown, DataRescues::advice($instance, $dead, $rescue), $dead, $rescue);
+
+        if ($marked) {
             return;
         }
-
-        $this->mark($instance, PlacementIssueKind::StatefulServerDown, "{$dead->name} is unreachable. {$instance->service->name} keeps its data there and isn’t moved automatically. Bring the server back online, or restore the latest backup on another server.", $dead);
 
         Log::warning('A stateful service is down with its server.', ['server' => $dead->public_id, 'instance' => $instance->public_id]);
 
@@ -195,7 +201,7 @@ final readonly class EvacuateDeadServer
         ));
     }
 
-    private function mark(ServiceInstance $instance, PlacementIssueKind $kind, string $message, Server $server): void
+    private function mark(ServiceInstance $instance, PlacementIssueKind $kind, string $message, Server $server, ?DataRescueData $rescue = null): void
     {
         $current = $instance->placement_issue;
         $message = mb_substr($message, 0, 1000);
@@ -209,6 +215,7 @@ final readonly class EvacuateDeadServer
             message: $message,
             serverId: $server->public_id,
             since: $current->since ?? now()->toIso8601String(),
+            rescue: $rescue,
         )])->save();
         // The service says "Degraded" or "Server down" (D108).
         ServiceStatusChanged::forInstances([$instance->id]);

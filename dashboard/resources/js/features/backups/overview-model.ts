@@ -60,7 +60,7 @@ export type HeroTone = BackupsSummary['state'];
 
 /**
  * The page's headline, the state as one sentence (Google Photos' "Backup
- * is on"): everything backed up, what needs you, the first backups ahead,
+ * is on"): everything backed up, what needs attention, the first backups ahead,
  * or what runs now.
  */
 export function heroTitle(
@@ -78,7 +78,7 @@ export function heroTitle(
                     : `Backing up ${plural(summary.running, 'item')}`;
 
             if (waiting > 0 && waiting === summary.running) {
-                return `${plural(waiting, 'backup')} waiting ${waiting === 1 ? 'its' : 'their'} turn. They start by themselves.`;
+                return `${plural(waiting, 'backup')} waiting ${waiting === 1 ? 'its' : 'their'} turn.`;
             }
 
             return waiting > 0
@@ -87,8 +87,8 @@ export function heroTitle(
         }
         case 'attention':
             return summary.attention.length === 1
-                ? `${summary.attention[0].name} needs you. ${summary.ok} of ${summary.total} are backed up.`
-                : `${summary.attention.length} backups need you. ${summary.ok} of ${summary.total} are backed up.`;
+                ? `${summary.attention[0].name} needs attention. ${summary.ok} of ${summary.total} are backed up.`
+                : `${summary.attention.length} backups need attention. ${summary.ok} of ${summary.total} are backed up.`;
         case 'waiting':
             if (summary.lastSucceededAt === null) {
                 return summary.nextRunAt !== null
@@ -178,7 +178,9 @@ export function itemDetail(item: BackupItem): string {
               ? `Files of ${item.serviceName}`
               : 'Files';
 
-    return environment !== null ? `${what}, ${environment}` : what;
+    const where = environment !== null ? `${what}, ${environment}` : what;
+
+    return item.storage === null ? where : `${where}, on ${item.storage}`;
 }
 
 /** "3 hours ago, next tonight at 03:12" / "First backup tonight at 03:12". */
@@ -266,7 +268,7 @@ export function runSteps(
     run: BackupRunProgress,
 ): ProgressStep[] {
     const names: Record<(typeof phases)[number], string> = {
-        preparing: 'Open the backup storage',
+        preparing: 'Open the backup destination',
         streaming:
             kind === 'database'
                 ? 'Copy and upload the database'
@@ -414,7 +416,7 @@ export function batchOutcome(batch: BackupBatch): string | null {
 }
 
 /**
- * Why an item is on the "Needs you" list, or null (U38, D124): a failed or
+ * Why an item is on the "Needs attention" list, or null (U38, D124): a failed or
  * overdue backup, storage that was removed, or a first backup that can't
  * happen yet (the database isn't deployed, its server is offline). A
  * paused item was paused on purpose and stays off the list.
@@ -487,7 +489,7 @@ export function attentionDetail(
     now: Date = new Date(),
 ): string {
     if (item.storageRemoved) {
-        return 'Its backup storage was removed. Pick new storage to keep backing it up.';
+        return 'Its backup destination was removed. Pick another one to keep backing it up.';
     }
 
     if (item.state === 'overdue') {

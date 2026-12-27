@@ -1,0 +1,97 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-26T12:01:05Z",
+  "seq": 20,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "pending",
+      "observedAt": "2026-12-26T12:01:00Z",
+      "failure": {
+        "code": "storage_mismatch",
+        "at": "2026-12-26T12:00:40Z"
+      },
+      "restartCount": 0
+    }
+  ],
+  "host": {
+    "cpus": 4,
+    "memoryMb": 7940,
+    "diskTotalMb": 76800,
+    "diskFreeMb": 51200,
+    "dockerVersion": "29.0.1",
+    "daemonVersion": "0.5.0",
+    "features": [
+      "storage",
+      "storageClaims"
+    ]
+  },
+  "storage": {
+    "measuredAt": "2026-12-26T12:01:00Z",
+    "storages": [
+      {
+        "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1",
+        "state": "mismatch",
+        "since": "2026-12-26T12:00:40Z",
+        "totalMb": 100214,
+        "freeMb": 84740,
+        "inUse": false,
+        "folders": [
+          {
+            "name": "lr-v_c4d5e6f708192a3b",
+            "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+            "sizeMb": 10300,
+            "lastChangedAt": "2026-12-26T08:58:12Z"
+          }
+        ],
+        "foldersMeasuredAt": "2026-12-26T09:00:00Z",
+        "message": "two disks on this server are copies of each other; detach one of them",
+        "device": "8:16"
+      },
+      {
+        "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+        "state": "mismatch",
+        "since": "2026-12-26T11:00:00Z",
+        "message": "it belongs to another server now",
+        "device": "8:48",
+        "inUse": false,
+        "marker": {
+          "version": 1,
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "volumes": [
+            {
+              "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+              "name": "lr-v_c4d5e6f708192a3b"
+            }
+          ],
+          "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MR"
+        }
+      }
+    ],
+    "found": [
+      {
+        "kind": "disk",
+        "name": "sdc",
+        "device": "8:32",
+        "model": "HC Volume",
+        "serial": "104567892",
+        "sizeBytes": 107374182400,
+        "uuid": "3f0c2b1e-7a54-4c1d-9e2f-8b6a5d4c3b2a",
+        "filesystem": "ext4",
+        "sharing": "one_server",
+        "blocked": "duplicate",
+        "marker": {
+          "version": 1,
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK"
+        }
+      }
+    ]
+  }
+}

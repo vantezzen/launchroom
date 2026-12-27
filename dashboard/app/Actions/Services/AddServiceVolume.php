@@ -14,6 +14,8 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Models\VolumeMount;
+use App\Services\Storage\StorageChoices;
+use App\Services\Volumes\MountedVolumes;
 use App\Services\Volumes\StagedVolumes;
 use App\Support\Services\VolumeMountRules;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,7 @@ final readonly class AddServiceVolume
 {
     public function __construct(
         private RecordAuditEvent $audit,
+        private StorageChoices $storages,
     ) {}
 
     public function handle(ServiceInstance $instance, AddVolumeData $data, AuditActor $actor): Volume
@@ -41,7 +44,7 @@ final readonly class AddServiceVolume
             throw DomainRuleViolation::on('mountPath', $problem);
         }
 
-        return DB::transaction(function () use ($instance, $path, $actor): Volume {
+        return DB::transaction(function () use ($instance, $data, $path, $actor): Volume {
             $instance = ServiceInstance::query()->whereKey($instance->id)->with(['service', 'volumes', 'environment.lastAppliedRevision'])->lockForUpdate()->firstOrFail();
 
             if (! $instance->service->kind->ownsVolumes()) {
@@ -65,6 +68,7 @@ final readonly class AddServiceVolume
                 'team_id' => $instance->team_id,
                 'service_instance_id' => $instance->id,
                 'mount_path' => $path,
+                ...$this->storages->columns($instance->team_id, $data->storage, $instance->service->kind, MountedVolumes::pinnedServerId($instance)),
             ]);
 
             $this->audit->handle(new AuditEntryData(

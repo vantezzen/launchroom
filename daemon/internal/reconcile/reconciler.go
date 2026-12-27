@@ -72,6 +72,11 @@ type Options struct {
 	// container (marks.go), so exits while it was down are reported after
 	// a restart. "" = not persisted.
 	MarksFile string
+	// Storages checks the disks service data is on (D170); nil: services
+	// with a volume on a storage don't start here.
+	Storages Storages
+	// Kick asks for another pass soon (non-blocking). nil = none.
+	Kick func()
 	// Hibernation is the hibernation controller (docs/24 §4.6); nil = none.
 	Hibernation Hibernation
 	// OpenHeaders opens the sealed headers of cron requests (D139); nil:
@@ -100,8 +105,14 @@ type Reconciler struct {
 	pass     time.Time
 	// refused are the address upstreams the local policy refused last time (logged on change).
 	refused []state.AddrPort
-	// deletions are the outcomes of NodeState.deleteVolumes, by volume id.
-	deletions map[state.VolumeID]state.VolumeDeletionResult
+	// deletions are the outcomes of NodeState.deleteVolumes, by volume name:
+	// after a move an old copy has the id of the volume itself (D170).
+	deletions map[state.HostName]state.VolumeDeletionResult
+	// emptying and emptied: deletions on a storage, by volume name (storage.go).
+	emptying map[string]bool
+	emptied  map[string]state.VolumeDeletionResult
+	// restarts are the waits of the restarts launchroomd does itself, by container id.
+	restarts map[string]restartBook
 	// marks and events: container lifecycle (lifecycle.go, D68).
 	marks  map[state.WorkloadID]mark
 	events eventLog
@@ -112,6 +123,11 @@ type Reconciler struct {
 	// in the background, so one stuck download never holds back the rest
 	// of the desired state (D68); AbandonPulls cancels the unneeded ones.
 	pulls map[state.ImageRef]*bgPull
+	// slow is the work beside the pass, by what it is about (remote.go).
+	slow       map[string]*besideWork
+	remoteWait time.Duration
+	// kills are the takeovers whose event isn't delivered yet (takeover.go).
+	kills []killRecord
 	// watchers wait for each workload container's next exit (exitwatch.go);
 	// stopping are the containers launchroomd stopped itself, by id.
 	watchers map[string]*exitWatcher
@@ -162,6 +178,8 @@ type note struct {
 	at      time.Time
 	// failure classifies a failed note (WorkloadStatus.failure).
 	failure state.WorkloadFailureCode
+	// claimedBy is the server a storage_claimed one waits for.
+	claimedBy state.ServerID
 }
 
 // New returns a Reconciler.
@@ -191,11 +209,13 @@ func New(o Options) *Reconciler {
 		o.PullWait = DefaultPullWait
 	}
 	r := &Reconciler{
-		o: o, observed: map[state.WorkloadID]observed{}, book: map[state.WorkloadID]note{}, deletions: map[state.VolumeID]state.VolumeDeletionResult{},
+		o: o, observed: map[state.WorkloadID]observed{}, book: map[state.WorkloadID]note{}, deletions: map[state.HostName]state.VolumeDeletionResult{},
+		emptying: map[string]bool{}, emptied: map[string]state.VolumeDeletionResult{}, restarts: map[string]restartBook{},
 		marks: map[state.WorkloadID]mark{}, boot: o.Now(), pulls: map[state.ImageRef]*bgPull{},
-		watchers: map[string]*exitWatcher{}, stopping: map[string]time.Time{}, images: map[state.ImageRef]docker.ImageConfig{},
+		watchers: map[string]*exitWatcher{}, slow: map[string]*besideWork{}, remoteWait: defaultRemoteWait, stopping: map[string]time.Time{}, images: map[state.ImageRef]docker.ImageConfig{},
 	}
 	r.loadMarks()
+	r.loadKills()
 	return r
 }
 
@@ -268,12 +288,27 @@ func (r *Reconciler) Reconcile(ctx context.Context, ns *state.NodeState) error {
 	if err != nil {
 		return r.endPass(fmt.Errorf("reconcile: observe: %w", err), true)
 	}
+	if r.o.Storages != nil {
+		desired.Outdated = map[string]bool{}
+		for _, v := range actual.Volumes {
+			desired.Outdated[v.Name] = r.o.Storages.Outdated(v)
+		}
+	}
+	r.settleKills(actual)
+	kills := r.takenOver(ns, &desired, &actual)
+	killErr := r.killAll(ctx, kills) // before anything that takes its time
 	plan := Diff(desired, actual, now, r.o.StopGrace)
 	for id, reason := range plan.Blocked {
 		r.setNote(id, state.PhaseFailed, reason)
 	}
+	for id, gate := range plan.Waiting {
+		r.storageWaiting(id, gate)
+	}
+	for _, at := range plan.Later {
+		r.again(at, now)
+	}
 	r.unrouteLeaving(ctx, ns, plan)
-	applyErr := r.apply(ctx, ns, plan, creates)
+	applyErr := errors.Join(killErr, r.apply(ctx, ns, plan, creates))
 	if err := r.deleteVolumes(ctx, ns); err != nil {
 		applyErr = errors.Join(applyErr, err)
 	}
@@ -352,15 +387,17 @@ func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired,
 	for _, n := range ns.Networks {
 		nets[n.ID] = n.Name
 	}
-	vols := make(map[state.VolumeID]state.HostName, len(ns.Volumes))
-	for _, v := range ns.Volumes {
-		vols[v.ID] = v.Name
-	}
+	vols := docker.VolumeRefs(ns)
 	meshIP := netip.Addr{}
 	if r.o.MeshIP != nil {
 		meshIP = r.o.MeshIP()
 	}
 	asleep := r.suppressed()
+	d.VolumeGates = r.gates(ns)
+	d.Storages = map[state.StorageID]*state.StorageSpec{}
+	for i := range ns.Storages {
+		d.Storages[ns.Storages[i].ID] = &ns.Storages[i]
+	}
 	for i := range ns.Workloads {
 		spec := ns.Workloads[i]
 		if spec.PublishOnMesh != nil && !meshIP.IsValid() {
@@ -391,11 +428,18 @@ func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired,
 		cc.Config.Labels[names.LabelSpecHash] = hash
 		creates[spec.ID] = cc
 		r.mu.Lock()
-		if n, ok := r.book[spec.ID]; ok && n.phase == state.PhaseFailed {
+		if n, ok := r.book[spec.ID]; ok && (n.phase == state.PhaseFailed || n.waitsForStorage()) && gateOf(&spec, d.VolumeGates) == nil && !r.busyLocked(spec.ID) {
 			delete(r.book, spec.ID) // re-evaluated by this pass
 		}
 		r.mu.Unlock()
-		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID], Held: r.holds.is(spec.ID)}
+		dw := DesiredWorkload{Spec: spec, Hash: hash, Hibernating: asleep[spec.ID], Held: r.holds.is(spec.ID),
+			Gate: gateOf(&spec, d.VolumeGates), OwnRestart: ownRestart(ns, &spec)}
+		dw.RestartAt = func(c docker.Container) (time.Time, bool) {
+			r.mu.Lock()
+			ours := r.stoppedByUsLocked(c.ID, c.FinishedAt)
+			r.mu.Unlock()
+			return r.restartAt(c), wantsRestart(c, spec.Restart, ours)
+		}
 		if spec.PublishOnMesh != nil {
 			for _, port := range spec.PublishOnMesh.Ports() {
 				dw.MeshBindings = append(dw.MeshBindings, netip.AddrPortFrom(meshIP, uint16(port))) //nolint:gosec // validated mesh port range
@@ -406,7 +450,7 @@ func (r *Reconciler) desired(ctx context.Context, ns *state.NodeState) (Desired,
 	return d, creates
 }
 
-func (r *Reconciler) build(ctx context.Context, server state.ServerID, spec *state.WorkloadSpec, nets map[state.NetworkID]state.HostName, vols map[state.VolumeID]state.HostName, meshIP netip.Addr) (*docker.ContainerCreate, error) {
+func (r *Reconciler) build(ctx context.Context, server state.ServerID, spec *state.WorkloadSpec, nets map[state.NetworkID]state.HostName, vols map[state.VolumeID]docker.VolumeRef, meshIP netip.Addr) (*docker.ContainerCreate, error) {
 	if err := policy.Check(*spec, r.o.Policy); err != nil {
 		return nil, err
 	}
@@ -452,6 +496,8 @@ func (r *Reconciler) observe(ctx context.Context, d Desired) (Actual, error) {
 	for _, c := range cs {
 		if c.Kind() == docker.KindWorkload {
 			a.Containers = append(a.Containers, c)
+		} else {
+			a.Helpers = append(a.Helpers, c)
 		}
 		if c.Labels[names.LabelTask] != "" {
 			for name := range c.Networks {
@@ -487,14 +533,20 @@ func (r *Reconciler) observe(ctx context.Context, d Desired) (Actual, error) {
 }
 
 func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, creates map[state.WorkloadID]*docker.ContainerCreate) error {
-	var errs []error
+	var errs errorList // the work on network storages adds to it from beside
 	failedPull := map[state.ImageRef]error{}
 	pending := map[state.ImageRef]bool{}
 	// A volume that could not be created (e.g. an unmanaged volume of that
 	// name exists) must not be mounted: Docker would mount whatever has the name.
 	failedVolume := map[string]error{}
 	fail := func(a Action, err error) {
-		errs = append(errs, fmt.Errorf("%s: %w", a, err))
+		if a.Remote && noAnswer(err) {
+			r.o.Log.Warn("network storage doesn't answer", "action", a.String(), "err", err)
+			if err = errRemoteWaits; !a.Undesired && a.Workload != "" {
+				r.storageWaiting(a.Workload, err)
+			}
+		}
+		errs.add(fmt.Errorf("%s: %w", a, err))
 		r.passError(a, err)
 		r.o.Log.Warn("reconcile action failed", "action", a.String(), "err", err)
 	}
@@ -523,31 +575,117 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 		if !errors.Is(err, docker.ErrNotIsolated) {
 			return false
 		}
-		errs = append(errs, err)
+		errs.add(err)
 		r.passErrorCode(state.ReconcileNotIsolated, a, err)
 		r.setNote(a.Workload, state.PhasePending, "waiting: "+err.Error())
 		return true
 	}
+	// do carries out one step of a workload. It returns false when the steps
+	// after it need another look at what is there.
+	do := func(ctx context.Context, a Action) bool {
+		switch a.Kind {
+		case RemoveContainer:
+			if a.Workload != "" && !a.Undesired && (a.Why == state.ReasonSpecChanged || a.Why == state.ReasonPortNotBound) {
+				r.replacing(a.Workload, a.ContainerID)
+			}
+			out, err := r.removeContainer(ctx, a)
+			if err != nil {
+				fail(a, err)
+				return false
+			}
+			if a.Workload != "" {
+				r.emit(state.WorkloadEvent{Workload: a.Workload, Deployment: deployments[a.Workload], Kind: state.EventRemoved, Reason: a.Why, Output: out})
+			}
+			if a.Undesired {
+				r.setNote(a.Workload, state.PhaseRemoved, "")
+			}
+		case CreateWorkload:
+			if pending[a.Image] {
+				return true // still pulling in the background; reported as pulling
+			}
+			if err, ok := failedPull[a.Image]; ok {
+				r.setFailure(a.Workload, "pull failed: "+err.Error(), docker.PullFailure(err))
+				return false
+			}
+			if err := mountsFailedVolume(creates[a.Workload], failedVolume); err != nil {
+				if r.storageWaiting(a.Workload, err) {
+					return false
+				}
+				r.setFailure(a.Workload, err.Error(), state.FailureMountFailed)
+				return false
+			}
+			if msg := r.wrongPlatform(ctx, a.Image); msg != "" {
+				failed(a, msg, state.FailureWrongPlatform)
+				return false
+			}
+			if err := r.createAndStart(ctx, ns, creates[a.Workload], specs[a.Workload], !a.CreateOnly); err != nil {
+				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) {
+					return false
+				}
+				failed(a, err.Error(), docker.StartFailure(err))
+				fail(a, err)
+				return false
+			}
+			event(a, state.EventCreated, "")
+			r.clearNote(a.Workload)
+			if a.Hibernating && r.o.Hibernation != nil {
+				r.o.Hibernation.Created(a.Workload)
+			}
+		case StartContainer:
+			err := r.storageReady(ctx, ns, specs[a.Workload])
+			if err == nil {
+				err = r.o.Docker.StartContainer(ctx, a.ContainerID)
+			}
+			if err != nil {
+				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) {
+					return false
+				}
+				failed(a, "start: "+err.Error(), docker.StartFailure(err))
+				fail(a, err)
+				return false
+			}
+			r.restarted(a.ContainerID)
+			r.clearNote(a.Workload)
+		case StopContainer:
+			r.markStopping(a.ContainerID)
+			if err := r.o.Docker.StopContainer(ctx, a.ContainerID, a.Grace); err != nil {
+				fail(a, err)
+				return false
+			}
+			r.emit(state.WorkloadEvent{
+				Workload: a.Workload, Deployment: deployments[a.Workload], Kind: state.EventStopped, Reason: a.Why,
+				Output: r.lastRun(ctx, a.ContainerID),
+			})
+		}
+		return true
+	}
+	remote := r.remotePass(p, fail)
+	volumesDone := false
 	for _, a := range p.Actions {
 		if ctx.Err() != nil {
-			return errors.Join(append(errs, ctx.Err())...)
+			errs.add(ctx.Err())
+			return errs.join()
 		}
 		r.o.Log.Info("reconcile", "action", string(a.Kind), "target", a.String())
+		if !volumesDone && !a.Undesired && a.Kind != CreateNetwork && a.Kind != CreateVolume {
+			remote.volumesDone(ctx, failedVolume)
+			volumesDone = true
+		}
+		if a.Remote && a.Workload != "" {
+			remote.run(ctx, a, do)
+			continue
+		}
 		switch a.Kind {
 		case CreateNetwork:
 			if err := r.o.Networks.Ensure(ctx, a.Network); err != nil {
 				fail(a, err)
 			}
 		case CreateVolume:
-			labels := docker.ManagedLabels(string(r.o.ServerID))
-			labels[names.LabelVolume] = string(a.Volume.ID)
-			// An owner-less (prepared) volume records no service: the first
-			// workload that mounts it may (volumeMountError).
-			if a.VolumeOwner.Service != "" {
-				labels[names.LabelService] = string(a.VolumeOwner.Service)
-				labels[names.LabelEnvironment] = string(a.VolumeOwner.Environment)
+			if a.Remote {
+				remote.volume(ctx, a)
+				continue
 			}
-			if err := r.o.Docker.CreateVolume(ctx, docker.VolumeCreate{Name: string(a.Volume.Name), Labels: labels}); err != nil {
+			if err := r.createVolume(ctx, a); err != nil {
 				failedVolume[string(a.Volume.Name)] = err
 				fail(a, err)
 			}
@@ -560,71 +698,10 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 				failedPull[a.Image] = err
 				fail(a, err)
 			}
-		case RemoveContainer:
-			if a.Workload != "" && !a.Undesired && (a.Why == state.ReasonSpecChanged || a.Why == state.ReasonPortNotBound) {
-				r.replacing(a.Workload, a.ContainerID)
-			}
-			out, err := r.removeContainer(ctx, a)
-			if err != nil {
-				fail(a, err)
-				continue
-			}
-			if a.Workload != "" {
-				r.emit(state.WorkloadEvent{Workload: a.Workload, Deployment: deployments[a.Workload], Kind: state.EventRemoved, Reason: a.Why, Output: out})
-			}
-			if a.Undesired {
-				r.setNote(a.Workload, state.PhaseRemoved, "")
-			}
-		case CreateWorkload:
-			if pending[a.Image] {
-				continue // still pulling in the background; reported as pulling
-			}
-			if err, ok := failedPull[a.Image]; ok {
-				r.setFailure(a.Workload, "pull failed: "+err.Error(), docker.PullFailure(err))
-				continue
-			}
-			if err := mountsFailedVolume(creates[a.Workload], failedVolume); err != nil {
-				r.setFailure(a.Workload, err.Error(), state.FailureMountFailed)
-				continue
-			}
-			if msg := r.wrongPlatform(ctx, a.Image); msg != "" {
-				failed(a, msg, state.FailureWrongPlatform)
-				continue
-			}
-			if err := r.createAndStart(ctx, ns, creates[a.Workload], specs[a.Workload], !a.CreateOnly); err != nil {
-				if notIsolated(a, err) {
-					continue
-				}
-				failed(a, err.Error(), docker.StartFailure(err))
-				fail(a, err)
-				continue
-			}
-			event(a, state.EventCreated, "")
-			r.clearNote(a.Workload)
-			if a.Hibernating && r.o.Hibernation != nil {
-				r.o.Hibernation.Created(a.Workload)
-			}
-		case StartContainer:
-			if err := r.o.Docker.StartContainer(ctx, a.ContainerID); err != nil {
-				if notIsolated(a, err) {
-					continue
-				}
-				failed(a, "start: "+err.Error(), docker.StartFailure(err))
-				fail(a, err)
-				continue
-			}
-			r.clearNote(a.Workload)
-		case StopContainer:
-			r.markStopping(a.ContainerID)
-			if err := r.o.Docker.StopContainer(ctx, a.ContainerID, a.Grace); err != nil {
-				fail(a, err)
-				continue
-			}
-			r.emit(state.WorkloadEvent{
-				Workload: a.Workload, Deployment: deployments[a.Workload], Kind: state.EventStopped, Reason: a.Why,
-				Output: r.lastRun(ctx, a.ContainerID),
-			})
+		case RemoveContainer, CreateWorkload, StartContainer, StopContainer:
+			do(ctx, a)
 		case RemoveNetwork:
+			remote.finish(ctx) // their containers are in it
 			removed, err := r.o.Networks.RemoveUnlessHeld(a.NetworkName, func() error {
 				if r.o.BeforeNetworkRemove != nil {
 					if err := r.o.BeforeNetworkRemove(ctx, a.NetworkName); err != nil {
@@ -640,7 +717,9 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 			}
 		}
 	}
-	return errors.Join(errs...)
+	remote.volumesDone(ctx, failedVolume)
+	remote.finish(ctx)
+	return errs.join()
 }
 
 func mountsFailedVolume(cc *docker.ContainerCreate, failed map[string]error) error {
@@ -737,6 +816,9 @@ func (r *Reconciler) createAndStart(ctx context.Context, ns *state.NodeState, cc
 	if cc == nil {
 		return errors.New("no container spec")
 	}
+	if err := r.storageReady(ctx, ns, spec); err != nil {
+		return err
+	}
 	var nets []state.NetworkSpec
 	if cc.Networking != nil {
 		for _, n := range ns.Networks {
@@ -781,6 +863,15 @@ func (r *Reconciler) refresh(ctx context.Context, ns *state.NodeState) error {
 	obs := map[state.WorkloadID]observed{}
 	at := r.o.Now()
 	for id, c := range docker.WorkloadContainers(cs) {
+		r.mu.Lock()
+		if prev, ok := r.observed[id]; ok && c.NoAnswer && prev.c.ID == c.ID {
+			r.mu.Unlock()
+			prev.c.NoAnswer = true
+			obs[id] = prev // what was seen last, with its time
+			continue
+		}
+		r.countRestartsLocked(&c)
+		r.mu.Unlock()
 		o := observed{c: c, at: at}
 		if spec := specs[id]; spec != nil && len(spec.Networks) > 0 {
 			o.ip = c.Networks[nets[spec.Networks[0].Network]]
@@ -804,6 +895,9 @@ func (r *Reconciler) refresh(ctx context.Context, ns *state.NodeState) error {
 		if spec != nil {
 			dep = spec.Deployment
 		}
+		if o.c.NoAnswer {
+			continue // its last start and exit aren't known
+		}
 		exits = append(exits, r.trackLocked(id, dep, o.c)...)
 		if spec != nil {
 			probe := r.probeLocked(spec)
@@ -821,6 +915,11 @@ func (r *Reconciler) refresh(ctx context.Context, ns *state.NodeState) error {
 	r.passHealth.lastObserved = at
 	r.syncWatchersLocked(ctx, obs)
 	r.pruneStoppingLocked(now)
+	for cid := range r.restarts {
+		if !slices.ContainsFunc(cs, func(c docker.Container) bool { return c.ID == cid }) {
+			delete(r.restarts, cid)
+		}
+	}
 	r.mu.Unlock()
 	r.finishExits(ctx, exits)
 	r.learnImages(ctx, ns)
@@ -1038,15 +1137,15 @@ func statusOf(s *state.WorkloadSpec, o *observed, n *note, probe *health.Status,
 		return msg
 	}
 
-	if s.Role == state.RoleServing && (n == nil || n.phase != state.PhaseFailed || c.Running()) {
+	if s.Role == state.RoleServing && (n == nil || n.phase != state.PhaseFailed && !n.waitsForStorage() || c.Running()) {
 		if phase, msg, ok := modeOf(s).status(c, &ws); ok {
 			ws.Phase, ws.Message = phase, state.Clip(msg, state.MaxStatusLen)
 			return ws
 		}
 	}
 	switch {
-	case n != nil && n.phase == state.PhaseFailed && !c.Running():
-		ws.Phase, ws.Message = state.PhaseFailed, n.message
+	case n != nil && (n.phase == state.PhaseFailed || n.waitsForStorage()) && !c.Running():
+		ws.Phase, ws.Message = n.phase, n.message
 		ws.Failure = n.failureStatus()
 	case s.Role == state.RoleDraining:
 		if c.Running() {
@@ -1091,12 +1190,16 @@ func statusOf(s *state.WorkloadSpec, o *observed, n *note, probe *health.Status,
 	return ws
 }
 
-// failureStatus is the typed failure of a failed note (nil: none).
+// waitsForStorage: the workload is fine and starts when its disk is there.
+func (n *note) waitsForStorage() bool { return n.phase == state.PhasePending && n.failure != "" }
+
+// failureStatus is the typed failure of a failed note, or of one that waits
+// for its disk (nil: none).
 func (n *note) failureStatus() *state.WorkloadFailure {
-	if n == nil || n.phase != state.PhaseFailed || n.failure == "" {
+	if n == nil || (n.phase != state.PhaseFailed && !n.waitsForStorage()) || n.failure == "" {
 		return nil
 	}
-	return &state.WorkloadFailure{Code: n.failure, Message: state.Clip(n.message, 1024), At: n.at.UTC()}
+	return &state.WorkloadFailure{Code: n.failure, Message: state.Clip(n.message, 1024), At: n.at.UTC(), ClaimedBy: n.claimedBy}
 }
 
 func joinMsg(a, b string) string {

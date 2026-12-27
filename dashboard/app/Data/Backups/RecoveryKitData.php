@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 
 /**
  * The recovery kit flow for instance owners (docs/14 §4): passphrase, then
- * download, then "Keep it safe", then done.
+ * download, then "Store the recovery kit", then done.
  */
 final class RecoveryKitData extends Data
 {
@@ -27,7 +27,7 @@ final class RecoveryKitData extends Data
         public string $passphraseUrl,
         /** GET, a file download; records the download (header X-Kit-Downloaded-At). */
         public string $downloadUrl,
-        /** POST "I've put both away". */
+        /** POST "I saved both". */
         public BackupActionData $confirm,
         /** Why a kit saved before must be saved again; null on first setup or once confirmed. */
         #[LiteralTypeScriptType("'passphrase_changed' | 'storage_changed' | null")]

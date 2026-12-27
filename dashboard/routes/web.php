@@ -25,6 +25,7 @@ use App\Http\Controllers\Servers\ServerController;
 use App\Http\Controllers\Servers\ServerDiskController;
 use App\Http\Controllers\Servers\ServerEnrollmentController;
 use App\Http\Controllers\Servers\ServerIngressSwitchController;
+use App\Http\Controllers\Servers\ServerMeshRejoinController;
 use App\Http\Controllers\Servers\ServerMetricsController;
 use App\Http\Controllers\Servers\ServerMoveController;
 use App\Http\Controllers\Servers\ServerReplacementController;
@@ -103,6 +104,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('recovery/replace', [RecoveryController::class, 'replace'])
         ->middleware('throttle:6,1')
         ->name('recovery.replace');
+    Route::post('recovery/storage-step', [RecoveryController::class, 'storage'])->middleware('throttle:120,1')->name('recovery.storage-step');
+    Route::post('recovery/data/{volume}', [RecoveryController::class, 'data'])->middleware('throttle:60,1')->name('recovery.data');
     Route::post('recovery/rebuild', [RecoveryController::class, 'rebuild'])
         ->middleware('throttle:6,1')
         ->name('recovery.rebuild');
@@ -128,7 +131,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     Route::get('activity', TeamActivityController::class)->name('activity.index');
 
-    // The systems badge and the Handled for you view (D167, docs/08 §26).
+    // The systems badge and the System status view (D167, docs/08 §26).
     Route::get('handled', [HandledForYouController::class, 'show'])->name('handled.show');
     Route::get('handled/-/status', [HandledForYouController::class, 'status'])
         ->middleware('throttle:120,1')
@@ -234,6 +237,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::delete('servers/{server}/ingress-switch', [ServerIngressSwitchController::class, 'destroy'])
         ->middleware('throttle:10,1')
         ->name('servers.ingress-switch.destroy');
+    // Back into the private network after it lost its login (docs/05 §2).
+    Route::post('servers/{server}/rejoin-mesh', ServerMeshRejoinController::class)
+        ->middleware('throttle:6,1')
+        ->name('servers.rejoin-mesh');
     // "Free space now" (a typed cleanup task, G18).
     Route::post('servers/{server}/free-space', [ServerDiskController::class, 'freeSpace'])
         ->middleware('throttle:6,1')
@@ -250,11 +257,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('servers/{server}/replace', [ServerReplacementController::class, 'store'])
         ->middleware('throttle:6,1')
         ->name('servers.replace.store');
+    Route::post('servers/{server}/replace/storage-step', [ServerReplacementController::class, 'storage'])->middleware('throttle:120,1')->name('servers.replace.storage-step');
+    Route::post('servers/{server}/replace/left-out', [ServerReplacementController::class, 'leftOut'])
+        ->middleware('throttle:6,1')
+        ->name('servers.replace.left-out');
     // Move to another server (docs/14 §13.2).
     Route::get('servers/{server}/move', [ServerMoveController::class, 'show'])->name('servers.move');
     Route::post('servers/{server}/move', [ServerMoveController::class, 'store'])
         ->middleware('throttle:6,1')
         ->name('servers.move.store');
+    Route::post('servers/{server}/move/storage-step', [ServerMoveController::class, 'storage'])->middleware('throttle:120,1')->name('servers.move.storage-step');
     Route::post('servers/{server}/move/{move}/cancel', [ServerMoveController::class, 'cancel'])
         ->middleware('throttle:10,1')
         ->name('servers.move.cancel');

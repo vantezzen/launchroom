@@ -21,11 +21,11 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The one answer to "is anything waiting for a person?" (D167, docs/08
- * §26), read by the systems badge and the Handled for you view. Built from
- * the same sources as Needs you and Activity, so the badge can't say ok
+ * §26), read by the systems badge and the System status view. Built from
+ * the same sources as Needs attention and Activity, so the badge can't say ok
  * while either shows a problem:
  *
- * - Needs you's rows (TeamAttention::all, however old) that are problems
+ * - Needs attention's rows (TeamAttention::all, however old) that are problems
  *   (failed, warning) or wait for someone's decision (a server or a fork
  *   pull request waiting for approval, auto-deploy paused after a
  *   rollback). Staged changes are the user's own work in progress and the

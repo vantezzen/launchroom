@@ -9,10 +9,13 @@ use App\Data\Protocol\V1\IngressSpec;
 use App\Data\Protocol\V1\NodeState;
 use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\RouteStatic;
+use App\Data\Protocol\V1\StorageSpec;
+use App\Data\Protocol\V1\VolumeDeletion;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Enums\FeatureDowngrade;
 use App\Enums\NodeStateField;
+use App\Enums\Storage\StorageKind;
 use App\Models\Server;
 use Illuminate\Support\Facades\Log;
 
@@ -146,11 +149,23 @@ final class FeatureGate
                         $route->paths = $paths === [] ? null : $paths;
                     }
                 }),
+                NodeStateField::Storages => $state->storages = [],
+                NodeStateField::StorageHost, NodeStateField::StoragePort, NodeStateField::StorageExportPath, NodeStateField::StorageNfsVersion,
+                NodeStateField::StorageAllowPublic => $state->storages = array_values(array_filter($state->storages, static fn (StorageSpec $storage): bool => $storage->kind !== StorageKind::Nfs)),
+                NodeStateField::VolumeClaim => array_walk($state->volumes, static function (VolumeSpec $volume): void {
+                    $volume->claim = null;
+                }),
+                NodeStateField::GoneServers => $state->goneServers = [],
+                NodeStateField::TakenOver => $state->takenOver = [],
+                // Without the feature a deletion would leave the files on the disk (D170).
+                NodeStateField::DeletionStorage => $state->deleteVolumes = array_values(array_filter($state->deleteVolumes, static fn (VolumeDeletion $deletion): bool => $deletion->storage === null)),
+                NodeStateField::DeletionCopy => $state->deleteVolumes = array_values(array_filter($state->deleteVolumes, static fn (VolumeDeletion $deletion): bool => ! $deletion->copy)),
                 // RenderWithout: the renderer already asked accepts() while building.
                 NodeStateField::RouteStopped, NodeStateField::SharedVolume, NodeStateField::WorkloadSchedule, NodeStateField::WorkloadScheduleTimeout,
                 NodeStateField::WorkloadStop, NodeStateField::WorkloadWalArchive, NodeStateField::IngressDnsProvider,
                 NodeStateField::RouteRedirect, NodeStateField::RouteAllowFrom, NodeStateField::HealthPort, NodeStateField::CronRequests, NodeStateField::CronRequestTimeout,
-                NodeStateField::CaddyIngress, NodeStateField::RouteMaintenance, NodeStateField::BucketMirrors => null,
+                NodeStateField::CaddyIngress, NodeStateField::RouteMaintenance, NodeStateField::BucketMirrors,
+                NodeStateField::VolumeStorage => null,
             };
         }
 

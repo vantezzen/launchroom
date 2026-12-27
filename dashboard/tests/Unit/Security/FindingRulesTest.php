@@ -63,7 +63,7 @@ test('a runtime dependency with a fixed, network-reachable critical advisory in 
         ]);
 });
 
-test('each rule keeps a finding at "Worth knowing" with its reason', function (array $overrides, FindingReason $reason): void {
+test('each rule keeps a finding at "Other findings" with its reason', function (array $overrides, FindingReason $reason): void {
     $verdict = FindingRules::evaluate(findingFacts($overrides));
 
     expect($verdict->level)->toBe(FindingLevel::WorthKnowing)

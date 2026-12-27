@@ -6,7 +6,9 @@ import {
     fromMoveRecords,
     groupByScope,
     groupItems,
+    longestStop,
     stopConsequence,
+    withoutLeftOut,
 } from './shape';
 import type { DnsSwitchData, MoveItem } from './types';
 
@@ -35,6 +37,9 @@ function item(
         canStop: false,
         processes: [],
         href: null,
+        stream: false,
+        checking: false,
+        loadingImage: false,
         ...extra,
     };
 }
@@ -60,10 +65,11 @@ function check(
 }
 
 describe('groupItems', () => {
-    test('orders a move as needs you, now, next, not moving, moved', () => {
+    test('orders a move as needs attention, now, next, not moving, moved', () => {
         const groups = groupItems([
             item('done', 'done'),
             item('next', 'pending'),
+            item('loading', 'pending', { loadingImage: true }),
             item('copying', 'exporting'),
             item('failed', 'failed'),
             item('skipped', 'skipped'),
@@ -72,6 +78,7 @@ describe('groupItems', () => {
 
         expect(groups.failed.map((entry) => entry.id)).toEqual(['failed']);
         expect(groups.active.map((entry) => entry.id)).toEqual([
+            'loading',
             'copying',
             'back',
         ]);
@@ -258,5 +265,58 @@ describe('DNS rows', () => {
                 check: null,
             },
         ]);
+    });
+});
+
+describe('leaving services out of a move', () => {
+    const planItem = (
+        service: string,
+        downtimeSeconds: number | null,
+        volumes: string[],
+    ): App.Data.Moves.MovePlanItemData => ({
+        instanceId: service,
+        service,
+        name: service,
+        kind: volumes.length === 0 ? 'stateless' : 'files',
+        engine: null,
+        expectedBytes: volumes.length === 0 ? null : 100,
+        downtimeSeconds,
+        rebuild: false,
+        stops: [],
+        note: null,
+        volumes,
+    });
+    const plan = {
+        items: [
+            planItem('web', 0, []),
+            planItem('files', 90, ['vol_a', 'vol_b']),
+            planItem('photos', 9000, ['vol_c']),
+        ],
+        leftOut: [],
+    } as unknown as App.Data.Moves.MovePlanData;
+
+    test('one volume left out leaves out its service, its time and its size', () => {
+        const without = withoutLeftOut(plan, { vol_b: 'later', vol_c: 'own' });
+
+        expect(without.items.map((entry) => entry.service)).toEqual([
+            'web',
+            'photos',
+        ]);
+        expect(without.leftOut.map((entry) => entry.service)).toEqual([
+            'files',
+        ]);
+        expect(without.downtimeSeconds).toBe(9000);
+        expect(without.copyBytes).toBe(100);
+    });
+
+    test('a service comes back once nothing leaves it out any more', () => {
+        const without = withoutLeftOut(plan, { vol_c: 'later' });
+
+        expect(withoutLeftOut(without, {}).items).toHaveLength(3);
+    });
+
+    test('names the longest stop', () => {
+        expect(longestStop(plan)?.service).toBe('photos');
+        expect(longestStop({ ...plan, items: [plan.items[0]] })).toBeNull();
     });
 });

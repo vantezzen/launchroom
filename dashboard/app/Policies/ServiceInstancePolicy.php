@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Enums\Permission;
+use App\Models\ApiToken;
 use App\Models\ServiceInstance;
 use App\Models\User;
 
@@ -41,6 +42,27 @@ final class ServiceInstancePolicy
     {
         return $user->hasTeamPermission($instance->team_id, Permission::ManageProjects)
             && $user->hasTeamPermission($instance->team_id, Permission::WriteVariables);
+    }
+
+    /**
+     * Table sizes and cleanup of a managed database (D169): what the Data
+     * tab shows and writes, so its permission and, like it, no API token.
+     */
+    public function maintainDatabase(User $user, ServiceInstance $instance): bool
+    {
+        return $instance->removed_at === null
+            && ! $user->currentApiToken() instanceof ApiToken
+            && $user->hasTeamPermission($instance->team_id, Permission::QueryDatabases);
+    }
+
+    /**
+     * Moving its data to another storage of its server (D170): downtime for
+     * the service and disk space of the server, so it needs both.
+     */
+    public function moveData(User $user, ServiceInstance $instance): bool
+    {
+        return $user->hasTeamPermission($instance->team_id, Permission::ManageServers)
+            && $user->hasTeamPermission($instance->team_id, Permission::ManageProjects);
     }
 
     public function delete(User $user, ServiceInstance $instance): bool

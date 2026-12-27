@@ -48,6 +48,13 @@ final class ProtocolVocabulary
         }
 
         $lines[] = '    public const array FORBIDDEN_MOUNT_TARGETS = ['.implode(', ', array_map($this->phpString(...), $this->strings('forbiddenMountTargets'))).'];';
+        $lines[] = '';
+        $lines[] = '    public const array FORBIDDEN_STORAGE_MOUNTS = ['.implode(', ', array_map($this->phpString(...), $this->strings('forbiddenStorageMounts'))).'];';
+
+        foreach (['refusedStorageAddresses', 'meshStorageAddresses', 'privateStorageAddresses'] as $name) {
+            $lines[] = '';
+            $lines[] = '    public const array '.$this->constant($name).' = ['.implode(', ', array_map($this->phpString(...), $this->strings($name))).'];';
+        }
 
         foreach ($this->constants() as $name => $value) {
             $lines[] = '';

@@ -9,7 +9,7 @@ use App\Queries\LiveMoment;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Closes "You're live" on an environment's canvas (D166): every
+ * Closes "Site is live" on an environment's canvas (D166): every
  * deployment that went live there within the hour is marked, so a template
  * whose services went live together closes at once. For the whole team:
  * the moment belongs to the deploy, not to one person.

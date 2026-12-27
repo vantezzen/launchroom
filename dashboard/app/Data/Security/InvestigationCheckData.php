@@ -7,7 +7,7 @@ namespace App\Data\Security;
 use Spatie\LaravelData\Data;
 
 /**
- * "What we checked" (docs/22 §7.5): one signal and its window.
+ * "Checks" (docs/22 §7.5): one signal and its window.
  */
 final class InvestigationCheckData extends Data
 {

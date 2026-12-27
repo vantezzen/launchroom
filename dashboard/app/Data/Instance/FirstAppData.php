@@ -32,7 +32,7 @@ final class FirstAppData extends Data
         public ?string $hostname = null,
         /** When the live version went live. */
         public ?CarbonInterface $liveSince = null,
-        /** The running deployment ("Watch it"). */
+        /** The running deployment ("View deployment"). */
         public ?string $deploymentId = null,
         public ?CarbonInterface $startedAt = null,
         public array $steps = [],

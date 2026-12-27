@@ -74,8 +74,11 @@ type Options struct {
 	Mesh func() MeshRules
 	// Access returns the running temporary accesses (docs/05 §8). nil = none.
 	Access func() []AccessRule
-	Log    *slog.Logger
-	Now    func() time.Time
+	// NetworkStorages returns the addresses of this server's network
+	// storages, sorted. nil = none. Not knowing them counts as not applied.
+	NetworkStorages func(ctx context.Context) ([]netip.AddrPort, error)
+	Log             *slog.Logger
+	Now             func() time.Time
 }
 
 // MeshRules are the cross-server parts of the ruleset (docs/05 §3, §5).
@@ -175,6 +178,11 @@ func (m *Manager) Sync(ctx context.Context) error {
 		return m.failed(now, fmt.Errorf("list networks: %w", err))
 	}
 	spec := m.Spec(nets)
+	if m.o.NetworkStorages != nil {
+		if spec.NetworkStorages, err = m.o.NetworkStorages(ctx); err != nil {
+			return m.failed(now, fmt.Errorf("list network storages: %w", err))
+		}
+	}
 	rs := Build(spec)
 	text := rs.String()
 	drift, err := m.o.Backend.Check(rs)

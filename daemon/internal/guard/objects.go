@@ -174,8 +174,8 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request, q *request
 	if err := decodeStrict(r, &req); err != nil {
 		return err
 	}
-	if f := nonZeroOutside(reflect.ValueOf(req), []string{"Name", "Driver", "Labels"}); len(f) > 0 {
-		return deny("volume fields %s are not allowed (driver options can bind host paths)", strings.Join(f, ", "))
+	if f := nonZeroOutside(reflect.ValueOf(req), []string{"Name", "Driver", "DriverOpts", "Labels"}); len(f) > 0 {
+		return deny("volume fields %s are not allowed", strings.Join(f, ", "))
 	}
 	switch {
 	case !names.ReObjectName.MatchString(req.Name):
@@ -184,6 +184,13 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request, q *request
 		return deny("volumes must carry launchroom.managed=true and a valid launchroom.server label")
 	case req.Driver != "" && req.Driver != "local":
 		return deny("only local volumes are allowed")
+	}
+	// Driver options can bind host paths: only the storage shapes (D170).
+	if err := s.checkVolumeRequest(&req); err != nil {
+		return err
+	}
+	if len(req.DriverOpts) > 0 {
+		return s.createStorageVolume(w, r, q, &req)
 	}
 	body, err := encode(req)
 	if err != nil {

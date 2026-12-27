@@ -121,7 +121,7 @@ export function RunHero({
                         </h2>
                         <p className="max-w-[60ch] type-body text-muted-foreground">
                             {waiting
-                                ? 'Something below needs you. Everything else keeps going.'
+                                ? 'Some items need input. The rest of the import continues.'
                                 : "You can close this page. The import keeps going and you get a notification when it's done."}
                         </p>
                     </div>

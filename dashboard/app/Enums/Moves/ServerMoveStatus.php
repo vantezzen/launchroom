@@ -30,7 +30,8 @@ enum ServerMoveStatus: string implements HasTransitionTable
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Running => [self::Ready, self::Cancelling],
+            // A disk or one service retires no server: done as soon as it runs (D170).
+            self::Running => [self::Ready, self::Cancelling, self::Completed],
             // A retried item puts a ready move back to running.
             self::Ready => [self::Completed, self::Cancelling, self::Running],
             self::Cancelling => [self::Cancelled],

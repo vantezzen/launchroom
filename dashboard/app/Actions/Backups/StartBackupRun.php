@@ -21,6 +21,7 @@ use App\Models\DaemonTask;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\User;
 use App\Models\Volume;
 use App\Services\Backups\BackupSubjects;
@@ -59,6 +60,12 @@ final readonly class StartBackupRun
 
     public function handle(ServiceInstance $instance, ?Volume $volume, BackupReason $reason, ?User $user, AuditActor $actor, ?BackupSchedule $schedule = null, ?string $batch = null): BackupRun|Refusal
     {
+        $moving = StorageMove::blocks($instance->id, 'Back it up');
+
+        if ($moving !== null) {
+            return Refusal::conflict($moving);
+        }
+
         return $volume instanceof Volume
             ? $this->volume($instance, $volume, $reason, $user, $actor, $schedule, $batch)
             : $this->database($instance, $reason, $user, $actor, $schedule, $batch);
@@ -139,7 +146,7 @@ final readonly class StartBackupRun
                 return $this->noDestination();
             }
 
-            $server = $volume->server;
+            $server = $volume->taskServer();
 
             if (! $server instanceof Server || ! $server->status->isApproved()) {
                 return Refusal::on('service', "The volume {$volume->mount_path} hasn’t been created on a server yet (deploy the service first), or its server was removed.");
@@ -164,7 +171,7 @@ final readonly class StartBackupRun
 
     private function noDestination(): Refusal
     {
-        return Refusal::on('destination', 'Connect backup storage in Settings → Backups first.');
+        return Refusal::on('destination', 'Add a backup destination in Settings → Backups first.');
     }
 
     private function inFlight(ServiceInstance $instance, ?Volume $volume): ?BackupRun

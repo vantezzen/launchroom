@@ -132,7 +132,7 @@ function PromotionHint({
     );
 }
 
-/** The environment status worth showing in the bar: only when it needs you. */
+/** The environment status worth showing in the bar: only when it needs attention. */
 function needsYou(status: NodeStatus | undefined): status is NodeStatus {
     return (
         status !== undefined &&
@@ -277,7 +277,7 @@ function recentProjectIds(): string[] {
  * `project ▾ / environment ▾`, the project tabs (Canvas, Deployments, Logs,
  * Analytics, Previews, Settings; inline while they fit, else a second row,
  * U30) and the staged-changes button right. The environment switcher says when the open environment
- * needs you (failed, needs attention, not deployed); the Deployments tab
+ * needs attention (failed, needs attention, not deployed); the Deployments tab
  * shows a running or failed deploy. Both switchers are small palettes:
  * type to filter, ↑↓ and ↵. Project activity lives in the project menu (the
  * team Activity page in the sidebar is the main feed).

@@ -180,7 +180,7 @@ final readonly class AdvanceVolumeItem
      */
     private function startCopy(ImportRun $run, Volume $volume, string $foreign, string $serverId): DataImportRun|string
     {
-        $server = $volume->server;
+        $server = $volume->taskServer();
         $instance = $volume->serviceInstance;
 
         if (! $server instanceof Server) {

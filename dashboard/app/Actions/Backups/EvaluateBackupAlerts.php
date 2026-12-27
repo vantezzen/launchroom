@@ -92,7 +92,8 @@ final readonly class EvaluateBackupAlerts
             ->ofBackedUpVolumes()
             ->latest('finished_at')->orderByDesc('id')->first();
         $verification = BackupVerification::query()->where('service_instance_id', $instance->id)
-            ->whereIn('status', VerificationStatus::terminal())
+            // A skipped one says nothing about the backup.
+            ->whereIn('status', [VerificationStatus::Passed, VerificationStatus::Failed])
             ->latest('finished_at')->orderByDesc('id')->first();
         // Not while its storage is removed: the Backups page says so, and nothing can run.
         $schedule = ! $off && BackupSchedule::query()->where('service_instance_id', $instance->id)->where('enabled', true)

@@ -121,7 +121,7 @@ final readonly class VercelProject
         $notes = [...$unsupported, ...$notes];
 
         if ($framework === 'nextjs') {
-            $notes[] = new SourceUnsupported(UnsupportedFeature::Other, 'Incremental static regeneration and image optimization run inside next start here. Their cache lives in the container, so it starts over with each deploy.');
+            $notes[] = new SourceUnsupported(UnsupportedFeature::Other, 'Incremental static regeneration and image optimization run inside next start here. Their cache is in the container, so it starts over with each deploy.');
         }
 
         if (($node = SourceValues::string($project, 'nodeVersion')) !== null && $kind !== null) {

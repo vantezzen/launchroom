@@ -16,6 +16,9 @@ type (
 	execer = docker.Execer
 )
 
+// errTooSlow is a command that hit the client-side limit.
+var errTooSlow = errors.New("the statement took longer than 15 seconds")
+
 // errStop ends reading a client's output at the limit.
 var errStop = errors.New("session: output limit reached")
 
@@ -93,7 +96,7 @@ func (p proc) run(ctx context.Context, argv []string, maxLines int, extra ...str
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return out, errors.New("the statement took longer than 15 seconds")
+			return out, errTooSlow
 		}
 		return out, err
 	}

@@ -175,7 +175,7 @@ test('launchroom\'s own storage: instance owners only', function (): void {
         ->assertOk()->assertJsonPath('value', passwordOf($destination));
 });
 
-test('removed storage\'s password can be revealed, audited, and never shows up in props, audit entries or logs', function (): void {
+test('a removed destination\'s password can be revealed, audited, and never shows up in props, audit entries or logs', function (): void {
     $team = Team::factory()->create();
     $owner = memberOf($team, TeamRole::Owner);
     $developer = memberOf($team, TeamRole::Developer);
@@ -221,7 +221,7 @@ test('without the password there is nothing to reveal', function (): void {
     expect(AuditEvent::query()->where('action', AuditAction::BackupRepositoryPasswordRevealed->value)->count())->toBe(0);
 });
 
-test('KEK rotation re-wraps removed storage, so its kept password still opens', function (): void {
+test('KEK rotation re-wraps a removed destination, so its kept password still opens', function (): void {
     $old = new Envelope(SecretKey::generate());
     app()->instance(Envelope::class, $old);
     $team = Team::factory()->create();

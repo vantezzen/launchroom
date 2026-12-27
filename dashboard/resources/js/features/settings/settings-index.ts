@@ -106,7 +106,7 @@ export function accountSettingsIndex(
         },
         {
             target: 'backups',
-            label: 'Backup storage',
+            label: 'Backup destination',
             hint: 'The bucket backups go to',
             keywords: ['s3', 'r2', 'bucket', 'destination', 'hetzner'],
             anchor: 'storage',
@@ -114,7 +114,7 @@ export function accountSettingsIndex(
         {
             target: 'backups',
             label: 'Recovery kit',
-            hint: 'Bring launchroom back on a new server',
+            hint: 'Restore launchroom on a new server',
             keywords: ['passphrase', 'disaster recovery', 'restore launchroom'],
             anchor: 'recovery-kit',
         },
@@ -162,7 +162,7 @@ export function accountSettingsIndex(
         {
             target: 'notifications',
             label: 'Alert rules',
-            hint: 'What tells you and when',
+            hint: 'Which alerts are sent and when',
             keywords: [
                 'rules',
                 'failed deploy',

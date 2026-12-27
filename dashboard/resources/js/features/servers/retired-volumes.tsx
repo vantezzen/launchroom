@@ -21,7 +21,10 @@ const reasons: Record<string, string> = {
     upgrade_abandoned: 'Unfinished upgrade',
 };
 
-function state(volume: RetiredVolume): { state: StatusState; label: string } {
+export function retiredState(volume: RetiredVolume): {
+    state: StatusState;
+    label: string;
+} {
     if (volume.status === 'deleted') {
         return { state: 'idle', label: 'Deleted' };
     }
@@ -33,7 +36,7 @@ function state(volume: RetiredVolume): { state: StatusState; label: string } {
     }
 
     if (volume.needsConfirmation) {
-        return { state: 'warning', label: 'Needs your OK' };
+        return { state: 'warning', label: 'Needs approval' };
     }
 
     return { state: 'idle', label: 'Kept' };
@@ -46,7 +49,7 @@ function inDays(iso: string): string | null {
     return days <= 0 ? null : `in ${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
-function until(iso: string): string {
+export function until(iso: string): string {
     const days = inDays(iso);
 
     return days === null ? 'Deleted soon' : `Deleted ${days}`;
@@ -101,7 +104,7 @@ export function RetiredVolumes({
                         Data of deleted environments and previews
                         {next && `Next deletion ${inDays(next) ?? 'soon'}`}
                         {waiting > 0 &&
-                            `${waiting} ${waiting === 1 ? 'needs' : 'need'} your OK`}
+                            `${waiting} ${waiting === 1 ? 'needs' : 'need'} approval`}
                     </MetaLine>
                 </span>
                 <span className="type-small text-signal">Review</span>
@@ -116,7 +119,7 @@ export function RetiredVolumes({
             >
                 <ul className="flex flex-col divide-y">
                     {volumes.map((volume) => {
-                        const { state: tone, label } = state(volume);
+                        const { state: tone, label } = retiredState(volume);
                         const confirmable =
                             canConfirm &&
                             volume.needsConfirmation &&
@@ -135,6 +138,8 @@ export function RetiredVolumes({
                                         <MetaLine className="type-mono-small text-muted-foreground">
                                             {volume.name}
                                             {volume.mountPath}
+                                            {volume.storage &&
+                                                `on ${volume.storage}`}
                                         </MetaLine>
                                     </div>
                                     <Status

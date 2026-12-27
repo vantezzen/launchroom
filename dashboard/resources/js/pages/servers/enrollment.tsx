@@ -133,14 +133,12 @@ export default function Enrollment({
                     <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-col gap-0.5">
                             <p className="type-body font-medium">
-                                {enrollment.expired
-                                    ? 'Don’t need it anymore?'
-                                    : 'Changed your mind?'}
+                                Remove this server
                             </p>
                             <p className="type-small text-muted-foreground">
                                 {enrollment.expired
-                                    ? 'It never connected, so nothing runs there.'
-                                    : 'Removing it makes the command stop working.'}
+                                    ? 'It never connected.'
+                                    : 'Removing it disables the install command.'}
                             </p>
                         </div>
                         <RemovePendingButton

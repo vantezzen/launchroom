@@ -1,0 +1,150 @@
+---
+title: Add a disk to any other server
+description: Add a disk from another cloud provider, a second drive in a dedicated server, or a USB disk at home.
+---
+
+This guide covers every server without a guide of its own: other cloud providers, dedicated servers, and servers at home. There
+are guides for [AWS](/docs/servers/storage-aws), [Azure](/docs/servers/storage-azure),
+[DigitalOcean](/docs/servers/storage-digitalocean), [Google Cloud](/docs/servers/storage-google-cloud),
+[Hetzner](/docs/servers/storage-hetzner), [OVHcloud](/docs/servers/storage-ovh) and [Vultr](/docs/servers/storage-vultr).
+
+## Get the disk
+
+### Another cloud provider
+
+Look for "volumes", "block storage" or "additional disks" in the provider's documentation, and check before you order:
+
+- Can your server use it? Volumes are often limited to virtual servers.
+- Must the disk and the server be in the same location or zone?
+- Can it grow later, and can it move to another server?
+- Do the provider's own backups include it? Several leave attached disks out.
+
+If the provider offers to format and mount the disk, you can decline that. launchroom does both. Not every provider sells extra
+disks for every server. Then a [larger server](/docs/migrate/move-to-a-new-server) or [network storage](#network-storage) is the
+way to more room.
+
+### Dedicated server
+
+Order an additional drive from your provider, or use a drive that is already installed and unused. A second drive may be part of a RAID and only look unused. launchroom doesn't offer a drive that is part of a RAID.
+
+### Server at home
+
+Connect an internal drive while the server is off. A USB disk can be connected at any time.
+
+- Use a disk that stays connected. A service can't run without its storage.
+- Give a USB disk a reliable power supply.
+- Many consumer drives keep written data in a cache that is lost in a power cut. For a database, use an SSD with power-loss protection, or put the server on a battery backup (UPS).
+
+A disk that was used before, for example on Windows, has a filesystem on it. Copy what you need to another place first, because formatting deletes it. launchroom formats blank disks only, so you have to erase such a disk yourself first.
+
+## Use it in launchroom
+
+You don't have to format or mount the disk yourself.
+
+1. Open **Storage** in launchroom. The disk shows up within a minute.
+2. Compare its size, model and serial number with the one you added, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+### If the disk doesn't show up
+
+Check whether the server sees it:
+
+```bash
+lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS
+```
+
+If it isn't in the list, check the connection, or whether your provider needs a restart of the server. If it is there and
+launchroom can't use it, **Storage** says why.
+
+## Make it larger
+
+Most providers can make a disk larger, and few can make it smaller. The way without commands is a second, larger disk: add it
+to launchroom and use **Move to another storage**. The services keep running during most of the copy.
+
+### Grow the filesystem
+
+After a disk grew at your provider, its filesystem still has the old size. launchroom doesn't change that by itself. Take a
+backup first, then connect to the server over SSH:
+
+1. Find the disk by its new size. The storage's page in launchroom shows the serial number under **Details**.
+
+   ```bash
+   lsblk -o NAME,SIZE,SERIAL,FSTYPE,MOUNTPOINTS
+   ```
+
+   If it still has its old size, restart the server.
+
+2. If the filesystem is on a partition, such as `sdb1` below `sdb`, extend that first. Mind the space before the number:
+
+   ```bash
+   sudo growpart /dev/sdb 1
+   ```
+
+   Disks that launchroom formatted have no partition.
+
+3. Grow the filesystem. This doesn't format anything. For ext4, use the name from step 1, or the partition:
+
+   ```bash
+   sudo resize2fs /dev/sdb
+   ```
+
+   For XFS, use one of the folders that step 1 shows under `MOUNTPOINTS`:
+
+   ```bash
+   sudo xfs_growfs /mnt/data
+   ```
+
+ext4 can grow while services use it. When nothing uses the disk, `resize2fs` can ask you to check the filesystem first and
+shows the command for it. XFS only grows while it is mounted, so keep a service on it running.
+
+## Move it to another server
+
+The data stays on the disk, so nothing is copied. For a cloud disk, both servers usually have to be in the same location.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, detach the disk at your provider, or unplug it.
+3. Attach it to the other server.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+## Network storage
+
+A NAS or another server can share a folder over NFS, and several servers can use it together. It suits uploads, media and other
+files. The share is only as fast and as available as your network and the NAS. See
+[Add network storage](/docs/servers/storage#add-network-storage).
+
+Avoid it for databases. If you do put Postgres on NFS, its documentation strongly recommends the export option `sync` on the NFS
+server. Without it, a crash of the NFS server can damage the database.
+
+## For databases
+
+- Databases read and write many small blocks. Compare the IOPS of an offer, not only the MB/s.
+- Prefer NVMe or SSD. Hard disks suit files and backups.
+- Cloud disks often have several tiers. Some get faster with their size, so a small disk can be slow.
+
+## Snapshots and backups
+
+A provider's snapshots usually stay with that provider, and a snapshot of a running database can miss data that was still in
+memory. A RAID protects against a broken drive, not against deleted data. Neither replaces launchroom's
+[backups](/docs/databases/backups). Keep those on, and store them somewhere other than this disk.
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [manpages.ubuntu.com/manpages/noble/en/man8/lsblk.8.html](https://manpages.ubuntu.com/manpages/noble/en/man8/lsblk.8.html)
+- [manpages.ubuntu.com/manpages/noble/en/man8/resize2fs.8.html](https://manpages.ubuntu.com/manpages/noble/en/man8/resize2fs.8.html)
+- [manpages.ubuntu.com/manpages/noble/en/man8/xfs_growfs.8.html](https://manpages.ubuntu.com/manpages/noble/en/man8/xfs_growfs.8.html)
+- [ubuntu.com/server/docs/how-to/networking/install-nfs](https://ubuntu.com/server/docs/how-to/networking/install-nfs/)
+- [www.raspberrypi.com/documentation/computers/configuration.html](https://www.raspberrypi.com/documentation/computers/configuration.html)
+- [www.postgresql.org/docs/current/creating-cluster.html](https://www.postgresql.org/docs/current/creating-cluster.html)
+- [www.postgresql.org/docs/current/wal-reliability.html](https://www.postgresql.org/docs/current/wal-reliability.html)

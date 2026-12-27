@@ -617,7 +617,7 @@ func (s *Supervisor) checkDumpSpace(ctx context.Context, p *Plan) error {
 	}
 	need := size/2 + 1<<30
 	if free < need {
-		return fmt.Errorf("not enough free disk space to copy the database first: %d MB free, %d MB needed. Free some space (./launchroom doctor --fix free-disk) and try again", free>>20, need>>20)
+		return fmt.Errorf("not enough free disk space to copy the database first: %d MB free, %d MB needed. Run ./launchroom doctor to see what takes the space, free some and try again", free>>20, need>>20)
 	}
 	return nil
 }

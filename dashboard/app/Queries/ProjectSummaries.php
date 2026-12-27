@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  * domain, last deployment, 14-day deploy bars and a mini canvas of
  * production. A fixed number of queries regardless of the project count.
  * Most recent activity first (the newest deployment or project change),
- * then by name (docs/08 §13); what's broken is listed in "Needs you".
+ * then by name (docs/08 §13); what's broken is listed in "Needs attention".
  */
 final readonly class ProjectSummaries
 {

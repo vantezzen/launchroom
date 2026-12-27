@@ -157,10 +157,14 @@ func toneOf(status string) string {
 }
 
 // StatusLabel turns an API status into words ("rolling_out" → "rolling
-// out"); an active deployment reads "live", like the dashboard says it.
+// out"); an active deployment reads "live" and a waiting import "needs
+// input", like the dashboard says it.
 func StatusLabel(s string) string {
-	if s == api.DeploymentStatusActive {
+	switch s {
+	case api.DeploymentStatusActive:
 		return api.ServiceStatusLive
+	case api.ProjectImportStatusNeedsYou:
+		return "needs input"
 	}
 	return strings.ReplaceAll(s, "_", " ")
 }

@@ -16,6 +16,7 @@ use App\Data\Protocol\V1\RouteSpec;
 use App\Data\Protocol\V1\RouteStatic;
 use App\Data\Protocol\V1\StaticOutput;
 use App\Data\Protocol\V1\StaticSiteSpec;
+use App\Data\Protocol\V1\StorageSpec;
 use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Data\Services\BucketSettings;
@@ -61,11 +62,15 @@ use App\Services\Crypto\ProjectKeyring;
 use App\Services\Holds\Holds;
 use App\Services\Holds\LatestCopyHolds;
 use App\Services\Holds\MoveHolds;
+use App\Services\Holds\StorageMoveHolds;
 use App\Services\Holds\UpgradeHolds;
 use App\Services\Ingress\EdgeServers;
+use App\Services\Moves\HandoverServices;
 use App\Services\Previews\PreviewRoutes;
 use App\Services\Previews\PreviewUrls;
 use App\Services\Security\WafRoutes;
+use App\Services\Storage\DeclaredStorages;
+use App\Services\Storage\StorageClaims;
 use App\Support\Cron\CronGrammar;
 use App\Support\Cron\CronRequestRules;
 use App\Support\Crypto\CronRequestHeaderSealer;
@@ -120,10 +125,12 @@ final readonly class NodeStateContent
         private HibernationGroups $hibernation,
         private StaticSites $staticSites,
         private BucketStandbys $standbys,
+        private DeclaredStorages $storages,
+        private StorageClaims $claims,
     ) {}
 
     /**
-     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>, staticSites: list<StaticSiteSpec>, bucketMirrors: list<BucketMirrorSpec>}
+     * @return array{networks: list<NetworkSpec>, volumes: list<VolumeSpec>, storages: list<StorageSpec>, workloads: list<WorkloadSpec>, routes: list<RouteSpec>, ambassadors: list<AmbassadorSpec>, meshAllow: list<MeshAllowRule>, hibernation: list<HibernationGroupSpec>, cronRequests: list<CronRequestSpec>, staticSites: list<StaticSiteSpec>, bucketMirrors: list<BucketMirrorSpec>}
      */
     public function for(Server $server): array
     {
@@ -133,7 +140,7 @@ final readonly class NodeStateContent
                 'deployment.revision',
                 'deployment.environment.project',
                 'serviceInstance.service',
-                'serviceInstance.allVolumes',
+                'serviceInstance.allVolumes.storage',
                 'serviceInstance.environment.lastAppliedRevision',
             ])
             ->orderBy('id')
@@ -191,8 +198,8 @@ final readonly class NodeStateContent
             // Declared when a workload here mounts it (a staged removal stays
             // while the deployment that mounts it runs, docs/14 §9.12).
             foreach ($placement->serviceInstance->allVolumes as $volume) {
-                if ($volume->server_id === $server->id && in_array($volume->public_id, array_column($workload->mounts ?? [], 'volume'), true)) {
-                    $volumes[$volume->public_id] = new VolumeSpec($volume->public_id, $volume->dockerName());
+                if ($volume->isOn($server->id) && in_array($volume->public_id, array_column($workload->mounts ?? [], 'volume'), true)) {
+                    $volumes[$volume->public_id] = VolumeSpec::of($volume);
                 }
             }
 
@@ -200,7 +207,7 @@ final readonly class NodeStateContent
                 $volume = $sharedVolumes[$mount['volume']] ?? null;
 
                 if ($volume instanceof Volume && $volume->service_instance_id !== $placement->service_instance_id) {
-                    $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->dockerName());
+                    $volumes[$volume->public_id] ??= VolumeSpec::of($volume);
                     $sharedOwners[$volume->public_id] = $volume->serviceInstance->service->public_id;
                 }
             }
@@ -227,7 +234,8 @@ final readonly class NodeStateContent
 
             foreach ($placement->serviceInstance->allVolumes as $volume) {
                 if (in_array($volume->public_id, array_column($workload->mounts ?? [], 'volume'), true)) {
-                    $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->dockerName());
+                    // The copy is on this server's built-in disk, wherever the bucket's own files are (D170).
+                    $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->derivedDockerName());
                 }
             }
         }
@@ -235,18 +243,40 @@ final readonly class NodeStateContent
         // A release command mounts the service's volumes (G62): declared here
         // while it waits or runs, also before the service's first workload.
         foreach ($this->releaseVolumes($server) as $volume) {
-            $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->dockerName());
+            $volumes[$volume->public_id] ??= VolumeSpec::of($volume);
         }
 
         // A volume mounted by workloads of several services names its owner (D73).
         foreach ($sharedOwners as $id => $owner) {
-            $volumes[$id] = new VolumeSpec($id, $volumes[$id]->name, $owner);
+            $volumes[$id] = new VolumeSpec($id, $volumes[$id]->name, $owner, $volumes[$id]->storage);
         }
 
         // A service moving here is held while its volumes are copied in: they
         // exist before it runs (docs/14 §13.2).
         foreach (MoveHolds::preparedVolumes($server->id) as $volume) {
-            $volumes[$volume->public_id] ??= new VolumeSpec($volume->public_id, $volume->dockerName());
+            $volumes[$volume->public_id] ??= VolumeSpec::of($volume);
+        }
+
+        // The other end of such a move reads them here until they are copied (D170).
+        foreach (MoveHolds::sourceVolumes($server->id) as $volume) {
+            $volumes[$volume->id] ??= $volume;
+        }
+
+        // A stopped or held service keeps its data: launchroomd only backs up,
+        // restores and copies volumes this state declares (docs/03 §14).
+        foreach ($this->deployedVolumes($server, $volumes) as $volume) {
+            $volumes[$volume->public_id] ??= VolumeSpec::of($volume);
+        }
+
+        // The data of a service that moves to another storage stays declared
+        // while the service is held (D170): the copy reads it from there.
+        foreach (StorageMoveHolds::declaredVolumes($server->id) as $volume) {
+            $volumes[$volume->public_id] ??= VolumeSpec::of($volume);
+        }
+
+        // Given up for another server, although the records still name this one (docs/14 §13.8).
+        foreach (HandoverServices::withheld($server->id)['volumes'] as $withheld) {
+            unset($volumes[$withheld]);
         }
 
         ksort($volumes);
@@ -257,7 +287,8 @@ final readonly class NodeStateContent
 
         return [
             'networks' => array_values($networks),
-            'volumes' => array_values($volumes),
+            'volumes' => $this->claims->on($server, array_values($volumes)),
+            'storages' => $this->storages->for($server),
             'workloads' => $workloads,
             'routes' => $routes,
             // Only listeners on networks this state declares (a workload that
@@ -271,6 +302,31 @@ final readonly class NodeStateContent
             // Copies this server keeps in sync (D160).
             'bucketMirrors' => $this->standbys->mirrorsFrom($server, $served),
         ];
+    }
+
+    /**
+     * Volumes on $server of services with a running version that none of
+     * their workloads here declared, because they are stopped or held. One
+     * added since the last deployment isn't on the server yet.
+     *
+     * @param  array<string, VolumeSpec>  $declared
+     * @return list<Volume>
+     */
+    private function deployedVolumes(Server $server, array $declared): array
+    {
+        $volumes = Volume::query()
+            ->onServer($server->id)
+            ->whereNull('removed_at')
+            ->whereNull('pending_at')
+            ->whereNotIn('public_id', array_keys($declared))
+            ->whereHas('serviceInstance', static fn (Builder $instance) => $instance->whereNull('removed_at')->whereNotNull('active_deployment_id'))
+            ->with(['storage', 'serviceInstance.service', 'serviceInstance.activeDeployment.revision'])
+            ->orderBy('id')
+            ->get();
+
+        // Of several servers only the one that gets its tasks: while another
+        // declares it too, a restore would count it as in use.
+        return array_values($volumes->filter(static fn (Volume $volume): bool => (! $volume->onSeveralServers() || $volume->taskServer()?->id === $server->id) && isset($volume->serviceInstance->activeDeployment?->revision?->spec->service($volume->serviceInstance->service->public_id)?->volumes[$volume->public_id]))->all());
     }
 
     private function requestsPath(Placement $placement): bool
@@ -386,8 +442,15 @@ final readonly class NodeStateContent
         foreach ($instance->allVolumes as $volume) {
             $recorded = $spec->volumes[$volume->public_id] ?? null;
 
-            if (($volume->server_id !== $server->id && ! $standby) || ($recorded === null && ($volume->removed_at !== null || $volume->pending_at !== null || $source instanceof DatabaseSource))) {
+            if ((! $volume->isOn($server->id) && ! $standby) || ($recorded === null && ($volume->removed_at !== null || $volume->pending_at !== null || $source instanceof DatabaseSource))) {
                 continue;
+            }
+
+            // Never two servers on one database or Bucket, whatever the records say (fail closed).
+            if ($volume->onSeveralServers() && ($source instanceof DatabaseSource || $source instanceof BucketSource)) {
+                Log::warning('Workload left out: its data is for several servers', ['workload' => $placement->workload_id, 'volume' => $volume->public_id, 'server' => $server->public_id]);
+
+                return null;
             }
 
             $mounts[] = [
@@ -418,7 +481,7 @@ final readonly class NodeStateContent
             if (! $volume instanceof Volume
                 || $volume->serviceInstance->environment_id !== $instance->environment_id
                 || $volume->serviceInstance->service->public_id !== $recorded->sharedFrom
-                || $volume->server_id !== $server->id
+                || ! $volume->isOn($server->id)
                 || ! FeatureGate::accepts($server, NodeStateField::SharedVolume)) {
                 Log::warning('Workload left out: its shared volume is not usable on this server', ['workload' => $placement->workload_id, 'volume' => (string) $id, 'server' => $server->public_id]);
 
@@ -718,8 +781,9 @@ final readonly class NodeStateContent
 
         return array_values(Volume::query()
             ->where('team_id', $server->team_id)
-            ->where('server_id', $server->id)
+            ->onServer($server->id)
             ->whereIn('public_id', array_keys($ids))
+            ->with('storage')
             ->orderBy('id')
             ->get()
             ->all());
@@ -1221,7 +1285,7 @@ final readonly class NodeStateContent
         $volumes = Volume::query()
             ->where('team_id', $server->team_id)
             ->whereIn('public_id', array_keys($ids))
-            ->with('serviceInstance.service')
+            ->with(['serviceInstance.service', 'storage'])
             ->get()
             ->keyBy('public_id')
             ->all();

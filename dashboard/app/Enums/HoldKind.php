@@ -14,6 +14,12 @@ enum HoldKind: string
     case Import = 'import';
     case Move = 'move';
     case Upgrade = 'upgrade';
+    /** Its data moves to another storage of the server (D170). */
+    case StorageMove = 'storage_move';
+    /** A restored dashboard doesn't know which data is current (D170). */
+    case VolumeDoubt = 'volume_doubt';
+    /** The network storage with its data gets another address (D170). */
+    case StorageAddress = 'storage_address';
 
     /**
      * Whether the hold wins over the service's deployments (docs/04 §6

@@ -211,7 +211,7 @@ export function NextSteps({ trace }: { trace: RequestTrace }) {
     }
 
     return (
-        <Section title="What to do next">
+        <Section title="Next steps">
             <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
                 {steps.map((step) => (
                     <li key={step.key}>

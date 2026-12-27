@@ -145,7 +145,7 @@ final readonly class StartAppUpdate
         }
 
         if (! $this->plan->hasBackupStorage($instance)) {
-            $update->forceFill(['backup_note' => 'No backup storage yet, so there is no backup from before the update.'])->save();
+            $update->forceFill(['backup_note' => 'No backup destination yet, so there is no backup from before the update.'])->save();
 
             return [];
         }

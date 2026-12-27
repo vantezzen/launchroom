@@ -1,0 +1,26 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y2",
+      "type": "storage_setup",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "storage": {
+          "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S3",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+          "kind": "nfs",
+          "filesystem": "nfs4",
+          "host": "nas.example.com",
+          "port": 2049,
+          "exportPath": "/volume1/apps",
+          "nfsVersion": "4.2"
+        },
+        "action": "create"
+      }
+    }
+  ]
+}

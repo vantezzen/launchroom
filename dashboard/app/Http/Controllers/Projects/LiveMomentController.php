@@ -13,7 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * "You're live" on the canvas (D166). It arrives with the canvas props
+ * "Site is live" on the canvas (D166). It arrives with the canvas props
  * (`liveMoment`); closing it is the only action.
  */
 final class LiveMomentController extends Controller

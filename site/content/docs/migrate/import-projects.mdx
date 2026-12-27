@@ -54,7 +54,7 @@ Import **Everything** or **Choose projects**. Each source project shows what it 
 
 Review shows the launchroom projects launchroom will create, which server each one goes to and whether it fits there, and where every source item ends up: in a project, left out, already imported, or not importable with the reason. Leave an item out, rename a project, or import an item again as a second copy.
 
-Questions launchroom can't decide on its own are listed under **Needs you**, each with its answer inline. See [What needs you](#what-needs-you). Some questions have to be answered before you start; the others can wait until the run reaches them.
+Questions launchroom can't decide on its own are listed under **Needs input**, each with its answer inline. See [Questions to answer](#what-needs-you). Some questions have to be answered before you start; the others can wait until the run reaches them.
 </Step>
 <Step>
 ### Start the import
@@ -88,7 +88,7 @@ An app's S3 bucket (AWS S3, Cloudflare R2, Railway Storage Buckets, Tigris and o
 
 To keep an S3 bucket where it is, choose **Keep them where they are and use them from there** for it in Review: the Bucket service's production uses the files at the provider, nothing is copied, and previews get their own bucket on your server ([Files at a provider](/docs/databases/buckets#files-at-a-provider)).
 
-The copy only adds files: nothing at the old platform is deleted, and running it again copies only what is new. When launchroom can't read a bucket's keys, the bucket shows up under **Needs you**. Paste an access key that can read it, or keep the files where they are. A bucket above 100 GB isn't copied (your server's operator can raise the limit).
+The copy only adds files: nothing at the old platform is deleted, and running it again copies only what is new. When launchroom can't read a bucket's keys, the bucket shows up under **Needs input**. Paste an access key that can read it, or keep the files where they are. A bucket above 100 GB isn't copied (your server's operator can raise the limit).
 
 Links to your files that are stored in your database keep their old address: launchroom never changes your data. When the import is done, **Links to your files** shows the old and the new address of each bucket, and which columns of the imported database still link to the old one, with a row count. Update them in your app, or with a query, when you are ready.
 
@@ -112,7 +112,7 @@ The review lists each item that can't come across, with the reason. The common o
 - **Rules for single paths.** Redirects, rewrites and headers for some paths aren't carried over, as launchroom has no rules per path. A redirect of a whole domain becomes that domain's redirect.
 - **Branch values.** Values for one branch and values set only for local development aren't copied.
 
-## What needs you
+## Questions to answer [#what-needs-you]
 
 | Question | Your answer |
 |---|---|
@@ -176,7 +176,7 @@ Importing from the same source again marks what an earlier import created as **A
 
 ## From the CLI or the API
 
-`launchroom import` in the [CLI](/docs/reference/cli#import-projects-from-another-platform) runs the same steps in a terminal: pick the platform, paste the token, review the plan, answer what needs you and follow the run. Scripts use the [Project imports API](/docs/reference/api#project-imports). Both need a token with the `projects:import` ability, created by an owner or admin, that reaches every project of the team. Uploading a dump needs `data:transfer` too.
+`launchroom import` in the [CLI](/docs/reference/cli#import-projects-from-another-platform) runs the same steps in a terminal: pick the platform, paste the token, review the plan, answer the open questions and follow the run. Scripts use the [Project imports API](/docs/reference/api#project-imports). Both need a token with the `projects:import` ability, created by an owner or admin, that reaches every project of the team. Uploading a dump needs `data:transfer` too.
 
 ## Limits
 

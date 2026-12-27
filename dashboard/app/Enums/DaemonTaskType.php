@@ -50,6 +50,12 @@ enum DaemonTaskType: string
     case HostInspection = 'host_inspection';
     /** Measures a server's CPU and disk for about a minute ("Test this server", D168; feature `serverTest`). */
     case ServerTest = 'server_test';
+    /** Measures a managed database's tables or cleans them up (D169; feature `dbMaintenance`). */
+    case DbMaintenance = 'db_maintenance';
     /** Takes a picture of a live deployment's home page for its site preview (D166; feature `screenshot`). */
     case Screenshot = 'screenshot';
+    /** Prepares a disk or network share for service data (D170; feature `storage`). */
+    case StorageSetup = 'storage_setup';
+    /** Copies a volume to another storage of the same server (D170; feature `storage`). */
+    case VolumeCopy = 'volume_copy';
 }

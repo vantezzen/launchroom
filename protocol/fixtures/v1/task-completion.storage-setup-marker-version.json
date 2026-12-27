@@ -1,0 +1,12 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "a newer launchroom set it up; update this server first",
+  "storageSetup": {
+    "action": "take_over",
+    "durationMs": 230,
+    "refusal": "marker_version"
+  }
+}

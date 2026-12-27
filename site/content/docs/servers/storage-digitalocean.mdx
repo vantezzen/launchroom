@@ -1,0 +1,108 @@
+---
+title: Add a disk at DigitalOcean
+description: Create a DigitalOcean Volume, use it in launchroom, and make it larger or move it later.
+---
+
+DigitalOcean's block storage is called **Volumes Block Storage**. A Volume is a network disk for a Droplet, between 1 GiB and 16 TiB.
+
+## Before you start
+
+- **Same datacenter and project.** The Volume and the Droplet must be in the same datacenter, for example both in `FRA1`, and in the same project.
+- A Droplet can have up to 15 Volumes. A Volume can be attached to one Droplet at a time.
+- A Volume can't be renamed, so choose the name with care.
+
+Prices are on DigitalOcean's [Volume pricing page](https://docs.digitalocean.com/products/volumes/details/pricing/).
+
+## Create and attach a Volume
+
+1. Open the **Volumes** page in the control panel and choose **Create a Volume**.
+2. Keep the type **Standard**. **High Performance** is a private preview and only shown to accounts with access.
+3. Enter the size.
+4. Under **Choose Configuration**, choose **Manually Format & Mount**. The Volume then arrives blank, and launchroom formats
+   and connects it.
+5. Select your Droplet.
+6. Keep the generated name or enter your own.
+7. Choose **Create Volume**.
+
+With **Automatically Format & Mount**, DigitalOcean formats the Volume and mounts it below `/mnt`. launchroom can use that too,
+in a folder of its own.
+
+## Use it in launchroom
+
+You don't have to format or mount the Volume yourself.
+
+1. Open **Storage** in launchroom. The Volume shows up within a minute.
+2. Compare its size with the Volume you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+## Make it larger
+
+A Volume can grow, by at least 1 GB at a time. It can't shrink. DigitalOcean recommends taking a snapshot and unmounting the
+Volume first, which means stopping every service on it. With a larger Volume instead, the services keep running during most
+of the copy: create it, add it to launchroom and use **Move to another storage**.
+
+To grow the Volume you have, stop the services on it. On the **Volumes** page, open its **…** menu, choose **Increase size**,
+enter the new size and choose **Resize volume**. Then
+[grow the filesystem](/docs/servers/storage-other#grow-the-filesystem) and start the services.
+
+## Move it to another Droplet
+
+The data stays on the disk, so nothing is copied. Both Droplets must be in the same datacenter.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open the Volume's **…** menu on the **Volumes** page and choose **Detach
+   from Droplet**. Enter the Volume's name to confirm.
+3. Open the **…** menu again, choose **Attach to Droplet**, select the other Droplet and choose **Attach Volume**.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+## Network storage
+
+**Network File Storage** is DigitalOcean's managed NFS service (NFSv4.1), available in some datacenters. Several Droplets in the same region mount one share through their VPC network, up to 32 at a time by default. It suits uploads and other files that several servers share. We recommend a Volume for a database. launchroom connects to it over NFS, see [Add network storage](/docs/servers/storage#add-network-storage).
+
+## For databases
+
+The speed of a Standard Volume depends on the Droplet's CPU type:
+
+| Droplet | IOPS | Throughput |
+|---|---|---|
+| Shared CPU | 7,500 (burst 10,000) | 300 MB/s (burst 450 MB/s) |
+| Dedicated CPU | 10,000 (burst 15,000) | 450 MB/s (burst 525 MB/s) |
+
+A burst lasts up to 60 seconds. High Performance Volumes (private preview, from 128 GiB) reach up to 60,000 IOPS and 1,200 MB/s on any Droplet.
+
+## Snapshots and backups
+
+You can take a snapshot of a Volume from its **…** menu with **Take Snapshot**. A snapshot holds what was on the disk at that moment, as after a power cut, and misses data that was still in memory. Droplet backups don't include Volumes.
+
+Snapshots don't replace launchroom's [backups](/docs/databases/backups). Keep those on, in storage outside this account when you can.
+
+## Sources
+
+Checked against these pages on 2026-12-26. Providers change their consoles, so a label can differ.
+
+- [docs.digitalocean.com/products/volumes](https://docs.digitalocean.com/products/volumes/)
+- [docs.digitalocean.com/products/volumes/getting-started/quickstart](https://docs.digitalocean.com/products/volumes/getting-started/quickstart/)
+- [docs.digitalocean.com/products/volumes/how-to/create](https://docs.digitalocean.com/products/volumes/how-to/create/)
+- [docs.digitalocean.com/products/volumes/how-to/mount-unmount](https://docs.digitalocean.com/products/volumes/how-to/mount-unmount/)
+- [docs.digitalocean.com/products/volumes/how-to/increase-size](https://docs.digitalocean.com/products/volumes/how-to/increase-size/)
+- [docs.digitalocean.com/products/volumes/how-to/delete-detach](https://docs.digitalocean.com/products/volumes/how-to/delete-detach/)
+- [docs.digitalocean.com/products/volumes/how-to/move-between-droplets](https://docs.digitalocean.com/products/volumes/how-to/move-between-droplets/)
+- [docs.digitalocean.com/products/volumes/how-to/partition](https://docs.digitalocean.com/products/volumes/how-to/partition/)
+- [docs.digitalocean.com/products/volumes/details/features](https://docs.digitalocean.com/products/volumes/details/features/)
+- [docs.digitalocean.com/products/volumes/details/limits](https://docs.digitalocean.com/products/volumes/details/limits/)
+- [docs.digitalocean.com/products/volumes/details/availability](https://docs.digitalocean.com/products/volumes/details/availability/)
+- [docs.digitalocean.com/products/snapshots/how-to/snapshot-volumes](https://docs.digitalocean.com/products/snapshots/how-to/snapshot-volumes/)
+- [docs.digitalocean.com/products/nfs](https://docs.digitalocean.com/products/nfs/)
+- [docs.digitalocean.com/products/nfs/details/features](https://docs.digitalocean.com/products/nfs/details/features/)
+- [docs.digitalocean.com/products/nfs/details/limits](https://docs.digitalocean.com/products/nfs/details/limits/)
+- [docs.digitalocean.com/products/nfs/details/availability](https://docs.digitalocean.com/products/nfs/details/availability/)

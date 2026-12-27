@@ -87,7 +87,7 @@ export function errorCopy(error: ErrorPage, signedIn: boolean): ErrorCopy {
             return {
                 tab: 'Maintenance',
                 title: 'launchroom is down for maintenance',
-                text: 'This page reloads by itself as soon as launchroom is back.',
+                text: 'This page reloads automatically as soon as launchroom is back.',
             };
     }
 }

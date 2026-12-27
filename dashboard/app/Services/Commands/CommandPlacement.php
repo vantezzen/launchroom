@@ -35,10 +35,10 @@ final class CommandPlacement
 {
     public function for(ServiceInstance $instance, ServiceSpec $spec): CommandTarget
     {
-        $volumes = $instance->volumes()->whereNotNull('server_id')->orderBy('id')->get();
+        $volumes = $instance->volumes()->with('storage.servers')->orderBy('id')->get()->filter(static fn (Volume $volume): bool => $volume->isPlaced())->values();
 
         if ($volumes->isNotEmpty()) {
-            return $this->withVolumes($instance, $spec, array_values($volumes->all()));
+            return $this->withVolumes($spec, array_values($volumes->all()));
         }
 
         $online = Server::query()
@@ -79,9 +79,11 @@ final class CommandPlacement
     /**
      * @param  list<Volume>  $volumes  the instance's own placed volumes
      */
-    private function withVolumes(ServiceInstance $instance, ServiceSpec $spec, array $volumes): CommandTarget
+    private function withVolumes(ServiceSpec $spec, array $volumes): CommandTarget
     {
-        $server = Server::query()->where('team_id', $instance->team_id)->whereKey($volumes[0]->server_id)->first();
+        // One kept on one server decides; of the others any server will do.
+        $pinned = array_find($volumes, static fn (Volume $volume): bool => $volume->server_id !== null) ?? $volumes[0];
+        $server = $pinned->taskServer();
 
         if (! $server instanceof Server) {
             throw DomainRuleViolation::conflict('The server that holds this service’s volumes is gone.');
@@ -104,7 +106,7 @@ final class CommandPlacement
         $mounts = [];
 
         foreach ($volumes as $volume) {
-            if ($volume->server_id === $server->id) {
+            if ($volume->isOn($server->id)) {
                 $mounts[] = new RunOnceMount($volume->public_id, $spec->volumes[$volume->public_id]->mountPath ?? $volume->mount_path);
             }
         }

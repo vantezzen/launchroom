@@ -107,35 +107,42 @@ func WorkloadContainers(cs []Container) map[state.WorkloadID]Container {
 type VolumeOwner struct {
 	Service     state.ServiceID
 	Environment state.EnvironmentID
-	// Exact refuses a volume that records no owner. Without it, a prepared
-	// volume (created before its service runs here, for a move: docs/14
-	// §13.2, D73) is accepted.
-	Exact bool
 }
 
 // CheckServiceVolume reports why v is not service volume id of owner. A
 // system volume, or a name outside the per-service grammar, never is (a
 // compromised control plane must not reach Caddy's ACME keys or BuildKit
-// state through a mount, a backup or volume access). A zero owner checks the
-// id only.
+// state through a mount, a backup or volume access). A volume that records no
+// owner was created before its service ran here (for a move or on a second
+// server: docs/14 §13.2) and can't get the labels later: its id decides. A zero
+// owner checks the id only.
 func CheckServiceVolume(v Volume, id state.VolumeID, owner VolumeOwner) error {
 	l := v.Labels
 	switch {
 	case l[names.LabelSystem] != "" || policy.CheckVolumeName(state.HostName(v.Name)) != nil:
 		return fmt.Errorf("volume %s is not a service volume", v.Name)
+	case names.ReStorageVolume.MatchString(v.Name):
+		return fmt.Errorf("volume %s stands for a whole storage", v.Name)
 	case l[names.LabelVolume] != string(id):
 		return fmt.Errorf("volume %s carries the id %q, not %s", v.Name, l[names.LabelVolume], id)
 	case owner.Service == "":
 		return nil
 	}
 	svc, env := l[names.LabelService], l[names.LabelEnvironment]
-	if svc == "" && env == "" && !owner.Exact {
+	switch {
+	case v.Ownerless():
 		return nil
-	}
-	if svc != string(owner.Service) || env != string(owner.Environment) {
+	case svc != "" && svc != string(owner.Service) || env != "" && env != string(owner.Environment):
 		return fmt.Errorf("volume %s belongs to another service", v.Name)
+	case svc == "" || env == "":
+		return fmt.Errorf("volume %s records only a part of its owner", v.Name)
 	}
 	return nil
+}
+
+// Ownerless reports whether the volume records neither a service nor an environment.
+func (v Volume) Ownerless() bool {
+	return v.Labels[names.LabelService] == "" && v.Labels[names.LabelEnvironment] == ""
 }
 
 // VolumeUsers returns the containers of cs that mount the named volume.

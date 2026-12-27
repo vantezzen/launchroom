@@ -47,15 +47,15 @@ use Illuminate\Support\Facades\DB;
  * advisory becomes known exploited. Missing data never resolves anything:
  * withdrawn advisories and versions that left the live image do.
  *
- * Levels (D140): "Act now" (`action_needed`), "Fixing automatically" when an
+ * Levels (D140): "Action needed" (`action_needed`), "Fixing automatically" when an
  * automatic security fix covers the finding (AutoFix: expected, or a
- * pending `security_patches` row), else "Worth knowing". Findings that
- * newly became "Act now" (also when their automatic fix failed) are
+ * pending `security_patches` row), else "Other findings". Findings that
+ * newly became "Action needed" (also when their automatic fix failed) are
  * investigated once automatically; the alert of their package (one per
  * thing to fix, D107) is raised when the investigation finishes (so the
  * notification carries its result), or right away when no investigation
  * can run. A failed automatic fix notifies once per package. Alerts of
- * packages without an open "Act now" finding or a failed fix resolve.
+ * packages without an open "Action needed" finding or a failed fix resolve.
  * Idempotent; one team at a time under an advisory lock.
  */
 final readonly class EvaluateSecurityFindings
@@ -185,7 +185,7 @@ final readonly class EvaluateSecurityFindings
      * @param  list<array{component: array{ecosystem: string, name: string, version: string, kind: string, scope: string, presence: string, direct: bool, osv_ecosystem: string, osv_name: string, ids: list<string>}, key: string, group: array{ids: list<string>, severity: Severity, score: float|null, vector: string|null, fixed: list<string>, cves: list<string>, cwes: list<string>}, kev: array<string, string>}>  $pending
      * @param  array<int, true>  $seen  ids of the instance's findings matched so far
      * @param  array<string, array{status: SecurityPatchStatus, started: CarbonImmutable, to: string}>  $patches
-     * @return list<int> findings that newly became open "Act now" findings
+     * @return list<int> findings that newly became open "Action needed" findings
      */
     private function flush(int $teamId, array $instance, array $pending, array &$seen, ?string $domain, array $patches, CarbonImmutable $now): array
     {
@@ -263,7 +263,7 @@ final readonly class EvaluateSecurityFindings
 
     /**
      * Creates, reopens or refreshes one finding. Returns its id and whether
-     * it newly became an open "Act now" finding; a finding whose only change
+     * it newly became an open "Action needed" finding; a finding whose only change
      * is `last_seen_at` isn't saved but added to `$touched`.
      *
      * @param  array{instance: int, project: int, environment: int, deployment: int, inventory_id: int, built: bool, dockerfile: bool, security_updates: bool, environment_kind: string, lockfiles: list<array{path: string, kind: string}>}  $instance
@@ -387,7 +387,7 @@ final readonly class EvaluateSecurityFindings
             return [$finding->id, $verdict->level === FindingLevel::ActionNeeded];
         }
 
-        // "Worth knowing" or "Fixing automatically" that becomes "Act now"
+        // "Other findings" or "Fixing automatically" that becomes "Action needed"
         // (an automatic fix failed) notifies again.
         $escalates = $finding->level !== FindingLevel::ActionNeeded && $verdict->level === FindingLevel::ActionNeeded;
         $rose = $finding->level === FindingLevel::WorthKnowing && $verdict->level === FindingLevel::ActionNeeded;
@@ -485,7 +485,7 @@ final readonly class EvaluateSecurityFindings
         }
 
         // A failed automatic fix notifies once per package (D140, §10): in
-        // the package's "Act now" alert when it has one, else on its own.
+        // the package's "Action needed" alert when it has one, else on its own.
         $failed = SecurityPatch::query()
             ->where('team_id', $teamId)
             ->where('status', SecurityPatchStatus::Failed->value)
@@ -504,7 +504,7 @@ final readonly class EvaluateSecurityFindings
                 ->exists());
         }
 
-        // Packages that still need someone: "Act now", or an open finding
+        // Packages that still need someone: "Action needed", or an open finding
         // whose automatic fix failed.
         $urgent = SecurityFinding::query()
             ->where('team_id', $teamId)

@@ -39,7 +39,7 @@ final class ConfirmEmailChangeNotification extends Notification implements Shoul
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Confirm your new launchroom e-mail address')
+            ->subject('Confirm your new launchroom email address')
             ->line("Open this link while signed in as {$this->name} to use this address for launchroom.")
             ->action('Confirm the address', $this->url)
             ->line('The link works for 60 minutes. If you didn’t ask for this, ignore this message.');

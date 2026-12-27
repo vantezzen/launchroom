@@ -1,7 +1,12 @@
 import { Ban, Cpu, Globe, Hammer, Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Section } from '@/components/patterns/section';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { formatBytes, formatEstimate } from '@/lib/format';
+
+type PlanItem = App.Data.Moves.MovePlanItemData;
 
 function Note({
     icon,
@@ -30,9 +35,19 @@ function Note({
 
 /**
  * What a move does (docs/14 §13.2): what stops it, what to know, the
- * services without downtime and the ones that stop briefly.
+ * services without downtime and the ones that stop while their data is
+ * copied, each for how long. `onLeaveOut` lets one stay for now.
  */
-export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
+export function MovePlanView({
+    plan,
+    onLeaveOut,
+    onCheckAgain,
+}: {
+    plan: App.Data.Moves.MovePlanData;
+    onLeaveOut?: (item: PlanItem, out: boolean) => void;
+    /** Loads the plan again, after a registry didn’t answer. */
+    onCheckAgain?: () => void;
+}) {
     const stateless = plan.items.filter((item) => item.kind === 'stateless');
     const stateful = plan.items.filter((item) => item.kind !== 'stateless');
     const target = plan.target?.name ?? 'the new server';
@@ -59,6 +74,16 @@ export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
                             {blocker}
                         </Note>
                     ))}
+                    {plan.checkAgain && onCheckAgain && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="self-start"
+                            onClick={onCheckAgain}
+                        >
+                            Try again
+                        </Button>
+                    )}
                     {plan.platformTo !== null && (
                         <Note
                             icon={
@@ -142,8 +167,8 @@ export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
 
             {stateful.length > 0 && (
                 <Section
-                    title="Stops briefly"
-                    description="One at a time, the apps stop while their data is copied, then start again on the new server."
+                    title="Stops while it’s copied"
+                    description={`One at a time. Each one is down for its whole copy, then starts on ${target}.`}
                 >
                     {
                         <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
@@ -152,24 +177,38 @@ export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
                                     key={item.instanceId}
                                     className="flex flex-col gap-1 px-5 py-4"
                                 >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="min-w-0 type-body break-words">
-                                            {item.name}
-                                        </span>
-                                        <span className="type-small tabular-nums">
-                                            {item.downtimeSeconds === null
-                                                ? 'Down for a few minutes'
-                                                : `Down ${formatEstimate(item.downtimeSeconds)}`}
-                                        </span>
+                                    <div className="flex items-start justify-between gap-4">
+                                        <div className="flex min-w-0 flex-col gap-1">
+                                            <span className="type-body break-words">
+                                                {item.name}
+                                            </span>
+                                            <span className="type-small tabular-nums">
+                                                {item.downtimeSeconds === null
+                                                    ? 'Downtime not known'
+                                                    : `Down ${formatEstimate(item.downtimeSeconds)}`}
+                                            </span>
+                                        </div>
+                                        {onLeaveOut &&
+                                            item.volumes.length > 0 && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    aria-label={`Leave ${item.name} out`}
+                                                    onClick={() =>
+                                                        onLeaveOut(item, true)
+                                                    }
+                                                >
+                                                    Leave out
+                                                </Button>
+                                            )}
                                     </div>
                                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 type-small text-muted-foreground">
                                         <span>{item.engine ?? 'Files'}</span>
                                         <span>
                                             {item.expectedBytes === null
                                                 ? 'size unknown'
-                                                : formatBytes(
-                                                      item.expectedBytes,
-                                                  )}
+                                                : `${formatBytes(item.expectedBytes)} to copy`}
                                         </span>
                                         {item.rebuild && (
                                             <RebuildBadge
@@ -179,13 +218,52 @@ export function MovePlanView({ plan }: { plan: App.Data.Moves.MovePlanData }) {
                                     </span>
                                     {item.stops.length > 0 && (
                                         <span className="type-small text-muted-foreground">
-                                            Stops: {item.stops.join(', ')}
+                                            Stops with it:{' '}
+                                            {item.stops.join(', ')}
                                         </span>
                                     )}
                                 </li>
                             ))}
                         </ul>
                     }
+                </Section>
+            )}
+
+            {plan.leftOut.length > 0 && (
+                <Section
+                    title={`Stays on ${plan.source.name}`}
+                    description={`These keep running there. Move them later, before you retire ${plan.source.name}.`}
+                >
+                    <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-card">
+                        {plan.leftOut.map((item) => (
+                            <li
+                                key={item.instanceId}
+                                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3"
+                            >
+                                <span className="flex min-w-0 flex-col gap-0.5">
+                                    <span className="type-body break-words">
+                                        {item.name}
+                                    </span>
+                                    <span className="type-small text-muted-foreground">
+                                        {item.engine ?? 'Files'}
+                                        {item.expectedBytes !== null &&
+                                            `, ${formatBytes(item.expectedBytes)}`}
+                                    </span>
+                                </span>
+                                {onLeaveOut && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        aria-label={`Move ${item.name} too`}
+                                        onClick={() => onLeaveOut(item, false)}
+                                    >
+                                        Move too
+                                    </Button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
                 </Section>
             )}
 
@@ -216,5 +294,49 @@ function RebuildBadge({ platform }: { platform: string | null }) {
             <Hammer aria-hidden="true" className="size-3" />
             Rebuilt for {platform ?? 'the new server'}
         </span>
+    );
+}
+
+/** Images that don’t say which processors they’re for: each named, accepted together. */
+export function AcceptImages({
+    images,
+    accepted,
+    onChange,
+}: {
+    images: string[];
+    accepted: boolean;
+    onChange: (accepted: boolean) => void;
+}) {
+    if (images.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex items-start gap-3">
+            <Checkbox
+                id="accept-images"
+                className="mt-0.5"
+                checked={accepted}
+                onCheckedChange={(checked) => onChange(checked === true)}
+            />
+            <Label
+                htmlFor="accept-images"
+                className="flex flex-col gap-1 font-normal"
+            >
+                <span className="type-body font-medium">
+                    {images.length === 1
+                        ? 'Move it anyway'
+                        : 'Move them anyway'}
+                </span>
+                {images.map((image) => (
+                    <span
+                        key={image}
+                        className="type-small text-muted-foreground"
+                    >
+                        {image}
+                    </span>
+                ))}
+            </Label>
+        </div>
     );
 }

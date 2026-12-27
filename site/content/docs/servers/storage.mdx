@@ -1,0 +1,238 @@
+---
+title: Storage
+description: Keep the data of databases and other services on attached disks or network storage, and move a service to another disk while it runs.
+---
+
+Every server keeps its services' data on its built-in disk. When that disk gets full, attach another disk or
+network storage and move a service there. **Storage** in the sidebar lists every disk launchroom uses, how full it is, how fast it
+is and which services keep their data on it.
+
+Click a disk to see everything on it. The page of a built-in disk also links to its server. With an attached disk or network
+storage, **Storage topology** below the cards shows which server uses which storage and whether it is connected.
+
+## What you need
+
+- A Linux server with Docker 26 or newer. The Storage page says which servers need an update.
+- A disk of the server, for example a block storage volume from your provider or a USB drive, or network storage
+  that offers NFS 4.1 or 4.2.
+- The owner or admin role in the team. Everyone else can look.
+
+Storage isn't available with [rootless Docker](/docs/servers/rootless-docker) or on [a Mac](/docs/servers/macos).
+
+## Add a disk
+
+There are step-by-step guides for [Hetzner](/docs/servers/storage-hetzner),
+[DigitalOcean](/docs/servers/storage-digitalocean), [AWS](/docs/servers/storage-aws), [Azure](/docs/servers/storage-azure),
+[Google Cloud](/docs/servers/storage-google-cloud), [OVHcloud](/docs/servers/storage-ovh),
+[Vultr](/docs/servers/storage-vultr) and [every other server](/docs/servers/storage-other).
+
+Attach the disk at your provider or plug it in. It shows up on the **Storage** page within a minute. What you can do
+depends on what is on it:
+
+| On the disk | What launchroom does |
+|---|---|
+| Nothing | Formats it with ext4 after you type the disk's name. |
+| Files, on ext4, xfs or btrfs | Uses it as it is and puts its data in a folder named `launchroom`. Your files stay. The disk doesn't have to be mounted. |
+| Data of this launchroom | Uses it again with that data. |
+| The system, partitions in use, RAID, swap or another filesystem | Nothing. The page says why. |
+
+<Callout type="warn" title="Temporary disks">
+Some providers include a local disk that they empty when the server stops. launchroom refuses the ones it recognises. If
+it can't tell, it asks you to confirm that yours keeps its data.
+</Callout>
+
+launchroom finds a disk by its filesystem ID, not by a name like `/dev/sdb`, so it still finds it when the names change
+after a restart. It adds nothing to `/etc/fstab`.
+
+## Add network storage
+
+launchroom connects to network storage over NFS, for example a NAS at home or a file service of your provider.
+
+1. On the storage, turn on NFS and allow your server to read and write a folder. Turn off user mapping for it, often
+   called `no_root_squash` or "no mapping": services need files with their own owners.
+2. On the **Storage** page, click **Add storage**, pick **Network storage** and enter the address and the folder. Names,
+   IPv4 and IPv6 work. **More options** has the port and the NFS version.
+3. Click **Connect**. Your server looks for the storage and tries writing to the folder.
+
+launchroom keeps its data in a folder named `launchroom` there and leaves everything else alone. More servers can use the
+same storage: open its page and click **Connect another server**. Each service gets a folder of its own.
+
+Give the storage a fixed address, for example with a reservation in your router. See
+[When the address changes](#when-the-address-changes).
+
+Network storage suits files and backups. Databases work on it, but they are slower and stop working while the network is
+away, so launchroom warns you first. With NFS 4.1, or when the storage doesn't support extended attributes,
+[Buckets](/docs/databases/buckets) can't use it.
+
+<Callout type="warn" title="Public addresses">
+NFS as launchroom uses it has no password and no encryption. Keep the storage in a private network with your servers. If
+you enter a public address, launchroom asks you to confirm it. Then allow only your server's address on the storage.
+</Callout>
+
+An address from Tailscale only works while your servers don't share
+launchroom's [private network](/docs/how-it-works/mesh), because both use the same range. launchroom warns you
+before that happens. Use the storage's address in your local network instead.
+
+### Windows shares and other kinds
+
+For SMB and everything else that isn't NFS, mount the share on the server first, outside the system's folders, for
+example at `/mnt/nas`. Then it shows up on the **Storage** page.
+
+### When the storage doesn't answer
+
+Its page shows **Doesn't answer** and you get an [alert](/docs/observability/alerts). Services on it wait and go on by
+themselves once it is back. Until then:
+
+- A service on it may not stop, not even when you click **Stop**. It stops once the storage is back.
+- Other apps on the same server can hang if they write all disks at once with `sync`, because that waits for the network
+  storage too.
+
+### When the address changes
+
+To give the storage a new address, plan it:
+
+1. Stop every service with data on it.
+2. Change the address on the storage.
+3. If launchroom has the old address, open the storage's page and click **Change address**. If it has a name, wait until
+   the name leads to the new address.
+4. Start the services again.
+
+If the address changed while services were running, the server keeps waiting for the old one, and restarting a service
+doesn't help. The page then shows both addresses. Give the storage its old address back, or restart the server.
+
+## Speed
+
+launchroom tests a storage once after you add it. **Test speed** on its page runs the test again, which takes about 20
+seconds. The rating is about databases:
+
+- **Fast**: databases with a lot of traffic.
+- **Good**: files and most databases.
+- **Slow**: files and backups.
+
+It comes from small reads and the time a saved write takes, and the worse of the two counts. A network share can copy
+large files fast and still be slow for a database.
+
+## Pick a storage for a new service
+
+When a server has more than its built-in disk, **Add a database** and the other forms that keep data ask where it goes.
+Choosing a storage also chooses its server. Without a choice the first deploy picks a server and uses its built-in disk.
+
+## When a disk fills up
+
+If one service takes much of a disk that is filling up, launchroom suggests what to do about it: clean up the database, move
+the service to another storage of the server, or add a disk. The suggestion is on the **Storage** page, the disk's page, the server's page and in
+the service's **Settings → Volumes**. Nothing moves until you start it. **Dismiss** hides the suggestion until the disk or the
+service has clearly grown.
+
+## Move a service to another storage
+
+Open the service's **Settings → Volumes** and click **Move to another storage**, or click **Move** next to it on the page
+of its disk. Each storage shows its speed and how
+much stays free after the move, and the dialog estimates how long the copy takes and how long the service is down. If
+the service has several volumes, choose which ones move.
+
+1. **Copy**: the service keeps running while its data is copied. Changes made meanwhile are copied in further rounds.
+2. **Last changes**: the service stops, the last changes are copied, and launchroom compares both sides.
+3. **Start**: the service starts on the new storage.
+
+launchroom reads back everything it writes. If the new disk returns something else, the move ends and the service stays
+on the old storage. Check that disk for errors before you use it again.
+
+The service is down from a few seconds to several minutes, depending on how much it writes. Files that changed during the copy are copied again as a
+whole, and databases keep their tables in files of up to 1 GB, so a few writes in many places can mean copying most of
+the data a second time. After each round launchroom knows how long the last one will take. If that is over two minutes
+and at least twice what the dialog said, the service keeps running and the move asks you first. You also get an alert.
+**Stop and move** copies the data once more and then goes on. A time with fewer writes makes the downtime shorter.
+
+You can cancel until the service switches over. If anything fails before that, it goes back to running where it was. If
+it doesn't start on the new storage, the page offers to go back. Anything written after the switch is then only on the
+new storage.
+
+Apps that use a database can't reach it while it is stopped. Deployments of the service wait until the move is over.
+
+### Delete the old copy
+
+The data on the old disk stays until you delete it, so the move frees no space until then. Check that everything works
+and click **Delete** next to it. Old copies are listed on the storage's page. An old copy gets no new changes, so it
+doesn't replace [backups](/docs/databases/backups).
+
+## Move a disk to another server
+
+Everything on the disk moves with it, and nothing is copied. Both servers need the current version of launchroom.
+
+1. Open the disk's page, click **Move to another server** and pick the server. launchroom prepares it while your services
+   keep running.
+2. The services stop. When the page says so, detach the disk at your provider and attach it to the other server.
+3. launchroom finds the disk there, checks its data and starts the services.
+
+You can cancel until the services start on the other server. Attach the disk to the old server again and they continue there.
+
+A service on network storage that both servers use moves the same way from its **Settings → Volumes**, without the second
+step.
+
+### When the old server is gone
+
+The project and the server's page offer **Start it on another server** when the data is on network storage that another
+server uses too, and **Move the disk to another server** when it is on a disk. For the disk, detach it at your provider and
+attach it to the other server. You don't need a backup for either.
+
+If the old server doesn't answer, launchroom asks you to make sure that it is off. Check that at your provider. Two
+servers writing the same database damage it. If a server comes back with a database that has moved, launchroom stops the
+database there.
+
+### Copies of a disk
+
+A disk restored from a snapshot looks the same as its original. launchroom says which one is in use and starts nothing on
+the copy. While the original works on its server, you can click **Use as a separate storage** to keep both.
+
+## Use one volume on several servers
+
+A service with a volume runs as one replica, unless the volume is on network storage and you allow more. Open
+**Settings → Volumes**, pick **Use on several servers** in the volume's menu, then raise the number of replicas.
+
+All replicas read and write the same files at the same time. That usually works for uploads and generated files.
+[Buckets](/docs/databases/buckets) are the safer choice for uploads.
+
+<Callout type="warn" title="Not for databases">
+SQLite files, and anything that expects to be the only one writing, get damaged. launchroom refuses managed databases. It
+doesn't recognise a database in an image of your own, so don't turn this on for one.
+</Callout>
+
+Backups can't pause the service while several servers use the volume. To go back, scale to one replica and pick **Use on
+one server**.
+
+## Restores and other servers
+
+[Restoring a backup](/docs/databases/restore-and-disaster-recovery), [replacing a server](/docs/servers/replace-a-server)
+and [moving to a new server](/docs/migrate/move-to-a-new-server) ask where the data goes when there is more than one
+place. launchroom checks that it fits before anything stops. Copies and database upgrades stay on the storage the
+service uses.
+
+When a dashboard is [restored from a backup](/docs/databases/restore-and-disaster-recovery) that is older than a move, a
+service's data can be in two places. launchroom then doesn't start the service, shows the size of both and when each last
+changed, and asks you which one is current.
+
+## When a disk goes missing
+
+The storage shows **Missing** and launchroom sends an [alert](/docs/observability/alerts). Services that need the disk
+wait for it and start by themselves once it is back. Their status says **Waiting for** and the disk's name. launchroom
+never starts them on an empty folder instead, and it keeps their old copies until the disk is back.
+
+## Take a disk out
+
+Move its services and delete its old copies first. Then open its page, click **Disconnect** and wait until it says
+**Safe to disconnect**. The files stay on the disk. **Remove** in the menu also takes it off the list, and you can add it
+again later.
+
+## Limits
+
+- **Move to another storage** stays on one server. For another server, move the disk or see
+  [Move to a new server](/docs/migrate/move-to-a-new-server).
+- An attached disk belongs to one server at a time.
+
+## Next steps
+
+<Cards>
+  <Card title="Managed databases" href="/docs/databases/managed-databases" description="Engines, versions and where a database runs." />
+  <Card title="Server performance" href="/docs/servers/server-performance" description="Test the server's own CPU and disk." />
+</Cards>

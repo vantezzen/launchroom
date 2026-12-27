@@ -101,7 +101,7 @@ function TestingStep({
                 fallback={
                     <p className="type-small text-muted-foreground">
                         This takes longer than usual. The test keeps going; you
-                        can close this and check the storage card later.
+                        can close this and check its card later.
                     </p>
                 }
             />
@@ -178,7 +178,7 @@ function LaunchroomStep({
                 </p>
                 {options.length > 1 && (
                     <ChoiceTiles
-                        label="Storage for launchroom itself"
+                        label="Destination for launchroom itself"
                         columns={2}
                         value={from}
                         onChange={setFrom}

@@ -36,6 +36,7 @@ test('the shared invalid NodeStates are refused with the Go validator\'s paths',
     $files = glob(ProtocolSchemas::root().'/fixtures/v1/invalid/node-state.*.json') ?: [];
 
     expect($files)->not->toBeEmpty();
+    $missed = [];
 
     foreach ($files as $path) {
         $fixture = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
@@ -44,10 +45,12 @@ test('the shared invalid NodeStates are refused with the Go validator\'s paths',
             resolve(NodeStateValidator::class)->problems(json_encode($fixture['document'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)),
         );
 
-        foreach ($fixture['problems'] as $expected) {
-            expect($paths)->toContain($expected);
+        foreach (array_diff($fixture['problems'], $paths) as $expected) {
+            $missed[] = basename($path)." ({$fixture['enforcedBy']}): {$expected}";
         }
     }
+
+    expect($missed)->toBe([]);
 });
 
 test('problems name the top-level entry they belong to', function (): void {

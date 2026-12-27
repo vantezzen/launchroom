@@ -12,7 +12,7 @@ Create a token with only the access the job needs, usually **Deploy**, and store
 `LAUNCHROOM_TOKEN` in your CI.
 
 For CI, prefer a **robot token**: it belongs to the team rather than a person, so it keeps working when the person who
-set up CI leaves. Owners and admins create robot tokens in **Settings → Tokens & CLI**, under **For CI**, and can limit
+set up CI leaves. Owners and admins create robot tokens in **Settings → Tokens & CLI**, under **CI**, and can limit
 one to a project or a single service. See [Tokens](/docs/reference/api#tokens).
 
 A tool that can only call a URL, such as a headless CMS, doesn't need a token: give it a
@@ -39,7 +39,7 @@ jobs:
 
       - name: Deploy to launchroom
         id: launchroom
-        uses: vantezzen/launchroom/deploy/actions/launchroom@v0.1.7
+        uses: vantezzen/launchroom/deploy/actions/launchroom@v0.1.8
         with:
           url: https://launchroom.example.com
           token: ${{ secrets.LAUNCHROOM_TOKEN }}

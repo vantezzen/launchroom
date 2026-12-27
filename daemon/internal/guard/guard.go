@@ -82,6 +82,8 @@ type Options struct {
 	// HostInspection is the host switch for foreign reads (D143), from the
 	// guard's own environment only; zero: off.
 	HostInspection guardapi.HostInspectionStatus
+	// Storage is where the guard sees the server's disks (D170).
+	Storage StorageOptions
 	// Now is the guard's clock for the switch's expiry (default time.Now).
 	Now func() time.Time
 }
@@ -105,6 +107,7 @@ type Server struct {
 	o        Options
 	upstream *http.Client
 	execs    *execTable
+	probes   probePasses
 
 	mu  sync.Mutex
 	pol policy.Config
@@ -264,6 +267,8 @@ func (s *Server) serveStatus(w http.ResponseWriter) {
 	if s.hostInspectionOn() {
 		st.HostInspection = s.o.HostInspection
 	}
+	_, _, err := s.hostTable()
+	st.MountTable = err == nil
 	writeJSON(w, http.StatusOK, st)
 }
 

@@ -15,6 +15,7 @@ use App\Models\Variable;
 use App\Models\VariableTarget;
 use App\Models\Volume;
 use App\Services\Projects\ServiceProvisioner;
+use App\Services\Storage\StorageChoices;
 use App\Services\Variables\VariableStore;
 use Illuminate\Contracts\Database\Query\Builder;
 use SensitiveParameter;
@@ -35,6 +36,7 @@ final readonly class EnvironmentIntentCopier
     public function __construct(
         private ServiceProvisioner $provisioner,
         private VariableStore $variables,
+        private StorageChoices $storageChoices,
     ) {}
 
     /**
@@ -60,10 +62,10 @@ final readonly class EnvironmentIntentCopier
         return $instance;
     }
 
-    public function addVolume(ServiceInstance $instance, string $mountPath, VolumeConsistency $consistency = VolumeConsistency::Live): void
+    public function addVolume(ServiceInstance $instance, string $mountPath, VolumeConsistency $consistency = VolumeConsistency::Live, ?string $storage = null): void
     {
         if (! Volume::query()->where('service_instance_id', $instance->id)->where('mount_path', $mountPath)->whereNull('removed_at')->exists()) {
-            Volume::query()->create(['team_id' => $instance->team_id, 'service_instance_id' => $instance->id, 'mount_path' => $mountPath, 'backup_consistency' => $consistency]);
+            Volume::query()->create(['team_id' => $instance->team_id, 'service_instance_id' => $instance->id, 'mount_path' => $mountPath, 'backup_consistency' => $consistency, ...$this->storageChoices->columns($instance->team_id, $storage, $instance->service->kind)]);
         }
     }
 

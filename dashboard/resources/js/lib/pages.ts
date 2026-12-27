@@ -71,6 +71,9 @@ export const PAGE_NAMES = [
     'settings/tokens',
     'settings/updates',
     'setup',
+    'storage/built-in',
+    'storage/index',
+    'storage/show',
     'trace',
 ] as const;
 

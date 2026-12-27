@@ -1,0 +1,13 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "files can't be given to other users there",
+  "storageSetup": {
+    "action": "create",
+    "durationMs": 412,
+    "refusal": "owner",
+    "address": "192.168.1.20"
+  }
+}

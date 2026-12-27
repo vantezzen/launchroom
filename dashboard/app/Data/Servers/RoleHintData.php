@@ -8,7 +8,7 @@ use App\Enums\Servers\RoleHintTone;
 use Spatie\LaravelData\Data;
 
 /**
- * One contextual hint under "What should it do?" / "What this server does"
+ * One contextual hint under "Roles"
  * (docs/08 §14), from App\Support\Servers\RoleHints.
  */
 final class RoleHintData extends Data

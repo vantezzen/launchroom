@@ -57,6 +57,7 @@ const item = (
         mountPath: null,
         engine: 'postgres',
         engineVersion: '17',
+        storage: null,
         projectName: 'shop',
         environmentName: 'production',
         state,
@@ -89,7 +90,7 @@ test('hero: everything backed up, with last and next', () => {
     );
 });
 
-test('hero: what needs you is named', () => {
+test('hero: what needs attention is named', () => {
     expect(
         heroTitle(
             summary({
@@ -99,7 +100,7 @@ test('hero: what needs you is named', () => {
             }),
             now,
         ),
-    ).toBe('orders-db needs you. 2 of 3 are backed up.');
+    ).toBe('orders-db needs attention. 2 of 3 are backed up.');
     expect(
         heroTitle(
             summary({
@@ -112,7 +113,7 @@ test('hero: what needs you is named', () => {
             }),
             now,
         ),
-    ).toBe('2 backups need you. 1 of 3 are backed up.');
+    ).toBe('2 backups need attention. 1 of 3 are backed up.');
 });
 
 test('hero: first backups ahead and running', () => {
@@ -145,6 +146,9 @@ test('group summary names the worst state', () => {
 
 test('row lines', () => {
     expect(itemDetail(item('ok'))).toBe('Postgres 17, production');
+    expect(itemDetail(item('ok', { storage: 'data-disk' }))).toBe(
+        'Postgres 17, production, on data-disk',
+    );
     expect(
         itemDetail(
             item('ok', {
@@ -284,7 +288,7 @@ const blocked = (code: string, message: string) =>
         disabled: { code, message, fixLabel: null, fixHref: null },
     }) as unknown as BackupItem['backUp'];
 
-test('needs you: failures first, then overdue, then first backups that can’t run', () => {
+test('needs attention: failures first, then overdue, then first backups that can’t run', () => {
     const items = [
         item('ok', {
             id: 'ok',

@@ -8,6 +8,7 @@ use App\Broadcasting\ServiceActivityTopic;
 use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Events\Broadcasts\BackupsChanged;
 use App\Events\Broadcasts\ServiceActivityChanged;
@@ -49,6 +50,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $server_id
  * @property int|null $actor_id
  * @property string|null $batch_id "Back up everything now": the runs started together
+ * @property FileDetailsMissing|null $details_missing why its files came without their extended attributes
  * @property string|null $error
  * @property Carbon|null $heartbeat_at control-plane runs: last sign of life of the worker running it
  * @property int|null $progress_bytes control-plane runs: bytes of the dump stored so far
@@ -222,6 +224,7 @@ final class BackupRun extends Model
             'subject' => BackupSubject::class,
             'reason' => BackupReason::class,
             'status' => BackupRunStatus::class,
+            'details_missing' => FileDetailsMissing::class,
             'size_bytes' => 'integer',
             'added_bytes' => 'integer',
             'duration_ms' => 'integer',

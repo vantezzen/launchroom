@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Routing;
 
 use App\Enums\EnvironmentKind;
+use App\Enums\Moves\ServerMoveScope;
 use App\Enums\Transfers\TransferDirection;
 use App\Models\Backups\RestoreRun;
 use App\Models\Connection;
@@ -24,6 +25,7 @@ use App\Models\Security\WafExclusion;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
@@ -201,7 +203,15 @@ final class RouteScope
      */
     public static function move(Server $server, ServerMove $move): ServerMove
     {
-        abort_unless($move->source_server_id === $server->id, 404);
+        abort_unless($move->source_server_id === $server->id && $move->scope === ServerMoveScope::Server, 404);
+
+        return $move;
+    }
+
+    /** Whole server moves have their own pages. */
+    public static function handover(ServerMove $move): ServerMove
+    {
+        abort_if($move->scope === ServerMoveScope::Server, 404);
 
         return $move;
     }
@@ -298,5 +308,13 @@ final class RouteScope
         abort_unless($transfer->direction === TransferDirection::Upload, 404);
 
         return $transfer;
+    }
+
+    /** The move of $instance's data between storages (D170). */
+    public static function storageMove(ServiceInstance $instance, StorageMove $move): StorageMove
+    {
+        abort_unless($move->service_instance_id === $instance->id, 404);
+
+        return $move;
     }
 }

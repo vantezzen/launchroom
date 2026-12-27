@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Servers;
 
 use App\Actions\Servers\ReplaceServer;
+use App\Actions\Servers\RestoreLeftOut;
 use App\Data\Servers\ReplaceServerData;
+use App\Data\Servers\RestoreLeftOutData;
+use App\Data\Storage\StorageStepInput;
 use App\Http\Controllers\Controller;
 use App\Http\Toast;
 use App\Models\Server;
 use App\Models\User;
 use App\Queries\ServerReplacementPage;
+use App\Queries\Storage\StorageSteps;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -36,9 +41,28 @@ final class ServerReplacementController extends Controller
     {
         Gate::authorize('replace', $server);
         $replacement = $server->onlineTeammate($data->replacement, 'replacement');
-        $replace->handle($server, $replacement, $data->restore, $user, $this->auditActor($request, $user));
+        $replace->handle($server, $replacement, $data->restore, $user, $this->auditActor($request, $user), places: $data->places, confirmed: $data->confirmed, sourceOff: $data->sourceOff);
 
         Toast::success("{$replacement->name} is taking over from {$server->name}.");
+
+        return to_route('servers.replace', $server);
+    }
+
+    /** Where the data goes on the server that takes over (D170). */
+    public function storage(Server $server, StorageStepInput $input, #[CurrentUser] User $user, StorageSteps $steps): JsonResponse
+    {
+        Gate::authorize('replace', $server);
+        $new = $server->replacedBy ?? $server->onlineTeammate((string) $input->target, 'target');
+
+        return response()->json($steps->replace($server, $new, $input->places, $input->restore, $user));
+    }
+
+    /** Brings back services that were left out of the replacement. */
+    public function leftOut(Request $request, Server $server, RestoreLeftOutData $data, #[CurrentUser] User $user, RestoreLeftOut $restore): RedirectResponse
+    {
+        Gate::authorize('replace', $server);
+        $replacement = $restore->handle($server, $user, $this->auditActor($request, $user), $data->places, $data->confirmed);
+        Toast::success("Restoring to {$replacement->newServer->name}.");
 
         return to_route('servers.replace', $server);
     }

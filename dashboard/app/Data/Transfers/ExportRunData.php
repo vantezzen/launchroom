@@ -8,6 +8,7 @@ use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ExportRunStatus;
 use App\Enums\Transfers\ExportSource;
 use App\Models\Transfers\DataExportRun;
+use App\Support\Backups\FileDetailsWords;
 use Spatie\LaravelData\Data;
 
 /**
@@ -31,11 +32,13 @@ final class ExportRunData extends Data
         public ?string $createdAt,
         public ?string $readyAt,
         public ?string $expiresAt,
+        /** Said when its files came without their extended attributes (docs/14 §9.12). */
+        public ?string $details = null,
     ) {}
 
     public static function fromRun(DataExportRun $run): self
     {
-        $run->loadMissing(['volume', 'transfer']);
+        $run->loadMissing(['volume', 'transfer', 'serviceInstance.service']);
         $transfer = $run->transfer;
 
         return new self(
@@ -53,6 +56,7 @@ final class ExportRunData extends Data
             $run->created_at?->toIso8601String(),
             $run->ready_at?->toIso8601String(),
             $run->status === ExportRunStatus::Ready ? $transfer?->expires_at->toIso8601String() : null,
+            FileDetailsWords::without($run->details_missing, $run->serviceInstance, 'download'),
         );
     }
 }

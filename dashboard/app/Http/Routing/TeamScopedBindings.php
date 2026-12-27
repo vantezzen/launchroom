@@ -16,6 +16,7 @@ use App\Models\Imports\ImportSource;
 use App\Models\Membership;
 use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
+use App\Models\Moves\VolumeTakeover;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServerEnrollment;
@@ -69,6 +70,7 @@ final class TeamScopedBindings
         'revision' => EnvironmentRevision::class,
         'volume' => Volume::class,
         'move' => ServerMove::class,
+        'storageTakeover' => VolumeTakeover::class,
         'importSource' => ImportSource::class,
         'importRun' => ImportRun::class,
         'importItem' => ImportRunItem::class,

@@ -46,6 +46,8 @@ type Options struct {
 	// Containers and Stats read workload usage (nil: no workload metrics).
 	Containers Containers
 	Stats      docker.StatsOps
+	// Own reads launchroom's own compose containers (nil: left out).
+	Own docker.OwnOps
 	// OnMinute is called after a minute was completed (e.g. kick a report).
 	OnMinute func()
 	Interval time.Duration
@@ -112,6 +114,7 @@ func (c *Collector) Sample(ctx context.Context) {
 	h := c.sampleHost(ctx, now)
 	w := c.sampleWorkloads(ctx, now)
 	h.buildCPU = w.buildCPU
+	h.components = w.components
 	c.mu.Lock()
 	completed := c.rollLocked(now)
 	c.addHostLocked(now, h)
@@ -164,6 +167,7 @@ type hostAcc struct {
 	samples                     int
 	cpu, steal, iowait, load    avg
 	buildCPU                    avg
+	components                  map[state.SystemComponent]*componentAcc
 	memUsed, memTotal           avg
 	diskUsed, diskTotal, rx, tx avg
 }
@@ -251,19 +255,20 @@ func (a *hostAcc) sample() (state.HostMetricSample, bool) {
 		MemUsedMB:     a.memUsed.int(), MemTotalMB: a.memTotal.int(),
 		DiskUsedMB: a.diskUsed.int(), DiskTotalMB: a.diskTotal.int(),
 		NetRxBps: a.rx.int(), NetTxBps: a.tx.int(),
+		Components: componentSamples(a.components, a.cpu.n, a.memUsed.n),
 	}
 	if s.CPUPct != nil && *s.CPUPct > 100 {
 		v := 100.0
 		s.CPUPct = &v
 	}
-	ok := s.CPUPct != nil || s.BuildCPUCores != nil || s.Load1 != nil || s.MemUsedMB != nil || s.DiskUsedMB != nil || s.NetRxBps != nil
+	ok := s.CPUPct != nil || s.BuildCPUCores != nil || len(s.Components) > 0 || s.Load1 != nil || s.MemUsedMB != nil || s.DiskUsedMB != nil || s.NetRxBps != nil
 	return s, ok
 }
 
 func (c *Collector) addHostLocked(now time.Time, h hostReading) {
 	minute := now.Truncate(time.Minute)
 	if c.hostAcc == nil {
-		c.hostAcc = &hostAcc{minute: minute}
+		c.hostAcc = &hostAcc{minute: minute, components: map[state.SystemComponent]*componentAcc{}}
 	}
 	a := c.hostAcc
 	a.samples++
@@ -271,6 +276,15 @@ func (c *Collector) addHostLocked(now time.Time, h hostReading) {
 	a.steal.add(h.stealPct)
 	a.iowait.add(h.iowaitPct)
 	a.buildCPU.add(h.buildCPU)
+	for part, r := range h.components {
+		p := a.components[part]
+		if p == nil {
+			p = &componentAcc{}
+			a.components[part] = p
+		}
+		p.cpu.add(r.cores)
+		p.mem.add(r.memMB)
+	}
 	a.load.add(h.load1)
 	a.memUsed.add(h.memUsed)
 	a.memTotal.add(h.memTotal)

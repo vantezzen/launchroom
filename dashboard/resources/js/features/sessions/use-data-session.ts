@@ -226,6 +226,7 @@ export function useDataSession(ref: ServiceRef, onEnded: () => void) {
                         op,
                         status: 'error',
                         message: 'No answer from the server in time.',
+                        timedOut: true,
                         durationMs: 0,
                     });
                 }, RESULT_TIMEOUT_MS);

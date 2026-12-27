@@ -8,7 +8,7 @@ import { clockTime, memoryAmount, memoryText } from './hibernation';
 
 /**
  * The server's memory freed by hibernation (docs/24 §13.5): one line in
- * "What runs here" ("Hibernation frees about 1.2 GB") with the services
+ * "Services" ("Hibernation frees about 1.2 GB") with the services
  * in a sheet, and the service that could hibernate as one quiet line.
  */
 export function ServerHibernationLine({
@@ -54,7 +54,7 @@ export function ServerHibernationLine({
             <SidePanel
                 open={open}
                 onOpenChange={setOpen}
-                title="Hibernating here"
+                title="Hibernating services"
                 description={`Their memory, ${memoryText(hibernation.freedMb)}, is free for other services. Each wakes on its next request.`}
             >
                 <SheetSection>

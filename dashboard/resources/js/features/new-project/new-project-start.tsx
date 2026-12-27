@@ -97,7 +97,7 @@ export function NewProjectStart({
                         id="new-project-title"
                         className="text-center type-display sm:text-[36px] sm:leading-[42px]"
                     >
-                        Deploy something new
+                        New project
                     </h1>
                     {needsServer(readiness) && readiness && (
                         <NoServerNotice readiness={readiness} />

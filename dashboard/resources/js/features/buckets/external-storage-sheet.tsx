@@ -125,7 +125,7 @@ export function ExternalStorageSheet({
             onOpenChange={onOpenChange}
             size="lg"
             media={<Logo kind={preset.logo} size={32} decorative />}
-            title="Keep the files at a provider"
+            title="Use an external provider"
             description={`For ${settings.environmentName}. Apps get the same variables, pointing at the provider.`}
             footer={
                 <div className="flex flex-wrap items-center justify-end gap-2">

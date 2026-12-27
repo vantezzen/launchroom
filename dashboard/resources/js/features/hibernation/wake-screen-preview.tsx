@@ -5,15 +5,15 @@ export type WakeScreenState = 'waking' | 'slow' | 'refused';
 
 const TEXT: Record<WakeScreenState, { title: string; body: string }> = {
     waking: {
-        title: 'This app is waking up',
-        body: 'It was hibernating while nobody used it. The page opens by itself in a few seconds.',
+        title: 'Starting up',
+        body: 'This takes a few seconds.',
     },
     slow: {
-        title: 'This app is waking up',
-        body: 'Still starting. Larger apps can take up to a minute.',
+        title: 'Starting up',
+        body: 'Still starting. Larger sites can take up to a minute.',
     },
     refused: {
-        title: 'This app can’t start right now',
+        title: 'This site can’t start right now',
         body: 'Its server is short on memory. Try again in a few minutes.',
     },
 };

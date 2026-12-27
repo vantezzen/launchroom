@@ -61,7 +61,7 @@ final class ServiceUpdateData extends Data
         public int $watchMinutes,
         public AutoUpdateMode $autoUpdate,
         public ?UpdateWindowData $window,
-        /** Why automatic updates can't be turned on ("Set up backup storage first"). */
+        /** Why automatic updates can't be turned on ("Add a backup destination first"). */
         public ?string $autoBlocker,
     ) {}
 }

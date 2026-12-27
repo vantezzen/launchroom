@@ -28,6 +28,9 @@ final class NodeState extends Data implements ProtocolDocument
      * @param  list<CronRequestSpec>  $cronRequests
      * @param  list<StaticSiteSpec>  $staticSites
      * @param  list<BucketMirrorSpec>  $bucketMirrors
+     * @param  list<StorageSpec>  $storages
+     * @param  list<string>  $goneServers
+     * @param  list<VolumeTakenOver>  $takenOver
      */
     public function __construct(
         public string $serverId,
@@ -50,6 +53,12 @@ final class NodeState extends Data implements ProtocolDocument
         public array $staticSites = [],
         /** Standby copies of Bucket services whose primary runs here (D160; feature bucketMirror, App\Services\NodeStates\BucketStandbys). */
         public array $bucketMirrors = [],
+        /** Extra disks and network shares volumes live on (D170; feature storage, rendered only for servers that have it). */
+        public array $storages = [],
+        /** Removed or replaced servers whose claims on a storage count no more (D170; feature storageClaims, App\Services\Storage\StorageClaims). */
+        public array $goneServers = [],
+        /** Databases a person moved to another server while this one was off (D170; feature storageClaims). */
+        public array $takenOver = [],
     ) {}
 
     public function toProtocol(): array
@@ -141,6 +150,20 @@ final class NodeState extends Data implements ProtocolDocument
         // Only when a Bucket service's copy is kept in sync from here (feature bucketMirror, D160).
         if ($this->bucketMirrors !== []) {
             $body['bucketMirrors'] = array_map(static fn (BucketMirrorSpec $mirror): array => $mirror->toProtocol(), $this->bucketMirrors);
+        }
+
+        // Only when the server has a storage besides Docker's built-in disk (feature storage, D170).
+        if ($this->storages !== []) {
+            $body['storages'] = array_map(static fn (StorageSpec $storage): array => $storage->toProtocol(), $this->storages);
+        }
+
+        // Only when a removed server used a storage this one uses too (feature storageClaims, D170).
+        if ($this->goneServers !== []) {
+            $body['goneServers'] = $this->goneServers;
+        }
+
+        if ($this->takenOver !== []) {
+            $body['takenOver'] = array_map(static fn (VolumeTakenOver $taken): array => $taken->toProtocol(), $this->takenOver);
         }
 
         // Edge servers only, and only when there is something to configure (docs/05 §5).

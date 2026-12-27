@@ -44,7 +44,10 @@
           "host_inspection",
           "object_copy",
           "server_test",
-          "screenshot"
+          "screenshot",
+          "db_maintenance",
+          "storage_setup",
+          "volume_copy"
         ]
       },
       "type": "array",

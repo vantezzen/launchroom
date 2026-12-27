@@ -26,11 +26,13 @@ use App\Models\Server;
 use App\Services\Deployments\DeploymentLogMasker;
 use App\Services\Deployments\RetiredWorkloads;
 use App\Services\Holds\Holds;
+use App\Services\Storage\StorageClaims;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Deployments\LifecycleLines;
 use App\Support\Deployments\LogSections;
 use App\Support\Logs\LogChunkRow;
 use Carbon\CarbonImmutable;
+use Spatie\LaravelData\Optional;
 
 /**
  * Stores launchroomd's container lifecycle events (Report.events, D68,
@@ -94,6 +96,10 @@ final readonly class RecordWorkloadEvents
 
             if (! $deployment instanceof Deployment) {
                 continue;
+            }
+
+            if ($event->code instanceof WorkloadFailureCode) {
+                $event->message = StorageClaims::words($server->team_id, $event->code, is_string($event->message) ? $event->message : null) ?? new Optional;
             }
 
             $section = LogSections::current($deployment);

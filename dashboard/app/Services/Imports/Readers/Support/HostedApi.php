@@ -93,7 +93,7 @@ final readonly class HostedApi
     private function answer(HostedPlatform $platform, Response $response): ?array
     {
         return match (true) {
-            $response->status() === 429 => throw SourceReaderFailed::rateLimited("{$platform->label}’s API limit for this token is used up for now. Reading continues on its own.", $this->retryAt($response)),
+            $response->status() === 429 => throw SourceReaderFailed::rateLimited("{$platform->label}’s API limit for this token is used up for now. Reading continues automatically.", $this->retryAt($response)),
             $response->status() === 401 => throw new SourceReaderFailed(SourceFailureReason::Unauthorized, $platform->rejected),
             $response->status() === 403 => throw new SourceReaderFailed(SourceFailureReason::MissingScope, $platform->forbidden),
             $response->status() === 404 => null,

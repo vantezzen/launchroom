@@ -56,7 +56,7 @@ const (
 //	tailscale: docker.io/tailscale/tailscale:v1.104.1 (multi-arch index digest)
 //	files:    docker.io/library/busybox:1.37.0-glibc (multi-arch index digest)
 //	browser:  docker.io/chromedp/headless-shell:160.0.8195.45 (multi-arch index digest)
-var DefaultSystemImageDigests = systemImageDigests(launchroomCaddyDigest)
+var DefaultSystemImageDigests = systemImageDigests(launchroomCaddyDigest, launchroomStorageDigest)
 
 // launchroomCaddyDigest is the index digest of this release's launchroom-caddy
 // image ("sha256:<64 hex>"), set by the release build (.github/workflows/
@@ -66,6 +66,12 @@ var DefaultSystemImageDigests = systemImageDigests(launchroomCaddyDigest)
 //
 // Empty in dev and test builds.
 var launchroomCaddyDigest string
+
+// launchroomStorageDigest is the index digest of this release's
+// launchroom-storage-tools image (D170), set by the release build like
+// launchroomCaddyDigest. Empty in dev and test builds: then no storage
+// helper runs unless LR_SYSTEM_IMAGE_DIGESTS names one.
+var launchroomStorageDigest string
 
 // StockCaddyImageDigest pins docker.io/library/caddy:2 = v2.11.7 (multi-arch
 // index digest), the edge Caddy of dev builds (the base of launchroom-caddy).
@@ -80,7 +86,7 @@ func LaunchroomCaddyImageDigest() string { return launchroomCaddyDigest }
 // no release dashboard sends it, so accepting it would only widen what a
 // compromised control plane can choose. A malformed build-time digest is a
 // broken release and stops the binary (fail closed) rather than falling back.
-func systemImageDigests(caddyDigest string) map[string][]string {
+func systemImageDigests(caddyDigest, storageDigest string) map[string][]string {
 	caddy := StockCaddyImageDigest
 	if caddyDigest != "" {
 		if !isDigest(caddyDigest) {
@@ -88,7 +94,7 @@ func systemImageDigests(caddyDigest string) map[string][]string {
 		}
 		caddy = caddyDigest
 	}
-	return map[string][]string{
+	out := map[string][]string{
 		names.SystemCaddy:    {caddy},
 		names.SystemBuildkit: {BuildkitImageDigest},
 		// The mesh client runs with the host network, NET_ADMIN and /dev/net/tun.
@@ -98,6 +104,14 @@ func systemImageDigests(caddyDigest string) map[string][]string {
 		// The site preview browser: no capabilities, nobody, only the capture proxy (D166).
 		names.SystemBrowser: {BrowserImageDigest},
 	}
+	if storageDigest != "" {
+		if !isDigest(storageDigest) {
+			panic(fmt.Sprintf("policy: build-time launchroom-storage-tools digest %q is not sha256:<64 hex>", storageDigest))
+		}
+		// The storage helpers (D170): no network, read-only root.
+		out[names.SystemStorage] = []string{storageDigest}
+	}
+	return out
 }
 
 func isDigest(s string) bool {
@@ -465,8 +479,14 @@ func CheckContainer(cfg *container.Config, hc *container.HostConfig, pc Config) 
 			add("mounts", "only named volume mounts are allowed (got %s)", m.Type)
 			continue
 		}
-		if m.VolumeOptions != nil && (m.VolumeOptions.DriverConfig != nil || m.VolumeOptions.Subpath != "") {
-			add("mounts", "volume driver options are not allowed (they can bind host paths)")
+		if o := m.VolumeOptions; o != nil {
+			if o.DriverConfig != nil {
+				add("mounts", "volume driver options are not allowed (they can bind host paths)")
+			}
+			// The guard also checks that the volume is on a storage (D170).
+			if o.Subpath != "" && (!names.ReServiceVolume.MatchString(m.Source) || o.Subpath != names.StorageSubpath(m.Source)) {
+				add("mounts", "subpath %q is not the volume's own folder", state.Shorten(o.Subpath, 64))
+			}
 		}
 		if err := state.ContainerPath(m.Target).Validate(); err != nil {
 			add("mounts", "%v", err)

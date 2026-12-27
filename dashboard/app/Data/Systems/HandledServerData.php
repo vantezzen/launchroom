@@ -10,7 +10,7 @@ use App\Enums\ServerStatus;
 use Spatie\LaravelData\Data;
 
 /**
- * A server as the Handled for you view draws it (D167): its device render
+ * A server as the System status view draws it (D167): its device render
  * with the status LED, name, status word and roles.
  */
 final class HandledServerData extends Data

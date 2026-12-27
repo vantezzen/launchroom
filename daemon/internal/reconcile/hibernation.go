@@ -138,6 +138,13 @@ func (r *Reconciler) StartMember(ctx context.Context, id state.WorkloadID) (hibe
 	}
 	if !c.Running() {
 		r.mu.Lock()
+		ns := r.ns
+		r.mu.Unlock()
+		if err := r.storageReady(ctx, ns, spec); err != nil {
+			r.storageWaiting(id, err)
+			return hibernate.Started{}, err
+		}
+		r.mu.Lock()
 		var nets []state.NetworkSpec
 		if r.ns != nil {
 			for _, a := range spec.Networks {

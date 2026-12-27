@@ -18,7 +18,7 @@ final class SecurityPageData extends Data
      * @param  list<WorthKnowingGroupData>  $worthKnowing
      * @param  list<RuntimeCardData>  $runtimes
      * @param  list<RuntimeCardData>  $baseImages
-     * @param  list<string>  $notices  inventories that couldn't be read, sources failing for days (Worth knowing)
+     * @param  list<string>  $notices  inventories that couldn't be read, sources failing for days (Other findings)
      * @param  list<FindingCardData>  $dismissedFindings  marked not affected, newest first (at most 50)
      * @param  list<FindingCardData>  $fixedFindings  resolved in the last 30 days, newest first (at most 50)
      */
@@ -44,7 +44,7 @@ final class SecurityPageData extends Data
         public ?SecurityScopeData $scope = null,
         public array $dismissedFindings = [],
         public array $fixedFindings = [],
-        /** "Fixed for you" (D140): automatic security fixes; null when there are none. */
+        /** "Fixed automatically" (D140): automatic security fixes; null when there are none. */
         public ?AutomaticFixesData $automaticFixes = null,
     ) {}
 }

@@ -93,7 +93,7 @@ final readonly class RunControlPlaneUpdate
             ->first();
 
         if (! $server instanceof Server) {
-            $this->fail($claimed, 'The control-plane server is not enrolled.');
+            $this->fail($claimed, 'The dashboard’s server is not connected.');
 
             return $claimed;
         }

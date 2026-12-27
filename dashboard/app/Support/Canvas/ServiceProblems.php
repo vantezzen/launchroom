@@ -10,7 +10,7 @@ use App\Enums\NodeStatusReason;
 
 /**
  * Turns a failed or warning node status into a sentence and the place that
- * explains it (project cards, "Needs you", docs/08 §13). Healthy, deploying
+ * explains it (project cards, "Needs attention", docs/08 §13). Healthy, deploying
  * and idle services are not problems.
  */
 final class ServiceProblems
@@ -55,7 +55,9 @@ final class ServiceProblems
             NodeStatusReason::NotRunning => "{$service} is not running",
             NodeStatusReason::ServerDown => "{$service} is down because its server is offline",
             NodeStatusReason::ServerUnreachable => "{$service}'s server isn't reporting",
+            NodeStatusReason::WaitingForStorage => "{$service} is waiting for its storage: {$status->cause}",
             NodeStatusReason::Degraded => "{$service} runs with fewer replicas than it should",
+            NodeStatusReason::Live, NodeStatusReason::Running => "{$service} runs, but {$status->cause}",
             default => "{$service}: {$status->label}",
         };
     }
@@ -71,11 +73,19 @@ final class ServiceProblems
             return route('deployments.show', [$projectId, $environmentId, $status->deploymentId], absolute: false);
         }
 
+        if ($status->storageId !== null) {
+            return route('storage.show', $status->storageId, absolute: false);
+        }
+
         return route('projects.services.show', [$projectId, $environmentId, $serviceId, 'deployments'], absolute: false);
     }
 
     private static function link(NodeStatusData $status): string
     {
-        return $status->reason === NodeStatusReason::Paused ? 'Open' : 'See why';
+        return match (true) {
+            $status->storageId !== null => 'Open storage',
+            $status->reason === NodeStatusReason::Paused => 'Open',
+            default => 'See why',
+        };
     }
 }

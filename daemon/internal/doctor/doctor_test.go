@@ -25,7 +25,10 @@ type fakeEngine struct {
 	exec       func(c Container, argv []string) (int, string)
 	calls      []string
 	runOnce    []OneOff
+	diskUse    DiskUse
 }
+
+func (f *fakeEngine) DiskUse(context.Context) (DiskUse, error) { return f.diskUse, nil }
 
 func (f *fakeEngine) Info(context.Context) (EngineInfo, error) {
 	if f.down {
@@ -609,7 +612,54 @@ func TestDiskThresholds(t *testing.T) {
 		}
 	}
 	u := fsUsage{Total: 100 * gib, Free: 50 * gib, FreePct: 50, Inodes: 1000000, InodesFree: 5000, InodesFPct: 0.5}
-	if got := diskResult("d", "x", u); got.Status != StatusFail || got.Fix == nil {
+	if got := diskResult("d", "x", u); got.Status != StatusFail || len(got.Detail) != 1 {
 		t.Errorf("inodes: %+v", got)
+	}
+}
+
+// A full disk offers the free-disk fix only when it removes something, with
+// the amount; otherwise it names what takes the space (D169).
+func TestFullDiskNamesTheCause(t *testing.T) {
+	f := newFixture(t)
+	f.o.statFS = func(string) (fsUsage, error) {
+		return fsUsage{Total: 200 * gib, Free: gib / 2, FreePct: 0.25, Inodes: 1000000, InodesFree: 500000, InodesFPct: 50}, nil
+	}
+	const vol = "vol_01J9Z8X7W6V5T4S3R2Q1P0N9MA"
+	f.eng.diskUse = DiskUse{Volumes: []VolumeSize{{Name: "lr-vol-x", ID: vol, Bytes: 180 * gib}, {Name: "other", Bytes: 2 * gib}, {Name: "tiny", Bytes: 1 << 20}}, Images: 9 * gib}
+	exec := f.eng.exec
+	f.eng.exec = func(c Container, argv []string) (int, string) {
+		if c.Service == "postgres" && slices.Contains(argv, volumeOwnersSQL) {
+			return 0, vol + "\tumami-db\tAnalytics\tproduction\n"
+		}
+		return exec(c, argv)
+	}
+	rep := Run(t.Context(), f.o)
+	d := result(t, rep, "host.disk.install")
+	text := strings.Join(d.Detail, "\n")
+	if d.Status != StatusFail || d.Fix != nil {
+		t.Fatalf("a fix that removes nothing was offered: %+v", d)
+	}
+	for _, want := range []string{"umami-db (Analytics / production)", "180 GB", "container images", "Next: "} {
+		if !strings.Contains(text, want) {
+			t.Errorf("cause lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "tiny") || strings.Index(text, "umami-db") > strings.Index(text, "container images") {
+		t.Errorf("order or noise:\n%s", text)
+	}
+	// Asked for anyway: nothing removed, and the same words say what helps.
+	var out bytes.Buffer
+	if err := Apply(t.Context(), f.o, Hooks{}, rep, FixFreeDisk, "", func(FixRef) bool { return true }, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), noLeftovers) || !strings.Contains(out.String(), "umami-db") {
+		t.Errorf("output: %s", out.String())
+	}
+
+	// With a leftover the fix says what it removes and how much.
+	write(t, filepath.Join(f.dir, "data/postgres/launchroom-pre-upgrade.dump"), strings.Repeat("x", 3<<20))
+	d = result(t, Run(t.Context(), f.o), "host.disk.install")
+	if d.Fix == nil || !strings.Contains(d.Fix.Does, "pre-update database copy") || !strings.Contains(d.Fix.Does, "3") {
+		t.Errorf("fix = %+v", d.Fix)
 	}
 }

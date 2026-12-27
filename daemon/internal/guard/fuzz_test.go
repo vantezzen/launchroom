@@ -9,6 +9,10 @@ import (
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
+
+	"github.com/vantezzen/launchroom/daemon/internal/names"
+	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 )
 
 // FuzzParseRequest: the route parser never panics, and whatever it accepts
@@ -20,6 +24,7 @@ func FuzzParseRequest(f *testing.F) {
 		"PUT /containers/x/archive?path=/data", "GET /containers/x/logs?tail=all&tail=1", "POST /v1.99/build",
 		"GET /v1.52/containers/" + strings.Repeat("a", 64) + "/changes", "GET /v1.52/containers/" + strings.Repeat("a", 64) + "/top",
 		"GET /v1.52/containers/" + strings.Repeat("a", 64) + "/top?ps_args=aux", "GET /containers/x/top?ps_args=-ef&ps_args=",
+		"POST /v1.52/volumes/create", "PUT /v1.52/containers/lr-sts-0123456789ab/archive?path=/storage", "GET /v1.52/containers/json?all=1&filters=%7B%7D",
 		"GET /v1.52/containers/" + strings.Repeat("a", 64) + "/changes?kind=1",
 	} {
 		f.Add(s)
@@ -60,7 +65,23 @@ func FuzzCheckCreate(f *testing.F) {
 	f.Add("lr-wl_01j9z8x7w6v5t4s3r2q1p0n9m8", raw)
 	f.Add("lr-system-caddy", []byte(`{"Image":"x","HostConfig":{"NetworkMode":"host","Privileged":true}}`))
 	f.Add("lr-x", []byte(`{"HostConfig":{"Binds":["/:/h"]}}`))
-	h := newHarness(f)
+	h := newStorageHarness(f)
+	disk, _ := json.Marshal(onStorage(diskVol, "no"))
+	f.Add("lr-wl_01j9z8x7w6v5t4s3r2q1p0n9m8", disk)
+	for _, c := range []storagevol.Helper{
+		{Storage: diskID, Command: storagevol.Command{Verb: storagevol.VerbProbe}},
+		{HostDevice: "/dev/sdb", Command: storagevol.Command{Verb: storagevol.VerbFormat, UUID: diskUUID, Disk: state.StorageDevice{Device: "8:16", SizeBytes: 1 << 20, Serial: "S1"}}},
+		{Target: &storagevol.Place{Name: diskVol, Storage: diskID}, Command: storagevol.Command{Verb: storagevol.VerbEmpty}},
+		{Target: &storagevol.Place{Name: diskVol, Storage: diskID}, Command: storagevol.Command{Verb: storagevol.VerbWriteAttributes}},
+	} {
+		c.Image, c.Server = names.StorageToolsImage+"@"+testDigest, testServer
+		cfg, hc, err := c.Container()
+		if err != nil {
+			f.Fatal(err)
+		}
+		b, _ := json.Marshal(container.CreateRequest{Config: cfg, HostConfig: hc})
+		f.Add(c.NewName(), b)
+	}
 	f.Fuzz(func(t *testing.T, name string, body []byte) {
 		err := h.srv.CheckCreate(context.Background(), name, body)
 		if err != nil {
@@ -77,6 +98,20 @@ func FuzzCheckCreate(f *testing.F) {
 		for _, m := range hc.Mounts {
 			if m.Type != "volume" {
 				t.Fatalf("accepted a %s mount", m.Type)
+			}
+			// A subpath is the volume's own folder, a whole storage only the
+			// probe's and setup's.
+			helper := req.Labels[names.LabelHelper]
+			if sub := storagevol.Subpath(m); sub != "" && sub != "launchroom/"+m.Source {
+				t.Fatalf("accepted subpath %q of %s", sub, m.Source)
+			}
+			if names.ReStorageVolume.MatchString(m.Source) && helper != names.HelperStorageProbe && helper != names.HelperStorageSetup {
+				t.Fatalf("a whole storage in %q", helper)
+			}
+		}
+		for _, d := range hc.Devices {
+			if d.PathOnHost != "/dev/net/tun" && (d.PathInContainer != storagevol.Device || d.PathOnHost != "/dev/sdb") {
+				t.Fatalf("accepted device %+v", d)
 			}
 		}
 	})

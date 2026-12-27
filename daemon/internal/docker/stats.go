@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 )
 
 // ContainerStats is one usage reading of a container (Docker's stats API,
@@ -30,7 +33,56 @@ type StatsOps interface {
 	ContainerStats(ctx context.Context, id string) (ContainerStats, error)
 }
 
-var _ StatsOps = (*Engine)(nil)
+// OwnContainer is a running container of launchroom itself that no NodeState
+// describes: the control plane's compose services, launchroomd and its guard.
+type OwnContainer struct {
+	ID string
+	// Role is the launchroom.role label; Service the compose service.
+	Role, Service string
+}
+
+// OwnOps reads the usage of launchroom's own compose containers (D169).
+// Only their labels and stats are read: they are never inspected here,
+// since an inspect document carries the environment.
+type OwnOps interface {
+	OwnContainers(ctx context.Context) ([]OwnContainer, error)
+	OwnContainerStats(ctx context.Context, c OwnContainer) (ContainerStats, error)
+}
+
+var (
+	_ StatsOps = (*Engine)(nil)
+	_ OwnOps   = (*Engine)(nil)
+)
+
+// ownRoles are the role labels of deploy/control-plane and deploy/daemon.
+var ownRoles = []string{"control-plane", "launchroomd", "dockerd-guard"}
+
+// OwnContainers implements OwnOps.
+func (e *Engine) OwnContainers(ctx context.Context) ([]OwnContainer, error) {
+	ctx, cancel := e.call(ctx)
+	defer cancel()
+	f := client.Filters{}
+	f.Add("label", names.LabelManaged+"=true")
+	res, err := e.api.ContainerList(ctx, client.ContainerListOptions{Filters: f})
+	if err != nil {
+		return nil, wrap("list own containers", err)
+	}
+	var out []OwnContainer
+	for _, s := range res.Items {
+		if role := s.Labels[names.LabelRole]; slices.Contains(ownRoles, role) {
+			out = append(out, OwnContainer{ID: s.ID, Role: role, Service: s.Labels["com.docker.compose.service"]})
+		}
+	}
+	return out, nil
+}
+
+// OwnContainerStats implements OwnOps.
+func (e *Engine) OwnContainerStats(ctx context.Context, c OwnContainer) (ContainerStats, error) {
+	if !slices.Contains(ownRoles, c.Role) {
+		return ContainerStats{}, fmt.Errorf("%w: container %s", ErrNotManaged, shortID(c.ID))
+	}
+	return e.readStats(ctx, c.ID)
+}
 
 const maxStatsBody = 1 << 20
 
@@ -39,6 +91,10 @@ func (e *Engine) ContainerStats(ctx context.Context, id string) (ContainerStats,
 	if err := e.mustOwnContainer(ctx, id); err != nil {
 		return ContainerStats{}, err
 	}
+	return e.readStats(ctx, id)
+}
+
+func (e *Engine) readStats(ctx context.Context, id string) (ContainerStats, error) {
 	ctx, cancel := e.call(ctx)
 	defer cancel()
 	res, err := e.api.ContainerStats(ctx, id, client.ContainerStatsOptions{})

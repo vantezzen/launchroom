@@ -38,7 +38,7 @@ test('the canvas has a node per service, connection edges and the viewer’s abi
             ->where('project.id', $this->project->public_id)
             ->where('environment.id', $this->production->public_id)
             ->where('environment.branch', 'main')
-            ->where('abilities', ['manage' => false, 'connect' => false, 'deploy' => false, 'console' => false])
+            ->where('abilities', ['manage' => false, 'connect' => false, 'deploy' => false, 'console' => false, 'moveData' => false])
             ->has('nodes', 2)
             ->where('nodes.0.id', $this->web->public_id)
             ->where('nodes.0.kind', 'image')
@@ -59,7 +59,7 @@ test('the canvas has a node per service, connection edges and the viewer’s abi
             ->has('engines', count(DatabaseEngine::cases())));
 
     $this->actingAs($this->developer)->get(route('projects.canvas', [$this->project, $this->production]))
-        ->assertInertia(fn ($page) => $page->where('abilities', ['manage' => true, 'connect' => true, 'deploy' => true, 'console' => false]));
+        ->assertInertia(fn ($page) => $page->where('abilities', ['manage' => true, 'connect' => true, 'deploy' => true, 'console' => false, 'moveData' => false]));
 });
 
 test('the console ability follows the session policy, grants included', function (): void {

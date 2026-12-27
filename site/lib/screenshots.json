@@ -60,33 +60,33 @@
     }
   },
   "add-server": {
-    "alt": "Add a server, step Connect: a one-line install command with OS tabs and a Copy button, and a mini PC illustration waiting for the server to connect.",
+    "alt": "Add a server, step Connect: the install command for Linux or Mac with a Copy button, and a mini PC waiting for the server to connect.",
     "caption": "One command on any Linux machine. It connects out, so there is nothing to open.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 2162,
-      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADQAQCdASoQAAwAAsBMJaQAAud+JyLrgAD++kJVqZtK0G8/0ZP/KkijxQf/9bLFnX/FK6NAAAA="
+      "height": 2220,
+      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADQAQCdASoQAAwAAsBMJaQAAueB+MgQAAD++kGwiI3Xjt6UlO7l6nhmJJzoOMlJGHyo7zmo0OngAAAA"
     },
     "dark": {
       "width": 2880,
-      "height": 2162,
-      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoQAAwAAsBMJaQAAueH8S6LQAD++vCIolyhanAQ/gX/72aDJ9PLOWuWW0jdAAAA"
+      "height": 2220,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADQAQCdASoQAAwAAsBMJaQAAueGqS3jQAD++vCIolyhaB+zyMyqa7dPAQStxctxrfPANUaNgAA="
     }
   },
   "add-server-roles": {
-    "alt": "Add a server, step What it does: cards for Run apps, Serve traffic and Build, with Build selected for a machine at home, and an optional name.",
+    "alt": "Add a server, step Roles: cards for Run apps, Serve traffic and Build, with Build selected for a machine at home, and an optional name.",
     "caption": "Tell launchroom what a server is for: running apps, serving traffic or building.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAAoAAsBMJaV2AAGIAAD+9wXb9U3R7YVb49GcX6ei04AA"
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAAoAAsBMJaVnyAGIAAD+9wXUCsCfwkf4fWD+ZRVvEwAA"
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbyczlR3ReSZ8KPKYuRUPxaEoAA"
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAACwAQCdASoQAAoAAsBMJaQAAueIlWuAAP768IhwTnAB5W+wk9AAAA=="
     }
   },
   "ai-agents-setup": {
@@ -105,33 +105,33 @@
     }
   },
   "ai-dockerfile": {
-    "alt": "Sheet 'Your Dockerfile is ready': the app builds and starts on port 8080 in 3.8 seconds on the first try, an explanation of what it does, a five-line Dockerfile with a pinned base image, and what launchroom sent to the model.",
+    "alt": "Sheet 'Your Dockerfile is ready': the app builds and starts on port 8080 on the first try, a summary of the Dockerfile, five lines with a pinned base image, and the data sent to the model.",
     "caption": "No Dockerfile? launchroom drafts one, builds it and checks your app answers before you use it.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQAAoAAsBMJaVnyAGIAAD+8l3/+jC5qzDpvu5Fj0INAAAA"
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACwAQCdASoQAAoAAsBMJaQAAudZWX+8AP7tSHu112DDVG1iNTrXy+OamE4LwwAA"
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vak85MCAjAA"
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAADwAQCdASoQAAoAAsBMJaQAAudehH5lMAAA/vrsj6Tw6zvA59a2qneAAAA="
     }
   },
   "alerts": {
-    "alt": "Notifications settings: open problems such as vulnerable packages and failed deploys and backups, email and Slack destinations with Send test, and alert rules for failed deploys, crashing services, request errors, offline servers, high CPU and memory, full disks, expiring certificates, failed backups and security findings.",
+    "alt": "Notifications settings: an email and a Slack channel with Send test, and the alert rules Recommended, Only critical and Custom, with Recommended selected.",
     "caption": "Alerts arrive once, and again when resolved, wherever your team already looks.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 5314,
-      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAABwAwCdASoQAB4APtFWo0uoJKMhsAgBABoJaQAAetZSQ4jjwgAA/vIF7iex4uSQbyGEHLAjWt03L4AA"
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAABwAQCdASoQAAsAAsBMJaWHgAGIAAD+9wdteQM7Sp2tRwAA"
     },
     "dark": {
       "width": 2880,
-      "height": 5314,
-      "blur": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAwCdASoQAB4APtFUo0uoJKMhsAgBABoJaQAAW/E9/mxQN4KfMAAA/vaMZU6QM1Qqh77cjhqEj5Y0YFKnJ6YAAAA="
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vbsb1Na+RJhVD8SfdAAAAA="
     }
   },
   "analytics-overview": {
@@ -210,18 +210,18 @@
     }
   },
   "backup-settings": {
-    "alt": "Backups settings: two S3 destinations with the size of their latest copy, a list of protected databases with schedules and retention, and a Recovery kit section with passphrase set, kit file downloaded and stored safely.",
+    "alt": "Backups settings: everything is backed up, with launchroom itself and three databases, their schedules and the last 30 days, two S3 destinations and a saved recovery kit.",
     "caption": "One place for backup destinations, what they protect and the kit that brings it all back.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 5232,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAABQAwCdASoQAB0APtFWo0uoJKMhsAgBABoJaWVuADcqHUJsCAD+8gUb+HNhuZEAnMvgAA=="
+      "height": 3046,
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAAAQAwCdASoQABEAPtFUo0uoJKMhsAgBABoJaWVuADcn5YAA/vISl2gbNjEAAAAA"
     },
     "dark": {
       "width": 2880,
-      "height": 5232,
-      "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAwCdASoQAB0APtFUo0uoJKMhsAgBABoJaQAAW/ChFYLC5jsgAP72jCakaahvDJpDY8wemhGi4vDUmAAAAA=="
+      "height": 3046,
+      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAgCdASoQABEAPtFUpEuoJKOhsAgBABoJaWhNADdYAAD+8a1mYcqMQfDcIRr49HP90AAA"
     }
   },
   "bot-protection-challenge": {
@@ -390,28 +390,28 @@
     }
   },
   "compose-import": {
-    "alt": "Import a Compose file: a pasted compose.yml for Umami and Postgres, a preview of the resulting project, and a line-by-line explanation of what launchroom does with each part, with Postgres turned into a managed database.",
+    "alt": "Import a Compose file: a pasted compose.yml for Umami and Postgres, a preview of the project, and import details that say line by line how each part is imported, with Postgres as a managed database.",
     "caption": "Paste a Compose file and see what it becomes, line by line, before anything is created.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 4180,
-      "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAABQAwCdASoQABcAPtFWo0uoJKMhsAgBABoJaQAAesIJS8yQAAD+8hKYeKQsynS+ZqYW3nXGdf3TEy0orwAAAA=="
+      "height": 4036,
+      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAwAwCdASoQABYAPtFUo0uoJKMhsAgBABoJaQAAesIW1FwAAP7yFKwOLyLw3RRv81So23mDfH6LBQAAAAA="
     }
   },
   "config-managed": {
-    "alt": "Deploy settings of web with a banner 'Managed by launchroom.json' listing the fields the file controls, an Edit in launchroom.json link, and start command, port and health check settings.",
+    "alt": "Deploy settings of web with a banner 'Managed by launchroom.json' listing the fields the file controls, above the start command, port and health check settings.",
     "caption": "Keep service settings in a launchroom.json next to your code. The dashboard shows what the file manages.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAoAAsBMJaQAAud7aLUgAP76Qk7OWbl0LAyDjc+yvT6SR7SH4NtgAAA="
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAoAAsBMJaV9qAGIAAD+9t2PkjWaDycZWqebAAA="
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACwAQCdASoQAAoAAsBMJaQAAudF8w8AAP76ZgJWoMwwWAvwXhQHqZ14paAAAA=="
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAACwAQCdASoQAAoAAsBMJaQAAudlKHlAAP76Zf6LTVTBxfKHgAAAAA=="
     }
   },
   "config-problems": {
@@ -420,13 +420,13 @@
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3474,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAgCdASoQABMAPtFWo0uoJKMhsAgBABoJaQAAerHYAAD+8c5+Bc8DZaMtwsBAxcAAAA=="
+      "height": 2568,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAABwAQCdASoQAA4AAsBMJaWR5AGIAAD+9t/l43AEae+cwAAA"
     },
     "dark": {
       "width": 2880,
-      "height": 3474,
-      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAwAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAewUZYGQAAP7xYzg8T4kmOLvtHLOUKHIVjqwpOGnAAAA="
+      "height": 2568,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAAAwAQCdASoQAA4AAsBMJaQAA3AA/vaa7pyYz1QNuPJXQVM2wAA="
     }
   },
   "config-settings": {
@@ -505,18 +505,18 @@
     }
   },
   "dashboard-domain": {
-    "alt": "Dashboard domain settings: the dashboard answers on localhost, a field to use your own domain with HTTPS from Let's Encrypt, and the reset command for when you're locked out.",
+    "alt": "Dashboard domain settings: the dashboard answers on localhost, with a field to use your own domain with HTTPS from Let's Encrypt.",
     "caption": "Move the dashboard to its own domain once DNS, certificate and HTTPS check out.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAoAAsBMJaV/2AGIAAD+9wXUCsE6e1SE342I2KgAAA=="
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAADQAQCdASoQAAsAAsBMJaQAAueBPuxaAAD++kEYvq/9HvAAAAA="
     },
     "dark": {
       "width": 2880,
-      "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbybccy2tOGeDzynWlwAAA="
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAsAAsBMJaWDrAGIAAD+9ur8YREnQcmNmkq+T4gAAA=="
     }
   },
   "database-backups": {
@@ -610,18 +610,18 @@
     }
   },
   "deployment-failed": {
-    "alt": "Failed deployment 'chore: bump next to 16.1': a card explains the build failed because pnpm-lock.yaml is out of date, the site still serves the previous commit, and the build step shows the log excerpt with the ERR_PNPM_OUTDATED_LOCKFILE line highlighted.",
+    "alt": "Failed deployment 'chore: bump next to 16.1': the build failed because pnpm-lock.yaml is out of date, the site still serves the previous commit, and the build step shows the log with the ERR_PNPM_OUTDATED_LOCKFILE line highlighted.",
     "caption": "When a build fails, you get the cause, the fix and the exact log line. Your site keeps serving the last good version.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3112,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAAAQAwCdASoQABEAPtFWo0uoJKMhsAgBABoJaWZAADcn5YAA/vHNV5MhCesYfqLecAAAAA=="
+      "height": 3220,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAABwAwCdASoQABIAPtFUo0uoJKMhsAgBABoJaQAAW/DPtT8QwsAA/vUx0j8DhWWjIAAAAA=="
     },
     "dark": {
       "width": 2880,
-      "height": 3112,
-      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACQAwCdASoQABEAPtFUo0uoJKMhsAgBABoJaQAAXK+587Ir4l/gAP72lQTCYC9rjrgfGA19IlIAAAAA"
+      "height": 3220,
+      "blur": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACQAwCdASoQABIAPtFUo0uoJKMhsAgBABoJaQAAW+vQOX3VnW3gAP71fS1sGM8iUXDMreCDKgAAAA=="
     }
   },
   "deployment-security-updates": {
@@ -646,7 +646,7 @@
     "light": {
       "width": 1324,
       "height": 542,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAcAAsBMJaQAA3AA/va1DTYVhbpJj3S7EAAA"
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAcAAsBMJaQAA3AA/va1DTYVhbpLKUobsQAA"
     },
     "dark": {
       "width": 1324,
@@ -700,33 +700,33 @@
     }
   },
   "domains": {
-    "alt": "Domains settings for web: blog.acme.test waiting for DNS with the A records to add and a Check now button, HTTPS issued on first visit, served by two servers, plus HSTS and redirect toggles.",
+    "alt": "Domains settings of an app: portal.acme.example waits for DNS, HTTPS is issued once DNS points here, traffic is served by 2 servers, with a list of DNS providers and the A record to add.",
     "caption": "Add a domain, copy the records, and launchroom checks DNS and issues the certificate by itself.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaVefAGIAAD+9rWOvBYw3tYmYfUXbjKHfbMprAA="
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAsAAsBMJaV9qAGIAAD+9q3fM81YP5h5oQEp5sAAAA=="
     },
     "dark": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoQAAsAAsBMJaQAAxf7+RAA/vqOyKRy9hd1dOfwlobOlrFvjYnwAAAA"
+      "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAABwAQCdASoQAAsAAsBMJaVefAGIAAD+9k8fTiyhpW8VHirjvpeonHEwSAAAAA=="
     }
   },
   "domains-edges": {
-    "alt": "Domain settings scrolled to the generated domain, Live, with DNS managed, a local certificate and traffic served by 2 servers, and edge server cards for control plane and server-2.",
+    "alt": "A domain card with Traffic 'Served by 2 servers', web-1 and web-2, and one A record per server to add at the DNS provider.",
     "caption": "Every edge server answers for your domains, so traffic keeps flowing if one is down.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaVefAGIAAD+9rWOvBYw3tYmYfUXbjKHfbMprAA="
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAsAAsBMJaV9qAGIAAD+9qv7hh8QUSPrBQBqqwAAAA=="
     },
     "dark": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoQAAsAAsBMJaQAAxf7+RAA/vqOyKRy9hd1dOfwlobOlrFvjYnwAAAA"
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoQAAsAAsBMJaQAAudUwMAA/vpl/otSTcrIuIyLMMcmnegA"
     }
   },
   "env-switcher": {
@@ -775,18 +775,18 @@
     }
   },
   "git-providers": {
-    "alt": "Git settings: connected Forgejo, GitLab and a second Forgejo, plus two plain git servers, and a Connect another place section for GitHub, GitLab, Gitea or Forgejo, and any git server.",
+    "alt": "Git settings: connected Forgejo and GitLab, two plain git servers, and a Connect another provider section for GitHub, GitLab, Gitea or Forgejo, and any git server.",
     "caption": "Connect GitHub, GitLab, Gitea, Forgejo or any git server.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 4256,
-      "blur": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAgCdASoQABgAPtFUpEuoJKOhsAgBABoJaWZAADdYAAD+8b9qTfRnKt09lvhfqzXvXhRDpXrS3D84YjdN30Rz7DyAAA=="
+      "height": 2468,
+      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAADQAQCdASoQAA4AAsBMJaQAAud+iNCIAAD++kEauHyr+qcr0JuAAA=="
     },
     "dark": {
       "width": 2880,
-      "height": 4256,
-      "blur": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAwCdASoQABgAPtFUpEuoJKOhsAgBABoJaQAAW/ChGi93/r8mAAD+9ov2ldAOs/n7f8/SnIS3wVleglV2KgTiYfW4AQlAAAA="
+      "height": 2468,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAADwAQCdASoQAA4AAsBMJaQAAueKDRX64BAA/vrwbpjH4Og4p3938aAA"
     }
   },
   "git-source": {
@@ -796,12 +796,12 @@
     "light": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAsAAsBMJaQAAudF8w8AAP76FK01iKM/1rafpbYkGGuPf0BAfsErgAA="
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAADwAQCdASoQAAsAAsBMJaQAAud7frZ2xAAA/vmgBxGyWGdLLh/99tlqvBmgofAA"
     },
     "dark": {
       "width": 2880,
       "height": 2000,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAsAAsBMJaQAAudQJfkAAP76ZgJWoMo8IyvaHX/P/YK7t36wYy6MAAA="
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAACwAQCdASoQAAsAAsBMJaQAAudProeAAP76ZgJWoMuUaCUKVpzFmXtgAi/167AA"
     }
   },
   "hibernation-settings": {
@@ -850,7 +850,7 @@
     }
   },
   "import-sources": {
-    "alt": "Import from another platform, step Source of five: under Self-hosted panels, cards for Dokploy, Coolify, CapRover and Portainer, each saying what comes across.",
+    "alt": "Import from another platform, step Source of five: under Self-hosted panels, cards for Dokploy, Coolify, CapRover and Portainer, each with what it imports.",
     "caption": "Pick the platform you move from. Each card says what comes across.",
     "scale": 2,
     "light": {
@@ -925,18 +925,18 @@
     }
   },
   "mtls": {
-    "alt": "Team security settings: server certificates Off, Check or Require, readiness for control plane, server-2 and server-3, an audit log verified with over a thousand chained entries and its signing key, destinations for copies outside launchroom, and vulnerability data sources.",
+    "alt": "Certificates & audit settings: server certificates Off, Check or Require, readiness of the control plane, web-1 and web-2, a verified audit log with its signing key, export destinations, and vulnerability data sources.",
     "caption": "Servers prove who they are with certificates, and the audit log is chained and signed.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 3444,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAAAwAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaQAAetkuEoIAAP7yAfhXmevGKOYAAAA="
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAgCdASoQABMAPtFUo0uoJKMhsAgBABoJaWkfADdYAAD+8gNtkEsbpEs6WyrCcCAQAA=="
     },
     "dark": {
       "width": 2880,
       "height": 3444,
-      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaWZAADcn9wAA/vGtZe3UlD6sbJUBiV14GDggAAA="
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaWZAADcn5YAA/vGtZe3UlD7GHW/pyDG62GFAAAA="
     }
   },
   "next-cache-canvas": {
@@ -970,18 +970,18 @@
     }
   },
   "onboarding": {
-    "alt": "Get started page: 'You're all set', 5 of 5 with the server connected, GitHub skipped, a free address for apps, the first app set up and backups off the server.",
+    "alt": "Get started page: Setup complete, 3 of 5 done with the server, first app and backups set up, and the optional steps for an own domain and deploys on every push skipped.",
     "caption": "A short checklist from first server to first backup. Nothing here is urgent.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAoAAsBMJaV/2AGIAAD+9y2XIt1r8MSDHcipxoAAAA=="
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vct9rc3fUYzGc7wAA=="
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAoAAsBMJaQAAueJS9cgAP768IiiXKSeoBnHgXB8YAAA"
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAoAAsBMJaQAA3AA/vbsav+y7DgGi1eAAA=="
     }
   },
   "outside-services": {
@@ -1030,18 +1030,18 @@
     }
   },
   "private-network": {
-    "alt": "Network settings: built-in private network selected over your own Tailscale, three connected servers with private addresses, edge servers receiving public traffic, and certificate options.",
+    "alt": "Network settings: app domains, the built-in private network with web-1, web-2 and workstation connected directly, the servers that serve public traffic and share certificates, and the certificate options.",
     "caption": "A private network between your servers is built in, even behind NAT.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3242,
-      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAAAwAwCdASoQABIAPtFUo0uoJKMhsAgBABoJaQAAetksm6AAAP7yCYVu4V6DuAAA"
+      "height": 2796,
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQABAAAsBMJaQAA3AA/vcEXb9hm3wAAAA="
     },
     "dark": {
       "width": 2880,
-      "height": 3242,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAAAwAwCdASoQABIAPtFWo0uoJKMhsAgBABoJaQAAetjqpj4AAP7xrWX4uhbQiaiojAAAAA=="
+      "height": 2796,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQABAAAsBMJaV2AAGIAAD+9qOCsO5oaffRGZPsoAA="
     }
   },
   "projects": {
@@ -1075,18 +1075,18 @@
     }
   },
   "public-entry-add": {
-    "alt": "Add server, Public server in front: Serve traffic is the only role, Run apps and Build are off with the reason, a flow from visitors through the public server and the private network to the home server, what to rent and what happens once it connects.",
+    "alt": "Add a server, step Roles for a public server in front: Serve traffic is the only role, Run apps and Build are off with the reason. Below are the way from visitors through the public server and the private network to the home server, the server requirements and what happens after it connects.",
     "caption": "A small public server takes the traffic and passes it to your machine at home.",
     "scale": 2,
     "light": {
-      "width": 1532,
-      "height": 1396,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAQCdASoQAA8AAsBMJaQAAxec4601NcAA/vl43MERzpRD/GeAggwsN5fYuQzkHwAAAA=="
+      "width": 1564,
+      "height": 1582,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQABAAAsBMJaQAAu18ND/EAAD++hXXohgh+B3M6tslubmVB1LbGFA0XYgAAA=="
     },
     "dark": {
-      "width": 1532,
-      "height": 1396,
-      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAAAwAQCdASoQAA8AAsBMJaQAA3AA/vVjqZMeFI1XyLRMiVJjXiNxS6NEAAA="
+      "width": 1564,
+      "height": 1582,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQABAAAsBMJaQAAudlsovoAAD++REgZyBjh9E/WHhQXUNS2zYEEam0AAA="
     }
   },
   "ray-blocked": {
@@ -1165,48 +1165,48 @@
     }
   },
   "scaling": {
-    "alt": "Scaling settings for web after an unsaved change: 3 replicas spread over control plane (1) and server-2 (2), server cards with CPU and memory headroom, a replica counter at 3 and a Save for next deploy bar.",
+    "alt": "Scaling settings of umami after a change: 3 replicas on web-1 and web-2, a card per server with its free CPU and memory, the number of replicas set to 3 and a bar with Save and apply.",
     "caption": "Pick how many replicas run and where. launchroom checks they fit first.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 1920,
-      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAQCdASoQAAsAAsBMJaQAAxZiLlZNngAA/vl4eV+FmSx88ldxejiPEKam6z7ErzSjzX+AAAA="
+      "height": 2260,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoQAA0AAsBMJaQAAud7uoRwAP75oAr6Lqml7MQ8YEQKeDuXNEdRCSuUlRwAAA=="
     },
     "dark": {
       "width": 2880,
-      "height": 1920,
-      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoQAAsAAsBMJaQAAxf88nbCMAD++o7IpHL3NgZO+iJOxzsekgAIYbrQdSl8QAAA"
+      "height": 2260,
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACQAQCdASoQAA0AAsBMJaQAAudFrAAA/vpl/otSTcrIzeWn40iTcl7M5DfqE0P97mAAAA=="
     }
   },
   "security-finding": {
-    "alt": "A finding for an authorization bypass in Next.js middleware: critical, known to be exploited, next 14.1.0 fixed in 14.2.25, the rules it meets, and an investigation with 2 concerning findings (a new executable in /tmp and a process running from it), firewall matches from one network, and numbered next steps from updating the package to restoring the database from a backup",
+    "alt": "A finding for an access check bypass in Next.js: critical, used by attackers now, next 14.1.0 fixed in 14.2.25 with the command to update, the reasons it needs action, and an investigation with 2 concerning findings, a new executable in /tmp and a process running from it, followed by recommended steps.",
     "caption": "A finding with its investigation report",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 3400,
-      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAerXuLAAA/vISo3+DpzZkO6MYlmPLXvQAAAA="
+      "blur": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAgCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAerK2vAD+8hOPB5Dvw9vSv1OD9ySNFAAA"
     },
     "dark": {
       "width": 2880,
       "height": 3400,
-      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAwAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaQAAexd0dyuoAP7xYq59NK+L/THYShIhnZnmGtqtAAAA"
+      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAwAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAetWHMQWAAP7xYenWbK+mMKpMNw2VeYGDbHpkXc4AAAA="
     }
   },
   "security-firewall": {
-    "alt": "Web firewall section of the Security page: blocked requests per hour over the last 7 days with requests a Log only service would have blocked hatched, the attack mix led by scanners, SQL injection and cross-site scripting, an api service that only logs with a Turn on blocking button, recent blocks with method, path, kind, service and client network, and the most targeted services",
+    "alt": "Web firewall section of the Security page: blocked requests per hour over the last 7 days with requests a Log only service would have blocked in grey, attack types led by scanners, SQL injection and cross-site scripting, an api service that only logs with a Turn on blocking button, recent blocks with method, path, kind, service and client network, and the most targeted services.",
     "caption": "What the web firewall blocked this week",
     "scale": 2,
     "light": {
       "width": 2348,
       "height": 1896,
-      "blur": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoQAA0AAsBMJZQCw7EPhsWTJgAA/vl5KoSrMO4RyKf/mTfxcr4vkZx3EMcNHb/IpINZkToNk0WFGoAA"
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoQAA0AAsBMJZwAAu19ayXAAP76HuDtFddiJ84HEOVtWeIVcdLR1FzZlMSQAA=="
     },
     "dark": {
       "width": 2348,
       "height": 1896,
-      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoQAA0AAsBMJZQC7AEOphk+6AD++SuhAcxPGTi55CWH6cFS0HQLY5+uXVRyQYClTdD1IjmKOAA="
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQAA0AAsBMJZwAAujcZubAAAD++RF1Qk77vVSYx/jzJ3ju5U2ZTEkAAAA="
     }
   },
   "security-firewall-settings": {
@@ -1225,18 +1225,18 @@
     }
   },
   "security-fixed-for-you": {
-    "alt": "Security page section Fixed for you: 12 vulnerabilities in the last 30 days, with python, laravel/framework and nesbot/carbon moving to fixed versions, and lines for lockfiles that still ask for the old version.",
-    "caption": "Fixed for you lists every update with the old and new version.",
+    "alt": "Security page section Fixed automatically: vulnerabilities fixed in the last 30 days, laravel/framework and nesbot/carbon updating, python and npm packages moved to fixed versions, and lines for lockfiles that still ask for the old version.",
+    "caption": "Fixed automatically lists every update with the old and new version.",
     "scale": 2,
     "light": {
       "width": 2332,
       "height": 1238,
-      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAgAAsBMJaQAA3AA/va4nuD8NFS16gAAAA=="
+      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAgAAsBMJaQAA3AA/vbgn7YpSK2gAAA="
     },
     "dark": {
       "width": 2332,
       "height": 1238,
-      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vYhtW3QjT1XbbxzQAAA"
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAgAAsBMJaQAA3AA/vYjM0xKZK7HLFoAAA=="
     }
   },
   "security-inventory": {
@@ -1255,78 +1255,78 @@
     }
   },
   "security-page": {
-    "alt": "Security page: a status card saying 2 vulnerabilities need you, in 3 services, one known to be exploited, with vulnerability checks, the known exploited list, release cycles and the web firewall on, 74 packages watched, 14.6K attacks blocked this week and 17 of 18 services protected, then Action needed cards for a Next.js authorization bypass and a lodash command injection with each affected service and what its investigation found, and the web firewall chart",
+    "alt": "Security page: 2 security updates in 3 services, one of them used by attackers now, with vulnerability checks, the known exploited list, release cycles and the web firewall on, 14.5K attacks blocked this week and 4 of 5 services protected, then Action needed cards to update next and lodash with the affected services, and the web firewall chart.",
     "caption": "The Security page of a team with vulnerable packages",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 3400,
-      "blur": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJZ2VuJQAEpFrpATjgAP7xzC8NMISEyPdpyIyx+ExXzRM2+Jl/yt/YNx2rFlvvKNY/D/T0fbTktINcsLgAAA=="
+      "blur": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJZwAAW+s2ngfrMnYAAP700g01FopIaFTKWW0ONwHVuBaaIex9WdV1cqwIAA=="
     },
     "dark": {
       "width": 2880,
       "height": 3400,
-      "blur": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaQAAXfT261PAcP/wAP71fVxtXZKQX5oKJxYAHPCJgkvLQyZ01XWgOPWa68CqcFHfIzzAd36+PEHzsAAAAA=="
+      "blur": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACQAwCdASoQABMAPtFUo0uoJKMhsAgBABoJZwAAXfTyaerTwfXYAP71fVxtXbnhDQPKmVgNAp+CZK6J/DNjIvii5pb+tV6lfcAAAA=="
     }
   },
   "server-detail": {
-    "alt": "Server detail for control plane: online virtual machine in Berlin with Edge and Runtime roles, CPU, memory and disk usage charts, the services running there, a health checklist that is all good, and an at-a-glance summary.",
+    "alt": "Page of the server web-1: online in Frankfurt with the roles Serve traffic and Run apps, usage of CPU, memory and disk, disk usage with the attached data-disk and nas, the services with their memory, the health checks and an overview.",
     "caption": "Each server shows its load, what runs on it and whether it is healthy.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3358,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADwAgCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAerHYAAD+8hJPV4ZPn3wvZGgAAAA="
+      "height": 5146,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAAAQAwCdASoQAB0APtFUpEuoJKOhsAgBABoJaQAAerZF/YAA/vITimBH2V5K4+kTb+CAOOsfAAA="
     },
     "dark": {
       "width": 2880,
-      "height": 3358,
-      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAQAwCdASoQABMAPtFUpEuoJKOhsAgBABoJaQAAewQG/wAA/vGpHsqrhtyCJuvq5mgUVZCI/RNeJQEAAAA="
+      "height": 5146,
+      "blur": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAABwAwCdASoQAB0APtFUo0uoJKMhsAgBABoJaQAAWp6iXXJ4i3gA/vV9MU7QsrEtjtzwB/oBaIhJAYKb3bz7aGkgVWgxAAAA"
     }
   },
   "server-network": {
-    "alt": "Network tab of control plane: public address and routes, private network links to server-2 and server-3 with round-trip times and measured bandwidth, and connection details.",
+    "alt": "Network tab of web-1: public address, addresses served and shared certificates, then private network links to web-2 and home-1 with a round-trip chart, round-trip time and speed in both directions.",
     "caption": "See every private link between servers, with latency and speed measured.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3406,
-      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADwAgCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAerHYAAD+8hSXGQZPn36QY2UAAAA="
+      "height": 2356,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAAAwAQCdASoQAA0AAsBMJaQAA3AA/vcHfEuTxmuiGeJAsOAA"
     },
     "dark": {
       "width": 2880,
-      "height": 3406,
-      "blur": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAABwAwCdASoQABMAPtFUo0uoJKMhsAgBABoJaQAAXBtszrGFSAAA/vV9MU7QqVb13CSMbMQUNRVSCAAA"
+      "height": 2356,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAA0AAsBMJaQAA3AA/vbC0IS4sNuR88Xdhzu2XTvr+AAA"
     }
   },
   "server-topology": {
-    "alt": "Servers overview with system load chart, a world map connecting Berlin, Helsinki and New York, and a diagram showing traffic from the Internet to control plane and server-2 and builds on server-3, with link latency and bandwidth.",
+    "alt": "Overview on the Servers page: system load of the last day, a world map with Frankfurt, New York and Helsinki, and the Server topology. Traffic goes from the Internet to web-1 and web-2, builds run on workstation, and the private network between them shows its latency and bandwidth.",
     "caption": "How traffic, apps and builds flow across your servers.",
     "scale": 2,
     "light": {
-      "width": 2880,
-      "height": 2000,
-      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vcFcCb9IAAA"
+      "width": 2348,
+      "height": 2298,
+      "blur": "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAsBMJaQAA3AA/vccAAA="
     },
     "dark": {
-      "width": 2880,
-      "height": 2000,
-      "blur": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoQAAsAAsBMJaWDrAGIAAD+9k1rkwAe6Kxe8biMpiMAAA=="
+      "width": 2348,
+      "height": 2298,
+      "blur": "data:image/webp;base64,UklGRigAAABXRUJQVlA4IBwAAAAwAQCdASoQABAAAsBMJaQAA3AA/vYUyd3nsaAA"
     }
   },
   "servers": {
-    "alt": "Servers page: three server cards in Berlin, Helsinki and New York with roles, CPU and memory sparklines, then system load, a world map of locations, a 'How it fits together' diagram from Internet to edge and build servers, and an at-a-glance summary.",
+    "alt": "Servers page: web-1 in Frankfurt and web-2 in New York serve traffic and run apps, workstation in Helsinki builds, each with CPU and memory. Below them the system load of the last day, a world map with the three locations and a Server topology diagram from the Internet to the servers and the dashboard.",
     "caption": "Your servers, where they are, what they do and how they connect.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 3688,
-      "blur": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAABQAwCdASoQABQAPtFUpEuoJKOhsAgBABoJaQAAW+sXhjdPgAD+9NIf/DrUmwBrEFCtoWOS+qqlawAAAAA="
+      "height": 3540,
+      "blur": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAgCdASoQABQAPtFUo0uoJKMhsAgBABoJaQAAerK2vAD+8cQUzH06vVua8DyqXvXwpAThAAA="
     },
     "dark": {
       "width": 2880,
-      "height": 3688,
-      "blur": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAwCdASoQABQAPtFUo0uoJKMhsAgBABoJaQAAW+yOO1jbJACgAP71fS1sawcreVc2TqYprCdfszt6SKAAAA=="
+      "height": 3540,
+      "blur": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAwCdASoQABQAPtFUo0uoJKMhsAgBABoJaQAAewOFpVp4AP7xZk8jxcNuMnkoTnCGKMuVDierka6JYvqFhJXqgAA="
     }
   },
   "service-panel": {
@@ -1375,33 +1375,33 @@
     }
   },
   "settings-search": {
-    "alt": "Scaling settings of the web service scrolled to the Replicas section, highlighted after a settings search, with server cards and CPU and memory sliders below.",
+    "alt": "Scaling settings of the web service scrolled to the Replicas section, highlighted after a settings search, with server cards above and the size of each replica below.",
     "caption": "Search settings and land right on the one you need.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAsAAsBMJaV2AAGIAAD+9tzeS5Hv+xWcWnAAAAA="
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaVL5AGIAAD+9rTyBSXghjxVa2R1M8zM7AHgAAA="
     },
     "dark": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoQAAsAAsBMJaQAA3AA/vZ4jzREiqvxHzzsiLMjz3xVIAAA"
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoQAAsAAsBMJaVnyAGIAAD+9k7cMM6+KT0ESwkHgTW/fYTJgAA="
     }
   },
   "setup": {
-    "alt": "First-run screen: 'Your launchroom is installed' on fra-1, Hetzner Cloud, with a server illustration, beside a Create the owner account form.",
+    "alt": "First-run screen: 'launchroom is installed' on fra-1, Hetzner Cloud, with a server illustration, beside a Create the owner account form.",
     "caption": "Install, open the address, create the owner account.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAoAAsBMJaQAAujCE1tSAAD++hSKulvtZ7QAa10P1es6LASjFkcCyHuAAA=="
+      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAoAAsBMJaQAAujCE1tSAAD++hSKfZrhQdu4W5zaMmReC7+lwGYkRwAAAA=="
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAoAAsBMJaQAAujbspX4AAD++l6TE2wP2ENxylAKKaDWmfaYBjMJZekAAA=="
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQAAoAAsBMJaQAAudGtgyqgAD++l1ezQ6/quB3UGAA+gE2Gkd9oXkAAAA="
     }
   },
   "staged-changes": {
@@ -1449,19 +1449,79 @@
       "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAkAAsBMJaQAA3AA/vbrKk6ZTH8kgAA="
     }
   },
+  "storage": {
+    "alt": "The Storage page with a card per disk: web-1’s built-in disk with 12 GB free of 80 GB, data-disk with 317 GB free of 500 GB, rated Fast, web-2’s built-in disk with 47 GB free, nas with 2.6 TB free, rated Good, and a new 500 GB disk on web-2 with the button Use this disk.",
+    "caption": "Every disk with its free space, its services and its speed.",
+    "scale": 2,
+    "light": {
+      "width": 2880,
+      "height": 1850,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAoAAsBMJaQAAudg7FZAAP75cUnPiWfsW+6Z5pPmFAOs/TS8AjkAAAA="
+    },
+    "dark": {
+      "width": 2880,
+      "height": 1850,
+      "blur": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAoAAsBMJaQAAujbku8AAP76Zg5/CL4z7J5njV1bkrfNS6d1QnMsAAA="
+    }
+  },
+  "storage-move": {
+    "alt": "Move umami-db to another storage: data-disk with 269 GB free after the move, rated Fast, is selected next to nas, rated Good. Copying takes about 15 minutes while umami-db keeps running, and it is down for about 1 to 15 minutes. Buttons Cancel and Move to data-disk.",
+    "caption": "The estimate before a move, with the free space after it.",
+    "scale": 2,
+    "light": {
+      "width": 1280,
+      "height": 1508,
+      "blur": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAADQAwCdASoQABMAPtFWo0uoJKMhsAgBABoJaQAAXfBXpM5p+qrqXIAA/uiIi6LzF3Fle091OMDnHD+SbD8pHjfH8kN8UGs0HSbD7ovTx0EoI04aLWsKY7bcQ2Lajf+SUbb4AAAA"
+    },
+    "dark": {
+      "width": 1280,
+      "height": 1508,
+      "blur": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAwCdASoQABMAPtFUpEuoJKOhsAgBABoJaVnyAFHgGpAA/vFe3D2quAIV3m8JwKkEjUdL4yNsmuzxErPI9nHlYm3rZ60BmoAAAA=="
+    }
+  },
+  "storage-topology": {
+    "alt": "Storage topology: data-disk with 2 services and 317 GB free is connected to web-1. The network storage nas with 1 service and 2.6 TB free is connected to web-1 and web-2. The built-in disk of web-1 has 12 GB free, the one of web-2 has 47 GB.",
+    "caption": "Which server uses which disks and network storage.",
+    "scale": 2,
+    "light": {
+      "width": 2220,
+      "height": 752,
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAUAAsBMJaQAAujWF43gAP76HCL2qPXZ+Hz0mISIAAAA"
+    },
+    "dark": {
+      "width": 2220,
+      "height": 752,
+      "blur": "data:image/webp;base64,UklGRi4AAABXRUJQVlA4ICIAAACwAQCdASoQAAUAAsBMJaQAAudiPeLAAP75HQB0K9O7QAAA"
+    }
+  },
+  "storage-topology-mobile": {
+    "alt": "Storage topology: data-disk with 2 services and 317 GB free is connected to web-1. The network storage nas with 1 service and 2.6 TB free is connected to web-1 and web-2. The built-in disk of web-1 has 12 GB free, the one of web-2 has 47 GB.",
+    "caption": "Which server uses which disks and network storage.",
+    "scale": 2,
+    "light": {
+      "width": 716,
+      "height": 1240,
+      "blur": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAADQAwCdASoQABwAPtFWpEuoJKOhsAgBABoJaQAAWp61sYa+9NVl0wAA/vUBu6qgUJd0/S2oLiK7ixqGH2yCtzcL6ytStpJbKJF0iZ/RbGH4GnsDm1zaN3YPc5hM9fRF+U0vsdKOshoZ5Zh04nEDLKBJ2hBM7bW2AAA="
+    },
+    "dark": {
+      "width": 716,
+      "height": 1240,
+      "blur": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAAAQBACdASoQABwAPtFUo0uoJKMhsAgBABoJaQAD5aIGue6hqvjejPbwAAD+8r6QnptxPRpgSCQUWTHWc8IjE90p6jGsJUl6ICJbbQv+G4rOsEvZlR7ATp2nRP4Mt1vHgx3LFsmQSCmmKH5JhQB8LqfAAAA="
+    }
+  },
   "team-invite": {
-    "alt": "Members page with the Invite people sheet open: email addresses and role cards Owner, Admin, Developer and Viewer, Developer selected.",
+    "alt": "Members page with the Invite several people sheet open: email addresses and role cards Viewer, Developer, Admin and Owner, Developer selected.",
     "caption": "Invite people with the role they need: owner, admin, developer or viewer.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAADQAQCdASoQAAoAAsBMJaQAAud9sHV2AAD+7gb9Am5bqFtAKN7rIFq5O4h0AA=="
+      "blur": "data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAADwAQCdASoQAAoAAsBMJaQAAud+Jx1ECgAA/u4G/QePr3/E0cAi05G9wKzMwAAA"
     },
     "dark": {
       "width": 2880,
       "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAADQAQCdASoQAAoAAsBMJaQAAuddTMv+AAD++2sTEUFaUJD2RwIQAAAA"
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAACwAQCdASoQAAoAAsBMJaQAAudZEvjQAP77axFpAdfzDSKEAAA="
     }
   },
   "team-template-add": {
@@ -1480,18 +1540,18 @@
     }
   },
   "template-detail": {
-    "alt": "Laravel, MySQL and Redis template sheet: a diagram of web, queue and scheduler connected to MySQL and Redis, resource totals, and project name and repository fields.",
+    "alt": "Laravel, MySQL and Redis template sheet: a diagram of web, queue and scheduler connected to MySQL and Redis, resource totals, and the project name and repository.",
     "caption": "See exactly which services a template creates before you deploy it.",
     "scale": 2,
     "light": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAsAAsBMJaV/2AGIAAD+8qD/+mO+yKlA5Y5GwAA="
+      "blur": "data:image/webp;base64,UklGRjYAAABXRUJQVlA4ICoAAADQAQCdASoQAAsAAsBMJaQAAujbonXqAAD+7UuqbJB7p6+qLebW/qr+AAA="
     },
     "dark": {
       "width": 2880,
       "height": 1920,
-      "blur": "data:image/webp;base64,UklGRioAAABXRUJQVlA4IB4AAAAwAQCdASoQAAsAAsBMJaQAA3AA/vbM6TpI4sIAAAA="
+      "blur": "data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAACwAQCdASoQAAsAAsBMJaQAAudGGAQAAP766uI6zy/dEDQdpKYsa4AA"
     }
   },
   "templates": {
@@ -1525,18 +1585,18 @@
     }
   },
   "updates": {
-    "alt": "Updates settings: launchroom is up to date on the stable channel, server versions for control plane, server-2 and server-3, and channel and automatic update settings.",
+    "alt": "Updates settings: launchroom is up to date on the stable channel, versions of the control plane, web-1 and web-2, and channel and automatic update settings.",
     "caption": "Updates back up first, then roll through your servers one at a time.",
     "scale": 2,
     "light": {
       "width": 2880,
-      "height": 1800,
-      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAACwAQCdASoQAAoAAsBMJaQAAud+86QAAP76QQmHxgAAAA=="
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAACwAQCdASoQAAsAAsBMJaQAAud+86QAAP76QQmIhwAAAA=="
     },
     "dark": {
       "width": 2880,
-      "height": 1800,
-      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAACwAQCdASoQAAoAAsBMJaQAAup6fcNAAP768HxK+7JtDDwkAAA="
+      "height": 2014,
+      "blur": "data:image/webp;base64,UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoQAAsAAsBMJaWDrAGIAAD+9vJt0Q1o29euaXIHgAA="
     }
   },
   "variables": {

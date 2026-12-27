@@ -64,7 +64,7 @@ func (rt *daemonRuntime) accessRunner(taskInterval time.Duration, journal *tasks
 		return nil
 	}
 	h := access.Handler(access.Options{
-		ServerID: rt.serverID, SealingKey: rt.sealingKey, Docker: dc, Manager: rt.access,
+		ServerID: rt.serverID, SealingKey: rt.sealingKey, Docker: dc, Manager: rt.access, Volumes: rt.declaredVolumes(),
 		Workload: func(id state.WorkloadID) (*state.WorkloadSpec, bool) {
 			w := rt.workloadSpec(id)
 			return w, w != nil

@@ -48,6 +48,9 @@ services:
     volumes:
       - ${LR_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - guard-socket:/run/launchroom
+      # The server's mount table, read-only (D170): decides which disks and
+      # network shares may hold service data. No files, no devices.
+      - /proc/1/mountinfo:/host/mountinfo:ro
     healthcheck:
       test: ["CMD", "/usr/local/bin/dockerd-guard", "healthcheck"]
       interval: 5s

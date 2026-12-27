@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/cli/internal/api"
+	"github.com/vantezzen/launchroom/cli/internal/output"
 )
 
 // How `launchroom import` prints a plan and a run.
@@ -125,7 +126,7 @@ func (a *App) printPlan(w io.Writer, run api.ProjectImport, plan api.ImportPlan)
 // runStatus styles an import's status: an icon and the words.
 func (a *App) runStatus(status string) string {
 	p := a.Printer
-	label := words(status)
+	label := output.StatusLabel(status)
 	switch status {
 	case api.ProjectImportStatusFinished:
 		return p.Good("✓ " + label)
@@ -145,7 +146,7 @@ func (a *App) runStatus(status string) string {
 // itemStatus styles a row's status, with a copy's progress.
 func (a *App) itemStatus(it api.ImportItem) string {
 	p := a.Printer
-	label := words(it.Status)
+	label := output.StatusLabel(it.Status)
 	var s string
 	switch it.Status {
 	case api.ImportItemStatusDone:

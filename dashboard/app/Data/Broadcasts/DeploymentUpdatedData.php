@@ -28,7 +28,7 @@ final class DeploymentUpdatedData extends Data
         public ?string $commitSha = null,
         /** On going live: the site's address, for the toast's Visit (D166); null: private. */
         public ?string $url = null,
-        /** On going live: its canvas shows "You're live" instead of the toast (D166). */
+        /** On going live: its canvas shows "Site is live" instead of the toast (D166). */
         public bool $liveMoment = false,
     ) {}
 }

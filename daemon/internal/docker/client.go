@@ -117,6 +117,10 @@ type Container struct {
 	// Error is Docker's error of the last start of the process (State.Error,
 	// e.g. a start command that doesn't exist; inspect only).
 	Error string
+	// Remote: it mounts a network storage, so Docker may block calls about it
+	// while the share doesn't answer. NoAnswer: Docker does right now, and
+	// only the id, name, labels, state and volumes are known (remote.go).
+	Remote, NoAnswer bool
 }
 
 // ContainerState is Docker's status of a container.
@@ -167,12 +171,17 @@ type NetworkCreate struct {
 type Volume struct {
 	Name   string
 	Labels map[string]string
+	// Options are the driver options (volumes on a storage only, D170).
+	Options map[string]string
 }
 
 // VolumeCreate describes a named local volume to create.
 type VolumeCreate struct {
 	Name   string
 	Labels map[string]string
+	// Options are a storage's driver options (storagevol.Shape), nil for
+	// Docker's own disk.
+	Options map[string]string
 }
 
 // LogsOptions selects container log lines.

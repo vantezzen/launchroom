@@ -17,6 +17,7 @@ import { DomainsSection } from './domains-section';
 import { GeneralSection } from './general-section';
 import { FirewallSection } from './firewall-section';
 import { HibernationSection } from './hibernation-section';
+import { MaintenanceSection } from './maintenance-section';
 import { NetworkingSection } from './networking-section';
 import { ScalingSection } from './scaling-section';
 import { ScheduleSection } from './schedule-section';
@@ -65,6 +66,8 @@ function pageFor(
             return <VolumesSection context={context} />;
         case 'backups':
             return <BackupsSection context={context} />;
+        case 'maintenance':
+            return <MaintenanceSection context={context} />;
         case 'advanced':
             return <AdvancedSection context={context} />;
         case 'danger':
@@ -116,6 +119,7 @@ function summaries(
                 ? 'Ids, image and replicas for debugging'
                 : 'Entrypoint, capabilities and ids',
         backups: node.backup ? backupHealthLabel(node.backup) : undefined,
+        maintenance: 'Table sizes and cleaning up',
         danger: settings.enabled ? 'Disable or remove' : 'Disabled',
     };
 }

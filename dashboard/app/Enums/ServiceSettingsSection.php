@@ -26,6 +26,8 @@ enum ServiceSettingsSection: string
     case Volumes = 'volumes';
     /** Databases and services with volumes only. */
     case Backups = 'backups';
+    /** Managed Postgres, with the Data tab's permission (D169). */
+    case Maintenance = 'maintenance';
     case Advanced = 'advanced';
     case Danger = 'danger';
 

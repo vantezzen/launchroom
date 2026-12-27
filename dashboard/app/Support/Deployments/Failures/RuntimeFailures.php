@@ -120,6 +120,42 @@ final class RuntimeFailures
                 ),
             ],
             [
+                'key' => 'storage_missing',
+                'classes' => null,
+                'hints' => [WorkloadFailureCode::StorageMissing->value],
+                'patterns' => [],
+                'explain' => static fn (FailureMatch $m, FailureContext $c): FailureExplanationData => new FailureExplanationData(
+                    key: 'storage_missing',
+                    title: 'The service is waiting for its disk',
+                    cause: "The storage with this service’s data isn’t connected to {$c->serverName()}, so the service didn’t start.",
+                    fix: 'Connect the disk again. The service starts automatically once it is back.',
+                ),
+            ],
+            [
+                'key' => 'storage_mismatch',
+                'classes' => null,
+                'hints' => [WorkloadFailureCode::StorageMismatch->value],
+                'patterns' => [],
+                'explain' => static fn (FailureMatch $m, FailureContext $c): FailureExplanationData => new FailureExplanationData(
+                    key: 'storage_mismatch',
+                    title: 'Another disk is connected',
+                    cause: "The disk connected to {$c->serverName()} isn’t the one this service’s data is on, so the service didn’t start.",
+                    fix: 'Connect the disk that belongs to this storage. The Storage page shows which one is missing.',
+                ),
+            ],
+            [
+                'key' => 'storage_claimed',
+                'classes' => null,
+                'hints' => [WorkloadFailureCode::StorageClaimed->value],
+                'patterns' => [],
+                'explain' => static fn (FailureMatch $m, FailureContext $c): FailureExplanationData => new FailureExplanationData(
+                    key: 'storage_claimed',
+                    title: 'Another server still uses the data',
+                    cause: "Another server still uses this service’s data on its storage, so the service didn’t start on {$c->serverName(false)}.",
+                    fix: 'It starts automatically once the other server has stopped using the data. If that server is gone for good, remove it under Servers.',
+                ),
+            ],
+            [
                 'key' => 'invalid_user',
                 'classes' => null,
                 'hints' => [WorkloadFailureCode::InvalidUser->value],

@@ -427,6 +427,7 @@ describe('service status', () => {
         detail: null,
         cause: null,
         remedy: null,
+        storageId: null,
     };
 
     it('says since when it hibernates, not how long ago', () => {
@@ -518,6 +519,7 @@ describe('statusToken', () => {
             detail: null,
             cause: null,
             remedy: null,
+            storageId: null,
         };
         const asleep: ServiceStatus = {
             ...live,

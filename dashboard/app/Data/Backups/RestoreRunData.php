@@ -8,6 +8,7 @@ use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Models\Backups\RestoreRun;
+use App\Support\Backups\FileDetailsWords;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
@@ -29,6 +30,8 @@ final class RestoreRunData extends Data
         public bool $pointInTime = false,
         public ?CarbonInterface $requestedTime = null,
         public ?CarbonInterface $restoredTo = null,
+        /** Said when its files came without their extended attributes (docs/14 §9.12). */
+        public ?string $details = null,
     ) {}
 
     public static function fromRun(RestoreRun $run, ?string $swapUrl = null): self
@@ -50,6 +53,7 @@ final class RestoreRunData extends Data
             $run->subject === BackupSubject::BaseBackup,
             $run->point_in_time,
             $run->restored_to,
+            $target === null ? null : FileDetailsWords::written($run->details_missing, $target),
         );
     }
 }

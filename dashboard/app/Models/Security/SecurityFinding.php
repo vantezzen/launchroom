@@ -211,8 +211,8 @@ final class SecurityFinding extends Model
     }
 
     /**
-     * Open "Act now" findings (the sidebar badge, the panel chip, alerts);
-     * "Fixing automatically" and "Worth knowing" never count.
+     * Open "Action needed" findings (the sidebar badge, the panel chip, alerts);
+     * "Fixing automatically" and "Other findings" never count.
      *
      * @param  Builder<self>  $query
      */

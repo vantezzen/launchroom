@@ -67,6 +67,7 @@ final readonly class AddService
                 'parentServiceId' => $data->parentServiceId,
                 'port' => $data->kind->isWeb() ? $data->port : null,
                 'startCommand' => $data->startCommand,
+                'storage' => $data->storage,
             ]), $user, $actor, $environment);
 
             $instance = ServiceInstance::query()

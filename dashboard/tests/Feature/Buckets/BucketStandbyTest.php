@@ -35,12 +35,14 @@ use App\Models\Placement;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Models\Storage\VolumeCopy;
 use App\Models\Team;
 use App\Models\Volume;
 use App\Queries\Buckets\BucketStorageView;
 use Carbon\CarbonImmutable;
 use Tests\Support\Projects;
 use Tests\Support\ProtocolSchemas;
+use Tests\Support\Storages;
 
 /*
 | A standby copy of a Bucket service on another server (D160): who can set
@@ -146,7 +148,7 @@ test('a copy is refused for viewers, the bucket\'s own server, previews, older s
     $url = route('projects.services.copy.store', $this->route);
 
     $this->actingAs($this->viewer)->post($url, ['server' => $this->b->public_id])->assertForbidden();
-    $this->actingAs($this->developer)->post($url, ['server' => $this->a->public_id])->assertSessionHasErrors(['server' => 'The bucket’s files already live on server-1. Pick another server.']);
+    $this->actingAs($this->developer)->post($url, ['server' => $this->a->public_id])->assertSessionHasErrors(['server' => 'The bucket’s files are already on server-1. Pick another server.']);
 
     $this->b->forceFill(['daemon_features' => [DaemonFeature::BucketService->value]])->save();
     $this->actingAs($this->developer)->post($url, ['server' => $this->b->public_id])->assertSessionHasErrors(['server' => 'Update launchroom on server-2 first.']);
@@ -369,4 +371,23 @@ test('the settings show the copy, never more than the team sees', function (): v
         ->and($settings?->copy?->copy?->status)->toBe(BucketStandbyStatus::Copying)
         ->and($settings?->copy?->primary)->toBe('server-1')
         ->and($settings?->copy?->canManage)->toBeFalse();
+});
+
+test('a copy that takes over is on the other server’s built-in disk, whatever storage the bucket was on (D170)', function (): void {
+    bsKeep($this);
+    bsRender($this->b);
+    bsRender($this->a);
+    Storages::enable($this->a);
+    $storage = Storages::ready($this->a, 'cabinet');
+    $volume = Volume::query()->where('service_instance_id', $this->instance->id)->sole();
+    $volume->forceFill(['storage_id' => $storage->id, 'docker_name' => Volume::freshDockerName()])->save();
+    $name = $volume->dockerName();
+    bsReport($this->a, $this->instance, ['lastSyncedAt' => now()->subMinutes(3)->utc()->format('Y-m-d\TH:i:s\Z'), 'objectsBehind' => 0, 'bytesBehind' => 0]);
+    $this->a->refresh()->forceFill(['status' => ServerStatus::Offline, 'last_seen_at' => now()->subMinute()])->save();
+    $this->actingAs($this->developer)->post(route('projects.services.copy.use', $this->route))->assertSessionHasNoErrors();
+
+    $volume->refresh();
+    $copy = VolumeCopy::query()->sole();
+    expect($volume->server_id)->toBe($this->b->id)->and($volume->storage_id)->toBeNull()->and($volume->dockerName())->toBe($volume->derivedDockerName())
+        ->and($copy->docker_name)->toBe($name)->and($copy->storage_id)->toBe($storage->id)->and($copy->server_id)->toBe($this->a->id);
 });

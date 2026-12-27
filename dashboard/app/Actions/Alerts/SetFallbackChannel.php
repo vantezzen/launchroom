@@ -39,7 +39,7 @@ final readonly class SetFallbackChannel
             $controlPlane = Server::query()->controlPlane()->orderBy('id')->first();
 
             if (! $controlPlane instanceof Server || $controlPlane->team_id !== $channel->team_id) {
-                throw DomainRuleViolation::on('fallback', 'Only a channel of the team that owns the main server can be used when launchroom is down.');
+                throw DomainRuleViolation::on('fallback', 'Only a channel of the team that owns the dashboard’s server can be used when launchroom is down.');
             }
 
             if ($channel->kind === AlertChannelKind::Email && ! FallbackWatchdog::smtpAvailable()) {

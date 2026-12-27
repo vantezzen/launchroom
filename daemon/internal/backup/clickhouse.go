@@ -200,12 +200,12 @@ func (e *Engine) restoreClickhouse(ctx context.Context, r *repo, snapID, id stri
 
 // verifyClickhouse restores the snapshot into a throwaway server (no
 // network, the default user on its loopback only) and runs CHECK TABLE.
-func (e *Engine) verifyClickhouse(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol string, v *verifier, logf Logf) error {
+func (e *Engine) verifyClickhouse(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol docker.Volume, v *verifier, logf Logf) error {
 	size, err := r.fileSize(ctx, snap.ID, ClickHouseFile)
 	if err != nil {
 		return err
 	}
-	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath,
+	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: spec.DataPath,
 		env: []string{"CLICKHOUSE_SKIP_USER_SETUP=1"}, resources: spec.Resources})
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BucketList, bucketsValid } from '@/features/buckets/bucket-list';
 import type { BucketRow } from '@/features/buckets/bucket-list';
+import { StoragePicker } from '@/features/storage/storage-picker';
 import { Field } from './fields';
 import type { SubmitService } from './types';
 
@@ -25,9 +26,16 @@ export function BucketForm({
         { name: 'uploads', public: false },
     ]);
 
+    const [storage, setStorage] = useState<string | null>(null);
+
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
-        submit({ kind: 'bucket', name, buckets });
+        submit({
+            kind: 'bucket',
+            name,
+            buckets,
+            storage: storage ?? undefined,
+        });
     };
 
     return (
@@ -55,6 +63,12 @@ export function BucketForm({
                     errors={errors}
                 />
             </fieldset>
+            <StoragePicker
+                kind="bucket"
+                value={storage}
+                onChange={setStorage}
+                error={errors.storage}
+            />
             <p className="max-w-[60ch] type-small text-muted-foreground">
                 Keys are generated per environment and stored as secrets.
                 Connect an app to it on the canvas to give it S3_ENDPOINT,

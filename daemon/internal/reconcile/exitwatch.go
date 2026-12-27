@@ -156,6 +156,7 @@ func (r *Reconciler) exitSeen(ctx context.Context, wl state.WorkloadID, id strin
 			run.before = c.StartedAt
 		}
 	}
+	r.countRestartsLocked(&c)
 	if !at.After(m.finishedAt) {
 		r.mu.Unlock()
 		return // the pass reported it already
@@ -188,6 +189,9 @@ func (r *Reconciler) exitSeen(ctx context.Context, wl state.WorkloadID, id strin
 	r.emit(ev)
 	r.saveMarks()
 	r.o.OnProgress()
+	if _, own := r.ownRestartOf(wl); own && r.o.Kick != nil {
+		r.o.Kick()
+	}
 }
 
 // markStopping records that launchroomd is about to stop a container (its

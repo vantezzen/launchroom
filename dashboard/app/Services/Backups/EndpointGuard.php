@@ -78,7 +78,7 @@ final readonly class EndpointGuard
         $host = (string) parse_url($endpoint, PHP_URL_HOST);
 
         if (in_array($host, UrlGuard::RESERVED_HOSTS, true) || str_ends_with($host, '.localhost') || str_ends_with($host, '.internal')) {
-            throw DomainRuleViolation::on('endpoint', "{$host} is part of the control plane, not a backup destination.");
+            throw DomainRuleViolation::on('endpoint', "{$host} is part of launchroom itself, not a backup destination.");
         }
 
         if (preg_match('/^[0-9.]+$|^0x/i', $host) === 1 && ! IpClassifier::isIp($host)) {

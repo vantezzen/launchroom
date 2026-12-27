@@ -75,7 +75,7 @@ final readonly class UseExternalStorage
             }
 
             if (BucketBacking::query()->where('service_instance_id', $instance->id)->exists()) {
-                throw DomainRuleViolation::conflict('Its files already live at a provider here, or a move is running.');
+                throw DomainRuleViolation::conflict('Its files are already stored at a provider here, or a move is running.');
             }
 
             // A domain serves files through the bucket on the server, which stops.

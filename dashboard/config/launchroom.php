@@ -587,6 +587,16 @@ return [
         'node_dead_after_seconds' => (int) env('LAUNCHROOM_NODE_DEAD_AFTER', 90),
     ],
 
+    'storage' => [
+        // Moving a service to another storage (D170, docs/14 §19): waiting
+        // for its containers to stop (their longest stop timeout is five
+        // minutes, plus five).
+        'stop_timeout_seconds' => 600,
+        // Waiting for it to run on the new storage before launchroom asks
+        // whether to use the old copy again.
+        'start_timeout_seconds' => 600,
+    ],
+
     'deployments' => [
         // Waiting for edge servers to load new routes before going active.
         'routing_timeout_seconds' => 120,
@@ -908,6 +918,8 @@ return [
     'moves' => [
         'token' => env('LR_MOVE_TOKEN'),
         'hostname' => env('LR_MOVE_HOSTNAME'),
+        // Loading one image on the new server, before its service stops.
+        'image_timeout_seconds' => 1800,
     ],
 
     /*
@@ -1091,6 +1103,13 @@ return [
         'download_ttl_minutes' => 60,
         'link_ttl_seconds' => 300,
         'task_timeout_seconds' => 21600,
+        // Files that go from one server to another while they are read (D170,
+        // docs/14 §13.5): chunks that wait for the target (512 MiB), the
+        // largest copy (1 TiB), its time limit, and how often it may start.
+        'stream_window' => 64,
+        'stream_max_bytes' => 1024 * 1024 * 1024 * 1024,
+        'stream_timeout_seconds' => 86400,
+        'stream_attempts' => 3,
         'inspect_timeout_seconds' => 600,
         'inspection_ttl_seconds' => 600,
         // A database import waits this long for the services it stops; one

@@ -19,6 +19,14 @@ enum AlertRule: string
     case CpuHigh = 'cpu_high';
     case MemoryHigh = 'memory_high';
     case DiskFull = 'disk_full';
+    /** At its recent growth the disk is full within a week (D169). */
+    case DiskFilling = 'disk_filling';
+    /** A disk or network share with services on it is gone (D170). */
+    case StorageMissing = 'storage_missing';
+    /** Two servers use a disk that only one may use (D170). */
+    case StorageConflict = 'storage_conflict';
+    /** Moving a service's data would stop it for longer than agreed, so the move asks (D170). */
+    case StorageMoveWaiting = 'storage_move_waiting';
     case CertificateExpiring = 'certificate_expiring';
     case BackupFailed = 'backup_failed';
     /** A finding of a service instance became "Action needed" (docs/22 §10). */
@@ -55,6 +63,10 @@ enum AlertRule: string
             self::CpuHigh => 'CPU stays high',
             self::MemoryHigh => 'Memory stays high',
             self::DiskFull => 'A disk is nearly full',
+            self::DiskFilling => 'A disk will be full soon',
+            self::StorageMissing => 'Storage goes missing',
+            self::StorageConflict => 'Two servers use the same disk',
+            self::StorageMoveWaiting => 'A move to another storage needs approval',
             self::CertificateExpiring => 'A certificate is about to expire',
             self::BackupFailed => 'A backup fails',
             self::Vulnerability => 'A service needs a security update',
@@ -63,9 +75,9 @@ enum AlertRule: string
             self::CertificateFailed => 'A certificate can’t be issued',
             self::ServiceCrashed => 'A running service crashes',
             self::CronFailed => 'A cron job fails or doesn’t run',
-            self::ControlPlaneDegraded => 'launchroom itself has trouble',
+            self::ControlPlaneDegraded => 'launchroom’s own services fail',
             self::QueueBacklog => 'Background work falls behind',
-            self::UpdateAvailable => 'A newer version of an app is out',
+            self::UpdateAvailable => 'A newer version of an app is available',
             self::BucketCopy => 'A bucket’s copy falls behind',
         };
     }
@@ -83,10 +95,14 @@ enum AlertRule: string
             self::ServerOffline => 'No contact for 5 minutes. You get another message when it is back.',
             self::CpuHigh => 'Average over the whole server, without CPU other customers of the host take.',
             self::MemoryHigh => 'Memory in use out of what the server has.',
-            self::DiskFull => 'The disk Docker stores images, volumes and builds on.',
+            self::DiskFull => 'A server’s built-in disk, and every disk or network storage you added.',
+            self::DiskFilling => 'Less than a week left at the growth of the last two days.',
+            self::StorageMissing => 'A disk or network storage is gone, read-only or was swapped for 2 minutes. Its services stop until it is back.',
+            self::StorageConflict => 'A disk made for one server is connected to two. Writing from both destroys the data on it.',
+            self::StorageMoveWaiting => 'The service would be down for longer than expected. It keeps running until you decide.',
             self::CertificateExpiring => 'Renewal starts 30 days before expiry, so this alert means renewal keeps failing.',
             self::BackupFailed => 'Database, volume and launchroom backups.',
-            self::Vulnerability => 'Only for findings marked Act now on the Security page, and once when an automatic security update doesn’t go live.',
+            self::Vulnerability => 'Only for findings marked Action needed on the Security page, and once when an automatic security update doesn’t go live.',
             self::WafUnavailable => 'The server keeps serving requests without the firewall for 5 minutes.',
             self::IngressDown => 'Its web server is down for 2 minutes, for example because another program holds port 80.',
             self::CertificateFailed => '30 minutes after the domain’s DNS is correct, or right away when the certificate authority’s limit is reached.',
@@ -104,7 +120,7 @@ enum AlertRule: string
     {
         return match ($this) {
             self::DeployFailed, self::ServiceUnhealthy, self::ErrorRateHigh, self::ServiceCrashed, self::CronFailed, self::UpdateAvailable => 'services',
-            self::ServerOffline, self::CpuHigh, self::MemoryHigh, self::DiskFull, self::IngressDown,
+            self::ServerOffline, self::CpuHigh, self::MemoryHigh, self::DiskFull, self::DiskFilling, self::StorageMissing, self::StorageConflict, self::StorageMoveWaiting, self::IngressDown,
             self::ControlPlaneDegraded, self::QueueBacklog => 'servers',
             self::CertificateExpiring, self::BackupFailed, self::CertificateFailed, self::BucketCopy => 'data',
             self::Vulnerability, self::WafUnavailable => 'security',
@@ -132,7 +148,7 @@ enum AlertRule: string
     public function defaultSeverity(): AlertSeverity
     {
         return match ($this) {
-            self::DeployFailed, self::ServiceUnhealthy, self::ServerOffline, self::BackupFailed, self::IngressDown => AlertSeverity::Critical,
+            self::DeployFailed, self::ServiceUnhealthy, self::ServerOffline, self::BackupFailed, self::IngressDown, self::StorageMissing, self::StorageConflict => AlertSeverity::Critical,
             default => AlertSeverity::Warning,
         };
     }

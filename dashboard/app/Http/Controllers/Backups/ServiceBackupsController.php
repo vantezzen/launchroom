@@ -12,6 +12,7 @@ use App\Actions\Backups\SwapRestoredService;
 use App\Actions\Backups\UpdatePointInTimeRecovery;
 use App\Actions\Backups\UpdateVolumeBackup;
 use App\Data\Backups\PointInTimeSettingsData;
+use App\Data\Backups\RestorePlanQuery;
 use App\Data\Backups\RestoreSnapshotData;
 use App\Data\Backups\ServiceBackupsData;
 use App\Data\Backups\SwapRestoreData;
@@ -28,9 +29,11 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Models\Volume;
+use App\Queries\Backups\RestorePlans;
 use App\Queries\Backups\ServiceBackupsView;
 use App\Support\Refusal;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -86,6 +89,14 @@ final class ServiceBackupsController extends Controller
         return $view->for($serviceInstance, $user);
     }
 
+    /** How big the restore is and where it can go (D170). */
+    public function restorePlan(ServiceInstance $serviceInstance, RestorePlanQuery $query, #[CurrentUser] User $user, RestorePlans $plans): JsonResponse
+    {
+        Gate::authorize('create', [RestoreRun::class, $serviceInstance, $query->mode]);
+
+        return response()->json($plans->for($serviceInstance, $query, $user));
+    }
+
     public function restore(Request $request, ServiceInstance $serviceInstance, RestoreSnapshotData $data, #[CurrentUser] User $user, StartRestore $restore, ServiceBackupsView $view): ServiceBackupsData
     {
         Gate::authorize('create', [RestoreRun::class, $serviceInstance, $data->mode]);
@@ -99,6 +110,8 @@ final class ServiceBackupsController extends Controller
             $this->auditActor($request, $user),
             $data->pointInTime,
             $data->point(),
+            $data->storage,
+            $data->confirmed,
         );
 
         return $view->for($serviceInstance, $user);

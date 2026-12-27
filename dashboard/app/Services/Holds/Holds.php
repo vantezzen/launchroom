@@ -32,7 +32,7 @@ final class Holds
     public const int SILENT_SECONDS = 120;
 
     /** @var list<class-string<HoldSource>> imports first: their reason wins for a service held twice */
-    private const array SOURCES = [ImportHolds::class, LatestCopyHolds::class, RestoreHolds::class, UpgradeHolds::class, MoveHolds::class];
+    private const array SOURCES = [ImportHolds::class, LatestCopyHolds::class, RestoreHolds::class, UpgradeHolds::class, StorageMoveHolds::class, StorageAddressHolds::class, MoveHolds::class, VolumeDoubtHolds::class];
 
     /**
      * @return array<int, true> held service instance ids

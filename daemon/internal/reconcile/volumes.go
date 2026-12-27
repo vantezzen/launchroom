@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -15,25 +17,32 @@ import (
 // deleteVolumes carries out NodeState.deleteVolumes (docs/05 §1.1). Volumes
 // are only ever deleted when the dashboard asks for them explicitly, never
 // because they left the desired state. A volume is deleted only if it is
-// managed by this server, its id/service/environment labels match the
-// request exactly, it is not declared in the NodeState and no container uses
-// it; Docker's own in-use check (removal is never forced) is the last line.
+// managed by this server, its id, service and environment labels match the
+// request, it is not declared in the NodeState and no container uses it;
+// Docker's own in-use check (removal is never forced) is the last line. A
+// volume created before its workload records no service and environment at
+// all: its id, which is never used again, is enough then.
 // Final outcomes (deleted, absent) are kept while the request stays; refused
 // and failed ones are retried on later passes.
 func (r *Reconciler) deleteVolumes(ctx context.Context, ns *state.NodeState) error {
-	requested := make(map[state.VolumeID]bool, len(ns.DeleteVolumes))
+	requested := make(map[state.HostName]bool, len(ns.DeleteVolumes))
 	for _, d := range ns.DeleteVolumes {
-		requested[d.ID] = true
+		requested[d.Name] = true
 	}
 	r.mu.Lock()
-	for id := range r.deletions {
-		if !requested[id] {
-			delete(r.deletions, id)
+	for name := range r.deletions {
+		if !requested[name] {
+			delete(r.deletions, name)
+		}
+	}
+	for name := range r.emptied {
+		if !requested[state.HostName(name)] {
+			delete(r.emptied, name)
 		}
 	}
 	pending := slices.DeleteFunc(slices.Clone(ns.DeleteVolumes), func(d state.VolumeDeletion) bool {
-		res, ok := r.deletions[d.ID]
-		return ok && res.Name == d.Name && (res.Outcome == state.VolumeDeleted || res.Outcome == state.VolumeAbsent)
+		res, ok := r.deletions[d.Name]
+		return ok && res.ID == d.ID && (res.Outcome == state.VolumeDeleted || res.Outcome == state.VolumeAbsent)
 	})
 	r.mu.Unlock()
 	if len(pending) == 0 {
@@ -52,16 +61,14 @@ func (r *Reconciler) deleteVolumes(ctx context.Context, ns *state.NodeState) err
 	for _, v := range vols {
 		have[v.Name] = v
 	}
-	declared := map[string]bool{}
-	for _, v := range ns.Volumes {
-		declared[string(v.ID)] = true
-		declared[string(v.Name)] = true
-	}
 
 	var errs []error
 	for _, d := range pending {
 		res := state.VolumeDeletionResult{ID: d.ID, Name: d.Name, At: r.o.Now().UTC()}
-		res.Outcome, res.Message = r.deleteVolume(ctx, d, have, cs, declared)
+		var done bool
+		if res.Outcome, res.Message, done = r.deleteVolume(ctx, ns, d, have, cs); !done {
+			continue // a folder is being emptied in the background
+		}
 		res.Message = state.Clip(res.Message, state.MaxStatusLen)
 		switch res.Outcome {
 		case state.VolumeDeleted:
@@ -75,46 +82,80 @@ func (r *Reconciler) deleteVolumes(ctx context.Context, ns *state.NodeState) err
 			}
 		}
 		r.mu.Lock()
-		r.deletions[d.ID] = res
+		r.deletions[d.Name] = res
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)
 }
 
-func (r *Reconciler) deleteVolume(ctx context.Context, d state.VolumeDeletion, have map[string]docker.Volume, cs []docker.Container, declared map[string]bool) (state.VolumeDeletionOutcome, string) {
+func (r *Reconciler) deleteVolume(ctx context.Context, ns *state.NodeState, d state.VolumeDeletion, have map[string]docker.Volume, cs []docker.Container) (state.VolumeDeletionOutcome, string, bool) {
 	if err := policy.CheckVolumeName(d.Name); err != nil {
-		return state.VolumeRefused, err.Error()
+		return state.VolumeRefused, err.Error(), true
 	}
-	if declared[string(d.ID)] || declared[string(d.Name)] {
-		return state.VolumeRefused, "the volume is still declared in the desired state"
+	// The name decides. Only an old copy (D170) may have the id of a volume
+	// that is still declared.
+	if slices.ContainsFunc(ns.Volumes, func(v state.VolumeSpec) bool { return v.Name == d.Name || v.ID == d.ID && !d.Copy }) {
+		return state.VolumeRefused, "the volume is still declared in the desired state", true
 	}
 	v, ok := have[string(d.Name)]
 	if !ok {
-		return state.VolumeAbsent, ""
+		if d.Storage != "" {
+			return r.deleteStorage(ctx, d, false)
+		}
+		return state.VolumeAbsent, "", true
 	}
-	if err := docker.CheckServiceVolume(v, d.ID, docker.VolumeOwner{Service: d.Service, Environment: d.Environment, Exact: true}); err != nil {
-		return state.VolumeRefused, err.Error()
+	if v.Storage() != d.Storage {
+		return state.VolumeRefused, "the volume is on another disk than the request says", true
+	}
+	if err := docker.CheckServiceVolume(v, d.ID, docker.VolumeOwner{Service: d.Service, Environment: d.Environment}); err != nil {
+		return state.VolumeRefused, err.Error(), true
 	}
 	var users []string
+	helper := false
 	for _, c := range docker.VolumeUsers(cs, string(d.Name)) {
+		if c.Labels[names.LabelHelper] == names.HelperStorageData {
+			helper = true
+			continue
+		}
 		users = append(users, c.Name)
 	}
 	if len(users) > 0 {
 		slices.Sort(users)
-		return state.VolumeRefused, "the volume is in use by " + strings.Join(users, ", ")
+		return state.VolumeRefused, "the volume is in use by " + strings.Join(users, ", "), true
+	}
+	if d.Storage != "" {
+		return r.deleteStorage(ctx, d, v.Ownerless())
+	}
+	if helper || r.o.Storages != nil && r.o.Storages.Working(string(d.Name)) {
+		return "", "", false // it is measured or was just copied: a later pass deletes it
+	}
+	if v.Ownerless() {
+		r.logOwnerless(d)
 	}
 	err := r.o.Docker.RemoveVolume(ctx, string(d.Name))
 	switch {
 	case err == nil:
-		return state.VolumeDeleted, ""
+		return state.VolumeDeleted, "", true
 	case errors.Is(err, docker.ErrNotFound):
-		return state.VolumeAbsent, ""
+		return state.VolumeAbsent, "", true
 	default:
-		return state.VolumeDeleteFailed, err.Error()
+		return state.VolumeDeleteFailed, err.Error(), true
 	}
 }
 
-// VolumeDeletions returns the outcomes of the current NodeState's deleteVolumes, sorted by id.
+func (r *Reconciler) logOwnerless(d state.VolumeDeletion) {
+	r.o.Log.Info("the volume to delete records no owner, its id matches", "volume", d.Name, "id", d.ID, "service", d.Service, "environment", d.Environment)
+}
+
+func (r *Reconciler) deleteStorage(ctx context.Context, d state.VolumeDeletion, ownerless bool) (state.VolumeDeletionOutcome, string, bool) {
+	if r.o.Storages == nil {
+		return state.VolumeRefused, errNoStorages.Message, true
+	}
+	res, ok := r.deleteOnStorage(ctx, d, ownerless)
+	return res.Outcome, res.Message, ok
+}
+
+// VolumeDeletions returns the outcomes of the current NodeState's deleteVolumes, sorted by id and name.
 func (r *Reconciler) VolumeDeletions() []state.VolumeDeletionResult {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -125,6 +166,8 @@ func (r *Reconciler) VolumeDeletions() []state.VolumeDeletionResult {
 	for _, res := range r.deletions {
 		out = append(out, res)
 	}
-	slices.SortFunc(out, func(a, b state.VolumeDeletionResult) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	slices.SortFunc(out, func(a, b state.VolumeDeletionResult) int {
+		return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.Name, b.Name))
+	})
 	return out
 }

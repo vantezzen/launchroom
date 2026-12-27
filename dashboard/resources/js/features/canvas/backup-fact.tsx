@@ -134,7 +134,7 @@ export function BackupFact({
                     )}
                     onClick={stop}
                 >
-                    Add backup storage
+                    Add a backup destination
                 </Link>
             )}
             {fact.tested && (

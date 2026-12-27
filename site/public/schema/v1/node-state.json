@@ -1749,6 +1749,79 @@
       ],
       "description": "StopSpec is how a workload's container is stopped (redeploys, removals, drains, Docker restarts)."
     },
+    "StorageSpec": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^ins_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Installation is this launchroom's id: the marker on the storage has to\ncarry it and ID before a service uses the storage."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "disk",
+            "mount",
+            "nfs"
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$",
+          "description": "Filesystem is the type the storage has to have: ext4, xfs or btrfs for\nkind disk, nfs4 for kind nfs."
+        },
+        "uuid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "UUID is required for kind disk and only valid there."
+        },
+        "mountPoint": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "MountPoint is required for kind mount and only valid there."
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|[0-9a-f]*:[0-9a-f:]+)$",
+          "description": "Host, Port, ExportPath and NFSVersion are required for kind nfs and,\nlike AllowPublic, only valid there. All fields are plain values: a\nStorageSpec is compared as a whole."
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "allowPublic": {
+          "type": "boolean",
+          "description": "AllowPublic: a person confirmed that the address is a public one."
+        },
+        "exportPath": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^(?:/|(?:/[A-Za-z0-9._-]+)+)$"
+        },
+        "nfsVersion": {
+          "type": "string",
+          "enum": [
+            "4.2",
+            "4.1"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "installation",
+        "kind",
+        "filesystem"
+      ],
+      "description": "StorageSpec is one storage of this server (NodeState.storages)."
+    },
     "SystemContainer": {
       "properties": {
         "enabled": {
@@ -1882,6 +1955,39 @@
       ],
       "description": "TmpfsMount is an in-memory folder of a workload."
     },
+    "VolumeClaim": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "exclusive",
+            "shared"
+          ]
+        },
+        "epoch": {
+          "type": "integer",
+          "maximum": 2147483648,
+          "minimum": 1,
+          "description": "Epoch grows with every move of the volume to another server. The\nserver with the higher one is right."
+        },
+        "takeoverFrom": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "TakeoverFrom is a server a person confirmed to be off: its older claim\ndoesn't stop this one. Exclusive only."
+        },
+        "database": {
+          "type": "boolean",
+          "description": "Database marks the data of a managed database: with TakeoverFrom the\nfirst start waits a moment for the other server. Exclusive only."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "mode",
+        "epoch"
+      ],
+      "description": "VolumeClaim is what this server has to claim before it starts anything on a volume (NodeState.volumes[].claim)."
+    },
     "VolumeDeletion": {
       "properties": {
         "id": {
@@ -1904,6 +2010,15 @@
           "type": "string",
           "format": "date-time",
           "description": "RequestedAt is when the dashboard decided to delete it (retention elapsed, final backup taken or confirmed)."
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Storage is the storage the volume's folder is on (feature \"storage\")."
+        },
+        "copy": {
+          "type": "boolean",
+          "description": "Copy marks the old copy a move left behind: the volume itself is still\ndeclared, under another name (feature \"storage\")."
         }
       },
       "additionalProperties": false,
@@ -1931,6 +2046,22 @@
           "type": "string",
           "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
           "description": "Service is the service the volume belongs to, set when workloads of\nother services of the same environment mount it too (a shared volume,\ndaemon feature sharedVolumes, D73). Without it every workload that\nmounts the volume must belong to one service. Never across environments."
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Storage puts the volume into the folder launchroom/\u003cname\u003e of this\nstorage (NodeState.storages, daemon feature \"storage\", D170). Without\nit the volume is on Docker's own disk, exactly as before."
+        },
+        "claim": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/VolumeClaim",
+              "description": "Claim says that this server uses the volume, for storages other\nservers can reach. launchroomd writes it to the storage and starts\nnothing on the volume while another server's claim is in the way."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1940,6 +2071,43 @@
         "name"
       ],
       "description": "VolumeSpec is a named Docker volume."
+    },
+    "VolumeTakeover": {
+      "properties": {
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "epoch": {
+          "type": "integer",
+          "maximum": 2147483648,
+          "minimum": 1,
+          "description": "Epoch is the claim the other server has; higher than any this one had."
+        },
+        "by": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "By is the server that took it over."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "volume",
+        "name",
+        "storage",
+        "epoch",
+        "by"
+      ],
+      "description": "VolumeTakeover is a managed database's volume on a shared storage that a person moved to another server while this one didn't answer."
     },
     "WafExclusion": {
       "properties": {
@@ -2408,6 +2576,52 @@
       "type": "array",
       "maxItems": 1024,
       "description": "Volumes are named, launchroom-labelled volumes on this server."
+    },
+    "storages": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/StorageSpec"
+          },
+          "type": "array",
+          "maxItems": 32,
+          "description": "Storages are the extra disks and network shares of this server that\nvolumes live on (D170, daemon feature \"storage\"). A storage stays\nlisted while a volume or a deletion names it. Omitted: none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "goneServers": {
+      "oneOf": [
+        {
+          "items": {
+            "type": "string",
+            "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+          },
+          "type": "array",
+          "maxItems": 256,
+          "description": "GoneServers are servers that were removed or replaced and may have left\na claim on a storage of this server. Their claims don't count."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "takenOver": {
+      "oneOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/VolumeTakeover"
+          },
+          "type": "array",
+          "maxItems": 256,
+          "description": "TakenOver are database volumes a person moved to another server while\nthis one didn't answer (docs/03 §14). This server ends what still runs\non them. A volume can't be here and in volumes."
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "workloads": {
       "items": {

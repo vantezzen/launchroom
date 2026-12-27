@@ -35,7 +35,7 @@ enum GitConnectionStatus: string implements HasTransitionTable
         return match ($this) {
             self::Pending => 'Not finished',
             self::Active => 'Connected',
-            self::NeedsReauth => 'Needs you to sign in again',
+            self::NeedsReauth => 'Sign in again',
         };
     }
 }

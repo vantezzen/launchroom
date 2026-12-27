@@ -17,10 +17,42 @@ function status(
         detail: null,
         cause,
         remedy: null,
+        storageId: null,
     };
 }
 
 describe('serviceWhy', () => {
+    it('says what is wrong with the storage it waits for', () => {
+        const why = serviceWhy(
+            {
+                ...status('waiting_for_storage', 'it isn’t connected'),
+                detail: 'data-disk isn’t connected to server-1.',
+            },
+            'postgres',
+            NOW,
+        );
+
+        expect(why?.title).toBe('postgres waits for its storage');
+        expect(why?.sentence).toContain('data-disk');
+    });
+
+    it('says that a running service can’t use its storage', () => {
+        const why = serviceWhy(
+            {
+                ...status('running', 'nas doesn’t answer', 'warning'),
+                storageId: 'sto_1',
+            },
+            'postgres',
+            NOW,
+        );
+
+        expect(why?.title).toBe('postgres can’t use its data');
+        expect(why?.sentence).toContain('nas doesn’t answer');
+        expect(
+            serviceWhy(status('running', null, 'active'), 'postgres', NOW),
+        ).toBeNull();
+    });
+
     it('says a crash in a sentence with what to do', () => {
         const why = serviceWhy(
             status('crashed', 'ran out of memory', 'failed'),

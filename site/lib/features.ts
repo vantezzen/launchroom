@@ -22,6 +22,13 @@ export const featurePages = [
         icon: 'database',
     },
     {
+        href: '/features/storage',
+        title: 'Storage',
+        short: 'Storage',
+        summary: 'S3 buckets, attached disks and network storage for your apps.',
+        icon: 'disk',
+    },
+    {
         href: '/features/analytics',
         title: 'Analytics and metrics',
         short: 'Analytics',

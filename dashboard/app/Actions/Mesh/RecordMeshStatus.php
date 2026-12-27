@@ -10,10 +10,12 @@ use App\Enums\Mesh\MeshCredentialPurpose;
 use App\Enums\Mesh\MeshMode;
 use App\Events\NodeStateInvalidated;
 use App\Jobs\Mesh\MaintainMeshJob;
+use App\Jobs\Mesh\RejoinMeshJob;
 use App\Models\Server;
 use App\Services\Mesh\MeshSecrets;
 use App\Services\Mesh\MeshTopology;
 use App\Support\Network\Mesh;
+use App\Support\Network\MeshMembership;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -56,7 +58,23 @@ final readonly class RecordMeshStatus
         $server->forceFill(['mesh_status' => $facts, 'mesh_status_at' => now()]);
 
         if ($facts->state !== MeshClientState::Connected || $facts->ipv4 === null) {
+            // It was in, and its login is gone: it gets a new key (RejoinMesh).
+            if ($facts->state === MeshClientState::NeedsLogin && ($server->mesh_ip !== null || $server->mesh_node_id !== null)) {
+                $server->forceFill(['mesh_login_lost_at' => $server->mesh_login_lost_at ?? now()]);
+            }
+
+            if (MeshMembership::due($server)) {
+                dispatch(new RejoinMeshJob($server->id))->afterCommit();
+            }
+
             return;
+        }
+
+        $server->mesh_login_lost_at = null;
+
+        // A login that is lost again and again counts on.
+        if ($server->mesh_rejoin_tries > 0 && $server->mesh_rejoin_at?->gte(now()->subDay()) !== true) {
+            $server->forceFill(['mesh_rejoin_tries' => 0, 'mesh_rejoin_at' => null]);
         }
 
         if ($this->topology->mode() === MeshMode::Embedded) {

@@ -44,7 +44,7 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     preview: App.Data.Previews.PreviewCanvasData | null;
     /** A full visit of the Deployments tab: its list (deep links draw complete). */
     deployments?: App.Data.Deployments.ServiceDeploymentsData | null;
-    /** "You're live" (D166): a first site that went live within the hour. */
+    /** "Site is live" (D166): a first site that went live within the hour. */
     liveMoment?: App.Data.LiveMoment.LiveMomentData | null;
 };
 
@@ -174,6 +174,7 @@ export default function ProjectCanvas({
                     />
                     <DegradedServicesBanner
                         nodes={nodes}
+                        canMoveData={abilities.moveData}
                         backupsHref={(serviceId) =>
                             services.section({
                                 project: project.id,

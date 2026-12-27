@@ -104,11 +104,7 @@ func (s *run) prepareRecovery(ctx context.Context) error {
 	for _, n := range ns.Networks {
 		nets[n.ID] = n.Name
 	}
-	vols := make(map[state.VolumeID]state.HostName, len(ns.Volumes))
-	for _, v := range ns.Volumes {
-		vols[v.ID] = v.Name
-	}
-	cc, err := docker.BuildContainer(docker.WorkloadInput{ServerID: s.o.ServerID, Spec: recoverySpec(spec, s.spec.AllowChanges), Env: env, Networks: nets, Volumes: vols}, rec.Policy)
+	cc, err := docker.BuildContainer(docker.WorkloadInput{ServerID: s.o.ServerID, Spec: recoverySpec(spec, s.spec.AllowChanges), Env: env, Networks: nets, Volumes: docker.VolumeRefs(ns)}, rec.Policy)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}

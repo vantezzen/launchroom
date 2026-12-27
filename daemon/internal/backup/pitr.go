@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -94,22 +93,22 @@ func (e *Engine) RestorePointInTime(ctx context.Context, spec *state.RestoreSpec
 	if err != nil {
 		return nil, err
 	}
-	if err := e.waitIdle(ctx, vol.Name, logf); err != nil {
+	if err := e.fits(ctx, vol, base.size()); err != nil {
+		return nil, err
+	}
+	if err := e.waitIdle(ctx, vol, logf); err != nil {
 		return nil, err
 	}
 	e.sweepThrowaways(ctx, helperReplay)
 	tr.phase(PhaseRestoring, nil, base.size())
 	logf("Restoring base backup %s with %d WAL snapshot(s) into volume %s", short(base.ID), len(wal), spec.Target.Volume)
-	if err := e.o.Volumes.RemoveVolume(ctx, vol.Name); err != nil {
-		return nil, fmt.Errorf("backup: emptying the volume: %w", err)
-	}
-	if err := e.o.Volumes.CreateVolume(ctx, docker.VolumeCreate{Name: vol.Name, Labels: maps.Clone(vol.Labels)}); err != nil {
-		return nil, fmt.Errorf("backup: recreating the volume (it is now missing; restore again): %w", err)
+	if err := e.emptyVolume(ctx, vol, "restore again"); err != nil {
+		return nil, err
 	}
 
 	cmd := replayCommand(spec.PointInTime, rt.ArchiveDirectory)
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: helperReplay, image: rt.Image, volume: vol.Name, mountPath: rt.MountPath,
+		purpose: helperReplay, image: rt.Image, volume: &vol, mountPath: rt.MountPath,
 		env: []string{"PGDATA=" + string(rt.DataDirectory)}, cmd: cmd, resources: rt.Resources, stopSignal: state.SignalInt,
 	})
 	if err != nil {

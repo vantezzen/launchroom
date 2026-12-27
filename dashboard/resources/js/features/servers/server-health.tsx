@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { SidePanel, SheetSection } from '@/components/patterns/sheet';
 import { Section } from '@/components/patterns/section';
@@ -79,6 +80,14 @@ function CheckRow({ check, detailed }: { check: Check; detailed: boolean }) {
                     <span className="type-small [overflow-wrap:anywhere] text-muted-foreground">
                         {check.detail}
                     </span>
+                )}
+                {check.href && check.action && (
+                    <Link
+                        href={check.href}
+                        className="w-fit rounded-sm type-small text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+                    >
+                        {check.action}
+                    </Link>
                 )}
             </div>
         </li>

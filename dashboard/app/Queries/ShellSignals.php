@@ -14,9 +14,11 @@ use App\Enums\StatusTone;
 use App\Models\Alerts\Alert;
 use App\Models\Security\SecurityFinding;
 use App\Models\Server;
+use App\Models\Storage\Storage;
 use App\Models\Team;
 use App\Models\User;
 use App\Queries\Security\FixGroups;
+use App\Queries\Storage\StoragePages;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -29,7 +31,7 @@ use Illuminate\Support\Facades\Gate;
  */
 final readonly class ShellSignals
 {
-    public function __construct(private ServerHealth $health) {}
+    public function __construct(private ServerHealth $health, private StoragePages $storage) {}
 
     /**
      * Firing alerts of the current team (docs/15 §3). An available update
@@ -59,6 +61,16 @@ final readonly class ShellSignals
         }
 
         return FixGroups::count($team->id);
+    }
+
+    /** Storages someone has to look at (D170). */
+    public function storageAttention(?User $user, ?Team $team): int
+    {
+        if (! $user instanceof User || ! $team instanceof Team || ! Gate::forUser($user)->allows('viewAny', [Storage::class, $team])) {
+            return 0;
+        }
+
+        return $this->storage->attention($team->id);
     }
 
     /**

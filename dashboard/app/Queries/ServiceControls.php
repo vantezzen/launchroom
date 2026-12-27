@@ -10,11 +10,14 @@ use App\Data\Specs\EnvironmentSpec;
 use App\Enums\EnvironmentKind;
 use App\Enums\Hibernation\HibernationHold;
 use App\Enums\Hibernation\HibernationState;
+use App\Enums\Storage\StorageState;
 use App\Models\Connection;
 use App\Models\Deployment;
 use App\Models\Hibernation\HibernationGroup;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Services\Storage\StorageStatuses;
+use App\Support\Storage\StorageWords;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -47,7 +50,16 @@ final readonly class ServiceControls
             processes: $service->kind->deploysNewVersions() ? ServiceProcesses::of($instance)->count() : 0,
             dependents: Connection::query()->where('to_service_id', $service->id)->count(),
             hibernation: $this->hibernation($instance),
+            stopWaits: $this->stopWaits($instance),
         );
+    }
+
+    /** A container that waits for a network storage can't be stopped until it answers again (D170). */
+    private function stopWaits(ServiceInstance $instance): ?string
+    {
+        $waiting = StorageStatuses::waiting([$instance->id])[$instance->id] ?? null;
+
+        return $waiting?->network === true && $waiting->state === StorageState::Missing ? StorageWords::stopWaits($waiting->name) : null;
     }
 
     private function hibernation(ServiceInstance $instance): ?HibernationControlsData

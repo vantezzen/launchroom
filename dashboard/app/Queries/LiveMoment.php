@@ -23,7 +23,7 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 
 /**
- * When "You're live" shows (D166, docs/08 §3.1). A deployment is a live
+ * When "Site is live" shows (D166, docs/08 §3.1). A deployment is a live
  * moment when it is a service's first go-live, still live, less than an
  * hour ago, not dismissed, the service has a public address, and one of:
  * it is the project's first site (no service with an address went live in
@@ -95,7 +95,7 @@ final readonly class LiveMoment
     }
 
     /**
-     * Whether this deployment, which just went live, shows "You're live"
+     * Whether this deployment, which just went live, shows "Site is live"
      * (the deploy toasts stay quiet for it on its canvas).
      */
     public function isMoment(Deployment $deployment): bool
@@ -114,7 +114,7 @@ final readonly class LiveMoment
     }
 
     /**
-     * Closes "You're live" for everything that went live together in
+     * Closes "Site is live" for everything that went live together in
      * this environment. Mutations go through DismissLiveMoment; this only
      * names the rows.
      *

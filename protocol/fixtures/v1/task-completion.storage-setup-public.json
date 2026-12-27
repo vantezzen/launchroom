@@ -1,0 +1,13 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "a public address needs a confirmation",
+  "storageSetup": {
+    "action": "create",
+    "durationMs": 412,
+    "refusal": "public",
+    "address": "203.0.113.20"
+  }
+}

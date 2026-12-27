@@ -34,6 +34,7 @@ import services from '@/routes/projects/services';
 import { index as securityRoute } from '@/routes/security';
 import { show as findingRoute } from '@/routes/security/findings';
 import { ServiceGlyph } from '@/components/service-glyph';
+import { show as showStorage } from '@/routes/storage';
 import { StagedChip } from '@/features/staged-changes/effects';
 import { statusDetail } from '@/features/service-status/live-status';
 import { PanelTabSkeleton } from './panel-tab-skeleton';
@@ -442,6 +443,7 @@ export function ServicePanel({
                                         canUpdate: panel.canUpdate,
                                         canDelete: panel.canDelete,
                                         canRun: panel.canCommands,
+                                        canQueryData: panel.canData,
                                         update: panel.update,
                                         origin: panel.origin,
                                     }}
@@ -472,7 +474,7 @@ function actionNeededHref(panel: App.Data.Canvas.ServicePanelData): string {
 
 /**
  * The one status of the title row. A failed deploy links to the
- * deployment that says why.
+ * deployment that says why, a wait for a disk to the disk.
  */
 function PanelStatus({
     project,
@@ -493,14 +495,23 @@ function PanelStatus({
     );
     const deployment = failedDeployment(status);
 
-    if (!deployment) {
+    const [href, title] = deployment
+        ? [
+              deploymentShow({ project, environment, deployment }).url,
+              'See why it failed',
+          ]
+        : status.storageId
+          ? [showStorage(status.storageId).url, 'Open the storage']
+          : [null, undefined];
+
+    if (href === null) {
         return pill;
     }
 
     return (
         <Link
-            href={deploymentShow({ project, environment, deployment }).url}
-            title="See why it failed"
+            href={href}
+            title={title}
             className="inline-flex max-w-full min-w-0 rounded-full underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
             {pill}

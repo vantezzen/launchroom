@@ -18,6 +18,7 @@ use App\Actions\Moves\StopMoveItem;
 use App\Data\Moves\ApproveMoveData;
 use App\Data\Moves\MoveWorkloadsData;
 use App\Data\Moves\StartHandoverData;
+use App\Data\Storage\StorageStepInput;
 use App\Enums\ToastType;
 use App\Exceptions\DomainRuleViolation;
 use App\Http\Controllers\Controller;
@@ -26,9 +27,12 @@ use App\Http\Toast;
 use App\Models\Moves\ControlPlaneMove;
 use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
+use App\Models\Server;
 use App\Models\User;
 use App\Queries\ControlPlaneMovePage;
+use App\Queries\Storage\StorageSteps;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -73,9 +77,19 @@ final class ControlPlaneMoveController extends Controller
     public function workloads(Request $request, MoveWorkloadsData $data, #[CurrentUser] User $user, MoveControlPlaneWorkloads $move): RedirectResponse
     {
         Gate::authorize('manageInstance');
-        $move->handle($this->open(), $data->backupFirst, $user, $this->auditActor($request, $user));
+        $move->handle($this->open(), $data->backupFirst, $user, $this->auditActor($request, $user), $data->places, $data->confirmed, $data->acceptImages);
 
         return to_route('move.edit');
+    }
+
+    /** Where the data goes on the new server (D170). */
+    public function storage(StorageStepInput $input, #[CurrentUser] User $user, StorageSteps $steps): JsonResponse
+    {
+        Gate::authorize('manageInstance');
+        $move = $this->open();
+        abort_unless($move->source instanceof Server && $move->target instanceof Server, 404);
+
+        return response()->json($steps->move($move->source, $move->target, $input->places, $user, controlPlane: true));
     }
 
     public function retry(Request $request, ServerMoveItem $item, #[CurrentUser] User $user, RetryMoveItem $retry): RedirectResponse

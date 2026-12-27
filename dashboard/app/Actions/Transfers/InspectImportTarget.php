@@ -50,7 +50,7 @@ final readonly class InspectImportTarget
 
         if ($target->subject === DataSubject::Volume) {
             $volume = $target->volume($input->volume);
-            $task = $this->tasks->inspectVolume($volume->server()->firstOrFail(), $instance->team_id, $volume->public_id);
+            $task = $this->tasks->inspectVolume($volume->taskServer() ?? $volume->server()->firstOrFail(), $instance->team_id, $volume->public_id);
         } else {
             $placement = $target->placement();
             $taskId = TransferTasks::reserveTaskId();

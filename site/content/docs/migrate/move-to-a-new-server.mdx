@@ -1,6 +1,6 @@
 ---
 title: Move launchroom to a new server
-description: Move launchroom with every app, database, volume and domain from one machine to another without losing data, also to another CPU architecture. No backup storage needed.
+description: Move launchroom with every app, database, volume and domain from one machine to another without losing data, also to another CPU architecture. No backup destination needed.
 ---
 
 A move takes everything that runs on one server, including the dashboard, to a new machine. A typical case: you started on a temporary cloud VPS and want launchroom on your final server.
@@ -9,7 +9,7 @@ A move takes everything that runs on one server, including the dashboard, to a n
 - Apps without data switch over without downtime.
 - Each database and volume stops briefly while its latest data is copied. Nothing written before that is lost.
 - The dashboard pauses changes for a few minutes while it hands over.
-- No backup storage (S3) is needed. Data travels directly through launchroom.
+- No backup destination (S3) is needed. Data travels directly through launchroom.
 
 The new machine can have another CPU architecture (for example x86 to ARM). See [Another CPU architecture](#another-cpu-architecture).
 
@@ -68,10 +68,12 @@ If the new machine is already connected to your dashboard as a server (for examp
 The dashboard shows the plan:
 
 - **Moves without downtime**: apps, workers and crons. Each starts on the new server, then its copy on the old server stops.
-- **Stops briefly**: each database and each service with a volume, with its size, the expected stop and the apps that stop with it. The stop is about 45 seconds plus the time to copy its data twice at about 20 MB/s (out of the old server, into the new one). A 1 GB database stops for about 2.5 minutes.
+- **Stops briefly**: each database and each service with a volume, with its size, the expected stop and the apps that stop with it. The stop is about 45 seconds plus the time to copy its data and check the copy. A 1 GB database stops for about 2.5 minutes, 180 GB of files for about 3 hours. The plan shows the estimate for each one.
+- **Leave out for now** (moving a server without the dashboard): the service stays on the old server and keeps running. You can move it later, and the old server can be retired once nothing is left on it.
+- **Storage**: when one of the servers has more than its built-in disk, you choose where each service's data goes. See [Storage](/docs/servers/storage).
 - **Back up first**: with a backup destination, each database and volume can be backed up right before it moves.
 
-Click **Move apps and data**. Databases and volumes move one at a time. For each one, launchroom stops the apps that write to it, takes its final data, loads it on the new server and starts everything there. Follow each service on the page. If one fails, it runs on the old server again with its data as it was, and you can **Retry** it.
+Click **Move apps and data**. Databases and volumes move one at a time. First the new server loads the image of every service, while they all still run. Then, for each one, launchroom stops the apps that write to it, copies its data to the new server, compares both sides and starts everything there. Files go straight from one server to the other, so they don't have to fit on the dashboard's disk. Follow each service on the page. If one fails, it runs on the old server again with its data as it was, and you can **Retry** it.
 
 An app without data that fails on the new server (for example because its build fails there) can also be left behind: **Stop** stops it together with its workers and crons, and the move goes on without it. It keeps its settings, domains and deployments. Start it from its page later; it then starts on the new server. Services with data can only be retried, because their data would stay on the old server.
 </Step>
@@ -132,7 +134,8 @@ Images built from your code run on one CPU architecture. When the new server has
 - **Apps without data** are built for the new architecture first and switch over when the build is done, without downtime.
 - **Apps with a volume** are built for the new architecture while they still run, so the build doesn't add to their stop.
 - **Databases and images from a registry** are pulled for the new architecture.
-- **An image that exists for one architecture only** can't run on the new server. That service fails to start there and keeps running on the old server.
+- **An image that exists for one architecture only** can't run on the new server. For a service with data the plan says so before anything stops. If an image doesn't say which architectures it's for, the plan asks you.
+- **An app without data** whose image doesn't start there keeps running on the old server.
 
 Builds take as long as a normal build. A build server for the new architecture is needed: the new server builds by itself when it has the build role, which it gets when it joins for a dashboard move. The dashboard checks this before the new server connects and again before apps move.
 
@@ -145,6 +148,9 @@ Builds take as long as a normal build. A build server for the new architecture i
 | The new server stays at "connecting" | After 5 minutes the page says so | Run the move command on the new machine again, or cancel the move |
 | The new machine belongs to another launchroom | The installer stops with the reason | On the new machine, as root: `docker compose stop launchroomd` in the install folder, remove its `data/daemon` folder, then run the command again |
 | An app fails to start on the new server | It keeps running on the old server | **Retry** |
+| The new server can't load an image | Nothing stopped, and the page says why | Fix the cause, then **Retry** |
+| A server isn't connected to the private network | Nothing stopped. launchroom gives the server a new login by itself, which takes a few minutes | If its page says it is logged out, click **Connect again** there, then **Retry** |
+| A server restarts during a copy | The copy goes on or starts over by itself | Nothing |
 | A database or volume fails | It runs on the old server again, with its data as it was | **Retry** |
 | You want to stop halfway | Services that moved stay on the new server, the rest stay on the old one | **Cancel move** |
 | An app fails and you don't need it there | It keeps running on the old server | **Stop**: it stops with its workers and crons, and the move goes on |

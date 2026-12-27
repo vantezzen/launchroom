@@ -37,7 +37,7 @@ export function welcomeStarts(welcome: Welcome): Start[] {
                   {
                       key: 'new',
                       icon: Plus,
-                      title: 'Deploy something new',
+                      title: 'Create a project',
                       line: 'Paste a repository, an image or pick a template.',
                       href: importMethod().url,
                   },
@@ -46,7 +46,7 @@ export function welcomeStarts(welcome: Welcome): Start[] {
         {
             key: 'search',
             icon: Search,
-            title: `Find anything with ${modShortcut('K')}`,
+            title: `Search with ${modShortcut('K')}`,
             line: 'Projects, services, deployments and settings in one search.',
             onClick: () => openCommandPalette(),
         },

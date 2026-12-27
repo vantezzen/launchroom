@@ -11,7 +11,7 @@ going down leaves the rest serving. On every deploy it replaces them one at a ti
 
 ## The scaling page
 
-Open the service's **Settings → Scaling**. The page starts with the current state, for example "3 replicas on control plane, server-2", then
+Open the service's **Settings → Scaling**. The page starts with the current state, for example "3 replicas on web-1, web-2", then
 one card per server that runs apps, with the replicas on it and its CPU and memory against capacity. Each change is
 checked against the scheduler as you type. The cards show where the replicas would go (new ones dashed, removed ones
 hollow) or why they wouldn't fit.
@@ -24,7 +24,7 @@ check it.
 
 ## Replicas
 
-**How many** sets the number of copies, from 0 to 64. Requests to the service's domains are shared between the replicas.
+**Number of replicas** sets the number of copies, from 0 to 64. Requests to the service's domains are shared between the replicas.
 
 - **One replica**: a deploy or a server restart interrupts it briefly.
 - **Two or more**: deploys roll through them one at a time (below) and a server going down leaves the others serving.
@@ -49,7 +49,7 @@ another replica. Its replica used 94% of its CPU over the last hour, and slow re
 traffic rose. Another replica fits on control plane."
 
 **Add a replica** stages one more replica and opens the review, where **Apply** rolls it out like any scaling change.
-**Dismiss** hides the note for 30 days. A note that keeps holding for a day also appears under **Needs you** on the
+**Dismiss** hides the note for 30 days. A note that keeps holding for a day also appears under **Needs attention** on the
 projects page. launchroom never sends a notification for it.
 
 It only speaks when every sign points the same way:
@@ -94,7 +94,7 @@ all services on a server can add up to more than the server has. launchroom plac
 If no server has enough free memory, the deploy stops and tells you how much it needed. Stop services you don't need or
 add a server, then deploy again.
 
-## Where it may run
+## Placement [#where-it-may-run]
 
 Replicas only go to servers with the **Run apps** role. Within those, you set:
 
@@ -136,7 +136,12 @@ a database or a service with a volume stops the old container before starting th
 that handles two copies on its data, switch on **Two copies during a deploy** under **Settings → Deploy → Rollout**: the
 new container then starts next to the old one, and both use the volume for a moment.
 
-To move such a service to another server, restore a backup there. See
+The exception is a volume on network storage. You can
+[use it on several servers](/docs/servers/storage#use-one-volume-on-several-servers), and its service then scales like one
+without a volume.
+
+To move such a service to another server, move its disk or restore a backup there. See
+[Storage](/docs/servers/storage#move-a-disk-to-another-server) and
 [Restore and disaster recovery](/docs/databases/restore-and-disaster-recovery).
 
 ## When a server goes down
@@ -145,7 +150,8 @@ If a server stops reporting for 90 seconds, launchroom moves its stateless repli
 edges stop sending traffic to it. When the server returns, the leftover copies are removed. Replicas don't move back on their
 own. The next deploy spreads them again.
 
-Databases and services with volumes are never moved automatically, because their data is on that server. Their box on
+Databases and services with volumes are never moved automatically, because their data is on that server. A service whose
+volume is used on several servers does move. Their box on
 the canvas says "Server down" and links to the server, the **Replace server** flow and restoring the latest backup
 elsewhere. See [Replace a server](/docs/servers/replace-a-server).
 

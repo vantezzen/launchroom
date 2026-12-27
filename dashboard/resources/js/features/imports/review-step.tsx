@@ -186,7 +186,7 @@ export function PlannedProjectCard({
 
 /**
  * Step 4, Review (docs/notes 04 §4): the stat strip of what gets created,
- * a mini canvas per launchroom project, Needs you with one answer per
+ * a mini canvas per launchroom project, Needs input with one answer per
  * question, and everything that maps cleanly folded into one line. The
  * consequence line and Start import are the page's footer.
  */

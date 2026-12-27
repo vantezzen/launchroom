@@ -46,7 +46,7 @@ enum ImportItemStatus: string implements HasTransitionTable
         return match ($this) {
             self::Pending => 'Up next',
             self::Running => 'Importing',
-            self::Waiting => 'Needs you',
+            self::Waiting => 'Needs input',
             self::Done => 'Done',
             self::Failed => 'Failed',
             self::Skipped => 'Skipped',

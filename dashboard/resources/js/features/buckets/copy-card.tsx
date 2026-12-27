@@ -209,7 +209,7 @@ export function CopyCard({
                     label="No copy"
                     description={
                         reason ??
-                        `If ${primary} goes offline, the files wait for it to come back.`
+                        `If ${primary} goes offline, the files are unavailable until it’s back.`
                     }
                 >
                     {settings.canManage && reason === null && (

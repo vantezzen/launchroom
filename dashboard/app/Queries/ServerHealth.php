@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Data\Servers\DiskCauseData;
+use App\Data\Servers\DiskForecastData;
 use App\Data\Servers\HealthCheckData;
 use App\Data\Servers\Host\DiskCleanupData;
 use App\Data\Servers\Host\DiskUsageData;
@@ -21,6 +23,8 @@ use App\Enums\Servers\CleanupTrigger;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Support\Network\SubnetAllocator;
+use App\Support\Servers\DiskForecast;
+use App\Support\Servers\DiskSize;
 use Carbon\CarbonImmutable;
 use Throwable;
 
@@ -32,6 +36,11 @@ use Throwable;
  */
 final readonly class ServerHealth
 {
+    public function __construct(
+        private ServerDisk $serverDisk,
+        private DiskForecasts $forecasts,
+    ) {}
+
     public function evaluate(Server $server): ServerHealthData
     {
         $host = $server->host_status;
@@ -41,7 +50,7 @@ final readonly class ServerHealth
 
         $checks = [
             $this->freshness($collectedAt, $stale),
-            $this->disk($health),
+            $this->disk($server, $health),
             $this->memory($health),
             $this->load($health, $host?->cpus),
             $this->inotify($health),
@@ -85,7 +94,7 @@ final readonly class ServerHealth
         );
     }
 
-    private function disk(HostHealthData $health): HealthCheckData
+    private function disk(Server $server, HostHealthData $health): HealthCheckData
     {
         $fs = $health->dockerDisk ?? $health->dataDisk;
         $label = $health->dockerDisk instanceof DiskUsageData ? 'Disk (Docker)' : 'Disk';
@@ -110,8 +119,23 @@ final readonly class ServerHealth
                 'The disk has space left but almost no room for new files (inodes). This usually comes from millions of small files, such as caches or sessions in a volume. Delete them or move them to a database.');
         }
 
-        return new HealthCheckData('disk', $label, $state, sprintf('%s free of %s (%d%%)', $this->size($free), $this->size($total), (int) round($percent)),
-            $state === HealthCheckState::Ok ? null : 'Free up space. launchroom removes unused images daily and when the disk is 85% full, but it doesn’t touch old databases, volumes or other software on the server. The Disk section shows what takes the space.');
+        $value = sprintf('%s free of %s (%d%%)', $this->size($free), $this->size($total), (int) round($percent));
+        $forecast = $percent > (1 - DiskForecast::MIN_USED) * 100 ? null : ($this->forecasts->for([$server->id])[$server->id] ?? null);
+
+        if ($state === HealthCheckState::Ok && ! $forecast instanceof DiskForecastData) {
+            return new HealthCheckData('disk', $label, $state, $value);
+        }
+
+        $cause = $this->serverDisk->cause($server);
+        $detail = array_filter([
+            $forecast instanceof DiskForecastData ? "At its recent growth it is full {$forecast->when()}. {$forecast->sentence()}" : null,
+            $cause?->sentence() ?? 'The Disk section shows what takes the space.',
+            'launchroom removes unused images daily and when the disk is 85% full, but it doesn’t touch databases, volumes or other software on the server.',
+        ]);
+
+        return new HealthCheckData('disk', $label, $state->worst(HealthCheckState::Warning), $value, implode(' ', $detail),
+            $cause?->service === true ? $cause->href : null, $cause?->service === true ? "Open {$cause->label}" : null,
+            $value.($forecast instanceof DiskForecastData ? ", full {$forecast->when()}" : '').'.'.($cause instanceof DiskCauseData ? ' '.$cause->sentence() : ''));
     }
 
     private function memory(HostHealthData $health): HealthCheckData
@@ -258,7 +282,8 @@ final readonly class ServerHealth
         if ($render !== null) {
             return new HealthCheckData('desired_state', 'Desired state', HealthCheckState::Critical,
                 'Not rendered: the previous version stays applied',
-                $render->message.' The deployments that caused it were marked as failed. Fix the configuration and deploy again.');
+                // Without problems the render was held back, not wrong (storage the server can't use, D170).
+                $render->problems === [] ? $render->message : $render->message.' The deployments that caused it were marked as failed. Fix the configuration and deploy again.');
         }
 
         if ($rejected !== null) {
@@ -287,7 +312,7 @@ final readonly class ServerHealth
         if (! $registry->reachable) {
             return new HealthCheckData('registry', 'Image registry', HealthCheckState::Critical,
                 'Not reachable'.($registry->error !== null ? ': '.$registry->error : ''),
-                'This server downloads images from the registry on the main server over the private network. Deploys to it wait until it reaches the registry again. Check the private network connection on this page.');
+                'This server downloads images from the registry on the dashboard’s server over the private network. Deploys to it wait until it reaches the registry again. Check the private network connection on this page.');
         }
 
         $latency = $registry->latencyMs;
@@ -364,16 +389,7 @@ final readonly class ServerHealth
 
     private function size(int $mb): string
     {
-        // The dashboard's rounding rule (design-system §3.3, lib/format.ts):
-        // one decimal under 10, none from 10, so "73 GB free of 278 GB"
-        // reads the same here as in the Usage tile.
-        $gb = $mb / 1024;
-
-        return match (true) {
-            $mb < 1024 => "{$mb} MB",
-            $gb < 10 => sprintf('%.1f GB', $gb),
-            default => sprintf('%d GB', (int) round($gb)),
-        };
+        return DiskSize::text($mb);
     }
 
     private function int(string $key): int

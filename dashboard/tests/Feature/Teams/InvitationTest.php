@@ -149,7 +149,7 @@ test('the invitation e-mail names the team, the inviter and what the role can do
         expect($mail->subject)->toBe("{$this->admin->name} invited you to {$team} on launchroom")
             ->and($mail->introLines)->toContain("{$this->admin->name} invited you to join {$team} as a developer.")
             ->and($mail->introLines)->toContain('As a developer you can deploy and edit projects.')
-            ->and(implode(' ', $mail->introLines))->toContain('launchroom is where')
+            ->and(implode(' ', $mail->introLines))->toContain('uses launchroom to deploy its apps and databases')
             ->and($mail->actionText)->toBe("Join {$team}")
             ->and($html)->toContain(e("Join {$team}"))->not->toContain('Hello!')->not->toContain('trouble clicking')
             ->and($text)->toContain((string) $mail->actionUrl)->not->toContain('#')->not->toContain('Hello!');

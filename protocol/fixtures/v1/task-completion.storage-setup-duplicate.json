@@ -1,0 +1,12 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "two disks on this server are copies of each other; detach one of them",
+  "storageSetup": {
+    "action": "fork",
+    "durationMs": 230,
+    "refusal": "duplicate"
+  }
+}

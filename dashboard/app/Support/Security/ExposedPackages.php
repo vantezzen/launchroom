@@ -7,7 +7,7 @@ namespace App\Support\Security;
 /**
  * The exposed list (docs/22 §5.3): OS packages and binaries that process
  * requests or run the app's code directly. A vulnerability in anything else
- * of the operating system is "Worth knowing" (reason `os_package`, or
+ * of the operating system goes to "Other findings" (reason `os_package`, or
  * `tls_at_edge` for OpenSSL). Pure.
  */
 final class ExposedPackages

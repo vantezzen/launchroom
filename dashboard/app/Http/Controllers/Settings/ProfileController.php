@@ -42,7 +42,7 @@ final class ProfileController extends Controller
 
         Toast::success(match (true) {
             $user->pending_email !== null => __('Check :email for a link to confirm the new address.', ['email' => $user->pending_email]),
-            $previousPending !== null => __('Kept your current e-mail address.'),
+            $previousPending !== null => __('Kept your current email address.'),
             default => __('Profile updated.'),
         });
 
@@ -65,7 +65,7 @@ final class ProfileController extends Controller
             return to_route('profile.edit');
         }
 
-        Toast::success(__('Your e-mail address is changed.'));
+        Toast::success(__('Your email address was changed.'));
 
         return to_route('profile.edit');
     }

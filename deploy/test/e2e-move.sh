@@ -115,6 +115,7 @@ start_vps() {
 	retry 60 docker exec "$1" docker info || fail "the Docker daemon of $1 did not start"
 	docker save "$CADDY_IMAGE" "$DASHBOARD_IMAGE" | docker exec -i "$1" docker load -q >/dev/null
 	[ "$1" = "$A" ] || docker save "$DAEMON_IMAGE" | docker exec -i "$1" docker load -q >/dev/null
+	load_storage_tools "$1"
 	docker cp deploy "$1:/opt/bundle"
 }
 
@@ -154,6 +155,7 @@ step "VPS A ($A_IP): launchroom-caddy digest, launchroomd built like a release"
 start_vps "$A" "$A_IP"
 caddy_digest="$(digest_in "$A" "$CADDY_IMAGE")"
 CADDY_REF="docker.io/library/${CADDY_IMAGE%%:*}@$caddy_digest"
+STORAGE_DIGEST="$(digest_in "$A" "$STORAGE_TOOLS_NAME:test")"
 build_daemon "$DAEMON_IMAGE" "$caddy_digest"
 docker save "$DAEMON_IMAGE" | docker exec -i "$A" docker load -q >/dev/null
 ok "images on A (caddy $caddy_digest)"

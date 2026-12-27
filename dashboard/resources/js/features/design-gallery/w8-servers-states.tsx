@@ -1,3 +1,4 @@
+import { MeshLoggedOut } from '@/features/servers/server-links';
 import type { ReactNode } from 'react';
 import { FleetCard } from '@/features/servers/fleet-card';
 import { NetworkIssues, TrafficEntry } from '@/features/servers/network-issues';
@@ -13,10 +14,10 @@ import { ServerRuntime } from '@/features/servers/server-runtime';
 /**
  * W8 (D123): the server page states of the UX sweep. An offline server's
  * callout (a short outage leads with what to check, a long one with
- * Replace), the revoked note, "Needs a look", Health as one line (all
+ * Replace), the revoked note, "Needs attention", Health as one line (all
  * pass, problems, out of date), capabilities as a summary (all work, one
  * too broad), offline fleet cards by age and the Servers page's calm
- * traffic line with one network issue, and At a glance with the basic
+ * traffic line with one network issue, and Server summary with the basic
  * hardening (D164). Sample data; buttons post nowhere.
  */
 
@@ -119,6 +120,9 @@ const check = (
     state,
     value,
     detail: checkDetail,
+    href: null,
+    action: null,
+    summary: null,
 });
 
 const okChecks = [
@@ -215,6 +219,8 @@ const retired: App.Data.Servers.RetiredVolumeData[] = [
         requestedAt: null,
         deletedAt: null,
         message: null,
+        storage: 'data-disk',
+        server: null,
     },
 ];
 
@@ -244,6 +250,7 @@ const serverMesh: App.Data.Servers.ServerMeshData = {
     pathToControlPlane: 'direct',
     message: null,
     checkedAt: ago(60),
+    needsHelp: false,
 };
 
 const hardening: Record<string, App.Data.Servers.ServerHardeningData> = {
@@ -299,6 +306,34 @@ export default function W8ServersStates() {
                     canReplace
                 />
             </State>
+            <State label="Offline: the data is still there">
+                <div id="server-rescue">
+                    <OfflineCallout
+                        server={detail({ lastSeenAt: ago(20 * 60) })}
+                        command={command}
+                        canReplace
+                        canRescue
+                        rescues={[
+                            {
+                                kind: 'service',
+                                id: 'ins_1',
+                                name: 'postgres',
+                                storage: 'office-nas',
+                                server: 'fra-3',
+                                services: ['postgres'],
+                            },
+                            {
+                                kind: 'disk',
+                                id: 'sto_1',
+                                name: 'data-disk',
+                                storage: 'data-disk',
+                                server: null,
+                                services: ['mysql', 'uploads'],
+                            },
+                        ]}
+                    />
+                </div>
+            </State>
             <State label="Offline 20 minutes: what to check first">
                 <OfflineCallout
                     server={detail({ lastSeenAt: ago(20 * 60) })}
@@ -315,7 +350,7 @@ export default function W8ServersStates() {
                     replacedBy="fra-3"
                 />
             </State>
-            <State label="Needs a look, right under the hero">
+            <State label="Needs attention, right under the hero">
                 <ServerAttention
                     server={detail({ status: 'online' })}
                     retiredVolumes={retired}
@@ -326,20 +361,20 @@ export default function W8ServersStates() {
                 <State label="Health: all checks pass">
                     <ServerHealth health={healthy} />
                 </State>
-                <State label="Health: one check needs a look">
+                <State label="Health: one check needs attention">
                     <ServerHealth health={problems} />
                 </State>
                 <State label="Health: offline, last host check">
                     <ServerHealth health={stale} serverDown />
                 </State>
             </div>
-            <State label="At a glance: basic hardening on">
+            <State label="Server summary: basic hardening on">
                 <Glance state="on" />
             </State>
-            <State label="At a glance: fail2ban off">
+            <State label="Server summary: fail2ban off">
                 <Glance state="partial" />
             </State>
-            <State label="At a glance: an older launchroom on the server">
+            <State label="Server summary: an older launchroom on the server">
                 <Glance state="old" />
             </State>
             <div className="grid gap-8 lg:grid-cols-2">
@@ -368,6 +403,19 @@ export default function W8ServersStates() {
                     />
                 </State>
             </div>
+            <State label="Logged out of the private network">
+                <MeshLoggedOut
+                    serverId="srv_1"
+                    serverName="hel-1"
+                    mesh={{
+                        ...serverMesh,
+                        state: 'error',
+                        needsHelp: true,
+                        message: 'waiting for a mesh key from the dashboard',
+                    }}
+                    canManage
+                />
+            </State>
             <State label="Servers page, under the cards">
                 <TrafficEntry
                     edgeOverview={edgeOverview}

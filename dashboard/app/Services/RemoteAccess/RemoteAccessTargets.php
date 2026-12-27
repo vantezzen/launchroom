@@ -56,14 +56,14 @@ final readonly class RemoteAccessTargets
      */
     public function volumeReplica(ServiceInstance $instance, Volume $volume): ?Placement
     {
-        if ($instance->removed_at !== null || $volume->removed_at !== null || $volume->server_id === null || $instance->active_deployment_id === null) {
+        if ($instance->removed_at !== null || $volume->removed_at !== null || ! $volume->isPlaced() || $instance->active_deployment_id === null) {
             return null;
         }
 
         return Placement::query()
             ->where('service_instance_id', $instance->id)
             ->where('deployment_id', $instance->active_deployment_id)
-            ->where('server_id', $volume->server_id)
+            ->unless($volume->onSeveralServers(), static fn ($query) => $query->where('server_id', $volume->server_id))
             ->where('role', WorkloadRole::Serving->value)
             ->whereIn('phase', $this->volumePhases())
             ->with('server:id,public_id,name,status,team_id,daemon_features,public_ipv4,public_ipv6')
@@ -83,7 +83,7 @@ final readonly class RemoteAccessTargets
             && $volume instanceof Volume
             && $volume->removed_at === null
             && $volume->service_instance_id === $instance->id
-            && $volume->server_id === $serverId
+            && $volume->isOn($serverId)
             && Placement::query()
                 ->where('service_instance_id', $instance->id)
                 ->where('workload_id', $workloadId)

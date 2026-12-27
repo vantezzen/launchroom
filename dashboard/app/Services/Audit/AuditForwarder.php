@@ -125,7 +125,7 @@ final readonly class AuditForwarder
         } catch (Throwable $e) {
             // Never the message: it could carry an address or a credential.
             Log::warning('audit sink delivery failed', ['sink' => $sink->public_id, 'exception' => $e::class]);
-            $this->failed($sink, 'Delivery failed unexpectedly. We will try again.');
+            $this->failed($sink, 'Delivery failed unexpectedly. launchroom will try again.');
 
             return false;
         }

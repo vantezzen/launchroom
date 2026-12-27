@@ -35,7 +35,7 @@ type Props = App.Data.Imports.Pages.ImportPlanPageData;
 /**
  * Steps 4 and 5, Choose and Review (`?step=choose|review`). Every change
  * saves at once and the server plans again, so the counts, the canvases
- * and Needs you always show what Start import will do.
+ * and Needs input always show what Start import will do.
  */
 export default function ImportPlan(props: Props) {
     const { run, step, projects, counts, plan, choices, stats } = props;

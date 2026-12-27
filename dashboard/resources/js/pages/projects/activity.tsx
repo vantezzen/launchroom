@@ -31,10 +31,7 @@ export default function ProjectActivity({
         <>
             <Head title={`Activity - ${project.name}`} />
             <Page>
-                <PageHeader
-                    title="Activity"
-                    description={`What happened in ${project.name}, newest first.`}
-                />
+                <PageHeader title="Activity" />
                 <ActivityFeed
                     entries={entries}
                     hasMore={hasMore}

@@ -428,3 +428,42 @@ func TestBuildBrowserChain(t *testing.T) {
 		t.Fatalf("spec %+v", spec)
 	}
 }
+
+// Apps never reach a network storage: not through the local allow-list and
+// not over a connection that is already open.
+func TestBuildRulesetNetworkStorages(t *testing.T) {
+	spec := Spec{
+		Bridges: []string{"br-a"}, BuildBridge: "br-build", AllowPrivate: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
+		NetworkStorages: []netip.AddrPort{netip.MustParseAddrPort("192.168.1.20:2049"), netip.MustParseAddrPort("[2001:db8::20]:12049")},
+	}
+	var egress []Rule
+	for _, c := range Build(spec).Chains {
+		if c.Name == ChainEgress {
+			egress = c.Rules
+		}
+	}
+	var got []string
+	for _, r := range egress[:min(5, len(egress))] {
+		got = append(got, r.String())
+	}
+	want := []string{
+		"ip daddr 192.168.1.20/32 tcp dport 2049 drop", "ip daddr 192.168.1.20/32 udp dport 2049 drop",
+		"ip6 daddr 2001:db8::20/128 tcp dport 12049 drop", "ip6 daddr 2001:db8::20/128 udp dport 12049 drop",
+		"ct state established,related accept",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("egress starts with\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestUnknownNetworkStoragesCountAsNotApplied(t *testing.T) {
+	fail := errors.New("docker doesn't answer")
+	m := New(Options{Backend: &FakeBackend{}, Networks: func(context.Context) ([]docker.Network, error) { return nil, nil }, NetworkStorages: func(context.Context) ([]netip.AddrPort, error) { return nil, fail }})
+	if err := m.Sync(t.Context()); !errors.Is(err, ErrNotApplied) {
+		t.Fatal(err)
+	}
+	fail = nil
+	if err := m.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

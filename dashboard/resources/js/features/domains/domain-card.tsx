@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { useAfterMenu } from '@/hooks/use-after-menu';
 import {
     ArrowUpRight,
     Cloud,
@@ -9,7 +10,7 @@ import {
     RefreshCw,
     Trash2,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { CopyButton } from '@/components/copy-button';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
@@ -214,7 +215,7 @@ export function DomainCard({
 }) {
     const [busy, setBusy] = useState<'remove' | 'www' | 'hsts' | null>(null);
     const [removing, setRemoving] = useState(false);
-    const opening = useRef(false);
+    const { ask, onCloseAutoFocus } = useAfterMenu<boolean>(setRemoving);
     const custom = domain.kind === 'custom';
     const editable = custom && canUpdate;
     const redirect = domain.redirect;
@@ -340,13 +341,7 @@ export function DomainCard({
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent
                                         align="end"
-                                        // The confirm popover takes focus, not the trigger.
-                                        onCloseAutoFocus={(event) => {
-                                            if (opening.current) {
-                                                opening.current = false;
-                                                event.preventDefault();
-                                            }
-                                        }}
+                                        onCloseAutoFocus={onCloseAutoFocus}
                                     >
                                         <DropdownMenuItem
                                             onSelect={() => check.check()}
@@ -368,10 +363,7 @@ export function DomainCard({
                                                 <DropdownMenuItem
                                                     variant="destructive"
                                                     disabled={busy !== null}
-                                                    onSelect={() => {
-                                                        opening.current = true;
-                                                        setRemoving(true);
-                                                    }}
+                                                    onSelect={() => ask(true)}
                                                 >
                                                     <Trash2 /> Remove domain…
                                                 </DropdownMenuItem>

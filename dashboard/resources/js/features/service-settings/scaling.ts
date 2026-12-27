@@ -35,7 +35,7 @@ export function placementHeadline({
 }
 
 /**
- * "Where it may run" folds into one line when a single server can take
+ * "Placement" folds into one line when a single server can take
  * the service and no rule is set: fleet rules mean nothing with one
  * choice (R4 E10).
  */

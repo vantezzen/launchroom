@@ -20,6 +20,10 @@ final readonly class AlertConditions
         CpuHigh $cpuHigh,
         MemoryHigh $memoryHigh,
         DiskFull $diskFull,
+        DiskFilling $diskFilling,
+        StorageMissing $storageMissing,
+        StorageConflict $storageConflict,
+        StorageMoveWaiting $storageMoveWaiting,
         CertificateExpiring $certificateExpiring,
         WafUnavailable $wafUnavailable,
         IngressDown $ingressDown,
@@ -32,9 +36,9 @@ final readonly class AlertConditions
         BucketCopyBehind $bucketCopy,
     ) {
         $this->all = [
-            $serviceUnhealthy, $errorRateHigh, $cpuHigh, $memoryHigh, $diskFull, $certificateExpiring, $wafUnavailable,
+            $serviceUnhealthy, $errorRateHigh, $cpuHigh, $memoryHigh, $diskFull, $diskFilling, $certificateExpiring, $wafUnavailable,
             $ingressDown, $certificateFailed, $serviceCrashed, $cronFailed, $controlPlaneDegraded, $queueBacklog, $controlPlaneBackups,
-            $bucketCopy,
+            $bucketCopy, $storageMissing, $storageConflict, $storageMoveWaiting,
         ];
     }
 }

@@ -740,7 +740,7 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     </SettingsCard>
                 )}
 
-                <SettingsCard title="When to build">
+                <SettingsCard title="Build triggers">
                     <SettingsRow
                         setting="watch-paths"
                         label="Watch paths"
@@ -818,7 +818,7 @@ export function BuildSection({ context }: { context: SettingsContext }) {
             {build.builder !== 'dockerfile' && (
                 <SettingsCard
                     setting="railpack-json"
-                    title="Keep it with your code"
+                    title="Build config file"
                     footer={
                         detected?.planJson ? (
                             <button

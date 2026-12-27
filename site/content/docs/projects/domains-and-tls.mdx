@@ -80,7 +80,7 @@ every record it would add, replace or remove and changes nothing until you apply
 ### Wait for the check
 
 It usually takes a few minutes, and can take up to a day, depending on your provider. launchroom re-checks DNS on its
-own until the records point at your servers and then says "You're all set". It shows when it last checked and when it
+own until the records point at your servers and then says "Domain added". It shows when it last checked and when it
 checks next, and **Check now** checks right away. When a record points somewhere else, it says what it found and
 what it should be, for example "We looked up shop.example.com and found A 1.2.3.4. It should point to 5.6.7.8." The
 certificate is issued on the first HTTPS request to the domain.
@@ -172,7 +172,7 @@ right away, without a deploy.
   `Cache-Control` (up to 32). An empty value removes a header, such as `X-Powered-By`. Headers launchroom or the app
   own can't be set here: `Set-Cookie`, `Content-Type`, `Location`, connection headers and anything starting with
   `X-Launchroom-`. Values can't contain `{` or `}`.
-- **Who can open it**: only let in visitors from these addresses or ranges, for example your office `203.0.113.7`
+- **Access**: only let in visitors from these addresses or ranges, for example your office `203.0.113.7`
   or a VPN range `10.8.0.0/16` (up to 64). Everyone else sees "This site isn't open to your network". Behind
   Cloudflare's proxy the list matches the visitor's own address, see [Using Cloudflare](/docs/projects/using-cloudflare).
 - **Rate limit**: limit how many requests one visitor can send, for example to a sign-in page or an API. Choose

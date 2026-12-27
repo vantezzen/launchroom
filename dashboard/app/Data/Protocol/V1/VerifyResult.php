@@ -34,6 +34,8 @@ final class VerifyResult extends Data
         #[Min(0)]
         public int|Optional $bytes = new Optional,
         public string|null|Optional $restoredTo = new Optional,
+        /** What happened to the files' extended attributes (volumes, docs/14 §9.12). */
+        public FileDetails|null|Optional $fileDetails = new Optional,
     ) {}
 
     /**

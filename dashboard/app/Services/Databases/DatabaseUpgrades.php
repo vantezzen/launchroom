@@ -16,6 +16,7 @@ use App\Enums\Databases\DatabaseUpgradeStatus;
 use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\Moves\MoveItemStatus;
+use App\Enums\Storage\StoragePlanPurpose;
 use App\Enums\Transfers\CopyRunStatus;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Models\Backups\BackupRun;
@@ -25,10 +26,13 @@ use App\Models\Deployment;
 use App\Models\Moves\ServerMoveItem;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Volume;
 use App\Services\Backups\DatabaseWorkloads;
+use App\Services\Storage\DataSizes;
+use App\Services\Storage\IncomingData;
 use App\Support\Refusal;
 
 /**
@@ -57,6 +61,7 @@ final readonly class DatabaseUpgrades
 
     public function __construct(
         private DatabaseEngines $engines,
+        private IncomingData $incoming,
     ) {}
 
     public static function supports(DatabaseEngine $engine): bool
@@ -137,7 +142,21 @@ final readonly class DatabaseUpgrades
             return Refusal::on('service', "{$instance->service->name} has no data volume on a server yet.");
         }
 
-        return $this->busy($instance);
+        return $this->busy($instance) ?? $this->noRoom($instance);
+    }
+
+    /** The old and the new version exist next to each other on the database's storage (D170). */
+    private function noRoom(ServiceInstance $instance): ?Refusal
+    {
+        $volume = $this->volume($instance);
+
+        if (! $volume instanceof Volume) {
+            return null;
+        }
+
+        $refusal = $this->incoming->refusal($instance, $volume, DataSizes::live($instance, [$volume])[$volume->public_id], StoragePlanPurpose::DatabaseUpgrade, replaces: false);
+
+        return $refusal === null ? null : Refusal::on('service', "The old and the new version need room next to each other. {$refusal}");
     }
 
     /**
@@ -161,6 +180,7 @@ final readonly class DatabaseUpgrades
             DataCopyRun::query()->where('target_service_instance_id', $instance->id)->whereIn('status', CopyRunStatus::nonTerminal())->exists() => Refusal::conflict('A copy into this database is running. Upgrade once it has finished.'),
             ServerMoveItem::query()->where('service_instance_id', $instance->id)->whereIn('status', $moving)->exists() => Refusal::conflict('This database is moving to another server. Upgrade once the move has finished.'),
             Deployment::query()->where('service_instance_id', $instance->id)->whereIn('status', DeploymentStatus::values([DeploymentStatus::Queued, ...DeploymentStatus::inFlight()]))->exists() => Refusal::conflict("A deployment of {$instance->service->name} is running. Upgrade once it has finished."),
+            StorageMove::openFor($instance->id) instanceof StorageMove => Refusal::conflict('The data of this database is moving to another storage. Upgrade once the move has finished.'),
             BackupRun::query()->where('service_instance_id', $instance->id)->whereIn('status', BackupRunStatus::nonTerminal())->where('subject', '!=', BackupSubject::BaseBackup->value)->exists() => Refusal::conflict('A backup of this database is running. Upgrade once it has finished.'),
             default => null,
         };

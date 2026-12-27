@@ -571,7 +571,7 @@ function WakeScreenRow({ host }: { host: string }) {
     return (
         <SettingsRow
             label="Wake screen"
-            description="Shown to browsers that open a page while it wakes. It opens the page by itself, and Back never returns to it."
+            description="Shown to browsers that open a page while it wakes. It opens the page automatically, and Back never returns to it."
             setting="hibernation-wake-screen"
         >
             <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

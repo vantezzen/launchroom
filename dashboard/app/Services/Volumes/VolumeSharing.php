@@ -79,7 +79,7 @@ final readonly class VolumeSharing
     {
         $name = $borrower->service->name;
         $server = $volume->server;
-        $elsewhere = MountedVolumes::for($borrower)->first(static fn (Volume $other): bool => $other->server_id !== null && $other->server_id !== $volume->server_id);
+        $elsewhere = MountedVolumes::for($borrower)->first(static fn (Volume $other): bool => $other->server_id !== null && ! $volume->onSeveralServers() && $other->server_id !== $volume->server_id);
 
         if ($server instanceof Server && $elsewhere instanceof Volume) {
             $elsewhere->loadMissing('server');
@@ -126,11 +126,11 @@ final readonly class VolumeSharing
 
         if ($volume->server instanceof Server && $running !== [] && $running !== [$volume->server->name]) {
             $notices[] = "{$name} runs on ".implode(' and ', $running).". With the next deploy it moves to {$volume->server->name}, where this volume is kept.";
-        } elseif (! $volume->server instanceof Server) {
+        } elseif (! $volume->isPlaced()) {
             $notices[] = 'The volume is created with the next deploy, and both services run on the server it is created on.';
         }
 
-        if ($borrower->scaling->replicas > 1) {
+        if ($borrower->scaling->replicas > 1 && ! $volume->onSeveralServers()) {
             $notices[] = "{$name} runs {$borrower->scaling->replicas} replicas now. With a volume it runs as one.";
         }
 

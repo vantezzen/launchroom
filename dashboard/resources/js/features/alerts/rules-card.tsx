@@ -214,7 +214,7 @@ function RuleRowView({
 }
 
 /**
- * "What we tell you about" (U40, docs/15 §3.4, §3.6): three presets on top
+ * "Alert rules" (U40, docs/15 §3.4, §3.6): three presets on top
  * (Recommended, Only critical, Custom); the 18 rules sit behind "Show each
  * alert", open by themselves for Custom. Thresholds read as sentences with
  * Adjust. Changes collect in the floating unsaved bar.
@@ -263,7 +263,7 @@ export function RulesCard({
 
     return (
         <Section
-            title="What we tell you about"
+            title="Alert rules"
             description="One message when an alert starts and one when it’s resolved."
         >
             <OptionCards<Preset>

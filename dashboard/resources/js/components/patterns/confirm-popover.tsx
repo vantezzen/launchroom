@@ -23,6 +23,8 @@ type ConfirmPopoverProps = {
     /** Optional block between the title and the consequence (rollback: now live → target). */
     body?: ReactNode;
     confirmLabel: string;
+    /** Where "Cancel" could mean the action itself ("Keep moving"). */
+    cancelLabel?: string;
     onConfirm: () => void | Promise<unknown>;
     /** `destructive` for removals (outline red). */
     tone?: 'default' | 'destructive';
@@ -48,6 +50,7 @@ export function ConfirmPopover({
     consequence,
     body,
     confirmLabel,
+    cancelLabel = 'Cancel',
     onConfirm,
     tone = 'default',
     align = 'end',
@@ -106,7 +109,7 @@ export function ConfirmPopover({
                         size="sm"
                         onClick={() => setOpen(false)}
                     >
-                        Cancel
+                        {cancelLabel}
                     </Button>
                     <Button
                         size="sm"

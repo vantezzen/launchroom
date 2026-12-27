@@ -56,7 +56,7 @@ export function UpgradeSheet({
         data.backupDestination
             ? { text: `A safety backup of ${data.serviceName} first` }
             : {
-                  text: 'There is no backup storage, so no safety backup is taken. The old database is the way back.',
+                  text: 'There is no backup destination, so no safety backup is taken. You can still roll back to the old database.',
                   warn: true,
               },
         {
@@ -166,7 +166,7 @@ export function UpgradeSheet({
                             : `${listNames(stops)}, ${data.estimateSeconds !== null ? formatEstimate(data.estimateSeconds) : 'while the data is copied'}`}
                     </dd>
                     <dt className="type-small text-muted-foreground">
-                        Way back
+                        Rollback
                     </dt>
                     <dd className="type-mono-small">
                         {data.current} kept {data.retentionDays} days
@@ -174,7 +174,7 @@ export function UpgradeSheet({
                 </dl>
             </SheetSection>
 
-            <SheetSection title="What will happen">
+            <SheetSection title="Steps">
                 <ol className="flex flex-col gap-1.5">
                     {steps.map((step) => (
                         <li

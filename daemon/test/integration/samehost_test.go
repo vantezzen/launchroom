@@ -48,7 +48,8 @@ func sameHostEngine(t *testing.T, te *transferEnv, sw guardapi.HostInspectionSta
 	pol.AllowedRegistries = []string{"docker.io/library/"}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})).With("component", "importrelay")
 	eng := backup.New(backup.Options{
-		DataDir: t.TempDir(), Docker: g, Volumes: g, Runtime: g, Policy: pol, ServerID: string(te.serverID),
+		Declared: declaredByLabel(te.engine),
+		DataDir:  t.TempDir(), Docker: g, Volumes: g, Runtime: g, Policy: pol, ServerID: string(te.serverID),
 		WorkloadEnv: func(id state.WorkloadID) (map[string]secret.Secret, error) {
 			if env, ok := te.envs[id]; ok {
 				return env, nil
@@ -311,6 +312,9 @@ func TestSameHostVolumeCopy(t *testing.T) {
 	}
 	if res.Files < 4 {
 		t.Fatalf("copied %+v", res)
+	}
+	if res.FileDetails == nil || res.FileDetails.Missing != state.DetailsNotCopied || res.Verified {
+		t.Fatalf("doesn't say that attributes weren't copied: %+v", res)
 	}
 	// The copy holds the same files, owners and modes.
 	reader := rawRun(ctx, t, api, "lritest-samevol-check", busyboxImage, nil, &container.HostConfig{NetworkMode: "none", Mounts: []mount.Mount{{Type: mount.TypeVolume, Source: tname, Target: "/v", ReadOnly: true}}}, map[string]string{"launchroom.dev": "true"}, "true")

@@ -134,7 +134,7 @@ func (c *clickhouse) query(ctx context.Context, statement string, allowWrites bo
 	return c.exec(ctx, statement, !allowWrites)
 }
 
-func (c *clickhouse) schema(ctx context.Context) *Result {
+func (c *clickhouse) schema(ctx context.Context, _ bool) *Result {
 	r := c.exec(ctx, "SELECT name, engine, total_rows FROM system.tables WHERE database = currentDatabase() AND NOT is_temporary ORDER BY name LIMIT 2000", true)
 	if r.Status != state.CommandOK {
 		return r

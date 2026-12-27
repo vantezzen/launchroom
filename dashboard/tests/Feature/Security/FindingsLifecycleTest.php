@@ -95,7 +95,7 @@ test('a high severity outside production alerts as a warning', function (): void
         ->and(vulnerabilityAlert()?->title)->toBe('api uses lodash 4.17.20, which has a high-severity vulnerability');
 });
 
-test('"Worth knowing" findings never notify', function (): void {
+test('findings listed under "Other findings" never notify', function (): void {
     DB::table('inventory_components')->update(['scope' => 'dev']);
 
     ($this->evaluate)();
@@ -218,7 +218,7 @@ test('images launchroom did not build alert only for known exploited advisories'
     expect(SecurityFinding::query()->sole()->level)->toBe(FindingLevel::ActionNeeded);
 });
 
-test('services without a public domain are "Worth knowing" with the reason', function (): void {
+test('services without a public domain are listed under "Other findings" with the reason', function (): void {
     DB::table('domains')->where('service_instance_id', $this->instance->id)->delete();
 
     ($this->evaluate)();

@@ -11,6 +11,7 @@ use App\Data\Dockerfiles\DockerfileGenerationPanelData;
 use App\Data\Domains\RoutingOptionsData;
 use App\Data\External\ExternalSettingsData;
 use App\Data\Forms\NumberRangeData;
+use App\Data\Moves\HandoverData;
 use App\Data\Security\SecurityUpdatesSettingData;
 use App\Data\Servers\PublicEntryData;
 use App\Data\Services\BuildSettings;
@@ -18,6 +19,8 @@ use App\Data\Services\CronAppData;
 use App\Data\Services\DeployLimitsData;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScalingSettings;
+use App\Data\Storage\StorageMoveData;
+use App\Data\Storage\TakeoverData;
 use Spatie\LaravelData\Data;
 
 /**
@@ -82,5 +85,15 @@ final class ServiceSettingsData extends Data
         public ?string $nextCacheName = null,
         /** External services: Settings → Connection (D159). */
         public ?ExternalSettingsData $external = null,
+        /** Its data is moving to another storage, or did lately (D170). */
+        public ?StorageMoveData $storageMove = null,
+        /** Its instance, for moving its data to another storage; null without the permission or without data. */
+        public ?string $movableInstanceId = null,
+        /** Moving to another server without a copy, or just arrived there. */
+        public ?HandoverData $handover = null,
+        /** Its data is on storage that another server uses too. */
+        public bool $canMoveServer = false,
+        /** @var list<TakeoverData> */
+        public array $takeovers = [],
     ) {}
 }

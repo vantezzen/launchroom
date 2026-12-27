@@ -37,7 +37,7 @@ final readonly class SetSharedEdge
             $server = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
             if ($server->is_control_plane) {
-                throw DomainRuleViolation::on('shared', 'The control plane always shares the certificates.');
+                throw DomainRuleViolation::on('shared', 'The dashboard’s server always shares the certificates.');
             }
 
             if ($shared && (! $server->hasRole(ServerRole::Edge) || $server->revoked_at !== null)) {

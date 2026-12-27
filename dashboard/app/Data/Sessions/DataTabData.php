@@ -31,5 +31,7 @@ final class DataTabData extends Data
         public ?SessionReplicaData $replica,
         public int $idleMinutes,
         public array $history,
+        /** The server lists tables without waiting for their row counts (D169). */
+        public bool $countsLater = false,
     ) {}
 }

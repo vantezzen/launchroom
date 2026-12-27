@@ -101,7 +101,7 @@ final readonly class ServerMesh
 
     /**
      * The team's other servers this one has no private-network link to yet
-     * (Overview → At a glance): "Not connected to server-2 yet" instead of
+     * (Overview → Server summary): "Not connected to server-2 yet" instead of
      * "No other servers" while two exist. Revoked and pending servers don't
      * count; a server without a private address is never a peer yet.
      *

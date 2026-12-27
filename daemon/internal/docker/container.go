@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 
 	"github.com/vantezzen/launchroom/daemon/internal/names"
@@ -32,7 +31,7 @@ type WorkloadInput struct {
 	Env      map[string]secret.Secret
 	// Networks and Volumes resolve protocol ids to host-side names from the NodeState.
 	Networks map[state.NetworkID]state.HostName
-	Volumes  map[state.VolumeID]state.HostName
+	Volumes  map[state.VolumeID]VolumeRef
 	// Task makes the container the one-off container of a run_once task:
 	// named and labelled for the task instead of a workload (Spec.ID is
 	// unused), so the reconciler never treats it as one.
@@ -146,16 +145,15 @@ func BuildContainer(in WorkloadInput, pc policy.Config) (*ContainerCreate, error
 	}
 
 	for _, m := range spec.Mounts {
-		name, ok := in.Volumes[m.Volume]
+		ref, ok := in.Volumes[m.Volume]
 		if !ok {
 			return nil, fmt.Errorf("docker: workload %s mounts unknown volume %s", spec.ID, m.Volume)
 		}
-		hc.Mounts = append(hc.Mounts, mount.Mount{
-			Type:     mount.TypeVolume,
-			Source:   string(name),
-			Target:   string(m.Target),
-			ReadOnly: m.ReadOnly,
-		})
+		hc.Mounts = append(hc.Mounts, VolumeMount(ref.Name, ref.Storage, string(m.Target), m.ReadOnly))
+		if ref.NoRestart {
+			// launchroomd applies spec.restart itself (reconcile/restarts.go).
+			hc.RestartPolicy = container.RestartPolicy{Name: container.RestartPolicyDisabled}
+		}
 	}
 
 	if spec.Port != nil {

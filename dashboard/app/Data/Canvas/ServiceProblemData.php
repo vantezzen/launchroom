@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 
 /**
  * A service of an environment that failed or needs attention (project cards
- * and "Needs you", docs/08 §13): what happened as a sentence and where to
+ * and "Needs attention", docs/08 §13): what happened as a sentence and where to
  * see why.
  */
 final class ServiceProblemData extends Data

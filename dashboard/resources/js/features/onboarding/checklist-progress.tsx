@@ -39,7 +39,7 @@ export function downHeadline(
         const word = serverStatus[first.status].label.toLowerCase();
 
         return {
-            title: `${first.name} needs a look`,
+            title: `${first.name} needs attention`,
             line: `It is ${word}, so apps on it may be offline.`,
             href: serverShow(first.id).url,
             action: `Open ${first.name}`,
@@ -50,7 +50,7 @@ export function downHeadline(
     const more = count - named.length;
 
     return {
-        title: `${count} servers need a look`,
+        title: `${count} servers need attention`,
         line: `${names(more > 0 ? [...named, `${more} more`] : named)} stopped reporting, so apps on them may be offline.`,
         href: serversIndex().url,
         action: 'Open Servers',
@@ -68,7 +68,6 @@ export function OnboardingHero({
     projectPending,
     untilFirstApp,
     serverName,
-    scope = 'instance',
     downServers = [],
     downServerCount = 0,
 }: {
@@ -77,14 +76,12 @@ export function OnboardingHero({
     /** Open steps up to and including the first app (default: all left). */
     untilFirstApp?: number;
     serverName?: string;
-    scope?: App.Enums.Instance.OnboardingScope;
     downServers?: Server[];
     downServerCount?: number;
 }) {
     const left = progress.total - progress.done - progress.skipped;
     const toApp = untilFirstApp ?? left;
     const down = downHeadline(downServers, downServerCount);
-    const subject = scope === 'team' ? 'Your team' : 'Your launchroom';
 
     return (
         <PageHeader
@@ -92,13 +89,9 @@ export function OnboardingHero({
             title={
                 down
                     ? down.title
-                    : progress.complete
-                      ? 'You’re all set.'
-                      : progress.settled
-                        ? `${subject} is ready.`
-                        : scope === 'team'
-                          ? 'Get your team deploying.'
-                          : 'Your launchroom is up.'
+                    : progress.complete || progress.settled
+                      ? 'Setup complete'
+                      : 'Get started'
             }
             description={
                 down
@@ -108,10 +101,8 @@ export function OnboardingHero({
                       : progress.settled
                         ? `${progress.done} of ${progress.total} done, ${progress.skipped} optional left.`
                         : projectPending
-                          ? `${toApp} short ${toApp === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
-                          : left === 1
-                            ? 'One more step and you’re done.'
-                            : `${left} steps left. Nothing here is urgent.`
+                          ? `${toApp} ${toApp === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
+                          : `${left} ${left === 1 ? 'step' : 'steps'} left.`
             }
             actions={
                 <DoneRing
@@ -179,7 +170,7 @@ type NextRow = {
 };
 
 /**
- * "What's next" (D109, U07): a quiet card once the checklist has nothing
+ * "Next steps" (D109, U07): a quiet card once the checklist has nothing
  * required left, with only real next steps the server says the owner may
  * take (a domain for the first app, a teammate). Nothing to offer, no card.
  */
@@ -230,7 +221,7 @@ export function WhatsNext({
     return (
         <section aria-labelledby="whats-next" className="flex flex-col gap-3.5">
             <h2 id="whats-next" className="type-heading">
-                What’s next
+                Next steps
             </h2>
             <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-card">
                 {rows.map((item) => {

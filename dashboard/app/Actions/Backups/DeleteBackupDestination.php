@@ -47,7 +47,7 @@ final readonly class DeleteBackupDestination
 
             $archived = WalArchive::query()->where('destination_id', $destination->id)->where('enabled', true)->pluck('service_instance_id')->all();
             WalArchive::query()->where('destination_id', $destination->id)->where('enabled', true)
-                ->update(['enabled' => false, 'message' => 'Its backup storage was removed.']);
+                ->update(['enabled' => false, 'message' => 'Its backup destination was removed.']);
 
             // Nothing can use it any more: the access keys go. The repository
             // password stays sealed under the row's key to reconnect later.

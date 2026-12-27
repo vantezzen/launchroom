@@ -261,6 +261,8 @@ type TaskHeartbeat struct {
 	Progress string `json:"progress,omitzero" jsonschema:"maxLength=256"`
 	// Access is the state of a running access task (docs/03 §12).
 	Access *AccessStatus `json:"access,omitzero" jsonschema:"nullable"`
+	// Copy is how far a running volume_copy is (D170).
+	Copy *CopyProgress `json:"copy,omitzero" jsonschema:"nullable"`
 }
 
 // Validate checks the heartbeat.
@@ -273,6 +275,9 @@ func (h *TaskHeartbeat) Validate() error {
 	checkText(&e, "progress", h.Progress, 256)
 	if h.Access != nil {
 		h.Access.validate(&e, "access")
+	}
+	if h.Copy != nil {
+		h.Copy.validate(&e, "copy")
 	}
 	return e.err()
 }
@@ -364,6 +369,16 @@ type TaskResults struct {
 	// Screenshot is set for succeeded screenshot tasks (D166), also when
 	// the capture was skipped or the page failed.
 	Screenshot *ScreenshotResult `json:"screenshot,omitzero" jsonschema:"nullable"`
+	// DbMaintenance is set for succeeded db_maintenance tasks and for
+	// refused ones (D169).
+	DbMaintenance *DbMaintenanceResult `json:"dbMaintenance,omitzero" jsonschema:"nullable"`
+	// StorageSetup and VolumeCopy are set for succeeded and refused
+	// storage_setup and volume_copy tasks (D170).
+	StorageSetup *StorageSetupResult `json:"storageSetup,omitzero" jsonschema:"nullable"`
+	VolumeCopy   *VolumeCopyResult   `json:"volumeCopy,omitzero" jsonschema:"nullable"`
+	// StreamRefusal is set for refused volume_export and volume_import tasks
+	// with a stream (D170).
+	StreamRefusal StreamRefusal `json:"streamRefusal,omitzero"`
 }
 
 // ForOutcome returns the results reported for an attempt with outcome o. A
@@ -375,7 +390,8 @@ func (r TaskResults) ForOutcome(o TaskOutcome) TaskResults {
 	if o == OutcomeSucceeded {
 		return r
 	}
-	out := TaskResults{SelfUpdate: r.SelfUpdate, Session: r.Session, Access: r.Access}
+	out := TaskResults{SelfUpdate: r.SelfUpdate, Session: r.Session, Access: r.Access, DbMaintenance: r.DbMaintenance,
+		StorageSetup: r.StorageSetup, VolumeCopy: r.VolumeCopy, StreamRefusal: r.StreamRefusal}
 	if o != OutcomeReleased {
 		out.Inspection = r.Inspection
 	}
@@ -543,6 +559,18 @@ func (c *TaskCompletion) Validate() error {
 	if c.Screenshot != nil {
 		c.Screenshot.validate(&e)
 	}
+	if c.StreamRefusal != "" {
+		e.check("streamRefusal", c.StreamRefusal)
+	}
+	if c.DbMaintenance != nil {
+		c.DbMaintenance.validate(&e)
+	}
+	if c.StorageSetup != nil {
+		c.StorageSetup.validate(&e)
+	}
+	if c.VolumeCopy != nil {
+		c.VolumeCopy.validate(&e)
+	}
 	return e.err()
 }
 
@@ -594,6 +622,9 @@ type Report struct {
 	// BucketMirrors is the sync state of every bucket mirror of the current
 	// NodeState (D160); omitted when there is none.
 	BucketMirrors []BucketMirrorStatus `json:"bucketMirrors,omitzero" jsonschema:"nullable,maxItems=256"`
+	// Storage is what launchroomd sees of the server's disks and network
+	// shares (D170); omitted when nothing changed since the last report.
+	Storage *StorageReport `json:"storage,omitzero" jsonschema:"nullable"`
 }
 
 // Rejection describes a NodeState launchroomd refused (Report.stateRejected).
@@ -1008,7 +1039,8 @@ func (r *Report) Validate() error {
 		}
 	}
 	checkCount(&e, "volumeDeletions", len(r.VolumeDeletions), 0, maxListItems)
-	delIDs := make([]VolumeID, 0, len(r.VolumeDeletions))
+	// By name: a volume and its old copies share one id (D170).
+	delNames := make([]HostName, 0, len(r.VolumeDeletions))
 	for i, d := range r.VolumeDeletions {
 		p := idx("volumeDeletions", i)
 		e.check(p+".id", d.ID)
@@ -1018,9 +1050,12 @@ func (r *Report) Validate() error {
 		if d.At.IsZero() {
 			e.addf(p+".at", "is required")
 		}
-		delIDs = append(delIDs, d.ID)
+		delNames = append(delNames, d.Name)
 	}
-	unique(&e, "volumeDeletions.id", delIDs)
+	unique(&e, "volumeDeletions.name", delNames)
+	if r.Storage != nil {
+		r.Storage.validate(&e, "storage")
+	}
 	checkCount(&e, "walArchives", len(r.WalArchives), 0, maxWalArchives)
 	walIDs := make([]WorkloadID, 0, len(r.WalArchives))
 	for i := range r.WalArchives {

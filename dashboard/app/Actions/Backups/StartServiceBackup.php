@@ -41,7 +41,7 @@ final readonly class StartServiceBackup
     {
         // Files at a provider are the provider's to keep (D150).
         if ($instance->storage_provider !== null) {
-            return Refusal::on('service', "Its files live at {$instance->storage_provider->label()}, which keeps them: launchroom doesn’t back them up.");
+            return Refusal::on('service', "Its files are stored at {$instance->storage_provider->label()}, which keeps them: launchroom doesn’t back them up.");
         }
 
         return match (BackupSubjects::for($instance)) {

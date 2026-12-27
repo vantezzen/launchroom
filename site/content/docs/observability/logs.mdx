@@ -118,7 +118,7 @@ Runtime logs can contain personal data your app prints. launchroom stores them f
 
 ## Problems found in the logs
 
-launchroom reads the runtime logs of live apps for problems it knows: a framework that refuses its domain (Django `DisallowedHost`, Rails blocked hosts), form posts refused as cross-site, LiveView sockets that can't connect, and gunicorn worker timeouts. The first one it finds shows in the service panel as **Seen in the logs** and under **Needs you**, with what to do. It goes away when a newer version goes live. This works on lines launchroom stores, so it needs runtime logs kept for that environment.
+launchroom reads the runtime logs of live apps for problems it knows: a framework that refuses its domain (Django `DisallowedHost`, Rails blocked hosts), form posts refused as cross-site, LiveView sockets that can't connect, and gunicorn worker timeouts. The first one it finds shows in the service panel as **Seen in the logs** and under **Needs attention**, with what to do. It goes away when a newer version goes live. This works on lines launchroom stores, so it needs runtime logs kept for that environment.
 
 ## Logs on the server
 

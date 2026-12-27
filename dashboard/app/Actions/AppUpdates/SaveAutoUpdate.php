@@ -40,7 +40,7 @@ final readonly class SaveAutoUpdate
             }
 
             if ($data->mode !== AutoUpdateMode::Off && $this->plan->backupSubjects($instance) !== [] && ! $this->plan->hasBackupStorage($instance)) {
-                throw DomainRuleViolation::on('mode', 'Set up backup storage first: automatic updates back up the data before they run.');
+                throw DomainRuleViolation::on('mode', 'Add a backup destination first: automatic updates back up the data before they run.');
             }
 
             $window = $data->window ?? $instance->auto_update_window ?? UpdateWindowData::default();

@@ -138,8 +138,8 @@ final class IngressReportData extends Data
             IngressFailureReason::PortInUse => [
                 'title' => "Port {$port} is taken by ".($this->process ?? 'another program'),
                 'detail' => $this->process !== null
-                    ? "The web server can’t listen on port {$port} because {$this->process} is using it. Stop {$this->process} on that machine, for example with `sudo systemctl disable --now {$this->process}`. launchroom tries again by itself."
-                    : "The web server can’t listen on port {$port} because another program is using it. `sudo ss -ltnp 'sport = :{$port}'` on that machine shows which one. Stop it, and launchroom tries again by itself.",
+                    ? "The web server can’t listen on port {$port} because {$this->process} is using it. Stop {$this->process} on that machine, for example with `sudo systemctl disable --now {$this->process}`. launchroom tries again automatically."
+                    : "The web server can’t listen on port {$port} because another program is using it. `sudo ss -ltnp 'sport = :{$port}'` on that machine shows which one. Stop it, and launchroom tries again automatically.",
             ],
             IngressFailureReason::ConfigRefused => [
                 'title' => 'The new routes were refused',
@@ -147,7 +147,7 @@ final class IngressReportData extends Data
             ],
             IngressFailureReason::Image => [
                 'title' => 'The web server couldn’t be downloaded',
-                'detail' => 'launchroom couldn’t download the web server for this server. Check that the machine reaches the internet. It tries again by itself.',
+                'detail' => 'launchroom couldn’t download the web server for this server. Check that the machine reaches the internet. It tries again automatically.',
             ],
             IngressFailureReason::NotRunning => [
                 'title' => 'The web server keeps stopping',

@@ -44,7 +44,7 @@ final readonly class IssueSignInLink
                 ->first();
 
             if (! $user instanceof User) {
-                throw DomainRuleViolation::on('email', 'No account has this e-mail address.');
+                throw DomainRuleViolation::on('email', 'No account has this email address.');
             }
 
             $broker = Password::broker();

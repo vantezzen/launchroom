@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/vantezzen/launchroom/daemon/internal/dbengine"
+	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
@@ -118,10 +119,10 @@ func (e *Engine) importFromWorkload(ctx context.Context, spec *state.DbImportSpe
 	home := src.conn(spec.Engine, src.login.Database)
 	jobs := e.parallelJobs(spec, home)
 	var warnings []string
-	stage := ""
+	var stage *docker.Volume
 	if jobs > 0 {
 		var removeStage func()
-		if stage, removeStage, err = e.stageVolume(ctx); err != nil {
+		if stage, removeStage, err = e.stageVolume(ctx, e.storageOf(ctx, t.container)); err != nil {
 			logf("Copying in one stream: %s", err)
 			warnings = append(warnings, "Copied in one stream: the staging volume couldn't be created")
 			jobs = 0
@@ -151,7 +152,7 @@ func (e *Engine) importFromWorkload(ctx context.Context, spec *state.DbImportSpe
 	tr := e.track(ctx, "import", logf)
 	defer tr.stopTicker()
 	for _, db := range dbs {
-		copied, err := e.copyWorkloadDatabase(ctx, id, spec, t, src, db, jobs, tr, logf, progress)
+		copied, err := e.copyWorkloadDatabase(ctx, id, spec, t, src, db, stage, jobs, tr, logf, progress)
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +186,7 @@ type copiedDatabase struct {
 
 // copyWorkloadDatabase copies one database of the source into the target
 // (created when missing, replaced when it holds anything) and verifies it.
-func (e *Engine) copyWorkloadDatabase(ctx context.Context, id string, spec *state.DbImportSpec, home *importTarget, src *workloadSource, db string, jobs int, tr *tracker, logf Logf, progress Progress) (*copiedDatabase, error) {
+func (e *Engine) copyWorkloadDatabase(ctx context.Context, id string, spec *state.DbImportSpec, home *importTarget, src *workloadSource, db string, stage *docker.Volume, jobs int, tr *tracker, logf Logf, progress Progress) (*copiedDatabase, error) {
 	t := *home
 	t.db, t.name, t.named = db, db, db != home.home
 	if t.named && (t.engine == state.EngineMySQL || t.engine == state.EngineMariaDB) && t.rootPw == "" {
@@ -227,7 +228,7 @@ func (e *Engine) copyWorkloadDatabase(ctx context.Context, id string, spec *stat
 	var staged *stagedDump
 	if jobs > 0 && spec.Engine == state.EnginePostgres {
 		var why string
-		if staged, why, err = e.copyParallel(ctx, id, conn, jobs, srcBefore.size, tr, logf, progress); err != nil {
+		if staged, why, err = e.copyParallel(ctx, id, stage.Storage(), conn, jobs, srcBefore.size, tr, logf, progress); err != nil {
 			return nil, err
 		}
 		if why != "" {

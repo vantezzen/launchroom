@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Protocol\V1\Tasks;
 
+use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
 
 /**
@@ -26,5 +27,10 @@ final class VolumeExportSpec extends TaskSpec
     public function type(): DaemonTaskType
     {
         return DaemonTaskType::VolumeExport;
+    }
+
+    public function requiredFeatures(): array
+    {
+        return $this->transfer->stream === true ? [DaemonFeature::StreamTransfer] : [];
     }
 }

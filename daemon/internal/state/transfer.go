@@ -151,6 +151,11 @@ func (t *TransferRef) validate(e *errs, p string) {
 type TransferTarget struct {
 	ID         TransferID `json:"id"`
 	ChunkBytes int64      `json:"chunkBytes" jsonschema:"minimum=1048576,maximum=33554432"`
+	// Stream (volume_export of a volume only): the dashboard passes the
+	// chunks on to a volume_import on another server and keeps only a window
+	// of them. The archive is then an uncompressed tar, and no container may
+	// use the volume.
+	Stream bool `json:"stream,omitzero" lr:"feature=streamTransfer"`
 }
 
 func (t *TransferTarget) validate(e *errs, p string) {
@@ -416,7 +421,8 @@ func importableEngine(engine DatabaseEngine) bool {
 type VolumeImportSpec struct {
 	Mode   DataImportMode `json:"mode"`
 	Volume VolumeID       `json:"volume"`
-	// File is the uploaded archive; an import has File or ForeignVolume.
+	// File is the uploaded archive; an import has exactly one of File,
+	// ForeignVolume and Stream.
 	File *TransferRef `json:"file,omitzero" jsonschema:"nullable"`
 	// ForeignVolume is a volume another platform created on this server
 	// (D142): launchroomd copies it read-only through a never-started,
@@ -424,6 +430,9 @@ type VolumeImportSpec struct {
 	// refuses a volume with driver options, a non-local driver, or one of
 	// launchroom's or the install's own.
 	ForeignVolume ForeignObjectName `json:"foreignVolume,omitzero" lr:"feature=foreignVolumeCopy"`
+	// Stream is a volume_export on another server that is read while it
+	// runs. It needs Replace.
+	Stream *TransferStreamRef `json:"stream,omitzero" jsonschema:"nullable" lr:"feature=streamTransfer"`
 	// Replace empties the volume first; without it the files are merged in
 	// (existing files with the same name are overwritten).
 	Replace bool `json:"replace,omitzero"`
@@ -451,15 +460,29 @@ func (s *VolumeImportSpec) Validate() error {
 	}
 	switch s.Mode {
 	case ImportInspect:
-		if s.File != nil || s.ForeignVolume != "" || s.Replace || s.StripComponents != 0 || s.Owner != nil {
+		if s.File != nil || s.ForeignVolume != "" || s.Stream != nil || s.Replace || s.StripComponents != 0 || s.Owner != nil {
 			e.addf("mode", "inspections take only the volume")
 		}
 	case ImportRun:
+		sources := 0
+		for _, set := range []bool{s.File != nil, s.ForeignVolume != "", s.Stream != nil} {
+			if set {
+				sources++
+			}
+		}
 		switch {
-		case (s.File == nil) == (s.ForeignVolume == ""):
-			e.addf("file", "an import has exactly one of file and foreignVolume")
+		case sources != 1:
+			e.addf("file", "an import has exactly one of file, foreignVolume and stream")
 		case s.File != nil:
 			s.File.validate(&e, "file")
+		case s.Stream != nil:
+			s.Stream.validate(&e, "stream")
+			if !s.Replace {
+				e.addf("replace", "is required with a stream")
+			}
+			if s.StripComponents != 0 || s.Owner != nil {
+				e.addf("stream", "a stream is copied as it is")
+			}
 		default:
 			e.check("foreignVolume", s.ForeignVolume)
 			if s.StripComponents != 0 {
@@ -497,6 +520,9 @@ func (s *DbExportSpec) Validate() error {
 		e.check("workload", s.Workload)
 	}
 	s.Transfer.validate(&e, "transfer")
+	if s.Transfer.Stream {
+		e.addf("transfer.stream", "is only valid for volume exports")
+	}
 	return e.err()
 }
 
@@ -530,6 +556,9 @@ func (s *VolumeExportSpec) Validate() error {
 		}
 	}
 	s.Transfer.validate(&e, "transfer")
+	if s.Transfer.Stream && (s.Volume == "" || s.Consistency == ConsistencyPause) {
+		e.addf("transfer.stream", "needs a volume nothing uses, not a snapshot or a paused service")
+	}
 	return e.err()
 }
 
@@ -571,17 +600,28 @@ type DataImportResult struct {
 	// copied (D148).
 	Databases int `json:"databases,omitzero" jsonschema:"minimum=0"`
 	// Verified: a copy from a workload source found the same tables and
-	// exact row counts in every database on both sides (D148).
+	// exact row counts in every database on both sides (D148). After a
+	// stream: every written file was read back from the target's disk and is
+	// what arrived. A stream import without it doesn't count as copied.
 	Verified bool `json:"verified,omitzero"`
 	// Keys are the keys a Redis/Valkey target holds, in all its databases.
 	Keys int64 `json:"keys,omitzero" jsonschema:"minimum=0"`
 	// SourceKeys are the keys the source holds (a URL source's databases,
 	// or an RDB file's keys that hadn't expired), when known.
 	SourceKeys int64 `json:"sourceKeys,omitzero" jsonschema:"minimum=0"`
-	// Files are the entries extracted (volume imports).
+	// Files are the entries extracted (volume imports): files, folders and
+	// links, without the volume's own folder.
 	Files int64 `json:"files,omitzero" jsonschema:"minimum=0"`
-	// SizeBytes is the database's size, or the bytes extracted into a volume.
+	// SizeBytes is the database's size, or the bytes extracted into a
+	// volume. After a stream it is the size of the archive as received, like
+	// the export's sizeBytes.
 	SizeBytes int64 `json:"sizeBytes,omitzero" jsonschema:"minimum=0"`
+	// Chunks, SHA256 and ContentBytes are set after a stream: what was
+	// received, and the bytes of the files written. The copy counts only when
+	// sizeBytes, chunks, sha256, files and contentBytes equal the export's.
+	Chunks       int       `json:"chunks,omitzero" jsonschema:"minimum=0"`
+	SHA256       SHA256Hex `json:"sha256,omitzero"`
+	ContentBytes int64     `json:"contentBytes,omitzero" jsonschema:"minimum=0"`
 	// ServerVersion is the target engine's version ("17.6").
 	ServerVersion string `json:"serverVersion,omitzero" jsonschema:"maxLength=64"`
 	// RootOwner is the owner of the volume's root folder (volumes).
@@ -603,13 +643,18 @@ type DataImportResult struct {
 	// DEFINER clauses from 3 views and routines").
 	Warnings   []string `json:"warnings,omitzero" jsonschema:"nullable,maxItems=8"`
 	DurationMs int64    `json:"durationMs" jsonschema:"minimum=0"`
+	// FileDetails: what happened to the extended attributes of the files (volumes).
+	FileDetails *FileDetails `json:"fileDetails,omitzero" jsonschema:"nullable"`
 }
 
 func (r *DataImportResult) validate(e *errs) {
 	p := "dataImport"
 	e.check(p+".mode", r.Mode)
-	if r.Rows < 0 || r.Databases < 0 || r.Jobs < 0 || r.Jobs > MaxImportJobs || r.Tables < 0 || r.Keys < 0 || r.SourceKeys < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.DurationMs < 0 {
+	if r.Rows < 0 || r.Databases < 0 || r.Jobs < 0 || r.Jobs > MaxImportJobs || r.Tables < 0 || r.Keys < 0 || r.SourceKeys < 0 || r.Files < 0 || r.SizeBytes < 0 || r.ReadBytes < 0 || r.SourceBytes < 0 || r.Chunks < 0 || r.ContentBytes < 0 || r.DurationMs < 0 {
 		e.addf(p, "counts, sizes and durations must be >= 0")
+	}
+	if r.SHA256 != "" {
+		e.check(p+".sha256", r.SHA256)
 	}
 	checkText(e, p+".serverVersion", r.ServerVersion, maxVersionLen)
 	checkText(e, p+".sourceVersion", r.SourceVersion, maxVersionLen)
@@ -626,6 +671,7 @@ func (r *DataImportResult) validate(e *errs) {
 			e.addf(idx(p+".warnings", i), "must be one non-empty line")
 		}
 	}
+	r.FileDetails.validate(e, "dataImport.fileDetails")
 }
 
 // DataExportResult is the outcome of a db_export or volume_export task: the
@@ -639,13 +685,21 @@ type DataExportResult struct {
 	Chunks     int       `json:"chunks" jsonschema:"minimum=0"`
 	SHA256     SHA256Hex `json:"sha256"`
 	DurationMs int64     `json:"durationMs" jsonschema:"minimum=0"`
+	// Files and ContentBytes are set for a stream: the entries sent (files,
+	// folders and links, without the volume's own folder) and the bytes of
+	// the files.
+	Files        int64 `json:"files,omitzero" jsonschema:"minimum=0"`
+	ContentBytes int64 `json:"contentBytes,omitzero" jsonschema:"minimum=0"`
+	// FileDetails: what happened to the extended attributes of the files (volumes).
+	FileDetails *FileDetails `json:"fileDetails,omitzero" jsonschema:"nullable"`
 }
 
 func (r *DataExportResult) validate(e *errs) {
 	p := "dataExport"
 	e.check(p+".format", r.Format)
 	e.check(p+".sha256", r.SHA256)
-	if r.SizeBytes < 0 || r.Chunks < 0 || r.DurationMs < 0 {
-		e.addf(p, "sizeBytes, chunks and durationMs must be >= 0")
+	if r.SizeBytes < 0 || r.Chunks < 0 || r.DurationMs < 0 || r.Files < 0 || r.ContentBytes < 0 {
+		e.addf(p, "counts, sizes and durations must be >= 0")
 	}
+	r.FileDetails.validate(e, p+".fileDetails")
 }

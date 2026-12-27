@@ -49,7 +49,7 @@ final class BackupScheduleData extends Data
         return new self(
             $schedule->public_id,
             $schedule->subject,
-            $instance?->service->name ?? 'Control plane',
+            $instance?->service->name ?? 'launchroom',
             $instance?->environment->project->name,
             $instance?->environment->name,
             $instance?->service->public_id,

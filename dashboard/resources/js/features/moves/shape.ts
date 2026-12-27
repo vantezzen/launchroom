@@ -17,7 +17,9 @@ export function groupItems<T extends MoveItem>(
     const active = items.filter(
         (item) => item.status !== 'failed' && itemState(item)[0] === 'progress',
     );
-    const waiting = items.filter((item) => item.status === 'pending');
+    const waiting = items.filter(
+        (item) => item.status === 'pending' && !active.includes(item),
+    );
     const done = items.filter((item) => item.status === 'done');
     const other = items.filter(
         (item) =>
@@ -224,4 +226,58 @@ function toValues(addresses: string[]): DnsSwitchValue[] {
         type: value.includes(':') ? 'AAAA' : 'A',
         value,
     }));
+}
+
+/**
+ * The plan with the services someone leaves on the old server for now
+ * (D170), until the server answers with its own. One volume left out leaves
+ * out its service.
+ */
+export function withoutLeftOut(
+    plan: App.Data.Moves.MovePlanData,
+    places: Record<string, string>,
+): App.Data.Moves.MovePlanData {
+    const isOut = (item: App.Data.Moves.MovePlanItemData) =>
+        item.volumes.some((volume) => places[volume] === 'later');
+    // It moves with its disk: neither copied nor left out.
+    const isBrought = (item: App.Data.Moves.MovePlanItemData) =>
+        item.volumes.some((volume) => places[volume] === 'bring');
+    const items = [
+        ...plan.items.filter((item) => !isOut(item) && !isBrought(item)),
+        ...plan.leftOut.filter((item) => !isOut(item) && !isBrought(item)),
+    ];
+    const leftOut = [...plan.leftOut, ...plan.items].filter(isOut);
+    const sum = (values: (number | null)[]) =>
+        values.reduce<number | null>(
+            (total, value) =>
+                total === null || value === null ? null : total + value,
+            0,
+        );
+
+    return {
+        ...plan,
+        items,
+        leftOut,
+        downtimeSeconds: sum(items.map((item) => item.downtimeSeconds)),
+        copyBytes: sum(
+            items
+                .filter((item) => item.kind !== 'stateless')
+                .map((item) => item.expectedBytes),
+        ),
+    };
+}
+
+/** The service that is stopped the longest, once every size is known. */
+export function longestStop(
+    plan: App.Data.Moves.MovePlanData,
+): App.Data.Moves.MovePlanItemData | null {
+    return plan.items
+        .filter((item) => item.kind !== 'stateless')
+        .reduce<App.Data.Moves.MovePlanItemData | null>(
+            (longest, item) =>
+                (item.downtimeSeconds ?? 0) > (longest?.downtimeSeconds ?? 0)
+                    ? item
+                    : longest,
+            null,
+        );
 }

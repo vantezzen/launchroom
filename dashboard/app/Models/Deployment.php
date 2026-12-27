@@ -77,7 +77,7 @@ use LogicException;
  * @property RuntimeFindingData|null $runtime_finding the first known problem seen in its runtime logs while live (G12, DetectRuntimeFindings)
  * @property string|null $title what changed, in words ("GREETING added", "First deploy"; DeploymentTitles); null: the commit or the trigger says it
  * @property bool $short_gap the old copy stops before the new one starts, allowed for this deployment (docs/04 §8 "Short gap")
- * @property Carbon|null $live_moment_dismissed_at someone closed "You're live" for it (D166)
+ * @property Carbon|null $live_moment_dismissed_at someone closed "Site is live" for it (D166)
  * @property bool $no_cache built again without BuildKit's layer cache and without reusing an image (D132 "Rebuild without cache")
  * @property string|null $static_site served by the edge from its build's files, without a container (D149): the site id (StaticSiteSpec::idFor), decided at rollout by StaticRuntime; null: it runs as a container
  * @property list<array{ecosystem: string, name: string, version: string, fixed: string}>|null $security_patches the security patches its build is sent (D140, BuildInputs.securityPatches); null: none

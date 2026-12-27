@@ -33,6 +33,6 @@ final class StartRules
 
         $titles = implode(', ', array_map(static fn (NeedsYouQuestion $question): string => $question->title, array_slice($open, 0, 3)));
 
-        return 'Answer what Needs you first: '.$titles.(count($open) > 3 ? ' and '.(count($open) - 3).' more.' : '.');
+        return 'Answer the open questions first: '.$titles.(count($open) > 3 ? ' and '.(count($open) - 3).' more.' : '.');
     }
 }

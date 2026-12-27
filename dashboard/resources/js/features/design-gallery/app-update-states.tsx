@@ -249,7 +249,7 @@ export function AppUpdateStatesGallery() {
                     candidates: [],
                     recommended: null,
                     autoBlocker:
-                        'Set up backup storage first: automatic updates back up the data before they run.',
+                        'Add a backup destination first: automatic updates back up the data before they run.',
                 }}
             />
 

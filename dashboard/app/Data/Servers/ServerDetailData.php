@@ -43,7 +43,7 @@ final class ServerDetailData extends Data
         public ?DeviceData $device = null,
         public ?LocationData $location = null,
         public ?ServerSpecsData $specs = null,
-        /** May change "Looks like" and the location (PATCH /servers/{server}/appearance). */
+        /** May change "Device type" and the location (PATCH /servers/{server}/appearance). */
         public bool $canUpdateAppearance = false,
         /**
          * Firing alerts about the server (docs/15 §3.6).

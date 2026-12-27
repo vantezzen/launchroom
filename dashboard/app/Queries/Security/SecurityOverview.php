@@ -47,7 +47,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The Security page (docs/22 §9.2) for the current team: summary tiles,
- * "Action needed" grouped by what to fix (FixGroups), the web firewall section, "Worth knowing" groups
+ * "Action needed" grouped by what to fix (FixGroups), the web firewall section, "Other findings" groups
  * and the inventory overview (runtimes, engines, base images).
  */
 final readonly class SecurityOverview
@@ -528,7 +528,7 @@ final readonly class SecurityOverview
     }
 
     /**
-     * "Worth knowing" (docs/22 §5.4, §9.2 part 4): version facts first, then
+     * "Other findings" (docs/22 §5.4, §9.2 part 4): version facts first, then
      * findings grouped by their first reason; inside a group one row per
      * package version and advisory, most severe first.
      *

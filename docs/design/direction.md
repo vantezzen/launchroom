@@ -175,7 +175,7 @@ All live in `resources/js/components/` (primitives) or `components/patterns/` (c
 - `ChoiceTiles` ("choose your X"): 2–4 columns of logo/device tiles, selected = 1.5 px foreground ring, disabled tiles with a chip, optional full-width "other" row.
 - `OptionCards` (mode choice, Umbrel storage): two to three large cards with title, one sentence, a check in the corner.
 - `Stepper` (− value +) with helper text and the live consequence ("fits on 2 servers").
-- `Wizard`: numbered step header ("1 What is it · 2 What it does · 3 Connect"), one card per step, earlier steps collapse to a summary line; the URL carries the step.
+- `Wizard`: numbered step header ("1 Machine type · 2 Roles · 3 Connect"), one card per step, earlier steps collapse to a summary line; the URL carries the step.
 - `LiveWait`: illustration (device with LED off / logo), status line with spinner, "usually N seconds", the "not working?" link after a timeout.
 
 ### 5.7 Sheets, panels and the floating bar
@@ -275,7 +275,7 @@ Provider from DMI: Hetzner (`sysVendor` Hetzner), DigitalOcean, Amazon EC2, Goog
 
 **Docker Desktop / OrbStack on a Mac**: launchroomd runs inside a Linux VM, so DMI shows the hypervisor, not the Mac. It maps to `vm` ("Virtual machine"). Users can correct it (below).
 
-**Always overridable**: server settings get "Looks like: [Mac mini ▾]" (device picker with the ten tiles) and "Location: [Berlin, at home ▾]". A user choice is stored and wins over detection. This is the "magic with an escape hatch" rule.
+**Always overridable**: server settings get "Device type: [Mac mini ▾]" (device picker with the ten tiles) and "Location: [Berlin, at home ▾]". A user choice is stored and wins over detection. This is the "magic with an escape hatch" rule.
 
 **Location** for the map and the card chip: suggested from the provider (when DMI or the hostname reveals a region) and the server's time zone (`Europe/Berlin` → Berlin, `App\Support\Servers\ServerLocations`), confirmed or edited by the user once ("Is fra-1 in Berlin? Yes · Change" on the server page). No IP geolocation: self-hosted installs don't phone home.
 
@@ -341,7 +341,7 @@ Servers                                             [+ Add server]
 │ Used by ███▆▃  shop 38% blog… │ │              │
 │ 4 cores · 8 GB · 160 GB  Disk │ │ 2 build slots│
 └──────────────┘ └──────────────┘ └──────────────┘
-Overview: System load │ map · How it fits together │ At a glance
+Overview: System load │ map · Server topology │ Server summary
 ```
 - Card order: problems first (unreachable, updating), then the control-plane server, then by name.
 - Unreachable card: greyed device, "No report for 8 min", what was placed there, "What to check" and "Replace server".
@@ -350,7 +350,7 @@ Overview: System load │ map · How it fits together │ At a glance
 - Private network, public traffic and certificates live on Settings → Network.
 
 ### 9.2 Server detail
-Hero (device 300 px on a recessed stage, name in `display`, status pill, one line "Hetzner Cloud CX32 in Frankfurt · runs this dashboard · joined 21 days ago", role and spec chips) → tabs **Overview · Resources · Network · Settings** ([../08-dashboard-ux.md](../08-dashboard-ux.md) §14). Overview: usage stat tiles → "What runs here" (usage meter by project, rows per workload) beside Health (problems first, all checks in a sheet) → At a glance. Settings: "What this server does" role cards (instant, with a confirm popover for removing a role that has workloads), appearance, placement, retired volumes as one row opening a sheet, Danger zone.
+Hero (device 300 px on a recessed stage, name in `display`, status pill, one line "Hetzner Cloud CX32 in Frankfurt · runs this dashboard · joined 21 days ago", role and spec chips) → tabs **Overview · Resources · Network · Settings** ([../08-dashboard-ux.md](../08-dashboard-ux.md) §14). Overview: usage stat tiles → "Services" (usage meter by project, rows per workload) beside Health (problems first, all checks in a sheet) → Server summary. Settings: "Roles" role cards (instant, with a confirm popover for removing a role that has workloads), appearance, placement, retired volumes as one row opening a sheet, Danger zone.
 
 ### 9.3 Projects
 3-column `ProjectCard` grid with search; sorted by last activity. The "New project" card is always last (dashed, framework logos). Empty state: the dashed card alone, centred, with "Import a repository" primary.
@@ -403,10 +403,10 @@ Full-bleed under the project top bar. Default: last hour, all services, live off
 Header with the two environment cards and an arrow (swap on click), a summary with + added / ~ changed / − removed tiles and the services it restarts, the reason under a disabled Promote, the item list with distinct gutters, secrets inline, the images aside as a card; primary **Promote and deploy**, secondary "Stage only".
 
 ### 9.11 Previews
-The rule as one sentence under the title ("Pull requests into main get a copy of staging. Removed when closed or after 7 days without activity."). "Waiting for you" group for fork approvals at the top, then **Open** pull requests as a `PreviewCard` grid (2 columns; no media area without a URL; Open preview, Pull request ↗ and, when a deployment failed, See why), then **Closed** and expired ones as one-line rows, five until "Show all". Counts sit in the section headings. Settings stay in project Settings → Previews, laid out as option cards for the database strategy ("New empty database" / "Clone from staging" / "Share staging's database") with the consequence on each card.
+The rule as one sentence under the title ("Pull requests into main get a copy of staging. Removed when closed or after 7 days without activity."). "Waiting for approval" group for fork approvals at the top, then **Open** pull requests as a `PreviewCard` grid (2 columns; no media area without a URL; Open preview, Pull request ↗ and, when a deployment failed, See why), then **Closed** and expired ones as one-line rows, five until "Show all". Counts sit in the section headings. Settings stay in project Settings → Previews, laid out as option cards for the database strategy ("New empty database" / "Clone from staging" / "Share staging's database") with the consequence on each card.
 
 ### 9.12 Get started
-`narrow`. Hero + ring; five step cards, one open; done steps one line each with their result; the deploy step embeds the import flow. Dismiss as "Hide for now" in the top bar. The ring counts done steps only: a skipped step is a dash marker with a muted title and a **Skipped** chip, so "3 of 5 done, 2 optional left" reads true at a glance. Once nothing but skipped steps is left, a quiet **What's next** card (own domain, invite a teammate, ⌘K) closes the page; "You're all set." only when every step is done (docs/08 §3, D109).
+`narrow`. Hero + ring; five step cards, one open; done steps one line each with their result; the deploy step embeds the import flow. Dismiss as "Hide for now" in the top bar. The ring counts done steps only: a skipped step is a dash marker with a muted title and a **Skipped** chip, so "3 of 5 done, 2 optional left" reads true at a glance. Once nothing but skipped steps is left, a quiet **Next steps** card (own domain, invite a teammate, ⌘K) closes the page; "Setup complete" only when every step is done (docs/08 §3, D109).
 
 ### 9.13 Add server
 `narrow` wizard; flows §10.
@@ -428,7 +428,7 @@ Shared settings layout (§5.12). Specific pages:
 
 | Where | Ghost / icon | Line | Action |
 |---|---|---|---|
-| Projects | dashed project card with logos | "Your projects will live here." | Import a repository |
+| Projects | dashed project card with logos | "No projects yet." | Import a repository |
 | Canvas | empty group frames with ghost tiles | "Add a repository or a database to get started." | Add |
 | Deployments | lucide `rocket` | "No deployments yet. Push to main or press Deploy." | Deploy |
 | Previews | lucide `git-pull-request` | "Open a pull request to get a preview." | Preview settings |
@@ -442,9 +442,9 @@ Shared settings layout (§5.12). Specific pages:
 ### 9.17 Backups
 `wide`, a top-level page in the sidebar (D95; flows §14). Anatomy, top to bottom:
 - **Hero**: the state as one sentence with a status icon (ok, attention with links to the items, waiting for first backups, running) and **Back up everything now**, which becomes its own progress while a batch runs.
-- **What's protected**: rows per database, per volume and for launchroom itself, grouped by project; each row has the schedule as a sentence, status word, last and next line, a `RunStrip` of 30 days, size, and a fixed-width action column so rows align (Back up now, or the running run with its steps under the row).
+- **Backed-up data**: rows per database, per volume and for launchroom itself, grouped by project; each row has the schedule as a sentence, status word, last and next line, a `RunStrip` of 30 days, size, and a fixed-width action column so rows align (Back up now, or the running run with its steps under the row).
 - **Not backed up**: collapsed, the reason per item and **Turn on**.
-- **Where backups go**: storage cards with a donut by kind, status by cause with the fix; removed storage as quiet rows with **Add again**.
+- **Destinations**: storage cards with a donut by kind, status by cause with the fix; removed storage as quiet rows with **Add again**.
 - **Recovery kit**: a card with steps that collapses to one line once saved.
 
 A disabled action always has its reason and fix as a line under it (one `ActionReason` component); tooltips can't carry it, because a disabled button takes no pointer events. Restoring stays in each service's Backups settings page.

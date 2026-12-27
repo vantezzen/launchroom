@@ -43,10 +43,10 @@ IN_DASHBOARD = if [ -n "$$($(COMPOSE) ps -q --status running dashboard 2>/dev/nu
 
 .DEFAULT_GOAL := help
 .PHONY: test-next-cache go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
-	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
-	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin update-crawler-ranges \
+	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh test-launchroom-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
+	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin storage-tools-image storage-tools-image-pin update-crawler-ranges \
 	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo up-mcp test-git-e2e \
-	test-apps fixture-gen dev-status dev-clean down-dev-extras
+	test-apps fixture-gen dev-status dev-clean down-dev-extras dev-disk dev-disk-detach dev-disk-attach dev-disk-delete dev-disks dev-nfs dev-nfs-image dev-nfs-delete
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target> [SVC=...] [ARGS=...]\n\n"} \
@@ -122,11 +122,13 @@ down: dev/.env ## Stop the dev stack (keeps volumes)
 # What `make up` doesn't start: the import sources, Forgejo, the backups S3,
 # the up-multi servers and the website containers. Their state stays (start
 # them again with their up-* target); they only stop using CPU and memory.
-down-dev-extras: dev/.env ## Stop every optional dev part (import sources, Forgejo, S3, MCP server, up-multi servers, site); state is kept
+down-dev-extras: dev/.env ## Stop every optional dev part (import sources, Forgejo, S3, MCP server, NFS, up-multi servers, site); state is kept, but dev disks are deleted
+	-@sh dev/bin/dev-disk.sh delete-all
+	-@sh dev/bin/dev-nfs.sh stop
 	-@$(SRC_COMPOSE) --profile dokploy --profile coolify --profile caprover --profile portainer --profile replay --profile supabase stop >/dev/null 2>&1
 	-@$(COMPOSE_MULTI) --profile forgejo --profile backups --profile mcp stop forgejo versitygw mcp server-2 server-3 nat-router loadgen headscale >/dev/null 2>&1
 	-@ids=$$(docker ps -q --filter label=launchroom.dev=true --filter name=launchroom-dev-site); [ -z "$$ids" ] || docker stop $$ids >/dev/null
-	@echo "Optional dev parts stopped (import sources, Forgejo, S3, MCP server, up-multi servers, site)."
+	@echo "Optional dev parts stopped (import sources, Forgejo, S3, MCP server, NFS, up-multi servers, site), dev disks deleted."
 
 dev-status: ## CPU, memory and disk of the dev setup, optional parts running, test databases (read-only)
 	@sh dev/bin/dev-status.sh
@@ -140,6 +142,7 @@ nuke: dev/.env ## Remove ALL launchroom-dev containers, volumes, networks and im
 	@if [ "$(FORCE)" != "1" ]; then \
 		printf "This deletes every launchroom-dev container, volume (DB, nested Docker state) and image. Continue? [y/N] "; \
 		read answer; [ "$$answer" = "y" ] || [ "$$answer" = "Y" ] || { echo "Aborted."; exit 1; }; fi
+	-@sh dev/bin/dev-disk.sh delete-all # else the kernel keeps their loop devices
 	$(COMPOSE_MULTI) --profile tools down --volumes --remove-orphans
 	@# Sweep anything left over, selected strictly by our label / compose project.
 	@ids=$$(docker ps -aq --filter label=launchroom.dev=true); [ -z "$$ids" ] || docker rm -f $$ids
@@ -305,6 +308,12 @@ test-daemon-integration: dev/.env go-image ## launchroomd: integration tests aga
 	$(ITEST_COMPOSE) --profile tools up -d --wait --wait-timeout 120 dind-test
 	@# launchroom's Caddy build (make caddy-image) for the multi-edge test; skipped when absent.
 	@if docker image inspect $(CADDY_DEV_IMAGE) >/dev/null 2>&1; then docker save $(CADDY_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
+	@# The storage helpers' image (make storage-tools-image) for the storage tests; skipped when absent.
+	@if docker image inspect $(STORAGE_TOOLS_DEV_IMAGE) >/dev/null 2>&1; then docker save $(STORAGE_TOOLS_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
+	@# The NFS server (make dev-nfs-image) for the network storage tests; skipped when absent.
+	@if docker image inspect $(NFS_DEV_IMAGE) >/dev/null 2>&1; then docker save $(NFS_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
+	@# The fake server (built by make up) for the tests with two servers; skipped when absent.
+	@if docker image inspect $(DIND_DEV_IMAGE) >/dev/null 2>&1; then docker save $(DIND_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
 	$(ITEST_COMPOSE) run --rm --no-deps -e CGO_ENABLED=0 go sh -c 'go test -c -tags integration -o /itest/integration.test ./test/integration && sh build.sh /itest && cp /src/dev/zot/config.json /itest/zot-config.json && rm -rf /itest/fixtures && mkdir -p /itest/fixtures && cp /src/dev/import-sources/data/supabase-platform.sql /src/dev/import-sources/data/supabase.sql /itest/fixtures/ && rm -rf /itest/deploy && mkdir -p /itest/deploy && cp -r /src/deploy/install /src/deploy/daemon /src/deploy/control-plane /itest/deploy/'
 	$(ITEST_COMPOSE) run --rm --no-deps -T go sh -s -- /itest/restic < dev/go/fetch-restic.sh
 	@status=0; $(if $(findstring -test.run,$(ARGS)),,$(HEAVY) test-daemon-integration )$(ITEST_COMPOSE) --profile tools exec -T dind-test /opt/launchroom/bin/integration.test -test.v -test.timeout 75m $(ARGS) || status=$$?; \
@@ -358,11 +367,64 @@ caddy-image-pin: caddy-image-load ## Pin the loaded launchroom-dev-caddy:dev on 
 	@ref=$$($(COMPOSE) exec -T server-1 docker image inspect $(CADDY_DEV_IMAGE) --format '{{index .RepoDigests 0}}') || exit 1; \
 	digest=$${ref#*@}; \
 	case "$$digest" in sha256:*) ;; *) echo "no digest for $(CADDY_DEV_IMAGE) on server-1: $$ref"; exit 1;; esac; \
+	others=$$(sed -n 's/^LR_DEV_SYSTEM_IMAGE_DIGESTS=//p' dev/.env | tr ',' '\n' | grep -v '^caddy=\|^$$' | sed 's/^/,/' | tr -d '\n'); \
 	grep -v '^LR_DEV_SYSTEM_IMAGE_DIGESTS=\|^LR_DEV_CADDY_IMAGE=' dev/.env > dev/.env.tmp; \
-	echo "LR_DEV_SYSTEM_IMAGE_DIGESTS=caddy=$$digest" >> dev/.env.tmp; \
+	echo "LR_DEV_SYSTEM_IMAGE_DIGESTS=caddy=$$digest$$others" >> dev/.env.tmp; \
 	echo "LR_DEV_CADDY_IMAGE=docker.io/library/launchroom-dev-caddy@$$digest" >> dev/.env.tmp; \
 	mv dev/.env.tmp dev/.env; \
 	echo "pinned launchroom-dev-caddy@$$digest in dev/.env; run \`make up\` (or up-multi) to apply"
+
+# The storage helpers' image (D170, deploy/images/storage-tools). launchroomd
+# asks for it by its published name, so the dev servers get it under that name.
+STORAGE_TOOLS_DEV_IMAGE ?= launchroom-dev-storage-tools:dev
+NFS_DEV_IMAGE = launchroom-dev-nfs:dev
+DIND_DEV_IMAGE := launchroom-dev-dind:dev
+STORAGE_TOOLS_NAME = ghcr.io/vantezzen/launchroom-storage-tools:dev
+
+storage-tools-image: ## Build launchroom's storage tools image as launchroom-dev-storage-tools:dev
+	docker buildx build --load --label launchroom.dev=true -t $(STORAGE_TOOLS_DEV_IMAGE) -f deploy/images/storage-tools/Dockerfile daemon
+
+storage-tools-image-pin: dev/.env ## Load launchroom-dev-storage-tools:dev into the dev fake servers and pin it (dev/.env)
+	@digest=; for svc in $$($(COMPOSE_MULTI) ps --services --status running | grep '^server-'); do \
+		docker save $(STORAGE_TOOLS_DEV_IMAGE) | $(COMPOSE_MULTI) exec -T $$svc docker load -q >/dev/null || exit 1; \
+		$(COMPOSE_MULTI) exec -T $$svc docker tag $(STORAGE_TOOLS_DEV_IMAGE) $(STORAGE_TOOLS_NAME) || exit 1; \
+		ref=$$($(COMPOSE_MULTI) exec -T $$svc docker image inspect $(STORAGE_TOOLS_NAME) --format '{{index .RepoDigests 0}}') || exit 1; digest=$${ref#*@}; \
+	done; \
+	case "$$digest" in sha256:*) ;; *) echo "no dev server runs, or it has no digest for the image"; exit 1;; esac; \
+	others=$$(sed -n 's/^LR_DEV_SYSTEM_IMAGE_DIGESTS=//p' dev/.env | tr ',' '\n' | grep -v '^storage=\|^$$' | sed 's/$$/,/' | tr -d '\n'); \
+	grep -v '^LR_DEV_SYSTEM_IMAGE_DIGESTS=' dev/.env > dev/.env.tmp; \
+	echo "LR_DEV_SYSTEM_IMAGE_DIGESTS=$${others}storage=$$digest" >> dev/.env.tmp; \
+	mv dev/.env.tmp dev/.env; \
+	echo "pinned launchroom-storage-tools@$$digest in dev/.env; run \`make up\` (or up-multi) to apply"
+
+# Disks for the fake servers (dev/bin/dev-disk.sh, docs/11 §6): sparse files as
+# loop disks. The first one restarts the server with dockerd-guard and disks
+# on. `make down-dev-extras` deletes them all.
+SERVER ?= server-1
+dev-disk: dev/.env ## Attach a new disk to a fake server (SERVER=server-1 SIZE=3 FS=blank|ext4|xfs|btrfs)
+	@sh dev/bin/dev-disk.sh add $(SERVER) $(or $(SIZE),3) $(or $(FS),blank)
+
+dev-disk-detach: dev/.env ## Pull a fake server's disk, its data stays (SERVER=server-1 DISK=1)
+	@sh dev/bin/dev-disk.sh detach $(SERVER) "$(DISK)"
+
+dev-disk-attach: dev/.env ## Put a pulled disk back (SERVER=server-1 DISK=1)
+	@sh dev/bin/dev-disk.sh attach $(SERVER) "$(DISK)"
+
+dev-disk-delete: dev/.env ## Delete a fake server's disk and its data (SERVER=server-1 DISK=1)
+	@sh dev/bin/dev-disk.sh delete $(SERVER) "$(DISK)"
+
+dev-disks: dev/.env ## List the fake servers' disks
+	@sh dev/bin/dev-disk.sh list
+
+# An NFS server for the fake servers (dev/bin/dev-nfs.sh, docs/11 §6).
+dev-nfs: dev/.env ## Start the dev NFS server (address "nfs", port 2049, folder "/")
+	@sh dev/bin/dev-nfs.sh up
+
+dev-nfs-image: dev/.env ## Build the NFS server's image for the network storage integration tests
+	@$(COMPOSE) --profile nfs build nfs
+
+dev-nfs-delete: dev/.env ## Delete the dev NFS server and its files (only while no fake server has it mounted)
+	@sh dev/bin/dev-nfs.sh delete
 
 go: dev/.env go-image ## launchroomd: run a go command in the Go tools container (ARGS="get example.com/mod@v1.2.3")
 	@# GOPATH in the home dir: the sum database cache ($$GOPATH/pkg/sumdb) must be writable.
@@ -377,9 +439,9 @@ BUSYBOX_IMAGE ?= $(LR_BUSYBOX_IMAGE)
 SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/install/cli.sh deploy/install/splice.sh deploy/actions/launchroom/run.sh \
 	deploy/install/lib/release.sh deploy/control-plane/launchroom \
 	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
-	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh deploy/test/hardening-real.sh \
+	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/launchroom-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh deploy/test/hardening-real.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
-	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
+	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/dev-disk.sh dev/bin/dev-nfs.sh dev/nfs/start.sh dev/dind/disks.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
 	dev/cli-e2e.sh dev/git-e2e.sh dev/go/fetch-restic.sh \
 	dev/apps-e2e.sh dev/apps-e2e/fixture-gen.sh dev/apps-e2e/lib.sh $(wildcard dev/apps-e2e/gen/*.sh dev/apps-e2e/cases/*.sh)
 
@@ -410,6 +472,10 @@ test-install-sh: ## Install bundle: unit tests of install.sh's prompts, update c
 test-cli-sh: ## Install bundle: unit tests of cli.sh's release verification (stubs, busybox)
 	docker run --rm --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/test/cli-sh-test.sh
 
+# ./launchroom ps and console: names, options and what reaches docker (stubs).
+test-launchroom-sh: ## Install bundle: unit tests of ./launchroom ps and console (stubbed docker, busybox)
+	docker run --rm --label launchroom.dev=true -v "$(CURDIR)/deploy:/mnt:ro" $(BUSYBOX_IMAGE) sh /mnt/test/launchroom-sh-test.sh
+
 ACTIONLINT_IMAGE ?= $(LR_ACTIONLINT_IMAGE)
 
 lint-workflows: ## GitHub Actions workflows: actionlint (with its shellcheck integration)
@@ -421,7 +487,7 @@ lint-workflows: ## GitHub Actions workflows: actionlint (with its shellcheck int
 # docker:dind "VPS" (labelled launchroom.dev=true, no host ports, removed
 # afterwards; KEEP=1 keeps it), loads the images into it and runs install.sh +
 # uninstall there. Needs internet in the VPS for postgres/valkey/zot pulls.
-test-install: lint-deploy test-server-sh test-install-sh test-cli-sh ## Install bundle: e2e fresh install + uninstall inside an ephemeral dind VPS
+test-install: lint-deploy test-server-sh test-install-sh test-cli-sh test-launchroom-sh ## Install bundle: e2e fresh install + uninstall inside an ephemeral dind VPS
 	$(HEAVY) test-install sh deploy/test/e2e-install.sh
 
 # Side-by-side e2e (deploy/test/e2e-side-by-side.sh, D141): a dind VPS in

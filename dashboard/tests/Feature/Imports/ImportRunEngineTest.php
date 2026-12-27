@@ -548,7 +548,7 @@ test('a copy that needs a newer launchroomd fails with the server named', functi
     ireTick();
 
     expect(ireItems($run)['database']->status)->toBe(ImportItemStatus::Failed)
-        ->and(ireItems($run)['database']->message)->toBe("Update launchroomd on {$server->name} first: this copy needs a newer release there.")
+        ->and(ireItems($run)['database']->message)->toBe("Update launchroom on {$server->name} first: this copy needs a newer release there.")
         ->and(DaemonTask::query()->where('team_id', $team->id)->count())->toBe(0);
 });
 

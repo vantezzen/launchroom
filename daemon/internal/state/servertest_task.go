@@ -8,17 +8,26 @@ import (
 // ---- server_test: "Test this server" (D168) ----
 
 // ServerTestSpec asks launchroomd to measure this server's CPU and disk for
-// about a minute (daemon feature "serverTest"). It has no parameters: the
-// phases, sizes and time limits are launchroomd's own (internal/servertest),
-// so the dashboard can't make a test longer or larger. One test runs at a
-// time per server.
-type ServerTestSpec struct{}
+// about a minute (daemon feature "serverTest"). The phases, sizes and time
+// limits are launchroomd's own (internal/servertest), so the dashboard can't
+// make a test longer or larger. One test runs at a time per server.
+type ServerTestSpec struct {
+	// Storage runs only the disk part, in a folder of its own on this
+	// storage of the NodeState (feature "storage", D170).
+	Storage StorageID `json:"storage,omitzero" lr:"feature=storage"`
+}
 
 // TaskType implements TaskSpec.
 func (*ServerTestSpec) TaskType() TaskType { return TaskServerTest }
 
 // Validate implements TaskSpec.
-func (*ServerTestSpec) Validate() error { return nil }
+func (s *ServerTestSpec) Validate() error {
+	var e errs
+	if s.Storage != "" {
+		e.check("storage", s.Storage)
+	}
+	return e.err()
+}
 
 // ServerTestSkip is why the disk part of a server test was left out.
 type ServerTestSkip string

@@ -82,7 +82,7 @@ test('a one-click app creates its services with generated secrets and deploys', 
         ->and(Domain::query()->where('kind', DomainKind::Custom->value)->sole()->hostname)->toBe('stats.example.com')
         ->and(Deployment::query()->count())->toBeGreaterThan(0)
         ->and(AuditEvent::query()->where('action', 'project.imported')->sole()->meta)->toMatchArray(['source' => 'template', 'template' => 'umami'])
-        // Its first go-live gets "You're live" (D166).
+        // Its first go-live gets "Site is live" (D166).
         ->and($services->pluck('from_template')->unique()->all())->toBe(['umami']);
 
     // Generated values never leave the server: not in logs, audit entries or the response.

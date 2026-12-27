@@ -53,7 +53,7 @@ final readonly class CancelControlPlaneUpdate
             $locked->setRelation('daemonTask', $task);
 
             if (! $locked->cancellable()) {
-                return Refusal::conflict('launchroom is already installing the update, so it can’t be stopped now. If the new version doesn’t start, it goes back to the old one by itself.');
+                return Refusal::conflict('launchroom is already installing the update, so it can’t be stopped now. If the new version doesn’t start, it goes back to the old one automatically.');
             }
 
             if ($task instanceof DaemonTask && $task->status === DaemonTaskStatus::Pending) {

@@ -160,7 +160,7 @@ func documents(docs [][][]*string, more bool) *Result {
 	return res
 }
 
-func (m *mongo) schema(ctx context.Context) *Result {
+func (m *mongo) schema(ctx context.Context, _ bool) *Result {
 	o, fail := m.run(ctx, "LR_MONGO_OP=schema")
 	if fail != nil {
 		return fail

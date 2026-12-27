@@ -25,8 +25,28 @@ export const itemStates: Record<
 /** The state and word of an item, also for a status this build doesn't know yet. */
 export function itemState(item: {
     status: App.Enums.Moves.MoveItemStatus;
+    stream?: boolean;
+    checking?: boolean;
+    loadingImage?: boolean;
 }): [StatusState, string] {
+    if (item.stream && item.status === 'importing') {
+        return ['progress', item.checking ? 'Checking the copy' : 'Copying'];
+    }
+
+    if (item.loadingImage) {
+        return ['progress', 'Loading its image'];
+    }
+
     return itemStates[item.status] ?? ['idle', item.status];
+}
+
+/** "Copying photos", "Loading the image of photos". */
+export function itemAction(
+    item: Parameters<typeof itemState>[0] & { name: string },
+): string {
+    return item.loadingImage && item.status !== 'importing'
+        ? `Loading the image of ${item.name}`
+        : `${itemState(item)[1]} ${item.name}`;
 }
 
 export const moveStates: Record<
@@ -44,4 +64,5 @@ export const kindLabels: Record<App.Enums.Moves.MoveItemKind, string> = {
     stateless: 'No downtime',
     dump: 'Database',
     files: 'Files',
+    in_place: 'No copy',
 };

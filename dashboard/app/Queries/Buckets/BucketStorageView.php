@@ -30,7 +30,7 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * "Where the files live" of a Bucket service (D150): this environment's
+ * "Storage location" of a Bucket service (D150): this environment's
  * backing and a one-line overview of the project's lasting environments.
  * Keys never leave the row: only the access key's last four characters.
  */

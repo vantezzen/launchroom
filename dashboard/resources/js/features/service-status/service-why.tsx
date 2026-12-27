@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/use-now';
 import { cn } from '@/lib/utils';
 import { index as serversIndex } from '@/routes/servers';
+import { show as showStorage } from '@/routes/storage';
 import { serviceWhy } from './why';
 
 /**
- * "See why" for a service that needs you (D118, docs/08 §23): the cause in
+ * "See why" for a service that needs attention (D118, docs/08 §23): the cause in
  * a sentence, its one fix (Start, Restart, Wake anyway), then the logs.
  * The panel's Deployments tab shows it on top; every "See why" that isn't
  * about a failed deploy lands here.
@@ -65,6 +66,13 @@ export function ServiceWhyCard({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {remedy}
+                    {status.storageId && (
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href={showStorage(status.storageId).url}>
+                                Open storage
+                            </Link>
+                        </Button>
+                    )}
                     {why.server && (
                         <Button variant="outline" size="sm" asChild>
                             <Link href={serversIndex().url}>Open servers</Link>

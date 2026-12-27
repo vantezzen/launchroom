@@ -10,11 +10,12 @@ docker run --rm --network launchroom-dev_default --label launchroom.dev=true \
 Then: node site/scripts/import-screenshots.mjs <raw dir> (in the site node
 container). Security shots (security-*) are taken by dev/screenshots/security.
 """
+import datetime
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
 exec(open("/out/lib.py").read())
-OUT = "/out/raw"
+OUT = os.environ.get("SHOTS_OUT", "/out/raw")
 os.makedirs(OUT, exist_ok=True)
 
 SHOP = "/p/prj_01M59SM37RK2FNZD7HP65BZHH3/env_01M59SM386T9NH48BACQS4T0WM"
@@ -45,6 +46,12 @@ PITR_DB = "svc_01M5A9RC83EQQEE5P94WH0K8E9"
 MONGO = "/p/prj_01M5C60K8KG6WVZ22BRB4RD3SZ/env_01M5C60K9DSR6HCYNQHNBJHMWZ"
 AIGEN = "/p/prj_01M5C5FWY3RG57EG174RFDTMCJ/env_01M5C5FWYD8C5R772PJQSQ8CV2"
 AIGEN_SITE = "svc_01M5C5FX4CPXKC079E9HF8XASE"
+# Pictures of the demo team (demo.php): "project.service" -> path, from its output.
+import re
+_seed = open("/out/seed.txt").read() if os.path.exists("/out/seed.txt") else ""
+W = {a: b for a, b in re.findall(r"^(\S+) (/p/\S+) (?:true|false)$", _seed, re.M)} | dict(re.findall(r"^(finding|config-problems|deployment-failed) (\S+)$", _seed, re.M))
+def demo(service, rest=""): return W.get(service, "") + rest
+def demo_env(service): return demo(service).split("/s/")[0]
 SRV_CP = "srv_01M570QPN2VT13ACR4M8Z1G422"
 
 
@@ -127,7 +134,7 @@ def a_ai_dockerfile(page):
 
 
 def a_capabilities(page):
-    scroll_heading_top(page, "What this server can do", 250)
+    scroll_heading_top(page, "Capabilities", 250)
 
 
 def a_command_palette(page):
@@ -180,8 +187,13 @@ def a_data_browse(page):
     page.wait_for_timeout(1500)
 
 
+def a_domains(page):
+    page.get_by_text("Not found yet").first.wait_for(timeout=60000); page.wait_for_timeout(800)
+
+
 def a_domains_edges(page):
-    scroll_heading_top(page, "Edge servers", 420)
+    a_domains(page)
+    scroll_heading_top(page, "DNS provider", 330)  # both servers' records, and Traffic above them
 
 
 def a_logs(page):
@@ -234,8 +246,8 @@ def a_staged(page):
 
 
 def a_team_invite(page):
-    page.get_by_role("button", name="Invite people").first.click(); page.wait_for_timeout(1200)
-    page.locator("textarea").first.fill("mara@acme.com, jonas@acme.com")
+    page.get_by_role("button", name="Invite several people at once").first.click(); page.wait_for_timeout(1200)
+    page.locator("textarea").first.fill("ada@acme.com, jonas@acme.com")
     page.get_by_text("Developer", exact=True).last.click(); page.wait_for_timeout(800)
 
 
@@ -252,6 +264,25 @@ def a_metrics(page):
     # Seeded traffic is from Oct 19: the day view is empty by now.
     page.get_by_text("Week", exact=True).first.click()
     page.wait_for_timeout(3000)
+
+
+def a_week(page):
+    page.get_by_role("radio", name="Week").first.click(); page.wait_for_timeout(3500)
+
+
+def c_firewall(page):  # the Web firewall section, like features.py's section()
+    page.set_viewport_size({"width": 1440, "height": 3000}); page.wait_for_timeout(1500)
+    b = page.locator("section").filter(has=page.get_by_role("heading", name="Web firewall", exact=True)).last.bounding_box()
+    return {"x": b["x"] - 32, "y": b["y"] - 16, "width": b["width"] + 64, "height": b["height"] + 48}
+
+
+def c_fixed(page):
+    page.set_viewport_size({"width": 1440, "height": 3600}); page.wait_for_timeout(1500)
+    b = page.locator("section").filter(has=page.get_by_role("heading", name="Fixed automatically", exact=True)).last.bounding_box()
+    return {"x": b["x"] - 28, "y": b["y"] - 24, "width": b["width"] + 56, "height": b["height"] + 48}
+
+
+CLIP = {"security-firewall": c_firewall, "security-fixed-for-you": c_fixed, "import-sources": lambda page: {"x": 440, "y": 80, "width": 808, "height": 478}}
 
 
 def a_mtls(page):
@@ -272,18 +303,18 @@ SHOTS = {
     "add-database": (MONGO, 1440, 1000, 2, False, a_add_database),
     "add-server": ("/servers/new", 1440, 998, 2, True, a_add_server),
     "add-server-roles": ("/servers/new", 1440, 900, 2, False, a_add_server_roles),
-    "ai-dockerfile": (f"{AIGEN}/s/{AIGEN_SITE}/settings/build", 1440, 900, 2, False, a_ai_dockerfile),
+    "ai-dockerfile": (demo("landing.site", "/settings/build"), 1440, 900, 2, False, a_ai_dockerfile),
     "alerts": ("/settings/notifications", 1440, 900, 2, True, None),
     "api-tokens": ("/settings/api-tokens", 1440, 1000, 2, False, None),
-    "backup-settings": ("/backups", 1440, 900, 2, True, None),
+    "backup-settings": ("/settings/backups", 1440, 900, 2, True, None),
     "canvas": (SHOP, 1440, 900, 2, False, None),
     "canvas-alt": (ACME, 1440, 900, 2, False, None),
     "capabilities": (f"{JOBS}/s/{JOBS_WEB}/settings/advanced", 1440, 900, 2, False, a_capabilities),
     "cli-sign-in": ("CLI", 1440, 1010, 2, True, None),
     "command-palette": (ACME, 1440, 900, 2, False, a_command_palette),
     "compose-import": ("/projects/new/compose", 1440, 900, 2, True, a_compose),
-    "config-managed": (f"{STORE}/s/{STORE_WEB}/settings/deploy", 1440, 900, 2, False, None),
-    "config-problems": (f"{STORE}/d/dpl_01M5AVH7T1RMNPAK5YPMP874AW", 1440, 900, 2, True, None),
+    "config-managed": (demo("storefront.web", "/settings/deploy"), 1440, 900, 2, False, None),
+    "config-problems": (demo_env("storefront.web") + "/d/" + W.get("config-problems", ""), 1440, 900, 2, True, None),
     "config-settings": (f"/p/{STORE_PRJ}/settings/config-file", 1440, 900, 2, True, None),
     "console": (f"{P3}/s/{P3_NODE}/console", 1440, 1000, 2, False, a_console),
     "cron": (f"{JOBS}/s/{JOBS_CRON}/settings/schedule", 1440, 900, 2, False, None),
@@ -292,12 +323,12 @@ SHOTS = {
     "database-browse": (f"{P3}/s/{P3_PG}/data", 1440, 1000, 2, False, a_data_browse),
     "database-data": (f"{P3}/s/{P3_PG}/data", 1440, 1000, 2, False, a_data_query),
     "deployment": (f"{SHOP}/d/dpl_01M59SM3EQGV7HDQX9E43ZVRNB", 1440, 900, 2, False, None),
-    "deployment-failed": (f"{SHOP}/d/dpl_01M59SM3EG8YBF62G63W339RXC", 1440, 900, 2, True, None),
-    "domains": (f"{BLOG}/s/{BLOG_WEB}/settings/domains", 1440, 960, 2, False, None),
-    "domains-edges": (f"{BLOG}/s/{BLOG_WEB}/settings/domains", 1440, 960, 2, False, a_domains_edges),
+    "deployment-failed": (demo_env("shop.web") + "/d/" + W.get("deployment-failed", ""), 1440, 900, 2, True, None),
+    "domains": (demo("portal.app", "/settings/domains"), 1440, 960, 2, False, a_domains),
+    "domains-edges": (demo("portal.app", "/settings/domains"), 1440, 960, 2, False, a_domains_edges),
     "env-switcher": (SHOP, 1440, 900, 2, False, a_env_switcher),
     "git-providers": ("/settings/git", 1440, 900, 2, True, None),
-    "git-source": (f"{PLATFORM}/s/{PLATFORM_WEB}/settings/source", 1440, 1000, 2, False, None),
+    "git-source": (demo("platform.web", "/settings/source"), 1440, 1000, 2, False, None),
     "logs": (f"{SHOP}/logs", 1440, 1000, 2, False, a_logs),
     "metrics": (f"{SHOP}/metrics", 1440, 900, 2, True, a_metrics),
     "mtls": ("/settings/instance-security", 1440, 900, 2, True, None),
@@ -310,13 +341,18 @@ SHOTS = {
     "restore-dialog": (f"{PITR}/s/{PITR_DB}/settings/backups", 1440, 1000, 2, False, a_restore_dialog),
     "scaling": (f"{SHOP}/s/{SHOP_WEB}/settings/scaling", 1440, 960, 2, False, a_scaling),
     "server-detail": (f"/servers/{SRV_CP}", 1440, 900, 2, True, None),
-    "server-network": (f"/servers/{SRV_CP}/network", 1440, 900, 2, True, None),
+    "server-network": (f"/servers/{(re.findall(r'^server (srv_\S+)', _seed, re.M) or [SRV_CP])[0]}/network", 1440, 900, 2, True, None),
     "server-topology": ("/servers", 1440, 1000, 2, False, a_server_topology),
     "servers": ("/servers", 1440, 900, 2, True, None),
     "setup": ("SETUP", 1440, 900, 2, False, None),
+    "security-page": ("/security", 1440, 1700, 2, False, a_week),
+    "security-finding": ("/security/findings/" + W.get("finding", ""), 1440, 1700, 2, False, None),
+    "security-firewall": ("/security", 1440, 1700, 2, False, a_week),
+    "security-fixed-for-you": ("/security", 1440, 1700, 2, False, None),
+    "import-sources": ("/imports/new", 1440, 1130, 2, False, None),
     "service-panel": (f"{SHOP}/s/{SHOP_API}/deployments", 1440, 900, 2, False, None),
     "service-settings": (f"{P3}/s/{P3_NODE}/settings/general", 1440, 960, 2, False, None),
-    "settings-search": (f"{SHOP}/s/{SHOP_WEB}/settings/general", 1440, 960, 2, False, a_settings_search),
+    "settings-search": (demo("shop.web", "/settings/general"), 1440, 960, 2, False, a_settings_search),
     "staged-changes": (STORE, 1440, 900, 2, False, a_staged),
     "staged-changes-blocked": (ACME, 1440, 900, 2, False, a_staged),
     "team-invite": ("/settings/team", 1440, 900, 2, False, a_team_invite),
@@ -366,6 +402,70 @@ def cli_code(page):
     return data.get("verificationUrlComplete") or ("/cli/login?code=" + data["userCode"])
 
 
+# Pages about the whole installation also list servers, releases and backups of the
+# dev setup itself. Same page and components, with the demo team's rows only.
+def only_demo(rows): return [s for s in rows if s.get("isControlPlane") or s.get("state") == "control_plane" or s["id"] in DEMO_SERVERS]
+
+
+def p_updates(props):
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 1500))
+    props["version"] = props["currentVersion"] = props["check"]["currentVersion"] = "0.1.0"
+    props["check"]["checkedAt"] = now
+    props["servers"] = [{**s, "daemonVersion": "0.1.0", "newer": False, "outdated": False} for s in only_demo(props["servers"])]
+
+
+def p_mtls(props):
+    c = props["certificates"]
+    c["servers"] = [s if s["state"] == "control_plane" else {**s, "state": "has_certificate", "ready": True} for s in only_demo(c["servers"])]
+
+
+def p_backups(props):
+    page = props["page"]
+    items = [i for g in page["groups"] for i in g["items"]] + [page["launchroom"]["item"]]
+    for i in items:
+        if i["kind"] == "control_plane":
+            i.update(state="ok", lastError=None, lastSucceededAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 7200)))
+            i["days"] = [{**d, "status": "ok"} for d in i["days"]]
+    s = page["summary"]
+    last = max(i["lastSucceededAt"] for i in items)
+    s.update(lastSucceededAt=last, state="ok", ok=s["total"], failed=0, waiting=0, overdue=0, attention=[])
+
+
+def p_domain(props):  # behind launchroom's own proxy, like an installed dashboard
+    props["settings"]["routable"] = True
+
+
+OLD_NAMES = ("Handled for you", "Worth knowing", "What will happen", "You’re live", "Act now", "Fixed for you")
+def p_network(props):  # the demo servers' last report is dated ahead, so they stay online
+    s = json.dumps(props["server"]); now = datetime.datetime.now(datetime.timezone.utc)
+    ahead = r'"(%s)T[^"]*"' % "|".join(str((now + datetime.timedelta(days=d)).date()) for d in (1, 2))
+    props["server"] = json.loads(re.sub(ahead, json.dumps((now - datetime.timedelta(seconds=9)).isoformat()), s))
+
+
+PATCH = {"server-network": p_network, "dashboard-domain": p_domain, "updates": p_updates, "mtls": p_mtls, "backup-settings": p_backups}
+DEMO_SERVERS = re.findall(r"^server (srv_\S+)$", _seed, re.M)
+
+
+def clean_page(page, sid, path):
+    """The dev machine's own public address never shows; PATCH changes the first page's props."""
+    def handle(route):
+        for last in (False, False, True):
+            try: r = route.fetch(timeout=60000); break
+            except Exception:
+                if page.is_closed(): return  # it was refreshing
+                if last: raise
+        html = re.sub(r"89([.-])247[.-]\d+[.-]\d+", lambda m: m[1].join(["203", "0", "113", "5"]), r.text())
+        html = html.replace("copy-demo@example.test", "mara@acme.example")
+        html = re.sub(r"\.shop-[a-z0-9]{6}\.localhost", ".shop.localhost", html)
+        m = re.search(r'(<script data-page="app" type="application/json">)(.*?)(</script>)', html, re.S)
+        if m:
+            data = json.loads(m.group(2)); data["props"]["version"] = "0.1.0-dev"  # as in the other pictures
+            PATCH.get(sid, lambda props: None)(data["props"])
+            html = html[:m.start(2)] + json.dumps(data).replace("</", "<\\/") + html[m.end(2):]
+        route.fulfill(response=r, body=html)
+    page.route(BASE + path, handle)
+
+
 def shoot(b, state, sid, scheme):
     path, w, h, dpr, full, action = SHOTS[sid]
     ctx = b.new_context(viewport={"width": w, "height": h}, color_scheme=scheme, storage_state=state, device_scale_factor=dpr)
@@ -378,6 +478,8 @@ def shoot(b, state, sid, scheme):
             if path.startswith("http"):
                 path = path.split("://", 1)[1].split("/", 1)[1]
                 path = "/" + path
+        if not path.startswith("/__"):
+            clean_page(page, sid, path)
         page.goto(BASE + path, wait_until="domcontentloaded", timeout=90000)
         # Under load the app can mount late: wait for real content, not a blank page.
         for _ in range(90):
@@ -394,7 +496,10 @@ def shoot(b, state, sid, scheme):
             page.set_viewport_size({"width": w, "height": max(h, height)})
             page.wait_for_timeout(1500)
         page.mouse.move(w - 2, h - 2)
-        page.screenshot(path=f"{OUT}/{sid}-{scheme}.png")
+        text = page.evaluate("document.body.innerText")
+        print("  names:", [n for n in OLD_NAMES if n in text], flush=True) if any(n in text for n in OLD_NAMES) else None
+        clip = CLIP[sid](page) if sid in CLIP else None
+        page.screenshot(path=f"{OUT}/{sid}-{scheme}.png", clip=clip)
         print("shot", sid, scheme, flush=True)
         if sid in AFTER:
             AFTER[sid](page)
@@ -411,7 +516,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page(); page.route("**/*", reroute)
-    login(page)
+    login(page, os.environ.get("SHOTS_EMAIL", EMAIL))
     state = ctx.storage_state()
     ctx.close()
     mode = sys.argv[1] if len(sys.argv) > 1 else "both"

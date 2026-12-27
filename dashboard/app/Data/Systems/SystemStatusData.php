@@ -10,8 +10,8 @@ use Spatie\LaravelData\Data;
 
 /**
  * "Is anything waiting for a person?" (D167): the systems badge and the top
- * of the Handled for you view. `count` is the number of `items`; the badge
- * says "1 thing needs you" from it, never ok while it is above 0.
+ * of the System status view. `count` is the number of `items`; the badge
+ * says "1 item needs attention" from it, never ok while it is above 0.
  */
 final class SystemStatusData extends Data
 {

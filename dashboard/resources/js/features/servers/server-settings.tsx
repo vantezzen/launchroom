@@ -38,7 +38,7 @@ const DEVICES: DeviceKind[] = [
 ];
 
 /**
- * "Looks like" as the wizard's picture tiles (U37): the detected kind
+ * "Device type" as the wizard's picture tiles (U37): the detected kind
  * first, every other kind beside it, applied on click. Only the picture
  * changes, nothing about how the server runs.
  */
@@ -63,7 +63,7 @@ function LooksLike({ server }: { server: Server }) {
     return (
         <>
             <SettingsRow
-                label="Looks like"
+                label="Device type"
                 description={
                     device?.overridden
                         ? `${DEVICE_LABEL[current]}. Detected as ${DEVICE_LABEL[detected].toLowerCase()}.`
@@ -87,7 +87,7 @@ function LooksLike({ server }: { server: Server }) {
             {open && (
                 <SettingsBody className="bg-recessed">
                     <ChoiceTiles<DeviceKind>
-                        label="Looks like"
+                        label="Device type"
                         columns={4}
                         value={current}
                         onChange={change}

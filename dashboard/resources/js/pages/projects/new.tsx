@@ -110,7 +110,7 @@ const MANIFESTS: Record<string, string> = {
 function readingLine(runtime: string): string {
     return MANIFESTS[runtime]
         ? `Reading ${MANIFESTS[runtime]}…`
-        : 'Looking at the code…';
+        : 'Reading the repository…';
 }
 
 function validPort(value: string): number | null {
@@ -587,7 +587,7 @@ export default function ImportRepository({
     const inspection = inspectionQuery.data ?? null;
     const inspectError = failureMessage(
         inspectionQuery.error,
-        'Looking at the repository failed.',
+        'Reading the repository failed.',
     );
 
     // A new answer seeds the editable choices (apps, databases, plans).
@@ -843,11 +843,11 @@ export default function ImportRepository({
             <Head title={`Import ${repository.fullName}`} />
             <Page size="narrow">
                 <PageHeader
-                    title={`We looked at ${repository.fullName.split('/').pop()}`}
+                    title={`Import ${repository.fullName.split('/').pop()}`}
                     description={
                         found
-                            ? `We found ${found}.`
-                            : 'Looking at package.json, composer.json, Dockerfile…'
+                            ? `Detected ${found}.`
+                            : 'Reading package.json, composer.json, Dockerfile…'
                     }
                     media={
                         <Logo

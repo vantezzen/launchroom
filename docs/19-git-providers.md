@@ -80,7 +80,7 @@ Related columns: `webhook_deliveries.git_connection_id` (nullable; `github_app_i
 
 ## 4. Connecting
 
-Settings → Git is a **provider picker**: four calm cards (GitHub, GitLab, Gitea/Forgejo, Any git server) with monochrome marks, then one card per connection with a single health line (`Pushes arrive right away` / `A push didn't arrive by webhook: checking every minute` / `Checking for pushes every minute` / `Needs you to sign in again`; health rules in [06](06-variables-environments.md) §2.2). Owners and admins connect (`Permission::ManageGit`, same as the GitHub App); everyone sees the list.
+Settings → Git is a **provider picker**: four calm cards (GitHub, GitLab, Gitea/Forgejo, Any git server) with monochrome marks, then one card per connection with a single health line (`Pushes arrive right away` / `A push didn't arrive by webhook: checking every minute` / `Checking for pushes every minute` / `Sign in again`; health rules in [06](06-variables-environments.md) §2.2). Owners and admins connect (`Permission::ManageGit`, same as the GitHub App); everyone sees the list.
 
 ### 4.1 GitLab and Gitea/Forgejo: OAuth with PKCE
 

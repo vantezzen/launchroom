@@ -26,28 +26,19 @@ final readonly class ReplacePreviousControlPlane
         private ReplaceServer $replace,
     ) {}
 
-    public function handle(User $user, AuditActor $actor): ServerReplacement
+    /**
+     * @param  array<string, string>  $places  where each volume goes (D170)
+     */
+    public function handle(User $user, AuditActor $actor, array $places = [], bool $confirmed = false): ServerReplacement
     {
-        $previous = RecoveryMode::previousControlPlane();
-        $current = $previous instanceof Server ? Server::query()
-            ->controlPlane()
-            ->online()
-            ->whereKeyNot($previous->id)
-            ->orderByDesc('id')
-            ->first() : null;
+        [$previous, $current] = RecoveryMode::servers();
 
         if (! $previous instanceof Server || ! $current instanceof Server) {
-            throw DomainRuleViolation::on('replace', 'This server hasn’t enrolled yet, or there is no previous control-plane server to replace.');
+            throw DomainRuleViolation::on('replace', 'This server hasn’t enrolled yet, or there is no previous dashboard server to replace.');
         }
 
-        $restore = [];
+        $restore = ServerReplacementPlan::restorable($this->plan->for($previous));
 
-        foreach ($this->plan->for($previous) as $entry) {
-            if ($entry['stateful'] && $entry['restore'] !== null) {
-                $restore[] = $entry['instance']->public_id;
-            }
-        }
-
-        return $this->replace->handle($previous, $current, $restore, $user, $actor, recovery: true);
+        return $this->replace->handle($previous, $current, $restore, $user, $actor, recovery: true, places: $places, confirmed: $confirmed);
     }
 }

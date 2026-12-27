@@ -191,7 +191,7 @@ final readonly class ImportObjectTasks
     private function server(Server $server): Server
     {
         if (! $server->supportsDaemonFeature(DaemonFeature::ObjectCopy)) {
-            throw DomainRuleViolation::on('server', "Update launchroomd on {$server->name} first: copying files needs a newer release there.");
+            throw DomainRuleViolation::on('server', "Update launchroom on {$server->name} first: copying files needs a newer release there.");
         }
 
         return $server;

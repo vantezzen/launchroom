@@ -20,5 +20,7 @@ final readonly class HeadscaleNode
         public array $tags,
         public bool $online,
         public ?string $preAuthKeyId,
+        /** Logged out in Headscale: launchroom's nodes have no expiry of their own. */
+        public bool $expired = false,
     ) {}
 }

@@ -46,7 +46,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
 
                         <div className="grid gap-2">
                             <Label htmlFor="password_confirmation">
-                                Repeat it
+                                Repeat password
                             </Label>
                             <PasswordInput
                                 id="password_confirmation"

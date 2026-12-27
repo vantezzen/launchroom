@@ -7,7 +7,7 @@ namespace App\Data\Security;
 use Spatie\LaravelData\Data;
 
 /**
- * A "Worth knowing" group by reason (docs/22 §5.4, §9.2), most severe first.
+ * An "Other findings" group by reason (docs/22 §5.4, §9.2), most severe first.
  */
 final class WorthKnowingGroupData extends Data
 {

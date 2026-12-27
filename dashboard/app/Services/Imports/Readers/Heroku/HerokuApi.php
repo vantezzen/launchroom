@@ -159,7 +159,7 @@ final readonly class HerokuApi
 
         throw match (true) {
             $response->status() === 401 => new SourceReaderFailed(SourceFailureReason::Unauthorized, self::rejected()),
-            $response->status() === 429 => SourceReaderFailed::rateLimited('Heroku’s API limit for this account is used up for now. Reading continues on its own.', CarbonImmutable::now()->addSeconds(max(60, min(3600, (int) $response->header('Retry-After'))))),
+            $response->status() === 429 => SourceReaderFailed::rateLimited('Heroku’s API limit for this account is used up for now. Reading continues automatically.', CarbonImmutable::now()->addSeconds(max(60, min(3600, (int) $response->header('Retry-After'))))),
             $response->status() === 403 => SourceReaderFailed::missingScopes('This token may not read everything launchroom needs.', [self::readProtected()]),
             default => new SourceReaderFailed(SourceFailureReason::UnexpectedResponse, "Heroku answered {$this->route($path)} with an error (HTTP {$response->status()}). Try again in a moment."),
         };

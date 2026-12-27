@@ -140,6 +140,37 @@ final readonly class RunOnceTasks
     }
 
     /**
+     * Pulls an image on $server ahead of a move: starts `true` in it, with
+     * none of the service's variables, volumes or its own command. Exit 126
+     * and 127 mean the image is there without a usable `true`.
+     */
+    public function loadImage(Deployment $deployment, string $image, ScalingSettings $scaling, Server $server): DaemonTask
+    {
+        $deployment->loadMissing(['environment.project', 'serviceInstance.service']);
+        $timeout = config()->integer('launchroom.moves.image_timeout_seconds');
+
+        return $this->tasks->create(
+            $deployment->team_id,
+            new RunOnceSpec(
+                service: $deployment->serviceInstance->service->public_id,
+                environment: $deployment->environment->public_id,
+                deployment: $deployment->public_id,
+                image: $image,
+                network: NetworkSpec::of($deployment->environment),
+                timeout: $timeout.'s',
+                resources: Resources::of($scaling),
+                command: ['true'],
+            ),
+            $timeout + 120,
+            pin: $server,
+            role: ServerRole::Runtime,
+            seal: new TaskSeal(env: EnvSeal::values([])),
+            purpose: DaemonTaskPurpose::MoveImage,
+            attempts: 2,
+        );
+    }
+
+    /**
      * @param  list<int>  $preferred
      */
     public static function runtimeServer(int $teamId, array $preferred = []): ?Server

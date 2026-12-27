@@ -656,6 +656,11 @@ function ImportRow({
                     ))}
                 </ul>
             )}
+            {run.details !== null && (
+                <p className="type-small text-muted-foreground">
+                    {run.details}
+                </p>
+            )}
             {run.error !== null && (
                 <p className="type-mono-small break-words text-muted-foreground">
                     {run.error}
@@ -752,6 +757,11 @@ function ExportRow({
                         </span>
                     )}
                 </div>
+            )}
+            {run.details !== null && (
+                <p className="type-small text-muted-foreground">
+                    {run.details}
+                </p>
             )}
             {run.error !== null && (
                 <p className="type-mono-small break-words text-muted-foreground">

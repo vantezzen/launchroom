@@ -11,8 +11,8 @@ import { maskCommand } from '@/features/servers/mask-command';
 import { roleNeeds, roleTitles } from '@/features/servers/server-status';
 
 export const ADD_SERVER_STEPS = [
-    { id: 'machine', title: 'What is it' },
-    { id: 'roles', title: 'What it does' },
+    { id: 'machine', title: 'Machine type' },
+    { id: 'roles', title: 'Roles' },
     { id: 'connect', title: 'Connect' },
 ];
 
@@ -34,7 +34,7 @@ const MACHINES: {
     description: string;
     device: DeviceKind;
     roles: App.Enums.ServerRole[];
-    /** One line under "What should it do?" for this machine. */
+    /** One line under "Roles" for this machine. */
     hint: string;
     /** Roles it can't take, with the reason (D53). */
     limits?: Partial<Record<App.Enums.ServerRole, string>>;
@@ -110,7 +110,7 @@ export function MachineTiles({
 }) {
     return (
         <ChoiceTiles
-            label="What kind of machine is it?"
+            label="Machine type"
             columns={3}
             value={value}
             onChange={onChange}
@@ -170,7 +170,7 @@ export function RolePicker({
     return (
         <div
             role="group"
-            aria-label="What should it do?"
+            aria-label="Roles"
             className="grid gap-4 sm:grid-cols-3"
         >
             {ROLE_ORDER.map((role) => {

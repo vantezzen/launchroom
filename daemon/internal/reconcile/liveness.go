@@ -50,7 +50,7 @@ func (r *Reconciler) liveness(ctx context.Context, ns *state.NodeState) {
 		after := s.Health.RestartAfter.Std()
 		o, ok := r.observed[s.ID]
 		m, marked := r.marks[s.ID]
-		if !ok || !marked || m.container != o.c.ID || !o.c.Running() || o.c.Restarting() || after <= 0 {
+		if !ok || !marked || o.c.NoAnswer || m.container != o.c.ID || !o.c.Running() || o.c.Restarting() || after <= 0 {
 			continue
 		}
 		probe := r.probeLocked(s)
@@ -86,12 +86,24 @@ func (r *Reconciler) liveness(ctx context.Context, ns *state.NodeState) {
 	r.mu.Unlock()
 
 	for _, j := range jobs {
+		if j.c.Remote {
+			r.beside(ctx, workKey(j.spec.ID), func(ctx context.Context) error { r.livenessRestart(ctx, j); return nil })
+			continue
+		}
 		r.livenessRestart(ctx, j)
 	}
 }
 
 func (r *Reconciler) livenessRestart(ctx context.Context, j livenessJob) {
 	c := j.c
+	r.mu.Lock()
+	ns := r.ns
+	r.mu.Unlock()
+	if err := r.storageReady(ctx, ns, j.spec); err != nil {
+		// Without its disk it wouldn't come back: leave it running.
+		r.o.Log.Warn("not restarting an unresponsive container", "workload", j.spec.ID, "err", err)
+		return
+	}
 	r.o.Log.Warn("restarting a container whose health check keeps failing", "workload", j.spec.ID, "failing", j.failing.Round(time.Second), "err", j.lastErr)
 	ev := state.WorkloadEvent{
 		Workload: j.spec.ID, Deployment: j.spec.Deployment, Kind: state.EventRestarted, Reason: state.ReasonHealth,

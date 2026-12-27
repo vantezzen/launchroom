@@ -24,6 +24,11 @@ RUN apk add --no-cache git git-daemon
 # container inspections in dev see process parents like there (docs/22 §7.2).
 RUN apk add --no-cache procps
 
+# Disks for Storage (D170): `make dev-disk` and the integration tests make
+# loop disks with these filesystems.
+RUN apk add --no-cache blkid losetup e2fsprogs xfsprogs btrfs-progs
+
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/launchroom-dev-server
+COPY --chmod=0755 disks.sh /usr/local/bin/launchroom-dev-disks
 
 ENTRYPOINT ["launchroom-dev-server"]

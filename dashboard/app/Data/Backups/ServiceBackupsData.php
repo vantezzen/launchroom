@@ -70,5 +70,7 @@ final class ServiceBackupsData extends Data
         public bool $inPlaceTakesSafetyCopy = true,
         /** Why a service without backups has none, when it isn't the usual "no data" (a cache, D155). */
         public ?string $unsupportedReason = null,
+        /** Its files carry details people would miss (a Bucket's content types and metadata). */
+        public bool $detailsMatter = false,
     ) {}
 }

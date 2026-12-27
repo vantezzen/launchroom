@@ -14,11 +14,12 @@ import { ConfirmForm } from '@/features/moves/confirm-form';
 import { ActionRow } from '@/features/moves/continue-command';
 import { DnsRecords } from '@/features/moves/dns-records';
 import { MoveBlockers } from '@/features/moves/move-blockers';
-import { MovePlanView } from '@/features/moves/move-plan';
+import { AcceptImages, MovePlanView } from '@/features/moves/move-plan';
 import { MoveProgress } from '@/features/moves/move-progress';
 import { TypedConfirm } from '@/features/moves/typed-confirm';
 import type { MoveBlockerData } from '@/features/moves/types';
 import { deviceStatus } from '@/features/servers/format';
+import { HandoverPanel } from '@/features/storage/handover-panel';
 import { roleLabels, ServerStatus } from '@/features/servers/server-status';
 import { edit as moveLaunchroom } from '@/routes/move';
 import {
@@ -28,7 +29,20 @@ import {
     replace as replaceRoute,
     show,
 } from '@/routes/servers';
-import { cancel, retire, retry, stop, store } from '@/routes/servers/move';
+import {
+    cancel,
+    retire,
+    retry,
+    stop,
+    storageStep,
+    store,
+} from '@/routes/servers/move';
+import {
+    StorageStepSection,
+    useStorageStep,
+    withChoice,
+} from '@/features/storage/storage-step';
+import { longestStop, withoutLeftOut } from '@/features/moves/shape';
 import { useLiveProps } from '@/hooks/use-live-props';
 import { formatEstimate, formatMemory } from '@/lib/format';
 import { vocabulary } from '@/lib/vocabulary';
@@ -44,6 +58,8 @@ type Props = {
     canEnroll: boolean;
     /** While the move is ready: what makes Retire refuse. */
     retireBlockers?: MoveBlockerData[];
+    /** Disks that are attached to the new server instead of copied. */
+    handovers?: App.Data.Moves.HandoverData[];
 };
 
 /** ["Run apps and Serve traffic", "linux/amd64", "40 GB free"]. */
@@ -68,18 +84,49 @@ export default function MoveServer({
     server,
     candidates,
     targetId,
-    plan,
+    plan: wholePlan,
     dns,
     move,
     canEnroll,
     retireBlockers = [],
+    handovers = [],
 }: Props) {
     const status =
         move === null ? null : vocabulary.Moves.ServerMoveStatus[move.status];
     const open = status?.isOpen ?? false;
     const [backupFirst, setBackupFirst] = useState(false);
+    const [acceptImages, setAcceptImages] = useState(false);
+    const storage = useStorageStep({
+        url: storageStep(server.id).url,
+        target: wholePlan?.target?.id ?? '',
+        enabled: wholePlan?.target != null,
+    });
+    const plan =
+        wholePlan === null
+            ? null
+            : withoutLeftOut(wholePlan, storage.choices.places);
+    const longest = plan === null ? null : longestStop(plan);
+    // The plan is the server's: what is left out also changes what stops the move.
+    const pickPlace = (volumes: string[], place: string | null) => {
+        storage.pick(volumes, place);
 
-    useLiveProps(['move', 'server', 'retireBlockers'], {
+        const places = withChoice(storage.choices.places, volumes, place);
+
+        router.reload({
+            only: ['plan'],
+            data: {
+                target: wholePlan?.target?.id,
+                later: Object.keys(places).filter(
+                    (volume) =>
+                        places[volume] === 'later' ||
+                        places[volume] === 'bring',
+                ),
+            },
+            preserveUrl: true,
+        });
+    };
+
+    useLiveProps(['move', 'server', 'retireBlockers', 'handovers'], {
         while: status?.isAdvancing ?? false,
         everyMs: 3000,
     });
@@ -121,6 +168,13 @@ export default function MoveServer({
 
                 {move !== null && (
                     <>
+                        {handovers.map((child) => (
+                            <HandoverPanel
+                                key={child.id}
+                                move={child}
+                                canManage
+                            />
+                        ))}
                         <MoveProgress
                             move={move}
                             retryForm={(item) =>
@@ -196,11 +250,14 @@ export default function MoveServer({
 
                                     <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card sm:flex-row sm:items-center">
                                         <p className="min-w-0 flex-1 type-small text-muted-foreground">
-                                            {move.status === 'ready'
-                                                ? `Everything runs on ${move.target.name}. Retiring gives it ${server.name}’s roles and labels and stops ${server.name}. Its disk isn’t touched.`
-                                                : move.status === 'cancelling'
-                                                  ? 'Cancelling. Services that already moved stay on the new server.'
-                                                  : `Cancelling moves the service that is being copied back. Services that already moved stay on ${move.target.name}.`}
+                                            {move.status === 'ready' &&
+                                            retireBlockers.length > 0
+                                                ? `The rest runs on ${move.target.name}. End the move to keep using ${server.name} for what is left.`
+                                                : move.status === 'ready'
+                                                  ? `Everything runs on ${move.target.name}. Retiring gives it ${server.name}’s roles and labels and stops ${server.name}. Its disk isn’t touched.`
+                                                  : move.status === 'cancelling'
+                                                    ? 'Cancelling. Services that already moved stay on the new server.'
+                                                    : `Cancelling moves the service that is being copied back. Services that already moved stay on ${move.target.name}.`}
                                         </p>
                                         <div className="flex flex-wrap gap-2">
                                             {move.status === 'running' && (
@@ -218,6 +275,23 @@ export default function MoveServer({
                                                     </Button>
                                                 </ConfirmForm>
                                             )}
+                                            {move.status === 'ready' &&
+                                                retireBlockers.length > 0 && (
+                                                    <ConfirmForm
+                                                        title="End the move?"
+                                                        consequence={`What moved stays on ${move.target.name}. What is left stays on ${server.name}, which takes new work again.`}
+                                                        confirmLabel="End move"
+                                                        tone="default"
+                                                        form={cancel.form({
+                                                            server: server.id,
+                                                            move: move.id,
+                                                        })}
+                                                    >
+                                                        <Button variant="outline">
+                                                            End move
+                                                        </Button>
+                                                    </ConfirmForm>
+                                                )}
                                             {move.status === 'ready' && (
                                                 <ActionRow
                                                     reason={
@@ -314,8 +388,8 @@ export default function MoveServer({
                         {move !== null && <hr className="border-border" />}
 
                         <Section
-                            title="Which server takes over?"
-                            description={`It runs everything that runs on ${server.name} today.`}
+                            title="Target server"
+                            description={`Runs everything that runs on ${server.name} today.`}
                         >
                             {candidates.length === 0 ? (
                                 <p className="type-body text-muted-foreground">
@@ -368,7 +442,22 @@ export default function MoveServer({
 
                         {plan !== null && plan.target !== null && (
                             <>
-                                <MovePlanView plan={plan} />
+                                <MovePlanView
+                                    plan={plan}
+                                    onCheckAgain={() =>
+                                        router.reload({ only: ['plan'] })
+                                    }
+                                    onLeaveOut={(item, out) =>
+                                        pickPlace(
+                                            item.volumes,
+                                            out ? 'later' : null,
+                                        )
+                                    }
+                                />
+
+                                <StorageStepSection
+                                    state={{ ...storage, pick: pickPlace }}
+                                />
 
                                 {plan.dns.length > 0 && (
                                     <Section
@@ -383,6 +472,11 @@ export default function MoveServer({
                                 )}
 
                                 <div className="flex flex-col gap-5 rounded-xl border bg-card p-5 shadow-card">
+                                    <AcceptImages
+                                        images={plan.unknownImages}
+                                        accepted={acceptImages}
+                                        onChange={setAcceptImages}
+                                    />
                                     {plan.canBackUpFirst && (
                                         <div className="flex items-start gap-3">
                                             <Checkbox
@@ -446,9 +540,11 @@ export default function MoveServer({
                                                     <span>
                                                         Apps without data move
                                                         first, without downtime.
-                                                        Then each database and
-                                                        volume stops briefly
-                                                        while it is copied.
+                                                        Then the ones with data
+                                                        stop one at a time, each
+                                                        for its whole copy.{' '}
+                                                        {longest !== null &&
+                                                            `The longest is ${longest.service}, down ${formatEstimate(longest.downtimeSeconds)}.`}
                                                     </span>
                                                     <span>
                                                         {server.name} keeps
@@ -463,8 +559,16 @@ export default function MoveServer({
                                             data={{
                                                 target: plan.target.id,
                                                 backupFirst,
+                                                acceptImages,
+                                                ...storage.choices,
                                             }}
-                                            disabled={plan.blockers.length > 0}
+                                            disabled={
+                                                plan.blockers.length > 0 ||
+                                                (plan.unknownImages.length >
+                                                    0 &&
+                                                    !acceptImages) ||
+                                                !storage.ready
+                                            }
                                         />
                                     </div>
                                 </div>

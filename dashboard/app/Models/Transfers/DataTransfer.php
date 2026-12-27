@@ -8,6 +8,7 @@ use App\Contracts\Crypto\SealedRow;
 use App\Data\Transfers\TransferSniffData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Transfers\TransferDirection;
+use App\Enums\Transfers\TransferMode;
 use App\Enums\Transfers\TransferPurpose;
 use App\Enums\Transfers\TransferStatus;
 use App\Models\Concerns\BelongsToTeam;
@@ -37,6 +38,7 @@ use InvalidArgumentException;
  * @property int|null $volume_id
  * @property TransferDirection $direction
  * @property TransferPurpose $purpose
+ * @property TransferMode $mode
  * @property TransferStatus $status
  * @property string $file_name display only
  * @property int $size_bytes declared (uploads) or written so far / final (downloads)
@@ -44,6 +46,11 @@ use InvalidArgumentException;
  * @property int $chunk_count
  * @property array<int, array{d: string, n: int}>|null $chunk_digests chunk index => SHA-256 (lowercase hex) and length
  * @property string|null $digest SHA-256 over the chunks' raw digests in order
+ * @property int $next_chunk stream: the chunk the source sends next
+ * @property int $acked_chunk stream: the first one the target hasn't written yet
+ * @property int $target_attempt stream: the import task's attempt that reads it
+ * @property int|null $expect_bytes stream: the data as measured before it stopped
+ * @property int|null $attempts_left stream: how often its import may start
  * @property string|null $format protocol DataFormat
  * @property bool $compressed
  * @property string|null $source_version "PostgreSQL 15.8"
@@ -79,6 +86,10 @@ final class DataTransfer extends Model implements SealedRow
     /** @var array<string, mixed> */
     protected $attributes = [
         'status' => 'receiving',
+        'mode' => 'staged',
+        'next_chunk' => 0,
+        'acked_chunk' => 0,
+        'target_attempt' => 0,
         'compressed' => false,
         'downloads' => 0,
     ];
@@ -103,6 +114,24 @@ final class DataTransfer extends Model implements SealedRow
             $this->link_token_hash = null;
             $this->link_expires_at = null;
         }
+    }
+
+    /** Its chunks go to another server while they arrive (D170). */
+    public function isStream(): bool
+    {
+        return $this->mode === TransferMode::Stream;
+    }
+
+    /** Whether the target of a stream has all of it. It never confirms the last two chunks: it holds them until the end. */
+    public function arrived(): bool
+    {
+        return $this->status === TransferStatus::Ready && $this->acked_chunk >= $this->chunk_count - 2;
+    }
+
+    /** What the target of a stream has written, in bytes. */
+    public function ackedBytes(): int
+    {
+        return $this->arrived() ? $this->size_bytes : min($this->size_bytes, $this->acked_chunk * $this->chunk_bytes);
     }
 
     /**
@@ -200,6 +229,12 @@ final class DataTransfer extends Model implements SealedRow
             'direction' => TransferDirection::class,
             'purpose' => TransferPurpose::class,
             'status' => TransferStatus::class,
+            'mode' => TransferMode::class,
+            'next_chunk' => 'integer',
+            'acked_chunk' => 'integer',
+            'target_attempt' => 'integer',
+            'expect_bytes' => 'integer',
+            'attempts_left' => 'integer',
             'size_bytes' => 'integer',
             'chunk_bytes' => 'integer',
             'chunk_count' => 'integer',

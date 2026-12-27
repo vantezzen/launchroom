@@ -210,6 +210,18 @@ These fail the deployment at once, without waiting for the health check:
 | server-2 couldn't reach the registry | Check the server's internet connection and name resolution, then deploy again |
 | server-2's disk is full | Click **Free space on server-2**: launchroom removes unused images, old build cache and stopped containers. Then deploy again |
 
+## The service is waiting for its disk
+
+The service's data lives on a storage, and that disk or network share isn't connected to the server, or another disk is
+connected in its place. launchroom doesn't start the service then, so it can't write to the wrong disk. The **Storage**
+page names the missing disk. Connect it again, and the service starts by itself.
+
+## Another server still uses the data
+
+The service's data is on network storage, and another server still uses it. launchroom doesn't start the service then,
+because two servers writing the same files damage them. It starts automatically once the other server has stopped using the
+data. If that server is off for good, use [Replace a server](/docs/servers/replace-a-server).
+
 ## Release command failed
 
 **Cause.** The release command (migrations, for example `php artisan migrate --force`) exited with an error, so nothing was rolled out and the old version keeps serving. Release commands run once per deploy, before traffic switches, in a one-off container of the new image with the environment's variables. They stop after 15 minutes.
@@ -230,7 +242,7 @@ The class is `placement_error`, during **Roll out**.
 
 **Cause.** No online server is allowed to run the service: no server has the **Run apps** role, the service's placement rules exclude every online server, the servers lack the CPU or memory it asks for, or the server that holds its volume is offline.
 
-**Fix.** Check the service's Settings → Scaling (replicas, limits and where it may run) and the **Servers** page. A database with a volume runs only where its volume is. If that server is gone for good, use **Replace server** on it (see [Replace a server](/docs/servers/replace-a-server)).
+**Fix.** Check the service's Settings → Scaling (replicas, limits and where it may run) and the **Servers** page. A database with a volume runs only where its volume is. If the data is on network storage or a disk, [start it on another server](/docs/servers/storage#when-the-old-server-is-gone). If that server and its data are gone for good, use **Replace server** on it (see [Replace a server](/docs/servers/replace-a-server)).
 
 ## Next steps
 

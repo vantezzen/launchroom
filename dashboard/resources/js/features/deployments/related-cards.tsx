@@ -87,7 +87,7 @@ export function RelatedCards({ detail }: { detail: Detail }) {
                     <CardTitle>Runtime logs</CardTitle>
                 </Link>
                 <span className="type-small text-muted-foreground">
-                    What {deployment.serviceName} printed in this deployment
+                    Output of {deployment.serviceName} in this deployment
                 </span>
             </div>
 
@@ -218,8 +218,8 @@ function ConfigurationSheet({
             title="Configuration"
             description={
                 detail.revision !== null
-                    ? `What ${detail.deployment.serviceName} ran with: revision ${detail.revision}`
-                    : `What ${detail.deployment.serviceName} ran with`
+                    ? `Revision ${detail.revision}`
+                    : undefined
             }
             size="lg"
         >

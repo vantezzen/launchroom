@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Data\Protocol\V1;
 
+use App\Support\Protocol\Grammar;
 use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
+use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -61,8 +63,17 @@ final class DataImportResult extends Data
         /** How many databases a copy from a workload source copied (D148). */
         #[Min(0)]
         public int|Optional $databases = new Optional,
-        /** A copy from a workload source found the same tables and exact row counts on both sides (D148). */
+        /** A copy from a workload source found the same tables and exact row counts on both sides (D148); one through a stream read every file back from the disk and compared it (D170). */
         public bool|Optional $verified = new Optional,
+        /** What happened to the files' extended attributes (volumes, docs/14 §9.12). */
+        public FileDetails|null|Optional $fileDetails = new Optional,
+        /** What passed through a stream and what it held (D170): both servers must name the same. */
+        #[Min(0)]
+        public int|Optional $chunks = new Optional,
+        #[Regex(Grammar::HEX64)]
+        public string|Optional $sha256 = new Optional,
+        #[Min(0)]
+        public int|Optional $contentBytes = new Optional,
     ) {}
 
     /**

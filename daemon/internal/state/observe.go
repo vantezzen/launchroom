@@ -31,13 +31,19 @@ const (
 	FailureNetwork       WorkloadFailureCode = "network"         // the registry could not be reached
 	// Either.
 	FailureNoSpace WorkloadFailureCode = "no_space" // no space left on device
-	FailureOther   WorkloadFailureCode = "other"
+	// Storage (D170): nothing was started, launchroomd starts it when the storage is back.
+	FailureStorageMissing  WorkloadFailureCode = "storage_missing"  // its disk or network share isn't there
+	FailureStorageMismatch WorkloadFailureCode = "storage_mismatch" // something else is there in its place
+	// Another server uses the volume's data; it starts when that one lets go.
+	FailureStorageClaimed WorkloadFailureCode = "storage_claimed"
+	FailureOther          WorkloadFailureCode = "other"
 )
 
 var workloadFailureCodes = []string{
 	string(FailureCommandNotFound), string(FailureNotExecutable), string(FailureWrongPlatform), string(FailureMountFailed),
 	string(FailureInvalidUser), string(FailureImageNotFound), string(FailureUnauthorized), string(FailureRateLimited),
-	string(FailureNetwork), string(FailureNoSpace), string(FailureOther),
+	string(FailureNetwork), string(FailureNoSpace), string(FailureStorageMissing), string(FailureStorageMismatch),
+	string(FailureStorageClaimed), string(FailureOther),
 }
 
 // ProtocolSchema implements SchemaDescriber.
@@ -55,10 +61,17 @@ type WorkloadFailure struct {
 	// Message is Docker's error, secret-free and clipped.
 	Message string    `json:"message,omitzero" jsonschema:"maxLength=1024"`
 	At      time.Time `json:"at"`
+	// ClaimedBy is the other server whose claim on the data the workload
+	// waits for (storage_claimed): it still uses the data, took it over, or
+	// this server waits to make sure that it has stopped.
+	ClaimedBy ServerID `json:"claimedBy,omitzero" lr:"feature=storageClaims"`
 }
 
 func (f *WorkloadFailure) validate(e *errs, p string) {
 	e.check(p+".code", f.Code)
+	if f.ClaimedBy != "" {
+		e.check(p+".claimedBy", f.ClaimedBy)
+	}
 	checkText(e, p+".message", f.Message, 1024)
 	if f.At.IsZero() {
 		e.addf(p+".at", "is required")
@@ -353,6 +366,11 @@ type VolumeUsage struct {
 	// Retired is true for a volume the NodeState no longer declares (kept
 	// until its deletion is requested, docs/05 §1.1).
 	Retired bool `json:"retired,omitzero"`
+	// Name is set for the old copy a move left behind (D170): a Docker
+	// volume with this id that isn't the one the NodeState declares.
+	Name HostName `json:"name,omitzero"`
+	// LastChangedAt is StorageFolder.lastChangedAt, for volumes on a storage.
+	LastChangedAt *time.Time `json:"lastChangedAt,omitzero" jsonschema:"nullable"`
 }
 
 func (d *DiskBreakdown) validate(e *errs, p string) {
@@ -360,14 +378,21 @@ func (d *DiskBreakdown) validate(e *errs, p string) {
 		e.addf(p+".measuredAt", "is required")
 	}
 	checkCount(e, p+".volumes", len(d.Volumes), 0, MaxDiskVolumes)
-	ids := make([]VolumeID, 0, len(d.Volumes))
+	type key struct {
+		id   VolumeID
+		copy HostName
+	}
+	ids := make([]key, 0, len(d.Volumes))
 	for i, v := range d.Volumes {
 		vp := idx(p+".volumes", i)
 		e.check(vp+".id", v.ID)
+		if v.Name != "" {
+			e.check(vp+".name", v.Name)
+		}
 		if v.SizeMB < 0 {
 			e.addf(vp+".sizeMb", "must be >= 0")
 		}
-		ids = append(ids, v.ID)
+		ids = append(ids, key{v.ID, v.Name})
 	}
 	unique(e, p+".volumes.id", ids)
 	for name, v := range map[string]*int64{"walBacklogMb": d.WalBacklogMB, "registryMb": d.RegistryMB} {

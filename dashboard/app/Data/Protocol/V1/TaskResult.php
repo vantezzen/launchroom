@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Protocol\V1;
 
+use App\Enums\Transfers\StreamRefusal;
 use ReflectionMethod;
 use ReflectionParameter;
 use Spatie\LaravelData\Data;
@@ -39,6 +40,11 @@ final class TaskResult extends Data
         public ?HostInspectionResult $hostInspection = null,
         public ?ServerTestResult $serverTest = null,
         public ?ScreenshotResult $screenshot = null,
+        public ?DbMaintenanceResult $dbMaintenance = null,
+        public ?StorageSetupResult $storageSetup = null,
+        public ?VolumeCopyResult $volumeCopy = null,
+        /** Why a copy between two servers stopped (volume_export, volume_import). */
+        public ?StreamRefusal $streamRefusal = null,
     ) {}
 
     /**

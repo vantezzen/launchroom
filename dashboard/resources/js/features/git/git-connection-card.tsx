@@ -100,7 +100,7 @@ export function GitConnectionCard({
 }: {
     connection: App.Data.Git.GitConnectionData;
     onSignInAgain: (connection: App.Data.Git.GitConnectionData) => void;
-    /** One primary button per page (design-system §6): the first card that needs you. */
+    /** One primary button per page (design-system §6): the first card that needs attention. */
     primary?: boolean;
     /** The poll-webhook sentence shows once on the page, on the first plain git card. */
     explainWebhook?: boolean;

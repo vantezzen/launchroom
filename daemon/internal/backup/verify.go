@@ -16,7 +16,6 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/dbengine"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
-	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -129,11 +128,12 @@ func (e *Engine) verifyVolume(ctx context.Context, r *repo, spec *state.VerifyRe
 	}
 	logf("Reading volume snapshot %s completely", short(snap.ID))
 	counter := &tarCounter{}
+	keep := &attributeCollector{}
 	err = r.streamFile(ctx, snap.ID, VolumeFile, func(src io.Reader) error {
 		pr, pw := io.Pipe()
 		done := make(chan error, 1)
 		go func() { done <- counter.count(pr) }()
-		err := sanitizeVolumeTar(pw, src)
+		err := sanitizeVolumeTar(pw, src, keep)
 		_ = pw.CloseWithError(err)
 		if cerr := <-done; err == nil {
 			err = cerr
@@ -141,6 +141,10 @@ func (e *Engine) verifyVolume(ctx context.Context, r *repo, spec *state.VerifyRe
 		return err
 	})
 	v.res.Files, v.res.Bytes = counter.files, counter.bytes
+	v.res.FileDetails = &state.FileDetails{Files: keep.valid, Skipped: keep.skipped}
+	if !slices.Contains(snap.Tags, string(detailsTag)) {
+		v.res.FileDetails.Missing = state.DetailsNotInBackup
+	}
 	v.check(state.VerifyCheckArchive, err, fmt.Sprintf("%d files, %s", counter.files, humanBytes(counter.bytes)))
 	return nil
 }
@@ -168,18 +172,10 @@ func (c *tarCounter) count(src io.Reader) error {
 	}
 }
 
-func (e *Engine) verifyVolumeFor(ctx context.Context) (string, func(), error) {
-	name := "lr-verify-" + randomSuffix()
-	labels := docker.ManagedLabels(e.o.ServerID)
-	labels[names.LabelHelper] = helperVerify
-	if err := e.o.Runtime.CreateVolume(ctx, docker.VolumeCreate{Name: name, Labels: labels}); err != nil {
-		return "", nil, err
-	}
-	return name, func() {
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-		defer cancel()
-		_ = e.o.Runtime.RemoveVolume(rctx, name)
-	}, nil
+// verifyVolumeFor is where a verification restores to: the storage the
+// dashboard chose, else Docker's own disk.
+func (e *Engine) verifyVolumeFor(ctx context.Context, storage state.StorageID) (docker.Volume, func(), error) {
+	return e.throwawayVolume(ctx, storage, helperVerify, "verify-")
 }
 
 // verifyEnv is the throwaway engine's configuration: fresh credentials that
@@ -216,7 +212,7 @@ func (e *Engine) verifyDump(ctx context.Context, r *repo, spec *state.VerifyRest
 		return err
 	}
 	e.sweepThrowaways(ctx, helperVerify)
-	vol, removeVol, err := e.verifyVolumeFor(ctx)
+	vol, removeVol, err := e.verifyVolumeFor(ctx, spec.Storage)
 	if err != nil {
 		return err
 	}
@@ -232,7 +228,7 @@ func (e *Engine) verifyDump(ctx context.Context, r *repo, spec *state.VerifyRest
 		return e.verifyMeili(ctx, r, spec, snap, vol, v, logf)
 	}
 	env, containerEnv := verifyEnv(spec.Engine)
-	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath, env: containerEnv, resources: spec.Resources})
+	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: spec.DataPath, env: containerEnv, resources: spec.Resources})
 	if err != nil {
 		return err
 	}
@@ -408,7 +404,7 @@ func lastLine(s string) string {
 // verifyRDB runs the engine's RDB checker on the snapshot's file: a
 // container from the image whose command is the checker, the file copied
 // in before it starts.
-func (e *Engine) verifyRDB(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, file, vol string, v *verifier, logf Logf) error {
+func (e *Engine) verifyRDB(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, file string, vol docker.Volume, v *verifier, logf Logf) error {
 	size, err := r.fileSize(ctx, snap.ID, file)
 	if err != nil {
 		return err
@@ -418,7 +414,7 @@ func (e *Engine) verifyRDB(ctx context.Context, r *repo, spec *state.VerifyResto
 		checker = "valkey-check-rdb"
 	}
 	target := string(spec.DataPath) + "/launchroom-verify.rdb"
-	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath, cmd: []string{checker, target}, resources: spec.Resources})
+	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: spec.DataPath, cmd: []string{checker, target}, resources: spec.Resources})
 	if err != nil {
 		return err
 	}
@@ -512,13 +508,13 @@ func (e *Engine) verifyBaseBackup(ctx context.Context, r *repo, spec *state.Veri
 		return err
 	}
 	e.sweepThrowaways(ctx, helperVerify)
-	vol, removeVol, err := e.verifyVolumeFor(ctx)
+	vol, removeVol, err := e.verifyVolumeFor(ctx, spec.Storage)
 	if err != nil {
 		return err
 	}
 	defer removeVol()
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath,
+		purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: spec.DataPath,
 		env: []string{"PGDATA=" + string(spec.DataDirectory)}, cmd: replayCommand(nil, ""), resources: spec.Resources, stopSignal: state.SignalInt,
 	})
 	if err != nil {

@@ -57,6 +57,18 @@ enum NodeStateField: string
     case IngressBotCheck = 'ingress.botCheck';
     case BucketMirrors = 'bucketMirrors';
     case WorkloadMeilisearch = 'workloads[].meilisearch';
+    case Storages = 'storages';
+    case VolumeStorage = 'volumes[].storage';
+    case DeletionStorage = 'deleteVolumes[].storage';
+    case DeletionCopy = 'deleteVolumes[].copy';
+    case VolumeClaim = 'volumes[].claim';
+    case GoneServers = 'goneServers';
+    case TakenOver = 'takenOver';
+    case StorageHost = 'storages[].host';
+    case StoragePort = 'storages[].port';
+    case StorageExportPath = 'storages[].exportPath';
+    case StorageNfsVersion = 'storages[].nfsVersion';
+    case StorageAllowPublic = 'storages[].allowPublic';
 
     public function feature(): DaemonFeature
     {
@@ -96,6 +108,9 @@ enum NodeStateField: string
             self::RouteBotCheck, self::IngressBotCheck => DaemonFeature::BotCheck,
             self::BucketMirrors => DaemonFeature::BucketMirror,
             self::WorkloadMeilisearch => DaemonFeature::Meilisearch,
+            self::Storages, self::VolumeStorage, self::DeletionStorage, self::DeletionCopy => DaemonFeature::Storage,
+            self::VolumeClaim, self::GoneServers, self::TakenOver => DaemonFeature::StorageClaims,
+            self::StorageHost, self::StoragePort, self::StorageExportPath, self::StorageNfsVersion, self::StorageAllowPublic => DaemonFeature::NetworkStorage,
         };
     }
 
@@ -130,7 +145,13 @@ enum NodeStateField: string
      * a Bucket service's standby copy is neither run nor synced (D160: only
      * offered when both servers have the feature); a Meilisearch runs
      * without launchroom's API keys, so only its master key works (D161:
-     * Add database says to update the server first).
+     * Add database says to update the server first); a server with data on
+     * a storage gets no new version at all, so its running services stay as
+     * they are and none starts on an empty volume, and nothing on a storage
+     * is deleted (D170); a server that never had claims gets the volume
+     * without one, and one that had them gets no new version either (D170); so does a
+     * server with data on network storage it no longer can mount, and
+     * without data that storage is left out (D170).
      */
     public function downgrade(): FeatureDowngrade
     {
@@ -141,11 +162,13 @@ enum NodeStateField: string
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,
             self::RoutePathUpstreamServer, self::ProtectionExcept, self::WorkloadShmSize, self::WorkloadTmpfs,
             self::WorkloadUser, self::MeshExtraPorts, self::WorkloadBuckets, self::RouteRateLimit, self::StaticSites,
-            self::RouteBotCheck, self::IngressBotCheck, self::WorkloadMeilisearch => FeatureDowngrade::DropField,
-            self::PreparedVolume, self::RouteStatic, self::RoutePathStatic => FeatureDowngrade::DropItem,
+            self::RouteBotCheck, self::IngressBotCheck, self::WorkloadMeilisearch, self::Storages,
+            self::VolumeClaim, self::GoneServers, self::TakenOver => FeatureDowngrade::DropField,
+            self::PreparedVolume, self::RouteStatic, self::RoutePathStatic, self::DeletionStorage, self::DeletionCopy,
+            self::StorageHost, self::StoragePort, self::StorageExportPath, self::StorageNfsVersion, self::StorageAllowPublic => FeatureDowngrade::DropItem,
             self::RouteStopped, self::SharedVolume, self::WorkloadSchedule, self::WorkloadScheduleTimeout, self::WorkloadStop,
             self::WorkloadWalArchive, self::IngressDnsProvider, self::RouteRedirect,
-            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance, self::BucketMirrors => FeatureDowngrade::RenderWithout,
+            self::RouteAllowFrom, self::HealthPort, self::CronRequests, self::CronRequestTimeout, self::CaddyIngress, self::RouteMaintenance, self::BucketMirrors, self::VolumeStorage => FeatureDowngrade::RenderWithout,
         };
     }
 }

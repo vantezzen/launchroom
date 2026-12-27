@@ -171,7 +171,7 @@ it('reads the Next.js project with its values, store, crons, domains and staging
 
     $notes = vercelNotes($web->unsupported);
     expect(array_column($notes, 1))->toContain(
-        'Incremental static regeneration and image optimization run inside next start here. Their cache lives in the container, so it starts over with each deploy.',
+        'Incremental static regeneration and image optimization run inside next start here. Their cache is in the container, so it starts over with each deploy.',
         'Its Vercel Blob files stay on Vercel. The app keeps using them with BLOB_READ_WRITE_TOKEN, which is copied.',
         'Values for single preview branches (FEATURE_CHECKOUT_V2) aren’t imported: previews here share one set of preview values.',
         'Development values (LOCAL_MAIL_CATCHER) stay on Vercel: launchroom has no development environment. Pull them with vercel env pull when you need them locally.',

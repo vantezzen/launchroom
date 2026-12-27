@@ -23,6 +23,8 @@ use Illuminate\Contracts\Database\Query\Builder;
  * - In-place database restores hold the database's dependents
  *   ({@see Holds::dependentsOf}); the database itself keeps running (the
  *   restore runs inside it).
+ *   A restore to another storage holds the database too until its volume
+ *   points there.
  * - Point-in-time restores (subject base_backup) hold the database itself
  *   (its volume is replaced) and, in place, its dependents.
  */
@@ -69,6 +71,9 @@ final class RestoreHolds implements HoldSource
         $database = ServiceInstance::query()->whereKey($run->target_service_instance_id)->first(['id', 'service_id', 'environment_id']);
         $dependents = $run->mode === RestoreMode::InPlace && $database instanceof ServiceInstance ? Holds::dependentsOf($database) : [];
 
-        return $run->subject === BackupSubject::BaseBackup ? [$run->target_service_instance_id, ...$dependents] : $dependents;
+        // A database whose data goes to another storage stops until it has (D170).
+        $itself = $run->subject === BackupSubject::BaseBackup || ($run->storage_choice !== null && $run->switched_at === null);
+
+        return $itself ? [$run->target_service_instance_id, ...$dependents] : $dependents;
     }
 }

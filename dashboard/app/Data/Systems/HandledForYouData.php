@@ -7,7 +7,7 @@ namespace App\Data\Systems;
 use Spatie\LaravelData\Data;
 
 /**
- * The Handled for you view (D167, docs/08 §26): what needs a person first,
+ * The System status view (D167, docs/08 §26): what needs a person first,
  * then the servers, then what runs by itself, then this week's recoveries.
  */
 final class HandledForYouData extends Data

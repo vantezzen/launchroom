@@ -66,7 +66,7 @@ function AccessChip({ token }: { token: Token }) {
 }
 
 /**
- * One robot token on Tokens & CLI → For CI (docs/16 §1.4): name, hint,
+ * One robot token on Tokens & CLI → CI (docs/16 §1.4): name, hint,
  * access and scope, who created it, last use and expiry; Rotate and Revoke
  * for owners and admins.
  */

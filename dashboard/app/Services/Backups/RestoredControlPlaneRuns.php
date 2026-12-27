@@ -19,7 +19,7 @@ use App\Models\Backups\BackupRun;
  */
 final class RestoredControlPlaneRuns
 {
-    public const string INTERRUPTED = 'Interrupted: the control plane was restored from a backup.';
+    public const string INTERRUPTED = 'Interrupted: launchroom was restored from a backup.';
 
     /**
      * @return int number of runs settled

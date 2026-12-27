@@ -53,12 +53,12 @@ function ConnectStorage({
                 <p className="type-heading">Not protected yet</p>
                 <p className="type-body text-muted-foreground">
                     {ready.length > 0
-                        ? `Add backup storage, any S3-compatible bucket, and your ${listNames(ready)} are copied off your servers every day.`
-                        : 'Add backup storage, any S3-compatible bucket, and every database and volume you add is backed up every day.'}
+                        ? `Add a backup destination, any S3-compatible bucket, and your ${listNames(ready)} are copied off your servers every day.`
+                        : 'Add a backup destination, any S3-compatible bucket, and every database and volume you add is backed up every day.'}
                 </p>
             </div>
             {add.url !== null ? (
-                <Button onClick={onConnect}>Add backup storage</Button>
+                <Button onClick={onConnect}>Add a backup destination</Button>
             ) : (
                 add.disabled !== null && <ActionReason reason={add.disabled} />
             )}
@@ -68,7 +68,7 @@ function ConnectStorage({
 
 /**
  * Settings → Backups (D114, docs/design/flows.md §14): the state as the
- * page's description with Back up everything now, then what needs you
+ * page's description with Back up everything now, then what needs attention
  * (U38, D124), one row per thing that holds data grouped by project (calm
  * projects folded to one line on a long page), what isn't backed up and
  * why, where backups go and the recovery kit. It stays live: Reverb nudges, and polling while
@@ -136,7 +136,7 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
                 title="Backups"
                 description={
                     unconfigured ? (
-                        'Copies of your databases and volumes, off your servers.'
+                        'Off-site copies of your databases and volumes.'
                     ) : (
                         <BackupsHeadline summary={page.summary} />
                     )
@@ -161,7 +161,7 @@ export function BackupsOverview({ page }: { page: BackupsPage }) {
                     />
                 ) : (
                     <Section
-                        title="What’s protected"
+                        title="Backed-up data"
                         description={
                             fold
                                 ? `${plural(page.summary.total, 'item')} in ${plural(page.groups.filter((group) => group.kind !== 'launchroom').length, 'project')}. Open a project to see its items.`

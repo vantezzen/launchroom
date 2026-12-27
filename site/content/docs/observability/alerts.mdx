@@ -9,9 +9,9 @@ launchroom watches your services, servers, certificates and backups. It notifies
 
 ## Set up notifications
 
-Open **Settings → Notifications**. Without a destination yet, the page asks "Where should we tell you?" with four choices: **Email**, **Slack**, **Discord** and **Webhook**. Fill in the field for that kind, then press **Send a test** on the new channel. The answer appears right in its row: "Sent. Check the Slack channel this webhook posts to." or why it didn't arrive.
+Open **Settings → Notifications**. Without a destination yet, the page shows **Add a notification channel** with four choices: **Email**, **Slack**, **Discord** and **Webhook**. Fill in the field for that kind, then press **Send a test** on the new channel. The answer appears right in its row: "Sent. Check the Slack channel this webhook posts to." or why it didn't arrive.
 
-Then pick how much you want to hear under **What we tell you about**:
+Then pick how much you want to hear under **Alert rules**:
 
 - **Recommended**: every rule at its default. Failures, outages, full disks, expiring certificates and security updates.
 - **Only critical**: only when something is down or failed: deploys, services, servers, backups, and servers that stop serving your domains.
@@ -36,11 +36,15 @@ it.
 | A server stops serving your domains | On | Its web server is down for 2 minutes, for example because another program holds port 80 | It serves again |
 | CPU stays high | On, 90 % for 10 min | Average CPU of the whole server stays above the threshold | The average drops 10 points below it |
 | Memory stays high | On, 90 % for 10 min | Memory in use out of what the server has | The average drops 10 points below it |
-| A disk is nearly full | On, 90 % | The disk Docker stores images, volumes and builds on | Usage is 5 points below the threshold |
+| A disk is nearly full | On, 90 % | The server's disk or an added [storage](/docs/servers/storage) is this full | Usage is 5 points below the threshold |
+| A disk will be full soon | On | Less than a week left at the growth of the last two days, on a disk that is at least half full. A single import or build doesn't count | More than ten days left, or it stopped growing that fast |
+| Storage goes missing | On | A disk or network share that launchroom uses isn't there for 2 minutes. Its services wait | It is back |
+| Two servers use the same disk | On | A disk that belongs to one server shows up on a second one | Only one server uses it, or you confirm that the share is shared |
+| A move to another storage needs approval | On | A service would be down for much longer than the move dialog said | You confirm or cancel the move |
 | A certificate is about to expire | On, 14 days | A domain's or the dashboard's certificate expires within the threshold. Renewal starts 30 days ahead, so this alert means renewal keeps failing | The certificate is renewed |
 | A certificate can't be issued | On | 30 minutes after the domain's DNS is correct, or right away when the certificate authority's limit is reached | The certificate is issued |
 | A backup fails | On | A database, volume or launchroom backup fails, or launchroom's own backup is overdue | The next backup succeeds |
-| launchroom itself has trouble | On | The dashboard stopped answering, or one of launchroom's services was restarted or stayed down for 5 minutes. Goes to the team of the dashboard's server, marked "For the instance owner" | All of launchroom's services run |
+| launchroom’s own services fail | On | The dashboard stopped answering, or one of launchroom's services was restarted or stayed down for 5 minutes. Goes to the team of the dashboard's server, marked "For the instance owner" | All of launchroom's services run |
 | Background work falls behind | On | The oldest waiting background job is older than 5 minutes. Goes to the team of the dashboard's server, marked "For the instance owner" | The oldest job is younger than 5 minutes |
 
 ### Severity
@@ -54,7 +58,7 @@ Alerts are either **warning** or **critical**:
 
 ### Thresholds
 
-Under **What we tell you about → Each alert**, each rule has a switch. Rules with a threshold read as a sentence, for example "Above 90 % for 10 min"; **Adjust** opens the number fields. Save with the bar that appears at the bottom. Changing a threshold makes the preset **Custom**; **Back to recommended** undoes it. Under each rule a line says when it last opened an alert, for example "Last alert 3 days ago: orders-db is offline", or "No alerts yet".
+Under **Alert rules → Each alert**, each rule has a switch. Rules with a threshold read as a sentence, for example "Above 90 % for 10 min"; **Adjust** opens the number fields. Save with the bar that appears at the bottom. Changing a threshold makes the preset **Custom**; **Back to recommended** undoes it. Under each rule a line says when it last opened an alert, for example "Last alert 3 days ago: orders-db is offline", or "No alerts yet".
 
 | Rule | Threshold range | Duration range |
 |---|---|---|

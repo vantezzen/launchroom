@@ -27,7 +27,7 @@ export function CanvasList({
     onOpen: (serviceId: string) => void;
     /** The phone's way to add (the floating toolbar is desktop only). */
     onAdd?: () => void;
-    /** Above the groups, scrolling with them ("You're live" on phones, D166). */
+    /** Above the groups, scrolling with them ("Site is live" on phones, D166). */
     header?: ReactNode;
 }) {
     return (

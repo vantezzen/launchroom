@@ -227,6 +227,24 @@ test('statements are audited without their text, kept encrypted and relayed as s
     expect($query->refresh()->status->value)->toBe('ok')->and($query->rows)->toBe(1);
 });
 
+test('the table list can be asked for without its row counts, on servers that support it', function (): void {
+    $owner = memberOf($this->team, TeamRole::Owner);
+    $this->server->forceFill(['daemon_features' => ['dataSessions']])->save();
+    expect($this->actingAs($owner)->getJson(Sessions::url($this->instance, 'data'))->json('countsLater'))->toBeFalse();
+    $this->server->forceFill(['daemon_features' => ['dataSessions', 'schemaCounts']])->save();
+    expect($this->actingAs($owner)->getJson(Sessions::url($this->instance, 'data'))->json('countsLater'))->toBeTrue();
+
+    $data = Sessions::open($this, $owner, $this->instance, 'data');
+    Sessions::lease($this, $this->daemon);
+
+    foreach ([true, false] as $skip) {
+        $this->spy->sent = [];
+        $this->actingAs($owner)->postJson('/sessions/'.$data['id'].'/commands', ['command' => 'schema', ...($skip ? ['skipCounts' => true] : [])])->assertStatus(202);
+        $command = json_decode((string) collect($this->spy->sent)->firstWhere('event', 'session.command')['payload']['payload'], true);
+        expect($command['command'])->toBe('schema')->and($command['skipCounts'] ?? false)->toBe($skip);
+    }
+});
+
 test('only the opener sends commands, only on data sessions, with valid identifiers', function (): void {
     $owner = memberOf($this->team, TeamRole::Owner);
     $admin = memberOf($this->team, TeamRole::Admin);

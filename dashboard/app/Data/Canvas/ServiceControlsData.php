@@ -34,5 +34,7 @@ final class ServiceControlsData extends Data
         public int $dependents,
         /** Wake now / Hibernate now while it is in a hibernation group (docs/24 §2.4). */
         public ?HibernationControlsData $hibernation = null,
+        /** Its network storage doesn't answer: why it may not stop right away. */
+        public ?string $stopWaits = null,
     ) {}
 }

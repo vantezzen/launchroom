@@ -311,7 +311,7 @@ export default function HomePage() {
                         ]}
                         className="lg:col-span-5"
                     >
-                        Everything else is listed under Worth knowing and never notifies.
+                        Everything else is listed under Other findings and never notifies.
                     </CheckCard>
                 </div>
                 <div className="mt-8 flex justify-center">

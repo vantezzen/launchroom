@@ -15,9 +15,11 @@ use App\Enums\AuditAction;
 use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\Backups\VolumeConsistency;
 use App\Enums\DaemonTaskType;
+use App\Enums\ServiceKind;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
@@ -35,6 +37,7 @@ use App\Queries\Backups\BackupStatuses;
 use App\Services\Tasks\TaskSecrets;
 use App\Services\Variables\VariableStore;
 use App\Support\Refusal;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
 use Tests\Support\ProtocolSchemas;
@@ -254,4 +257,69 @@ test('a staged removal of a service with backups waits for its final backup befo
 
     expect(Placement::query()->where('service_instance_id', $this->svc->id)->exists())->toBeFalse()
         ->and($request->refresh()->status->value)->toBe('completed');
+});
+
+test('a backup without file details says so, and what that means for a Bucket', function (?array $details, bool $bucket, ?string $snapshot, ?string $restored): void {
+    if ($bucket) {
+        $this->svc->service->forceFill(['kind' => ServiceKind::Bucket])->save();
+    }
+
+    Backups::destination($this->team, $this->owner);
+    resolve(StartServiceBackup::class)->handle($this->svc, BackupReason::Manual, $this->owner, AuditActor::user($this->owner));
+    VolumeServices::finish($this->server, VolumeServices::lease($this->server), 'succeeded', ['backup' => [
+        'snapshotId' => str_repeat('a1', 32), 'sizeBytes' => 4096, 'durationMs' => 7, ...($details === null ? [] : ['fileDetails' => $details]),
+    ]]);
+
+    $restore = new RestoreRun()->forceFill([
+        'team_id' => $this->team->id, 'destination_id' => BackupRun::query()->sole()->destination_id, 'snapshot_id' => str_repeat('a1', 32),
+        'source_service_instance_id' => $this->svc->id, 'target_service_instance_id' => $this->svc->id, 'mode' => 'in_place', 'subject' => 'volume', 'status' => 'succeeded',
+        'details_missing' => $details['missing'] ?? null,
+    ]);
+    $restore->save();
+
+    $this->actingAs($this->owner)->getJson($this->lookup)
+        ->assertJsonPath('detailsMatter', $bucket)
+        ->assertJsonPath('snapshots.0.details', $snapshot)
+        ->assertJsonPath('restores.0.details', $restored);
+})->with([
+    'an older server' => [null, true, null, null],
+    'all there' => [['files' => 12], true, null, null],
+    'a Bucket' => [['files' => 0, 'missing' => 'unavailable'], true, 'This backup has no content types or custom metadata.', 'The files have no content types or custom metadata, because the server couldn’t set them.'],
+    'a Bucket’s older backup' => [['files' => 0, 'missing' => 'not_in_backup'], true, 'This backup has no content types or custom metadata.', 'The backup had no content types or custom metadata.'],
+    'an app' => [['files' => 0, 'missing' => 'unavailable'], false, 'This backup has no extended file attributes.', 'The files have no extended file attributes, because the server couldn’t set them.'],
+]);
+
+test('a snapshot from before file details is recognised by its tags', function (): void {
+    Backups::destination($this->team, $this->owner);
+    resolve(StartServiceBackup::class)->handle($this->svc, BackupReason::Manual, $this->owner, AuditActor::user($this->owner));
+    VolumeServices::backedUp($this->server, str_repeat('a1', 32));
+    $this->svc->service->forceFill(['kind' => ServiceKind::Bucket])->save();
+    $listed = function (string ...$tags): TestResponse {
+        $this->actingAs($this->owner)->postJson(route('backups.services.snapshots', $this->svc))->assertSuccessful();
+        VolumeServices::finish($this->server, VolumeServices::lease($this->server, DaemonTaskType::BackupSnapshots), 'succeeded', ['snapshots' => ['snapshots' => [
+            ['id' => str_repeat('a1', 32), 'time' => now()->toIso8601String(), 'tags' => ['kind:volume', ...$tags]],
+        ]]]);
+
+        return $this->getJson($this->lookup)->assertJsonCount(1, 'snapshots');
+    };
+
+    $listed()->assertJsonPath('snapshots.0.details', 'This backup has no content types or custom metadata.');
+    $this->travel(5)->minutes();
+    $listed('details:v1')->assertJsonPath('snapshots.0.details', null);
+});
+
+test('a restore keeps what launchroomd says about file details', function (): void {
+    Backups::destination($this->team, $this->owner);
+    resolve(StartServiceBackup::class)->handle($this->svc, BackupReason::Manual, $this->owner, AuditActor::user($this->owner));
+    VolumeServices::backedUp($this->server, str_repeat('b2', 32));
+    $this->actingAs($this->owner)->postJson(route('backups.services.restore', $this->svc), [
+        'snapshot' => substr(str_repeat('b2', 32), 0, 12), 'mode' => 'in_place', 'confirmation' => $this->svc->service->slug,
+    ])->assertSuccessful();
+    VolumeServices::backedUp($this->server, str_repeat('c3', 32));
+    resolve(RunBackupTick::class)->handle();
+    VolumeServices::finish($this->server, VolumeServices::lease($this->server, DaemonTaskType::Restore), 'succeeded', ['restore' => [
+        'sizeBytes' => 4096, 'durationMs' => 9, 'fileDetails' => ['files' => 0, 'missing' => 'not_in_backup'],
+    ]]);
+
+    expect(RestoreRun::query()->sole()->details_missing)->toBe(FileDetailsMissing::NotInBackup);
 });

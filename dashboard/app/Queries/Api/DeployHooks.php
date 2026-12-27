@@ -15,7 +15,7 @@ use App\Models\Team;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Tokens & CLI → For CI (docs/16 §1.5): the team's deploy hooks and the
+ * Tokens & CLI → CI (docs/16 §1.5): the team's deploy hooks and the
  * apps and images a new one can deploy (lasting environments only: a preview
  * comes and goes with its pull request).
  */

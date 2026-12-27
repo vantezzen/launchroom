@@ -51,14 +51,14 @@ final readonly class CopyDestinationForInstance
         }
 
         if ($from->team_id === null) {
-            throw DomainRuleViolation::on('from', 'Choose one of your team’s backup storages.');
+            throw DomainRuleViolation::on('from', 'Choose one of your team’s backup destinations.');
         }
 
         $destination = DB::transaction(function () use ($from, $user, $actor, $repositoryPassword): BackupDestination {
             $from = BackupDestination::query()->whereKey($from->id)->whereNotNull('team_id')->lockForUpdate()->firstOrFail();
 
             if (BackupDestination::query()->instanceWide()->lockForUpdate()->exists()) {
-                throw DomainRuleViolation::conflict('launchroom itself already has backup storage.');
+                throw DomainRuleViolation::conflict('launchroom itself already has a backup destination.');
             }
 
             $prefix = ltrim(trim($from->prefix, '/').'/'.self::FOLDER, '/');

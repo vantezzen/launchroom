@@ -74,7 +74,7 @@ export function runtimeTitle(runtime: Runtime): string {
 /**
  * What launchroom can do on the server (D49) on the Network tab, as a
  * summary that is never greener than its worst row (U36): "7 of 8 work
- * fully, 1 needs a look", the rows that need a look with what it means
+ * fully, 1 needs attention", the rows that need attention with what it means
  * and the one fix, the rest behind "Show all 8". How the engine runs is
  * under Technical details.
  */
@@ -92,7 +92,7 @@ export function ServerRuntime({
 
     if (runtime === null) {
         return (
-            <Section title="What this server can do">
+            <Section title="Capabilities">
                 <div className="rounded-xl border bg-card px-6 py-5 shadow-card">
                     <p className="type-body text-muted-foreground">
                         Reported once the server checks in.
@@ -123,7 +123,7 @@ export function ServerRuntime({
           : null;
 
     return (
-        <Section title="What this server can do">
+        <Section title="Capabilities">
             <div className="overflow-hidden rounded-xl border bg-card shadow-card">
                 <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                     <StatusIcon

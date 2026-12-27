@@ -123,7 +123,7 @@ function Verdict({ view, Title }: { view: View; Title: ElementType }) {
     const needs = status.state === 'needs_you';
     const empty = status.state === 'empty';
     const Icon = needs ? TriangleAlert : empty ? Server : CircleCheck;
-    // While something needs you, the list below is the story: no facts.
+    // While something needs attention, the list below is the story: no facts.
     const facts = needs
         ? []
         : [
@@ -160,13 +160,11 @@ function Verdict({ view, Title }: { view: View; Title: ElementType }) {
                           ? 'Nothing running yet'
                           : 'All systems ok'}
                 </Title>
-                <p className="type-body text-muted-foreground">
-                    {needs
-                        ? 'The rest runs by itself, as below.'
-                        : empty
-                          ? 'Connect a server and launchroom starts looking after it.'
-                          : 'Everything below runs by itself.'}
-                </p>
+                {empty && !needs && (
+                    <p className="type-body text-muted-foreground">
+                        Connect a server to start automatic maintenance.
+                    </p>
+                )}
                 {facts.length > 0 && (
                     <MetaLine className="mt-1 type-small text-muted-foreground tabular-nums">
                         {facts.map((fact) => (
@@ -421,7 +419,7 @@ function StoryRow({ story }: { story: Story }) {
 }
 
 /**
- * Handled for you (D167, docs/08 §26): the verdict, then what needs a
+ * System status (D167, docs/08 §26): the verdict, then what needs a
  * person (only when something does), the servers as device renders, what
  * runs without anyone, and this week's recoveries as finished stories.
  * Presentational: the dialog and the design gallery feed it.
@@ -443,7 +441,7 @@ export function HandledView({
 
             {needs && (
                 <AttentionSummary
-                    title="Needs you"
+                    title="Needs attention"
                     items={attentionItems(view.status.items)}
                     total={view.status.count}
                     limit={5}
@@ -460,13 +458,13 @@ export function HandledView({
                         )
                     }
                 >
-                    {view.servers.length === 1 ? 'Your server' : 'Your servers'}
+                    Servers
                 </SectionHeading>
                 <ServerStage servers={view.servers} />
             </section>
 
             <section className="flex flex-col gap-3.5">
-                <SectionHeading>Runs by itself</SectionHeading>
+                <SectionHeading>Automatic maintenance</SectionHeading>
                 <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
                     {view.rows.map((row) => (
                         <HandledRow key={row.key} row={row} />
@@ -502,7 +500,6 @@ export function HandledView({
             )}
 
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 type-small text-muted-foreground">
-                What launchroom watches and repairs, and when it asks you.
                 <LearnMore page="observability/handled-for-you" />
             </p>
         </div>

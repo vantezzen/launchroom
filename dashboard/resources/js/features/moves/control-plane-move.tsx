@@ -1,5 +1,5 @@
 import { LearnMore, useDocsUrl } from '@/components/patterns/learn-more';
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, router } from '@inertiajs/react';
 import { Ban, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -20,10 +20,10 @@ import { ConfirmForm } from '@/features/moves/confirm-form';
 import { ActionRow, ContinueCommand } from '@/features/moves/continue-command';
 import { DnsSwitchList } from '@/features/moves/dns-records';
 import { DnsSwitchGuide, NewDashboardCard } from '@/features/moves/dns-switch';
-import { itemState } from '@/features/moves/format';
+import { itemAction, itemState } from '@/features/moves/format';
 import { MessageDetail } from '@/features/moves/message-detail';
 import { MoveBlockers } from '@/features/moves/move-blockers';
-import { MovePlanView } from '@/features/moves/move-plan';
+import { AcceptImages, MovePlanView } from '@/features/moves/move-plan';
 import { MoveProgress } from '@/features/moves/move-progress';
 import { fromMoveRecords } from '@/features/moves/shape';
 import { TransferStrip } from '@/features/moves/transfer-strip';
@@ -41,8 +41,13 @@ import {
     handover,
     retry,
     start,
+    storageStep,
     workloads,
 } from '@/routes/move';
+import {
+    StorageStepSection,
+    useStorageStep,
+} from '@/features/storage/storage-step';
 
 type Move = App.Data.Moves.ControlPlaneMoveData;
 type MoveStatus = App.Enums.Moves.ControlPlaneMoveStatus;
@@ -563,7 +568,7 @@ function stripStep(
                     ? `, ${formatBytes(current.copiedBytes)} of ${formatBytes(current.expectedBytes)}`
                     : '';
 
-            return `${itemState(current)[1]} ${current.name}${bytes}`;
+            return `${itemAction(current)}${bytes}`;
         }
         case 'ready_to_hand_over':
             return 'Ready to hand over the dashboard';
@@ -728,17 +733,31 @@ function ClaimApproval({ move, blockers }: { move: Move; blockers: Check[] }) {
 
 function WorkloadPlan({ plan }: { plan: App.Data.Moves.MovePlanData }) {
     const [backupFirst, setBackupFirst] = useState(false);
+    const [acceptImages, setAcceptImages] = useState(false);
+    const storage = useStorageStep({ url: storageStep().url });
 
     return (
         <div className="flex flex-col gap-6">
-            <MovePlanView plan={plan} />
+            <MovePlanView plan={plan} onCheckAgain={() => router.reload()} />
+            <StorageStepSection state={storage} />
             <Form
                 {...workloads.form()}
-                transform={(data) => ({ ...data, backupFirst })}
+                transform={(data) => ({
+                    ...data,
+                    backupFirst,
+                    acceptImages,
+                    ...storage.choices,
+                })}
                 className="flex flex-col gap-4"
             >
-                {({ processing }) => (
+                {({ processing, errors }) => (
                     <>
+                        <InputError message={Object.values(errors)[0]} />
+                        <AcceptImages
+                            images={plan.unknownImages}
+                            accepted={acceptImages}
+                            onChange={setAcceptImages}
+                        />
                         {plan.canBackUpFirst && (
                             <div className="flex items-start gap-3">
                                 <Checkbox
@@ -772,7 +791,11 @@ function WorkloadPlan({ plan }: { plan: App.Data.Moves.MovePlanData }) {
                             <Button
                                 type="submit"
                                 disabled={
-                                    processing || plan.blockers.length > 0
+                                    processing ||
+                                    plan.blockers.length > 0 ||
+                                    (plan.unknownImages.length > 0 &&
+                                        !acceptImages) ||
+                                    !storage.ready
                                 }
                             >
                                 {processing && <Spinner />}
@@ -922,7 +945,7 @@ function HandingOver({
                 <ConfirmAction
                     trigger="Abort hand-over"
                     title="Abort the hand-over?"
-                    description="Do this only if the new server failed. If its dashboard already runs, aborting leaves two dashboards that both think they are in charge."
+                    description="Do this only if the new server failed. If its dashboard already runs, aborting leaves two active dashboards."
                     confirmLabel="Abort hand-over"
                     form={abort.form()}
                     destructive

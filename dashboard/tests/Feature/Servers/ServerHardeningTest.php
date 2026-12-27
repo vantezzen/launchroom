@@ -13,7 +13,7 @@ use Tests\Support\FakeDaemon;
 use Tests\Support\ProtocolSchemas;
 
 // Basic hardening (D164): launchroomd reports whether automatic security
-// updates and fail2ban run; the server page words it in At a glance.
+// updates and fail2ban run; the server page words it in Server summary.
 
 /**
  * @param  array<string, string>|null  $hardening

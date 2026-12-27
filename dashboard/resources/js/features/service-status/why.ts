@@ -1,4 +1,5 @@
 import { relativeTime } from '@/lib/format';
+import { runsWithoutStorage } from './live-status';
 
 type ServiceStatus = App.Data.Canvas.NodeStatusData;
 
@@ -22,7 +23,7 @@ function ago(since: string | null, now: number): string | null {
 }
 
 /**
- * Why a service needs you, in plain words (D118, "See why"): the status
+ * Why a service needs attention, in plain words (D118, "See why"): the status
  * and its cause from the one status derivation (D108) as a title and a
  * sentence, before any log line. Null for a service that doesn't need
  * you, and for a failed deploy (its deployment page explains it).
@@ -34,6 +35,15 @@ export function serviceWhy(
 ): ServiceWhy | null {
     const when = ago(status.since, now);
     const cause = status.cause;
+
+    // It runs, but its storage doesn't let it read or write.
+    if (runsWithoutStorage(status)) {
+        return {
+            title: `${name} can’t use its data`,
+            sentence: `It runs, but ${cause}.${status.detail ? ` ${status.detail}` : ''}`,
+            server: false,
+        };
+    }
 
     switch (status.reason) {
         case 'crashed':
@@ -98,6 +108,12 @@ export function serviceWhy(
                 sentence:
                     'Its server is short on memory, so launchroom left it asleep. Wake it anyway, or free memory on the server.',
                 server: true,
+            };
+        case 'waiting_for_storage':
+            return {
+                title: `${name} waits for its storage`,
+                sentence: status.detail ?? 'Its storage can’t be used.',
+                server: false,
             };
         case 'paused':
             return {

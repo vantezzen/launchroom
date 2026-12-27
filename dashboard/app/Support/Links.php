@@ -182,6 +182,12 @@ final class Links
         return self::serverAt($server->public_id, $tab, $query).($fragment === null ? '' : '#'.rawurlencode($fragment));
     }
 
+    /** The Storage page of a server's built-in disk (D170). */
+    public static function builtInDisk(Server $server): string
+    {
+        return self::path('storage.servers.show', ['server' => $server->public_id]);
+    }
+
     /**
      * server() by public id.
      *

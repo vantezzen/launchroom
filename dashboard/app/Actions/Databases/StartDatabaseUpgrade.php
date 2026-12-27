@@ -95,13 +95,14 @@ final readonly class StartDatabaseUpgrade
             ]);
             $run->save();
 
-            // The new version's own volume, next to the old one on its server.
+            // The new version's own volume, next to the old one on its server and storage.
             $newVolume = new Volume;
             $newVolume->forceFill([
                 'team_id' => $instance->team_id,
                 'service_instance_id' => $instance->id,
                 'mount_path' => $this->engines->for($source->engine)->volumeMountPath($target->version),
                 'server_id' => $oldVolume->server_id,
+                'storage_id' => $oldVolume->storage_id,
                 'pending_at' => now(),
             ])->save();
 

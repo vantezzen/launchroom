@@ -337,7 +337,7 @@ function ReviewStates() {
     return (
         <Frame
             id="imports-review"
-            label="Review: needs you, grouping line, folded rest, consequence line"
+            label="Review: needs input, grouping line, folded rest, consequence line"
         >
             <Wizard
                 step="review"
@@ -496,7 +496,7 @@ function CutoverStates() {
                 />
             </section>
             <section className="flex flex-col gap-3.5">
-                <h2 className="type-heading">Needs you: Render allow list</h2>
+                <h2 className="type-heading">Needs input: Render allow list</h2>
                 <NeedsYouList
                     questions={[
                         {
@@ -708,7 +708,7 @@ export default function ImportsStates() {
                 >
                     <div className="flex flex-col gap-1">
                         <h2 className="type-heading">
-                            Pick where your projects run now
+                            Choose the current platform
                         </h2>
                         <p className="type-body text-muted-foreground">
                             launchroom copies them into new projects and leaves

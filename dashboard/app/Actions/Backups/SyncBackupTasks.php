@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Backups;
 
 use App\Data\Backups\BackupVerificationCheckData;
+use App\Data\Protocol\V1\FileDetails;
 use App\Data\Services\DatabaseSource;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
@@ -26,6 +27,7 @@ use App\Models\ServiceInstance;
 use App\Services\Backups\SnapshotCache;
 use App\Services\Holds\Holds;
 use App\Services\Holds\RestoreHolds;
+use App\Services\Storage\RestoredPlace;
 use App\Support\Backups\SnapshotFloor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -114,7 +116,10 @@ final readonly class SyncBackupTasks
                     'snapshot_id' => $result->snapshotId,
                     'size_bytes' => $result->sizeBytes,
                     'added_bytes' => is_int($result->addedBytes) ? $result->addedBytes : null,
+                    // What a restore needs room for (D170); a dump or a compressed snapshot is smaller.
+                    'live_bytes' => is_int($result->liveBytes) ? $result->liveBytes : null,
                     'duration_ms' => $result->durationMs,
+                    'details_missing' => FileDetails::missing($result->fileDetails),
                 ]);
                 $run->transitionTo(BackupRunStatus::Succeeded);
                 event(new BackupRunFinished($run->id, $run->team_id));
@@ -163,9 +168,11 @@ final readonly class SyncBackupTasks
                 $run->forceFill([
                     'size_bytes' => $result?->sizeBytes,
                     'restored_to' => is_string($result?->restoredTo) ? CarbonImmutable::parse($result->restoredTo) : null,
+                    'details_missing' => FileDetails::missing($result?->fileDetails),
                 ]);
                 $run->transitionTo(RestoreRunStatus::Succeeded);
             } elseif ($task->status === DaemonTaskStatus::Failed || $task->status === DaemonTaskStatus::Cancelled) {
+                RestoredPlace::undo($run);
                 $run->transitionTo(RestoreRunStatus::Failed, $task->error ?? 'The restore task '.$task->status->value.'.');
             } else {
                 return;
@@ -174,7 +181,7 @@ final readonly class SyncBackupTasks
             event(new RestoreRunFinished($run->id, $run->team_id));
 
             // A finished restore releases the held services (and their queued deployments).
-            $volumeServer = ($run->subject === BackupSubject::Volume || $run->subject === BackupSubject::BaseBackup) && $task->server_id !== null ? [$task->server_id] : [];
+            $volumeServer = ($run->switched_at !== null || $run->subject === BackupSubject::Volume || $run->subject === BackupSubject::BaseBackup) && $task->server_id !== null ? [$task->server_id] : [];
             Holds::changed(HoldKind::Restore, $held, $volumeServer);
         });
     }
@@ -211,6 +218,7 @@ final readonly class SyncBackupTasks
                     'bytes' => $int($result?->bytes),
                     'duration_ms' => $result?->durationMs,
                     'restored_to' => is_string($result?->restoredTo) ? CarbonImmutable::parse($result->restoredTo) : null,
+                    'details_missing' => FileDetails::missing($result?->fileDetails),
                 ]);
                 $passed = $result?->passed === true;
                 $failed = array_values(array_filter($checks, static fn (BackupVerificationCheckData $check): bool => ! $check->passed));

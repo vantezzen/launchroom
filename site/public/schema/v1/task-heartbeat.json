@@ -184,6 +184,25 @@
       ],
       "description": "AccessStatus is reported with every heartbeat of an access task."
     },
+    "CopyProgress": {
+      "properties": {
+        "doneBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "doneBytes",
+        "totalBytes"
+      ],
+      "description": "CopyProgress is how far a running volume_copy is (TaskHeartbeat.copy)."
+    },
     "FileOwner": {
       "properties": {
         "uid": {
@@ -229,6 +248,17 @@
         {
           "$ref": "#/$defs/AccessStatus",
           "description": "Access is the state of a running access task (docs/03 §12)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "copy": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CopyProgress",
+          "description": "Copy is how far a running volume_copy is (D170)."
         },
         {
           "type": "null"

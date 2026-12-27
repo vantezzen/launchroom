@@ -1,0 +1,71 @@
+---
+title: Attached disks and network storage
+# OPEN: set this to the day of the release.
+date: 2026-12-27
+summary: Attach more disks, connect network storage over NFS and move databases, Buckets and volumes between them. The Storage page shows which services use which disk.
+screenshot: storage
+tags: [Servers, Data]
+---
+
+{/* OPEN before the release: the date above, and the version if the release notes name one. */}
+
+Until now, every service kept its data on its server's built-in disk. When a database filled that disk, you needed a larger server. You can now attach another disk or connect network storage, and move the database there.
+
+## The Storage page
+
+**Storage** in the sidebar shows every disk with its free space, its speed and the services on it. The storage topology shows which servers use which disks and network storage.
+
+The disks built into your servers have their own pages here too, with a link to the server.
+
+## Before you update
+
+- Storage needs a Linux server with **Docker 26 or newer**. Everything else in launchroom works as before on older versions. The Storage page says which servers need an update.
+- **Volumes you deleted that were still there are removed now.** launchroom couldn't delete some volumes, for example of services that had been moved between servers. You had already confirmed these deletions. Each server carries them out at its first start after the update.
+
+## Move a service to another disk
+
+Open the service's **Settings → Volumes** and choose **Move to another storage**. launchroom copies the data while the service runs, stops it for the last changes, compares both copies and starts it on the new disk. The old copy stays until you delete it.
+
+<Screenshot id="storage-move" />
+
+The service is down from a few seconds to several minutes, depending on how much it writes during the copy. The dialog shows an estimate before you start. If it would be much longer than estimated, the service keeps running and launchroom asks you first.
+
+## Add a disk or network storage
+
+- **Attached disks**: a new disk shows up on the Storage page within a minute. launchroom formats a blank disk after you type its name. A disk that already has an ext4, xfs or btrfs file system keeps its files.
+- **Network storage**: enter the address and the folder of an NFS 4.1 or 4.2 share. For SMB, mount the share on the server first.
+
+launchroom tests how fast a storage is and rates it for databases. Databases are better on an attached disk. On network storage they are slower and stop working while the network is away.
+
+If a disk is missing, the services on it stay stopped and start again once it is back.
+
+The docs have [steps for seven cloud providers](/docs/servers/storage#add-a-disk) and for other servers. They follow each provider's documentation.
+
+## Use storage with several servers
+
+- **Move a disk to another server** with everything on it. launchroom stops the services, tells you when to detach the disk and starts them on the other server.
+- **Move a service on network storage** to another server without copying its data.
+- **Use one app volume on several servers.** The volume has to be on network storage. This is off by default and not for databases.
+- **Restores, server moves and Replace server** ask where the data goes and check that it fits before anything stops.
+
+## When a disk fills up
+
+- **Suggestions**: when one service takes much of a disk that is filling up, launchroom suggests cleaning up the database, moving the service or adding a disk.
+- **The cause**: the server page and the alert name the service that takes the most space.
+- **A new alert** warns you when a disk will be full in less than a week.
+- **Maintenance for PostgreSQL**: **Settings → Maintenance** shows how much space deleted rows still take. **Clean up** lets the database use it again, and **Give space back to the disk** makes a table's file smaller. Queries on that table wait while it runs.
+- **The Data tab** shows the tables of a busy database first and counts their rows afterwards.
+- **What runs here** on the server page lists services and launchroom's own parts by CPU and memory, and adds up to the total.
+- **On the server**, `./launchroom ps` lists containers with their service names, and `./launchroom console NAME` opens a shell in one.
+- `./launchroom doctor` offers to free space only when it can, and says how much.
+
+## Bucket backups keep file details
+
+Backups of a Bucket now include each file's content type, cache headers and metadata. Up to version 0.1.8, a restored or moved Bucket lost them. Backups made before this update don't have these details, so restoring one brings back the files without them.
+
+## Learn more
+
+- [Storage overview](/features/storage)
+- [Storage in the docs](/docs/servers/storage)
+- [Clean up a PostgreSQL database](/docs/databases/managed-databases#clean-up-a-postgresql-database)
+- [Buckets](/docs/databases/buckets)

@@ -368,7 +368,7 @@ function StorageCard({ destination }: { destination: Destination }) {
                             title={`Remove ${destination.name}?`}
                             consequence={
                                 <>
-                                    New backups stop until you add storage
+                                    New backups stop until you add a destination
                                     again.{' '}
                                     {runs > 0
                                         ? `The ${plural(runs, 'backup')} already in ${destination.bucket} stay there, and their history stays here.`
@@ -378,7 +378,7 @@ function StorageCard({ destination }: { destination: Destination }) {
                                     picks them up.
                                 </>
                             }
-                            confirmLabel="Remove storage"
+                            confirmLabel="Remove destination"
                             tone="destructive"
                             onConfirm={() =>
                                 new Promise<void>((resolve) =>
@@ -511,7 +511,7 @@ function RemovedRow({
 }
 
 /**
- * Where backups go (docs/14 §3): the team's storage as cards, then storage
+ * Destinations (docs/14 §3): the team's storage as cards, then storage
  * that was removed, kept for its history.
  */
 export function StorageSection({
@@ -533,14 +533,14 @@ export function StorageSection({
         <Section
             id="storage"
             data-setting="storage"
-            title="Where backups go"
+            title="Destinations"
             description="Backups are encrypted on your servers before they’re uploaded."
             actions={
                 canAdd &&
                 storage.destinations.length > 0 && (
                     <Button variant="outline" size="sm" onClick={onAdd}>
                         <Plus aria-hidden="true" />
-                        Add storage
+                        Add destination
                     </Button>
                 )
             }
@@ -555,12 +555,12 @@ export function StorageSection({
                 {storage.destinations.length === 0 && (
                     <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-5">
                         <p className="type-body">
-                            No storage connected. New backups wait until you add
-                            some.
+                            No backup destination. New backups wait until you
+                            add some.
                         </p>
                         {canAdd ? (
                             <Button size="sm" onClick={onAdd}>
-                                Connect storage
+                                Add destination
                             </Button>
                         ) : (
                             storage.add.disabled !== null && (
@@ -571,7 +571,7 @@ export function StorageSection({
                 )}
                 {storage.removed.length > 0 && (
                     <ul
-                        aria-label="Removed storage"
+                        aria-label="Removed destination"
                         className="divide-y overflow-hidden rounded-xl border bg-card"
                     >
                         {storage.removed.map((removed) => (

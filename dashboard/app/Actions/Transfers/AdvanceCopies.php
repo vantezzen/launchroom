@@ -16,6 +16,7 @@ use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ExportRunStatus;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Exceptions\DomainRuleViolation;
+use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
 use App\Models\Server;
 use App\Models\Transfers\DataCopyRun;
@@ -23,6 +24,7 @@ use App\Models\Transfers\DataImportRun;
 use App\Models\Transfers\DataTransfer;
 use App\Models\Volume;
 use App\Services\Transfers\CopyRules;
+use App\Services\Transfers\CopySpace;
 use App\Services\Transfers\ImportTarget;
 use App\Services\Transfers\TransferRuns;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +48,7 @@ final readonly class AdvanceCopies
         private TransferRuns $runs,
         private RecordAuditEvent $audit,
         private AdvanceImports $imports,
+        private CopySpace $space,
     ) {}
 
     public function handle(): int
@@ -125,7 +128,13 @@ final readonly class AdvanceCopies
             return $this->end($run, CopyRunStatus::Failed, "The copy of {$source}’s data is gone. {$unchanged}");
         }
 
-        $refusal = CopyRules::targetRefusal($target) ?? $this->busy($run);
+        $refusal = CopyRules::targetRefusal($target) ?? $this->busy($run) ?? $this->space->refusal(
+            $run->source,
+            $target,
+            $run->sourceVolume,
+            $run->targetVolume,
+            $run->snapshot_id === null ? null : BackupRun::query()->where('service_instance_id', $run->source_service_instance_id)->where('snapshot_id', $run->snapshot_id)->first(),
+        );
 
         if ($refusal !== null) {
             return $this->end($run, CopyRunStatus::Failed, "{$refusal} {$unchanged}");
@@ -133,7 +142,7 @@ final readonly class AdvanceCopies
 
         try {
             $volume = $run->targetVolume;
-            $server = $run->subject === DataSubject::Volume ? $volume?->server : ImportTarget::for($target)->placement('copy data')->server;
+            $server = $run->subject === DataSubject::Volume ? $volume?->taskServer() : ImportTarget::for($target)->placement('copy data')->server;
         } catch (DomainRuleViolation $e) {
             return $this->end($run, CopyRunStatus::Failed, $e->getMessage().' '.$unchanged);
         }

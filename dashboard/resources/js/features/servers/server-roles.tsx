@@ -113,7 +113,7 @@ export function RoleCard({
 }
 
 /**
- * "What this server does" (direction §9.2): role cards that apply right
+ * "Roles" (direction §9.2): role cards that apply right
  * away. Adding a role is instant; removing one confirms its consequence
  * in a popover. The dashboard still refuses removing the last edge or
  * build server, or runtime while volumes are pinned here.
@@ -159,7 +159,7 @@ export function ServerRoles({
     return (
         <Section
             id="roles"
-            title="What this server does"
+            title="Roles"
             description={canUpdate ? 'Changes apply right away.' : undefined}
         >
             <div className="grid gap-4 sm:grid-cols-3">

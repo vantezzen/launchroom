@@ -69,7 +69,15 @@ export function restartService(
 export function stopService(
     ref: ServiceRef,
     name: string,
-    { processes = true, onSuccess, onFinish }: Options = {},
+    {
+        processes = true,
+        waits = false,
+        onSuccess,
+        onFinish,
+    }: Options & {
+        /** Its network storage doesn't answer, so the server may not be able to stop it yet. */
+        waits?: boolean;
+    } = {},
 ): void {
     router.post(
         lifecycle.stop(ref).url,
@@ -81,7 +89,12 @@ export function stopService(
                 stoppedAt: new Date().toISOString(),
             }),
             onSuccess: () => {
-                toast.success(`${name} is stopped`);
+                if (waits) {
+                    toast.info(`${name} stops once its storage is back`);
+                } else {
+                    toast.success(`${name} is stopped`);
+                }
+
                 onSuccess?.();
             },
             onFinish,

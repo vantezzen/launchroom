@@ -14,6 +14,7 @@ use App\Events\NodeStateInvalidated;
 use App\Models\DaemonTask;
 use App\Models\Server;
 use App\Models\ServerClientCertificate;
+use App\Models\Storage\StorageServer;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,7 +71,9 @@ final readonly class RevokeServer
                 ->update(['revoked_at' => now(), 'revoked_reason' => 'server_revoked']);
 
             // Its mesh address leaves every allow-list, ambassador and edge upstream (docs/05 §3).
-            NodeStateInvalidated::mesh();
+            // Servers that share a storage with it may take over what it claimed (D170).
+            $storages = StorageServer::query()->where('server_id', $server->id)->pluck('storage_id')->all();
+            NodeStateInvalidated::mesh(StorageServer::query()->whereIn('storage_id', $storages)->pluck('server_id')->all());
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::ServerRevoked,

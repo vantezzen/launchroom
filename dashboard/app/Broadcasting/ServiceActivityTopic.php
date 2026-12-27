@@ -12,4 +12,5 @@ enum ServiceActivityTopic: string
     case Imports = 'imports';
     case Commands = 'commands';
     case Upgrades = 'upgrades';
+    case StorageMoves = 'storage_moves';
 }

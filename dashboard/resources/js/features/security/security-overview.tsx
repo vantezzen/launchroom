@@ -216,7 +216,7 @@ export function SecurityOverview({
                     <SecurityHero data={data} groups={groups} range={range} />
 
                     {(groups.length > 0 || scoped) && (
-                        <Section id="action-needed" title="Act now">
+                        <Section id="action-needed" title="Action needed">
                             <div className="flex flex-col gap-4">
                                 {groups.length > 0 ? (
                                     <FixGroupList
@@ -234,8 +234,8 @@ export function SecurityOverview({
                                         variant="framed"
                                     >
                                         {service
-                                            ? 'Nothing needs you in this service.'
-                                            : 'Nothing needs you in this project.'}
+                                            ? 'No action needed in this service.'
+                                            : 'No action needed in this project.'}
                                     </EmptyState>
                                 )}
                                 <PastFindings

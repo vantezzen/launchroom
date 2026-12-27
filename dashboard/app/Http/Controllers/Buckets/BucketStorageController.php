@@ -27,7 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Settings → Source → "Where the files live" of a Bucket service (D150):
+ * Settings → Source → "Storage location" of a Bucket service (D150):
  * keep the files at a provider in this environment, bring them back,
  * change the keys or the previews choice, and retry or stop a copy.
  */
@@ -42,7 +42,7 @@ final class BucketStorageController extends Controller
 
         Toast::success($backing->status === BucketBackingStatus::Copying
             ? "Copying the files to {$backing->provider->label()}. Apps switch once the copy is done."
-            : "Files live at {$backing->provider->label()} with the next deploy.");
+            : "Files are stored at {$backing->provider->label()} with the next deploy.");
 
         return back();
     }
@@ -68,7 +68,7 @@ final class BucketStorageController extends Controller
 
         Toast::success($backing instanceof BucketBacking
             ? 'Deploy to start the bucket on this server. The files are copied back once it runs.'
-            : 'Files live on this server with the next deploy.');
+            : 'Files are stored on this server with the next deploy.');
 
         return back();
     }

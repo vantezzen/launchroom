@@ -37,6 +37,8 @@ type Options struct {
 	Manager    *Manager
 	// Workload returns a workload of the verified NodeState.
 	Workload func(state.WorkloadID) (*state.WorkloadSpec, bool)
+	// Volumes finds the volume of a workload (D170).
+	Volumes docker.DeclaredVolumes
 	// WorkloadEnv opens the sealed env of a workload in the verified NodeState.
 	WorkloadEnv func(state.WorkloadID) (map[string]secret.Secret, error)
 	// Allowed is the local policy (LR_REMOTE_ACCESS and LR_INTERACTIVE_SESSIONS).

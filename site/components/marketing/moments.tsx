@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
  * `prefers-reduced-motion: no-preference`. Without JavaScript or with
  * reduced motion the end state shows right away.
  */
-function Moment({ className, label, children }: { className?: string; label: string; children: ReactNode }) {
+export function Moment({ className, label, children }: { className?: string; label: string; children: ReactNode }) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = ref.current;

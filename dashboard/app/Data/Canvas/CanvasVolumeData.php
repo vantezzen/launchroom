@@ -25,6 +25,8 @@ final class CanvasVolumeData extends Data
         public ?int $sizeBytes,
         /** The server holding it, once created. */
         public ?string $server,
+        /** The extra disk or network storage it is on; null on the server's built-in disk (D170). */
+        public ?string $storage,
         /** Created with the next deploy. */
         public bool $staged,
         /** Removed with the next deploy. */

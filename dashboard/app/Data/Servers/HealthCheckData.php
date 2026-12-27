@@ -19,5 +19,10 @@ final class HealthCheckData extends Data
         public HealthCheckState $state,
         public ?string $value,
         public ?string $detail = null,
+        /** Where it is fixed: the service that fills the disk (D169). */
+        public ?string $href = null,
+        public ?string $action = null,
+        /** The value and its cause in a line, for lists of problems. */
+        public ?string $summary = null,
     ) {}
 }

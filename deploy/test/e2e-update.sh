@@ -37,7 +37,10 @@
 #     new dashboard and launchroomd come up, and the update is recorded as
 #     succeeded by the new dashboard; data is kept. 1.0.0's compose files
 #     predate static sites (D149): the update adds the lr-system-static
-#     volume, and Caddy mounts it read-only (edgeStatic is announced).
+#     volume, and Caddy mounts it read-only (edgeStatic is announced). They
+#     also predate storages (D170): dockerd-guard can't read the server's
+#     mount table, so 1.0.0 says why it can't have any, and the update adds
+#     the mount and the feature.
 #   - 1.1.0 → 1.2.0: the installer fails, the supervisor restores files and
 #     database, 1.1.0 comes back, and the update is recorded as rolled back.
 #
@@ -145,6 +148,11 @@ for f in "$WORK/deploy-1.0.0/daemon/compose.yml" "$WORK/deploy-1.0.0/control-pla
 	awk 'skip && /^    / { next } { skip = 0 } /^  static-sites:$/ { skip = 1; next } /- static-sites:\/static/ { next } /^ *#.*[Ss]tatic/ { next } { print }' "$f" >"$f.tmp" && mv "$f.tmp" "$f"
 	! grep -qi 'static' "$f" || fail "$f still names the static volume"
 done
+# Nor does its dockerd-guard get the server's mount table (D170).
+f="$WORK/deploy-1.0.0/daemon/compose.yml"
+awk "/The server's mount table/ { skip = 1 } skip { if (/mountinfo/) skip = 0; next } { print }" "$f" >"$f.tmp" && mv "$f.tmp" "$f"
+! grep -q mountinfo "$f" || fail "$f still mounts the mount table"
+grep -q 'guard-socket:/run/launchroom' "$f" || fail "$f lost more than the mount table"
 for spec in "1.0.0 $d100 $a100 $c100" "1.1.0 $d110 $a110 $c110" "1.2.0 $d120 $a110 $c110"; do
 	# shellcheck disable=SC2086 # four words on purpose
 	set -- $spec
@@ -185,6 +193,14 @@ static_mounted() {
 	[ "$(in_vps docker inspect lr-system-caddy --format '{{range .Mounts}}{{if eq .Destination "/srv/launchroom/static"}}{{.Name}} {{.RW}}{{end}}{{end}}' 2>/dev/null)" = "lr-system-static false" ]
 }
 edge_static() { psql "SELECT (daemon_features::jsonb ? 'edgeStatic')::text FROM servers WHERE is_control_plane" | grep -qx true; }
+# storage_feature: the server can have storages; mount_table: its guard can read the mount table.
+storage_feature() { psql "SELECT (daemon_features::jsonb ? 'storage')::text FROM servers WHERE is_control_plane" | grep -qx true; }
+mount_table() {
+	[ "$(in_vps docker inspect "$(in_vps docker ps -q --filter label=com.docker.compose.service=dockerd-guard)" \
+		--format '{{range .Mounts}}{{if eq .Destination "/host/mountinfo"}}{{.Source}} {{.RW}}{{end}}{{end}}' 2>/dev/null)" = "/proc/1/mountinfo false" ]
+}
+! storage_feature || fail "1.0.0 (its guard has no mount table) says it can have storages"
+! mount_table || fail "1.0.0's guard already has the mount table"
 ! edge_static || fail "1.0.0 (no static volume in its compose files) announces edgeStatic"
 ok "1.0.0 installed and online, edge Caddy on the 1.0.0 pin, no static sites yet; data/daemon/trust.json and guard/trust.json pin the test key and release base"
 
@@ -357,6 +373,10 @@ retry 120 edge_caddy "$c110" || fail "the edge Caddy did not move to the 1.1.0 i
 in_vps docker volume inspect lr-system-static >/dev/null 2>&1 || fail "the update did not create the lr-system-static volume"
 retry 120 static_mounted || fail "the edge Caddy does not mount lr-system-static read-only after the update ($(in_vps docker inspect lr-system-caddy --format '{{json .Mounts}}'))"
 retry 120 edge_static || fail "launchroomd 1.1.0 does not announce edgeStatic (its token isn't readable through Caddy's mount)"
+in_lr grep -q '/proc/1/mountinfo:/host/mountinfo:ro' daemon-compose.yml || fail "the update did not bring the compose file with the mount table"
+mount_table || fail "the guard does not mount the server's mount table read-only after the update"
+retry 120 storage_feature || fail "launchroomd 1.1.0 does not say that the server can have storages"
+ok "the server from before storages (D170) can have them now"
 ok "dashboard and launchroomd run 1.1.0, edge Caddy on the 1.1.0 pin with the static volume mounted (edgeStatic), data kept, dump and supervisor cleaned up, audited, served through Caddy"
 
 step "update 1.1.0 → 1.2.0 (broken release: rolled back)"

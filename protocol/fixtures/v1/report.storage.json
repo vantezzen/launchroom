@@ -1,0 +1,119 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-26T12:01:05Z",
+  "seq": 20,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "pending",
+      "observedAt": "2026-12-26T12:01:00Z",
+      "failure": {
+        "code": "storage_missing",
+        "at": "2026-12-26T12:00:40Z"
+      },
+      "restartCount": 0
+    }
+  ],
+  "host": {
+    "cpus": 4,
+    "memoryMb": 7940,
+    "diskTotalMb": 76800,
+    "diskFreeMb": 51200,
+    "dockerVersion": "29.0.1",
+    "daemonVersion": "0.5.0",
+    "features": [
+      "storage"
+    ]
+  },
+  "volumeDeletions": [
+    {
+      "id": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+      "name": "lr-v_91ab5c7d3e2f1a0b",
+      "outcome": "deleted",
+      "at": "2026-12-26T12:01:00Z"
+    },
+    {
+      "id": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+      "name": "lr-v_5566778899aabbcc",
+      "outcome": "refused",
+      "message": "its storage isn't connected",
+      "at": "2026-12-26T12:01:00Z"
+    }
+  ],
+  "storage": {
+    "measuredAt": "2026-12-26T12:01:00Z",
+    "storages": [
+      {
+        "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1",
+        "state": "missing",
+        "since": "2026-12-26T12:00:40Z",
+        "totalMb": 100214,
+        "freeMb": 84740,
+        "inUse": false,
+        "folders": [
+          {
+            "name": "lr-v_c4d5e6f708192a3b",
+            "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+            "sizeMb": 10300,
+            "lastChangedAt": "2026-12-26T08:58:12Z"
+          }
+        ],
+        "foldersMeasuredAt": "2026-12-26T09:00:00Z"
+      },
+      {
+        "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+        "state": "mismatch",
+        "since": "2026-12-26T11:00:00Z",
+        "message": "the marker names another storage",
+        "device": "0:62",
+        "inUse": false,
+        "marker": {
+          "version": 1,
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S9",
+          "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M9",
+          "volumes": [
+            {
+              "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+              "name": "lr-v_c4d5e6f708192a3b"
+            }
+          ]
+        }
+      }
+    ],
+    "found": [
+      {
+        "kind": "disk",
+        "name": "sdc",
+        "device": "8:32",
+        "model": "HC Volume",
+        "serial": "104567891",
+        "sizeBytes": 53687091200,
+        "sharing": "one_server"
+      },
+      {
+        "kind": "mount",
+        "device": "0:63",
+        "sizeBytes": 2000398934016,
+        "freeMb": 1500000,
+        "filesystem": "nfs4",
+        "mountPoint": "/mnt/archive",
+        "source": "192.168.1.20:/vol2",
+        "sharing": "shared"
+      },
+      {
+        "kind": "disk",
+        "name": "nvme1n1",
+        "device": "259:3",
+        "model": "Amazon EC2 NVMe Instance Storage",
+        "sizeBytes": 118111600640,
+        "sharing": "one_server",
+        "temporary": true,
+        "blocked": "temporary"
+      }
+    ]
+  }
+}

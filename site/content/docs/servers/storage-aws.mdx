@@ -1,0 +1,130 @@
+---
+title: Add a disk at AWS
+description: Create an Amazon EBS volume, use it in launchroom, and make it larger or move it later.
+---
+
+The block storage of AWS is called **Amazon Elastic Block Store (EBS)**. An EBS volume is a network disk for an EC2 instance. If your server runs on Lightsail, see [Lightsail](#lightsail).
+
+## Before you start
+
+- **Same Availability Zone.** The volume and the instance must be in the same zone, for example both in `eu-central-1a`. The same region isn't enough. The instance's details in the EC2 console show its zone.
+- How many volumes fit depends on the instance type. Many Nitro types allow 28 attachments, shared by volumes, network interfaces and built-in NVMe disks.
+
+Prices are on the [EBS pricing page](https://aws.amazon.com/ebs/pricing/).
+
+## Create and attach a volume
+
+1. Open the [EC2 console](https://console.aws.amazon.com/ec2/) and choose **Volumes**, then **Create volume**.
+2. Choose the **Volume type**. The console suggests `gp3`. See [For databases](#for-databases).
+3. Enter the size in GiB.
+4. For **Availability Zone**, choose the zone of your instance.
+5. Keep **Snapshot ID** at **Don't create volume from a snapshot**.
+6. Choose **Create volume** and wait until its state is `available`.
+7. Select the volume and choose **Actions → Attach volume**.
+8. Select your instance, choose a name under **Recommended for data volumes**, and choose **Attach volume**.
+
+A volume attached this way is kept when you terminate the instance. You keep paying for it until you delete it.
+
+<Callout type="warn" title="Instance store">
+Some instance types also have local disks, called instance store. AWS empties them when the instance stops. launchroom refuses
+the ones it recognises, so use an EBS volume.
+</Callout>
+
+## Use it in launchroom
+
+You don't have to format or mount the volume yourself.
+
+1. Open **Storage** in launchroom. The volume shows up within a minute.
+2. Compare its size and serial number with the volume you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+## Make it larger
+
+A volume can grow while it is in use. It can't shrink.
+
+1. Take a snapshot of the volume first.
+2. In **Volumes**, select the volume and choose **Actions → Modify volume**. Enter the new size and choose **Modify**.
+3. Wait until the modification state is `optimizing` or `completed`.
+
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem). Or create a larger volume instead, add it to
+launchroom and use **Move to another storage**. That needs no commands on the server.
+
+## Move it to another instance
+
+The data stays on the disk, so nothing is copied. Both instances must be in the same Availability Zone.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open **Volumes**, select the volume and choose **Actions → Detach volume**, then **Detach**.
+   Avoid **Force detach**: it can damage the filesystem.
+3. Select the volume again and choose **Actions → Attach volume** for the other instance.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+The volume types `io1`, `io2` and `io2a` have a **Multi-Attach** option for several instances. Leave it off for launchroom.
+
+## Network storage
+
+**Amazon EFS** is AWS's managed NFS service (NFSv4.0 and 4.1). It grows and shrinks with your files, and instances in several Availability Zones can use it together. It suits uploads and other files that several servers share. We recommend an EBS volume for a database. launchroom connects to it over NFS, see [Add network storage](/docs/servers/storage#add-network-storage).
+
+## For databases
+
+| Type | For | Maximum |
+|---|---|---|
+| `gp3` (General Purpose SSD) | Most workloads. Includes 3,000 IOPS and 125 MiB/s at any size; more can be added | 80,000 IOPS, 2,000 MiB/s |
+| `gp3a` (General Purpose Adaptive SSD) | Medium-sized databases. You pay for the space in use. IOPS and throughput are billed separately | 80,000 IOPS, 2,000 MiB/s |
+| `io2`, `io2a` (Provisioned IOPS SSD) | Databases that need latency below a millisecond | 256,000 IOPS, 4,000 MiB/s |
+| `st1`, `sc1` (HDD) | Large files read in sequence. Too few IOPS for a database | 500 or 250 IOPS |
+
+The instance type has its own limits, which can be lower than the volume's.
+
+## Snapshots and backups
+
+**EBS snapshots** are incremental copies stored in the same region, across its Availability Zones. AWS doesn't create them unless you set up a schedule. A snapshot misses data that the application or the system still held in memory.
+
+Snapshots don't replace launchroom's [backups](/docs/databases/backups). Keep those on, in storage outside this account when you can.
+
+## Lightsail
+
+Lightsail has its own **block storage disks**, separate from EBS in the EC2 console.
+
+- Create one under **Storage → Create disk**, in the region and Availability Zone of your instance. Then select the instance
+  and choose **Attach**. It arrives blank, so the steps [in launchroom](#use-it-in-launchroom) are the same.
+- A disk can have 8 GB to 16 TB. An instance can have up to 15 disks, and a disk belongs to one instance at a time.
+- A disk can't grow in place. Create a larger one, add it to launchroom and use **Move to another storage**.
+- To detach a disk, stop the instance, open the disk under **Storage** and choose **Detach**. Everything on the instance is
+  down meanwhile.
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-volume.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-volume.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-attaching-volume.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-using-volumes.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-using-volumes.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/identify-nvme-ebs-device.html](https://docs.aws.amazon.com/ebs/latest/userguide/identify-nvme-ebs-device.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/requesting-ebs-volume-modifications.html](https://docs.aws.amazon.com/ebs/latest/userguide/requesting-ebs-volume-modifications.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/recognize-expanded-volume-linux.html](https://docs.aws.amazon.com/ebs/latest/userguide/recognize-expanded-volume-linux.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-detaching-volume.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-detaching-volume.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html](https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html)
+- [docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-snapshot.html)
+- [docs.aws.amazon.com/AWSEC2/latest/UserGuide/volume_limits.html](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/volume_limits.html)
+- [docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/preserving-volumes-on-termination.html)
+- [docs.aws.amazon.com/ec2/latest/instancetypes/ec2-nitro-instances.html](https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-nitro-instances.html)
+- [docs.aws.amazon.com/efs/latest/ug/whatisefs.html](https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html)
+- [docs.aws.amazon.com/lightsail/latest/userguide/create-and-attach-additional-block-storage-disks-linux-unix.html](https://docs.aws.amazon.com/lightsail/latest/userguide/create-and-attach-additional-block-storage-disks-linux-unix.html)
+- [docs.aws.amazon.com/lightsail/latest/userguide/elastic-block-storage-and-ssd-disks-in-amazon-lightsail.html](https://docs.aws.amazon.com/lightsail/latest/userguide/elastic-block-storage-and-ssd-disks-in-amazon-lightsail.html)
+- [docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-faq-block-storage.html](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-faq-block-storage.html)
+- [docs.aws.amazon.com/lightsail/latest/userguide/detach-and-delete-block-storage-disks.html](https://docs.aws.amazon.com/lightsail/latest/userguide/detach-and-delete-block-storage-disks.html)

@@ -91,6 +91,11 @@ func TestPostgresRoleSQL(t *testing.T) {
 	if !strings.Contains(sql, "w boolean := true") || strings.Contains(sql, "default_transaction_read_only") {
 		t.Fatalf("writes role:\n%s", sql)
 	}
+	// Maintenance rights come only with writes and from Postgres 17 on;
+	// the owner (a superuser) is never granted (D169).
+	if !strings.Contains(sql, `IF w AND current_setting('server_version_num')::int >= 170000 THEN EXECUTE format('GRANT pg_maintain TO %I', r)`) || strings.Contains(sql, `GRANT "app"`) {
+		t.Fatalf("maintenance grant:\n%s", sql)
+	}
 	drop, err := r.DropSQL()
 	if err != nil {
 		t.Fatal(err)

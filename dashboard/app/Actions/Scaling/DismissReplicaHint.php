@@ -9,7 +9,7 @@ use App\Models\ServiceInstance;
 
 /**
  * "Dismiss" on the CPU-bound insight (D153): hidden for 30 days
- * (ReplicaHint::DISMISSED_DAYS), also from Needs you.
+ * (ReplicaHint::DISMISSED_DAYS), also from Needs attention.
  */
 final readonly class DismissReplicaHint
 {

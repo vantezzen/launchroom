@@ -1,6 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
 import { formatBytes, listNames } from '@/lib/format';
 import {
+    Server as Servers,
     ArrowRight,
     FolderInput,
     HardDrive,
@@ -34,6 +35,20 @@ import { Input } from '@/components/ui/input';
 import { RemoteAccessButton } from '@/features/remote-access/remote-access';
 import { useServiceBackups } from '@/features/backups/use-service-backups';
 import { VolumeBackupSwitch } from '@/features/backups/volume-backup-switch';
+import { MoveStorageDialog } from '@/features/storage/move-dialog';
+import {
+    HandoverPanel,
+    TakeoverNotes,
+} from '@/features/storage/handover-panel';
+import { StorageMovePanel } from '@/features/storage/move-panel';
+import { ServiceStorageSuggestion } from '@/features/storage/suggestion';
+import { VolumeAccessDialog } from '@/features/storage/volume-access-dialog';
+import { ServerMoveDialog } from '@/features/storage/server-move-dialog';
+import { StoragePicker } from '@/features/storage/storage-picker';
+import { StorageImage } from '@/components/storage/storage-image';
+import { useLiveProps } from '@/hooks/use-live-props';
+import { show as showStorage } from '@/routes/storage';
+import { show as showBuiltIn } from '@/routes/storage/servers';
 import { deviceStatus } from '@/features/servers/format';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
@@ -42,6 +57,7 @@ import {
     applyAfterSave,
     DialogSave,
     SettingsPage,
+    useSettingsPage,
     submitterApplies,
 } from './section';
 import type { SettingsContext } from './settings-context';
@@ -62,7 +78,7 @@ function protection(backup: App.Data.Backups.ServiceBackupStatusData | null): {
         return {
             icon: <ShieldQuestion className="size-4" />,
             title: 'Not backed up yet',
-            detail: 'Connect storage in Settings → Backups.',
+            detail: 'Add a backup destination in Settings → Backups.',
             tone: 'text-muted-foreground',
         };
     }
@@ -131,12 +147,14 @@ function VolumeCard({
     canChange,
     onChange,
     onRemove,
+    onAccess,
 }: {
     volume: Volume;
     context: SettingsContext;
     canChange: boolean;
     onChange: () => void;
     onRemove: () => void;
+    onAccess: () => void;
 }) {
     const placed = volume.server !== null;
     const backups = useServiceBackups(
@@ -169,19 +187,38 @@ function VolumeCard({
         <li className="overflow-hidden rounded-xl border bg-card shadow-card">
             <div className="grid @lg/page:grid-cols-[200px_minmax(0,1fr)]">
                 {placed ? (
-                    <DeviceStage
-                        device={volume.serverDevice?.kind ?? 'unknown'}
-                        status={
-                            volume.serverStatus
-                                ? deviceStatus(volume.serverStatus)
-                                : 'online'
-                        }
-                        className="h-full min-h-[150px]"
-                    >
-                        <span className="flex size-10 items-center justify-center rounded-[10px] border bg-card text-foreground shadow-card">
-                            <HardDrive aria-hidden="true" className="size-5" />
-                        </span>
-                    </DeviceStage>
+                    volume.storageType !== 'own' ? (
+                        <div className="flex h-full min-h-[150px] items-end justify-center bg-recessed pb-1">
+                            <StorageImage
+                                type={volume.storageType}
+                                size={168}
+                                status={
+                                    volume.storageProblem
+                                        ? 'offline'
+                                        : volume.serverStatus
+                                          ? deviceStatus(volume.serverStatus)
+                                          : 'online'
+                                }
+                            />
+                        </div>
+                    ) : (
+                        <DeviceStage
+                            device={volume.serverDevice?.kind ?? 'unknown'}
+                            status={
+                                volume.serverStatus
+                                    ? deviceStatus(volume.serverStatus)
+                                    : 'online'
+                            }
+                            className="h-full min-h-[150px]"
+                        >
+                            <span className="flex size-10 items-center justify-center rounded-[10px] border bg-card text-foreground shadow-card">
+                                <HardDrive
+                                    aria-hidden="true"
+                                    className="size-5"
+                                />
+                            </span>
+                        </DeviceStage>
+                    )
                 ) : (
                     <div className="flex min-h-[150px] items-center justify-center bg-recessed">
                         <span className="flex size-12 items-center justify-center rounded-xl border border-dashed border-signal bg-signal-soft text-signal">
@@ -222,6 +259,16 @@ function VolumeCard({
                                         <DropdownMenuItem onSelect={onChange}>
                                             <FolderInput /> Change mount path
                                         </DropdownMenuItem>
+                                        {volume.sharedStorage && placed && (
+                                            <DropdownMenuItem
+                                                onSelect={onAccess}
+                                            >
+                                                <Servers />{' '}
+                                                {volume.severalServers
+                                                    ? 'Use on one server'
+                                                    : 'Use on several servers'}
+                                            </DropdownMenuItem>
+                                        )}
                                         <DropdownMenuItem
                                             variant="destructive"
                                             onSelect={onRemove}
@@ -233,6 +280,17 @@ function VolumeCard({
                             )}
                         </div>
                     </div>
+                    {volume.storageProblem && !volume.removing && (
+                        <p className="-mt-1 px-5 pb-3 type-small text-status-progress">
+                            {volume.storageProblem}.
+                        </p>
+                    )}
+                    {volume.severalServers && !volume.removing && (
+                        <p className="-mt-1 px-5 pb-3 type-small text-muted-foreground">
+                            Replicas on {volume.server} can use it at the same
+                            time.
+                        </p>
+                    )}
                     {volume.sharedWith.length > 0 && !volume.removing && (
                         <p className="-mt-1 px-5 pb-3 type-small text-muted-foreground">
                             Also used by {listNames(volume.sharedWith)}.
@@ -258,9 +316,31 @@ function VolumeCard({
                                     : '—'}
                             </dd>
                             <dd className="type-small text-muted-foreground">
-                                {volume.sizeBytes !== null
-                                    ? 'On the server'
-                                    : 'Measured once the server reports it'}
+                                {volume.sizeBytes === null ? (
+                                    'Measured once the server reports it'
+                                ) : volume.storageId && volume.storageName ? (
+                                    <>
+                                        On{' '}
+                                        <Link
+                                            href={showStorage(volume.storageId)}
+                                            className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground"
+                                        >
+                                            {volume.storageName}
+                                        </Link>
+                                    </>
+                                ) : volume.serverId ? (
+                                    <>
+                                        On the server’s{' '}
+                                        <Link
+                                            href={showBuiltIn(volume.serverId)}
+                                            className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground"
+                                        >
+                                            built-in disk
+                                        </Link>
+                                    </>
+                                ) : (
+                                    'On the server’s built-in disk'
+                                )}
                             </dd>
                         </div>
                         <div className="flex flex-col gap-1 px-5 py-3.5">
@@ -298,7 +378,7 @@ function VolumeCard({
                             {volume.removing
                                 ? `The next deploy stops mounting it. The files stay on ${volume.server} until the volume is deleted.`
                                 : placed
-                                  ? `Kept on ${volume.server} across deploys.`
+                                  ? `Kept on ${volume.storageName ? `${volume.storageName}, connected to ${volume.server},` : volume.server} across deploys.`
                                   : 'Created on the server the next deploy picks.'}
                         </span>
                         <span className="flex shrink-0 items-center gap-3">
@@ -351,6 +431,15 @@ function VolumeState({ volume }: { volume: Volume }) {
 
     if (volume.deployedMountPath) {
         return <StatusPill state="staged" label="Moves with the next deploy" />;
+    }
+
+    if (volume.storageProblem) {
+        return (
+            <StatusPill
+                state="warning"
+                label={`Waiting for ${volume.storageName}`}
+            />
+        );
     }
 
     return <StatusPill state="active" label="In use" />;
@@ -628,7 +717,10 @@ function AddVolumeDialog({
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
-    const form = useForm({ mountPath: '' });
+    const form = useForm<{ mountPath: string; storage: string | null }>({
+        mountPath: '',
+        storage: null,
+    });
     const path = form.data.mountPath.trim();
     const valid = grammar.containerPath.test(path);
     const replicas = context.settings.scaling.replicas;
@@ -747,6 +839,17 @@ function AddVolumeDialog({
                             </div>
                         )}
                     </div>
+                    <StoragePicker
+                        kind={context.node.kind}
+                        value={form.data.storage}
+                        onChange={(storage) => form.setData('storage', storage)}
+                        error={form.errors.storage}
+                        server={
+                            context.settings.volumes.find(
+                                (volume) => volume.server !== null,
+                            )?.server ?? null
+                        }
+                    />
                     <ol className="flex flex-col gap-3 rounded-xl bg-recessed p-4">
                         {consequences.map((item, index) => (
                             <li key={item.title} className="flex gap-3">
@@ -803,10 +906,30 @@ function AddVolumeDialog({
  */
 export function VolumesSection({ context }: { context: SettingsContext }) {
     const { node, settings } = context;
+    const { active } = useSettingsPage();
     const [adding, setAdding] = useState(false);
     const [changing, setChanging] = useState<Volume | null>(null);
     const [removing, setRemoving] = useState<Volume | null>(null);
     const canAdd = context.canUpdate && node.capabilities.ownsVolumes;
+    const [access, setAccess] = useState<Volume | null>(null);
+    const [moving, setMoving] = useState(false);
+    const [movingServer, setMovingServer] = useState(false);
+    const move = settings.storageMove;
+    const moveRuns =
+        move !== null &&
+        !['succeeded', 'cancelled', 'failed', 'rolled_back'].includes(
+            move.status,
+        );
+    const changesServer =
+        settings.handover !== null && settings.handover.phase !== 'ended';
+    const placed = settings.volumes.some(
+        (volume) => volume.server !== null && !volume.removing,
+    );
+
+    useLiveProps(['panel'], {
+        while: moveRuns || changesServer,
+        everyMs: 3000,
+    });
 
     return (
         <SettingsPage
@@ -814,7 +937,9 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
             description={
                 node.kind === 'database'
                     ? 'Where the database keeps its data, managed by launchroom.'
-                    : 'Storage that keeps files across deploys. A service with a volume runs as one replica on the server that holds it.'
+                    : settings.volumes.some((volume) => volume.severalServers)
+                      ? 'Storage that keeps files across deploys.'
+                      : 'Storage that keeps files across deploys. A service with a volume runs as one replica on the server that holds it.'
             }
             actions={
                 canAdd &&
@@ -829,6 +954,25 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
                 )
             }
         >
+            <TakeoverNotes
+                takeovers={settings.takeovers}
+                canManage={settings.movableInstanceId !== null}
+            />
+            {settings.handover && (
+                <HandoverPanel
+                    move={settings.handover}
+                    canManage={
+                        settings.movableInstanceId !== null &&
+                        settings.handover.scope === 'service'
+                    }
+                />
+            )}
+            {move && (
+                <StorageMovePanel
+                    move={move}
+                    canDeleteCopies={settings.movableInstanceId !== null}
+                />
+            )}
             {settings.volumes.length === 0 ? (
                 <EmptyState
                     icon={HardDrive}
@@ -857,10 +1001,78 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
                             canChange={canAdd}
                             onChange={() => setChanging(volume)}
                             onRemove={() => setRemoving(volume)}
+                            onAccess={() => setAccess(volume)}
                         />
                     ))}
                 </ul>
             )}
+            {settings.movableInstanceId &&
+                settings.volumes.some((volume) => !volume.severalServers) &&
+                placed &&
+                !moveRuns &&
+                !changesServer && (
+                    <>
+                        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4 shadow-card">
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                                <span className="type-body font-medium">
+                                    More room or a faster disk
+                                </span>
+                                <span className="type-small text-muted-foreground">
+                                    Its data can move to another disk or network
+                                    storage of this server.
+                                </span>
+                            </span>
+                            <Button
+                                variant="outline"
+                                data-setting="move-storage"
+                                onClick={() => setMoving(true)}
+                            >
+                                Move to another storage
+                            </Button>
+                            <MoveStorageDialog
+                                instanceId={settings.movableInstanceId}
+                                service={node.name}
+                                open={moving}
+                                onOpenChange={setMoving}
+                            />
+                        </div>
+                        {settings.canMoveServer && (
+                            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4 shadow-card">
+                                <span className="flex min-w-0 flex-col gap-0.5">
+                                    <span className="type-body font-medium">
+                                        Run it on another server
+                                    </span>
+                                    <span className="type-small text-muted-foreground">
+                                        Another server uses the same storage, so
+                                        nothing is copied.
+                                    </span>
+                                </span>
+                                <Button
+                                    variant="outline"
+                                    data-setting="move-server"
+                                    onClick={() => setMovingServer(true)}
+                                >
+                                    Move to another server
+                                </Button>
+                                <ServerMoveDialog
+                                    moving={{
+                                        kind: 'service',
+                                        id: settings.movableInstanceId,
+                                        name: node.name,
+                                    }}
+                                    open={movingServer}
+                                    onOpenChange={setMovingServer}
+                                />
+                            </div>
+                        )}
+                        {/* Below every button, because it arrives after the page. */}
+                        {active && (
+                            <ServiceStorageSuggestion
+                                instanceId={settings.movableInstanceId}
+                            />
+                        )}
+                    </>
+                )}
             {canAdd && (
                 <>
                     <AddVolumeDialog
@@ -874,6 +1086,19 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
                         volume={changing}
                         onOpenChange={(open) => !open && setChanging(null)}
                     />
+                    {access && settings.volumes[0] && (
+                        <VolumeAccessDialog
+                            instanceId={node.instanceId}
+                            service={node.name}
+                            volume={access}
+                            unprotected={
+                                !access.backupEnabled ||
+                                !node.backup ||
+                                node.backup.status === 'unconfigured'
+                            }
+                            onClose={() => setAccess(null)}
+                        />
+                    )}
                     <RemoveVolumeDialog
                         key={`remove-${removing?.id ?? ''}`}
                         context={context}
@@ -884,9 +1109,9 @@ export function VolumesSection({ context }: { context: SettingsContext }) {
             )}
             {node.kind === 'database' && settings.volumes.length > 0 && (
                 <p className="type-small text-muted-foreground">
-                    launchroom manages where the database keeps its data, so
-                    this volume can’t be moved or removed here. Removing the
-                    database keeps its volume on the server.
+                    launchroom manages this volume, so its path can’t change and
+                    it can’t be removed here. Removing the database keeps its
+                    volume on the server.
                 </p>
             )}
         </SettingsPage>

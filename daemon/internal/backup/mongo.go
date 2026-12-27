@@ -28,8 +28,8 @@ var verifyURI = "mongodb://127.0.0.1:" + dbengine.Of(state.EngineMongoDB).PortTe
 // verifyMongo restores the archive into a throwaway mongod (no network, no
 // users: nothing but launchroomd's exec can reach it) as database
 // "verify", counts it and validates every collection.
-func (e *Engine) verifyMongo(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol string, v *verifier, logf Logf) error {
-	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: vol, mountPath: spec.DataPath, resources: spec.Resources})
+func (e *Engine) verifyMongo(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol docker.Volume, v *verifier, logf Logf) error {
+	id, err := e.createThrowaway(ctx, throwaway{purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: spec.DataPath, resources: spec.Resources})
 	if err != nil {
 		return err
 	}

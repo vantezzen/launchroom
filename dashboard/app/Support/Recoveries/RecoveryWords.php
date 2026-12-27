@@ -7,7 +7,7 @@ namespace App\Support\Recoveries;
 use App\Enums\Recoveries\RecoveryKind;
 
 /**
- * The words of recovery stories (D167), one owner for the Handled for you
+ * The words of recovery stories (D167), one owner for the System status
  * view and the Activity feed. No clock times here: pages show times in the
  * viewer's zone.
  */

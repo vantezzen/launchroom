@@ -46,6 +46,12 @@ This replaces the data of the existing database. Owners and admins can do this, 
 Redis and Valkey databases are backed up and verified, but restoring them from the dashboard isn't supported yet.
 </Callout>
 
+## Choose where the data goes
+
+When a server has more than its built-in disk, or the disk the data was on is gone, the restore dialog asks where the data goes. Each [storage](/docs/servers/storage) shows how much stays free afterwards. launchroom checks the size first, so a restore that doesn't fit is refused before anything stops.
+
+If you restore into a service and pick another storage, the service uses the new one from then on. The data on the old one stays as an old copy until you delete it.
+
 ## Restore a volume
 
 App and image services with volumes have a Backups page in their settings too. Their snapshots show the volume's mount path.
@@ -108,11 +114,12 @@ If the dashboard has a domain, update its A/AAAA records and those of your app d
 
 Sign in as an instance owner. The dashboard opens in **recovery mode** at `/recovery` and shows a banner on every page until you finish:
 
-1. **Replace the previous server with this one.** The new server takes over the old one's roles and labels, the old one is revoked, and every database and volume that lived there is restored from its latest backup.
-2. **DNS.** Live checks that the dashboard host and your app domains point at your edge servers.
-3. **Restores.** Progress of each database and volume restore. Services that depend on them start afterwards.
-4. **Images.** If the registry's storage was on the old server's disk, active deployments whose image is gone are listed. **Rebuild lost images** builds each one again from its recorded commit.
-5. **Other servers reconnected.** Each server ticks off once it has checked in.
+1. **Pick the current data.** You only see this when a service's data is found in two places, for example because it moved to another disk after this backup was made. The service waits until you pick one. The other one stays as an old copy.
+2. **Replace the previous server with this one.** The new server takes over the old one's roles and labels, the old one is revoked, and every database and volume that lived there is restored from its latest backup. If a server had more than its built-in disk, you choose where each service's data goes.
+3. **DNS.** Live checks that the dashboard host and your app domains point at your edge servers.
+4. **Restores.** Progress of each database and volume restore. Services that depend on them start afterwards.
+5. **Images.** If the registry's storage was on the old server's disk, active deployments whose image is gone are listed. **Rebuild lost images** builds each one again from its recorded commit.
+6. **Other servers reconnected.** Each server ticks off once it has checked in.
 
 **Finish recovery** ends recovery mode. Anything left open is recorded in the audit log.
 </Step>

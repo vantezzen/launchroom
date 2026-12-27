@@ -781,7 +781,7 @@ final readonly class TeamActivity
             AlertRule::ErrorRateHigh => 'traffic',
             AlertRule::ServerOffline, AlertRule::IngressDown => 'server',
             AlertRule::CpuHigh, AlertRule::MemoryHigh => 'resources',
-            AlertRule::DiskFull => 'disk',
+            AlertRule::DiskFull, AlertRule::DiskFilling, AlertRule::StorageMissing, AlertRule::StorageConflict, AlertRule::StorageMoveWaiting => 'disk',
             AlertRule::CertificateExpiring, AlertRule::CertificateFailed => 'certificate',
             AlertRule::BackupFailed => 'backup',
             AlertRule::Vulnerability => 'security',

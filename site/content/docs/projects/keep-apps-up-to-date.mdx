@@ -24,8 +24,8 @@ An image pinned only by a digest (`@sha256:…` without a tag) has no version to
 
 - **On the service**: under the service's name, for example "v6.3.0 is available" with the kind of update, the version you run and when it was published, and a link to the release notes. A version more than a year old is marked.
 - **In Settings → Source → Updates**: the same, plus **Check now** and the automatic updates.
-- **On the Projects page**: **App updates** under your projects lists every app with a newer version. Major updates and versions more than a year old come first. Apps more than a year behind also show up in **Needs you**.
-- **In your notifications**: the alert "A newer version of an app is out" sends one message for all your apps, at most once a week. Turn it off in Settings → Notifications.
+- **On the Projects page**: **App updates** under your projects lists every app with a newer version. Major updates and versions more than a year old come first. Apps more than a year behind also show up in **Needs attention**.
+- **In your notifications**: the alert "A newer version of an app is available" sends one message for all your apps, at most once a week. Turn it off in Settings → Notifications.
 
 ## Update an app
 
@@ -38,7 +38,7 @@ On the service or the Projects page. If several versions are out, pick one. For 
 <Step>
 ### launchroom backs up first
 
-The databases the app is connected to and the app's own volumes are backed up to your backup storage. Without backup storage, the update runs without a backup and the dialog says so. If the backup fails, nothing changes.
+The databases the app is connected to and the app's own volumes are backed up to your backup destination. Without a backup destination, the update runs without a backup and the dialog says so. If the backup fails, nothing changes.
 </Step>
 <Step>
 ### The new version deploys
@@ -63,7 +63,7 @@ In Settings → Source → Updates, **Update automatically** installs updates by
 
 Major updates are never installed automatically.
 
-Automatic updates run inside the service's **maintenance window**: the days, start time and length you choose, in your time zone. launchroom waits until a release is two days old, backs up first and rolls back if the new version keeps crashing. A version that failed once isn't tried again automatically. Apps with data need backup storage before you can turn this on.
+Automatic updates run inside the service's **maintenance window**: the days, start time and length you choose, in your time zone. launchroom waits until a release is two days old, backs up first and rolls back if the new version keeps crashing. A version that failed once isn't tried again automatically. Apps with data need backup destination before you can turn this on.
 
 When an automatic update fails, you get the usual alerts: "A deploy fails" for an update that didn't go live or was rolled back, and "A backup fails" for the backup before it.
 

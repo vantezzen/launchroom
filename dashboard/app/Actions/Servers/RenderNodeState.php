@@ -8,6 +8,7 @@ use App\Data\Protocol\ProtocolJson;
 use App\Data\Protocol\V1\NodeState;
 use App\Data\Protocol\V1\SystemContainer;
 use App\Data\Protocol\V1\SystemSpec;
+use App\Data\Protocol\V1\VolumeTakenOver;
 use App\Data\Protocol\V1\WorkloadSpec;
 use App\Data\Servers\NodeStateFacts;
 use App\Data\Servers\RenderErrorData;
@@ -37,6 +38,8 @@ use App\Services\NodeStates\NodeStateContent;
 use App\Services\NodeStates\NodeStateProblem;
 use App\Services\NodeStates\NodeStateRender;
 use App\Services\NodeStates\NodeStateValidator;
+use App\Services\Storage\DeclaredStorages;
+use App\Services\Storage\StorageClaims;
 use App\Services\Volumes\VolumeRetirements;
 use App\Support\CanonicalJson;
 use App\Support\Hostname;
@@ -87,12 +90,20 @@ final readonly class RenderNodeState
         private LinkProbePeers $linkProbePeers,
         private DashboardOrigin $origin,
         private FallbackWatchdog $watchdog,
+        private DeclaredStorages $storages,
+        private StorageClaims $claims,
     ) {}
 
     public function handle(Server $server): NodeStateRender
     {
         return DB::transaction(function () use ($server): NodeStateRender {
             $server = Server::query()->whereKey($server->id)->lock(Server::ROW_LOCK)->firstOrFail();
+            $blocked = $this->storages->blocked($server);
+
+            if ($blocked !== null) {
+                return $this->hold($server, $blocked);
+            }
+
             $content = $this->content->for($server);
             $declared = [];
 
@@ -118,6 +129,9 @@ final readonly class RenderNodeState
                 cronRequests: $content['cronRequests'],
                 staticSites: $content['staticSites'],
                 bucketMirrors: $content['bucketMirrors'],
+                storages: $content['storages'],
+                goneServers: $this->claims->goneServers($server),
+                takenOver: array_values(array_filter($this->claims->takenOver($server), static fn (VolumeTakenOver $taken): bool => ! in_array($taken->volume, $declared, true))),
             ), $server);
 
             $latest = NodeStateVersion::query()
@@ -171,12 +185,12 @@ final readonly class RenderNodeState
      *
      * @param  list<NodeStateProblem>  $problems
      */
-    private function refuse(Server $server, NodeState $state, array $problems, ?NodeStateVersion $latest): NodeStateRender
+    private function refuse(Server $server, NodeState $state, array $problems, ?NodeStateVersion $latest, ?string $reason = null): NodeStateRender
     {
         $lines = array_map(strval(...), $problems);
         $shown = array_slice($lines, 0, 3);
         $more = count($lines) - count($shown);
-        $message = 'Desired state could not be rendered: '.implode('; ', $shown).($more > 0 ? " (and {$more} more)" : '');
+        $message = $reason ?? 'Desired state could not be rendered: '.implode('; ', $shown).($more > 0 ? " (and {$more} more)" : '');
         $deployments = $this->attribute($server, $state, $problems);
 
         $server->forceFill(['render_error' => new RenderErrorData(
@@ -186,12 +200,18 @@ final readonly class RenderNodeState
             at: now()->toIso8601String(),
         )])->save();
 
-        Log::error('Refused to publish an invalid NodeState; the previous version stays.', [
+        $context = [
             'server' => $server->public_id,
             'version' => $state->version,
             'problems' => $lines,
             'deployments' => $deployments,
-        ]);
+        ];
+
+        if ($reason === null) {
+            Log::error('Refused to publish an invalid NodeState; the previous version stays.', $context);
+        } else {
+            Log::warning('No new NodeState: the server has data on a storage but no Storage.', $context);
+        }
 
         foreach ($deployments as $deploymentId) {
             dispatch(new AdvanceDeploymentJob($deploymentId))->afterCommit();
@@ -206,6 +226,18 @@ final readonly class RenderNodeState
         }
 
         return new NodeStateRender($latest, $message, $deployments);
+    }
+
+    /**
+     * Data on a storage of a server without Storage right now (D170): no new
+     * version, and its in-flight deployments fail with the same sentence.
+     */
+    private function hold(Server $server, string $message): NodeStateRender
+    {
+        $latest = NodeStateVersion::query()->where('server_id', $server->id)->orderByDesc('version')->first();
+        $state = new NodeState($server->public_id, $server->desired_version + 1, now()->toImmutable(), $this->system($server));
+
+        return $this->refuse($server, $state, [], $latest, $message);
     }
 
     /**

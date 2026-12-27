@@ -55,16 +55,16 @@ final readonly class AcceptInvitation
 
             if ($user instanceof User) {
                 if (User::normalizeEmail($user->email) !== User::normalizeEmail($invitation->email)) {
-                    throw DomainRuleViolation::on('token', 'This invitation was sent to a different e-mail address.');
+                    throw DomainRuleViolation::on('token', 'This invitation was sent to a different email address.');
                 }
 
                 // The address must be proven, not just typed into a profile.
                 if (! $user->hasVerifiedEmail()) {
-                    throw DomainRuleViolation::on('token', 'Verify your e-mail address first, then open the invitation again.');
+                    throw DomainRuleViolation::on('token', 'Verify your email address first, then open the invitation again.');
                 }
             } else {
                 if (User::query()->withEmail($invitation->email)->exists()) {
-                    throw DomainRuleViolation::on('token', 'An account with this e-mail already exists. Log in to accept the invitation.');
+                    throw DomainRuleViolation::on('token', 'An account with this email already exists. Log in to accept the invitation.');
                 }
 
                 if (! $account instanceof AcceptInvitationData) {

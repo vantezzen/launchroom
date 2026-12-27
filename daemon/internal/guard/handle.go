@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/moby/moby/api/types/container"
+
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -61,6 +63,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, q *request) erro
 		if cls := c.class(); cls == classVolumeHelper || cls == classForeignRead || cls == classStaticRead {
 			return deny("volume helper containers are never started")
 		}
+		if c.class() == classStorageSetup {
+			return deny("storage setup helpers are never started")
+		}
+		if err := s.checkStart(ctx, c); err != nil {
+			return err
+		}
 		return s.forward(w, r, q, q.apiPath("/containers/"+c.ID+"/start"), nil, nil, "")
 	case opContainerRestart:
 		c, err := s.managedContainer(ctx, q)
@@ -73,17 +81,31 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, q *request) erro
 		s.o.Log.Info("restarting a control-plane container", "container", state.Shorten(strings.TrimPrefix(c.Name, "/"), 128),
 			"service", c.Labels[labelComposeService], "id", short(c.ID))
 		return s.forward(w, r, q, q.apiPath("/containers/"+c.ID+"/restart"), q.query, nil, "")
-	case opContainerStop, opContainerPause, opContainerUnpause, opContainerWait, opContainerLogs, opContainerStats:
+	case opContainerStats:
+		c, _, err := s.inspectContainer(ctx, q, q.id)
+		if err != nil {
+			return err
+		}
+		if c.kind() == kindForeign && !c.ownStats() {
+			return notManaged("container", q.id)
+		}
+		if c.kind() != kindServer && !c.ownStats() {
+			return deny("launchroomd may not do this with %s", c.Name)
+		}
+		return s.forward(w, r, q, q.apiPath("/containers/"+c.ID+"/stats"), q.query, nil, "")
+	case opContainerStop, opContainerPause, opContainerUnpause, opContainerWait, opContainerLogs:
 		c, err := s.managedContainer(ctx, q)
 		if err != nil {
 			return err
 		}
-		if k := c.kind(); k != kindServer && (k != kindUpdater || q.op == opContainerPause || q.op == opContainerUnpause || q.op == opContainerStats) {
+		if k := c.kind(); k != kindServer && (k != kindUpdater || q.op == opContainerPause || q.op == opContainerUnpause) {
 			return deny("launchroomd may not do this with %s", c.Name)
 		}
 		suffix := map[op]string{opContainerStop: "/stop", opContainerPause: "/pause", opContainerUnpause: "/unpause",
-			opContainerWait: "/wait", opContainerLogs: "/logs", opContainerStats: "/stats"}[q.op]
+			opContainerWait: "/wait", opContainerLogs: "/logs"}[q.op]
 		return s.forward(w, r, q, q.apiPath("/containers/"+c.ID+suffix), q.query, nil, "")
+	case opContainerAttach:
+		return s.attachHelper(w, r, q)
 	case opContainerRemove:
 		c, err := s.managedContainer(ctx, q)
 		if err != nil {
@@ -267,6 +289,9 @@ type ctr struct {
 	// Binds are host paths mounted into it (only updater containers have any).
 	Binds   []string
 	Running bool
+	// config and hostConfig are what it was created with, for checkStart.
+	config     *container.Config
+	hostConfig *container.HostConfig
 }
 
 func (c *ctr) class() class {
@@ -291,13 +316,12 @@ func (s *Server) inspectContainer(ctx context.Context, q *request, ref string) (
 		return nil, nil, fmt.Errorf("docker: inspect container %s: HTTP %d", short(ref), status)
 	}
 	var v struct {
-		ID     string `json:"Id"`
-		Name   string
-		Image  string
-		Config *struct {
-			Labels map[string]string
-		}
-		State *struct {
+		ID         string `json:"Id"`
+		Name       string
+		Image      string
+		Config     *container.Config
+		HostConfig *container.HostConfig
+		State      *struct {
 			Running bool
 		}
 		Mounts []struct {
@@ -315,6 +339,7 @@ func (s *Server) inspectContainer(ctx context.Context, q *request, ref string) (
 	if v.Config != nil {
 		c.Labels = v.Config.Labels
 	}
+	c.config, c.hostConfig = v.Config, v.HostConfig
 	if v.State != nil {
 		c.Running = v.State.Running
 	}
@@ -389,9 +414,10 @@ func (s *Server) inspectNetwork(ctx context.Context, q *request, ref string) (*n
 }
 
 type volumeInfo struct {
-	Name   string
-	Driver string
-	Labels map[string]string
+	Name    string
+	Driver  string
+	Labels  map[string]string
+	Options map[string]string
 }
 
 func (s *Server) inspectVolume(ctx context.Context, q *request, name string) (*volumeInfo, []byte, error) {

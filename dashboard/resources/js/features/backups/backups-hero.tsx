@@ -80,7 +80,7 @@ export function EverythingButton({
 
 /**
  * The state as the page's headline (docs/design/flows.md §14): one
- * sentence with an icon. What needs you is listed right under it (Needs
+ * sentence with an icon. What needs attention is listed right under it (Needs
  * you), not in this sentence. Settings → Backups shows it as its
  * description; nothing before storage is connected.
  */

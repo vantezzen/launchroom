@@ -80,7 +80,7 @@ final class AppSignInController extends Controller
 
         $deny->handle($signIn, $user, $this->auditActor($request, $user));
 
-        return $this->answer($signIn, ['error' => 'access_denied', 'error_description' => 'The person said no.']);
+        return $this->answer($signIn, ['error' => 'access_denied', 'error_description' => 'The person denied access.']);
     }
 
     /**

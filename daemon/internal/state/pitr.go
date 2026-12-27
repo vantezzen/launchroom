@@ -250,6 +250,9 @@ type VerifyRestoreSpec struct {
 	DatabaseName DatabaseIdent `json:"databaseName,omitzero"`
 	// Resources cap the throwaway container.
 	Resources Resources `json:"resources"`
+	// Storage is where the restored data goes for the check (a storage of
+	// the NodeState, feature "storage", D170); omitted: Docker's own disk.
+	Storage StorageID `json:"storage,omitzero" lr:"feature=storage"`
 }
 
 // TaskType implements TaskSpec.
@@ -258,6 +261,9 @@ func (*VerifyRestoreSpec) TaskType() TaskType { return TaskVerifyRestore }
 // Validate implements TaskSpec.
 func (s *VerifyRestoreSpec) Validate() error {
 	var e errs
+	if s.Storage != "" {
+		e.check("storage", s.Storage)
+	}
 	e.check("kind", s.Kind)
 	e.check("snapshot", s.Snapshot)
 	s.Destination.validate(&e, "destination")
@@ -318,9 +324,12 @@ type VerifyResult struct {
 	// RestoredTo is the time of the last transaction replayed (base_backup).
 	RestoredTo *time.Time `json:"restoredTo,omitzero" jsonschema:"nullable"`
 	DurationMs int64      `json:"durationMs" jsonschema:"minimum=0"`
+	// FileDetails: what happened to the extended attributes of the files (volumes).
+	FileDetails *FileDetails `json:"fileDetails,omitzero" jsonschema:"nullable"`
 }
 
 func (r *VerifyResult) validate(e *errs) {
+	r.FileDetails.validate(e, "verify.fileDetails")
 	if r.Checks == nil {
 		e.addf("verify.checks", "is required")
 	}

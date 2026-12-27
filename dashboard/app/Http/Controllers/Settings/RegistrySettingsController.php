@@ -39,7 +39,7 @@ final class RegistrySettingsController extends Controller
 
         $configure->handle($input, $user, $this->auditActor($request, $user));
 
-        Toast::success('Registry storage saved. Run '.RegistrySettings::APPLY_COMMAND.' on the control-plane server to use it.');
+        Toast::success('Registry storage saved. Run '.RegistrySettings::APPLY_COMMAND.' on the dashboard’s server to use it.');
 
         return back();
     }

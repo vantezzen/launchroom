@@ -36,7 +36,7 @@ final readonly class ResetOwnerTwoFactor
                 ->first();
 
             if (! $owner instanceof User) {
-                throw DomainRuleViolation::on('email', 'No instance owner has this e-mail address.');
+                throw DomainRuleViolation::on('email', 'No instance owner has this email address.');
             }
 
             $owner->forceFill([

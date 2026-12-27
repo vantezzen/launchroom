@@ -176,7 +176,7 @@ function EmptyImports() {
                 <SourceLogo kind="railway" size={44} className="shadow-card" />
             </span>
             <div className="flex flex-col gap-1">
-                <p className="type-heading">Bring your projects over</p>
+                <p className="type-heading">Import your projects</p>
                 <p className="max-w-[52ch] type-body text-muted-foreground">
                     Apps, databases with their data, variables, domains and cron
                     jobs, from Dokploy, Coolify, Railway, Heroku, Vercel,

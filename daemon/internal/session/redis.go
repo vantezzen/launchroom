@@ -202,7 +202,7 @@ func (r *redis) query(ctx context.Context, statement string, allowWrites bool) *
 	return &Result{Status: state.CommandOK, Reply: v}
 }
 
-func (r *redis) schema(ctx context.Context) *Result {
+func (r *redis) schema(ctx context.Context, _ bool) *Result {
 	v, fail := r.call(ctx, "DBSIZE")
 	if fail != nil {
 		return fail

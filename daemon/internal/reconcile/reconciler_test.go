@@ -64,6 +64,7 @@ type harness struct {
 	key     *ecdh.PrivateKey
 	probeOK *bool
 	now     time.Time
+	clk     *clock
 }
 
 func newHarness(t *testing.T) *harness {

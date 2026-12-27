@@ -1,0 +1,12 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "the disk is not empty",
+  "storageSetup": {
+    "action": "format",
+    "durationMs": 230,
+    "refusal": "not_blank"
+  }
+}

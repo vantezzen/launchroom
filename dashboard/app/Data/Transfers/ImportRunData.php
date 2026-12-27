@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Data\Transfers;
 
+use App\Data\Protocol\V1\FileDetails;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Enums\Transfers\ImportSourceKind;
 use App\Models\Transfers\DataImportRun;
+use App\Support\Backups\FileDetailsWords;
 use Spatie\LaravelData\Data;
 
 /**
@@ -45,6 +47,8 @@ final class ImportRunData extends Data
         public array $waitingFor = [],
         /** While holding: why they still run, when it's their server (offline, busy with an earlier change). */
         public ?string $waitingOn = null,
+        /** Said when its files came without their extended attributes (docs/14 §9.12). */
+        public ?string $details = null,
     ) {}
 
     /**
@@ -52,7 +56,7 @@ final class ImportRunData extends Data
      */
     public static function fromRun(DataImportRun $run, array $waitingFor = [], ?string $waitingOn = null): self
     {
-        $run->loadMissing(['volume', 'daemonTask', 'transfer']);
+        $run->loadMissing(['volume', 'daemonTask', 'transfer', 'serviceInstance.service']);
         $task = $run->daemonTask;
 
         return new self(
@@ -75,6 +79,7 @@ final class ImportRunData extends Data
             $run->transfer?->public_id,
             $waitingFor,
             $waitingOn,
+            FileDetailsWords::written(FileDetails::missing($run->result?->fileDetails), $run->serviceInstance),
         );
     }
 }

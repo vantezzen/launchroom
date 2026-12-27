@@ -166,9 +166,12 @@ final readonly class CompleteTask
      * Tasks that must not start over after launchroomd stopped them
      * part-way: release, seed and sanitize commands and one-off commands
      * (a migration that is not transactional, rows inserted twice),
-     * restores and imports (a database upgrade's copy among them) and a
-     * cron's run now. Everything else is idempotent or only reads (builds,
-     * plans, backups, exports, inventories) and goes back to the queue.
+     * restores and imports (a database upgrade's copy among them), a
+     * cron's run now and a database cleanup (it may lock a table), setting up
+     * a storage and a pass of a move, which the move starts again itself
+     * (D170). A stream (D170) is read again from the start, into an emptied
+     * volume. Everything else is idempotent or only reads (builds, plans,
+     * backups, exports, inventories) and goes back to the queue.
      */
     private function runsOnce(DaemonTask $task): bool
     {
@@ -176,6 +179,11 @@ final readonly class CompleteTask
             return in_array($task->purpose, [DaemonTaskPurpose::Release, DaemonTaskPurpose::Seed, DaemonTaskPurpose::Sanitize, DaemonTaskPurpose::CommandRun], true);
         }
 
-        return in_array($task->type, [DaemonTaskType::Restore, DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::CronRequest], true);
+        // Read raw: a spec that doesn't decode must not keep the task from ending.
+        if ($task->type === DaemonTaskType::VolumeImport && isset($task->spec->stream)) {
+            return false;
+        }
+
+        return in_array($task->type, [DaemonTaskType::Restore, DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::CronRequest, DaemonTaskType::DbMaintenance, DaemonTaskType::StorageSetup, DaemonTaskType::VolumeCopy], true);
     }
 }

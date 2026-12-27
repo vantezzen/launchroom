@@ -80,7 +80,7 @@ final readonly class StartControlPlaneUpdate
                 ->first();
 
             if (! $server instanceof Server) {
-                throw DomainRuleViolation::on('version', 'The control-plane server is not enrolled.');
+                throw DomainRuleViolation::on('version', 'The dashboard’s server is not connected.');
             }
 
             if (ControlPlaneUpdate::active() instanceof ControlPlaneUpdate
@@ -91,7 +91,7 @@ final readonly class StartControlPlaneUpdate
             $destination = BackupDestination::query()->instanceWide()->first();
 
             if (! $destination instanceof BackupDestination && $automatic) {
-                throw DomainRuleViolation::on('skipBackup', 'Automatic updates need a control-plane backup destination.');
+                throw DomainRuleViolation::on('skipBackup', 'Automatic updates need a backup destination for launchroom itself.');
             }
 
             if (! $destination instanceof BackupDestination && ! $input->skipBackup) {

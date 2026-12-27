@@ -1,0 +1,74 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-26T12:01:05Z",
+  "seq": 20,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [],
+  "host": {
+    "cpus": 4,
+    "memoryMb": 7940,
+    "diskTotalMb": 76800,
+    "diskFreeMb": 51200,
+    "dockerVersion": "29.0.1",
+    "daemonVersion": "0.5.0",
+    "features": [
+      "hostSteal",
+      "systemUsage",
+      "dbMaintenance",
+      "schemaCounts"
+    ]
+  },
+  "metrics": {
+    "host": [
+      {
+        "at": "2026-12-26T12:00:00Z",
+        "samples": 4,
+        "cpuPct": 96.0,
+        "stealPct": 0,
+        "iowaitPct": 1.2,
+        "buildCpuCores": 0.05,
+        "memUsedMb": 6200,
+        "memTotalMb": 7940,
+        "diskUsedMb": 76300,
+        "diskTotalMb": 76800,
+        "load1": 7.4,
+        "components": [
+          {
+            "component": "builds",
+            "cpuCores": 0.05,
+            "memMb": 180
+          },
+          {
+            "component": "dashboard",
+            "cpuCores": 0.3,
+            "memMb": 900
+          },
+          {
+            "component": "dashboard_database",
+            "cpuCores": 0.12,
+            "memMb": 210
+          },
+          {
+            "component": "registry",
+            "cpuCores": 0.01,
+            "memMb": 60
+          },
+          {
+            "component": "server",
+            "cpuCores": 0.04,
+            "memMb": 95
+          },
+          {
+            "component": "web_traffic",
+            "cpuCores": 1.6,
+            "memMb": 240
+          }
+        ]
+      }
+    ],
+    "workloads": []
+  }
+}

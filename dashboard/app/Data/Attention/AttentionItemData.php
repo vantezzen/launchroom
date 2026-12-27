@@ -9,7 +9,7 @@ use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
 /**
- * One row of "Needs you" on the projects page (docs/08 §13): what needs the
+ * One row of "Needs attention" on the projects page (docs/08 §13): what needs the
  * user, where, and a link to the place that fixes it.
  */
 final class AttentionItemData extends Data

@@ -61,7 +61,7 @@ export default function Page() {
             <Section labelledBy="arch-heading">
                 <SectionHeading
                     id="arch-heading"
-                    label="How it fits together"
+                    label="Server topology"
                     title="Start with one. Grow when you need to."
                 />
                 <div className="mt-10 max-w-[960px] rounded-sheet border border-border bg-frame p-4 sm:p-6">

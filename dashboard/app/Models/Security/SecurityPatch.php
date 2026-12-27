@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  * One automatic security fix (D140, docs/22 §5.7): the build side updates
  * one package of a service instance from the version its live image runs
  * to a fixed one at build time, and records the outcome here. The security
- * center reads it ("Fixing automatically", "Fixed for you"); the build side
+ * center reads it ("Fixing automatically", "Fixed automatically"); the build side
  * writes it and re-evaluates the team's findings after every change. A
  * patch belongs to the findings with the same instance, ecosystem, name and
  * version (`from_version`); the latest row per key wins.

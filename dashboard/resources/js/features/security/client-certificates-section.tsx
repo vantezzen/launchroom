@@ -128,8 +128,8 @@ export function ClientCertificatesSection({
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h2 className="type-heading">Server certificates</h2>
                     <p className="type-body text-muted-foreground">
-                        Servers can prove who they are with a certificate in
-                        addition to their signed requests.
+                        Servers can authenticate with a certificate in addition
+                        to signed requests.
                     </p>
                 </div>
                 <OptionCards
@@ -187,7 +187,7 @@ export function ClientCertificatesSection({
                 description={
                     mode === 'off'
                         ? 'Turn on Check to see which servers present their certificate.'
-                        : `${overview.readyCount} of ${overview.servers.length} ready. Certificates renew on their own every ${Math.round((overview.lifetimeDays * 2) / 3)} days or so.`
+                        : `${overview.readyCount} of ${overview.servers.length} ready. Certificates renew automatically every ${Math.round((overview.lifetimeDays * 2) / 3)} days or so.`
                 }
                 footer={
                     overview.caFingerprint ? (

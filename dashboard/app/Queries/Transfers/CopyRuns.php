@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Services\Holds\HoldBlocker;
 use App\Services\Holds\Holds;
 use App\Services\Holds\ImportHolds;
+use App\Support\Backups\FileDetailsWords;
 use App\Support\ByteSize;
 use Illuminate\Support\Facades\Gate;
 
@@ -56,7 +57,10 @@ final class CopyRuns
             finishedAt: $run->finished_at?->toIso8601String(),
             cancellable: self::cancellable($run, $import) && Gate::forUser($user)->allows('cancel', $run),
             safetySnapshot: $run->status === CopyRunStatus::Failed && $import?->safetyBackup?->status === BackupRunStatus::Succeeded ? $import->safetyBackup->snapshot_id : null,
-            warnings: $result instanceof ImportResultData ? $result->warnings : [],
+            warnings: array_values(array_filter([
+                ...($result instanceof ImportResultData ? $result->warnings : []),
+                FileDetailsWords::copied($run->target, $run->exportRun, $import),
+            ])),
         );
     }
 
@@ -98,7 +102,7 @@ final class CopyRuns
 
         // A safety snapshot that couldn't be taken (no storage) is skipped, not done.
         if ($import instanceof DataImportRun && $import->safety_backup_run_id === null && $snapshot === CopyStepState::Done) {
-            $snapshotStep = new CopyStepData(CopyStep::Snapshot, "Safety snapshot of {$target}", CopyStepState::Skipped, 'No backup storage, so there is no snapshot');
+            $snapshotStep = new CopyStepData(CopyStep::Snapshot, "Safety snapshot of {$target}", CopyStepState::Skipped, 'No backup destination, so there is no snapshot');
         } else {
             $snapshotStep = new CopyStepData(CopyStep::Snapshot, "Safety snapshot of {$target}", $snapshot, self::snapshotDetail($import));
         }

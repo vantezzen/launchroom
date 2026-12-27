@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Services;
 
+use App\Data\Attributes\PublicIdOf;
 use App\Support\Services\VolumeMountRules;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Regex;
@@ -19,5 +20,8 @@ final class AddVolumeData extends Data
     public function __construct(
         #[Max(VolumeMountRules::MAX_LENGTH), Regex(VolumeMountRules::PATH)]
         public string $mountPath,
+        /** Where the files go (D170); null is the server's built-in disk. */
+        #[PublicIdOf('sto')]
+        public ?string $storage = null,
     ) {}
 }

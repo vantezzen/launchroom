@@ -143,6 +143,11 @@ type Spec struct {
 	// config only). Metadata, mesh, other launchroom networks and other
 	// Docker bridges stay blocked regardless.
 	AllowPrivate []netip.Prefix
+	// NetworkStorages are the servers of the network storages this server
+	// mounts (D170). NFS only checks which address asks, and every app here
+	// has the server's: an app that reached one could read and change all of
+	// its files.
+	NetworkStorages []netip.AddrPort
 	// MeshInterface is the mesh client's interface (tailscale0); "" = no
 	// mesh rules. Traffic of the host itself over the mesh (launchroomd, the
 	// registry forwarder, Caddy's upstreams) is outbound and not filtered.
@@ -432,6 +437,13 @@ func Build(spec Spec) Ruleset {
 	}
 
 	dns := []Rule{{Proto: "udp", DPort: 53, Verdict: "accept"}, {Proto: "tcp", DPort: 53, Verdict: "accept"}}
+	// Before everything else: AllowPrivate must not open them, and a
+	// connection from before the rule has to end as well.
+	for _, a := range spec.NetworkStorages {
+		for _, proto := range []string{"tcp", "udp"} {
+			egress = append(egress, Rule{Dst: single(a.Addr()), Proto: proto, DPort: a.Port(), Verdict: "drop"})
+		}
+	}
 	egress = append(egress, Rule{Established: true, Verdict: "accept"})
 	// Containers on other Docker bridges and mesh addresses are dropped
 	// first, DNS included: port 53 is no way into another environment, the

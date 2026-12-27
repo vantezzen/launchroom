@@ -75,7 +75,7 @@ function expiryLine(expiresAt: string | null): {
 }
 
 /**
- * Tokens & CLI → For you (docs/16 §1.3): the CLI install and sign-in, once
+ * Tokens & CLI → Personal (docs/16 §1.3): the CLI install and sign-in, once
  * on the page.
  */
 export function CliCard({ cliInstall }: { cliInstall: string }) {

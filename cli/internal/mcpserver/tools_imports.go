@@ -7,6 +7,7 @@ import (
 
 	"github.com/vantezzen/launchroom/cli/internal/api"
 	"github.com/vantezzen/launchroom/cli/internal/mcp"
+	"github.com/vantezzen/launchroom/cli/internal/output"
 )
 
 // importTools read project imports from another platform (docs/25, D134).
@@ -64,7 +65,7 @@ func (s *server) listImportRuns(ctx context.Context, _ *mcp.Request, in ListImpo
 	}
 	var b strings.Builder
 	for _, r := range list {
-		fmt.Fprintf(&b, "- %s from %s: %s", r.ID, r.SourceLabel, words(r.Status))
+		fmt.Fprintf(&b, "- %s from %s: %s", r.ID, r.SourceLabel, output.StatusLabel(r.Status))
 		if r.ProjectsTotal > 0 {
 			fmt.Fprintf(&b, ", %d of %d projects ready", r.ProjectsReady, r.ProjectsTotal)
 		}
@@ -120,7 +121,7 @@ func (s *server) getImportRun(ctx context.Context, _ *mcp.Request, in GetImportR
 // other platform named or wrote inside one untrusted block.
 func importRunText(run api.ProjectImport) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Import %s from %s: %s", run.ID, run.SourceLabel, words(run.Status))
+	fmt.Fprintf(&b, "Import %s from %s: %s", run.ID, run.SourceLabel, output.StatusLabel(run.Status))
 	if run.Finished {
 		b.WriteString(" (ended)")
 	}
@@ -159,7 +160,7 @@ func importRunText(run api.ProjectImport) string {
 	var data strings.Builder
 	for _, pr := range run.Projects {
 		for _, it := range pr.Items() {
-			fmt.Fprintf(&data, "%s / %s (%s, %s): %s, %s", pr.Name, it.Label, it.Kind, it.ID, words(it.Step), words(it.Status))
+			fmt.Fprintf(&data, "%s / %s (%s, %s): %s, %s", pr.Name, it.Label, it.Kind, it.ID, words(it.Step), output.StatusLabel(it.Status))
 			if it.CopiedBytes != nil && it.ExpectedBytes != nil {
 				fmt.Fprintf(&data, ", %d of %d bytes", *it.CopiedBytes, *it.ExpectedBytes)
 			}

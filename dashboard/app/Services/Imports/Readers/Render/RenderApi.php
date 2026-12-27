@@ -144,7 +144,7 @@ final readonly class RenderApi
         throw match (true) {
             $response->status() === 401 => new SourceReaderFailed(SourceFailureReason::Unauthorized, self::rejected()),
             $response->status() === 403 => new SourceReaderFailed(SourceFailureReason::MissingScope, 'This API key may not read everything launchroom needs. Create a key for the whole workspace.'),
-            $response->status() === 429 => SourceReaderFailed::rateLimited('Render asked launchroom to slow down. Reading continues on its own.', CarbonImmutable::now()->addSeconds(max(60, min(3600, (int) $response->header('Retry-After'))))),
+            $response->status() === 429 => SourceReaderFailed::rateLimited('Render asked launchroom to slow down. Reading continues automatically.', CarbonImmutable::now()->addSeconds(max(60, min(3600, (int) $response->header('Retry-After'))))),
             default => new SourceReaderFailed(SourceFailureReason::UnexpectedResponse, "Render answered {$this->route($path)} with an error (HTTP {$response->status()}). Try again in a moment."),
         };
     }

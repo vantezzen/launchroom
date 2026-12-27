@@ -119,6 +119,7 @@ final readonly class SessionTabs
             replica: $running ? SessionReplicaData::fromPlacement($placement) : null,
             idleMinutes: config()->integer('launchroom.sessions.idle_minutes'),
             history: $this->history($instance, $user),
+            countsLater: $running && $placement->server->supportsDaemonFeature(DaemonFeature::SchemaCounts),
         );
     }
 

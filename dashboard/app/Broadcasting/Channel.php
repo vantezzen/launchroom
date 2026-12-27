@@ -26,6 +26,8 @@ enum Channel: string
     case TeamBackups = 'backups';
     /** Import runs of one team (docs/25 §6.4): people who may import. */
     case TeamImports = 'imports';
+    /** Storage and data moves of one team (D170). */
+    case TeamStorage = 'storage';
     /** One member's own nudges (the deployments they started), keyed by the membership's public id. */
     case Member = 'members';
     case Daemon = 'daemon';
@@ -67,7 +69,7 @@ enum Channel: string
         return match ($this) {
             self::Environment => 'environment',
             self::Deployment => 'deployment',
-            self::TeamServers, self::TeamSecurity, self::TeamBackups, self::TeamImports => 'team',
+            self::TeamServers, self::TeamSecurity, self::TeamBackups, self::TeamImports, self::TeamStorage => 'team',
             self::Member => 'member',
             self::Daemon, self::Session => 'id',
         };

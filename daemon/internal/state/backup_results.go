@@ -20,6 +20,12 @@ type BackupResult struct {
 	// AddedBytes is what the snapshot added to the repository after deduplication (if restic reported it).
 	AddedBytes int64 `json:"addedBytes,omitzero" jsonschema:"minimum=0"`
 	DurationMs int64 `json:"durationMs" jsonschema:"minimum=0"`
+	// LiveBytes is the size of the data on the server's disk at the time of
+	// the backup, what a restore needs room for (D170); omitted when it
+	// couldn't be measured.
+	LiveBytes *int64 `json:"liveBytes,omitzero" jsonschema:"nullable,minimum=0"`
+	// FileDetails: what happened to the extended attributes of the files (volumes).
+	FileDetails *FileDetails `json:"fileDetails,omitzero" jsonschema:"nullable"`
 }
 
 func (r *BackupResult) validate(e *errs) {
@@ -27,6 +33,8 @@ func (r *BackupResult) validate(e *errs) {
 	if r.SizeBytes < 0 || r.AddedBytes < 0 || r.DurationMs < 0 {
 		e.addf("backup", "sizeBytes, addedBytes and durationMs must be >= 0")
 	}
+	checkNonNegative(e, "backup", map[string]*int64{"liveBytes": r.LiveBytes})
+	r.FileDetails.validate(e, "backup.fileDetails")
 }
 
 // RestoreResult is the outcome of a successful restore task.
@@ -36,12 +44,15 @@ type RestoreResult struct {
 	DurationMs int64 `json:"durationMs" jsonschema:"minimum=0"`
 	// RestoredTo is the time of the last transaction replayed (base_backup restores).
 	RestoredTo *time.Time `json:"restoredTo,omitzero" jsonschema:"nullable"`
+	// FileDetails: what happened to the extended attributes of the files (volumes).
+	FileDetails *FileDetails `json:"fileDetails,omitzero" jsonschema:"nullable"`
 }
 
 func (r *RestoreResult) validate(e *errs) {
 	if r.SizeBytes < 0 || r.DurationMs < 0 {
 		e.addf("restore", "sizeBytes and durationMs must be >= 0")
 	}
+	r.FileDetails.validate(e, "restore.fileDetails")
 }
 
 // MaintenanceResult is the outcome of a successful backup_maintenance task.

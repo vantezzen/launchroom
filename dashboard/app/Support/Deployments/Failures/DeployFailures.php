@@ -101,7 +101,7 @@ final class DeployFailures
                     key: 'volume_server_unavailable',
                     title: 'The server with this service’s data is offline',
                     cause: 'A service with data stays on the server that holds its volume, and that server isn’t online.',
-                    fix: 'Bring the server back online, or restore from a backup on another server.',
+                    fix: 'Bring the server back online. If the data is on network storage or a disk you can attach elsewhere, move it to another server. Otherwise restore from a backup on another server.',
                 ),
             ],
             [

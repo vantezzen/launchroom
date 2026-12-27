@@ -46,7 +46,7 @@ function Fix({ item }: { item: BackupItem }) {
 }
 
 /**
- * "Needs you" on Settings → Backups (U38, D124, design-system §13.3): what
+ * "Needs attention" on Settings → Backups (U38, D124, design-system §13.3): what
  * needs the reader first, one row each with the project and service they
  * know, the cause as a sentence and its one fix. Healthy items stay below
  * in their (folded) project groups.
@@ -70,7 +70,7 @@ export function BackupsNeedsYou({
 
     return (
         <AttentionSummary
-            title="Needs you"
+            title="Needs attention"
             items={rows}
             limit={5}
             summary={`${ok} of ${total} backed up`}

@@ -103,7 +103,7 @@ final readonly class VerifyAuditChain
 
             foreach ($pending[$event->id] ?? [] as $checkpoint) {
                 if (! $this->signed($checkpoint, $trusted)) {
-                    return $fail(AuditChainProblem::ForgedCheckpoint, "Checkpoint #{$checkpoint->id} isn't signed by this control plane.", $event->id, $checkpoint->id);
+                    return $fail(AuditChainProblem::ForgedCheckpoint, "Checkpoint #{$checkpoint->id} isn't signed by this launchroom.", $event->id, $checkpoint->id);
                 }
 
                 if ($checkpoint->event_count !== $count || ! hash_equals($checkpoint->event_hash, $event->hash)) {
@@ -122,7 +122,7 @@ final readonly class VerifyAuditChain
             $checkpoint = $checkpoints[0];
 
             if (! $this->signed($checkpoint, $trusted)) {
-                return $fail(AuditChainProblem::ForgedCheckpoint, "Checkpoint #{$checkpoint->id} isn't signed by this control plane.", null, $checkpoint->id);
+                return $fail(AuditChainProblem::ForgedCheckpoint, "Checkpoint #{$checkpoint->id} isn't signed by this launchroom.", null, $checkpoint->id);
             }
 
             if ($lastId === null || $eventId > $lastId) {

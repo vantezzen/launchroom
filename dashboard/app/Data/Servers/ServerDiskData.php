@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Servers;
 
 use App\Data\Servers\Host\DiskCleanupData;
+use App\Data\Storage\StorageData;
 use Spatie\LaravelData\Data;
 
 /**
@@ -17,7 +18,8 @@ use Spatie\LaravelData\Data;
 final class ServerDiskData extends Data
 {
     /**
-     * @param  list<DiskVolumeData>  $volumes
+     * @param  list<DiskVolumeData>  $volumes  on its built-in disk
+     * @param  list<StorageData>  $storages
      */
     public function __construct(
         public ?int $totalMb,
@@ -36,5 +38,11 @@ final class ServerDiskData extends Data
         public bool $canFreeSpace,
         /** Why "Free space now" isn't offered, for people who may change the server. */
         public ?string $freeSpaceUnavailable = null,
+        /** What takes the most (D169). */
+        public ?DiskCauseData $cause = null,
+        /** The disk will be full soon at its recent growth. */
+        public ?DiskForecastData $forecast = null,
+        /** Its extra disks and network storage (D170), each with its own space. */
+        public array $storages = [],
     ) {}
 }

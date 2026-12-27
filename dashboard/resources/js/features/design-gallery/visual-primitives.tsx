@@ -450,13 +450,13 @@ function BreakdownSection() {
                                 },
                                 {
                                     key: 'cp',
-                                    label: 'Control plane',
+                                    label: 'launchroom',
                                     value: 2.5e9,
                                     slot: 7,
                                 },
                             ]}
                             total={40e9}
-                            label="Backup storage by kind"
+                            label="Backup destination by kind"
                             format={formatBytes}
                             centerValue="23.8 GB"
                             centerLabel="of 40 GB"

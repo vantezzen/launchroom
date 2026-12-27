@@ -67,6 +67,9 @@ final class AddServiceData extends Data
         #[DataCollectionOf(ExternalKey::class)]
         public ?array $keys = null,
         public ?array $values = null,
+        /** Databases and Bucket services: the storage for the data (D170); null leaves the server to the first deploy. */
+        #[PublicIdOf('sto')]
+        public ?string $storage = null,
     ) {}
 
     /**
@@ -79,6 +82,7 @@ final class AddServiceData extends Data
             'image' => ['required_if:kind,image'],
             'engine' => ['required_if:kind,database'],
             'version' => ['required_if:kind,database'],
+            'storage' => ['nullable', 'prohibited_unless:kind,database,bucket'],
             'flavour' => ['nullable', 'prohibited_unless:kind,database'],
             'parentServiceId' => ['required_if:kind,worker,cron'],
             'startCommand' => ['nullable', 'array', 'min:1', 'max:256', 'required_if:kind,worker,cron'],

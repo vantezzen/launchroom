@@ -22,7 +22,7 @@ launchroom only updates what can't break your app on its own terms:
 - the package is one your app runs, not a development dependency;
 - the app builds from launchroom's build plan. An app with its own Dockerfile builds exactly as the Dockerfile says.
 
-Fixes that need a new major version stay with you: the Security page shows them under **Act now** with the version to update to.
+Fixes that need a new major version stay with you: the Security page shows them under **Action needed** with the version to update to.
 
 ## How it works
 
@@ -30,7 +30,7 @@ Fixes that need a new major version stay with you: the Security page shows them 
 2. Within a minute the finding shows as **Fixing automatically**, and launchroom rebuilds the version that is live, with the same commit and settings. Staged changes stay staged.
 3. The build writes the override into its own copy of your manifest, updates only the lockfile, then installs as usual. After the install it reads the lockfile back and checks that the fixed version is there.
 4. The new version goes live with the usual [health checks](/docs/builds/how-builds-work#health-checks). For ten minutes launchroom watches it and rolls back once if it keeps crashing.
-5. Once it is live, the finding moves to **Fixed for you** on the Security page.
+5. Once it is live, the finding moves to **Fixed automatically** on the Security page.
 
 launchroom starts at most one security update per service an hour, at most two at a time and only on a free build slot, so your own deploys keep their build slots: when one of your builds is waiting, it goes first; findings that turn up in the meantime go into the next one. It waits while one of your deployments runs, and it never updates previews. Every deployment you start carries the current updates too, so a push never brings an old version back.
 

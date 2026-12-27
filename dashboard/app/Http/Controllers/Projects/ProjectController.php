@@ -35,11 +35,11 @@ final class ProjectController extends Controller
     private const int RECENT_DEPLOYMENTS = 3;
 
     /**
-     * The team's home (docs/08 §13): "Needs you" (three rows and a count),
+     * The team's home (docs/08 §13): "Needs attention" (three rows and a count),
      * the team's last deployments, the project cards, whether the team has
      * a server and the one-time welcome for a new member.
      *
-     * Everything comes in the first response: "Needs you" and "Recent
+     * Everything comes in the first response: "Needs attention" and "Recent
      * deployments" sit above the cards, so loading them later moved the
      * cards under the pointer. Deferring also cost a second request that
      * built the project summaries again; the staged-changes diff in "Needs

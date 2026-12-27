@@ -693,6 +693,39 @@
       ],
       "description": "DockerUsage is Docker's disk accounting."
     },
+    "EventTakeover": {
+      "properties": {
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "by": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "epoch": {
+          "type": "integer",
+          "maximum": 2147483648,
+          "minimum": 1
+        },
+        "way": {
+          "type": "string",
+          "enum": [
+            "dashboard",
+            "storage"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "volume",
+        "by",
+        "epoch",
+        "way"
+      ],
+      "description": "EventTakeover says who took a database over (stopped events, taken_over)."
+    },
     "FallbackNotice": {
       "properties": {
         "kind": {
@@ -793,6 +826,124 @@
         "repairs"
       ],
       "description": "FirewallStatus reports the daemon's network isolation."
+    },
+    "FoundStorage": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "disk",
+            "mount",
+            "nfs"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Name is the kernel's name of the disk (\"sdb\", \"nvme1n1\")."
+        },
+        "device": {
+          "type": "string",
+          "pattern": "^[0-9]{1,4}:[0-9]{1,7}$"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "serial": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "SizeBytes is the disk's size or the filesystem's total."
+        },
+        "freeMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uuid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "UUID, Filesystem and Label are omitted when the disk has none or they\ncan't be read. A disk without a filesystem has nothing launchroom\nrecognizes on it; formatting still refuses it unless it is blank."
+        },
+        "filesystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mountPoint": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Source is a network share's address (\"192.168.1.20:/vol1\"), never its\nmount options."
+        },
+        "sharing": {
+          "type": "string",
+          "enum": [
+            "one_server",
+            "shared",
+            "unknown"
+          ]
+        },
+        "marker": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageMarker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "temporary": {
+          "oneOf": [
+            {
+              "type": "boolean",
+              "description": "Temporary is omitted when it can't be told; the interface then asks."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blocked": {
+          "type": "string",
+          "enum": [
+            "system",
+            "in_use",
+            "filesystem",
+            "mount_path",
+            "read_only",
+            "temporary",
+            "unreadable",
+            "duplicate"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "sizeBytes",
+        "sharing"
+      ],
+      "description": "FoundStorage is a disk or mount that isn't a storage of this server."
     },
     "HardwareFacts": {
       "properties": {
@@ -1466,6 +1617,14 @@
               "type": "null"
             }
           ]
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/SystemComponentSample"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "description": "Components are launchroom's own containers on this server, summed per\npart and sorted by it, so usage without a workload can be named.\nFeature systemUsage (D169)."
         }
       },
       "additionalProperties": false,
@@ -2875,6 +3034,420 @@
       ],
       "description": "StaticSiteStatus is an edge's view of one site of NodeState.staticSites (Report.staticSites)."
     },
+    "StorageClaim": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "exclusive",
+            "shared"
+          ]
+        },
+        "epoch": {
+          "type": "integer",
+          "maximum": 2147483648,
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "server",
+        "mode",
+        "epoch"
+      ],
+      "description": "StorageClaim is one server's claim on a volume of a storage."
+    },
+    "StorageFolder": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        },
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Volume is omitted when neither the marker nor a Docker volume names it."
+        },
+        "sizeMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "SizeMB is omitted until it was measured."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastChangedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "LastChangedAt is the newest modification time in the folder, found\nwhile it was measured. A copy keeps the times of its source."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "StorageFolder is launchroom/\u003cname\u003e on a storage."
+    },
+    "StorageMarker": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^ins_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Server is the one server a storage of kind disk belongs to: another one\nthat finds itself with the disk starts nothing on it. Omitted on\nstorages several servers reach and in markers from before it existed."
+        },
+        "volumes": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageMarkerVolume"
+              },
+              "type": "array",
+              "maxItems": 1024,
+              "description": "Volumes are the volumes with a folder on the storage."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "storage",
+        "installation"
+      ],
+      "description": "StorageMarker is the content of launchroom/.storage: it identifies a storage and is not a lock."
+    },
+    "StorageMarkerVolume": {
+      "properties": {
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "volume",
+        "name"
+      ],
+      "description": "StorageMarkerVolume is one volume's folder on a storage (launchroom/\u003cname\u003e)."
+    },
+    "StorageMove": {
+      "properties": {
+        "from": {
+          "type": "string",
+          "maxLength": 45
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 45
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "description": "StorageMove is a network storage that moved to another address."
+    },
+    "StorageReport": {
+      "properties": {
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unavailable": {
+          "type": "string",
+          "enum": [
+            "docker_version",
+            "mount_table",
+            "unsupported_host"
+          ],
+          "description": "Unavailable is set when this server has no Storage; the lists are then empty."
+        },
+        "storages": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageStatus"
+              },
+              "type": "array",
+              "maxItems": 32,
+              "description": "Storages are the storages of the current NodeState."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "found": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FoundStorage"
+              },
+              "type": "array",
+              "maxItems": 64,
+              "description": "Found are the other disks and mounts of the server."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "measuredAt"
+      ],
+      "description": "StorageReport is Report.storage, a full snapshot: sent when something changed and with every full report."
+    },
+    "StorageStatus": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "missing",
+            "mismatch",
+            "read_only",
+            "error"
+          ]
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Message explains mismatch and error."
+        },
+        "totalMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "TotalMB and FreeMB are the last measured numbers, also while missing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "freeMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "device": {
+          "type": "string",
+          "pattern": "^[0-9]{1,4}:[0-9]{1,7}$"
+        },
+        "inUse": {
+          "type": "boolean",
+          "description": "InUse: a container has the storage mounted. \"Safe to detach\" needs\nfalse, whatever the server's mount table says."
+        },
+        "marker": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageMarker",
+              "description": "Marker is the marker found, set for mismatch."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "folders": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageFolder"
+              },
+              "type": "array",
+              "maxItems": 1024,
+              "description": "Folders are the volume folders with their sizes; FoldersMeasuredAt is\nwhen the sizes were measured."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "foldersMeasuredAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "claims": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageClaim"
+              },
+              "type": "array",
+              "maxItems": 1024,
+              "description": "Claims are every server's claims on the storage as last read, this\nserver's own included. Omitted while the storage can't be read."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 45,
+          "description": "Address is the address in use of a network storage (kind nfs), and\nAddressSince since when. Problem is what is wrong with its name."
+        },
+        "addressSince": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problem": {
+          "type": "string",
+          "enum": [
+            "unresolved",
+            "refused_address",
+            "public_address"
+          ]
+        },
+        "moved": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageMove",
+              "description": "Moved: the storage answers at another address, but this server still\nwaits for the old one and can't mount it. Address is the old one then."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "since",
+        "inUse"
+      ],
+      "description": "StorageStatus is one declared storage."
+    },
+    "SystemComponentSample": {
+      "properties": {
+        "component": {
+          "type": "string",
+          "enum": [
+            "web_traffic",
+            "builds",
+            "private_network",
+            "registry",
+            "dashboard",
+            "dashboard_database",
+            "dashboard_cache",
+            "server",
+            "tasks"
+          ]
+        },
+        "cpuCores": {
+          "oneOf": [
+            {
+              "type": "number",
+              "maximum": 4096,
+              "minimum": 0,
+              "description": "CPUCores is the average CPU used, in cores (0.5 = half a core)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "MemMB is the average memory used (Docker's usage minus inactive file cache)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "component"
+      ],
+      "description": "SystemComponentSample is one minute of one component's usage."
+    },
     "VolumeDeletionResult": {
       "properties": {
         "id": {
@@ -2927,6 +3500,23 @@
         "retired": {
           "type": "boolean",
           "description": "Retired is true for a volume the NodeState no longer declares (kept\nuntil its deletion is requested, docs/05 §1.1)."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$",
+          "description": "Name is set for the old copy a move left behind (D170): a Docker\nvolume with this id that isn't the one the NodeState declares."
+        },
+        "lastChangedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "LastChangedAt is StorageFolder.lastChangedAt, for volumes on a storage."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -3413,7 +4003,8 @@
             "health",
             "hibernated",
             "timed_out",
-            "data_load"
+            "data_load",
+            "taken_over"
           ],
           "description": "Reason is set on stopped and removed events, and on restarted events\nlaunchroomd caused itself (health)."
         },
@@ -3454,6 +4045,9 @@
             "rate_limited",
             "network",
             "no_space",
+            "storage_missing",
+            "storage_mismatch",
+            "storage_claimed",
             "other"
           ],
           "description": "Code classifies a create_failed event (WorkloadStatus.failure codes)."
@@ -3498,6 +4092,17 @@
               "type": "null"
             }
           ]
+        },
+        "takeover": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/EventTakeover",
+              "description": "Takeover is set with the reason taken_over."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -3525,6 +4130,9 @@
             "rate_limited",
             "network",
             "no_space",
+            "storage_missing",
+            "storage_mismatch",
+            "storage_claimed",
             "other"
           ]
         },
@@ -3536,6 +4144,11 @@
         "at": {
           "type": "string",
           "format": "date-time"
+        },
+        "claimedBy": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "ClaimedBy is the other server whose claim on the data the workload\nwaits for (storage_claimed): it still uses the data, took it over, or\nthis server waits to make sure that it has stopped."
         }
       },
       "additionalProperties": false,
@@ -4009,6 +4622,17 @@
           "type": "array",
           "maxItems": 256,
           "description": "BucketMirrors is the sync state of every bucket mirror of the current\nNodeState (D160); omitted when there is none."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "storage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StorageReport",
+          "description": "Storage is what launchroomd sees of the server's disks and network\nshares (D170); omitted when nothing changed since the last report."
         },
         {
           "type": "null"

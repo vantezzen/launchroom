@@ -4,8 +4,7 @@ name: Anubis
 tagline: Keep AI scrapers away from your app with a proof-of-work check.
 description: >-
     A small proxy that sits in front of one of your services and asks
-    browsers to solve a short proof-of-work before they reach it. People pass
-    once, mass scrapers give up. Add it next to the app it protects.
+    browsers to solve a short proof-of-work before they reach it. People pass once, and mass scrapers are kept out. Add it next to the app it protects.
 category: developer
 logo: anubis
 website: https://anubis.techaro.lol

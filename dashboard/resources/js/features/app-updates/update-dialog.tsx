@@ -164,7 +164,7 @@ export function UpdateDialog({
                     <Steps service={service} candidate={candidate} />
 
                     {blocked && (
-                        <Callout tone="warning" title="Not right now">
+                        <Callout tone="warning" title="Update unavailable">
                             {service.blocker}
                         </Callout>
                     )}
@@ -286,12 +286,12 @@ function Steps({
 }) {
     const backup: ReactNode =
         service.backups.length > 0 ? (
-            `${capitalise(listNames(service.backups))} ${service.backups.length === 1 ? 'goes' : 'go'} to your backup storage first.`
+            `${capitalise(listNames(service.backups))} ${service.backups.length === 1 ? 'goes' : 'go'} to your backup destination first.`
         ) : !service.keepsData ? (
             `${service.serviceName} keeps no data of its own, so there is nothing to back up.`
         ) : (
             <>
-                No backup storage yet, so there is no backup from before the
+                No backup destination yet, so there is no backup from before the
                 update.{' '}
                 <a
                     href={backupsIndex().url}
@@ -315,7 +315,7 @@ function Steps({
     ];
 
     return (
-        <ol className="flex flex-col gap-3" aria-label="What happens">
+        <ol className="flex flex-col gap-3" aria-label="Steps">
             {steps.map((step, index) => (
                 <li key={step.title} className="flex gap-3">
                     <span
@@ -335,7 +335,8 @@ function Steps({
             {service.backups.length > 0 && (
                 <li className="flex items-center gap-2 pl-9 type-small text-muted-foreground">
                     <ShieldCheck aria-hidden="true" className="size-3.5" />
-                    The backups stay in your backup storage, ready to restore.
+                    The backups stay in your backup destination, ready to
+                    restore.
                 </li>
             )}
         </ol>

@@ -8,7 +8,7 @@ use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
- * "Needs you" on the projects page (U26): the most urgent rows and how many
+ * "Needs attention" on the projects page (U26): the most urgent rows and how many
  * more need the user (one summary row linking to Activity).
  */
 final class AttentionSummaryData extends Data

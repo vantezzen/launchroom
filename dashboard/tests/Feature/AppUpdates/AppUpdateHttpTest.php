@@ -92,7 +92,7 @@ test('a window with a made-up time zone is refused', function (): void {
         ->assertSessionHasErrors('window.timezone');
 });
 
-test('a service with data needs backup storage for automatic updates', function (): void {
+test('a service with data needs a backup destination for automatic updates', function (): void {
     [$team, , $instance] = AppUpdates::listmonk(withDatabase: true);
     $params = updateRoute($instance);
 
@@ -136,7 +136,7 @@ test('the panel shows what is available and the Projects page lists it', functio
     $this->actingAs(memberOf(Team::factory()->create(), TeamRole::Owner))->getJson(route('app-updates.index'))->assertOk()->assertExactJson([]);
 });
 
-test('app updates are one row in Needs you, a warning when an app is more than a year behind', function (): void {
+test('app updates are one row in Needs attention, a warning when an app is more than a year behind', function (): void {
     [$team, , $instance] = AppUpdates::listmonk();
     resolve(CheckAppUpdates::class)->handle($instance->id);
 

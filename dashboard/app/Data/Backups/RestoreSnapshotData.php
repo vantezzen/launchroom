@@ -24,6 +24,11 @@ final class RestoreSnapshotData extends Data
         public ?string $confirmation = null,
         public bool $pointInTime = false,
         public ?string $at = null,
+        /** Where the data goes: `own` or a storage's id; null is where it was, or for a new service any server's built-in disk. */
+        #[Max(40)]
+        public ?string $storage = null,
+        /** Agreed to the plan's warnings. */
+        public bool $confirmed = false,
     ) {}
 
     /**

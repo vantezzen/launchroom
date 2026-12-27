@@ -176,6 +176,29 @@
         "durationMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "liveBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "LiveBytes is the size of the data on the server's disk at the time of\nthe backup, what a restore needs room for (D170); omitted when it\ncouldn't be measured."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fileDetails": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileDetails",
+              "description": "FileDetails: what happened to the extended attributes of the files (volumes)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1166,6 +1189,26 @@
         "durationMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Files and ContentBytes are set for a stream: the entries sent (files,\nfolders and links, without the volume's own folder) and the bytes of\nthe files."
+        },
+        "contentBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fileDetails": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileDetails",
+              "description": "FileDetails: what happened to the extended attributes of the files (volumes)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1215,7 +1258,7 @@
         },
         "verified": {
           "type": "boolean",
-          "description": "Verified: a copy from a workload source found the same tables and\nexact row counts in every database on both sides (D148)."
+          "description": "Verified: a copy from a workload source found the same tables and\nexact row counts in every database on both sides (D148). After a\nstream: every written file was read back from the target's disk and is\nwhat arrived. A stream import without it doesn't count as copied."
         },
         "keys": {
           "type": "integer",
@@ -1230,12 +1273,25 @@
         "files": {
           "type": "integer",
           "minimum": 0,
-          "description": "Files are the entries extracted (volume imports)."
+          "description": "Files are the entries extracted (volume imports): files, folders and\nlinks, without the volume's own folder."
         },
         "sizeBytes": {
           "type": "integer",
           "minimum": 0,
-          "description": "SizeBytes is the database's size, or the bytes extracted into a volume."
+          "description": "SizeBytes is the database's size, or the bytes extracted into a\nvolume. After a stream it is the size of the archive as received, like\nthe export's sizeBytes."
+        },
+        "chunks": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Chunks, SHA256 and ContentBytes are set after a stream: what was\nreceived, and the bytes of the files written. The copy counts only when\nsizeBytes, chunks, sha256, files and contentBytes equal the export's."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "contentBytes": {
+          "type": "integer",
+          "minimum": 0
         },
         "serverVersion": {
           "type": "string",
@@ -1304,6 +1360,17 @@
         "durationMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "fileDetails": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileDetails",
+              "description": "FileDetails: what happened to the extended attributes of the files (volumes)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1314,6 +1381,201 @@
         "durationMs"
       ],
       "description": "DataImportResult is the outcome of a db_import or volume_import task (both modes)."
+    },
+    "DbMaintenanceResult": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "inspect",
+            "vacuum",
+            "vacuum_full"
+          ]
+        },
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "serverVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ServerVersion is the server_version_num setting (170004)."
+        },
+        "databaseBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "freeBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "FreeBytes and DiskBytes describe the filesystem of the data directory;\nomitted when it couldn't be read."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diskBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/DbTableStat"
+          },
+          "type": "array",
+          "maxItems": 50,
+          "description": "Tables are the largest tables, by total size."
+        },
+        "tableCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "TableCount is how many tables the database has (at most 2000 counted)."
+        },
+        "beforeBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "BeforeBytes is the size of the table (or the database, without a\ntable) before the action; AfterBytes the size after it."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "afterBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "refusal": {
+          "type": "string",
+          "enum": [
+            "no_space",
+            "space_ran_out",
+            "free_unknown",
+            "table_missing",
+            "locked",
+            "busy"
+          ],
+          "description": "Refusal is why the action didn't run (failed tasks only); NeededBytes\nis the free space vacuum_full asks for."
+        },
+        "neededBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "measuredAt",
+        "serverVersion",
+        "databaseBytes",
+        "tables",
+        "tableCount",
+        "durationMs"
+      ],
+      "description": "DbMaintenanceResult is TaskCompletion.dbMaintenance: the database's sizes after the action."
+    },
+    "DbTableStat": {
+      "properties": {
+        "schema": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[^\\x00-\\x1f\\x7f\"`]{1,63}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[^\\x00-\\x1f\\x7f\"`]{1,63}$"
+        },
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "TotalBytes is the table with its indexes and large values."
+        },
+        "indexBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "liveRows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadRows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reclaimableBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "ReclaimableBytes estimates what vacuum_full gives back, from row\ncounts and average row widths; omitted while the table has no\nstatistics (never analyzed)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fullNeedsBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "FullNeedsBytes is the free space vacuum_full asks for (new copy, WAL, reserve)."
+        },
+        "vacuumedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "VacuumedAt is the last VACUUM, manual or automatic."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "schema",
+        "name",
+        "totalBytes",
+        "indexBytes",
+        "liveRows",
+        "deadRows",
+        "fullNeedsBytes"
+      ],
+      "description": "DbTableStat is one table's size and what cleaning it would give."
     },
     "EnvAlias": {
       "properties": {
@@ -1361,6 +1623,35 @@
         "message"
       ],
       "description": "FailureHint is a known-error hint (\"ERR_PNPM_OUTDATED_LOCKFILE → run pnpm install and commit the lockfile\")."
+    },
+    "FileDetails": {
+      "properties": {
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Files are the files and folders whose details were kept."
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Skipped are files whose details weren't: the file changed or was\ndeleted meanwhile, or the disk can't hold them."
+        },
+        "missing": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "not_in_backup",
+            "not_copied"
+          ],
+          "description": "Missing: no details were kept at all, and why."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "files"
+      ],
+      "description": "FileDetails says what happened to the extended attributes of a volume's files in a backup, restore, export, import or verification (docs/14 §9.12)."
     },
     "FileOwner": {
       "properties": {
@@ -2853,6 +3144,17 @@
               "type": "null"
             }
           ]
+        },
+        "fileDetails": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileDetails",
+              "description": "FileDetails: what happened to the extended attributes of the files (volumes)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -3449,6 +3751,235 @@
       ],
       "description": "StaticOutput is what a static build hands the edge (BuildSummary.static): where the files are in the image and how to serve them."
     },
+    "StorageChecks": {
+      "properties": {
+        "xattr": {
+          "type": "boolean",
+          "description": "Xattr: files keep extended attributes, which Buckets need."
+        },
+        "lock": {
+          "type": "boolean",
+          "description": "Lock: file locks work, which databases need."
+        },
+        "warnings": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "enum": [
+                  "missing",
+                  "changed",
+                  "not_blank",
+                  "in_use",
+                  "read_only",
+                  "temporary",
+                  "system",
+                  "filesystem",
+                  "marker_exists",
+                  "marker_mismatch",
+                  "folder_exists",
+                  "interrupted",
+                  "unreachable",
+                  "denied",
+                  "version",
+                  "address",
+                  "public",
+                  "not_writable",
+                  "owner",
+                  "sync",
+                  "other_installation",
+                  "marker_version",
+                  "duplicate",
+                  "other_server",
+                  "claimed"
+                ]
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "Warnings are findings that would refuse a network storage launchroom\nmounts itself (not_writable, owner, sync). A share the server mounted\nis set up anyway."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "xattr",
+        "lock"
+      ],
+      "description": "StorageChecks is what launchroomd tried on a network storage or a mounted share during its setup (kinds nfs and mount)."
+    },
+    "StorageMarker": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^ins_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Server is the one server a storage of kind disk belongs to: another one\nthat finds itself with the disk starts nothing on it. Omitted on\nstorages several servers reach and in markers from before it existed."
+        },
+        "volumes": {
+          "oneOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StorageMarkerVolume"
+              },
+              "type": "array",
+              "maxItems": 1024,
+              "description": "Volumes are the volumes with a folder on the storage."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "storage",
+        "installation"
+      ],
+      "description": "StorageMarker is the content of launchroom/.storage: it identifies a storage and is not a lock."
+    },
+    "StorageMarkerVolume": {
+      "properties": {
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "volume",
+        "name"
+      ],
+      "description": "StorageMarkerVolume is one volume's folder on a storage (launchroom/\u003cname\u003e)."
+    },
+    "StorageSetupResult": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "adopt",
+            "format",
+            "take_over",
+            "fork"
+          ]
+        },
+        "totalMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "TotalMB and FreeMB are the storage's own numbers; omitted when refused."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "freeMb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "marker": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageMarker",
+              "description": "Marker is the marker now on the storage, or with marker_exists,\nmarker_mismatch, other_installation and other_server the one that was found."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "refusal": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "changed",
+            "not_blank",
+            "in_use",
+            "read_only",
+            "temporary",
+            "system",
+            "filesystem",
+            "marker_exists",
+            "marker_mismatch",
+            "folder_exists",
+            "interrupted",
+            "unreachable",
+            "denied",
+            "version",
+            "address",
+            "public",
+            "not_writable",
+            "owner",
+            "sync",
+            "other_installation",
+            "marker_version",
+            "duplicate",
+            "other_server",
+            "claimed"
+          ]
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 45,
+          "description": "Address is the address a network storage was found at, also with the\nrefusal \"public\"."
+        },
+        "checks": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageChecks",
+              "description": "Checks is set for a new setup of kinds nfs and mount."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "description": "StorageSetupResult is TaskCompletion.storageSetup, also set for refusals."
+    },
     "TaskFailure": {
       "properties": {
         "class": {
@@ -3621,6 +4152,17 @@
         "durationMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "fileDetails": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileDetails",
+              "description": "FileDetails: what happened to the extended attributes of the files (volumes)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -3631,6 +4173,85 @@
         "durationMs"
       ],
       "description": "VerifyResult is the outcome of a verify_restore task that got as far as restoring: Passed is false when any check failed (the task still succeeds; the dashboard records the failed verification)."
+    },
+    "VolumeCopyResult": {
+      "properties": {
+        "pass": {
+          "type": "string",
+          "enum": [
+            "live",
+            "final"
+          ]
+        },
+        "sourceBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "SourceBytes and Files are what the source holds; CopiedBytes is what\nthis pass wrote."
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "copiedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Verified: a final pass compared every entry of both sides after the\ntarget was flushed."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "refusal": {
+          "type": "string",
+          "enum": [
+            "no_space",
+            "space_ran_out",
+            "storage_missing",
+            "source_not_declared",
+            "target_declared",
+            "source_in_use",
+            "source_changed",
+            "unsupported_files",
+            "target_differs"
+          ]
+        },
+        "neededBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "freeBytes": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "pass",
+        "sourceBytes",
+        "files",
+        "copiedBytes",
+        "verified",
+        "durationMs"
+      ],
+      "description": "VolumeCopyResult is TaskCompletion.volumeCopy, also set for refusals."
     },
     "VolumeSuggestion": {
       "properties": {
@@ -3983,6 +4604,48 @@
           "type": "null"
         }
       ]
+    },
+    "dbMaintenance": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DbMaintenanceResult",
+          "description": "DbMaintenance is set for succeeded db_maintenance tasks and for\nrefused ones (D169)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "storageSetup": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StorageSetupResult",
+          "description": "StorageSetup and VolumeCopy are set for succeeded and refused\nstorage_setup and volume_copy tasks (D170)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "volumeCopy": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/VolumeCopyResult"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "streamRefusal": {
+      "type": "string",
+      "enum": [
+        "source_in_use",
+        "no_space",
+        "stream_differs",
+        "target_differs"
+      ],
+      "description": "StreamRefusal is set for refused volume_export and volume_import tasks\nwith a stream (D170)."
     }
   },
   "additionalProperties": false,

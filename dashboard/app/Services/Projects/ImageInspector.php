@@ -120,7 +120,7 @@ final readonly class ImageInspector
         $name = str_starts_with($name, 'library/') ? substr($name, 8) : $name;
 
         return $anonymous
-            ? "We couldn’t find {$name} on {$label}. Check the name and tag, or add sign-in details in Settings → Private registries if it’s private."
-            : "We couldn’t find {$name} on {$label} with the team’s sign-in details.";
+            ? "launchroom couldn’t find {$name} on {$label}. Check the name and tag, or add sign-in details in Settings → Private registries if it’s private."
+            : "launchroom couldn’t find {$name} on {$label} with the team’s sign-in details.";
     }
 }

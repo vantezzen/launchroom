@@ -82,7 +82,7 @@ function Field({
 }
 
 /**
- * "Where should a copy go?" (docs/09 R34): the three kinds as tiles, then
+ * "Destination" (docs/09 R34): the three kinds as tiles, then
  * only the fields the chosen kind needs. A new destination starts with the
  * first entry and catches up on its own.
  */
@@ -171,7 +171,7 @@ export function AddAuditSink({
     return (
         <div className="flex flex-col gap-6">
             <ChoiceTiles<Kind>
-                label="Where should a copy go?"
+                label="Destination"
                 options={SINK_KINDS}
                 value={kind}
                 onChange={choose}

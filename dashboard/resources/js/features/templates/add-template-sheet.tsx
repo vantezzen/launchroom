@@ -291,7 +291,7 @@ export function AddTemplateForm({
 
             {(loading || failure || result) && (
                 <SheetSection
-                    title={template ? 'What it creates' : undefined}
+                    title={template ? 'Services' : undefined}
                     control={loading ? <Spinner /> : undefined}
                 >
                     <div className="flex flex-col gap-4">

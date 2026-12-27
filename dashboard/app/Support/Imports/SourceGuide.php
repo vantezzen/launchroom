@@ -60,11 +60,11 @@ final class SourceGuide
             ImportSourceKind::Vercel => 'Delete the token in Vercel: Account Settings → Tokens.',
             ImportSourceKind::Netlify => 'Delete the token in Netlify: User settings → Applications → Personal access tokens.',
             ImportSourceKind::Render => 'Delete the API key in Render: Account Settings → API Keys.',
-            ImportSourceKind::Supabase => 'Delete the token at Supabase: Account → Access Tokens. The temporary database logins expire on their own.',
+            ImportSourceKind::Supabase => 'Delete the token at Supabase: Account → Access Tokens. The temporary database logins expire automatically.',
             ImportSourceKind::Fly => 'Revoke the token at Fly.io: fly tokens list, then fly tokens revoke <id>.',
-            ImportSourceKind::CapRover => 'launchroom keeps only CapRover’s session, which ends on its own after 20 days. Change the dashboard password in CapRover to end it now.',
+            ImportSourceKind::CapRover => 'launchroom keeps only CapRover’s session, which expires after 20 days. Change the dashboard password in CapRover to end it now.',
             ImportSourceKind::Portainer => 'Delete the access token in Portainer: My account → Access tokens.',
-            ImportSourceKind::DockerHost => 'Turn reading off on the server: sudo ./launchroom host-inspection off (it also ends by itself).',
+            ImportSourceKind::DockerHost => 'Turn reading off on the server: sudo ./launchroom host-inspection off (it also turns off after 7 days).',
         };
     }
 
@@ -202,7 +202,7 @@ final class SourceGuide
                 'token' => 'Dashboard password',
                 'where' => 'The password you sign in to the CapRover dashboard with',
                 'scopes' => ['Sign in once and keep only CapRover’s session, never the password', 'Read projects and app definitions: variables, volumes, port mappings, domains', 'Read the repository each app deploys from'],
-                'note' => 'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which ends on its own after 20 days.',
+                'note' => 'CapRover has no API keys. launchroom signs in once with the password and keeps only the session CapRover hands back, which expires after 20 days.',
             ],
             ImportSourceKind::Portainer => [
                 'summary' => 'Stacks through the Compose import, standalone containers, databases with their data and domains from proxy labels.',
@@ -216,7 +216,7 @@ final class SourceGuide
                 'token' => 'Server',
                 'where' => 'One of your servers, with reading allowed on the server itself',
                 'scopes' => ['Read container settings and variables', 'Read volume names and sizes, and networks', 'Nothing on the server is changed, and launchroom’s own containers are never read'],
-                'note' => 'Allow it on the server first: sudo ./launchroom host-inspection on. It turns itself off after 7 days.',
+                'note' => 'Allow it on the server first: sudo ./launchroom host-inspection on. It turns off after 7 days.',
             ],
         };
     }

@@ -7,13 +7,20 @@ namespace App\Services\Volumes;
 use App\Data\Protocol\V1\VolumeDeletion;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\EnvironmentKind;
+use App\Enums\Storage\VolumeCopyStatus;
 use App\Enums\VolumeRetirementStatus;
+use App\Events\Broadcasts\StorageUpdated;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupSchedule;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\Storage;
+use App\Models\Storage\VolumeCopy;
 use App\Models\Volume;
 use App\Models\VolumeRetirement;
+use App\Services\Moves\HandoverServices;
+use App\Services\Storage\LastCopy;
+use App\Services\Storage\StorageMoveLeftovers;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
@@ -41,9 +48,19 @@ use Illuminate\Support\Facades\DB;
  * 3. deletions(): requested ones are rendered into NodeState.deleteVolumes.
  * 4. recordOutcomes(): Report.volumeDeletions — deleted/absent finish the
  *    retirement; refused/failed keep it requested with the daemon's reason.
+ *
+ * Old copies of a volume on other disks (D170, {@see VolumeCopy}) go through
+ * steps 3 and 4 as well, once a person deletes them, and in step 2 with the
+ * volume they belong to.
  */
 final readonly class VolumeRetirements
 {
+    private const int MAX_DELETIONS = 1024;
+
+    public function __construct(
+        private StorageMoveLeftovers $moves,
+    ) {}
+
     /**
      * @param  Collection<int, ServiceInstance>  $instances
      * @param  array<int, string>  $finalBackups  volume id => final backup snapshot id
@@ -68,10 +85,20 @@ final readonly class VolumeRetirements
             $withBackups[is_numeric($id) ? (int) $id : 0] = true;
         }
 
-        $volumes = Volume::query()->whereIn('service_instance_id', $ids)->whereNotNull('server_id')->when($only !== null, static fn ($query) => $query->whereIn('id', $only ?? []))->orderBy('id')->get();
+        foreach ($only === null ? $instances : [] as $instance) {
+            $this->moves->abandon($instance);
+        }
+
+        $volumes = Volume::query()->whereIn('service_instance_id', $ids)->when($only !== null, static fn ($query) => $query->whereIn('id', $only ?? []))->orderBy('id')->get();
         $byId = $instances->keyBy('id');
 
         foreach ($volumes as $volume) {
+            $server = $volume->taskServer();
+
+            if (! $server instanceof Server) {
+                continue;
+            }
+
             /** @var ServiceInstance $instance */
             $instance = $byId[$volume->service_instance_id];
             $environment = $instance->environment;
@@ -83,7 +110,8 @@ final readonly class VolumeRetirements
 
             VolumeRetirement::query()->firstOrCreate(['volume_public_id' => $volume->public_id], [
                 'team_id' => $volume->team_id,
-                'server_id' => $volume->server_id,
+                'server_id' => $server->id,
+                'storage_id' => $volume->storage_id,
                 'docker_name' => $volume->dockerName(),
                 'service_public_id' => $instance->service->public_id,
                 'environment_public_id' => $environment->public_id,
@@ -156,6 +184,12 @@ final readonly class VolumeRetirements
             $retirement->forceFill(['requested_at' => now()]);
             $retirement->transitionTo(VolumeRetirementStatus::Requested);
             $servers[] = $retirement->server_id;
+
+            // Its old copies go with it (D170): same retention, same final backup.
+            foreach (VolumeCopy::query()->where('volume_public_id', $retirement->volume_public_id)->where('status', VolumeCopyStatus::Kept->value)->get() as $copy) {
+                $copy->transitionTo(VolumeCopyStatus::Requested);
+                $servers[] = $copy->server_id;
+            }
         }
 
         return array_values(array_unique($servers));
@@ -170,22 +204,52 @@ final readonly class VolumeRetirements
     public function deletions(Server $server, array $declared): array
     {
         $declared = array_flip($declared);
+        // Data that moves to another server as it is never gets deleted on the way (docs/14 §13.8).
+        $withheld = HandoverServices::withheld($server->id);
+        $gone = static fn (?Storage $storage, string $volume): bool => in_array($volume, $withheld['volumes'], true) || ($storage instanceof Storage && in_array($storage->public_id, $withheld['storages'], true));
 
-        return array_values(VolumeRetirement::query()
+        $retired = VolumeRetirement::query()
             ->where('server_id', $server->id)
             ->where('status', VolumeRetirementStatus::Requested->value)
+            ->with('storage')
             ->orderBy('volume_public_id')
-            ->limit(1024)
+            ->limit(self::MAX_DELETIONS)
             ->get()
-            ->reject(static fn (VolumeRetirement $r): bool => isset($declared[$r->volume_public_id]) || isset($declared[$r->docker_name]))
+            ->reject(static fn (VolumeRetirement $r): bool => isset($declared[$r->volume_public_id]) || isset($declared[$r->docker_name]) || $gone($r->storage, $r->volume_public_id))
             ->map(static fn (VolumeRetirement $r): VolumeDeletion => new VolumeDeletion(
                 $r->volume_public_id,
                 $r->docker_name,
                 $r->service_public_id,
                 $r->environment_public_id,
                 CarbonImmutable::parse($r->requested_at ?? $r->updated_at ?? now()),
+                $r->storage?->public_id,
             ))
-            ->all());
+            ->all();
+
+        // Old copies (D170) carry the id of a volume that is still declared:
+        // only their name tells them apart, so only the name may not be declared.
+        // One whose service's storage went missing after the request waits: it may
+        // be the only copy left.
+        $copies = VolumeCopy::query()
+            ->where('server_id', $server->id)
+            ->where('status', VolumeCopyStatus::Requested->value)
+            ->with('storage')
+            ->orderBy('id')
+            ->limit(self::MAX_DELETIONS)
+            ->get()
+            ->reject(static fn (VolumeCopy $copy): bool => $gone($copy->storage, $copy->volume_public_id) || isset($declared[$copy->docker_name]) || LastCopy::unreadable($copy) !== null)
+            ->map(static fn (VolumeCopy $copy): VolumeDeletion => new VolumeDeletion(
+                $copy->volume_public_id,
+                $copy->docker_name,
+                $copy->service_public_id,
+                $copy->environment_public_id,
+                CarbonImmutable::parse($copy->requested_at ?? $copy->updated_at ?? now()),
+                $copy->storage?->public_id,
+                copy: true,
+            ))
+            ->all();
+
+        return array_slice([...array_values($retired), ...array_values($copies)], 0, self::MAX_DELETIONS);
     }
 
     /**
@@ -200,25 +264,27 @@ final readonly class VolumeRetirements
             return false;
         }
 
-        $byId = [];
+        // By name: a volume and its old copies share an id (D170).
+        $byName = [];
 
         foreach ($results as $result) {
-            $byId[$result['id']] = $result;
+            $byName[$result['name']] = $result;
         }
 
-        $finished = false;
+        $finished = $this->recordCopyOutcomes($server, $byName);
         $retirements = VolumeRetirement::query()
             ->where('server_id', $server->id)
             ->where('status', VolumeRetirementStatus::Requested->value)
-            ->whereIn('volume_public_id', array_keys($byId))
+            ->whereIn('docker_name', array_keys($byName))
+            ->with('storage')
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
 
         foreach ($retirements as $retirement) {
-            $result = $byId[$retirement->volume_public_id];
+            $result = $byName[$retirement->docker_name];
 
-            if ($result['name'] !== $retirement->docker_name) {
+            if ($result['id'] !== $retirement->volume_public_id) {
                 continue;
             }
 
@@ -229,6 +295,7 @@ final readonly class VolumeRetirements
                 ]);
                 $retirement->transitionTo(VolumeRetirementStatus::Deleted);
                 $finished = true;
+                $this->tell($retirement);
 
                 continue;
             }
@@ -237,7 +304,56 @@ final readonly class VolumeRetirements
 
             if ($retirement->message !== $message) {
                 $retirement->forceFill(['message' => $message])->save();
+                $this->tell($retirement);
             }
+        }
+
+        return $finished;
+    }
+
+    private function tell(VolumeRetirement $retirement): void
+    {
+        if ($retirement->storage instanceof Storage) {
+            StorageUpdated::team($retirement->team_id, $retirement->storage);
+        }
+    }
+
+    /**
+     * @param  array<string, array{id: string, name: string, outcome: string, message?: string|null}>  $byName
+     */
+    private function recordCopyOutcomes(Server $server, array $byName): bool
+    {
+        $finished = false;
+        $copies = VolumeCopy::query()
+            ->where('server_id', $server->id)
+            ->where('status', VolumeCopyStatus::Requested->value)
+            ->whereIn('docker_name', array_keys($byName))
+            ->with(['storage', 'server'])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($copies as $copy) {
+            $result = $byName[$copy->docker_name];
+
+            if ($result['id'] !== $copy->volume_public_id) {
+                continue;
+            }
+
+            if (in_array($result['outcome'], ['deleted', 'absent'], true)) {
+                $copy->transitionTo(VolumeCopyStatus::Deleted);
+                $finished = true;
+            } else {
+                $message = isset($result['message']) ? mb_substr($result['message'], 0, 1024) : null;
+
+                if ($copy->message === $message) {
+                    continue;
+                }
+
+                $copy->forceFill(['message' => $message])->save();
+            }
+
+            StorageUpdated::team($copy->team_id, $copy->storage);
         }
 
         return $finished;

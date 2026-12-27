@@ -32,6 +32,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/clientcert"
 	"github.com/vantezzen/launchroom/daemon/internal/config"
 	"github.com/vantezzen/launchroom/daemon/internal/controlplane"
+	"github.com/vantezzen/launchroom/daemon/internal/dbmaint"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/firewall"
 	"github.com/vantezzen/launchroom/daemon/internal/health"
@@ -59,6 +60,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/session"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/staticsite"
+	"github.com/vantezzen/launchroom/daemon/internal/storage"
 	"github.com/vantezzen/launchroom/daemon/internal/tasks"
 	"github.com/vantezzen/launchroom/daemon/internal/traffic"
 	"github.com/vantezzen/launchroom/daemon/internal/waf"
@@ -110,6 +112,7 @@ type daemonRuntime struct {
 	// Host health and disk cleanup (docs/04 §8).
 	collector *hostinfo.Collector
 	cleaner   *cleanup.Cleaner
+	used      *cleanup.UsedImages
 	health    atomic.Pointer[state.HostHealth]
 	// Hardware facts (sent when changed/unacknowledged) and usage metrics
 	// (docs/design/direction.md §7.3, §8.2).
@@ -199,9 +202,10 @@ type daemonRuntime struct {
 	// moby client (updateAPI) reaches it too.
 	hostAPI bool
 	// disk is the latest disk breakdown (HostHealth.disk), measured every
-	// DiskBreakdownInterval; diskAt is when.
+	// DiskBreakdownInterval; diskAt is when, diskOf the volumes declared then.
 	disk   atomic.Pointer[state.DiskBreakdown]
 	diskAt time.Time
+	diskOf map[state.VolumeID]state.HostName
 	// watchdog watches the control plane and sends fallback notifications
 	// (system.watchdog, Report.controlPlane, docs/03 §5).
 	watchdog *watchdog.Watchdog
@@ -210,6 +214,11 @@ type daemonRuntime struct {
 	// static keeps the static sites the edge serves (D149); nil when the
 	// static volume isn't usable here.
 	static *staticsite.Manager
+	// storages are the attached disks and mounts volumes live on (D170); nil
+	// without the feature. storageUnavailable is why they can't be used here
+	// ("" = they can, nil = not known yet).
+	storages           *storage.Manager
+	storageUnavailable atomic.Pointer[state.StorageUnavailable]
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, serverID state.ServerID,
@@ -327,7 +336,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		Mode: firewall.Mode(cfg.Firewall), Backend: d.firewall, Networks: dc.ListNetworks,
 		BuildNetwork: names.BuildkitNetwork, BuildGateway: cfg.BuildSubnet.Addr().Next(), RegistryPort: buildkitd.RegistryPort,
 		AllowPrivate: cfg.FirewallAllowPrivate, MeshInterface: mesh.Interface, Log: log.With("component", "firewall"), Now: rt.now,
-		AmbassadorNetwork: names.AmbassadorNetwork, Mesh: rt.meshRules, Access: rt.access.Rules,
+		AmbassadorNetwork: names.AmbassadorNetwork, Mesh: rt.meshRules, Access: rt.access.Rules, NetworkStorages: rt.blockedStorages,
 		ImportNetwork: names.ImportNetwork, ImportGateway: cfg.ImportSubnet.Addr().Next(), ImportRelayPort: importrelay.Port,
 		BrowserNetwork: names.BrowserNetwork, BrowserGateway: browser.Gateway(cfg.BrowserSubnet).Addr(), BrowserProxyPort: browser.ProxyPort,
 	})
@@ -346,6 +355,11 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.addFeatures(rt.screenshotFeatures)
 	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{OnChange: rt.kickReconcile, OnProbe: rt.kickReport})
 	rt.sealingKey = priv
+	rt.setupStorages()
+	recStorages := reconcile.Storages(nil)
+	if rt.storages != nil {
+		recStorages = rt.storages
+	}
 	rt.rec = reconcile.New(reconcile.Options{
 		ServerID: serverID, Docker: dc, Policy: pol, Health: rt.monitor, Ports: rt.ports, Ingress: ingress,
 		EnvHashKey: docker.EnvHashKey(priv.Bytes()),
@@ -368,6 +382,8 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		// Exits while launchroomd was down are reported once (docs/03 §9).
 		MarksFile:   filepath.Join(cfg.DataDir, "lifecycle.json"),
 		Hibernation: rt.hib,
+		Storages:    recStorages,
+		Kick:        rt.kickReconcile,
 		Log:         log.With("component", "reconcile"),
 	})
 	if rt.static != nil {
@@ -636,6 +652,9 @@ func (rt *daemonRuntime) kickReport()    { notify(rt.reportKick) }
 // now; then the reconciler runs.
 func (rt *daemonRuntime) newState() {
 	if cur := rt.store.Current(); cur != nil {
+		if rt.storages != nil {
+			rt.storages.NodeStateChanged()
+		}
 		rt.rec.AbandonPulls(cur.State)
 	}
 	rt.kickReconcile()
@@ -741,6 +760,9 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 		start(func() { rt.clientCert.Run(ctx) })
 	}
 	start(func() { rt.runtimeLoop(ctx) })
+	if rt.storages != nil {
+		start(func() { rt.storages.Run(ctx) })
+	}
 	start(func() { rt.watchLoop(ctx) })
 	start(func() { rt.registryCheck.Run(ctx) })
 	start(func() { rt.self.Run(ctx) })
@@ -990,6 +1012,7 @@ func (rt *daemonRuntime) buildReport(ctx context.Context) *state.Report {
 	if version == 0 && rejected == nil {
 		return nil
 	}
+	storages := rt.storageReport(ctx) // before the features: it settles one of them
 	return &state.Report{
 		TypeMeta:        state.NewTypeMeta(state.KindReport),
 		ServerID:        rt.serverID,
@@ -1012,6 +1035,7 @@ func (rt *daemonRuntime) buildReport(ctx context.Context) *state.Report {
 		HibernationEvents: rt.hib.PendingEvents(),
 		StaticSites:       rt.staticStatus(),
 		BucketMirrors:     rt.bucketMirrorStatus(),
+		Storage:           storages,
 	}
 }
 
@@ -1133,7 +1157,9 @@ const (
 
 func (rt *daemonRuntime) setupHealth(dc docker.Client) {
 	host, _ := dc.(docker.HostOps)
+	rt.used = cleanup.NewUsedImages(filepath.Join(rt.cfg.DataDir, "used-images.json"), rt.now, rt.log.With("component", "cleanup"))
 	rt.cleaner = cleanup.New(cleanup.Options{
+		Used:   rt.used,
 		Docker: dc, Host: host, RegistryPrefix: registry.DefaultAddress + "/",
 		DesiredImages: rt.desiredImages, PruneBuildCache: rt.buildCachePrune,
 		LeftoverPrefixes: []string{session.RecoveryPrefix},
@@ -1143,8 +1169,9 @@ func (rt *daemonRuntime) setupHealth(dc docker.Client) {
 		DataDir: rt.cfg.DataDir, Docker: host, BuildCacheMB: rt.buildCacheMB, ClockSkew: rt.client.ClockSkew, Now: rt.now,
 	})
 	stats, _ := dc.(docker.StatsOps)
+	own, _ := dc.(docker.OwnOps)
 	rt.metrics = metrics.New(metrics.Options{
-		Disk: hostinfo.DockerDisk(host, rt.cfg.DataDir), Containers: dc, Stats: stats,
+		Disk: hostinfo.DockerDisk(host, rt.cfg.DataDir), Containers: dc, Stats: stats, Own: own,
 		OnMinute: rt.kickReport, Now: rt.now, Log: rt.log.With("component", "metrics"),
 	})
 }
@@ -1278,24 +1305,44 @@ func (rt *daemonRuntime) healthLoop(ctx context.Context) {
 	}
 }
 
+// newVolumeGap: a volume that is new since the last measurement is measured
+// after this long. Moving one needs its size.
+const newVolumeGap = 2 * time.Minute
+
+func diskDue(since time.Duration, declared, measured map[state.VolumeID]state.HostName) bool {
+	if measured == nil || since >= hostinfo.DiskBreakdownInterval {
+		return true
+	}
+	if since < newVolumeGap {
+		return false
+	}
+	for id, name := range declared {
+		if measured[id] != name {
+			return true
+		}
+	}
+	return false
+}
+
 // measureDisk measures the disk breakdown when it is due: this server's
 // volumes by size through Docker's disk usage, and the WAL backlog.
 func (rt *daemonRuntime) measureDisk(ctx context.Context) {
 	now := rt.now()
-	if !rt.hostAPI || !rt.diskAt.IsZero() && now.Sub(rt.diskAt) < hostinfo.DiskBreakdownInterval {
+	declared := map[state.VolumeID]state.HostName{}
+	if cur := rt.store.Current(); cur != nil {
+		for _, v := range cur.State.Volumes {
+			declared[v.ID] = v.Name
+		}
+	}
+	if !rt.hostAPI || !diskDue(now.Sub(rt.diskAt), declared, rt.diskOf) {
 		return
 	}
 	api := rt.updateAPI()
 	if api == nil {
 		return
 	}
-	rt.diskAt = now
-	in := hostinfo.DiskBreakdownInput{Now: now, WalPendingSegments: -1}
-	if cur := rt.store.Current(); cur != nil {
-		for _, v := range cur.State.Volumes {
-			in.Declared = append(in.Declared, v.ID)
-		}
-	}
+	rt.diskAt, rt.diskOf = now, declared
+	in := hostinfo.DiskBreakdownInput{Now: now, WalPendingSegments: -1, Declared: declared}
 	if st := rt.walArchiveStatus(); len(st) > 0 {
 		in.WalPendingSegments = 0
 		for _, s := range st {
@@ -1310,7 +1357,7 @@ func (rt *daemonRuntime) measureDisk(ctx context.Context) {
 func (rt *daemonRuntime) collectHealth(ctx context.Context) *state.HostHealth {
 	h := rt.collector.Collect(ctx)
 	h.Cleanup = rt.cleaner.Last()
-	h.Disk = rt.disk.Load()
+	h.Disk = rt.withStorageVolumes(rt.disk.Load())
 	h.Firewall = rt.firewall.Status()
 	// Read-only, from the host's process list (D164).
 	h.Hardening = hostinfo.Hardening(ctx, hostinfo.HardeningOptions{Engine: rt.docker.Info, Mac: rt.cfg.HostOS == state.HostDarwin})
@@ -1344,8 +1391,8 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 		state.TaskLogs: logship.TaskHandler(rt.docker, rt.client),
 		state.TaskRunOnce: tasks.RunOnceHandler(tasks.RunOnceOptions{
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, Docker: rt.docker, Client: rt.client,
-			Policy: rt.policy, Forget: rt.tokens.Forget, Networks: rt.networks,
-			Ports: rt.ports, NodeState: rt.verifiedState,
+			Policy: rt.policy, Forget: rt.tokens.Forget, ImageUsed: rt.used.Mark, Networks: rt.networks,
+			Ports: rt.ports, NodeState: rt.verifiedState, VolumeReady: rt.volumeReady(),
 		}),
 	}
 	if rt.builder != nil {
@@ -1374,6 +1421,12 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	h[state.TaskServerTest] = servertest.New(servertest.Options{
 		Dir: rt.cfg.DataDir, Free: freeBytes, Now: rt.now, Log: rt.log.With("component", "servertest"),
 	}).Handler()
+	rt.addStorageHandlers(h)
+	if d, ok := rt.docker.(dbmaint.Docker); ok {
+		h[state.TaskDbMaintenance] = dbmaint.Handler(dbmaint.Options{
+			Docker: d, Env: rt.workloadEnv, HostFree: rt.databaseFree, Now: rt.now, Log: rt.log.With("component", "dbmaint"),
+		})
+	}
 	if d, ok := rt.docker.(inspect.Docker); ok {
 		h[state.TaskInspectContainer] = inspect.Handler(inspect.Options{
 			Docker: d, Workload: rt.workloadSpec, Now: rt.now,

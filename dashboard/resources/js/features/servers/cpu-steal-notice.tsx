@@ -45,9 +45,9 @@ export function CpuStealNotice({
                 <p className="max-w-[65ch] type-small text-muted-foreground">
                     The machine behind this server is shared, and over the last
                     hour its other guests used CPU time this server needed. Apps
-                    run slower than the plan promises. Ask the provider to move
-                    the server to a less busy host, or move your services to
-                    another server.
+                    run slower as a result. Ask the provider to move the server
+                    to a less busy host, or move your services to another
+                    server.
                 </p>
                 <div className="pt-1">
                     <LearnMore

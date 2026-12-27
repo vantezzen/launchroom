@@ -7,11 +7,15 @@ namespace App\Services\NodeStates;
 use App\Data\Protocol\V1\StaticSiteSpec;
 use App\Data\Services\DeploySettings;
 use App\Data\Services\ScheduleSettings;
+use App\Enums\Storage\ClaimMode;
+use App\Enums\Storage\StorageKind;
 use App\Support\Cron\CronGrammar;
 use App\Support\Images\RegistryLayout;
 use App\Support\Ingress\RouteRules;
 use App\Support\Protocol\Grammar;
 use App\Support\Protocol\Limits;
+use App\Support\Protocol\NfsAddress;
+use App\Support\Protocol\StorageMounts;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
 use Opis\JsonSchema\Validator;
@@ -157,6 +161,7 @@ final class NodeStateValidator
             }
         }
 
+        $storages = $this->storages($this->list($doc['storages'] ?? []));
         $volIds = [];
         $volNames = [];
         /** @var array<string, string> $volServices shared volumes (D73): volume id => the service it belongs to */
@@ -178,10 +183,18 @@ final class NodeStateValidator
                 $volServices[$id] = $volume['service'];
             }
 
+            if (isset($volume['storage']) && ! isset($storages[$this->str($volume['storage'])])) {
+                $this->add("volumes[{$i}].storage", 'references an unknown storage');
+            }
+
             if (! str_starts_with($name, Grammar::VOLUME_PREFIX)) {
                 $this->add("volumes[{$i}].name", "volume {$name} is not a workload volume (".Grammar::VOLUME_PREFIX.'…)');
             }
         }
+
+        $this->claims($doc, $volumes, $volNames, $storages);
+        $this->sharedClaims($volumes, $workloads);
+        $this->at = null;
 
         $wlIds = [];
         $meshPorts = [];
@@ -359,7 +372,10 @@ final class NodeStateValidator
             $id = $this->str($delete['id'] ?? null);
             $name = $this->str($delete['name'] ?? null);
 
-            if (isset($volIds[$id]) || isset($volNames[$name])) {
+            // An old copy shares the id of the volume in use, never its name (D170).
+            $copy = ($delete['copy'] ?? false) === true;
+
+            if ((isset($volIds[$id]) && ! $copy) || isset($volNames[$name])) {
                 $this->add("deleteVolumes[{$i}]", "volume {$id} is still declared in volumes");
             }
 
@@ -367,7 +383,14 @@ final class NodeStateValidator
                 $this->add("deleteVolumes[{$i}].name", "volume {$name} is not a workload volume (".Grammar::VOLUME_PREFIX.'…)');
             }
 
-            $this->unique('deleteVolumes.id', $i, $id, $deleteIds);
+            if (isset($delete['storage']) && ! isset($storages[$this->str($delete['storage'])])) {
+                $this->add("deleteVolumes[{$i}].storage", 'references an unknown storage');
+            }
+
+            if (! $copy) {
+                $this->unique('deleteVolumes.id', $i, $id, $deleteIds);
+            }
+
             $this->unique('deleteVolumes.name', $i, $name, $deleteNames);
         }
 
@@ -375,6 +398,210 @@ final class NodeStateValidator
 
         if (is_array($doc['hibernation'] ?? null)) {
             $this->hibernation($this->list($doc['hibernation']['groups'] ?? []), $workloads, $routes);
+        }
+    }
+
+    /**
+     * The storages of the server (D170), as Go's StorageSpec.validate.
+     *
+     * @param  list<array<array-key, mixed>>  $storages
+     * @return array<string, true> the declared ids
+     */
+    private function storages(array $storages): array
+    {
+        $ids = [];
+        $uuids = [];
+        $mounts = [];
+        $shares = [];
+
+        foreach ($storages as $i => $storage) {
+            $this->at = ['storages', $i];
+            $uuid = $this->str($storage['uuid'] ?? null);
+            $mount = $this->str($storage['mountPoint'] ?? null);
+            $disk = ($storage['kind'] ?? null) === StorageKind::Disk->value;
+            $nfs = ($storage['kind'] ?? null) === StorageKind::Nfs->value;
+            $this->unique('storages.id', $i, $this->str($storage['id'] ?? null), $ids);
+
+            if ($disk && $uuid === '') {
+                $this->add("storages[{$i}].uuid", 'is required for kind disk');
+            }
+
+            if (! $disk && $uuid !== '') {
+                $this->add("storages[{$i}].uuid", 'is only valid for kind disk');
+            }
+
+            if (($disk || $nfs) && $mount !== '') {
+                $this->add("storages[{$i}].mountPoint", 'is only valid for kind mount');
+            }
+
+            if (! $disk && ! $nfs && ! StorageMounts::allowed($mount)) {
+                $this->add("storages[{$i}].mountPoint", 'is not a mount point a storage may use');
+            }
+
+            if ($disk && ! in_array($storage['filesystem'] ?? null, StorageMounts::DISK_FILESYSTEMS, true)) {
+                $this->add("storages[{$i}].filesystem", 'must be ext4, xfs or btrfs for kind disk');
+            }
+
+            foreach ($nfs ? [] : ['host', 'port', 'allowPublic', 'exportPath', 'nfsVersion'] as $field) {
+                if (isset($storage[$field])) {
+                    $this->add("storages[{$i}].{$field}", 'is only valid for kind nfs');
+                }
+            }
+
+            if ($nfs) {
+                $host = $this->str($storage['host'] ?? null);
+                $path = $this->str($storage['exportPath'] ?? null);
+
+                if (! NfsAddress::validHost($host)) {
+                    $this->add("storages[{$i}].host", 'is not an address network storage may have');
+                }
+
+                if (! NfsAddress::validPath($path)) {
+                    $this->add("storages[{$i}].exportPath", 'is not a folder an NFS server can share');
+                }
+
+                if (! isset($storage['port'], $storage['nfsVersion'])) {
+                    $this->add("storages[{$i}].port", 'and nfsVersion are required for kind nfs');
+                }
+
+                if (($storage['filesystem'] ?? null) !== NfsAddress::FILESYSTEM) {
+                    $this->add("storages[{$i}].filesystem", 'must be nfs4 for kind nfs');
+                }
+
+                $this->unique('storages.host', count($shares), $host.' '.(is_int($storage['port'] ?? null) ? $storage['port'] : 0).' '.$path, $shares);
+            }
+
+            if ($uuid !== '') {
+                $this->unique('storages.uuid', $i, $uuid, $uuids);
+            }
+
+            if ($mount !== '') {
+                $this->unique('storages.mountPoint', $i, $mount, $mounts);
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Who may use the data on shared storage (docs/03 §14.5, §14.8).
+     *
+     * @param  array<array-key, mixed>  $doc
+     * @param  list<array<array-key, mixed>>  $volumes
+     * @param  array<string, true>  $declaredNames
+     * @param  array<string, true>  $storages
+     */
+    private function claims(array $doc, array $volumes, array $declaredNames, array $storages): void
+    {
+        $self = $this->str($doc['serverId'] ?? null);
+        $declared = [];
+
+        foreach ($volumes as $i => $volume) {
+            $declared[$this->str($volume['id'] ?? null)] = true;
+            $claim = $volume['claim'] ?? null;
+
+            if (! is_array($claim)) {
+                continue;
+            }
+
+            $this->at = ['volumes', $i];
+            $p = "volumes[{$i}].claim";
+            $shared = ($claim['mode'] ?? null) === ClaimMode::Shared->value;
+
+            if (! isset($volume['storage'])) {
+                $this->add($p, 'needs a storage');
+            }
+
+            if (isset($claim['takeoverFrom'])) {
+                if ($claim['takeoverFrom'] === $self) {
+                    $this->add("{$p}.takeoverFrom", 'is this server');
+                }
+
+                if ($shared) {
+                    $this->add("{$p}.takeoverFrom", 'is not valid with mode shared');
+                }
+            }
+
+            if ($shared && ($claim['database'] ?? false) === true) {
+                $this->add("{$p}.database", 'is not valid with mode shared');
+            }
+        }
+
+        $this->at = null;
+        $gone = [];
+
+        foreach ($this->strings($doc['goneServers'] ?? []) as $i => $id) {
+            if ($id === $self) {
+                $this->add("goneServers[{$i}]", 'is this server');
+            }
+
+            $this->unique('goneServers', $i, $id, $gone);
+        }
+
+        $names = [];
+
+        foreach ($this->list($doc['takenOver'] ?? []) as $i => $taken) {
+            $this->at = ['takenOver', $i];
+            $name = $this->str($taken['name'] ?? null);
+
+            if (isset($declared[$this->str($taken['volume'] ?? null)]) || isset($declaredNames[$name])) {
+                $this->add("takenOver[{$i}].volume", 'is still declared on this server');
+            }
+
+            if (! isset($storages[$this->str($taken['storage'] ?? null)])) {
+                $this->add("takenOver[{$i}].storage", 'references an unknown storage');
+            }
+
+            if ($this->str($taken['by'] ?? null) === $self) {
+                $this->add("takenOver[{$i}].by", 'is this server');
+            }
+
+            $this->unique('takenOver.name', $i, $name, $names);
+        }
+
+        $this->at = null;
+    }
+
+    /**
+     * Only an app's volume may be used by several servers: a database or a
+     * Bucket expects to be the only writer of its files (docs/03 §14.5).
+     *
+     * @param  list<array<array-key, mixed>>  $volumes
+     * @param  list<array<array-key, mixed>>  $workloads
+     */
+    private function sharedClaims(array $volumes, array $workloads): void
+    {
+        $shared = [];
+
+        foreach ($volumes as $i => $volume) {
+            if (is_array($volume['claim'] ?? null) && ($volume['claim']['mode'] ?? null) === ClaimMode::Shared->value) {
+                $shared[$this->str($volume['id'] ?? null)] = $i;
+            }
+        }
+
+        if ($shared === []) {
+            return;
+        }
+
+        foreach ($workloads as $workload) {
+            $what = match (true) {
+                isset($workload['buckets']) => 'Bucket',
+                isset($workload['walArchive']), isset($workload['meilisearch']), is_array($workload['stop'] ?? null) && ($workload['stop']['noInit'] ?? false) === true => 'database',
+                default => null,
+            };
+
+            if ($what === null) {
+                continue;
+            }
+
+            foreach ($this->list($workload['mounts'] ?? []) as $mount) {
+                $i = $shared[$this->str($mount['volume'] ?? null)] ?? null;
+
+                if ($i !== null) {
+                    $this->at = ['volumes', $i];
+                    $this->add("volumes[{$i}].claim.mode", "can't be shared: workload {$this->str($workload['id'] ?? null)} is a {$what}");
+                }
+            }
         }
     }
 

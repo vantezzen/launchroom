@@ -37,7 +37,7 @@ export type AttentionItem = {
 };
 
 type AttentionSummaryProps = {
-    /** The group's name: "Needs you". */
+    /** The group's name: "Needs attention". */
     title: string;
     /** The most urgent first; the component shows the first `limit`. */
     items: AttentionItem[];

@@ -9,7 +9,7 @@ use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
- * Settings → Source → "Where the files live" of a Bucket service (D150):
+ * Settings → Source → "Storage location" of a Bucket service (D150):
  * this environment's backing, the others in one line, and what the viewer
  * may do.
  */

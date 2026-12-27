@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
  * baseline, so any two devices line up. Decorative: names and status are
  * always written next to it.
  */
-export type DeviceRender = 'server' | 'tower' | 'mac' | 'nuc' | 'nas' | 'raspberry-pi' | 'laptop';
+export type DeviceRender = 'server' | 'tower' | 'mac' | 'nuc' | 'nas' | 'raspberry-pi' | 'laptop' | 'disk';
 export type DeviceState = 'online' | 'busy' | 'off';
 
 const LED: Record<DeviceState, string> = {

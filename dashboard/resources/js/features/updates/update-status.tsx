@@ -570,7 +570,7 @@ export function UpdateHero(
                 ) : (
                     <div className="flex flex-col gap-3">
                         <h3 className="type-label text-muted-foreground">
-                            What happens
+                            Steps
                         </h3>
                         <Plan
                             version={available.version}
@@ -604,7 +604,7 @@ function stalledFooter(
         update.status === 'pending'
             ? 'launchroom’s background worker hasn’t started it.'
             : update.status === 'backing_up'
-              ? 'The backup before the update stopped reporting progress. launchroom starts it again by itself if its worker stopped.'
+              ? 'The backup before the update stopped reporting progress. launchroom starts it again automatically if its worker stopped.'
               : 'The dashboard’s server hasn’t started installing it. It may be offline.';
 
     return update.canCancel
@@ -672,13 +672,13 @@ export function UpdateAttention({
           ]
         : rolledBack
           ? [
-                `You don’t need to fix anything. Everything is as it was before the update${window ? ` (dashboard changes made between ${window} were undone)` : ''}.`,
+                `Everything is as it was before the update${window ? ` (dashboard changes made between ${window} were undone)` : ''}.`,
                 'Read the release notes for known issues, then try again. A release that failed is never installed automatically.',
             ]
           : backupFailed
             ? [
                   <>
-                      Check the backup storage in{' '}
+                      Check the backup destination in{' '}
                       <Link
                           href={backupSettings()}
                           className="text-signal underline-offset-4 hover:underline"
@@ -798,7 +798,7 @@ export function UpdateAttention({
                 </div>
                 <div className="flex flex-col gap-2">
                     <h3 className="type-label text-muted-foreground">
-                        What you can do
+                        Next steps
                     </h3>
                     <ul className="flex flex-col gap-2">
                         {todo.map((line, index) => (
@@ -814,9 +814,7 @@ export function UpdateAttention({
                 </div>
             </HeroCard>
             <div className="flex flex-col gap-2">
-                <h3 className="type-label text-muted-foreground">
-                    What happened
-                </h3>
+                <h3 className="type-label text-muted-foreground">Details</h3>
                 <StepList
                     steps={updateSteps(update, fleetUpdate, serverCount)}
                 />

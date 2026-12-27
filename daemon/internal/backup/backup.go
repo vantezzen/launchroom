@@ -46,6 +46,13 @@ type Options struct {
 	ServerID string
 	// Volumes enables volume backups and restores (nil: unsupported).
 	Volumes VolumeDocker
+	// Declared finds a volume through the verified NodeState (D170).
+	Declared docker.DeclaredVolumes
+	// Storages is the server's storages (nil: every volume is on Docker's disk).
+	Storages Storages
+	// Attributes reads and sets extended attributes (nil: volumes are
+	// backed up and restored without them).
+	Attributes Attributes
 	// VolumeIdleTimeout bounds how long a volume restore waits for the
 	// containers using the volume to go away (default 10 minutes).
 	VolumeIdleTimeout time.Duration
@@ -64,6 +71,10 @@ type Options struct {
 	Workload func(state.WorkloadID) (WorkloadRuntime, error)
 	// Transfers fetches uploads and stores exports (nil: imports and exports unsupported).
 	Transfers transfer.Client
+	// Streams is the dashboard side of copies between servers (D170; nil:
+	// unsupported). They need Attributes as well.
+	Streams     transfer.StreamClient
+	StreamTimes transfer.Times
 	// TransferDir holds fetched uploads (default DataDir/transfers).
 	TransferDir string
 	// Free returns the free bytes of a path's filesystem (default: statfs).
@@ -287,9 +298,10 @@ func (e *Engine) Backup(ctx context.Context, spec *state.BackupSpec, creds Crede
 	}
 	size := counted.n.Load()
 	logf("Snapshot %s stored (%s, %s added)", summary.SnapshotID[:8], humanBytes(size), humanBytes(summary.DataAdded))
+	live := e.liveBytes(ctx, spec.Target.Workload)
 	tr.stored(size, summary.SnapshotID, summary.DataAdded)
 	return &state.BackupResult{
-		SnapshotID: snap, SizeBytes: size, AddedBytes: max(summary.DataAdded, 0),
+		SnapshotID: snap, SizeBytes: size, AddedBytes: max(summary.DataAdded, 0), LiveBytes: live,
 		DurationMs: e.o.Now().Sub(start).Milliseconds(),
 	}, nil
 }

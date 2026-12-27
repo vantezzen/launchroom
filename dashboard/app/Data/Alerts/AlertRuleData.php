@@ -10,7 +10,7 @@ use App\Models\Alerts\Alert;
 use Spatie\LaravelData\Data;
 
 /**
- * One row of "What we tell you about" with its bounds and, when the rule
+ * One row of "Alert rules" with its bounds and, when the rule
  * has fired for the team, its latest alert ("Last alert 3 days ago").
  */
 final class AlertRuleData extends Data

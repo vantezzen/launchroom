@@ -49,7 +49,7 @@ It checks Docker, the disk, memory, every launchroom service, the database, the 
 
 ## Common causes
 
-- **The disk is full.** `./launchroom doctor --fix free-disk` removes launchroom's own leftovers. If that isn't enough, delete files you don't need or grow the disk.
+- **The disk is full.** The doctor lists what takes the space, with the service each volume belongs to. When launchroom has leftovers of its own, it offers `--fix free-disk` and says how much that frees. If a database is the cause, delete rows you don't need and [clean it up](/docs/databases/managed-databases#clean-up-a-postgresql-database), or grow the disk.
 - **A service stopped.** `--fix start:<service>` starts it again.
 - **A service hangs.** `--fix restart:<service>` restarts the dashboard, horizon, reverb, scheduler, mcp, zot or headscale. The database and the cache are never restarted this way.
 - **The cache can't load its file after a full disk or a hard stop.** `--fix repair-valkey-aof` copies the file aside, repairs it and starts the cache.
@@ -66,7 +66,7 @@ In launchroomd's folder on that server:
 docker compose run --rm launchroomd doctor
 ```
 
-It shows whether the server reaches the dashboard, whether its clock is right, and checks its disk, memory and crashing containers. The only fix there is `--fix free-disk`.
+It shows whether the server reaches the dashboard, whether its clock is right, and checks its disk, memory and crashing containers. The only fix there is `--fix free-disk`, offered when there is something to remove.
 
 ## Ask for help
 
@@ -84,9 +84,9 @@ This writes a support file to `data/doctor/` with the doctor's report, container
 - background jobs: waiting work, failed jobs of the last day, the scheduler
 - disk, database, cache and registry sizes
 - the control-plane backup and the dashboard's certificate
-- every doctor check that needs a look, with the `./launchroom doctor --fix …` command
+- every doctor check that needs attention, with the `./launchroom doctor --fix …` command
 
-The alerts **launchroom itself has trouble** and **Background work falls behind** cover the same problems while the dashboard is up. See [Alerts](/docs/observability/alerts).
+The alerts **launchroom’s own services fail** and **Background work falls behind** cover the same problems while the dashboard is up. See [Alerts](/docs/observability/alerts).
 
 ## Commands
 
@@ -114,9 +114,26 @@ The doctor exits with 1 when a check failed. Before it starts, the helper checks
 | `restart-workers` | Lets the background workers finish their jobs and start again |
 | `update-rollback` | Finishes a rollback that failed half-way |
 | `repair-valkey-aof` | Copies the cache's file to `data/valkey/`, repairs it and starts the cache |
-| `free-disk` | Removes launchroom's own leftovers. Keeps the database dump while a failed rollback still needs it |
+| `free-disk` | Removes launchroom's own leftovers. Offered only when there are some. Keeps the database dump while a failed rollback still needs it |
 
 The doctor runs in a one-off container with access to the host's Docker and a read-only view of the host's files, so it needs root or membership in the `docker` group, like the installer.
+
+### ./launchroom ps
+
+Shows what runs on this server, busiest first: project, environment, service, CPU in cores, memory and the container's name. launchroom's own parts are listed too, for example web traffic (Caddy). Use it to find out which service a container belongs to.
+
+### ./launchroom console NAME
+
+```sh
+./launchroom console umami-db
+./launchroom console analytics/production/umami-db --db
+```
+
+Opens a shell in the container of a service on this server, as the container's own user. `NAME` is a service, `project/service`, `project/environment/service` or a container name from `./launchroom ps`. When several match, it lists them and opens nothing. Put a name that starts with a dash after `--`.
+
+`--db` opens the database's own client instead, signed in: `psql`, `mysql` or `mariadb`, `redis-cli` or `valkey-cli`, `mongosh`, or `clickhouse-client`.
+
+These sessions aren't recorded in the audit log. While the dashboard works, the **Console** and **Data** tabs do the same with a record. Both commands need the dashboard's container to look up names; without it, `ps` shows container names only.
 
 ### ./launchroom update
 

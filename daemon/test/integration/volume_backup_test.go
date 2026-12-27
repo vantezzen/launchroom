@@ -165,6 +165,7 @@ func TestVolumeBackupAndRestoreThroughRestic(t *testing.T) {
 		t.Fatal("restic not found next to the test binary (make test-daemon-integration fetches it)")
 	}
 	eng := backup.New(backup.Options{
+		Declared:     declaredByLabel(e.engine),
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: e.engine,
 		ServerID: string(e.serverID), Volumes: e.engine, VolumeIdleTimeout: 30 * time.Second, PollEvery: 500 * time.Millisecond,
 	})
@@ -206,7 +207,7 @@ func TestVolumeBackupAndRestoreThroughRestic(t *testing.T) {
 	restore := &state.RestoreSpec{Kind: state.BackupVolume, Snapshot: res.SnapshotID, Mode: state.RestoreInPlace, Target: state.BackupTarget{Volume: volID}, Destination: dest}
 
 	// The service still uses the volume: the restore waits, then gives up.
-	short := backup.New(backup.Options{ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: e.engine,
+	short := backup.New(backup.Options{Declared: declaredByLabel(e.engine), ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: e.engine,
 		ServerID: string(e.serverID), Volumes: e.engine, VolumeIdleTimeout: 2 * time.Second, PollEvery: 500 * time.Millisecond})
 	if _, err := short.Restore(ctx, restore, creds, logf); err == nil || !strings.Contains(err.Error(), "still used") {
 		t.Fatalf("restore with a running service: %v", err)

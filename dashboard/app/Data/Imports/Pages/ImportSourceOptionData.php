@@ -15,7 +15,7 @@ use Spatie\LaravelData\Data;
 final class ImportSourceOptionData extends Data
 {
     /**
-     * @param  list<string>  $scopes  "What launchroom can do with it": read-only rows, one sentence each
+     * @param  list<string>  $scopes  "Permissions": read-only rows, one sentence each
      */
     public function __construct(
         public ImportSourceKind $kind,

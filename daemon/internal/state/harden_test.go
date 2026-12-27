@@ -58,7 +58,7 @@ func TestReportRejectionAndVolumeDeletions(t *testing.T) {
 	r.VolumeDeletions = append(r.VolumeDeletions, r.VolumeDeletions[0])
 	r.VolumeDeletions[1].Outcome = "gone"
 	err := r.Validate()
-	if err == nil || !strings.Contains(err.Error(), "stateRejected.error") || !strings.Contains(err.Error(), "volumeDeletions.id") || !strings.Contains(err.Error(), "outcome") {
+	if err == nil || !strings.Contains(err.Error(), "stateRejected.error") || !strings.Contains(err.Error(), "volumeDeletions.name") || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("%v", err)
 	}
 }

@@ -12,6 +12,7 @@ use App\Actions\Moves\StopMoveItem;
 use App\Data\Moves\RetireMovedServerData;
 use App\Data\Moves\ServerMoveTargetData;
 use App\Data\Moves\StartServerMoveData;
+use App\Data\Storage\StorageStepInput;
 use App\Http\Controllers\Controller;
 use App\Http\Routing\RouteScope;
 use App\Http\Toast;
@@ -20,7 +21,9 @@ use App\Models\Moves\ServerMoveItem;
 use App\Models\Server;
 use App\Models\User;
 use App\Queries\ServerMovePage;
+use App\Queries\Storage\StorageSteps;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +41,7 @@ final class ServerMoveController extends Controller
     {
         Gate::authorize('move', $server);
 
-        return Inertia::render('servers/move', $page->for($server, $user, $data->target));
+        return Inertia::render('servers/move', $page->for($server, $user, $data->target, $data->later));
     }
 
     public function store(Request $request, Server $server, StartServerMoveData $data, #[CurrentUser] User $user, StartServerMove $start): RedirectResponse
@@ -46,10 +49,18 @@ final class ServerMoveController extends Controller
         Gate::authorize('move', $server);
         $target = $server->onlineTeammate($data->target, 'target');
 
-        $start->handle($server, $target, $data->backupFirst, $user, $this->auditActor($request, $user), confirmation: $data->confirmation);
+        $start->handle($server, $target, $data->backupFirst, $user, $this->auditActor($request, $user), confirmation: $data->confirmation, places: $data->places, confirmed: $data->confirmed, acceptImages: $data->acceptImages);
         Toast::success("Moving {$server->name} to {$target->name}.");
 
         return to_route('servers.move', $server);
+    }
+
+    /** Where the data goes on the target (D170). */
+    public function storage(Server $server, StorageStepInput $input, #[CurrentUser] User $user, StorageSteps $steps): JsonResponse
+    {
+        Gate::authorize('move', $server);
+
+        return response()->json($steps->move($server, $server->onlineTeammate((string) $input->target, 'target'), $input->places, $user));
     }
 
     public function retry(Request $request, Server $server, ServerMove $move, ServerMoveItem $item, #[CurrentUser] User $user, RetryMoveItem $retry): RedirectResponse

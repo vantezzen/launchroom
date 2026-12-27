@@ -94,6 +94,7 @@ launchroomd dials out to the dashboard, verifies and persists the signed NodeSta
 | `LR_BROWSER_SUBNET` | | `10.232.3.0/24` | the site preview browser's network `lr-system-browser` (D166) |
 | `LR_BROWSER_ALLOW_LOCAL` | | `off` | `on` lets site preview captures reach loopback and private addresses and accept any certificate (dev fake servers only, D166) |
 | `LR_LINK_PROBE` | | `on` | `off`: no link probe listener and no measurements, whatever the NodeState says |
+| `LR_STORAGE_LOOP_DISKS` | | | Development builds only, a released launchroomd ignores it: a folder. The server's disks are then only the loop disks whose files lie in it (`make dev-disk`) |
 | `LR_INTERACTIVE_SESSIONS` | | `on` | `on`, `console`, `data` or `off` (local policy for D35 sessions) |
 | `LR_DATA_TRANSFERS` | | `on` | `off`: no data imports or exports here (D55) |
 | `LR_REMOTE_ACCESS` | | `on` | `on`, `off` or a list of `ssh`, `database`, `volume` (temporary remote access, docs/09 R39) |

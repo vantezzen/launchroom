@@ -71,7 +71,7 @@ final readonly class CanvasGraph
 
         $instances = ServiceInstance::query()
             ->where('environment_id', $environment->id)
-            ->with(['service.parent', 'domains', 'volumes', 'activeDeployment'])
+            ->with(['service.parent', 'domains', 'volumes.storage', 'activeDeployment'])
             ->orderBy('id')
             ->get();
         // Only Buckets can have a standby copy (D160): no query for environments without one.
@@ -126,6 +126,8 @@ final readonly class CanvasGraph
                 privateAddress: $instance->deploy->port === null || $instance->storage_provider !== null ? null : ($service->kind->isWeb() ? 'http://' : '').$service->slug.':'.$instance->deploy->port,
                 replicas: $instance->scaling->replicas,
                 volume: $instance->volumes->first()?->mount_path,
+                // Volumes of other services are nodes of their own and say it there.
+                disk: $service->kind === ServiceKind::Database ? $instance->volumes->first()?->storage?->name : null,
                 server: $this->servers($workloads),
                 staged: $this->stagedEffect($changes, $service->public_id),
                 removed: $instance->removed_at !== null,
@@ -422,7 +424,7 @@ final readonly class CanvasGraph
         $applied = $environment->lastAppliedRevision?->spec;
         $volumes = Volume::query()
             ->whereIn('service_instance_id', $apps->modelKeys())
-            ->with(['server:id,name', 'mounts'])
+            ->with(['server:id,name', 'storage:id,name', 'mounts'])
             ->orderBy('id')
             ->get();
         // The size its server measured last (disk breakdown); `size_bytes` is only a fallback.
@@ -474,8 +476,9 @@ final readonly class CanvasGraph
                 ownerId: $ownerId,
                 mountPath: $volume->mount_path,
                 sizeBytes: $sizes[$volume->public_id] ?? $volume->size_bytes,
-                server: $volume->server?->name,
-                staged: $volume->server_id === null,
+                server: $volume->serverNames(),
+                storage: $volume->storage?->name,
+                staged: ! $volume->isPlaced(),
                 removing: $volume->removed_at !== null,
                 mounts: $mounts,
                 position: $position === null ? null : new CanvasPositionData((float) $position['x'], (float) $position['y']),

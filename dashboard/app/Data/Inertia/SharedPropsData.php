@@ -46,6 +46,8 @@ final class SharedPropsData extends Data
         public int $securityActionNeeded,
         /** Firing alerts of the current team: the sidebar Activity count (docs/08 §1). */
         public int $openAlertCount,
+        /** Storages that are gone or on two servers: the sidebar's Storage count (D170). */
+        public int $storageAttention,
         /** The servers' line under the team name (design-system §13.2); null without access. */
         public ?FleetStatusData $fleet,
         /** A release is ready (instance owners, cached check only). */

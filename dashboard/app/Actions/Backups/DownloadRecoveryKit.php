@@ -33,7 +33,7 @@ final readonly class DownloadRecoveryKit
         $settings = InstanceSettings::current();
 
         if (! $destination instanceof BackupDestination) {
-            throw DomainRuleViolation::on('destination', 'Add the control-plane backup destination first.');
+            throw DomainRuleViolation::on('destination', 'Add a backup destination for launchroom itself first.');
         }
 
         if ($settings->recovery_public_key === null) {

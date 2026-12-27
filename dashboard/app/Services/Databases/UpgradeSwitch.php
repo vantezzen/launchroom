@@ -87,6 +87,8 @@ final readonly class UpgradeSwitch
             'service_instance_id' => $instance->id,
             'mount_path' => $retirement->mount_path,
             'server_id' => $retirement->server_id,
+            'storage_id' => $retirement->storage_id,
+            'docker_name' => $retirement->docker_name === Volume::dockerNameOf($retirement->volume_public_id) ? null : $retirement->docker_name,
         ])->save();
         $retirement->delete();
 

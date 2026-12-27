@@ -26,4 +26,8 @@ enum BroadcastEvent: string
     case BackupsChanged = 'backups.changed';
     /** An import run of a team changed: its status, an item, a question, discovery progress. */
     case ImportChanged = 'import.changed';
+    /** A team's storage changed: set up, found, missing, tested, or data on it moved (D170). */
+    case StorageUpdated = 'storage.updated';
+    /** A service's move to another storage took a step (D170). */
+    case StorageMoveUpdated = 'storage.move_updated';
 }

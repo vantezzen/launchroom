@@ -42,7 +42,7 @@ final class FindingFix
 
         // An automatic security fix covers it (D140, docs/22 §5.7).
         if ($automatic && $fixedVersion !== null) {
-            return new FindingFixData('automatic', "launchroom is updating {$package} to {$fixedVersion} in {$service} for you. It shows under Fixed for you once it’s live.");
+            return new FindingFixData('automatic', "launchroom is updating {$package} to {$fixedVersion} in {$service}. It moves to Fixed automatically once it’s live.");
         }
 
         if ($fixedVersion === null) {

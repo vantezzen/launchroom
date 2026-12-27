@@ -16,7 +16,15 @@ import (
 type Vocabulary struct {
 	Grammars              map[string]string `json:"grammars"`
 	ForbiddenMountTargets []string          `json:"forbiddenMountTargets"`
-	Limits                map[string]int    `json:"limits"`
+	// ForbiddenStorageMounts may not hold a storage, nor may anything below them (D170).
+	ForbiddenStorageMounts []string `json:"forbiddenStorageMounts"`
+	// RefusedStorageAddresses are the ranges no network storage may be in,
+	// MeshStorageAddresses those refused only on a server in launchroom's
+	// private network, PrivateStorageAddresses the ones that aren't public.
+	RefusedStorageAddresses []string       `json:"refusedStorageAddresses"`
+	MeshStorageAddresses    []string       `json:"meshStorageAddresses"`
+	PrivateStorageAddresses []string       `json:"privateStorageAddresses"`
+	Limits                  map[string]int `json:"limits"`
 	// IntSets are the allowed values of integer enums the dashboard offers.
 	IntSets       map[string][]int         `json:"intSets"`
 	Constants     map[string]string        `json:"constants"`
@@ -47,6 +55,7 @@ var ValueFeatures = map[string]map[string]DaemonFeature{
 	"ImportSourceKind": {string(SourceRemoteFile): FeatureProjectImports, string(SourceSameHost): FeatureImportRelay, string(SourceWorkload): FeatureDBUpgrade},
 	"ObjectSourceKind": {string(ObjectSourceWorkload): FeatureObjectCopyBackings},
 	"ObjectTargetKind": {string(ObjectTargetS3): FeatureObjectCopyBackings},
+	"StorageKind":      {string(StorageNFS): FeatureNetworkStorage},
 	"DNSProvider": {
 		string(DNSRoute53): FeatureDNSProviders, string(DNSDigitalOcean): FeatureDNSProviders, string(DNSPorkbun): FeatureDNSProviders,
 		string(DNSDesec): FeatureDNSProviders, string(DNSGandi): FeatureDNSProviders, string(DNSOVH): FeatureDNSProviders,
@@ -78,6 +87,9 @@ var TaskFeatures = map[string]DaemonFeature{
 	string(TaskObjectCopy):                              FeatureObjectCopy,
 	string(TaskServerTest):                              FeatureServerTest,
 	string(TaskScreenshot):                              FeatureScreenshot,
+	string(TaskDbMaintenance):                           FeatureDBMaintenance,
+	string(TaskStorageSetup):                            FeatureStorage,
+	string(TaskVolumeCopy):                              FeatureStorage,
 }
 
 // AllFeatures are the features of this protocol version, including those a
@@ -98,7 +110,8 @@ var AllFeatures = []DaemonFeature{
 	FeatureObjectCopy, FeatureBucketService, FeatureIngressStandby, FeatureImportRelay, FeatureForeignVolumeCopy,
 	FeatureFinalCopy, FeatureRateLimit, FeatureCloudflareTrust, FeatureDBUpgrade, FeatureEdgeStatic, FeatureObjectCopyBackings,
 	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck,
-	FeatureHostSteal, FeatureServerTest, FeatureScreenshot,
+	FeatureHostSteal, FeatureServerTest, FeatureScreenshot, FeatureSystemUsage, FeatureDBMaintenance, FeatureSchemaCounts,
+	FeatureStorage, FeatureStorageClaims, FeatureStreamTransfer, FeatureNetworkStorage,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -170,8 +183,18 @@ func ProtocolVocabulary() Vocabulary {
 			"npmPackage":           reNpmName.String(),
 			"patchVersion":         rePatchVersion.String(),
 			"foreignObjectName":    reForeignObjectName.String(),
+			"filesystemUuid":       reFilesystemUUID.String(),
+			"filesystemType":       reFilesystemType.String(),
+			"deviceNumber":         reDeviceNumber.String(),
+			"nfsHost":              reNFSHost.String(),
+			"nfsExportPath":        reNFSExportPath.String(),
 		},
-		ForbiddenMountTargets: slices.Clone(forbiddenContainerPaths),
+		ForbiddenMountTargets:  slices.Clone(forbiddenContainerPaths),
+		ForbiddenStorageMounts: slices.Clone(forbiddenStorageMounts),
+
+		RefusedStorageAddresses: slices.Clone(refusedStorageAddresses),
+		MeshStorageAddresses:    slices.Clone(meshStorageAddresses),
+		PrivateStorageAddresses: slices.Clone(privateStorageAddresses),
 		Limits: map[string]int{
 			"meshPortMin":               MeshPortMin,
 			"meshPortMax":               MeshPortMax,
@@ -221,6 +244,16 @@ func ProtocolVocabulary() Vocabulary {
 			"bucketMirrors":             MaxBucketMirrors,
 			"bucketMirrorMinSeconds":    int(MinBucketMirrorInterval / time.Second),
 			"bucketMirrorMaxSeconds":    int(MaxBucketMirrorInterval / time.Second),
+			"storages":                  MaxStorages,
+			"foundStorages":             MaxFoundStorages,
+			"storageFolders":            MaxStorageFolders,
+			"storageMountPathBytes":     maxMountPath,
+			"storageMarkerVersion":      StorageMarkerVersion,
+			"goneServers":               MaxGoneServers,
+			"takenOver":                 MaxTakenOver,
+			"nfsHostBytes":              maxNFSHost,
+			"nfsExportPathBytes":        maxNFSExportPath,
+			"claimEpoch":                MaxClaimEpoch,
 		},
 		IntSets: map[string][]int{
 			"wafInspectBodyKib": tagInts(RouteWaf{}, "InspectBodyKiB", "enum"),

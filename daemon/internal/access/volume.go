@@ -54,7 +54,7 @@ type VolumeDocker interface {
 }
 
 // HelperSpec is the built-in helper container (the guard checks this shape).
-func HelperSpec(server state.ServerID, access state.AccessID, image state.ImageRef, volume string, user string, readOnly bool, lifetime time.Duration) *docker.ContainerCreate {
+func HelperSpec(server state.ServerID, access state.AccessID, image state.ImageRef, volume docker.Volume, user string, readOnly bool, lifetime time.Duration) *docker.ContainerCreate {
 	labels := docker.ManagedLabels(string(server))
 	labels[names.LabelHelper] = names.HelperAccess
 	labels[names.LabelAccess] = string(access)
@@ -63,7 +63,7 @@ func HelperSpec(server state.ServerID, access state.AccessID, image state.ImageR
 	hc := policy.BaseHostConfig()
 	hc.NetworkMode, hc.ReadonlyRootfs, hc.Init = "none", true, &init
 	hc.Resources = container.Resources{Memory: memory, MemorySwap: memory, PidsLimit: &pids, NanoCPUs: helperCPUs}
-	hc.Mounts = []mount.Mount{{Type: mount.TypeVolume, Source: volume, Target: names.HelperMount, ReadOnly: readOnly}}
+	hc.Mounts = []mount.Mount{volume.Mount(names.HelperMount, readOnly)}
 	return &docker.ContainerCreate{
 		Name: names.AccessHelper(),
 		Config: &container.Config{
@@ -77,9 +77,9 @@ func HelperSpec(server state.ServerID, access state.AccessID, image state.ImageR
 }
 
 // volumeTarget finds the Docker volume of the spec: declared as a mount of
-// the workload in the verified NodeState, exactly one managed workload
-// volume carrying the id, never a system volume, and (when it records one)
-// owned by the workload's service and environment.
+// the workload in the verified NodeState, the one it names for that id (an
+// old copy of a moved volume is out of reach), never a system volume, and
+// (when it records one) owned by the workload's service and environment.
 func (a *run) volumeTarget(ctx context.Context, wl *state.WorkloadSpec) (docker.Volume, error) {
 	declared := false
 	for _, m := range wl.Mounts {
@@ -88,23 +88,17 @@ func (a *run) volumeTarget(ctx context.Context, wl *state.WorkloadSpec) (docker.
 	if !declared {
 		return docker.Volume{}, fmt.Errorf("%w: %s does not mount volume %s", ErrRefused, a.spec.Workload, a.spec.Volume)
 	}
-	vols, err := a.o.Docker.ListVolumes(ctx)
+	found, err := a.o.Volumes.Find(ctx, a.o.Docker, a.spec.Volume)
+	if errors.Is(err, docker.ErrVolumeNotHere) {
+		return docker.Volume{}, fmt.Errorf("volume %s is not on this server yet (deploy the service once)", a.spec.Volume)
+	}
 	if err != nil {
 		return docker.Volume{}, err
 	}
-	var found []docker.Volume
-	for _, v := range vols {
-		if v.Labels[names.LabelVolume] == string(a.spec.Volume) {
-			found = append(found, v)
-		}
-	}
-	if len(found) != 1 {
-		return docker.Volume{}, fmt.Errorf("volume %s is not on this server yet (deploy the service once)", a.spec.Volume)
-	}
-	if err := docker.CheckServiceVolume(found[0], a.spec.Volume, docker.VolumeOwner{Service: wl.Service, Environment: wl.Environment}); err != nil {
+	if err := docker.CheckServiceVolume(found, a.spec.Volume, docker.VolumeOwner{Service: wl.Service, Environment: wl.Environment}); err != nil {
 		return docker.Volume{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
-	return found[0], nil
+	return found, nil
 }
 
 // startHelper probes the owner, then creates and starts the helper. The
@@ -122,12 +116,12 @@ func (a *run) startHelper(ctx context.Context, vol docker.Volume, until time.Tim
 			return "", state.FileOwner{}, nil, fmt.Errorf("pulling the SFTP helper image: %w", err)
 		}
 	}
-	owner, err := a.probeOwner(ctx, vd, vol.Name)
+	owner, err := a.probeOwner(ctx, vd, vol)
 	if err != nil {
 		return "", state.FileOwner{}, nil, err
 	}
 	user := strconv.Itoa(owner.UID) + ":" + strconv.Itoa(owner.GID)
-	spec := HelperSpec(a.o.ServerID, a.spec.Access, a.spec.Image, vol.Name, user, !a.spec.AllowWrites, until.Sub(a.o.Now())+time.Minute)
+	spec := HelperSpec(a.o.ServerID, a.spec.Access, a.spec.Image, vol, user, !a.spec.AllowWrites, until.Sub(a.o.Now())+time.Minute)
 	id, err := a.o.Docker.CreateContainer(ctx, spec)
 	if err != nil {
 		return "", state.FileOwner{}, nil, fmt.Errorf("creating the SFTP helper: %w", err)
@@ -140,7 +134,7 @@ func (a *run) startHelper(ctx context.Context, vol docker.Volume, until time.Tim
 	return id, owner, remove, nil
 }
 
-func (a *run) probeOwner(ctx context.Context, vd VolumeDocker, volume string) (state.FileOwner, error) {
+func (a *run) probeOwner(ctx context.Context, vd VolumeDocker, volume docker.Volume) (state.FileOwner, error) {
 	spec := HelperSpec(a.o.ServerID, a.spec.Access, a.spec.Image, volume, probeUser, true, time.Minute)
 	id, err := a.o.Docker.CreateContainer(ctx, spec)
 	if err != nil {

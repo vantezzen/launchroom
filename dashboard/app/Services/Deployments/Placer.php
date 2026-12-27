@@ -14,6 +14,7 @@ use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\ServiceKind;
+use App\Enums\Storage\VolumeAccess;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Models\Deployment;
@@ -29,6 +30,8 @@ use App\Scheduling\SchedulableServer;
 use App\Scheduling\Scheduler;
 use App\Services\Moves\MovingServers;
 use App\Services\NodeStates\FeatureGate;
+use App\Services\Storage\SharedVolumeServers;
+use App\Services\Storage\UnusableStorage;
 use App\Services\Volumes\MountedVolumes;
 use App\Support\PublicId;
 use App\Support\ServerPlatform;
@@ -94,6 +97,7 @@ final class Placer
             $request = $this->besideApp($instance, $request);
         }
 
+        $this->assertReachable($instance);
         $servers = $this->servers($instance->team_id, $instance->id);
         $plan = Scheduler::place($afterStop ? $this->freeingStopped($deployment, $servers) : $servers, $request);
         $mounted = MountedVolumes::for($instance);
@@ -113,13 +117,31 @@ final class Placer
             throw new PlacementFailed("Meilisearch needs a newer version of launchroom on {$first->name}. Update launchroom on the server, then deploy again.");
         }
 
+        foreach (array_unique($plan->serverIds) as $serverId) {
+            $unusable = UnusableStorage::reason($mounted, $serverId);
+
+            if ($unusable !== null) {
+                throw new PlacementFailed($unusable);
+            }
+        }
+
         // Services with volumes (databases, apps with uploads) are pinned to their volume's server.
         if ($instance->isStateful() && $plan->serverIds !== []) {
-            Volume::query()->whereKey($mounted->whereNull('server_id')->modelKeys())->update(['server_id' => $plan->serverIds[0]]);
-            $instance->volumes()->whereNull('server_id')->update(['server_id' => $plan->serverIds[0]]);
+            Volume::query()->whereKey($mounted->reject(static fn (Volume $volume): bool => $volume->isPlaced())->modelKeys())->update(['server_id' => $plan->serverIds[0]]);
+            $instance->volumes()->whereNull('server_id')->where('access', VolumeAccess::OneServer->value)->update(['server_id' => $plan->serverIds[0]]);
         }
 
         return $plan;
+    }
+
+    /** @throws PlacementFailed when no server can reach data that several use */
+    private function assertReachable(ServiceInstance $instance): void
+    {
+        foreach (MountedVolumes::for($instance) as $volume) {
+            if ($volume->onSeveralServers() && SharedVolumeServers::of($volume) === []) {
+                throw new PlacementFailed(($volume->storage->name ?? 'Its storage')." isn’t available on any server that has room for {$instance->service->name}.");
+            }
+        }
     }
 
     /**
@@ -479,6 +501,14 @@ final class Placer
                 }
             }
         }
+        // Data several servers use: only on those that can reach it now (D170).
+        foreach ($mounted as $volume) {
+            if ($volume->onSeveralServers()) {
+                $reach = SharedVolumeServers::of($volume);
+                $allowed = $allowed === null ? $reach : array_values(array_intersect($allowed, $reach));
+            }
+        }
+
         $source = $instance->service->source;
         // A built image has one platform; so has a flavour image published
         // for one only (PostGIS: amd64, D132).

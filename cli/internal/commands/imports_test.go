@@ -370,7 +370,7 @@ func TestImportStatus(t *testing.T) {
 	}
 	m.status = "needs_you"
 	if code := h.run("import", "status", "irn_1"); code != exitcode.Usage {
-		t.Fatalf("needs you: %d %s", code, h.err)
+		t.Fatalf("needs input: %d %s", code, h.err)
 	}
 	if !strings.Contains(h.out.String(), "launchroom import answer irn_1 value_unknown:web:STRIPE_KEY provide_value --value-stdin") {
 		t.Errorf("stdout:\n%s", h.out)

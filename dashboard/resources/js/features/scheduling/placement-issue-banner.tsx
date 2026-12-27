@@ -1,22 +1,25 @@
 import { Link } from '@inertiajs/react';
 import { TriangleAlert } from 'lucide-react';
+import { RescueButton } from '@/features/storage/rescue-button';
 import { replace, show } from '@/routes/servers';
 
 /**
  * A service that isn't fully placed (docs/02 §6): its stateful server is
- * down (never moved automatically: bring the server back, replace it with
- * the Replace-server wizard, or restore the latest backup on another
- * server), or replicas of a dead server found no other server. Colour plus
+ * down (never moved automatically: start it on another server that sees its
+ * data, move its disk, bring the server back, replace it, or restore the
+ * latest backup on another server), or replicas of a dead server found no other server. Colour plus
  * icon plus words.
  */
 export function PlacementIssueBanner({
     issue,
     serviceName,
     backupsHref,
+    canMoveData = false,
 }: {
     issue: App.Data.Canvas.PlacementIssueData;
     serviceName: string;
     backupsHref?: string;
+    canMoveData?: boolean;
 }) {
     const down = issue.kind === 'stateful_server_down';
 
@@ -38,6 +41,11 @@ export function PlacementIssueBanner({
                 <span className="type-small text-muted-foreground">
                     {issue.message}
                 </span>
+                {down && issue.rescue && canMoveData && (
+                    <span className="py-1.5">
+                        <RescueButton rescue={issue.rescue} primary />
+                    </span>
+                )}
                 <span className="flex flex-wrap gap-3 type-small">
                     {issue.serverId && (
                         <Link

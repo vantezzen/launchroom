@@ -337,9 +337,9 @@ export function ActivityFeed({
             {days.length === 0 ? (
                 <EmptyState icon={History}>
                     {filters.state === 'open'
-                        ? 'No open alerts. Everything is running as expected.'
+                        ? 'No open alerts.'
                         : filters.kind === 'recoveries' && !filters.project
-                          ? 'When launchroom restarts a service that stopped responding, the story shows up here.'
+                          ? 'Automatic restarts and rollbacks appear here.'
                           : filters.kind || filters.project
                             ? 'No matching activity yet.'
                             : 'Deploys, promotions and changes will show up here.'}

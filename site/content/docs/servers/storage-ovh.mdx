@@ -1,0 +1,139 @@
+---
+title: Add a disk at OVHcloud
+description: Add a Block Storage volume to a Public Cloud instance or an additional disk to a VPS, use it in launchroom, and make it larger later.
+---
+
+What you can add depends on the kind of server you have at OVHcloud:
+
+| Server | Storage | Can move to another server |
+|---|---|---|
+| **Public Cloud instance** | Block Storage volumes, up to 25 | Yes |
+| **Public Cloud Metal instance** | No volumes | No |
+| **VPS** | One additional disk | Not documented |
+| **Dedicated server** | Extra built-in disks on some ranges | No |
+
+Prices are on the [Public Cloud price page](https://www.ovhcloud.com/en/public-cloud/prices/). The VPS and dedicated server options show their price when you order.
+
+## Public Cloud instance
+
+The volume and the instance must be in the same region. A volume in the wrong region has to be deleted and created again.
+
+### Create and attach a volume
+
+1. In the OVHcloud Console, open **Public Cloud**, select your project and choose **Storage → Block Storage**.
+2. Choose **Create volume**.
+3. Select the region of your instance and the volume type. See [For databases](#for-databases).
+4. Enter the name and size. Don't make it bootable.
+5. Choose **Create your volume**.
+6. In the list, open the **...** menu of the volume and choose **Attach to instance**. Select the instance and choose **Confirm**. This can take a few minutes.
+
+If you choose an encrypted type (`-luks`), don't delete its key later. Without the key, the data and its snapshots are lost.
+
+### Use it in launchroom
+
+You don't have to format or mount the volume yourself.
+
+1. Open **Storage** in launchroom. The volume shows up within a minute.
+2. Compare its size with the volume you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+### Make it larger
+
+A volume can grow. It can't shrink. OVHcloud's documentation disagrees with itself about the way: the
+[FAQ](https://docs.ovhcloud.com/en/guides/public-cloud/cross-functional/faq-pci) says that a volume must be detached before it
+is resized, while the guide for Linux only asks to unmount it. Both mean stopping every service on it.
+
+With a larger volume instead, the services keep running during most of the copy: create it, add it to launchroom and use
+**Move to another storage**.
+
+To resize the volume you have:
+
+1. Take a snapshot of the volume.
+2. Stop the services on it in launchroom. Then detach the volume with **Detach an instance** in its **...** menu.
+3. Choose **Resize capacity** in the same menu. Enter the new size and choose **Confirm**.
+4. Attach it again. The speed limits only follow the new size after that.
+5. [Grow the filesystem](/docs/servers/storage-other#grow-the-filesystem) and start the services.
+
+### Move it to another instance
+
+The data stays on the disk, so nothing is copied. Both instances must be in the same region.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open the **...** menu of the volume in **Block Storage**, choose **Detach an instance** and
+   **Confirm**.
+3. Choose **Attach to instance** in the same menu and select the other instance.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+In regions with three availability zones, the type **Classic Multi-Attach** can be attached to several instances. OVHcloud warns
+that ext4 and XFS aren't made for this. If you use this type with launchroom, attach it to one instance.
+
+### For databases
+
+| Type | Speed | For |
+|---|---|---|
+| **High Speed Gen2** | 30 IOPS per GB, up to 20,000. At least 3,000 IOPS from 10 to 100 GB. Up to 512 MB/s | Large and busy databases |
+| **Classic** | 500 IOPS, 64 MB/s | Small databases and files |
+| **Classic Multi-Attach** (three-zone regions) | 500 IOPS, 64 MB/s | Data that has to survive the loss of a zone |
+
+Not every type exists in every region. Encrypted volumes are about 10% slower.
+
+### Snapshots and backups
+
+- A **volume snapshot** can be taken while the volume is attached. It is stored in the same storage cluster as the volume, so an outage there can affect both.
+- A **volume backup** is stored in Object Storage. The volume must be detached while it is created.
+
+Neither replaces launchroom's [backups](/docs/databases/backups). Keep those on, in storage outside OVHcloud when you can.
+
+## VPS
+
+A VPS can have one additional disk. It is an option of this VPS that you order, and it isn't available in Local Zones.
+
+1. In the OVHcloud Console, open **Bare Metal Cloud → VPS**, select your VPS and open the **Additional disk** tab.
+2. Choose **Add a disk**, select the size and choose **Order**. You get an email when the disk is installed.
+3. Use it in launchroom as described [above](#use-it-in-launchroom).
+
+To make it larger, back up the data, open the **⋮** menu in the **Additional disk** tab and choose **Increase the disk size**.
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem).
+
+The automated backups of a VPS don't include the additional disk. Keep launchroom's backups on.
+
+## Dedicated server
+
+OVHcloud documents Block Storage volumes only for Public Cloud instances. On the ranges Advance (delivered since May 2025), High Grade and Scale you can order extra disks: open the server, and under **Hardware** choose **Increase storage**. OVHcloud installs them by appointment, at least 10 days later. Then follow the [general guide](/docs/servers/storage-other).
+
+## Network storage
+
+- **File Storage** gives Public Cloud instances an NFS share in a private network. It can grow but not shrink.
+- **HA-NAS** (3 to 144 TB) works with Public Cloud instances, VPS and dedicated servers, over NFS or CIFS.
+
+Both suit uploads and other files that several servers share. We recommend a volume or a built-in disk for a database. For NFS, see [Add network storage](/docs/servers/storage#add-network-storage).
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/create-and-configure-an-additional-disk-on-an-instance](https://docs.ovhcloud.com/en/guides/public-cloud/compute/create-and-configure-an-additional-disk-on-an-instance)
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/increase-the-size-of-an-additional-disk](https://docs.ovhcloud.com/en/guides/public-cloud/compute/increase-the-size-of-an-additional-disk)
+- [docs.ovhcloud.com/en/guides/public-cloud/cross-functional/faq-pci](https://docs.ovhcloud.com/en/guides/public-cloud/cross-functional/faq-pci)
+- [docs.ovhcloud.com/en/guides/storage-and-backup/block-storage/block-storage-the-right-storage-class](https://docs.ovhcloud.com/en/guides/storage-and-backup/block-storage/block-storage-the-right-storage-class)
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/storage-classic-multi-attach-3az](https://docs.ovhcloud.com/en/guides/public-cloud/compute/storage-classic-multi-attach-3az)
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/storage-classic-multi-attach-ocfs2](https://docs.ovhcloud.com/en/guides/public-cloud/compute/storage-classic-multi-attach-ocfs2)
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/storage-create-volume-snapshot](https://docs.ovhcloud.com/en/guides/public-cloud/compute/storage-create-volume-snapshot)
+- [docs.ovhcloud.com/en/guides/public-cloud/compute/volume-backup](https://docs.ovhcloud.com/en/guides/public-cloud/compute/volume-backup)
+- [docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/config-additional-disk](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/config-additional-disk)
+- [docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/increase-additional-disk](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/increase-additional-disk)
+- [docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/using-automated-backups-on-a-vps](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/using-automated-backups-on-a-vps)
+- [docs.ovhcloud.com/en/guides/bare-metal-cloud/dedicated-servers/hardware-upgrade-hg-scale](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/dedicated-servers/hardware-upgrade-hg-scale)
+- [docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/file-storage-service/getting-started](https://docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/file-storage-service/getting-started)
+- [docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/ha-nas/nas-faq](https://docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/ha-nas/nas-faq)
+- [docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/ha-nas/nas-nfs](https://docs.ovhcloud.com/en/guides/storage-and-backup/file-storage/ha-nas/nas-nfs)

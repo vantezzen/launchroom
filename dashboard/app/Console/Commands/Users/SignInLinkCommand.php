@@ -15,7 +15,7 @@ use Illuminate\Console\Command;
  * `./launchroom reset-password EMAIL` (OD20): prints only the one-time URL
  * on stdout, so the helper can show it as it is. Errors go to stderr.
  */
-#[Signature('launchroom:users:sign-in-link {email : E-mail address of the account}')]
+#[Signature('launchroom:users:sign-in-link {email : Email address of the account}')]
 #[Description('Print a one-time link to choose a new password (audited)')]
 final class SignInLinkCommand extends Command
 {

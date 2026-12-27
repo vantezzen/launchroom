@@ -47,5 +47,6 @@ it('exports every grammar, limit and constant of the vocabulary', function (): v
     }
 
     expect(Grammar::FORBIDDEN_MOUNT_TARGETS)->toBe($vocabulary['forbiddenMountTargets'])->not->toBeEmpty()
+        ->and(Grammar::FORBIDDEN_STORAGE_MOUNTS)->toBe($vocabulary['forbiddenStorageMounts'])->not->toBeEmpty()
         ->and(Limits::WAF_INSPECT_BODY_KIB)->toBe($vocabulary['intSets']['wafInspectBodyKib']);
 });

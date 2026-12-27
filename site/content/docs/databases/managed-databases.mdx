@@ -78,7 +78,7 @@ A connection to Meilisearch adds `MEILI_HOST`, `MEILI_API_KEY` (the admin key) a
 
 ## Volumes and placement
 
-A database keeps its data on a Docker volume on one server. It runs as a single replica pinned to that server, and launchroom never moves it automatically. If a server fails, [Replace server](/docs/servers/replace-a-server) restores its databases from their latest backups onto the replacement.
+A database keeps its data on a Docker volume on one server. It runs as a single replica pinned to that server, and launchroom never moves it automatically. The data can also be on an attached disk or network storage, see [Storage](/docs/servers/storage). If a server fails, [Replace server](/docs/servers/replace-a-server) restores its databases from their latest backups onto the replacement.
 
 Because two copies can't share one data directory, deploying a database stops the old container before starting the new one. The deploy warns about the short downtime. Apps reach a database on another server, such as a machine at home, through launchroom's private network as if it were local.
 
@@ -97,6 +97,21 @@ launchroomd checks that each database accepts connections on its port, plus an e
 <Screenshot id="database-browse" />
 
 In the **Data** tab of a database you can browse tables (or keys, or collections) and run queries in the browser. It is read-only by default, with an opt-in for writes. It uses the engine's own client inside the database container, so no port is opened. Meilisearch has no Data tab: use its API through your app. See [Console and Data](/docs/observability/console-and-data).
+
+## Clean up a PostgreSQL database
+
+Deleting rows doesn't make a PostgreSQL database smaller on the disk. The space stays inside the database until it is cleaned up. **Settings → Maintenance** of the database shows its tables by size and how much of each is left over from deleted rows (an estimate), with two actions:
+
+| Action | What it does | While it runs |
+|---|---|---|
+| **Clean up** | Lets PostgreSQL use the space of deleted rows again (`VACUUM ANALYZE`). The database usually takes the same room on the disk afterwards. | Your app keeps working |
+| **Free up disk space** | Writes one table again without the gaps (`VACUUM FULL`), so its file gets smaller | Every query on that table waits. On large tables this can take many minutes |
+
+Giving space back needs room for the new copy of the table and its indexes. launchroom checks the free space first and tells you both numbers when it doesn't fit. In that case, start with a smaller table or free space on the server. You can stop a running action; the table then stays as it was.
+
+If the disk is already full, look at what takes the space on the server's page under **Disk**. To delete old rows, use the **Data** tab with **Allow writes**, or open a shell in the database's container from its **Console** tab and run `psql` there. On the server itself, `./launchroom console NAME --db` opens `psql` signed in, see [launchroom commands](/docs/operations/when-the-dashboard-is-down#launchroom-console-name).
+
+Your own client can run `VACUUM` through [temporary access](/docs/observability/temporary-access) with **Allow writes** on PostgreSQL 17 and newer. PostgreSQL 16 has no permission for it, so use the buttons there.
 
 ## Import and export
 

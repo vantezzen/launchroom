@@ -135,6 +135,7 @@ func setupTransfersWith(t *testing.T, with func(*backup.Options)) *transferEnv {
 	pol.AllowedRegistries = []string{"docker.io/library/", "docker.io/clickhouse/", "docker.io/supabase/"}
 	s3ip := strings.TrimSuffix(strings.TrimPrefix(string(p.dest.Endpoint), "http://"), ":7070")
 	o := backup.Options{
+		Declared:     declaredByLabel(p.engine),
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: p.engine,
 		WorkloadEnv: func(id state.WorkloadID) (map[string]secret.Secret, error) {
 			if env, ok := p.envs[id]; ok {

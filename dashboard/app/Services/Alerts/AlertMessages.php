@@ -141,7 +141,7 @@ final readonly class AlertMessages
     {
         $issues = $run->status === ImportRunStatus::FinishedWithIssues;
         [$title, $summary] = $event === AlertDeliveryEvent::ImportNeedsYou
-            ? ["The import from {$run->source_label} needs you", 'It waits for an answer, an upload or a retry.']
+            ? ["The import from {$run->source_label} needs input", 'It waits for an answer, an upload or a retry.']
             : [$issues ? "The import from {$run->source_label} finished with issues" : "The import from {$run->source_label} finished", "{$run->projects_ready} of {$run->projects_total} projects run here.".($issues ? ' Some items failed or were skipped.' : '')];
         $url = $this->absolute(route('imports.show', $run, false));
         $facts = ['Projects' => "{$run->projects_ready} of {$run->projects_total}"];
@@ -180,7 +180,7 @@ final readonly class AlertMessages
 
     public function test(Team $team): AlertMessage
     {
-        $title = 'launchroom can reach you here';
+        $title = 'Test notification';
         $summary = 'This is a test from Settings → Notifications. Alerts will look like this.';
         $url = $this->absolute(route('notifications.edit', absolute: false));
 

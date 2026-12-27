@@ -116,10 +116,17 @@ final readonly class HeadscaleClient
                 tags: $this->strings($node['tags'] ?? null),
                 online: ($node['online'] ?? false) === true,
                 preAuthKeyId: is_array($node['preAuthKey'] ?? null) && is_scalar($node['preAuthKey']['id'] ?? null) ? (string) $node['preAuthKey']['id'] : null,
+                expired: $this->past($node['expiry'] ?? null),
             );
         }
 
         return $nodes;
+    }
+
+    /** A time that has passed; Headscale writes year 1 (or nothing) for "never". */
+    private function past(mixed $time): bool
+    {
+        return is_string($time) && preg_match('/^(?!000)\d{4}-\d{2}-\d{2}T/', $time) === 1 && CarbonImmutable::parse($time)->isPast();
     }
 
     public function deleteNode(string $id): void

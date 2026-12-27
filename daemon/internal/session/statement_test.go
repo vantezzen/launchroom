@@ -124,7 +124,7 @@ func TestDataClientsRunAsNobody(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", e, err)
 		}
-		r.impl.schema(context.Background())
+		r.impl.schema(context.Background(), true)
 		if len(ex.got) == 0 {
 			t.Fatalf("%s: no exec", e)
 		}

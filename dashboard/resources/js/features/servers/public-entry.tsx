@@ -136,7 +136,7 @@ export function PublicEntryNotice({
         return (
             <Callout
                 icon={<Globe />}
-                title={`${entry.entry.name} takes your traffic`}
+                title={`Public traffic enters through ${entry.entry.name}`}
             >
                 <p>
                     Your domains point here, and requests reach your apps over
@@ -166,7 +166,10 @@ export function PublicEntryProgress({
 }) {
     if (status === 'moved') {
         return (
-            <Callout icon={<Globe />} title={`${name} takes your traffic now`}>
+            <Callout
+                icon={<Globe />}
+                title={`Public traffic enters through ${name}`}
+            >
                 <p>
                     Your domains’ DNS records point at it, and requests reach
                     your apps at home over the private network.
@@ -194,7 +197,7 @@ export function PublicEntryProgress({
             icon={<Globe />}
             title={`Checking that the internet reaches ${name}`}
         >
-            <p>Once it answers on port 80, it takes your traffic.</p>
+            <p>Once it answers on port 80, it receives public traffic.</p>
         </Callout>
     );
 }
@@ -305,7 +308,7 @@ export function PublicEntryExplainer({ entry }: { entry: Entry | null }) {
             <PublicEntryFlow home={home[0]?.name ?? 'Home server'} />
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                    <h3 className="type-label">What to rent</h3>
+                    <h3 className="type-label">Server requirements</h3>
                     <ul className="flex list-disc flex-col gap-1 pl-4 type-small text-muted-foreground">
                         <li>
                             The smallest VPS of any provider: 1 CPU, 1 GB of
@@ -319,7 +322,7 @@ export function PublicEntryExplainer({ entry }: { entry: Entry | null }) {
                     </p>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    <h3 className="type-label">Once it connects</h3>
+                    <h3 className="type-label">After it connects</h3>
                     <p className="type-small text-muted-foreground">
                         {home.length > 0
                             ? `launchroom checks that the internet reaches it, then moves Serve traffic from ${names(home)} to it. Your domains’ DNS records point at it from then on.`

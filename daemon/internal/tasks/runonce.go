@@ -34,6 +34,9 @@ type RunOnceOptions struct {
 	Policy     policy.Config
 	// Forget drops cached registry tokens of a finished task (optional).
 	Forget func(state.TaskID)
+	// ImageUsed is told which image a task uses, so that the image cleanup
+	// keeps it for a while (optional).
+	ImageUsed func(ref string)
 	// PollEvery is how often the container state is checked (default 500 ms).
 	PollEvery time.Duration
 	// Networks ensures and holds the task's environment network, so the
@@ -50,6 +53,9 @@ type RunOnceOptions struct {
 	// NodeState returns the verified NodeState (nil = none yet). spec.mounts
 	// are refused without it.
 	NodeState func() *state.NodeState
+	// VolumeReady says why a volume on a storage can't be used now (D170;
+	// nil: this server has no storages).
+	VolumeReady func(ctx context.Context, v state.VolumeSpec) error
 	// VolumeWait bounds the wait for spec.mounts' volumes (default
 	// DefaultVolumeWait).
 	VolumeWait time.Duration
@@ -265,6 +271,12 @@ func (r *oneOff) removeLeftovers(ctx context.Context) error {
 func (r *oneOff) ensureImage(ctx context.Context, ref state.ImageRef) error {
 	if err := policy.CheckImage(ref, r.o.Policy); err != nil {
 		return err
+	}
+	if r.o.ImageUsed != nil {
+		// Before, so that no cleanup removes it first; and after, because a
+		// cleanup during the pull forgets an image that isn't there yet.
+		r.o.ImageUsed(string(ref))
+		defer r.o.ImageUsed(string(ref))
 	}
 	ok, err := r.o.Docker.ImagePresent(ctx, string(ref))
 	if err != nil {

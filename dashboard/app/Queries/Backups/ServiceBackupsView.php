@@ -21,6 +21,7 @@ use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\Backups\BackupBlocker;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\SnapshotListingStatus;
 use App\Enums\Backups\SnapshotSource;
@@ -41,6 +42,7 @@ use App\Services\Backups\PointInTimeRecovery;
 use App\Services\Backups\RestoreSwaps;
 use App\Services\Backups\SnapshotCache;
 use App\Services\Backups\SnapshotTags;
+use App\Support\Backups\FileDetailsWords;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -61,7 +63,7 @@ final readonly class ServiceBackupsView
 
     public function for(ServiceInstance $instance, User $user): ServiceBackupsData
     {
-        $instance->loadMissing(['service', 'environment.project', 'volumes.server', 'volumes.backupDisabledBy']);
+        $instance->loadMissing(['service', 'environment.project', 'volumes.server', 'volumes.storage', 'volumes.backupDisabledBy']);
         $source = DatabaseWorkloads::source($instance);
         $subject = BackupSubjects::for($instance);
         $status = $this->statuses->forInstance($instance);
@@ -83,7 +85,7 @@ final readonly class ServiceBackupsView
         $canBackup = Gate::forUser($user)->allows('create', [BackupRun::class, $instance]);
         $canConfigure = Gate::forUser($user)->allows('configure', [BackupRun::class, $instance]);
         $liveSizes = LiveVolumeSizes::of($instance->volumes);
-        $snapshots = $this->snapshots(array_values($runs->all()), $listing['snapshots'] ?? [], $volumeIds, $mountPaths);
+        $snapshots = $this->snapshots($instance, array_values($runs->all()), $listing['snapshots'] ?? [], $volumeIds, $mountPaths);
 
         return new ServiceBackupsData(
             serviceInstanceId: $instance->public_id,
@@ -129,7 +131,7 @@ final readonly class ServiceBackupsView
             backUp: match (true) {
                 ! $canBackup => BackupActionData::blocked(BackupBlocker::NoPermission, 'You need deploy access to back this up.'),
                 $progress !== [] => BackupActionData::blocked(BackupBlocker::Running, 'A backup is running.'),
-                ! $destination instanceof BackupDestination => BackupActionData::blocked(BackupBlocker::NoStorage, 'Connect backup storage to start.', 'Connect storage', route('backups.index').'#setup'),
+                ! $destination instanceof BackupDestination => BackupActionData::blocked(BackupBlocker::NoStorage, 'Add a backup destination to start.', 'Add destination', route('backups.index').'#setup'),
                 $instance->stopped_at !== null => BackupActionData::blocked(BackupBlocker::Stopped, "{$instance->service->name} is stopped. Start it to back it up."),
                 default => BackupActionData::to(route('backups.services.backup', $instance)),
             },
@@ -138,6 +140,7 @@ final readonly class ServiceBackupsView
             unsupportedReason: $source instanceof DatabaseSource && $source->isCache()
                 ? 'A cache keeps nothing worth backing up. If it is emptied, the app fills it again as it renders pages.'
                 : null,
+            detailsMatter: FileDetailsWords::matters($instance),
         );
     }
 
@@ -155,7 +158,7 @@ final readonly class ServiceBackupsView
                 $volume->public_id,
                 $volume->mount_path,
                 $volume->backup_consistency,
-                $volume->server?->name,
+                $volume->serverNames(),
                 route('backups.services.volumes.update', ['serviceInstance' => $instance, 'volume' => $volume->public_id]),
                 backupEnabled: $volume->backup_enabled,
                 turnedOffBy: $volume->backup_enabled ? null : $volume->backupDisabledBy?->name,
@@ -165,6 +168,8 @@ final readonly class ServiceBackupsView
                 lastSizeBytes: $last?->size_bytes,
                 lastSucceededAt: $last === null ? null : ($last->finished_at ?? $last->created_at),
                 looksLikeCache: BackupSubjects::looksLikeCache($volume->mount_path),
+                storage: $volume->storage?->name,
+                severalServers: $volume->onSeveralServers(),
             );
         })->all());
     }
@@ -260,9 +265,17 @@ final readonly class ServiceBackupsView
      * @param  array<string, string>  $mountPaths  volume public id => mount path
      * @return list<SnapshotData>
      */
-    private function snapshots(array $runs, array $listed, array $volumeIds = [], array $mountPaths = []): array
+    private function snapshots(ServiceInstance $instance, array $runs, array $listed, array $volumeIds = [], array $mountPaths = []): array
     {
         $byId = [];
+        $without = [];
+
+        foreach ($listed as $snapshot) {
+            // Volumes backed up before 0.1.9 have no such tag.
+            if (SnapshotTags::value($snapshot['tags'], 'kind') === 'volume' && SnapshotTags::value($snapshot['tags'], 'details') === null) {
+                $without[$snapshot['id']] = FileDetailsMissing::NotInBackup;
+            }
+        }
 
         foreach ($runs as $run) {
             // Base backups are restored through a point in time, not picked as snapshots.
@@ -277,6 +290,7 @@ final readonly class ServiceBackupsView
                     SnapshotSource::Run,
                     $volume,
                     $volume === null ? null : ($mountPaths[$volume] ?? null),
+                    FileDetailsWords::without($run->details_missing ?? $without[$run->snapshot_id] ?? null, $instance),
                 );
             }
         }
@@ -292,6 +306,7 @@ final readonly class ServiceBackupsView
                 SnapshotSource::Repository,
                 $volume,
                 $volume === null ? null : ($mountPaths[$volume] ?? null),
+                FileDetailsWords::without($without[$snapshot['id']] ?? null, $instance),
             );
         }
 

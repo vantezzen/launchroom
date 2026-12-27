@@ -11,6 +11,7 @@ import (
 	"github.com/moby/moby/api/types/mount"
 
 	"github.com/vantezzen/launchroom/daemon/internal/access"
+	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -24,7 +25,7 @@ const accessTestVolume = "lr-v_0123456789abcdef"
 
 func accessHelper(t *testing.T) (string, container.CreateRequest) {
 	t.Helper()
-	cc := access.HelperSpec(testServer, "acc_01J9Z8X7W6V5T4S3R2Q1P0N9A1", state.ImageRef("docker.io/library/busybox@"+policy.FilesImageDigest), accessTestVolume, "999:999", false, 2*time.Hour)
+	cc := access.HelperSpec(testServer, "acc_01J9Z8X7W6V5T4S3R2Q1P0N9A1", state.ImageRef("docker.io/library/busybox@"+policy.FilesImageDigest), docker.Volume{Name: accessTestVolume}, "999:999", false, 2*time.Hour)
 	return cc.Name, container.CreateRequest{Config: cc.Config, HostConfig: cc.HostConfig}
 }
 

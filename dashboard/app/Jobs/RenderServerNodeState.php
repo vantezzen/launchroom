@@ -16,12 +16,15 @@ use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\Attributes\UniqueFor;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Re-renders one server's NodeState (debounced: unique per server until it
  * starts processing, so invalidations during a render queue exactly one more).
  * What the render reads is prepared first (PrepareNodeStateRender).
- * Idempotent: unchanged content keeps the version.
+ * Idempotent: unchanged content keeps the version. A render that failed for
+ * good is noted, and RefreshNodeStates queues it again: until then the server
+ * works on an old state, and a storage move could leave a service stopped.
  */
 #[Backoff([1, 5])]
 #[Timeout(60)]
@@ -38,6 +41,16 @@ final class RenderServerNodeState implements ShouldBeUniqueUntilProcessing, Shou
     public function uniqueId(): string
     {
         return (string) $this->serverId;
+    }
+
+    public static function failedKey(int $serverId): string
+    {
+        return "node-state-render-failed:{$serverId}";
+    }
+
+    public function failed(): void
+    {
+        Cache::put(self::failedKey($this->serverId), true, now()->addDay());
     }
 
     public function handle(PrepareNodeStateRender $prepare, RenderNodeState $renderNodeState): void

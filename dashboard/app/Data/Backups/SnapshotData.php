@@ -23,5 +23,7 @@ final class SnapshotData extends Data
         /** Volume snapshots: the volume (vol_…) and its mount path. */
         public ?string $volumeId = null,
         public ?string $mountPath = null,
+        /** Said when its files came without their extended attributes (docs/14 §9.12). */
+        public ?string $details = null,
     ) {}
 }

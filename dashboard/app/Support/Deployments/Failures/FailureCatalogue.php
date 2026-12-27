@@ -192,7 +192,7 @@ final class FailureCatalogue
                 'patterns' => [],
                 'explain' => static fn (): FailureExplanationData => new FailureExplanationData(
                     key: 'no_start_command',
-                    title: 'Nothing says how to start this app',
+                    title: 'No start command found',
                     cause: 'The build found no start script, Procfile or start command.',
                     fix: 'Add a start command, or generate a Dockerfile that launchroom verifies by starting the app.',
                     action: FailureFixAction::GenerateDockerfile,

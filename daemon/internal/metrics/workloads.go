@@ -22,16 +22,18 @@ type workloadReading struct {
 }
 
 type workloadReadings struct {
-	at       time.Time
-	items    []workloadReading
-	buildCPU *float64
+	at         time.Time
+	items      []workloadReading
+	buildCPU   *float64
+	components map[state.SystemComponent]*componentReading
 }
 
 // sampleWorkloads reads the stats of every running managed workload
-// container (bounded concurrency, per-call timeout). A container whose stats
-// fail is left out of this sample.
+// container and of launchroom's own containers (bounded concurrency, per-call
+// timeout). A container whose stats fail is left out of this sample; its
+// usage shows as not attributed on the dashboard.
 func (c *Collector) sampleWorkloads(ctx context.Context, now time.Time) workloadReadings {
-	out := workloadReadings{at: now}
+	out := workloadReadings{at: now, components: map[state.SystemComponent]*componentReading{}}
 	if c.o.Containers == nil || c.o.Stats == nil {
 		return out
 	}
@@ -43,17 +45,33 @@ func (c *Collector) sampleWorkloads(ctx context.Context, now time.Time) workload
 		return out
 	}
 	type job struct {
-		id string
-		wl state.WorkloadID
+		id   string
+		wl   state.WorkloadID
+		part state.SystemComponent
+		own  *docker.OwnContainer
 	}
 	var jobs []job
 	for _, ct := range ctrs {
 		wl := state.WorkloadID(ct.Labels[names.LabelWorkload])
-		buildkit := ct.Labels[names.LabelSystem] == names.SystemBuildkit
-		if !ct.Running() || (!buildkit && (wl == "" || wl.Validate() != nil)) {
+		if !ct.Running() || (wl != "" && wl.Validate() != nil) {
 			continue
 		}
-		jobs = append(jobs, job{ct.ID, wl})
+		j := job{id: ct.ID, wl: wl}
+		if wl == "" {
+			j.part = componentOf(ct.Labels)
+		}
+		jobs = append(jobs, j)
+	}
+	if c.o.Own != nil {
+		octx, cancel := context.WithTimeout(ctx, statsTimeout)
+		own, err := c.o.Own.OwnContainers(octx)
+		cancel()
+		if err != nil {
+			c.o.Log.Debug("listing launchroom's own containers for metrics failed", "err", err)
+		}
+		for i := range own {
+			jobs = append(jobs, job{id: own[i].ID, part: ownComponentOf(own[i]), own: &own[i]})
+		}
 	}
 	results := make([]*docker.ContainerStats, len(jobs))
 	var wg sync.WaitGroup
@@ -70,9 +88,15 @@ func (c *Collector) sampleWorkloads(ctx context.Context, now time.Time) workload
 			defer func() { <-sem }()
 			sctx, cancel := context.WithTimeout(ctx, statsTimeout)
 			defer cancel()
-			s, err := c.o.Stats.ContainerStats(sctx, j.id)
+			var s docker.ContainerStats
+			var err error
+			if j.own != nil {
+				s, err = c.o.Own.OwnContainerStats(sctx, *j.own)
+			} else {
+				s, err = c.o.Stats.ContainerStats(sctx, j.id)
+			}
 			if err != nil {
-				c.o.Log.Debug("container stats failed", "workload", j.wl, "err", err)
+				c.o.Log.Debug("container stats failed", "workload", j.wl, "component", j.part, "err", err)
 				return
 			}
 			results[i] = &s
@@ -97,12 +121,20 @@ func (c *Collector) sampleWorkloads(ctx context.Context, now time.Time) workload
 			r.cores = ptr(min(max(cores, 0), 4096))
 		}
 		c.prevCtr[j.id] = ctrReading{read: read, cpuNs: s.CPUTotalNs}
-		if j.wl == "" {
-			out.buildCPU = r.cores
-			continue
-		}
 		if s.HasMemory {
 			r.memMB = ptr(float64(s.MemUsedBytes) / (1 << 20))
+		}
+		if j.wl == "" {
+			if j.part == state.ComponentBuilds {
+				out.buildCPU = r.cores
+			}
+			part := out.components[j.part]
+			if part == nil {
+				part = &componentReading{}
+				out.components[j.part] = part
+			}
+			part.add(r.cores, r.memMB)
+			continue
 		}
 		if r.cores != nil || r.memMB != nil {
 			out.items = append(out.items, r)

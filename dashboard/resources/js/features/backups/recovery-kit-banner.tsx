@@ -26,7 +26,7 @@ export function RecoveryKitBanner() {
                 '#recovery-kit',
             ]
           : [
-                'Save the recovery kit so launchroom can come back on a new server.',
+                'Save the recovery kit to restore launchroom on a new server.',
                 'Save the kit',
                 '#recovery-kit',
             ];

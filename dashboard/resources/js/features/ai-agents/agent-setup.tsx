@@ -90,8 +90,7 @@ export function AgentSetup({
                             />
                             <span>
                                 Most AI apps only connect over HTTPS. Give the
-                                dashboard a domain first, or go through the CLI
-                                below.
+                                dashboard a domain first, or use the CLI below.
                             </span>
                         </p>
                     )}
@@ -115,12 +114,12 @@ export function AgentSetup({
                     </p>
                 </Step>
             </SettingsBody>
-            <Fold title="Go through the CLI instead">
+            <Fold title="Use the CLI instead">
                 <SettingsBody className="flex flex-col gap-7">
                     <CliSetup team={team} cliInstall={cliInstall} />
                 </SettingsBody>
             </Fold>
-            <Fold title="What the agent can do, and what to ask it">
+            <Fold title="Capabilities and example prompts">
                 <Capabilities />
                 <Prompts />
             </Fold>
@@ -226,19 +225,19 @@ function Capabilities() {
         <>
             <Capability
                 icon={Eye}
-                label="Understand your projects"
+                label="Read project data"
                 description="Services and their status, deployments, logs, request metrics, and what happened to one request from its ray."
                 ability="read"
             />
             <Capability
                 icon={Rocket}
-                label="Ship and follow"
+                label="Deploy"
                 description="Deploy a branch or commit, watch it go live, redeploy, roll back or cancel."
                 ability="deploy"
             />
             <Capability
                 icon={Wrench}
-                label="Fix what failed"
+                label="Fix failed deploys"
                 description="Read why a deploy failed with the failing lines, apply the fix launchroom suggests, set a missing variable."
                 ability="fix"
             />

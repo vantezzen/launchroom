@@ -27,8 +27,9 @@ type VolumeUsager interface {
 
 // DiskBreakdownInput is what a measurement needs besides Docker.
 type DiskBreakdownInput struct {
-	// Declared are the volumes of the current NodeState (others are retired).
-	Declared []state.VolumeID
+	// Declared are the volumes of the current NodeState and where their data
+	// is (others are retired).
+	Declared map[state.VolumeID]state.HostName
 	// WalPendingSegments are the WAL segments waiting to be shipped, summed
 	// over every archive (-1: no point-in-time recovery here).
 	WalPendingSegments int
@@ -53,14 +54,24 @@ func DiskBreakdown(ctx context.Context, api VolumeUsager, serverID string, in Di
 		if v.Labels[names.LabelManaged] != "true" || v.Labels[names.LabelServer] != serverID {
 			continue
 		}
+		if v.Labels[names.LabelStorage] != "" {
+			continue // on another disk: Storages.Usage
+		}
 		id := state.VolumeID(v.Labels[names.LabelVolume])
 		if id.Validate() != nil {
 			continue // system volumes (Caddy, BuildKit, …) carry a purpose, not an id
 		}
-		if slices.ContainsFunc(d.Volumes, func(u state.VolumeUsage) bool { return u.ID == id }) {
+		name, declared := in.Declared[id]
+		u := state.VolumeUsage{ID: id, Retired: !declared}
+		if declared && string(name) != v.Name {
+			u.Name = state.HostName(v.Name) // the old copy a move left behind
+			if u.Name.Validate() != nil {
+				continue
+			}
+		}
+		if slices.ContainsFunc(d.Volumes, func(o state.VolumeUsage) bool { return o.ID == id && o.Name == u.Name }) {
 			continue
 		}
-		u := state.VolumeUsage{ID: id, Retired: !slices.Contains(in.Declared, id)}
 		if v.UsageData != nil && v.UsageData.Size > 0 {
 			u.SizeMB = v.UsageData.Size >> 20
 		}

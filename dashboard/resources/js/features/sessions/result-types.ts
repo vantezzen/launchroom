@@ -9,6 +9,8 @@ export type DataResult = {
     rows?: (string | null)[][];
     affected?: number | null;
     message?: string;
+    /** The error is a time limit: the database is too slow right now (D169). */
+    timedOut?: boolean;
     schema?: {
         engine: string;
         groups: {

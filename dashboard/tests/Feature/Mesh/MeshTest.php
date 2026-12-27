@@ -7,13 +7,16 @@ use App\Actions\Mesh\AutoEnableMesh;
 use App\Actions\Mesh\EnableMesh;
 use App\Actions\Mesh\IssueMeshAuthKey;
 use App\Actions\Mesh\MaintainMesh;
+use App\Actions\Mesh\RejoinMesh;
 use App\Actions\Mesh\RemoveMeshNode;
 use App\Actions\Servers\RecordReport;
 use App\Actions\Servers\RenderNodeState;
 use App\Data\Audit\AuditActor;
 use App\Data\Protocol\V1\Report;
+use App\Data\Servers\ServerMeshData;
 use App\Enums\AuditAction;
 use App\Enums\Mesh\MeshCredentialPurpose;
+use App\Enums\Mesh\MeshMemberState;
 use App\Enums\Mesh\MeshMode;
 use App\Enums\Mesh\MeshPath;
 use App\Enums\ServerRole;
@@ -397,4 +400,123 @@ test('maintenance re-applies the ACL policy when Headscale lost it', function ()
 
     expect($this->headscale->policy)->not->toBeNull()
         ->and(json_decode((string) $this->headscale->policy, true)['acls'])->not->toBe([]);
+});
+
+/** The worker was in the private network as 100.64.0.5; then its client lost its login. */
+function loggedOut(object $test): string
+{
+    resolve(EnableMesh::class)->handle(AuditActor::system());
+    $test->headscale->join($test->cp, '100.64.0.1', ['tag:lr-build', 'tag:lr-cp', 'tag:lr-edge', 'tag:lr-runtime']);
+    $node = $test->headscale->join($test->worker, '100.64.0.5', ['tag:lr-build', 'tag:lr-runtime']);
+    resolve(MaintainMesh::class)->handle();
+    expect($test->worker->refresh()->mesh_ip)->toBe('100.64.0.5');
+    needsLogin($test->worker);
+
+    return $node;
+}
+
+function needsLogin(Server $server): void
+{
+    meshReport($server, ['state' => 'needs_login', 'message' => 'waiting for a mesh key from the dashboard', 'checkedAt' => now()->utc()->format('Y-m-d\TH:i:s\Z')]);
+}
+
+test('a server that lost its login gets a new single-use key, its old entry goes, and every address follows', function (): void {
+    $old = loggedOut($this);
+    $keys = count($this->headscale->preAuthKeys);
+
+    // A restarting client says the same for a moment.
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys)->and($this->worker->refresh()->mesh_login_lost_at)->not->toBeNull();
+    resolve(MaintainMesh::class)->handle();
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys);
+
+    $this->travel(3)->minutes();
+    needsLogin($this->worker);
+    $this->worker->refresh();
+    $issued = $this->headscale->preAuthKeys[last($this->worker->mesh_auth_key_ids)];
+    expect($this->headscale->nodes)->not->toHaveKey($old)
+        ->and($this->worker->mesh_ip)->toBeNull()
+        ->and($this->worker->mesh_rejoin_tries)->toBe(1)
+        ->and($this->headscale->preAuthKeys)->toHaveCount($keys + 1)
+        ->and($issued['tags'])->toBe(['tag:lr-build', 'tag:lr-runtime']);
+
+    // Sealed to the server, never in the audit entry.
+    resolve(RenderNodeState::class)->handle($this->worker);
+    $entry = AuditEvent::query()->where('action', AuditAction::MeshRejoinStarted->value)->sole();
+    expect(json_encode(latestState($this->worker)))->not->toContain($issued['key'])
+        ->and(latestState($this->worker)['system']['tailscale'])->toHaveKey('authKey')
+        ->and(json_encode($entry->toArray()))->not->toContain($issued['key'])->toContain('100.64.0.5');
+
+    // More reports before it joined give no second key.
+    needsLogin($this->worker);
+    resolve(MaintainMesh::class)->handle();
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys + 1);
+
+    // It comes back with another address, and one entry.
+    $this->headscale->join($this->worker, '100.64.0.9', ['tag:lr-build', 'tag:lr-runtime']);
+    meshReport($this->worker, ['state' => 'connected', 'ipv4' => '100.64.0.9', 'checkedAt' => now()->utc()->format('Y-m-d\TH:i:s\Z')]);
+    resolve(MaintainMesh::class)->handle();
+    expect($this->worker->refresh()->mesh_ip)->toBe('100.64.0.9')
+        ->and($this->worker->mesh_login_lost_at)->toBeNull()
+        ->and($this->headscale->nodes)->toHaveCount(2);
+});
+
+test('after three tries no further key comes by itself, and someone can connect it again', function (): void {
+    loggedOut($this);
+    $keys = count($this->headscale->preAuthKeys);
+
+    foreach ([3, 5, 6, 30, 31, 5] as $minutes) {
+        $this->travel($minutes)->minutes();
+        needsLogin($this->worker);
+        resolve(MaintainMesh::class)->handle();
+    }
+
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys + 3)
+        ->and(ServerMeshData::fromServer($this->worker->refresh(), null)->needsHelp)->toBeFalse();
+
+    $this->travel(12)->minutes();
+    needsLogin($this->worker);
+    $this->travel(90)->minutes();
+    needsLogin($this->worker);
+    $mesh = ServerMeshData::fromServer($this->worker->refresh(), null);
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys + 3)
+        ->and($mesh->needsHelp)->toBeTrue()
+        ->and($mesh->state)->toBe(MeshMemberState::Error);
+
+    $url = route('servers.rejoin-mesh', $this->worker);
+    $this->actingAs(memberOf($this->team, TeamRole::Developer))->post($url)->assertForbidden();
+    $this->actingAs(memberOf(Team::factory()->create(), TeamRole::Owner))->post($url)->assertNotFound();
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys + 3);
+    $this->actingAs(memberOf($this->team, TeamRole::Owner))->post($url)->assertRedirect();
+    expect($this->headscale->preAuthKeys)->toHaveCount($keys + 4)
+        ->and($this->worker->refresh()->mesh_rejoin_tries)->toBe(1);
+});
+
+test('no key goes to a server that is revoked, replaced, silent or logged out on purpose', function (Closure $change): void {
+    $node = loggedOut($this);
+    $keys = count($this->headscale->preAuthKeys);
+    $this->travel(3)->minutes();
+    Bus::fake();
+    needsLogin($this->worker);
+    $change($this, $node);
+
+    expect(resolve(RejoinMesh::class)->handle($this->worker->id))->toBeFalse()
+        ->and($this->headscale->preAuthKeys)->toHaveCount($keys)
+        ->and($this->headscale->nodes)->toHaveKey($node);
+})->with([
+    'revoked' => [fn (object $t) => $t->worker->refresh()->forceFill(['revoked_at' => now()])->save()],
+    'replaced' => [fn (object $t) => $t->worker->refresh()->forceFill(['replaced_by_server_id' => $t->cp->id])->save()],
+    'connected again' => [fn (object $t) => meshReport($t->worker, ['state' => 'connected', 'ipv4' => '100.64.0.5', 'checkedAt' => now()->utc()->format('Y-m-d\TH:i:s\Z')])],
+    'silent' => [fn (object $t) => $t->travel(5)->minutes()],
+    'expired in Headscale' => [function (object $t, string $node): void {
+        $t->headscale->nodes[$node]['expiry'] = now()->subHour()->utc()->format('Y-m-d\TH:i:s\Z');
+    }],
+]);
+
+test('while Headscale is away nothing changes and no try is counted', function (): void {
+    loggedOut($this);
+    $this->travel(3)->minutes();
+    $this->headscale->down = true;
+    needsLogin($this->worker);
+
+    expect($this->worker->refresh()->mesh_ip)->toBe('100.64.0.5')->and($this->worker->mesh_rejoin_tries)->toBe(0);
 });

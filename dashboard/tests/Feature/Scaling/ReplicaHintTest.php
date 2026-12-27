@@ -22,7 +22,7 @@ use Tests\Support\Projects;
 /*
 | The CPU-bound hint (D153, docs/15 §2.5): evaluated from the last hour of
 | metrics, shown on the service panel and Analytics → Resources, Add a
-| replica stages replicas + 1, Dismiss hides it for 30 days, Needs you
+| replica stages replicas + 1, Dismiss hides it for 30 days, Needs attention
 | only after a day.
 */
 
@@ -278,7 +278,7 @@ test('only people who may change settings stage or dismiss, and only in their te
         ->and($instance->replica_hint_dismissed_at)->toBeNull();
 })->with(['projects.services.replica-hint.stage', 'projects.services.replica-hint.dismiss']);
 
-test('Needs you lists it only once it has held for a day, and never after a dismissal', function (): void {
+test('Needs attention lists it only once it has held for a day, and never after a dismissal', function (): void {
     [$world, $instance] = hintedWorld();
     $owner = $world->member(TeamRole::Owner);
     $rows = fn (): array => array_values(array_filter(

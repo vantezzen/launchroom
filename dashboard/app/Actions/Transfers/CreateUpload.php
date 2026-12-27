@@ -53,7 +53,7 @@ final readonly class CreateUpload
         $needed = $input->sizeBytes + config()->integer('launchroom.transfers.free_space_margin_bytes');
 
         if ($free !== null && $free < $needed) {
-            throw DomainRuleViolation::on('sizeBytes', 'The control-plane server doesn’t have room for this file: it needs '.Bytes::human($needed).', '.Bytes::human($free).' is free.');
+            throw DomainRuleViolation::on('sizeBytes', 'The dashboard’s server doesn’t have room for this file: it needs '.Bytes::human($needed).', '.Bytes::human($free).' is free.');
         }
 
         $receiving = DataTransfer::query()

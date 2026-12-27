@@ -52,7 +52,7 @@ export function useSystemStatus(enabled = true) {
 }
 
 /**
- * The Handled for you view's content, loaded while it is open; its status
+ * The System status view's content, loaded while it is open; its status
  * part also refreshes the badge, so the two never disagree.
  */
 export function useHandledView(open: boolean) {

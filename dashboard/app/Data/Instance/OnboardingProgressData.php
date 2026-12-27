@@ -19,7 +19,7 @@ final class OnboardingProgressData extends Data
         /** Steps skipped (they stay optional). */
         public int $skipped,
         public int $total,
-        /** Nothing left but skipped steps: the redirect stops, What's next shows, the sidebar entry can be removed. */
+        /** Nothing left but skipped steps: the redirect stops, Next steps shows, the sidebar entry can be removed. */
         public bool $settled,
         /** Every step done: the sidebar entry goes away by itself. */
         public bool $complete,

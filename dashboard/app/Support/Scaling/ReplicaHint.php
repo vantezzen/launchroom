@@ -60,7 +60,7 @@ final class ReplicaHint
 
     public const int MAX_REPLICAS = 64;
 
-    /** How long the hint must hold before Needs you lists it. */
+    /** How long the hint must hold before Needs attention lists it. */
     public const int SUSTAINED_HOURS = 24;
 
     /** A dismissed hint stays hidden this long. */

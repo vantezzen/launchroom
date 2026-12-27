@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/names"
-	"github.com/vantezzen/launchroom/daemon/internal/update"
 )
 
 // FixID names a safe fix.
@@ -94,12 +93,27 @@ func Apply(ctx context.Context, o Options, h Hooks, rep Report, id FixID, target
 			todo = append(todo, f)
 		}
 	}
+	r := &run{o: o, env: map[string]string{}}
+	r.load(ctx)
+	if len(todo) == 0 && id == FixFreeDisk && target == "" {
+		// Asked for while no check offers it: it still works, and when there
+		// is nothing to remove, the disk check's own words say what helps.
+		f := freeDiskFix(r.leftovers())
+		if f == nil {
+			_, _ = fmt.Fprintln(out, noLeftovers)
+			for _, x := range rep.Results {
+				if strings.HasPrefix(x.ID, diskCheckPrefix) && (x.Status == StatusFail || x.Status == StatusWarn) {
+					_, _ = fmt.Fprintln(out, strings.Join(append([]string{x.Summary}, x.Detail...), "\n"))
+				}
+			}
+			return nil
+		}
+		todo = append(todo, *f)
+	}
 	if len(todo) == 0 {
 		_, _ = fmt.Fprintf(out, "Nothing to fix with %q: no check needs it right now.\n", id)
 		return nil
 	}
-	r := &run{o: o, env: map[string]string{}}
-	r.load(ctx)
 	var errs []error
 	for _, f := range todo {
 		what := f.Does
@@ -244,48 +258,6 @@ func aofTarget(dataDir string) (string, error) {
 		return single, nil
 	}
 	return "", errors.New("no append-only file found in data/valkey")
-}
-
-// freeDisk removes launchroom's own leftovers: the pre-update database copy
-// once no update can need it, finished helper containers, and the
-// installer's download folder.
-func (r *run) freeDisk(ctx context.Context) (string, error) {
-	var freed uint64
-	var did []string
-	if r.o.Mode == ModeControlPlane {
-		dump := filepath.Join(r.o.Dir, "data", "postgres", "launchroom-pre-upgrade.dump")
-		_, ferr := update.FindFailedRollback(r.o.Dir, "")
-		if st, err := os.Stat(dump); err == nil && r.updateIdle() && errors.Is(ferr, update.ErrNothingToFinish) {
-			if err := os.Remove(dump); err != nil {
-				return "", err
-			}
-			freed += uint64(st.Size()) //nolint:gosec // non-negative
-			did = append(did, "removed the pre-update database copy")
-		}
-		tmp := filepath.Join(r.o.Dir, ".tmp")
-		if n := treeSize(tmp); n > 0 {
-			if err := os.RemoveAll(tmp); err == nil {
-				freed += n
-				did = append(did, "removed the installer's downloads")
-			}
-		}
-	}
-	n := 0
-	for _, c := range r.containers {
-		if c.Running || (c.Role != names.RoleUpdater && c.Role != roleDoctor) {
-			continue
-		}
-		if err := r.o.Engine.Remove(ctx, c); err == nil {
-			n++
-		}
-	}
-	if n > 0 {
-		did = append(did, fmt.Sprintf("removed %d finished helper containers", n))
-	}
-	if len(did) == 0 {
-		return "launchroom has no leftovers to remove. To free more space, delete old images or files you don't need, or grow the disk.", nil
-	}
-	return strings.ToUpper(did[0][:1]) + strings.Join(did, ", ")[1:] + fmt.Sprintf(" (%s).", bytesWord(freed)), nil
 }
 
 func treeSize(dir string) uint64 {

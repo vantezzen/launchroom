@@ -7,7 +7,9 @@ import { CopyValue } from '@/components/copy-value';
 import { Button } from '@/components/ui/button';
 import { LearnMore, useDocsUrl } from '@/components/settings/settings-card';
 import { offlineAction, offlineFor } from '@/features/servers/format';
+import { RescueButton } from '@/features/storage/rescue-button';
 import { useNow } from '@/hooks/use-now';
+import { listNames } from '@/lib/format';
 import { replace as replaceRoute, tab } from '@/routes/servers';
 
 type Server = App.Data.Servers.ServerDetailData;
@@ -30,11 +32,16 @@ export function OfflineCallout({
     server,
     command,
     canReplace,
+    rescues = [],
+    canRescue = false,
 }: {
     server: Server;
     /** The installer once more; null for people who can't change the server. */
     command: string | null;
     canReplace: boolean;
+    /** Services whose data can run on another server as it is (D170). */
+    rescues?: App.Data.Storage.DataRescueData[];
+    canRescue?: boolean;
 }) {
     const now = useNow(true, 30_000);
     const quiet = offlineFor(server.lastSeenAt, now);
@@ -72,6 +79,28 @@ export function OfflineCallout({
             }
         >
             <div className="flex flex-col gap-3">
+                {rescues.length > 0 && (
+                    <ul className="flex flex-col divide-y rounded-lg border bg-card text-foreground">
+                        {rescues.map((rescue) => (
+                            <li
+                                key={rescue.id}
+                                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3"
+                            >
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="type-body font-medium">
+                                        {listNames(rescue.services)}
+                                    </span>
+                                    <span className="type-small text-muted-foreground">
+                                        {rescue.kind === 'service'
+                                            ? `The data is still there. It is on ${rescue.storage}, which ${rescue.server} can use too.`
+                                            : `The data is on the disk ${rescue.storage}. Attach it to another server to keep using it.`}
+                                    </span>
+                                </span>
+                                {canRescue && <RescueButton rescue={rescue} />}
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {replaceFirst ? (
                     <p>
                         If the machine is gone, replace it: another server takes
@@ -157,9 +186,9 @@ export function ServerAttention({
             tone: 'warning',
             title:
                 waiting === 1
-                    ? 'A retired volume needs your OK'
-                    : `${waiting} retired volumes need your OK`,
-            detail: 'Its database had backups, so it’s only deleted once you agree.',
+                    ? 'A retired volume needs approval'
+                    : `${waiting} retired volumes need approval`,
+            detail: 'Its database had backups, so it’s only deleted once you approve it.',
             href: `${settings}#storage`,
         });
     }
@@ -177,5 +206,5 @@ export function ServerAttention({
         });
     }
 
-    return <AttentionSummary title="Needs a look" items={items} />;
+    return <AttentionSummary title="Needs attention" items={items} />;
 }

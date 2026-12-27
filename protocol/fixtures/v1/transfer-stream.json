@@ -1,0 +1,7 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TransferStream",
+  "state": "open",
+  "next": 70,
+  "acked": 12
+}

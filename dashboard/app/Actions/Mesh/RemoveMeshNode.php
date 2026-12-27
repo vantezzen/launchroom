@@ -68,7 +68,7 @@ final readonly class RemoveMeshNode
         }
 
         $this->secrets->forget($scope, MeshCredentialPurpose::PreAuthKey);
-        $server->forceFill(['mesh_ip' => null, 'mesh_ipv6' => null, 'mesh_node_id' => null, 'mesh_auth_key_ids' => [], 'mesh_status' => null, 'mesh_status_at' => null])->save();
+        $server->forceFill(['mesh_ip' => null, 'mesh_ipv6' => null, 'mesh_node_id' => null, 'mesh_auth_key_ids' => [], 'mesh_status' => null, 'mesh_status_at' => null, 'mesh_login_lost_at' => null, 'mesh_rejoin_tries' => 0, 'mesh_rejoin_at' => null])->save();
 
         if ($nodeId !== null) {
             $this->audit->handle(new AuditEntryData(

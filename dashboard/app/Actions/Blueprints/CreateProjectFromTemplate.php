@@ -63,7 +63,7 @@ final readonly class CreateProjectFromTemplate
                 $actor,
             );
 
-            // Every app of the template gets "You're live" when it first goes live (D166).
+            // Every app of the template gets "Site is live" when it first goes live (D166).
             $project->services()->update(['from_template' => $template->id]);
 
             return $project;

@@ -19,7 +19,7 @@ const hour = (h: number): string =>
             : `${h - 12} pm`;
 
 /**
- * "How launchroom updates" (docs/11 §4): the channel and opt-in automatic
+ * "Update settings" (docs/11 §4): the channel and opt-in automatic
  * updates. Both apply on change (their own action, design-system §13.9);
  * the server asks for the password first when it wasn't confirmed lately.
  */
@@ -46,14 +46,14 @@ export function UpdatePreferences({
 
     return (
         <SettingsCard
-            title="How launchroom updates"
+            title="Update settings"
             footer="Your apps keep running during updates. Servers update after the dashboard."
         >
             <SettingsRow
                 label="Channel"
                 description={
                     channel === 'beta'
-                        ? 'Earlier releases that may still have rough edges.'
+                        ? 'Earlier releases that may be less stable.'
                         : 'Releases once they are ready. Recommended for most installs.'
                 }
             >

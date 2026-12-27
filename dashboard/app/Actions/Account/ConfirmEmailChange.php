@@ -36,7 +36,7 @@ final readonly class ConfirmEmailChange
             $pending = $user->pending_email;
 
             if ($pending === null || ! hash_equals(hash('sha256', $pending), $hash)) {
-                throw DomainRuleViolation::on('email', 'This confirmation link is no longer valid. Change your e-mail again for a new one.');
+                throw DomainRuleViolation::on('email', 'This confirmation link is no longer valid. Change your email address again to get a new one.');
             }
 
             if (User::query()->withEmail($pending)->whereKeyNot($user->id)->exists()) {

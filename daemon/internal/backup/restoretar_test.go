@@ -75,7 +75,7 @@ func tarNames(t *testing.T, s string) []string {
 func sanitize(t *testing.T, in string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	err := sanitizeVolumeTar(&out, strings.NewReader(in+"trailing garbage after the end marker"))
+	err := sanitizeVolumeTar(&out, strings.NewReader(in+"trailing garbage after the end marker"), nil)
 	return out.String(), err
 }
 

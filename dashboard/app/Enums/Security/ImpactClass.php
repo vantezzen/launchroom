@@ -7,7 +7,7 @@ namespace App\Enums\Security;
 /**
  * What an attacker could do with an advisory, from its weakness types
  * (CWE, D140, docs/22 §5.2 rule A8), most serious first: the case order is
- * the ranking. Only the urgent classes can make a finding "Act now"
+ * the ranking. Only the urgent classes can make a finding "Action needed"
  * without being known exploited; denial of service and the other limited
  * classes never do. `Unknown` is an advisory without a mapped CWE.
  */
@@ -60,7 +60,7 @@ enum ImpactClass: string
         };
     }
 
-    /** Why a finding of this class isn't "Act now" (rule A8). */
+    /** Why a finding of this class isn't "Action needed" (rule A8). */
     public function reason(): ?FindingReason
     {
         return match (true) {

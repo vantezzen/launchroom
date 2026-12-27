@@ -52,5 +52,7 @@ final class BackupItemData extends Data
         public ?string $historyHref,
         /** Its schedule's storage was removed: nothing runs until storage is added again. */
         public bool $storageRemoved = false,
+        /** The extra disk or network storage its data is on; null on the server's built-in disk (D170). */
+        public ?string $storage = null,
     ) {}
 }

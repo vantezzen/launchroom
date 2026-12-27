@@ -291,7 +291,7 @@ export function ProviderHelp({
     );
 }
 
-/** "Where do you manage DNS?": chips for the common providers. */
+/** "DNS provider": chips for the common providers. */
 export function ProviderPicker({
     onPick,
 }: {
@@ -299,9 +299,7 @@ export function ProviderPicker({
 }) {
     return (
         <div className="flex flex-col gap-2 rounded-lg border bg-card px-4 py-3">
-            <span className="type-body font-medium">
-                Where do you manage DNS?
-            </span>
+            <span className="type-body font-medium">DNS provider</span>
             <span className="type-small text-muted-foreground">
                 Usually where you bought the domain. Pick it for steps that
                 match its screens.
@@ -498,7 +496,7 @@ export function DnsSetup({
                     <span className="type-small text-muted-foreground">
                         DNS changes usually show up within a few minutes and can
                         take up to a day. launchroom keeps checking and the
-                        domain goes live by itself.
+                        domain goes live automatically.
                     </span>
                 </div>
                 {canCheck && (

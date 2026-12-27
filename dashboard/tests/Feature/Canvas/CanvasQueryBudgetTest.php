@@ -93,9 +93,12 @@ test('the canvas runs a fixed number of queries', function (): void {
     // 49 since the nodes' security updates and last test restore (D120);
     // 50 since Add database checks the team's server platforms for PostGIS (D132);
     // 51 since Copy latest data holds the apps of an imported database (D134.3, one more hold source);
-    // 52 since database upgrades hold the apps of the database (D148, one more hold source).
+    // 52 since database upgrades hold the apps of the database (D148, one more hold source);
+    // 53 since "Site is live" looks for a first deployment to celebrate (D166);
+    // 55 since a storage move holds its service (one more hold source) and the sidebar shows storage that needs attention (D170);
+    // +1: network storage that gets another address holds its services (one more hold source, D170).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual(52)
+        ->and(count($after))->toBeLessThanOrEqual(58)
         ->and(specBuilds($after))->toBe(1);
 });
 
@@ -116,9 +119,12 @@ test('the service panel runs a fixed number of queries and builds the environmen
     // +1 for the Copy latest data hold source (D134.3); +1 for the database upgrade hold source (D148);
     // settings -1: the domains' DNS records, the edge list and the rate limit's servers to update
     // share one query of the team's edges (D147, D151; they were three);
-    // +1: an image service counts its crons for Stop/Restart "Include its crons" (D152).
+    // +1: an image service counts its crons for Stop/Restart "Include its crons" (D152);
+    // +1: "Site is live" looks for a first deployment to celebrate (D166);
+    // +2: the storage move hold source and the sidebar's storage signal (D170);
+    // +2: the storage address hold source, and Stop asks whether its network storage answers (D170).
     expect(count($after))->toBe(count($before))
-        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 81 : 62)
+        ->and(count($after))->toBeLessThanOrEqual($tab === 'settings' ? 88 : 69)
         ->and(specBuilds($after))->toBe(1);
 })->with(['deployments', 'logs', 'settings']);
 

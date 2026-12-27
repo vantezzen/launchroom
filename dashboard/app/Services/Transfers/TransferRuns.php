@@ -8,6 +8,7 @@ use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ExportSource;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Enums\Transfers\ImportSourceKind;
+use App\Enums\Transfers\TransferMode;
 use App\Enums\Transfers\TransferPurpose;
 use App\Models\Backups\BackupRun;
 use App\Models\ServiceInstance;
@@ -34,9 +35,11 @@ final readonly class TransferRuns
     ) {}
 
     /**
-     * A transfer launchroomd uploads an export into.
+     * A transfer launchroomd uploads an export into; with $streamBytes (the
+     * data as measured) one that another server reads at the same time, whose import may
+     * start $attempts times.
      */
-    public function outgoing(ServiceInstance $instance, ?Volume $volume, TransferPurpose $purpose, string $fileName, ?User $createdBy, CarbonInterface $expiresAt): DataTransfer
+    public function outgoing(ServiceInstance $instance, ?Volume $volume, TransferPurpose $purpose, string $fileName, ?User $createdBy, CarbonInterface $expiresAt, ?int $streamBytes = null, ?int $attempts = null): DataTransfer
     {
         $transfer = new DataTransfer([
             'team_id' => $instance->team_id,
@@ -52,6 +55,11 @@ final readonly class TransferRuns
             'expires_at' => $expiresAt,
         ]);
         $transfer->public_id = PublicId::generate(DataTransfer::publicIdPrefix());
+
+        if ($streamBytes !== null) {
+            $transfer->forceFill(['mode' => TransferMode::Stream, 'expect_bytes' => $streamBytes, 'attempts_left' => $attempts]);
+        }
+
         $this->store->initialise($transfer);
         $transfer->save();
 

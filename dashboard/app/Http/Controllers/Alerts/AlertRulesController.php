@@ -18,7 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * "What we tell you about" (docs/15 §3.4).
+ * "Alert rules" (docs/15 §3.4).
  */
 final class AlertRulesController extends Controller
 {

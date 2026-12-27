@@ -1,0 +1,15 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "volumeCopy": {
+    "pass": "final",
+    "sourceBytes": 10800000000,
+    "files": 1432,
+    "copiedBytes": 52428800,
+    "verified": true,
+    "durationMs": 3900,
+    "freeBytes": 88800000000
+  }
+}

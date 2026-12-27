@@ -25,7 +25,7 @@ func TestSystemImageDigestsDevBuild(t *testing.T) {
 // neither the stock image nor any other digest, whatever the dashboard sends.
 func TestSystemImageDigestsReleaseBuild(t *testing.T) {
 	release := "sha256:" + strings.Repeat("c", 64)
-	pins := policy.SystemImageDigestsFor(release)
+	pins := policy.SystemImageDigestsFor(release, "")
 	if got := pins[names.SystemCaddy]; !slices.Equal(got, []string{release}) {
 		t.Fatalf("caddy pins = %v, want only %s", got, release)
 	}
@@ -49,7 +49,7 @@ func TestSystemImageDigestsReleaseBuild(t *testing.T) {
 	}
 	// The pins are a copy per call: DefaultConfig callers may append host pins.
 	pins[names.SystemCaddy] = append(pins[names.SystemCaddy], "sha256:"+strings.Repeat("d", 64))
-	if got := policy.SystemImageDigestsFor(release)[names.SystemCaddy]; len(got) != 1 {
+	if got := policy.SystemImageDigestsFor(release, "")[names.SystemCaddy]; len(got) != 1 {
 		t.Fatalf("pins shared between calls: %v", got)
 	}
 }
@@ -69,7 +69,24 @@ func TestSystemImageDigestsMalformed(t *testing.T) {
 					t.Errorf("%q accepted", bad)
 				}
 			}()
-			policy.SystemImageDigestsFor(bad)
+			policy.SystemImageDigestsFor(bad, "")
 		}()
 	}
+}
+
+// The storage helpers' image (D170) is pinned by the release build only.
+func TestStorageToolsDigest(t *testing.T) {
+	d := "sha256:" + strings.Repeat("e", 64)
+	if got := policy.SystemImageDigestsFor("", d)[names.SystemStorage]; !slices.Equal(got, []string{d}) {
+		t.Fatalf("storage pins = %v", got)
+	}
+	if got := policy.SystemImageDigestsFor("", "")[names.SystemStorage]; got != nil {
+		t.Fatalf("a dev build pins %v", got)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a malformed digest is accepted")
+		}
+	}()
+	policy.SystemImageDigestsFor("", "latest")
 }

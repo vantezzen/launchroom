@@ -7,6 +7,7 @@ namespace App\Data\Backups;
 use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\VerificationStatus;
 use App\Models\Backups\BackupVerification;
+use App\Support\Backups\FileDetailsWords;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 
@@ -35,10 +36,14 @@ final class BackupVerificationData extends Data
         public ?string $error,
         public ?CarbonInterface $createdAt,
         public ?CarbonInterface $finishedAt,
+        /** Said when its files came without their extended attributes (docs/14 §9.12). */
+        public ?string $details = null,
     ) {}
 
     public static function fromModel(BackupVerification $verification): self
     {
+        $verification->loadMissing('serviceInstance.service');
+
         return new self(
             $verification->public_id,
             $verification->status,
@@ -55,6 +60,7 @@ final class BackupVerificationData extends Data
             $verification->error,
             $verification->created_at,
             $verification->finished_at,
+            FileDetailsWords::without($verification->details_missing, $verification->serviceInstance),
         );
     }
 }

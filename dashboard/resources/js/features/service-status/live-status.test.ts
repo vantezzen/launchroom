@@ -24,6 +24,7 @@ const status = (overrides: Partial<ServiceStatus> = {}): ServiceStatus => ({
     detail: null,
     cause: null,
     remedy: null,
+    storageId: null,
     ...overrides,
 });
 
@@ -156,6 +157,7 @@ describe('optimistic statuses', () => {
             deploymentId: 'dpl_live',
             cause: null,
             remedy: null,
+            storageId: null,
         });
         // Its version stays: the next snapshot from the server replaces it.
         expect(next.version).toBe(5);

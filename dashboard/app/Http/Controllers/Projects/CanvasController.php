@@ -238,7 +238,7 @@ final class CanvasController extends Controller
                 ->map(static fn (Service $service): array => ['id' => $service->public_id, 'name' => $service->name, 'kind' => $service->kind->value])
                 ->all(),
             'isPreview' => $environment->kind === EnvironmentKind::Preview,
-            // "You're live" (D166): a first site that went live within the hour.
+            // "Site is live" (D166): a first site that went live within the hour.
             'liveMoment' => static fn (): ?LiveMomentData => resolve(LiveMoment::class)->for($environment),
             // Pull request context + shared/cloned database badges (docs/06 §5).
             'preview' => static fn (): ?PreviewCanvasData => resolve(PreviewCanvas::class)->for($environment),

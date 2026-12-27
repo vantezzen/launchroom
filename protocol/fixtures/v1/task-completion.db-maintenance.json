@@ -1,0 +1,32 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "dbMaintenance": {
+    "action": "vacuum_full",
+    "measuredAt": "2026-12-26T12:10:00Z",
+    "serverVersion": 170004,
+    "databaseBytes": 310000000,
+    "freeBytes": 63350767616,
+    "diskBytes": 107374182400,
+    "tables": [
+      {
+        "schema": "public",
+        "name": "website_event",
+        "totalBytes": 287309824,
+        "indexBytes": 60000000,
+        "liveRows": 1000000,
+        "deadRows": 0,
+        "reclaimableBytes": 0,
+        "fullNeedsBytes": 1200000000,
+        "vacuumedAt": "2026-12-20T03:10:00Z"
+      }
+    ],
+    "tableCount": 1,
+    "beforeBytes": 10737418240,
+    "afterBytes": 287309824,
+    "durationMs": 61200,
+    "neededBytes": 1395864371
+  }
+}

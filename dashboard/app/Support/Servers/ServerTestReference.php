@@ -149,7 +149,7 @@ final class ServerTestReference
             $lines[] = new ServerTestLineData('steal', 'Shared with other customers', self::percent($steal), $steal >= self::STEAL_WARNING_PCT ? HealthCheckState::Warning : HealthCheckState::Ok, match (true) {
                 $steal < self::STEAL_NOISE_PCT => 'Got its full CPU during the test.',
                 $steal < self::STEAL_WARNING_PCT => 'Other customers on this host took a little of its CPU during the test.',
-                default => 'Other customers on this host took this share of its CPU during the test, so apps run slower than the plan promises. Ask the provider about it or move to another server.',
+                default => 'Other customers on this host took this share of its CPU during the test, so apps run slower. Ask the provider about it or move to another server.',
             });
         }
 

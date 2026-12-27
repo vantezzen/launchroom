@@ -207,7 +207,7 @@ test('send a test: success and failure are reported right away, without the URL'
         ->assertRedirect()
         ->assertInertiaFlash('alertTestResult', ['channel' => $channel->public_id, 'ok' => true, 'message' => 'Sent. Check the Slack channel this webhook posts to.']);
     expect(AlertDelivery::query()->sole()->status)->toBe(AlertDeliveryStatus::Sent);
-    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'launchroom can reach you here'));
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'Test notification'));
 
     // A webhook URL that resolves to a private address is refused (SSRF).
     $internal = Alerts::channel($this->team, $this->admin, AlertChannelKind::Webhook, url: 'https://internal.example.com/hook');

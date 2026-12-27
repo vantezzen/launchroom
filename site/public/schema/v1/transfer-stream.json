@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://launchroom.vantezzen.io/schema/v1/transfer-stream.json",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "launchroom.vantezzen.io/v1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "TransferStream"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "open",
+        "complete",
+        "failed"
+      ]
+    },
+    "next": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Next is the chunk the source sends next, Acked the first one the\ntarget hasn't written yet."
+    },
+    "acked": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chunks": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunks, SizeBytes and SHA256 are the totals, required when complete\nand only valid then."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sizeBytes": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "maximum": 1099511627776,
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "state",
+    "next",
+    "acked"
+  ],
+  "title": "TransferStream: signed response to GET /daemon/v1/transfers/{id}/stream (D170)",
+  "description": "TransferStream is how far a stream is, for both sides."
+}

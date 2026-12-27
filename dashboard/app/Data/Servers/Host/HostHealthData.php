@@ -91,7 +91,7 @@ final class HostHealthData extends Data
 
         foreach (is_array($disk['volumes'] ?? null) ? $disk['volumes'] : [] as $volume) {
             if (is_array($volume) && is_string($volume['id'] ?? null) && is_int($volume['sizeMb'] ?? null)) {
-                $volumes[] = new VolumeUsageData($volume['id'], max(0, $volume['sizeMb']), ($volume['retired'] ?? false) === true);
+                $volumes[] = new VolumeUsageData($volume['id'], max(0, $volume['sizeMb']), ($volume['retired'] ?? false) === true, is_string($volume['name'] ?? null) ? $volume['name'] : null);
             }
         }
 

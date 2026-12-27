@@ -38,7 +38,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The Handled for you view (D167, docs/08 §26): what needs a person
+ * The System status view (D167, docs/08 §26): what needs a person
  * (SystemStatus) first, then the servers as device renders, then what
  * launchroom runs without anyone, each read from its owner: backups (runs
  * and verifications), certificates (the domains' state), security updates
@@ -139,10 +139,10 @@ final readonly class HandledForYou
             return new HandledRowData(
                 key: 'backups',
                 title: 'Backups',
-                sentence: 'Add backup storage and every database and volume is backed up each day.',
+                sentence: 'Add a backup destination and every database and volume is backed up each day.',
                 tone: StatusTone::Idle,
                 href: $href,
-                action: 'Add backup storage',
+                action: 'Add a backup destination',
             );
         }
 
@@ -168,7 +168,7 @@ final readonly class HandledForYou
         }
 
         $sentence = 'Last backup '.$this->ago($last).'.';
-        $sentence .= $verified instanceof CarbonImmutable ? ' A restore was tested '.$this->ago($verified).'.' : ' Restores are tested by themselves each week.';
+        $sentence .= $verified instanceof CarbonImmutable ? ' A restore was tested '.$this->ago($verified).'.' : ' Restores are tested weekly.';
 
         return new HandledRowData(
             key: 'backups',
@@ -192,7 +192,7 @@ final readonly class HandledForYou
             return new HandledRowData(
                 key: 'certificates',
                 title: 'Certificates',
-                sentence: 'Every domain gets an HTTPS certificate, and renewals happen by themselves.',
+                sentence: 'Every domain gets an HTTPS certificate with automatic renewal.',
                 tone: StatusTone::Idle,
             );
         }
@@ -203,9 +203,9 @@ final readonly class HandledForYou
             key: 'certificates',
             title: 'Certificates',
             sentence: match (true) {
-                ! $renews instanceof CarbonImmutable => 'Renewed by themselves before they expire.',
-                $renews->isPast() => 'Renewed by themselves before they expire. The next renewal is under way.',
-                default => 'Renewed by themselves before they expire. The next renewal is '.$renews->diffForHumans(['parts' => 1]).'.',
+                ! $renews instanceof CarbonImmutable => 'Renewed automatically before they expire.',
+                $renews->isPast() => 'Renewed automatically before they expire. The next renewal is under way.',
+                default => 'Renewed automatically before they expire. The next renewal is '.$renews->diffForHumans(['parts' => 1]).'.',
             },
             tone: StatusTone::Active,
             value: (string) $count,
@@ -228,7 +228,7 @@ final readonly class HandledForYou
             return new HandledRowData(
                 key: 'security_updates',
                 title: 'Security updates',
-                sentence: 'Apps that build from launchroom’s plan get patch updates for vulnerable packages by themselves.',
+                sentence: 'Apps that build from launchroom’s plan get patch updates for vulnerable packages automatically.',
                 tone: StatusTone::Idle,
                 href: $href,
                 action: 'Open Security',

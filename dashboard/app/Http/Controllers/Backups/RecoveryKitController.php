@@ -41,7 +41,7 @@ final class RecoveryKitController extends Controller
         $document = $download->handle($this->auditActor($request, $user));
 
         return response($document, 200, [
-            // The page marks the kit downloaded without a reload (the "Keep it safe" step).
+            // The page marks the kit downloaded without a reload (the "Store the recovery kit" step).
             'X-Kit-Downloaded-At' => now()->toIso8601ZuluString(),
             'Content-Type' => 'text/plain; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="launchroom-recovery-kit.txt"',

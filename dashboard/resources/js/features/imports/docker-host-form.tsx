@@ -49,9 +49,7 @@ export function DockerHostForm({
     return (
         <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-                <h2 className="type-heading">
-                    Which server runs the containers?
-                </h2>
+                <h2 className="type-heading">Server</h2>
                 <div
                     role="radiogroup"
                     aria-label="Server"
@@ -120,7 +118,7 @@ export function DockerHostForm({
             )}
 
             <ScopeRows
-                title="What launchroom reads"
+                title="Data read from the server"
                 rows={[
                     {
                         id: 'containers',
@@ -152,7 +150,7 @@ function Permission({ host }: { host: DockerHost }) {
                 </h3>
                 <p className="type-small text-muted-foreground">
                     {host.controlPlane
-                        ? 'Run this in the launchroom folder on the server. Reading turns itself off after 7 days.'
+                        ? 'Run this in the launchroom folder on the server. Reading turns off after 7 days.'
                         : 'Run this on the server. It updates the server program and allows reading for 7 days.'}
                 </p>
             </div>

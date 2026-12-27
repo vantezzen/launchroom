@@ -49,7 +49,7 @@ A Bucket service is backed up like any service with a volume: [volume backups](/
 
 Per environment, a Bucket service can keep its files at an S3-compatible provider instead of your server: Cloudflare R2, Amazon S3, Backblaze B2, Hetzner Object Storage or any other S3 endpoint. The canvas keeps the same node and your apps keep the same variables, so the code doesn't change between environments. A common setup: production at R2, staging and previews on your server.
 
-Open the Bucket service's **Settings → Source** in the environment and choose **Use a provider** under **Where the files live**:
+Open the Bucket service's **Settings → Source** in the environment and choose **Use a provider** under **Storage location**:
 
 1. Pick the provider and enter its endpoint and region. Path-style addressing is on for every provider except Amazon S3.
 2. Enter the bucket at the provider for each bucket of the service. Create them there first. If your app names a bucket in its code, use the same names.

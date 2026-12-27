@@ -95,7 +95,7 @@ describe('worstVerdict', () => {
         const verdict = worstVerdict([
             service({
                 investigation: done([
-                    'Checked the container: 1 thing worth a look.',
+                    'Checked the container: 1 thing to review.',
                 ]),
             }),
             service({
@@ -164,8 +164,8 @@ describe('verdictOf', () => {
             verdictOf(done(['Checked the container: nothing unusual.'])),
         ).toMatchObject({ state: 'active', title: 'Nothing unusual found' });
         expect(
-            verdictOf(done(['Checked the container: 1 thing worth a look.'])),
-        ).toMatchObject({ state: 'warning', title: '1 thing worth a look' });
+            verdictOf(done(['Checked the container: 1 thing to review.'])),
+        ).toMatchObject({ state: 'warning', title: '1 thing to review' });
         expect(
             verdictOf(done(['The container couldn’t be checked.'])).state,
         ).toBe('warning');
@@ -184,7 +184,7 @@ const inProject = (id: string, name: string, svc = 'web'): FixService =>
 
 describe('fixVerdict', () => {
     test('counts security updates, or things to fix when one has no fix yet', () => {
-        expect(fixVerdict([])).toBe('Nothing needs you');
+        expect(fixVerdict([])).toBe('No action needed');
         expect(fixVerdict([group()])).toBe('1 security update');
         expect(fixVerdict([group(), group({ key: 'b' })])).toBe(
             '2 security updates',

@@ -133,7 +133,12 @@ export function FeatureRow({
         );
     }
     return (
-        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <div
+            className={cn(
+                'grid items-center gap-10 lg:gap-16',
+                reverse ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]',
+            )}
+        >
             <div className={cn('flex flex-col gap-6', reverse && 'lg:order-2')}>
                 <SectionHeading id={id} label={label} title={title}>
                     {children}

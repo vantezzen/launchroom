@@ -33,7 +33,7 @@ Upgrade staging first and production once your app works with the new version. E
 
 The Version card shows the steps as they run:
 
-1. **Safety backup** of the database. It needs [backup storage](/docs/databases/backups); without it the review warns you, and the old version you keep for 7 days is the way back.
+1. **Safety backup** of the database. It needs a [backup destination](/docs/databases/backups); without it the review warns you, and the old version you keep for 7 days is the way back.
 2. **Start PostgreSQL 18** next to PostgreSQL 16, on its own volume on the same server. Your apps keep using 16.
 3. **Stop apps**: the apps that use the database, with their workers and crons, stop. Their addresses show a maintenance page meanwhile.
 4. **Copy and check**: launchroom copies every database with the new version's own tools and counts the rows of every table on both sides. If a single number differs, the upgrade stops here.

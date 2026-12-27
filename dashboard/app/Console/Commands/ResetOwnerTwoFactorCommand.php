@@ -11,7 +11,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('launchroom:owner:reset-2fa {email : E-mail address of the instance owner}')]
+#[Signature('launchroom:owner:reset-2fa {email : Email address of the instance owner}')]
 #[Description('Remove two-factor authentication from a locked-out instance owner (audited)')]
 final class ResetOwnerTwoFactorCommand extends Command
 {

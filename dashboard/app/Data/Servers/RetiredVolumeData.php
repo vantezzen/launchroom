@@ -28,9 +28,13 @@ final class RetiredVolumeData extends Data
         public ?CarbonInterface $requestedAt,
         public ?CarbonInterface $deletedAt,
         public ?string $message,
+        /** The extra disk or network storage it is on; null on the server's built-in disk (D170). */
+        public ?string $storage = null,
+        /** The server that deletes it, on a storage's page. */
+        public ?string $server = null,
     ) {}
 
-    public static function fromModel(VolumeRetirement $retirement): self
+    public static function fromModel(VolumeRetirement $retirement, ?string $server = null): self
     {
         return new self(
             $retirement->volume_public_id,
@@ -45,6 +49,8 @@ final class RetiredVolumeData extends Data
             $retirement->requested_at,
             $retirement->deleted_at,
             $retirement->message,
+            $retirement->storage?->name,
+            $server,
         );
     }
 }

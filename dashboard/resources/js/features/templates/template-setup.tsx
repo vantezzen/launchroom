@@ -198,7 +198,7 @@ export function TemplateSetup({
 
             {sourceSection}
 
-            <SheetSection title="What you get">
+            <SheetSection title="Services">
                 <BlueprintCanvas
                     preview={template.preview}
                     pending={
@@ -245,7 +245,7 @@ export function TemplateSetup({
             )}
 
             {template.notes.length > 0 && (
-                <SheetSection title="Good to know">
+                <SheetSection title="Notes">
                     <ul className="flex flex-col gap-2">
                         {template.notes.map((note) => (
                             <li
@@ -358,7 +358,7 @@ export function TemplateSetup({
                     ))}
             </SheetSection>
 
-            <SheetSection title="Set it up">
+            <SheetSection title="Configuration">
                 <div className="flex flex-col gap-4">
                     {askName && (
                         <div className="flex flex-col gap-1.5">
@@ -530,7 +530,7 @@ function SignInCallout({
 }) {
     return (
         <SheetSection>
-            <Callout icon={<KeyRound />} title="Your first sign-in">
+            <Callout icon={<KeyRound />} title="First sign-in">
                 <dl className="flex flex-col gap-1.5">
                     <Credential label="User" value={signIn.user} />
                     {signIn.password !== null ? (

@@ -94,7 +94,7 @@ function phase(update: Update): number {
 /**
  * One update as one list (docs/08 §11): back up, install and restart,
  * check, then every server when the owner chose "and my servers". Used
- * while it runs and afterwards ("What happened"). The server rows come
+ * while it runs and afterwards ("Details"). The server rows come
  * from the rollout the update started; before it exists they are one
  * waiting row.
  */

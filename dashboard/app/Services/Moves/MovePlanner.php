@@ -9,18 +9,21 @@ use App\Data\Moves\MovePlanData;
 use App\Data\Moves\MovePlanItemData;
 use App\Data\Moves\MoveServerData;
 use App\Data\Services\DatabaseSource;
+use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\DaemonFeature;
 use App\Enums\DatabaseEngine;
 use App\Enums\DomainKind;
+use App\Enums\Moves\MoveImagePlatform;
 use App\Enums\Moves\MoveItemKind;
 use App\Enums\Moves\ServerMoveStatus;
 use App\Enums\NodeStateField;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\ServiceKind;
+use App\Enums\Storage\StoragePlanPurpose;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
@@ -29,9 +32,11 @@ use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\InstanceSettings;
 use App\Models\Moves\ServerMove;
+use App\Models\Moves\ServerMoveItem;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Volume;
 use App\Scheduling\BuildCandidate;
@@ -41,10 +46,15 @@ use App\Services\Dns\DnsCheck;
 use App\Services\Holds\MoveHolds;
 use App\Services\Instance\DashboardOrigin;
 use App\Services\NodeStates\FeatureGate;
+use App\Services\Storage\DataSizes;
+use App\Services\Storage\StorageStep;
+use App\Services\Storage\StorageStepResult;
 use App\Services\Transfers\ImportTarget;
 use App\Services\Transfers\TransferStore;
 use App\Support\ByteSize;
 use App\Support\Hostname;
+use App\Support\Images\ImageReference;
+use App\Support\Network\MeshMembership;
 use App\Support\ServerPlatform;
 use App\Support\Servers\HostRoleLimits;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -52,8 +62,8 @@ use Illuminate\Contracts\Database\Query\Builder;
 /**
  * Plans a server move (docs/14 §13.2): every service instance with a
  * workload or a volume on the source, how it moves ({@see MoveItemKind}),
- * what it costs (downtime from the latest backup's size at an assumed
- * transfer rate, rebuilds on an architecture change), which DNS records
+ * what it costs (downtime from the data's size at an assumed transfer
+ * rate, rebuilds on an architecture change), which DNS records
  * change, and what refuses the move (blockers) or deserves a look
  * (warnings). The wizard shows it; StartServerMove
  * checks it again under a lock.
@@ -62,6 +72,9 @@ final readonly class MovePlanner
 {
     /** Assumed throughput through the dashboard (export, then import): 20 MB/s each way. */
     public const int BYTES_PER_SECOND = 20 * 1000 * 1000;
+
+    /** Reading the copy back from the target's disk before it counts (D170). */
+    public const int CHECKED_BYTES_PER_SECOND = 100 * 1000 * 1000;
 
     /** Stopping, starting and the health check of one stateful service. */
     public const int OVERHEAD_SECONDS = 45;
@@ -73,6 +86,9 @@ final readonly class MovePlanner
         private DnsCheck $dns,
         private BuildRouting $routing,
         private TransferStore $transfers,
+        private StorageStep $storage,
+        private DatabaseEngines $engines,
+        private MoveImages $images,
     ) {}
 
     /**
@@ -93,7 +109,7 @@ final readonly class MovePlanner
             ->whereKey(array_values(array_unique([...$fromPlacements, ...$fromVolumes])))
             ->where('team_id', $source->team_id)
             ->whereNull('removed_at')
-            ->with(['service', 'environment.project', 'volumes'])
+            ->with(['service', 'environment.project', 'volumes.storage'])
             ->orderBy('id')
             ->get();
 
@@ -129,11 +145,70 @@ final readonly class MovePlanner
         return $database instanceof DatabaseSource && ImportTarget::accepts($database->engine) ? MoveItemKind::Dump : MoveItemKind::Files;
     }
 
-    public function plan(Server $source, ?Server $target, bool $controlPlane = false, bool $checkDns = false): MovePlanData
+    /**
+     * Where the data goes on the target (D170), from what each volume holds now.
+     *
+     * @param  array<string, string>  $choices  {@see StorageStep}
+     */
+    public function places(Server $source, Server $target, array $choices = []): StorageStepResult
+    {
+        $instances = [];
+        $sizes = [];
+
+        foreach ($this->services($source) as $entry) {
+            if ($entry['kind']->isStateful()) {
+                $instances[] = $entry['instance'];
+                $sizes += DataSizes::live($entry['instance'], array_values($entry['instance']->volumes->where('server_id', $source->id)->all()));
+            }
+        }
+
+        return $this->storage->plan($source, $target, StoragePlanPurpose::ServerMove, $instances, $sizes, $choices);
+    }
+
+    /**
+     * Whether there is room on the target is in {@see self::places()} as
+     * soon as one of the servers has a storage, not among the blockers.
+     *
+     * @param  StorageStepResult|null  $places  leaves out what it leaves out
+     * @param  array<int, MoveImagePlatform>|null  $images  {@see self::imageAnswers()}, asked here when null
+     */
+    public function plan(Server $source, ?Server $target, bool $controlPlane = false, bool $checkDns = false, ?StorageStepResult $places = null, ?array $images = null): MovePlanData
     {
         $services = $this->services($source);
-        $blockers = [];
-        $warnings = [];
+        $leftOut = [];
+        $places ??= $target instanceof Server ? $this->places($source, $target) : null;
+
+        if ($places instanceof StorageStepResult) {
+            $leftOut = array_values(array_filter($services, static fn (array $entry): bool => $places->leavesOut($entry['instance'])));
+            $services = array_values(array_filter($services, static fn (array $entry): bool => ! $places->leavesOut($entry['instance'])));
+        }
+
+        // Files go straight through to the target when both servers can (D170).
+        $streams = $target instanceof Server && MoveStreams::between($source, $target);
+        $tooLarge = [];
+        $maybe = [];
+
+        foreach ($services as $index => $entry) {
+            if ($entry['kind'] === MoveItemKind::Dump && $target instanceof Server && $this->tooLargeForDump($entry['instance'], $source, $target, $entry['expectedBytes'])) {
+                $refusal = $this->filesRefusal($entry['instance'], $source, $target) ?? ($streams ? null : 'version');
+
+                if ($refusal === null) {
+                    $services[$index]['kind'] = $entry['kind'] = MoveItemKind::Files;
+                } elseif ($entry['expectedBytes'] !== null) {
+                    $tooLarge[] = $this->dumpRefusal($entry['instance'], $source, $target, $entry['expectedBytes'], $refusal);
+                } else {
+                    // How large its dump gets is unknown: only its data is measured.
+                    $maybe[] = "{$entry['instance']->service->name} may be too large to pass through the dashboard as a dump: it has ".ByteSize::format($this->liveBytes($entry['instance'], $source) ?? 0).' of data. If the dump doesn’t fit, the move stops and the service runs on '.$source->name.' again. A backup shows how large it gets.';
+                }
+            }
+
+            if ($streams && $entry['kind'] === MoveItemKind::Files) {
+                $services[$index]['expectedBytes'] = $this->liveBytes($entry['instance'], $source) ?? $entry['expectedBytes'];
+            }
+        }
+
+        $blockers = $tooLarge;
+        $warnings = $maybe;
         $sourcePlatform = ServerPlatform::of($source);
         $targetPlatform = $target instanceof Server ? ServerPlatform::of($target) : null;
         $platformChange = $sourcePlatform !== null && $targetPlatform !== null && $sourcePlatform !== $targetPlatform;
@@ -151,6 +226,14 @@ final readonly class MovePlanner
         }
 
         foreach ($stateful as $entry) {
+            if (StorageMove::openFor($entry['instance']->id) instanceof StorageMove) {
+                $blockers[] = "The data of {$entry['instance']->service->name} is moving to another storage. Wait for it to finish.";
+            }
+
+            if (ServerMoveItem::query()->where('kind', MoveItemKind::InPlace->value)->where('service_instance_id', $entry['instance']->id)->whereHas('move', static fn (Builder $move) => $move->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::open())))->exists()) {
+                $blockers[] = "{$entry['instance']->service->name} is already moving to another server together with its storage. Wait for it to finish.";
+            }
+
             if ($this->busy($entry['instance'])) {
                 $blockers[] = "A restore or import into {$entry['instance']->service->name} is running. Wait for it to finish.";
             }
@@ -180,6 +263,30 @@ final readonly class MovePlanner
             }
         }
 
+        $answers = $target instanceof Server && $platformChange ? ($images ?? $this->imageAnswers($source, $target)) : [];
+        $unknownImages = [];
+        $checkAgain = false;
+
+        foreach ($stateful as $entry) {
+            if (! $target instanceof Server) {
+                break;
+            }
+
+            $answer = $answers[$entry['instance']->id] ?? MoveImagePlatform::Fits;
+            $problem = $this->images->platformProblem($answer, $entry['instance'], $target);
+
+            if ($problem === null) {
+                continue;
+            }
+
+            if ($answer === MoveImagePlatform::Unknown) {
+                $unknownImages[] = $problem;
+            } else {
+                $blockers[] = $problem;
+                $checkAgain = $checkAgain || $answer === MoveImagePlatform::Unreachable;
+            }
+        }
+
         // Every app built from a repository is deployed again on the target,
         // and a deployment needs an online build server for the target's
         // platform even when it reuses the image (BuildRouting::platformFor).
@@ -191,6 +298,8 @@ final readonly class MovePlanner
         $copyBytes = null;
         $unknown = false;
         $largest = 0;
+        // A Bucket's content types are kept beside the data until its files are there.
+        $details = 0;
 
         foreach ($stateful as $entry) {
             if ($entry['expectedBytes'] === null) {
@@ -200,14 +309,28 @@ final readonly class MovePlanner
             }
 
             $copyBytes = ($copyBytes ?? 0) + $entry['expectedBytes'];
-            $largest = max($largest, $entry['expectedBytes']);
+            $through = $streams && $entry['kind'] === MoveItemKind::Files;
+            $largest = max($largest, $through
+                ? min($entry['expectedBytes'], count($this->volumesOn($entry['instance'], $source)) * config()->integer('launchroom.transfers.stream_window') * config()->integer('launchroom.transfers.chunk_bytes'))
+                : $entry['expectedBytes']);
+            $limit = config()->integer('launchroom.transfers.'.($through ? 'stream_max_bytes' : 'max_bytes'));
+
+            if ($entry['kind'] === MoveItemKind::Files && $entry['expectedBytes'] > $limit) {
+                $blockers[] = "{$entry['instance']->service->name} has ".ByteSize::format($entry['expectedBytes']).' of data. The largest copy between servers is '.ByteSize::format($limit).($through ? '.' : '. Update both servers in Settings → Updates to copy more.');
+            }
+
+            if ($through && $entry['instance']->service->kind === ServiceKind::Bucket) {
+                $details += max(100 * 1000 * 1000, intdiv($entry['expectedBytes'], 100));
+            }
         }
 
-        if ($target instanceof Server && $copyBytes !== null) {
+        if ($target instanceof Server && $copyBytes !== null && ($places?->storages !== true || $details > 0)) {
             $free = $target->host_status?->volumeDiskFreeMb();
+            // With a storage its plan checks the data itself.
+            $needed = ($places?->storages === true ? 0 : $copyBytes) + $details + self::MARGIN_BYTES;
 
-            if ($free !== null && $free * 1024 * 1024 < $copyBytes + self::MARGIN_BYTES) {
-                $blockers[] = "{$target->name} has ".ByteSize::format($free * 1024 * 1024).' free, but the data to move needs about '.ByteSize::format($copyBytes + self::MARGIN_BYTES).'. Free up space or pick a bigger server.';
+            if ($free !== null && $free * 1024 * 1024 < $needed) {
+                $blockers[] = "{$target->name} has ".ByteSize::format($free * 1024 * 1024).' free on its built-in disk, but the move needs about '.ByteSize::format($needed).'. Free up space or pick a bigger server.';
             }
         }
 
@@ -226,7 +349,7 @@ final readonly class MovePlanner
             $downtime = match (true) {
                 ! $kind->isStateful() => 0,
                 $entry['expectedBytes'] === null => null,
-                default => self::downtimeFor($entry['expectedBytes']),
+                default => self::downtimeFor($entry['expectedBytes'], $streams && $kind === MoveItemKind::Files),
             };
             $total = $downtime === null || $total === null ? null : $total + $downtime;
             $stops = $kind->isStateful() ? $this->stops($instance, $kind) : [];
@@ -242,6 +365,7 @@ final readonly class MovePlanner
                 isset($rebuilds[$instance->id]),
                 $stops,
                 $this->note($kind, isset($rebuilds[$instance->id]), $targetPlatform),
+                $kind->isStateful() ? $this->volumesOn($instance, $source) : [],
             );
         }
 
@@ -268,7 +392,49 @@ final readonly class MovePlanner
             $stateful === [] ? 0 : $total,
             $copyBytes,
             BackupDestination::defaultFor($source->team_id) instanceof BackupDestination,
+            array_map(fn (array $entry): MovePlanItemData => new MovePlanItemData(
+                $entry['instance']->public_id,
+                $entry['instance']->service->name,
+                "{$entry['instance']->service->name} ({$entry['instance']->environment->project->name} / {$entry['instance']->environment->name})",
+                $entry['kind'],
+                DatabaseWorkloads::source($entry['instance'])?->engine->label() ?? 'Files',
+                $this->liveBytes($entry['instance'], $source) ?? $entry['expectedBytes'],
+                null,
+                false,
+                [],
+                null,
+                $this->volumesOn($entry['instance'], $source),
+            ), $leftOut),
+            $unknownImages,
+            $checkAgain,
         );
+    }
+
+    /**
+     * Whether the images of the services with data run on $target's
+     * processor, asked at their registries. Nothing is asked when both
+     * servers have the same one.
+     *
+     * @return array<int, MoveImagePlatform> by service instance id
+     */
+    public function imageAnswers(Server $source, Server $target): array
+    {
+        $from = ServerPlatform::of($source);
+        $to = ServerPlatform::of($target);
+
+        if ($from === null || $to === null || $from === $to) {
+            return [];
+        }
+
+        $answers = [];
+
+        foreach ($this->services($source) as $entry) {
+            if ($entry['kind']->isStateful()) {
+                $answers[$entry['instance']->id] = $this->images->platform($entry['instance'], $to);
+            }
+        }
+
+        return $answers;
     }
 
     /**
@@ -327,10 +493,15 @@ final readonly class MovePlanner
 
     /**
      * Seconds a stateful service is down for $bytes of data: copied out and
-     * in at the assumed rate, plus stopping and starting.
+     * in at the assumed rate, plus stopping and starting. $through: both at
+     * once, then read back.
      */
-    public static function downtimeFor(int $bytes): int
+    public static function downtimeFor(int $bytes, bool $through = false): int
     {
+        if ($through) {
+            return self::OVERHEAD_SECONDS + (int) ceil($bytes / self::BYTES_PER_SECOND + $bytes / self::CHECKED_BYTES_PER_SECOND);
+        }
+
         return self::OVERHEAD_SECONDS + (int) ceil(2 * $bytes / self::BYTES_PER_SECOND);
     }
 
@@ -385,13 +556,25 @@ final readonly class MovePlanner
             $hasStateful && ! $target->supportsDaemonFeature(DaemonFeature::DataTransfer) ? "{$target->name} runs an older version that can’t receive data. Update it in Settings → Updates first." : null,
             $hasFiles && ! FeatureGate::accepts($target, NodeStateField::PreparedVolume) ? "{$target->name} runs an older version that can’t receive volumes. Update it in Settings → Updates first." : null,
             $hasServices && ! $mesh ? 'The private network between your servers is off. Turn it on in Servers → Private network first.' : null,
-            $hasServices && $mesh && ($target->mesh_ip === null || $source->mesh_ip === null) ? ($target->mesh_ip === null ? "{$target->name}" : "{$source->name}").' hasn’t joined the private network yet. Wait a minute and check again.' : null,
+            $hasServices && $mesh ? $this->networkBlocker($target) ?? $this->networkBlocker($source) : null,
         ]));
+    }
+
+    /** A stored address isn't enough: a server that is logged out keeps it. */
+    public function networkBlocker(Server $server): ?string
+    {
+        return match (true) {
+            $server->status !== ServerStatus::Online || MeshMembership::connected($server) => null,
+            MeshMembership::needsHelp($server) => "{$server->name} is logged out of the private network. Open its page and pick Connect again under Private network.",
+            $server->mesh_ip === null && $server->mesh_login_lost_at === null => "{$server->name} hasn’t joined the private network yet. Wait a minute and check again.",
+            default => "{$server->name} isn’t connected to the private network right now. Wait a minute and check again.",
+        };
     }
 
     public function openMove(Server $server): ?ServerMove
     {
         return ServerMove::query()
+            ->wholeServer()
             ->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::open()))
             ->where(static fn (Builder $query) => $query->where('source_server_id', $server->id)->orWhere('target_server_id', $server->id))
             ->first();
@@ -446,12 +629,94 @@ final readonly class MovePlanner
         return $total;
     }
 
+    /** What $instance keeps on $source as measured there, or null while one volume isn't known. */
+    private function liveBytes(ServiceInstance $instance, Server $source): ?int
+    {
+        $total = 0;
+
+        foreach (DataSizes::live($instance, array_values($instance->volumes->where('server_id', $source->id)->all())) as $size) {
+            if ($size->bytes === null) {
+                return null;
+            }
+
+            $total += $size->bytes;
+        }
+
+        return $total;
+    }
+
     /**
-     * @return list<string> names of the services that stop while it is copied
+     * @return list<string> public ids
+     */
+    private function volumesOn(ServiceInstance $instance, Server $source): array
+    {
+        return array_values($instance->volumes->where('server_id', $source->id)->map(static fn (Volume $volume): string => $volume->public_id)->all());
+    }
+
+    /** Whether a dump of $bytes (unknown: the data's size) finds no room on its way (contract-2 §2.6). */
+    private function tooLargeForDump(ServiceInstance $instance, Server $source, Server $target, ?int $bytes): bool
+    {
+        $bytes ??= $this->liveBytes($instance, $source);
+
+        return $bytes !== null && ($bytes > config()->integer('launchroom.transfers.max_bytes') || $bytes + self::MARGIN_BYTES > min($this->transfers->freeBytes() ?? PHP_INT_MAX, $this->freeOn($target)));
+    }
+
+    private function freeOn(Server $target): int
+    {
+        $free = $target->host_status?->volumeDiskFreeMb();
+
+        return $free === null ? PHP_INT_MAX : $free * 1024 * 1024;
+    }
+
+    /**
+     * Why a database's files can't be copied to $target: they only work with
+     * the same processor and the same image.
+     *
+     * @return 'engine'|'platform'|'image'|null
+     */
+    private function filesRefusal(ServiceInstance $instance, Server $source, Server $target): ?string
+    {
+        $database = DatabaseWorkloads::source($instance);
+
+        if (! $database instanceof DatabaseSource || ! in_array($database->engine, [DatabaseEngine::Postgres, DatabaseEngine::MySql, DatabaseEngine::MariaDb, DatabaseEngine::MongoDb], true)) {
+            return 'engine';
+        }
+
+        if (ServerPlatform::of($source) === null || ServerPlatform::of($source) !== ServerPlatform::of($target)) {
+            return 'platform';
+        }
+
+        $image = $instance->active_deployment_id === null ? null : Deployment::query()->find($instance->active_deployment_id)?->image;
+        $running = $image === null ? null : ImageReference::tryParse($image)?->digest;
+
+        return $running !== null && $running === $this->engines->image($database)->digest ? null : 'image';
+    }
+
+    /** @param  'engine'|'platform'|'image'|'version'  $why */
+    private function dumpRefusal(ServiceInstance $instance, Server $source, Server $target, int $bytes, string $why): string
+    {
+        $name = $instance->service->name;
+        $limit = config()->integer('launchroom.transfers.max_bytes');
+        $dashboard = $this->transfers->freeBytes() ?? PHP_INT_MAX;
+        $there = $this->freeOn($target);
+        $room = $bytes > $limit ? 'the largest is '.ByteSize::format($limit) : ByteSize::format(min($dashboard, $there)).' free';
+        $where = $there < $dashboard ? "on {$target->name}" : 'on the dashboard’s server';
+        $files = match ($why) {
+            'platform' => "{$source->name} and {$target->name} have different processors, so its files can’t be copied",
+            'image' => 'its current version isn’t the one it would start with there, so its files can’t be copied. Redeploy it first',
+            'version' => 'its files can only be copied once both servers are updated in Settings → Updates',
+            'engine' => 'its files can’t be copied instead',
+        };
+
+        return "{$name} is too large to pass through the dashboard as a dump (".ByteSize::format($bytes).", {$room}), and {$files}. ".($bytes > $limit ? "Restore a backup on {$target->name} instead." : "Free up space {$where}, or restore a backup on {$target->name}.");
+    }
+
+    /**
+     * @return list<string> names of the other services that stop while it is copied
      */
     private function stops(ServiceInstance $instance, MoveItemKind $kind): array
     {
-        $ids = MoveHolds::wouldHold($instance, $kind);
+        $ids = array_values(array_diff(MoveHolds::wouldHold($instance, $kind), [$instance->id]));
 
         if ($ids === []) {
             return [];
@@ -468,7 +733,7 @@ final readonly class MovePlanner
         return match ($kind) {
             MoveItemKind::Stateless => $rebuild ? "Built for {$platform}, then switched over without downtime." : 'Starts on the new server before the old copy stops, so there is no downtime.',
             MoveItemKind::Dump => 'Its apps stop, a final dump is copied over and loaded, then they start against the new server.',
-            MoveItemKind::Files => ($rebuild ? "Built for {$platform} first, while it still runs. " : '').'It stops, its files are copied over, then it starts on the new server.',
+            MoveItemKind::Files, MoveItemKind::InPlace => ($rebuild ? "Built for {$platform} first, while it still runs. " : '').'It stops, its files are copied over, then it starts on the new server.',
         };
     }
 

@@ -115,7 +115,7 @@ function HookRow({ hook, canManage }: { hook: Hook; canManage: boolean }) {
 }
 
 /**
- * Tokens & CLI → For CI → Deploy hooks (D124, docs/16 §1.5): a URL that
+ * Tokens & CLI → CI → Deploy hooks (D124, docs/16 §1.5): a URL that
  * deploys one service, for a headless CMS or a CI without the CLI. Every
  * member sees them; owners and admins create and revoke. The URL lives only
  * in the dialog's state.

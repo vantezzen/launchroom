@@ -43,7 +43,7 @@ final class PresignedUrl
         $host = is_array($endpoint) ? strtolower($endpoint['host'] ?? '') : '';
 
         if (! in_array($scheme, ['https', 'http'], true) || $host === '' || $storage->bucket === '') {
-            throw new InvalidArgumentException('The backup storage needs an http(s) endpoint and a bucket.');
+            throw new InvalidArgumentException('The backup destination needs an http(s) endpoint and a bucket.');
         }
 
         $port = isset($endpoint['port']) ? ':'.$endpoint['port'] : '';

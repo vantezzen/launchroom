@@ -54,7 +54,7 @@ test('lines are matched by the catalogue’s own entries', function (string $lin
     'other errors are not findings' => ['Error: connect ECONNREFUSED 127.0.0.1:5432', null],
 ]);
 
-test('a live deployment keeps its first finding, shown in the panel and in Needs you', function (): void {
+test('a live deployment keeps its first finding, shown in the panel and in Needs attention', function (): void {
     $world = DeploymentUi::make();
     $web = $world->latest($world->web);
     expect($web->status)->toBe(DeploymentStatus::Active);

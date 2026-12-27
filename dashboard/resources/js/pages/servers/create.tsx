@@ -6,6 +6,8 @@ import { Callout } from '@/components/patterns/callout';
 import { Page, PageHeader } from '@/components/patterns/page';
 import { Wizard } from '@/components/patterns/wizard';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { listNames } from '@/lib/format';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -25,6 +27,8 @@ import { store } from '@/routes/servers/enrollments';
 type Props = {
     roles: App.Enums.ServerRole[];
     serverCount: number;
+    /** Network storage that stops answering once the servers share a private network. */
+    losesStorage: string[];
     /** Keyed by roleHintKey(machine, roles). */
     roleHints: Record<string, App.Data.Servers.RoleHintData[]>;
     /** The dashboard's own server still runs beside another proxy (D141). */
@@ -47,6 +51,7 @@ export default function CreateServer({
     roleHints,
     controlPlaneBesideProxy,
     publicEntry,
+    losesStorage,
 }: Props) {
     const { url } = usePage();
     const params = query(url);
@@ -57,10 +62,12 @@ export default function CreateServer({
         roles: App.Enums.ServerRole[];
         name: string;
         machine: Machine | null;
+        losesStorageAck: boolean;
     }>({
         roles: picked?.roles ?? ['runtime'],
         name: '',
         machine: picked?.value ?? null,
+        losesStorageAck: false,
     });
 
     const goTo = (next: 0 | 1, machine: Machine | null = form.data.machine) =>
@@ -147,12 +154,10 @@ export default function CreateServer({
                     {step === 0 ? (
                         <div className="flex flex-col gap-4">
                             <div className="flex flex-col gap-1">
-                                <h2 className="type-heading">
-                                    What kind of machine is it?
-                                </h2>
+                                <h2 className="type-heading">Machine type</h2>
                                 <p className="type-small text-muted-foreground">
-                                    Only used for good defaults. The details are
-                                    detected once it connects.
+                                    Sets the default roles. Hardware is detected
+                                    when the server connects.
                                 </p>
                             </div>
                             <MachineTiles
@@ -169,9 +174,7 @@ export default function CreateServer({
                         >
                             <div className="flex flex-col gap-4">
                                 <div className="flex flex-col gap-1">
-                                    <h2 className="type-heading">
-                                        What should it do?
-                                    </h2>
+                                    <h2 className="type-heading">Roles</h2>
                                     <p className="type-small text-muted-foreground">
                                         {machine?.hint}
                                     </p>
@@ -210,6 +213,38 @@ export default function CreateServer({
                                     </p>
                                 )}
                             </div>
+                            {losesStorage.length > 0 && (
+                                <Callout
+                                    tone="warning"
+                                    title={`${listNames(losesStorage)} will stop answering`}
+                                >
+                                    <p>
+                                        Its address belongs to a private network
+                                        like Tailscale. launchroom’s private
+                                        network uses the same addresses, so your
+                                        server can’t reach it there any more.
+                                        Change it to an address in your local
+                                        network first, or mount the share on the
+                                        server.
+                                    </p>
+                                    <label className="flex items-start gap-2.5 type-body text-foreground">
+                                        <Checkbox
+                                            className="mt-0.5"
+                                            checked={form.data.losesStorageAck}
+                                            onCheckedChange={(checked) =>
+                                                form.setData(
+                                                    'losesStorageAck',
+                                                    checked === true,
+                                                )
+                                            }
+                                        />
+                                        Add the server anyway
+                                    </label>
+                                    <InputError
+                                        message={form.errors.losesStorageAck}
+                                    />
+                                </Callout>
+                            )}
                             <div className="grid max-w-sm gap-1.5">
                                 <label htmlFor="name" className="type-label">
                                     Name{' '}

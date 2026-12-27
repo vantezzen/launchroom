@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 )
 
 // Volume archive imports (D55, docs/14 §12.4): an uploaded .tar, .tar.gz or
@@ -38,6 +39,14 @@ type archiveOptions struct {
 	RootMode int64
 	// MaxBytes bounds the content written (archive bombs).
 	MaxBytes int64
+	// Keep gets the files' user.* attributes (nil: they are ignored).
+	Keep *attributeCollector
+	// Written gets the content of every file as it was read (nil: nobody).
+	Written func(name string, size int64, sum storagevol.ContentSum) error
+	// Volume: the archive is another server's volume, not an upload. Its own
+	// folder keeps its owner and mode, and its links stay as they are, like
+	// after a restore (MySQL has one to its socket).
+	Volume bool
 }
 
 type archiveStats struct {
@@ -48,6 +57,7 @@ type archiveStats struct {
 
 // archiveEntry is one archive member, whatever the format.
 type archiveEntry struct {
+	pax      map[string]string // a tar entry\'s records
 	name     string
 	typ      byte // tar type flag
 	mode     int64
@@ -67,6 +77,11 @@ type converter struct {
 	dirs     map[string]bool
 	files    map[string]bool
 	symlinks map[string]string // name → target
+	content  *storagevol.Content
+}
+
+func newConverter(dst io.Writer, o archiveOptions) *converter {
+	return &converter{o: o, tw: tar.NewWriter(dst), dirs: map[string]bool{}, files: map[string]bool{}, symlinks: map[string]string{}, content: storagevol.NewContent()}
 }
 
 func refuse(format string, args ...any) error {
@@ -85,7 +100,7 @@ func convertArchive(dst io.Writer, path string, o archiveOptions) (archiveStats,
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return archiveStats{}, err
 	}
-	c := &converter{o: o, tw: tar.NewWriter(dst), dirs: map[string]bool{}, files: map[string]bool{}, symlinks: map[string]string{}}
+	c := newConverter(dst, o)
 	if err := c.root(); err != nil {
 		return c.stats, err
 	}
@@ -237,6 +252,12 @@ func (c *converter) parents(name string) error {
 func (c *converter) add(e *archiveEntry) error {
 	name, err := c.cleanName(e.name)
 	if err != nil || name == "" {
+		if err == nil && e.typ == tar.TypeDir && c.o.Strip == 0 { // the volume's own folder
+			c.o.Keep.take(".", &tar.Header{Typeflag: tar.TypeDir, PAXRecords: e.pax})
+			if c.o.Volume {
+				return c.tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "data/", Mode: e.mode & 0o1777, Uid: e.uid, Gid: e.gid, ModTime: e.mtime, Format: tar.FormatPAX})
+			}
+		}
 		if err == nil && e.typ != tar.TypeDir {
 			c.stats.Skipped++
 		}
@@ -258,14 +279,14 @@ func (c *converter) add(e *archiveEntry) error {
 		c.files[name] = true
 	case tar.TypeSymlink:
 		t := e.link
-		if t == "" || strings.HasPrefix(t, "/") || strings.ContainsRune(t, 0) {
+		if t == "" || strings.HasPrefix(t, "/") && !c.o.Volume || strings.ContainsRune(t, 0) {
 			return refuse("the symlink %q points to %q (absolute or empty)", state.Clip(e.name, 96), state.Clip(t, 96))
 		}
 		if c.dirs[name] || c.files[name] {
 			return refuse("the symlink %q replaces a folder or file of the archive", state.Clip(e.name, 96))
 		}
 		c.symlinks[name] = t
-		if !c.inside(name) {
+		if !c.o.Volume && !c.inside(name) {
 			return refuse("the symlink %q points outside the archive", state.Clip(e.name, 96))
 		}
 		hdr.Typeflag, hdr.Linkname = tar.TypeSymlink, t
@@ -293,16 +314,36 @@ func (c *converter) add(e *archiveEntry) error {
 			return refuse("it expands to more than %s", humanBytes(c.o.MaxBytes))
 		}
 	}
+	if hdr.Typeflag == tar.TypeReg || hdr.Typeflag == tar.TypeDir {
+		c.o.Keep.take(name, &tar.Header{Typeflag: hdr.Typeflag, PAXRecords: e.pax})
+	}
 	if err := c.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
 	if hdr.Typeflag == tar.TypeReg {
-		if _, err := io.CopyN(c.tw, e.body, e.size); err != nil {
+		if err := c.body(name, e); err != nil {
 			return fmt.Errorf("reading %q from the archive: %w", state.Clip(e.name, 96), err)
 		}
 	}
 	c.stats.Files++
 	return nil
+}
+
+func (c *converter) body(name string, e *archiveEntry) error {
+	if c.o.Written == nil {
+		_, err := io.CopyN(c.tw, e.body, e.size)
+		return err
+	}
+	c.content.Reset()
+	var off int64
+	if _, err := io.CopyN(io.MultiWriter(c.tw, writerFunc(func(p []byte) (int, error) {
+		c.content.Add(off, p)
+		off += int64(len(p))
+		return len(p), nil
+	})), e.body, e.size); err != nil {
+		return err
+	}
+	return c.o.Written(name, e.size, c.content.Sum(e.size))
 }
 
 func (c *converter) tar(r io.Reader) error {
@@ -315,7 +356,7 @@ func (c *converter) tar(r io.Reader) error {
 		if err != nil {
 			return fmt.Errorf("reading the archive: %w", err)
 		}
-		if err := c.add(&archiveEntry{name: h.Name, typ: h.Typeflag, mode: h.Mode, uid: h.Uid, gid: h.Gid, owned: true, link: h.Linkname, size: h.Size, mtime: h.ModTime, body: tr}); err != nil {
+		if err := c.add(&archiveEntry{name: h.Name, typ: h.Typeflag, mode: h.Mode, uid: h.Uid, gid: h.Gid, owned: true, link: h.Linkname, size: h.Size, mtime: h.ModTime, body: tr, pax: h.PAXRecords}); err != nil {
 			return err
 		}
 	}

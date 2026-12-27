@@ -18,7 +18,7 @@ export const vocabulary = {
             rolled_back: { label: 'A deploy is rolled back' },
             preview_ready: { label: 'A preview is ready' },
             import_finished: { label: 'An import finishes' },
-            import_needs_you: { label: 'An import needs you' },
+            import_needs_you: { label: 'An import needs input' },
         },
         AlertDeliveryStatus: {
             pending: { isTerminal: false },
@@ -40,6 +40,10 @@ export const vocabulary = {
             cpu_high: { label: 'CPU stays high' },
             memory_high: { label: 'Memory stays high' },
             disk_full: { label: 'A disk is nearly full' },
+            disk_filling: { label: 'A disk will be full soon' },
+            storage_missing: { label: 'Storage goes missing' },
+            storage_conflict: { label: 'Two servers use the same disk' },
+            storage_move_waiting: { label: 'A move to another storage needs approval' },
             certificate_expiring: { label: 'A certificate is about to expire' },
             backup_failed: { label: 'A backup fails' },
             vulnerability: { label: 'A service needs a security update' },
@@ -48,9 +52,9 @@ export const vocabulary = {
             certificate_failed: { label: 'A certificate can’t be issued' },
             service_crashed: { label: 'A running service crashes' },
             cron_failed: { label: 'A cron job fails or doesn’t run' },
-            control_plane_degraded: { label: 'launchroom itself has trouble' },
+            control_plane_degraded: { label: 'launchroom’s own services fail' },
             queue_backlog: { label: 'Background work falls behind' },
-            update_available: { label: 'A newer version of an app is out' },
+            update_available: { label: 'A newer version of an app is available' },
             bucket_copy: { label: 'A bucket’s copy falls behind' },
         },
         AlertSeverity: {
@@ -147,6 +151,7 @@ export const vocabulary = {
             running: { isTerminal: false },
             passed: { isTerminal: true },
             failed: { isTerminal: true },
+            skipped: { isTerminal: true },
         },
         VolumeConsistency: {
             live: { label: 'Live (service keeps running)' },
@@ -417,7 +422,7 @@ export const vocabulary = {
         GitConnectionStatus: {
             pending: { label: 'Not finished', isTerminal: false },
             active: { label: 'Connected', isTerminal: false },
-            needs_reauth: { label: 'Needs you to sign in again', isTerminal: false },
+            needs_reauth: { label: 'Sign in again', isTerminal: false },
         },
         GitProviderKind: {
             github: { label: 'GitHub' },
@@ -490,7 +495,7 @@ export const vocabulary = {
         ImportItemStatus: {
             pending: { label: 'Up next', isTerminal: false, isSettled: false },
             running: { label: 'Importing', isTerminal: false, isSettled: false },
-            waiting: { label: 'Needs you', isTerminal: false, isSettled: false },
+            waiting: { label: 'Needs input', isTerminal: false, isSettled: false },
             done: { label: 'Done', isTerminal: true, isSettled: true },
             failed: { label: 'Failed', isTerminal: false, isSettled: true },
             skipped: { label: 'Skipped', isTerminal: true, isSettled: true },
@@ -520,7 +525,7 @@ export const vocabulary = {
             discovering: { label: 'Reading', isTerminal: false, isOpen: true },
             planning: { label: 'Review', isTerminal: false, isOpen: true },
             running: { label: 'Importing', isTerminal: false, isOpen: true },
-            needs_you: { label: 'Needs you', isTerminal: false, isOpen: true },
+            needs_you: { label: 'Needs input', isTerminal: false, isOpen: true },
             finished: { label: 'Imported', isTerminal: true, isOpen: false },
             finished_with_issues: { label: 'Imported with issues', isTerminal: false, isOpen: false },
             cancelled: { label: 'Cancelled', isTerminal: true, isOpen: false },
@@ -608,6 +613,8 @@ export const vocabulary = {
         disabled: { label: 'Disabled', tone: 'idle', isNotServing: false },
         stopped: { label: 'Stopped', tone: 'idle', isNotServing: false },
         paused: { label: 'Paused', tone: 'warning', isNotServing: true },
+        moving: { label: 'Moving its data', tone: 'progress', isNotServing: true },
+        waiting_for_storage: { label: 'Waiting for its storage', tone: 'warning', isNotServing: true },
         deploying: { label: 'Deploying', tone: 'progress', isNotServing: false },
         queued: { label: 'Queued', tone: 'idle', isNotServing: false },
         deploy_failed: { label: 'Failed', tone: 'failed', isNotServing: false },
@@ -676,6 +683,7 @@ export const vocabulary = {
         running: { label: 'Already running elsewhere', tone: 'active', isDone: true },
         failed: { label: 'Needs attention', tone: 'failed', isDone: true },
         gone: { label: 'Removed meanwhile', tone: 'idle', isDone: true },
+        left_out: { label: 'Left out', tone: 'idle', isDone: true },
     },
     Security: {
         AdvisoryFeed: {
@@ -689,9 +697,9 @@ export const vocabulary = {
             accepted: { label: 'Accepted risk' },
         },
         FindingLevel: {
-            action_needed: { label: 'Act now' },
+            action_needed: { label: 'Action needed' },
             fixing: { label: 'Fixing automatically' },
-            worth_knowing: { label: 'Worth knowing' },
+            worth_knowing: { label: 'Other findings' },
         },
         FindingReason: {
             dev: { label: 'Development dependency' },
@@ -817,7 +825,7 @@ export const vocabulary = {
         PublicEntryStatus: {
             checking: { label: 'Checking that the internet reaches it', tone: 'progress', isTerminal: false },
             unreachable: { label: 'The internet can’t reach it yet', tone: 'warning', isTerminal: false },
-            moved: { label: 'Takes your traffic', tone: 'active', isTerminal: true },
+            moved: { label: 'Receives public traffic', tone: 'active', isTerminal: true },
         },
         ServerIngressMode: {
             standby: { label: 'Beside another proxy', tone: 'staged', isTerminal: false },
@@ -857,13 +865,59 @@ export const vocabulary = {
         active: { isTerminal: false },
         retired: { isTerminal: true },
     },
+    Storage: {
+        StorageAddressChangeStatus: {
+            checking: { isTerminal: false },
+            stopping: { isTerminal: false },
+            done: { isTerminal: true },
+            failed: { isTerminal: true },
+            cancelled: { isTerminal: true },
+        },
+        StorageMoveStatus: {
+            copying: { isTerminal: false },
+            waiting: { isTerminal: false },
+            stopping: { isTerminal: false },
+            finishing: { isTerminal: false },
+            reverting: { isTerminal: false },
+            switching: { isTerminal: false },
+            unhealthy: { isTerminal: false },
+            going_back: { isTerminal: false },
+            succeeded: { isTerminal: true },
+            cancelled: { isTerminal: true },
+            failed: { isTerminal: true },
+            rolled_back: { isTerminal: true },
+        },
+        StorageStatus: {
+            setting_up: { isTerminal: false },
+            failed: { isTerminal: false },
+            ready: { isTerminal: false },
+            detached: { isTerminal: false },
+            removed: { isTerminal: true },
+        },
+        VolumeCopyStatus: {
+            kept: { isTerminal: false },
+            requested: { isTerminal: false },
+            deleted: { isTerminal: true },
+        },
+    },
     StorageEngine: {
         versitygw: { label: 'versitygw' },
+    },
+    SystemComponent: {
+        web_traffic: { label: 'Web traffic' },
+        builds: { label: 'Builds' },
+        private_network: { label: 'Private network' },
+        registry: { label: 'Image registry' },
+        dashboard: { label: 'Dashboard' },
+        dashboard_database: { label: 'Dashboard’s database' },
+        dashboard_cache: { label: 'Dashboard’s cache' },
+        server: { label: 'launchroom on this server' },
+        tasks: { label: 'Commands and backups' },
     },
     Systems: {
         SystemState: {
             ok: { label: 'All systems ok', tone: 'active' },
-            needs_you: { label: 'Needs you', tone: 'warning' },
+            needs_you: { label: 'Needs attention', tone: 'warning' },
             empty: { label: 'Nothing running yet', tone: 'idle' },
         },
     },

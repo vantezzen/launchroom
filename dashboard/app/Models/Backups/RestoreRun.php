@@ -6,6 +6,7 @@ namespace App\Models\Backups;
 
 use App\Broadcasting\ServiceActivityTopic;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\Contracts\HasTransitionTable;
@@ -40,8 +41,15 @@ use Illuminate\Support\Carbon;
  * @property int|null $daemon_task_id
  * @property int|null $actor_id
  * @property int|null $size_bytes
+ * @property int|null $expected_bytes what it writes, as planned (D170)
+ * @property string|null $storage_choice in place: another storage than the data was on (`own` or its public id)
+ * @property string|null $from_name where the data was before the switch
+ * @property int|null $from_storage_id
+ * @property Carbon|null $switched_at the new storage is current
+ * @property int|null $switched_version the desired state that has it
  * @property Carbon|null $point_in_time base_backup restores: where replay stops (null: as far as the archive goes)
  * @property Carbon|null $restored_to base_backup restores: the last transaction replayed
+ * @property FileDetailsMissing|null $details_missing why its files came without their extended attributes
  * @property string|null $error
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
@@ -55,7 +63,7 @@ use Illuminate\Support\Carbon;
  * @property-read Volume|null $volume
  * @property-read User|null $actor
  */
-#[Fillable(['team_id', 'destination_id', 'snapshot_id', 'source_service_instance_id', 'target_service_instance_id', 'mode', 'subject', 'volume_id', 'server_replacement_id', 'actor_id', 'point_in_time'])]
+#[Fillable(['team_id', 'destination_id', 'snapshot_id', 'source_service_instance_id', 'target_service_instance_id', 'mode', 'subject', 'volume_id', 'server_replacement_id', 'actor_id', 'point_in_time', 'expected_bytes', 'storage_choice'])]
 final class RestoreRun extends Model
 {
     use BelongsToTeam, HasPublicId;
@@ -154,6 +162,7 @@ final class RestoreRun extends Model
             'mode' => RestoreMode::class,
             'subject' => BackupSubject::class,
             'status' => RestoreRunStatus::class,
+            'details_missing' => FileDetailsMissing::class,
             'size_bytes' => 'integer',
             'point_in_time' => 'datetime',
             'restored_to' => 'datetime',

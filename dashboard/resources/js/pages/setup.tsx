@@ -72,7 +72,7 @@ function OwnerSetup({
                     />
                     <div className="flex max-w-[420px] flex-col gap-3">
                         <h1 className="type-display">
-                            Your launchroom is installed.
+                            launchroom is installed
                         </h1>
                         {server ? (
                             <MetaLine className="type-body text-muted-foreground">
@@ -108,8 +108,7 @@ function OwnerSetup({
                     <div className="flex flex-col gap-2">
                         <h2 className="type-title">Create the owner account</h2>
                         <p className="type-body text-muted-foreground">
-                            This account owns the instance. Next, Get started
-                            walks you through the rest of the setup.
+                            This account owns the instance.
                         </p>
                     </div>
 

@@ -17,7 +17,8 @@ use App\Enums\Contracts\HasTransitionTable;
  * backing_up (optional fresh backup) → stopping (the apps that write to it
  * stop) → exporting (copied off the source) → **cutover** → preparing (its
  * volumes, or the empty database, exist on the target) → importing →
- * [files: starting] → done.
+ * [files: starting] → done. Files that stream from one server to the other
+ * (D170) skip exporting: the source sends while the target writes them.
  *
  * Until it is done, a failure or a cancel after the cutover rolls it back
  * (rolling_back: it starts on the source again, whose volume was never
@@ -54,13 +55,14 @@ enum MoveItemStatus: string implements HasTransitionTable
             self::Pending => [self::Building, self::BackingUp, self::Stopping, self::Starting, self::Done, self::Failed, self::Cancelled, self::Skipped, self::Stopped],
             self::Building => [self::BackingUp, self::Stopping, self::Failed, self::Cancelled, self::Skipped],
             self::BackingUp => [self::Stopping, self::Failed, self::Cancelled, self::Skipped],
-            self::Stopping => [self::Exporting, self::Failed, self::Cancelled, self::Skipped],
+            self::Stopping => [self::Exporting, self::Preparing, self::Failed, self::Cancelled, self::Skipped],
             self::Exporting => [self::Preparing, self::Failed, self::Cancelled, self::Skipped],
-            self::Preparing => [self::Importing, self::RollingBack, self::Skipped],
+            // In place there is nothing to import (D170).
+            self::Preparing => [self::Importing, self::Starting, self::Done, self::RollingBack, self::Skipped],
             self::Importing => [self::Starting, self::Done, self::RollingBack, self::Skipped],
             self::Starting => [self::Done, self::Failed, self::RollingBack, self::Cancelled, self::Skipped, self::Stopped],
             self::RollingBack => [self::Failed, self::RolledBack, self::Skipped],
-            self::Failed => [self::Pending, self::Cancelled, self::Skipped, self::Stopped],
+            self::Failed => [self::Pending, self::Done, self::Cancelled, self::Skipped, self::Stopped],
             self::Done, self::RolledBack, self::Cancelled, self::Skipped, self::Stopped => [],
         };
     }
@@ -68,6 +70,16 @@ enum MoveItemStatus: string implements HasTransitionTable
     /**
      * Finished for the move: it runs on the target, or there is nothing left to move.
      */
+    /**
+     * Its data isn't, or not completely, on the target yet.
+     *
+     * @return list<self>
+     */
+    public static function arriving(): array
+    {
+        return [self::Pending, self::Building, self::BackingUp, self::Stopping, self::Exporting, self::Preparing, self::Importing];
+    }
+
     public function isSettled(): bool
     {
         return in_array($this, [self::Done, self::Skipped, self::Stopped], true);

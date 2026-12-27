@@ -358,7 +358,7 @@ export function summarizeDomains(domains: Domain[]): DomainSummary {
     const live = states.filter((s) => s.state === 'active').length;
     const parts = [
         failed > 0
-            ? count(failed, '{n} needs a look', '{n} need a look')
+            ? count(failed, '{n} needs attention', '{n} need attention')
             : null,
         renewal > 0
             ? count(

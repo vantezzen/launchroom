@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Canvas;
 
+use App\Data\Storage\DataRescueData;
 use App\Enums\PlacementIssueKind;
 use Spatie\LaravelData\Data;
 
@@ -19,5 +20,7 @@ final class PlacementIssueData extends Data
         /** The server it concerns (public id), for the "restore elsewhere" link. */
         public ?string $serverId,
         public string $since,
+        /** The data can run on another server as it is (D170). */
+        public ?DataRescueData $rescue = null,
     ) {}
 }

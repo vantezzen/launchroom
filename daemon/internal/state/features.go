@@ -219,10 +219,35 @@ const FeatureHostSteal DaemonFeature = "hostSteal"
 // measurement on request ("Test this server", D168).
 const FeatureServerTest DaemonFeature = "serverTest"
 
+// FeatureSystemUsage announces Report.metrics.host[].components: CPU and
+// memory of launchroom's own containers, by part (D169).
+const FeatureSystemUsage DaemonFeature = "systemUsage"
+
+// FeatureDBMaintenance announces the db_maintenance task: table sizes,
+// VACUUM and VACUUM FULL of a managed Postgres (D169).
+const FeatureDBMaintenance DaemonFeature = "dbMaintenance"
+
+// FeatureSchemaCounts announces SessionCommand.skipCounts: the table list of a
+// data session comes back without waiting for row counts, which a second
+// command fetches (D169).
+const FeatureSchemaCounts DaemonFeature = "schemaCounts"
+
+// FeatureStorageClaims announces NodeState.volumes[].claim and goneServers:
+// on a storage several servers can reach, every server keeps its own file
+// with its folders and claims next to the marker (D170, docs/03 §14).
+// Announced only together with "storage".
+const FeatureStorageClaims DaemonFeature = "storageClaims"
+
+// FeatureStreamTransfer announces volume copies that pass through the
+// dashboard in a window: volume_export's transfer.stream, volume_import's
+// stream and the transfer endpoints they use (D170, docs/14 §12). Announced
+// only together with "storage" and dataTransfer.
+const FeatureStreamTransfer DaemonFeature = "streamTransfer"
+
 // SupportedFeatures is what this launchroomd announces in every report;
 // conditional features (sessions, access, data transfer, waf) are added by
 // the components that check their local policy or capability.
-var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck, FeatureHostSteal, FeatureServerTest}
+var SupportedFeatures = []DaemonFeature{FeatureDNSProviders, FeatureLinkProbe, FeatureShipLogs, FeaturePointInTime, FeatureVerifyRestore, FeatureStopSpec, FeatureGitProviders, FeatureControlPlaneURL, FeatureCronSchedule, FeatureGeneratedDockerfile, FeatureClientCertificates, FeatureMongoClickHouse, FeaturePreparedVolumes, FeatureRequestAnalytics, FeatureContainerInspection, FeatureInventory, FeatureConfigFiles, FeatureServiceStop, FeaturePhpExtensions, FeatureSharedVolumes, FeatureProbeHost, FeatureLivenessRestart, FeatureVolumeInitOwner, FeatureReleaseMounts, FeatureCleanupTask, FeatureCertificateRetry, FeatureWatchdog, FeatureCommandRuns, FeatureRouteRules, FeatureCronTimeout, FeatureBuildOptions, FeatureRuntimeOptions, FeatureProbePort, FeatureMeshExtraPorts, FeatureCronRequest, FeatureSecurityPatches, FeatureBucketService, FeatureIngressStandby, FeatureFinalCopy, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck, FeatureHostSteal, FeatureServerTest, FeatureSystemUsage, FeatureDBMaintenance, FeatureSchemaCounts}
 
 // maxFeatures bounds Report.host.features (raised from 64 in D147: 58
 // features by then, and every release adds some).

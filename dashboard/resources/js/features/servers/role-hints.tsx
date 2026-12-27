@@ -54,7 +54,7 @@ export function RoleHints({
                                     <p className="type-body font-medium">
                                         {warning && (
                                             <span className="sr-only">
-                                                Heads up:{' '}
+                                                Note:{' '}
                                             </span>
                                         )}
                                         {hint.title}

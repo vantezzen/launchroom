@@ -291,7 +291,7 @@ the thing it belongs to; there is no separate details table.
   receiving the request until it sent the response headers."), the total large on the right, one segmented bar (Edge grey, the
   service signal blue) with each segment named with its duration above it ("3 attempts" on the service's when the edge
   retried) and ticks below for Received, Sent to web, First byte. One segment when nothing upstream answered.
-- **What to do next** (D125, `features/request-trace/trace-next.ts`) under the path card, only when the request didn't go
+- **Next steps** (D125, `features/request-trace/trace-next.ts`) under the path card, only when the request didn't go
   fine and wasn't the firewall's (its own actions cover those): an unhealthy service → "See why web is unhealthy" (its
   panel's Deployments tab, where the why card is) and "Open web"; refused, timed out or broken connections → "See why
   web isn't answering" with the likely cause in one line; a stopped service → "Start web"; a 5xx from the app → "web's

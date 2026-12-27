@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Servers;
 
 use App\Actions\Instance\RegisterSigningKey;
+use App\Actions\Moves\ForgetTakeovers;
 use App\Data\Audit\AuditActor;
 use App\Data\Servers\CreateEnrollmentData;
 use App\Data\Servers\JoinTokenOutput;
@@ -42,6 +43,7 @@ final readonly class BootstrapControlPlaneServer
         private RegisterSigningKey $registerSigningKey,
         private CreateEnrollment $createEnrollment,
         private RevokeServer $revokeServer,
+        private ForgetTakeovers $forgetTakeovers,
     ) {}
 
     public function handle(Team $team, bool $force, bool $recovery, AuditActor $actor, ?SideBySidePlatform $sideBySide = null): JoinTokenOutput
@@ -67,9 +69,10 @@ final readonly class BootstrapControlPlaneServer
         }
 
         if ($recovery) {
-            DB::transaction(static function () use ($existing): void {
+            DB::transaction(function () use ($existing): void {
                 $existing?->forceFill(['is_control_plane' => false])->save();
                 RecoveryMode::enter($existing);
+                $this->forgetTakeovers->handle();
             });
         } elseif ($existing !== null) {
             $this->revokeServer->handle($existing, $actor);

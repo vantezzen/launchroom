@@ -10,7 +10,7 @@ use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 
 /**
- * "You're live" on the canvas (D166, docs/08 §3.1): a site that just went
+ * "Site is live" on the canvas (D166, docs/08 §3.1): a site that just went
  * live for the first time in a new project, from a template or from an
  * import. The picture of its home page, the address, how long it took and
  * the next steps that still apply.

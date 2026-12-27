@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { Handle, Position } from '@xyflow/react';
 import {
     ArrowUpRight,
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui/tooltip';
 import { sharedElement } from '@/lib/motion';
 import { cn } from '@/lib/utils';
+import { show as showStorage } from '@/routes/storage';
 import { NODE_WIDTH } from './auto-layout';
 import { useServiceMetrics } from './canvas-metrics';
 import type { ServiceFlowNode } from './types';
@@ -33,7 +35,10 @@ import { ServiceGlyph } from '@/components/service-glyph';
 import { StagedChip } from '@/features/staged-changes/effects';
 import { openStagedChanges } from '@/features/staged-changes/staged-changes-sheet';
 import { describeCron, parseCron } from '@/features/service-settings/cron';
-import { statusDetail } from '@/features/service-status/live-status';
+import {
+    runsWithoutStorage,
+    statusDetail,
+} from '@/features/service-status/live-status';
 import { index as backupSettings } from '@/routes/backups';
 import { BackupFact } from './backup-fact';
 import { FirstDeployStrip } from './first-deploy-strip';
@@ -78,12 +83,13 @@ function placementLine(node: App.Data.Canvas.CanvasNodeData): string | null {
     }
 
     if (node.server) {
-        return node.replicas > 1
-            ? `×${node.replicas} on ${node.server}`
-            : node.server;
+        const place =
+            node.disk === null ? node.server : `${node.disk} on ${node.server}`;
+
+        return node.replicas > 1 ? `×${node.replicas} on ${place}` : place;
     }
 
-    return node.replicas > 1 ? `×${node.replicas}` : null;
+    return node.replicas > 1 ? `×${node.replicas}` : node.disk;
 }
 
 /** "Weekdays at 03:30" for a cron's expression; the expression itself if it can't be put in words. */
@@ -266,7 +272,23 @@ export const ServiceNode = memo(function ServiceNode({
                                     cue={nodeCue(data.status)}
                                     label={data.status.label}
                                     detail={
-                                        statusDetail(data.status) ?? undefined
+                                        runsWithoutStorage(data.status) ? (
+                                            <Link
+                                                href={showStorage(
+                                                    data.status.storageId ?? '',
+                                                )}
+                                                title="Open the storage"
+                                                className="nodrag nopan rounded-sm text-status-progress hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                {data.status.cause}
+                                            </Link>
+                                        ) : (
+                                            (statusDetail(data.status) ??
+                                            undefined)
+                                        )
                                     }
                                     className="min-w-0 type-small"
                                 />

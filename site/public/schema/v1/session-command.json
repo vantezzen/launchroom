@@ -76,6 +76,10 @@
       "maximum": 100,
       "minimum": 1
     },
+    "skipCounts": {
+      "type": "boolean",
+      "description": "SkipCounts returns the table list with the catalog's estimates only\n(\"schema\"); the same command without it brings the exact counts of\nsmall tables (D169)."
+    },
     "pattern": {
       "type": "string",
       "maxLength": 256,

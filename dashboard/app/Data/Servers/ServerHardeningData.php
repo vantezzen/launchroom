@@ -8,7 +8,7 @@ use App\Enums\Servers\HardeningState;
 use Spatie\LaravelData\Data;
 
 /**
- * Overview → At a glance: the server's basic hardening (D164), worded for
+ * Overview → Server summary: the server's basic hardening (D164), worded for
  * the page. A measure is null when launchroomd reported nothing about it.
  */
 final class ServerHardeningData extends Data

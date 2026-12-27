@@ -4909,7 +4909,7 @@
         "/import-runs/{importRun}/answers": {
             "post": {
                 "operationId": "answerImportQuestion",
-                "summary": "Answer a Needs-you question",
+                "summary": "Answer an open question of an import",
                 "description": "One of the question's `choices`. A pasted value (`provide_value`) is sealed into the import's vault at once and never comes back; `text` names a project or sets a cron schedule; `serverId` and `repositoryId` pick a server or repository from the plan's lists. Works while planning and while the run waits.\n\nRequires the `projects:import` ability.",
                 "tags": [
                     "Project imports"
@@ -5712,7 +5712,7 @@
             "get": {
                 "operationId": "getImportPlan",
                 "summary": "The plan for the current choices",
-                "description": "Computed again on every change while planning, frozen once started. `canStart` and `startBlocked` say whether POST …/start is accepted; `questions` are the Needs-you questions with their choices.\n\nRequires the `projects:import` ability.",
+                "description": "Computed again on every change while planning, frozen once started. `canStart` and `startBlocked` say whether POST …/start is accepted; `questions` are the open questions with their choices.\n\nRequires the `projects:import` ability.",
                 "tags": [
                     "Project imports"
                 ],
@@ -6662,7 +6662,7 @@
             "get": {
                 "operationId": "listSecurityFindings",
                 "summary": "Findings of the token's team",
-                "description": "Open findings by default, \"Action needed\" first. `level` is `action_needed` (Act now), `fixing` (an automatic security fix covers it) or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from \"Act now\".\n\nRequires the `read` ability.",
+                "description": "Open findings by default, \"Action needed\" first. `level` is `action_needed` (Action needed), `fixing` (an automatic security fix covers it) or `worth_knowing`; `reasons` are the codes of the rules that kept a finding from \"Action needed\".\n\nRequires the `read` ability.",
                 "tags": [
                     "Security"
                 ],
@@ -8415,7 +8415,7 @@
                     "mcp",
                     "robot"
                 ],
-                "description": "Where a token was created: Settings → Tokens & CLI, a CLI sign-in, an AI app's sign-in to the MCP server, or Settings → Tokens & CLI (For CI)."
+                "description": "Where a token was created: Settings → Tokens & CLI, a CLI sign-in, an AI app's sign-in to the MCP server, or Settings → Tokens & CLI (CI)."
             },
             "ApiTokenData": {
                 "type": "object",
@@ -11025,6 +11025,13 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "details": {
+                        "description": "Said when its files came without their extended attributes.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -11493,7 +11500,7 @@
                     "fixing",
                     "worth_knowing"
                 ],
-                "description": "The three outcomes of a finding: \"Act now\" (stored as `action_needed`) notifies and leads the Security page; \"Fixing automatically\" is covered by an automatic security fix and shows in the calm \"Fixed for you\" card; \"Worth knowing\" is listed quietly. Only \"Act now\" notifies and counts. Values are stored: never rename them."
+                "description": "The three outcomes of a finding: \"Action needed\" (stored as `action_needed`) notifies and leads the Security page; \"Fixing automatically\" is covered by an automatic security fix and shows in the calm \"Fixed automatically\" card; \"Other findings\" is listed quietly. Only \"Action needed\" notifies and counts. Values are stored: never rename them."
             },
             "ImportChoices": {
                 "type": "object",
@@ -12782,6 +12789,13 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "details": {
+                        "description": "Said when its files came without their extended attributes.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -13732,7 +13746,7 @@
             },
             "InvestigationCheckData": {
                 "type": "object",
-                "description": "\"What we checked\": one signal and its window.",
+                "description": "\"Checks\": one signal and its window.",
                 "properties": {
                     "label": {
                         "type": "string"
@@ -13817,7 +13831,7 @@
             },
             "InvestigationLineData": {
                 "type": "object",
-                "description": "One sentence of \"What we found\". `network` is the client network a firewall line is about; only owners and admins get it.",
+                "description": "One sentence of \"Findings\". `network` is the client network a firewall line is about; only owners and admins get it.",
                 "properties": {
                     "level": {
                         "description": "`concerning`, `notable` or `clear`.",
@@ -13941,7 +13955,7 @@
             },
             "InvestigationStepData": {
                 "type": "object",
-                "description": "One of \"What to do now\", mapped to an existing action.",
+                "description": "One of \"Recommended steps\", mapped to an existing action.",
                 "properties": {
                     "kind": {
                         "description": "`update_package`, `change_image`, `redeploy`, `restore`, `rotate_secrets`, `database_password`, `block`, `advisory`.",
@@ -15819,7 +15833,7 @@
                     "failed",
                     "expired"
                 ],
-                "description": "Lifecycle of a transfer: chunks arrive (`receiving`), the complete, checked file is `ready`; `failed` and `expired` files are deleted."
+                "description": "Lifecycle of a transfer: chunks arrive (`receiving`), the complete, checked file is `ready` (a stream: all of it was sent); `failed` and `expired` files are deleted."
             },
             "TransferVolumeData": {
                 "type": "object",

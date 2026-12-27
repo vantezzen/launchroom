@@ -57,7 +57,7 @@ An image service stays on the tag you chose. launchroom checks for newer version
 
 ## When it doesn't start
 
-- **"We couldn't find … on Docker Hub"**: check the name and the tag on the registry's page. A private image needs sign-in details.
+- **"launchroom couldn't find … on Docker Hub"**: check the name and the tag on the registry's page. A private image needs sign-in details.
 - **The address shows an error page**: the port is likely wrong. Open the service's **Settings → Networking** and set the port the image listens on. The image's logs (the **Logs** tab) often name it.
 - **"Operation not permitted" in the logs**: launchroom runs containers with almost every extra right removed. An image that starts as root (like `nginx`) gets the few it needs to change file owners and switch to its own user, from its first start. If an image still stops with this message, the deployment offers **Allow it to switch users**, which adds the same few and deploys again.
 - See [Debug a failed deploy](/docs/projects/debug-a-failed-deploy) for everything else.

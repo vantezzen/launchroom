@@ -12,6 +12,8 @@ use App\Actions\Security\FailInventory;
 use App\Actions\Services\RecordPlanResult;
 use App\Actions\Sessions\FinishSession;
 use App\Actions\SitePreviews\RecordSitePreview;
+use App\Actions\Storage\FinishStorageSetup;
+use App\Actions\Storage\FinishStorageTest;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
@@ -21,7 +23,9 @@ use App\Jobs\AdvanceDeploymentJob;
 use App\Jobs\Backups\SyncBackupTaskJob;
 use App\Jobs\Databases\AdvanceDatabaseUpgradesJob;
 use App\Jobs\Dockerfiles\AdvanceDockerfileGenerationJob;
+use App\Jobs\Moves\AdvanceServerMovesJob;
 use App\Jobs\Previews\AdvancePreviewsJob;
+use App\Jobs\Storage\AdvanceStorageMovesJob;
 use App\Jobs\Transfers\SyncTransferTaskJob;
 use App\Jobs\Updates\AdvanceUpdatesJob;
 use App\Models\DaemonTask;
@@ -49,6 +53,8 @@ final readonly class RouteFinishedDaemonTask
         private FinishCommandRun $finishCommand,
         private RecordCronRequestRun $recordCronRequest,
         private RecordSitePreview $recordSitePreview,
+        private FinishStorageSetup $storageSetup,
+        private FinishStorageTest $storageTest,
     ) {}
 
     public function handle(DaemonTaskFinished $event): void
@@ -79,7 +85,11 @@ final readonly class RouteFinishedDaemonTask
             DaemonTaskType::CronRequest => $this->recordCronRequest->handle(...),
             // Object copies belong to import items: AdvanceImportsOnTask moves their run (D144).
             DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy,
-            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest => null,
+            DaemonTaskType::HostInspection, DaemonTaskType::DbMaintenance => null,
+            // A test of the server itself is read by its page; one of a storage is kept on it (D170).
+            DaemonTaskType::ServerTest => $this->storageTest->handle(...),
+            DaemonTaskType::StorageSetup => $this->storageSetup->handle(...),
+            DaemonTaskType::VolumeCopy => static fn (): PendingDispatch => dispatch(new AdvanceStorageMovesJob),
             DaemonTaskType::Screenshot => $this->recordSitePreview->handle(...),
         };
 
@@ -131,6 +141,8 @@ final readonly class RouteFinishedDaemonTask
             $this->finishCommand->handle($task);
         } elseif ($task->purpose === DaemonTaskPurpose::DockerfileCheck) {
             $this->dockerfileGeneration($task);
+        } elseif ($task->purpose === DaemonTaskPurpose::MoveImage) {
+            dispatch(new AdvanceServerMovesJob)->afterCommit();
         } elseif ($task->purpose === DaemonTaskPurpose::Sanitize) {
             $this->previews($task);
         } elseif ($task->deployment_id !== null) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -31,7 +32,7 @@ func (e *volumeNotReady) Error() string { return e.msg }
 // environment. A volume that isn't declared or created yet is waited for up
 // to VolumeWait; anything else fails at once. Docker never creates a volume
 // for the task: an unknown name would come back unlabelled.
-func (r *oneOff) releaseMounts(ctx context.Context, spec *state.RunOnceSpec) ([]state.Mount, map[state.VolumeID]state.HostName, error) {
+func (r *oneOff) releaseMounts(ctx context.Context, spec *state.RunOnceSpec) ([]state.Mount, map[state.VolumeID]docker.VolumeRef, error) {
 	if len(spec.Mounts) == 0 {
 		return nil, nil, nil
 	}
@@ -73,32 +74,28 @@ func (r *oneOff) releaseMounts(ctx context.Context, spec *state.RunOnceSpec) ([]
 // non-root image (SQLite migrations on the first deploy) otherwise can't
 // write to a volume no workload has started on yet. A failure is logged and
 // the command still runs.
-func (r *oneOff) initOwners(ctx context.Context, mounts []state.Mount, vols map[state.VolumeID]state.HostName) {
+func (r *oneOff) initOwners(ctx context.Context, mounts []state.Mount, vols map[state.VolumeID]docker.VolumeRef) {
 	for _, m := range mounts {
 		if m.InitOwner == nil || m.ReadOnly {
 			continue
 		}
-		if _, err := docker.InitVolumeOwner(ctx, r.o.Docker, r.o.ServerID, string(vols[m.Volume]), *m.InitOwner); err != nil {
+		if _, err := docker.InitVolumeOwner(ctx, r.o.Docker, r.o.ServerID, docker.VolumeMount(vols[m.Volume].Name, vols[m.Volume].Storage, names.HelperMount, false), *m.InitOwner); err != nil {
 			r.logs.Line("run", state.StreamSystem, "Could not give the new volume to the image's user: "+err.Error()) //nolint:contextcheck // logs ship on the shipper's own context
 		}
 	}
 }
 
-func (r *oneOff) resolveMounts(ctx context.Context, spec *state.RunOnceSpec) ([]state.Mount, map[state.VolumeID]state.HostName, error) {
+func (r *oneOff) resolveMounts(ctx context.Context, spec *state.RunOnceSpec) ([]state.Mount, map[state.VolumeID]docker.VolumeRef, error) {
 	ns := r.o.NodeState()
 	if ns == nil {
 		return nil, nil, &volumeNotReady{fmt.Sprintf("volume %s isn't declared on this server", spec.Mounts[0].Volume)}
 	}
 	owner := docker.VolumeOwner{Service: spec.Service, Environment: spec.Environment}
-	declared := make(map[state.VolumeID]state.VolumeSpec, len(ns.Volumes))
-	for _, v := range ns.Volumes {
-		declared[v.ID] = v
-	}
 	var have map[string]docker.Volume
 	mounts := make([]state.Mount, 0, len(spec.Mounts))
-	vols := make(map[state.VolumeID]state.HostName, len(spec.Mounts))
+	vols := make(map[state.VolumeID]docker.VolumeRef, len(spec.Mounts))
 	for _, m := range spec.Mounts {
-		v, ok := declared[m.Volume]
+		v, ok := ns.Volume(m.Volume)
 		if !ok {
 			return nil, nil, &volumeNotReady{fmt.Sprintf("volume %s isn't declared on this server", m.Volume)}
 		}
@@ -142,8 +139,21 @@ func (r *oneOff) resolveMounts(ctx context.Context, spec *state.RunOnceSpec) ([]
 		if err := docker.CheckServiceVolume(got, m.Volume, owner); err != nil {
 			return nil, nil, fmt.Errorf("run_once: mounts: %w", err)
 		}
+		if err := docker.CheckVolumePlace(got, ns.Storage(v.Storage)); err != nil {
+			return nil, nil, fmt.Errorf("run_once: mounts: %w", err)
+		}
+		// A disk that isn't connected is waited for like a volume that isn't
+		// there yet.
+		if v.Storage != "" {
+			if r.o.VolumeReady == nil {
+				return nil, nil, errors.New("run_once: this server has no storages")
+			}
+			if err := r.o.VolumeReady(ctx, v); err != nil {
+				return nil, nil, &volumeNotReady{err.Error()}
+			}
+		}
 		mounts = append(mounts, state.Mount{Volume: m.Volume, Target: m.Target, ReadOnly: m.ReadOnly, InitOwner: initOwner})
-		vols[m.Volume] = v.Name
+		vols[m.Volume] = docker.RefOf(ns, v)
 	}
 	return mounts, vols, nil
 }

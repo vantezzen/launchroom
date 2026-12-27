@@ -23,6 +23,7 @@ final class ServerRetiredVolumes
     {
         return array_values($server->volumeRetirements()
             ->where(static fn (Builder $query) => $query->where('status', '!=', VolumeRetirementStatus::Deleted->value)->orWhere('deleted_at', '>', now()->subDays(7)))
+            ->with('storage:id,name')
             ->orderBy('retain_until')
             ->orderBy('id')
             ->limit(100)

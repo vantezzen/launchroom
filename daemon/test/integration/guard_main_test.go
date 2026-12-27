@@ -14,6 +14,7 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/guard"
+	"github.com/vantezzen/launchroom/daemon/internal/hostmounts"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -34,6 +35,9 @@ var (
 var guardRegistries = []string{policy.DefaultRegistry, "docker.io/", "ghcr.io/"}
 
 func TestMain(m *testing.M) {
+	if storageChild() {
+		return
+	}
 	if os.Getenv("LR_ITEST_GUARD") == "off" {
 		os.Exit(m.Run())
 	}
@@ -50,7 +54,7 @@ func TestMain(m *testing.M) {
 		rootless = &guard.RootlessOptions{APISocket: os.Getenv("LR_GUARD_ROOTLESSKIT_API")}
 	}
 	itestGuard, err = guard.New(guard.Options{
-		Upstream: "/var/run/docker.sock", Policy: pol, Rootless: rootless,
+		Upstream: "/var/run/docker.sock", Policy: pol, Rootless: rootless, Storage: guard.StorageOptions{MountTable: hostmounts.HostTable, DataRoot: "/var/lib/docker"},
 		Log: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})).With("component", "dockerd-guard"),
 	})
 	if err != nil {

@@ -43,7 +43,7 @@ final class ImageImportController extends Controller
         $reference = ImageReference::tryParse($typed);
 
         if (! $reference instanceof ImageReference) {
-            return new JsonResponse(['message' => 'That isn’t an image name we can read, for example nginx:alpine or ghcr.io/owner/app:1.2.'], 422);
+            return new JsonResponse(['message' => 'That isn’t an image name launchroom can read, for example nginx:alpine or ghcr.io/owner/app:1.2.'], 422);
         }
 
         return new JsonResponse($inspector->inspect($team->id, $reference, $typed))->header('Cache-Control', 'no-store');

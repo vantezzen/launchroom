@@ -20,7 +20,7 @@ enum SystemState: string
     {
         return match ($this) {
             self::Ok => 'All systems ok',
-            self::NeedsYou => 'Needs you',
+            self::NeedsYou => 'Needs attention',
             self::Empty => 'Nothing running yet',
         };
     }

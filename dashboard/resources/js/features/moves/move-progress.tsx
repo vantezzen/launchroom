@@ -8,7 +8,12 @@ import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { ConfirmForm } from '@/features/moves/confirm-form';
 import type { FormDefinition } from '@/features/moves/confirm-form';
-import { itemState, kindLabels, moveStates } from '@/features/moves/format';
+import {
+    itemAction,
+    itemState,
+    kindLabels,
+    moveStates,
+} from '@/features/moves/format';
 import { MessageDetail } from '@/features/moves/message-detail';
 import { TransferStrip } from '@/features/moves/transfer-strip';
 import {
@@ -27,7 +32,7 @@ const DONE_SHOWN = 3;
 
 /**
  * Progress of a server move (docs/14 §13.2): both servers, the count, then
- * what needs you (failed services with Retry and Stop), what moves now
+ * what needs attention (failed services with Retry and Stop), what moves now
  * with its copy progress, what waits, and what already moved (folded).
  */
 export function MoveProgress({
@@ -100,7 +105,7 @@ export function MoveProgress({
             ) : (
                 <div className="flex flex-col gap-4">
                     {failed.length > 0 && (
-                        <Group title="Needs you" items={failed}>
+                        <Group title="Needs attention" items={failed}>
                             {(item) => (
                                 <FailedRow
                                     key={item.id}
@@ -148,8 +153,8 @@ export function MoveStrip({ move }: { move: App.Data.Moves.ServerMoveData }) {
         ? 'Everything moved'
         : current
           ? [
-                `${itemState(current)[1]} ${current.name}`,
-                current.copiedBytes !== null && current.expectedBytes !== null
+                itemAction(current),
+                current.copiedBytes && current.expectedBytes !== null
                     ? `${formatBytes(current.copiedBytes)} of ${formatBytes(current.expectedBytes)}`
                     : null,
             ]
@@ -235,14 +240,34 @@ function ScopedRows({
     ));
 }
 
+/** "41 GB of 180 GB" while a copy goes straight to the other server. */
+function copying(item: Item): string | null {
+    if (
+        !item.stream ||
+        item.status !== 'importing' ||
+        !item.copiedBytes ||
+        item.expectedBytes === null
+    ) {
+        return null;
+    }
+
+    return item.checking
+        ? `${formatBytes(item.copiedBytes)} arrived`
+        : `${formatBytes(Math.min(item.copiedBytes, item.expectedBytes))} of ${formatBytes(item.expectedBytes)}`;
+}
+
 function Facts({ item }: { item: Item }) {
     return (
         <span className="flex flex-wrap gap-x-3 gap-y-1 type-small text-muted-foreground">
             <span>{kindLabels[item.kind]}</span>
-            {item.copiedBytes !== null && (
-                <span>{formatBytes(item.copiedBytes)} copied</span>
+            {copying(item) ? (
+                <span className="tabular-nums">{copying(item)}</span>
+            ) : (
+                Boolean(item.copiedBytes) && (
+                    <span>{formatBytes(item.copiedBytes ?? 0)} copied</span>
+                )
             )}
-            {item.copiedBytes === null && item.expectedBytes !== null && (
+            {!item.copiedBytes && item.expectedBytes !== null && (
                 <span>about {formatBytes(item.expectedBytes)}</span>
             )}
             {item.attempts > 1 && <span>attempt {item.attempts}</span>}
@@ -332,13 +357,17 @@ function ActiveRow({ item }: { item: Item }) {
             ? Math.min(100, (item.copiedBytes / item.expectedBytes) * 100)
             : null;
 
+    // The first number of a copy can take a while: the bar moves without one.
+    const waiting =
+        item.stream && item.status === 'importing' && item.copiedBytes === 0;
+
     return (
         <li className="flex flex-col gap-2 px-4 py-4 sm:px-5">
             <NameLine item={item} />
             <Facts item={item} />
-            {share !== null && (
+            {(share !== null || waiting) && (
                 <Progress
-                    value={share}
+                    value={waiting ? null : share}
                     tone="progress"
                     aria-label={`${item.name} copied`}
                 />
@@ -363,7 +392,7 @@ function CompactRow({ item }: { item: Item }) {
                 </span>
                 <Status state={state} label={label} />
             </div>
-            {item.status !== 'pending' && item.message !== null && (
+            {item.message !== null && (
                 <MessageDetail
                     message={item.message}
                     fallback="It couldn’t move."

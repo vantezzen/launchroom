@@ -76,7 +76,7 @@ export function ExternalSource({ context }: { context: SettingsContext }) {
     return (
         <SettingsPage
             title="Connection"
-            description="It runs elsewhere. Apps connected to it get its values; nothing of it runs on your servers."
+            description="An external service. Connected apps get its values as variables."
         >
             <ExternalHero data={data} logo={node.logo} route={route} />
             <ValuesForm data={data} route={route} />
@@ -318,7 +318,7 @@ function InjectedNames({ data }: { data: Settings }) {
     return (
         <SettingsCard
             setting="external-names"
-            title="What a connection gives an app"
+            title="Connection variables"
             description={
                 data.connectedTo.length > 0
                     ? `Connected: ${data.connectedTo.join(', ')}. Pick the names when you connect an app on the canvas.`

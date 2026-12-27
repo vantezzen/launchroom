@@ -33,5 +33,9 @@ final class BackupVolumeData extends Data
         public ?int $lastSizeBytes = null,
         public ?CarbonInterface $lastSucceededAt = null,
         public bool $looksLikeCache = false,
+        /** The extra disk or network storage it is on; null on the server's built-in disk (D170). */
+        public ?string $storage = null,
+        /** Several servers use it, so it can't be paused for a backup. */
+        public bool $severalServers = false,
     ) {}
 }

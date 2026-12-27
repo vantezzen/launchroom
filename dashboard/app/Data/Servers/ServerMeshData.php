@@ -7,6 +7,7 @@ namespace App\Data\Servers;
 use App\Enums\Mesh\MeshMemberState;
 use App\Enums\Mesh\MeshPath;
 use App\Models\Server;
+use App\Support\Network\MeshMembership;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
@@ -24,6 +25,8 @@ final class ServerMeshData extends Data
         public ?MeshPath $pathToControlPlane,
         public ?string $message,
         public ?CarbonInterface $checkedAt,
+        /** It lost its login and new keys didn't help: someone has to connect it again. */
+        public bool $needsHelp = false,
     ) {}
 
     public static function fromServer(Server $server, ?string $controlPlaneIp): self
@@ -35,7 +38,8 @@ final class ServerMeshData extends Data
         }
 
         $path = $server->is_control_plane ? null : $status->peer($controlPlaneIp)?->connection;
-        $state = $status->state->member();
+        $needsHelp = MeshMembership::needsHelp($server);
+        $state = $needsHelp ? MeshMemberState::Error : $status->state->member();
 
         return new self(
             $state,
@@ -43,6 +47,7 @@ final class ServerMeshData extends Data
             $path,
             $state === MeshMemberState::Connected ? null : $status->message,
             $status->checkedAt !== null ? CarbonImmutable::parse($status->checkedAt) : null,
+            $needsHelp,
         );
     }
 }

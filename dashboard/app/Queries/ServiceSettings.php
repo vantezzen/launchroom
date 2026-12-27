@@ -72,6 +72,10 @@ use App\Queries\ConfigAsCode\ConfigFileLinks;
 use App\Queries\Dns\DnsSetupOffers;
 use App\Queries\External\ExternalServiceSettings;
 use App\Queries\Metrics\LatestSample;
+use App\Queries\Storage\Handovers;
+use App\Queries\Storage\ServiceStoragePlan;
+use App\Queries\Storage\StorageMoves;
+use App\Queries\Storage\Takeovers;
 use App\Scheduling\PlacementFailed;
 use App\Scheduling\PlacementRequest;
 use App\Scheduling\SchedulableServer;
@@ -80,10 +84,12 @@ use App\Services\Deployments\Placer;
 use App\Services\Dns\EdgeAddresses;
 use App\Services\Variables\ReplicaWarnings;
 use App\Services\Volumes\StagedVolumes;
+use App\Services\Volumes\VolumeAccessRules;
 use App\Support\Ingress\DomainPorts;
 use App\Support\Ingress\PathTargets;
 use App\Support\Servers\PublicEdges;
 use App\Support\Servers\ServerLocations;
+use App\Support\Storage\StorageWords;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +112,7 @@ final readonly class ServiceSettings
         private ReplicaWarnings $replicaWarnings,
         private DeployHooks $hooks,
         private BucketStorageView $storage,
+        private StorageMoves $storageMoves,
         private PublicEntryOverview $publicEntry,
     ) {}
 
@@ -258,6 +265,11 @@ final readonly class ServiceSettings
             nextCacheEligible: $nextCacheEligible,
             nextCacheName: $service->kind === ServiceKind::App ? NextCacheCandidates::cacheNameHere($instance) : null,
             external: $service->kind === ServiceKind::External ? resolve(ExternalServiceSettings::class)->for($instance, $user) : null,
+            storageMove: $instance->volumes->isNotEmpty() ? $this->storageMoves->latest($instance->id, $user) : null,
+            movableInstanceId: $instance->volumes->isNotEmpty() && Gate::forUser($user)->allows('moveData', $instance) ? $instance->public_id : null,
+            handover: $instance->volumes->isNotEmpty() ? Handovers::of($instance) : null,
+            canMoveServer: $instance->volumes->isNotEmpty() && Handovers::canMove($instance),
+            takeovers: $instance->volumes->isNotEmpty() ? Takeovers::on($instance) : [],
         );
     }
 
@@ -348,13 +360,13 @@ final readonly class ServiceSettings
         // The size the server measured last (disk breakdown); `size_bytes` is never written by a report.
         $sizes = LiveVolumeSizes::of($volumes);
         $database = $instance->service->kind === ServiceKind::Database;
-        $volumes->loadMissing('backupDisabledBy');
+        $volumes->loadMissing(['backupDisabledBy', 'storage.servers.server', 'server']);
 
         return array_values($volumes->map(static fn (Volume $volume): VolumeData => new VolumeData(
             id: $volume->public_id,
             mountPath: $volume->mount_path,
             sizeBytes: $sizes[$volume->public_id] ?? $volume->size_bytes,
-            server: $volume->server?->name,
+            server: $volume->serverNames(),
             dockerName: $volume->dockerName(),
             serverId: $volume->server?->public_id,
             serverDevice: $volume->server instanceof Server ? DeviceData::fromServer($volume->server) : null,
@@ -366,7 +378,25 @@ final readonly class ServiceSettings
             backupTurnedOffBy: $volume->backup_enabled ? null : $volume->backupDisabledBy?->name,
             backupTurnedOffAt: $volume->backup_enabled ? null : $volume->backup_disabled_at,
             backupUrl: $database || $volume->removed_at !== null ? null : route('backups.services.volumes.backup', ['serviceInstance' => $instance, 'volume' => $volume->public_id]),
+            storageId: $volume->storage?->public_id,
+            storageName: $volume->storage?->name,
+            storageType: ServiceStoragePlan::type($volume->storage),
+            storageProblem: self::storageProblem($volume),
+            sharedStorage: $volume->storage?->isShared() === true && $instance->service->kind->ownsVolumes(),
+            severalServers: $volume->onSeveralServers(),
+            accessRefusal: match (true) {
+                $volume->storage?->isShared() !== true => null,
+                $volume->onSeveralServers() => VolumeAccessRules::keepRefusal($instance, $volume),
+                default => VolumeAccessRules::refusal($instance, $volume),
+            },
         ))->all());
+    }
+
+    private static function storageProblem(Volume $volume): ?string
+    {
+        $state = $volume->server_id === null ? null : $volume->storage?->seenBy($volume->server_id)?->state;
+
+        return $state === null ? null : StorageWords::state($state, $volume->storage->name ?? '', $volume->server->name ?? 'its server', $volume->storage->isNetwork());
     }
 
     /**

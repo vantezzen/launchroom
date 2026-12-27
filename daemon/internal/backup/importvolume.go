@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
@@ -24,8 +23,8 @@ type volumeRoot struct {
 // inspectVolume reads only the first entries of the volume's tar through a
 // read-only helper: the root folder (owner, mode) and whether anything
 // follows it.
-func (e *Engine) inspectVolume(ctx context.Context, name string) (volumeRoot, error) {
-	hid, remove, err := e.helper(ctx, name, true)
+func (e *Engine) inspectVolume(ctx context.Context, vol docker.Volume) (volumeRoot, error) {
+	hid, remove, err := e.helper(ctx, vol, true)
 	if err != nil {
 		return volumeRoot{}, err
 	}
@@ -85,7 +84,7 @@ func (e *Engine) ImportVolume(ctx context.Context, task state.TaskID, spec *stat
 		// inspections run beside backups and must not touch theirs.
 		e.sweepHelpers(ctx)
 	}
-	root, err := e.inspectVolume(ctx, vol.Name)
+	root, err := e.inspectVolume(ctx, vol)
 	if err != nil {
 		return nil, err
 	}
@@ -122,20 +121,20 @@ func (e *Engine) ImportVolume(ctx context.Context, task state.TaskID, spec *stat
 		res.RootOwner = &state.FileOwner{UID: spec.Owner.UID, GID: spec.Owner.GID}
 	}
 
-	if err := e.waitIdle(ctx, vol.Name, logf); err != nil {
+	if err := e.fits(ctx, vol, stats.Bytes); err != nil {
+		return nil, err
+	}
+	if err := e.waitIdle(ctx, vol, logf); err != nil {
 		return nil, err
 	}
 	e.sweepHelpers(ctx)
 	if spec.Replace {
 		logf("Emptying volume %s", spec.Volume)
-		if err := e.o.Volumes.RemoveVolume(ctx, vol.Name); err != nil {
-			return nil, fmt.Errorf("backup: emptying the volume: %w", err)
-		}
-		if err := e.o.Volumes.CreateVolume(ctx, docker.VolumeCreate{Name: vol.Name, Labels: maps.Clone(vol.Labels)}); err != nil {
-			return nil, fmt.Errorf("backup: recreating the volume (it is now missing; import again): %w", err)
+		if err := e.emptyVolume(ctx, vol, "import again"); err != nil {
+			return nil, err
 		}
 	}
-	hid, remove, err := e.helper(ctx, vol.Name, false)
+	hid, remove, err := e.helper(ctx, vol, false)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +142,9 @@ func (e *Engine) ImportVolume(ctx context.Context, task state.TaskID, spec *stat
 
 	progress("Importing")
 	logf("Extracting %d entries (%s) into volume %s", stats.Files, humanBytes(stats.Bytes), spec.Volume)
+	keep := e.collectAttributes()
+	defer keep.close()
+	opts.Keep = keep
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pr, pw := io.Pipe()
@@ -168,6 +170,12 @@ func (e *Engine) ImportVolume(ctx context.Context, task state.TaskID, spec *stat
 	res.Files, res.SizeBytes = stats.Files, stats.Bytes
 	if stats.Skipped > 0 {
 		res.Warnings = []string{fmt.Sprintf("Skipped %d entries (named pipes, or above the stripped folders)", stats.Skipped)}
+	}
+	if keep.valid+keep.skipped > 0 {
+		remove() // nothing else may use the volume now
+		if res.FileDetails, err = e.writeDetails(ctx, vol, keep, logf); err != nil {
+			return nil, err
+		}
 	}
 	res.DurationMs = e.o.Now().Sub(start).Milliseconds()
 	logf("Imported %d entries (%s)", stats.Files, humanBytes(stats.Bytes))

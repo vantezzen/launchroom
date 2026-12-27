@@ -1,0 +1,24 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "succeeded",
+  "storageSetup": {
+    "action": "take_over",
+    "totalMb": 100214,
+    "freeMb": 95040,
+    "marker": {
+      "version": 1,
+      "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1",
+      "installation": "ins_01J9Z8X7W6V5T4S3R2Q1P0N9M0",
+      "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+      "volumes": [
+        {
+          "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+          "name": "lr-v_c4d5e6f708192a3b"
+        }
+      ]
+    },
+    "durationMs": 4120
+  }
+}

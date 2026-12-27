@@ -374,6 +374,10 @@ type SessionCommand struct {
 	Table    *TableRef `json:"table,omitzero" jsonschema:"nullable"`
 	Page     int       `json:"page,omitzero" jsonschema:"minimum=0,maximum=100000"`
 	PageSize int       `json:"pageSize,omitzero" jsonschema:"minimum=1,maximum=100"`
+	// SkipCounts returns the table list with the catalog's estimates only
+	// ("schema"); the same command without it brings the exact counts of
+	// small tables (D169).
+	SkipCounts bool `json:"skipCounts,omitzero" lr:"feature=schemaCounts"`
 	// Pattern and Cursor scan keys ("keys").
 	Pattern string        `json:"pattern,omitzero" jsonschema:"maxLength=256"`
 	Cursor  SessionCursor `json:"cursor,omitzero"`
@@ -436,6 +440,9 @@ func (c *SessionCommand) Validate() error {
 	}
 	if c.Command != CommandRows && (c.Table != nil || c.Page != 0 || c.PageSize != 0) {
 		e.addf("table", "only valid for rows")
+	}
+	if c.Command != CommandSchema && c.SkipCounts {
+		e.addf("skipCounts", "only valid for schema")
 	}
 	if c.Command != CommandKeys && (c.Pattern != "" || c.Cursor != "") {
 		e.addf("pattern", "only valid for keys")

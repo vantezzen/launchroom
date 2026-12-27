@@ -69,6 +69,8 @@ final readonly class RecoveryChecklist
         $replaced = ! $previous instanceof Server || $previous->status === ServerStatus::Revoked || $replacement instanceof ServerReplacement;
         $restoring = $replacement instanceof ServerReplacement && $replacement->status === ServerReplacementStatus::Running;
 
+        $doubts = $state instanceof RecoveryStateData ? VolumeDoubts::all() : [];
+
         return new RecoveryChecklistData(
             active: $state instanceof RecoveryStateData,
             startedAt: $startedAt?->toIso8601String(),
@@ -78,7 +80,8 @@ final readonly class RecoveryChecklist
             replacement: $replacement instanceof ServerReplacement ? ServerReplacementData::fromReplacement($replacement) : null,
             dashboardHost: is_string($dashboardHost) ? $dashboardHost : null,
             checks: $checks,
-            openSteps: [...($replaced ? [] : ['replace']), ...$checks->openSteps(), ...($restoring ? ['restores'] : [])],
+            openSteps: [...($doubts === [] ? [] : ['data']), ...($replaced ? [] : ['replace']), ...$checks->openSteps(), ...($restoring ? ['restores'] : [])],
+            doubts: $doubts,
         );
     }
 }

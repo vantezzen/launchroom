@@ -36,6 +36,8 @@ func Documents() []ProtocolDocument {
 		{"broadcast-auth.json", KindBroadcastAuth, &BroadcastAuth{}, "BroadcastAuth: signed Pusher channel authorization for the daemon's private channel"},
 		{"client-certificate-request.json", KindClientCertificateRequest, &ClientCertificateRequest{}, "ClientCertificateRequest: POST /daemon/v1/client-certificate body (mTLS, D50)"},
 		{"client-certificate.json", KindClientCertificate, &ClientCertificate{}, "ClientCertificate: signed response with the server's client certificate (mTLS, D50)"},
+		{"transfer-ack.json", KindTransferAck, &TransferAck{}, "TransferAck: POST /daemon/v1/transfers/{id}/ack body (D170)"},
+		{"transfer-stream.json", KindTransferStream, &TransferStream{}, "TransferStream: signed response to GET /daemon/v1/transfers/{id}/stream (D170)"},
 		{"session-command.json", KindSessionCommand, &SessionCommand{}, "SessionCommand: signed dashboard command on a session channel (Pusher server event payload)"},
 	}
 }

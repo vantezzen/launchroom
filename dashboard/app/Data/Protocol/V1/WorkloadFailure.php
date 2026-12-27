@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Protocol\V1;
 
+use App\Data\Attributes\PublicIdOf;
 use App\Data\Attributes\UnknownCodeAsNull;
 use App\Enums\WorkloadFailureCode;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -25,5 +26,8 @@ final class WorkloadFailure extends Data
         public string $at,
         #[Max(1024)]
         public string|Optional $message = new Optional,
+        /** The other server a storage_claimed workload waits for. */
+        #[PublicIdOf('srv')]
+        public ?string $claimedBy = null,
     ) {}
 }

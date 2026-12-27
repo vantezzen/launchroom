@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Response;
 
 /**
- * Settings → Tokens & CLI (For CI) (docs/16 §1.4): the current team's robots; owners
+ * Settings → Tokens & CLI (CI) (docs/16 §1.4): the current team's robots; owners
  * and admins create, rotate (the plaintext in that JSON response only) and
  * revoke them.
  */

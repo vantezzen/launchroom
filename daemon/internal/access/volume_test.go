@@ -89,7 +89,7 @@ func TestVolumeAccessLifecycle(t *testing.T) {
 	d.AddVolume(testVolumeName, labels)
 	var gone atomic.Bool
 	handler := Handler(Options{
-		ServerID: testServer, SealingKey: h.key, Docker: d, Manager: h.mgr,
+		ServerID: testServer, SealingKey: h.key, Docker: d, Manager: h.mgr, Volumes: declaredTestVolume,
 		Workload: func(id state.WorkloadID) (*state.WorkloadSpec, bool) {
 			return &state.WorkloadSpec{ID: id, Service: testService, Environment: testEnv, Mounts: []state.Mount{{Volume: testVolume, Target: "/app/data"}}}, id == testWorkload && !gone.Load()
 		},
@@ -209,7 +209,7 @@ func TestVolumeAccessRefusals(t *testing.T) {
 			}
 			d.AddVolume(testVolumeName, labels)
 			handler := Handler(Options{
-				ServerID: testServer, SealingKey: h.key, Docker: d, Manager: h.mgr, Now: h.clk.now,
+				ServerID: testServer, SealingKey: h.key, Docker: d, Manager: h.mgr, Volumes: declaredTestVolume, Now: h.clk.now,
 				Workload: func(id state.WorkloadID) (*state.WorkloadSpec, bool) {
 					return &state.WorkloadSpec{ID: id, Service: testService, Environment: testEnv, Mounts: c.mounts}, true
 				},
@@ -230,12 +230,16 @@ func TestVolumeAccessRefusals(t *testing.T) {
 	}
 }
 
+var declaredTestVolume = docker.DeclaredVolumes{NodeState: func() *state.NodeState {
+	return &state.NodeState{Volumes: []state.VolumeSpec{{ID: testVolume, Name: testVolumeName}}}
+}}
+
 // Sweeping removes helpers no running access owns, never claimed ones.
 func TestSweepHelpers(t *testing.T) {
 	d := dockerfake.New(string(testServer))
 	d.AddImage(string(testFilesImage))
 	mk := func(access state.AccessID) string {
-		id, err := d.CreateContainer(context.Background(), HelperSpec(testServer, access, testFilesImage, testVolumeName, "0:0", true, time.Hour))
+		id, err := d.CreateContainer(context.Background(), HelperSpec(testServer, access, testFilesImage, docker.Volume{Name: testVolumeName}, "0:0", true, time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}

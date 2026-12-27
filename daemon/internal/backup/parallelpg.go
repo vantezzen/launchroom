@@ -14,7 +14,6 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/dbengine"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
-	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/transfer"
@@ -73,38 +72,29 @@ func (e *Engine) parallelJobs(spec *state.DbImportSpec, src *sourceConn) int {
 	return n
 }
 
-// stageVolume creates the staging volume; remove deletes it (after the
-// throwaway that mounts it is gone).
-func (e *Engine) stageVolume(ctx context.Context) (string, func(), error) {
-	name := names.Prefix + "stage-" + randomSuffix()
-	labels := docker.ManagedLabels(e.o.ServerID)
-	labels[names.LabelHelper] = helperImportStage
-	if err := e.o.Runtime.CreateVolume(ctx, docker.VolumeCreate{Name: name, Labels: labels}); err != nil {
-		return "", nil, fmt.Errorf("backup: the staging volume: %w", err)
+// stageVolume creates the staging volume on the storage of the target's data
+// ("" = Docker's own disk); remove deletes it (after the throwaway that
+// mounts it is gone).
+func (e *Engine) stageVolume(ctx context.Context, storage state.StorageID) (*docker.Volume, func(), error) {
+	v, remove, err := e.throwawayVolume(ctx, storage, helperImportStage, "stage-")
+	if err != nil {
+		return nil, nil, fmt.Errorf("backup: the staging volume: %w", err)
 	}
-	return name, func() {
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-		defer cancel()
-		_ = e.o.Runtime.RemoveVolume(rctx, name)
-	}, nil
+	return &v, remove, nil
 }
 
 // sweepStages removes staging volumes an interrupted copy left behind.
-func (e *Engine) sweepStages(ctx context.Context) {
-	vols, err := e.o.Runtime.ListVolumes(ctx)
-	if err != nil {
-		return
-	}
-	for _, v := range vols {
-		if v.Labels[names.LabelHelper] == helperImportStage {
-			_ = e.o.Runtime.RemoveVolume(ctx, v.Name)
-		}
-	}
-}
+func (e *Engine) sweepStages(ctx context.Context) { e.sweepVolumes(ctx, helperImportStage) }
 
-// stageFree is the free space where Docker keeps volumes (the staging
-// volume lives there), else the transfer folder's.
-func (e *Engine) stageFree() (int64, bool) {
+// stageFree is the free space where the staging volume lives: the storage,
+// or where Docker keeps volumes, else the transfer folder's.
+func (e *Engine) stageFree(storage state.StorageID) (int64, bool) {
+	if storage != "" {
+		if e.o.Storages == nil {
+			return 0, false
+		}
+		return e.o.Storages.Free(storage)
+	}
 	if e.o.StageFree != nil {
 		if f, ok := e.o.StageFree(); ok {
 			return f, true
@@ -115,8 +105,8 @@ func (e *Engine) stageFree() (int64, bool) {
 
 // stageRoom says why the dump of a source of size bytes doesn't fit ("" =
 // it does). The database's size bounds its compressed dump from above.
-func (e *Engine) stageRoom(size int64) string {
-	f, ok := e.stageFree()
+func (e *Engine) stageRoom(storage state.StorageID, size int64) string {
+	f, ok := e.stageFree(storage)
 	if !ok || f >= size+transfer.DiskMargin {
 		return ""
 	}
@@ -147,7 +137,7 @@ func (e *Engine) stagedBytes(ctx context.Context, id string) (int64, error) {
 // dumpParallel dumps the source into the staging volume with jobs jobs.
 // The staged size is sampled for the progress lines; the free disk is
 // checked on every sample and the dump stops before the server fills up.
-func (e *Engine) dumpParallel(ctx context.Context, id string, src *sourceConn, jobs int, size int64, tr *tracker, progress Progress) (*stagedDump, error) {
+func (e *Engine) dumpParallel(ctx context.Context, id string, storage state.StorageID, src *sourceConn, jobs int, size int64, tr *tracker, progress Progress) (*stagedDump, error) {
 	dctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var staged atomic.Int64
@@ -171,7 +161,7 @@ func (e *Engine) dumpParallel(ctx context.Context, id string, src *sourceConn, j
 				staged.Store(n)
 				progress(fmt.Sprintf("Dumping with %d jobs: %s", jobs, transfer.HumanBytes(n)))
 			}
-			if f, ok := e.stageFree(); ok && f < transfer.DiskMargin {
+			if f, ok := e.stageFree(storage); ok && f < transfer.DiskMargin {
 				cancel(errStageFull)
 				return
 			}
@@ -310,8 +300,8 @@ func (r *restoreLines) errorText() string {
 // probed: it dumps first and says whether the copy stays parallel. A
 // dump that can't run in parallel or doesn't fit falls back to the single
 // stream with a warning; the target is untouched either way.
-func (e *Engine) copyParallel(ctx context.Context, id string, src *sourceConn, jobs int, size int64, tr *tracker, logf Logf, progress Progress) (*stagedDump, string, error) {
-	if why := e.stageRoom(size); why != "" {
+func (e *Engine) copyParallel(ctx context.Context, id string, storage state.StorageID, src *sourceConn, jobs int, size int64, tr *tracker, logf Logf, progress Progress) (*stagedDump, string, error) {
+	if why := e.stageRoom(storage, size); why != "" {
 		logf("Copying in one stream: %s", why)
 		return nil, "Copied in one stream: " + why, nil
 	}
@@ -319,7 +309,7 @@ func (e *Engine) copyParallel(ctx context.Context, id string, src *sourceConn, j
 	progress(fmt.Sprintf("Dumping with %d jobs", jobs))
 	// The dump and the restore are the two halves of one transfer bar.
 	tr.expectStages(2)
-	d, err := e.dumpParallel(ctx, id, src, jobs, size, tr, progress)
+	d, err := e.dumpParallel(ctx, id, storage, src, jobs, size, tr, progress)
 	if err == nil {
 		logf("Dumped %s", transfer.HumanBytes(d.bytes))
 		return d, "", nil

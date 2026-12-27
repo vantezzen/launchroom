@@ -22,9 +22,10 @@ use Illuminate\Contracts\Database\Eloquent\Builder;
 final class ServicesOnServer
 {
     /**
+     * @param  list<int>  $except  services that may stay ("Leave out for now", D170)
      * @return list<MoveBlockerData> each service once, a volume before a workload
      */
-    public static function blocking(Server $server, int $limit = 50): array
+    public static function blocking(Server $server, int $limit = 50, array $except = []): array
     {
         $current = static fn (Builder $query): Builder => $query->whereNull('removed_at');
 
@@ -33,7 +34,7 @@ final class ServicesOnServer
         /** @var list<int> $running */
         $running = Placement::query()->present()->where('server_id', $server->id)->where('role', WorkloadRole::Serving->value)->whereHas('serviceInstance', $current)->distinct()->pluck('service_instance_id')->all();
 
-        $ids = array_values(array_unique([...$withData, ...$running]));
+        $ids = array_values(array_diff(array_unique([...$withData, ...$running]), $except));
 
         if ($ids === []) {
             return [];

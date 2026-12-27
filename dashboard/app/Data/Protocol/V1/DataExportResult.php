@@ -29,5 +29,12 @@ final class DataExportResult extends Data
         #[Min(0)]
         public int $durationMs,
         public bool|Optional $compressed = new Optional,
+        /** What happened to the files' extended attributes (volumes, docs/14 §9.12). */
+        public FileDetails|null|Optional $fileDetails = new Optional,
+        /** What a stream held (D170). */
+        #[Min(0)]
+        public int|Optional $files = new Optional,
+        #[Min(0)]
+        public int|Optional $contentBytes = new Optional,
     ) {}
 }

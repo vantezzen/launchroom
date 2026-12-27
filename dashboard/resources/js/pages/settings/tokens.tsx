@@ -35,19 +35,19 @@ const GUIDE = [
     {
         id: 'you',
         icon: SquareTerminal,
-        title: 'For you',
+        title: 'Personal',
         text: 'The CLI on your computer, and tokens for your own scripts.',
     },
     {
         id: 'ci',
         icon: Bot,
-        title: 'For CI',
+        title: 'CI',
         text: 'Robot tokens and deploy hooks that keep working when people leave.',
     },
     {
         id: 'agents',
         icon: Plug,
-        title: 'For an AI app',
+        title: 'AI apps',
         text: 'Connect Claude, Cursor and others on the MCP page.',
     },
 ] as const;
@@ -61,10 +61,7 @@ const TILE =
  */
 function Guide({ hasCi }: { hasCi: boolean }) {
     return (
-        <nav
-            aria-label="Which one you need"
-            className="grid gap-2 sm:grid-cols-3"
-        >
+        <nav aria-label="Token types" className="grid gap-2 sm:grid-cols-3">
             {GUIDE.filter((entry) => hasCi || entry.id !== 'ci').map(
                 ({ id, icon: Icon, title, text }) => {
                     const content = (
@@ -157,7 +154,7 @@ export default function Tokens({
 
             <Audience
                 id="you"
-                title="For you"
+                title="Personal"
                 lead="Your terminal and your own scripts. These act as you and stop when you leave a team."
             >
                 <CliCard cliInstall={cliInstall} />
@@ -173,7 +170,7 @@ export default function Tokens({
             {ci !== null && (
                 <Audience
                     id="ci"
-                    title="For CI"
+                    title="CI"
                     lead={`Deploy jobs and outside services. These belong to ${ci.teamName}, not to one person.`}
                 >
                     <RobotTokensCard

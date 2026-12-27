@@ -13,6 +13,8 @@ use Spatie\LaravelData\Data;
  * deleted environment, project or preview (docs/05 §1.1). launchroomd deletes
  * it only if its labels match id, service and environment exactly and no
  * container uses it; the outcome comes back in Report.volumeDeletions.
+ * `storage`: its folder on that storage is deleted. `copy`: the old copy a
+ * move left behind, whose volume id is still declared (feature `storage`, D170).
  */
 final class VolumeDeletion extends Data
 {
@@ -22,10 +24,12 @@ final class VolumeDeletion extends Data
         public string $service,
         public string $environment,
         public CarbonImmutable $requestedAt,
+        public ?string $storage = null,
+        public bool $copy = false,
     ) {}
 
     /**
-     * @return array<string, string>
+     * @return array<string, string|true>
      */
     public function toProtocol(): array
     {
@@ -35,6 +39,8 @@ final class VolumeDeletion extends Data
             'service' => $this->service,
             'environment' => $this->environment,
             'requestedAt' => ProtocolJson::time($this->requestedAt),
+            ...($this->storage === null ? [] : ['storage' => $this->storage]),
+            ...($this->copy ? ['copy' => true] : []),
         ];
     }
 }

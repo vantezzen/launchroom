@@ -31,7 +31,7 @@ When a switch is off, the places that would offer it show one line instead: "lau
 ## When it's offered
 
 - **Railpack can't plan the app.** Settings → Build says "launchroom couldn't detect how to build this app" with **Generate a Dockerfile**, and a failed deployment shows the same action.
-- **Nothing says how to start the app.** A build that failed because no start command was found links to it.
+- **No start command found.** A build that failed because no start command was found links to it.
 - **On demand.** Settings → Build has a **Generate a Dockerfile** card for any service built from a git repository.
 
 ## What is sent, and what never is
@@ -51,7 +51,7 @@ Two filters enforce this, and both fail closed:
 1. launchroomd picks the files on the build server and never follows a path out of the checkout.
 2. The dashboard re-applies the same rules and scrubs what remains. It replaces these with `[redacted]`: private key blocks, live API keys and tokens, passwords inside URLs, assignments whose names look secret, and the exact values of the environment's secret variables.
 
-The sheet's **What launchroom sent** lists every file with its size. The scrubbed context is stored encrypted for repairs and deleted with the generation. Unused generations are removed after 30 days.
+The sheet's **Data sent** lists every file with its size. The scrubbed context is stored encrypted for repairs and deleted with the generation. Unused generations are removed after 30 days.
 
 <Callout type="info" title="Requests use your API key">
 Requests go from your dashboard straight to `api.anthropic.com` with the instance's API key. launchroom sends an opaque hash of the team, never names or email addresses.

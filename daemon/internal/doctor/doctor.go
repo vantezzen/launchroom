@@ -127,9 +127,12 @@ type Options struct {
 	HTTP         *http.Client
 	Now          func() time.Time
 	// CheckTimeout bounds each check (default 5 s; artisan 20 s); the whole
-	// run is bounded by RunTimeout (default 60 s).
+	// run is bounded by RunTimeout (default 90 s: a full disk's volumes are
+	// measured too).
 	CheckTimeout time.Duration
 	RunTimeout   time.Duration
+	// statFS measures a filesystem (tests).
+	statFS func(path string) (fsUsage, error)
 }
 
 // Resolver looks up host names.
@@ -140,6 +143,9 @@ type Resolver interface {
 func (o *Options) defaults() {
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.statFS == nil {
+		o.statFS = statFS
 	}
 	if o.ProcDir == "" {
 		o.ProcDir = "/proc"
@@ -169,7 +175,7 @@ func (o *Options) defaults() {
 		o.CheckTimeout = 5 * time.Second
 	}
 	if o.RunTimeout <= 0 {
-		o.RunTimeout = 60 * time.Second
+		o.RunTimeout = 90 * time.Second
 	}
 }
 

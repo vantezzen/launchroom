@@ -123,7 +123,10 @@ abstract class TaskSpec extends Data
             DaemonTaskType::ObjectCopy => ObjectCopySpec::class,
             DaemonTaskType::HostInspection => HostInspectionSpec::class,
             DaemonTaskType::ServerTest => ServerTestSpec::class,
+            DaemonTaskType::DbMaintenance => DbMaintenanceSpec::class,
             DaemonTaskType::Screenshot => ScreenshotSpec::class,
+            DaemonTaskType::StorageSetup => StorageSetupSpec::class,
+            DaemonTaskType::VolumeCopy => VolumeCopySpec::class,
         };
     }
 

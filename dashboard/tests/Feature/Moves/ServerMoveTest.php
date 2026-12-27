@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Backups\StartServiceBackup;
 use App\Actions\Connections\CreateConnection;
+use App\Actions\Daemons\LeaseTasks;
 use App\Actions\Deployments\AttemptRedeploy;
 use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Moves\AdvanceServerMoves;
@@ -14,9 +15,12 @@ use App\Actions\Services\StopService;
 use App\Actions\Transfers\AdvanceImports;
 use App\Contracts\DnsResolver;
 use App\Data\Audit\AuditActor;
+use App\Data\Protocol\V1\LeaseRequest;
 use App\Data\Servers\HostFactsData;
+use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\AuditAction;
 use App\Enums\Backups\BackupReason;
+use App\Enums\Backups\BackupSubject;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\DaemonFeature;
@@ -34,6 +38,7 @@ use App\Enums\Transfers\ImportRunStatus;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\AuditEvent;
 use App\Models\Backups\BackupRun;
+use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\InstanceSettings;
 use App\Models\Moves\ServerMove;
@@ -47,12 +52,16 @@ use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Volume;
 use App\Queries\ServicesOnServer;
+use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Moves\MovePlanner;
 use App\Services\Transfers\ImportTarget;
 use App\Support\Refusal;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\AppUpdates;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
+use Tests\Support\Storages;
 use Tests\Support\Transfers;
 use Tests\Support\VolumeServices;
 use Tests\TestCase;
@@ -84,6 +93,7 @@ function settleServers(array $servers, int $rounds = 3, array $phases = []): voi
     for ($i = 0; $i < $rounds; $i++) {
         foreach ($servers as $server) {
             Projects::report($server, phases: $phases);
+            Projects::loadsImages($server);
         }
 
         resolve(AdvanceServerMoves::class)->handle();
@@ -143,7 +153,8 @@ beforeEach(function (): void {
     $this->team = Team::factory()->create();
     [$source] = Projects::server($this->team);
     $this->source = movable($source);
-    $this->source->forceFill(['name' => 'droplet', 'labels' => ['zone' => 'ams3'], 'mesh_ip' => '100.64.0.1'])->save();
+    $this->source->forceFill(['name' => 'droplet', 'labels' => ['zone' => 'ams3']])->save();
+    Projects::inMesh($this->source, '100.64.0.1');
     $project = Projects::create($this->team, 'shop');
     $postgres = Projects::postgres($project);
     $web = Projects::image($project, 'web');
@@ -159,7 +170,8 @@ beforeEach(function (): void {
     $this->web = ServiceInstance::query()->where('service_id', $web->id)->sole();
     [$target] = Projects::server($this->team, [ServerRole::Runtime, ServerRole::Build], ip: '203.0.113.8');
     $this->target = movable($target);
-    $this->target->forceFill(['name' => 'netcup', 'mesh_ip' => '100.64.0.2'])->save();
+    $this->target->forceFill(['name' => 'netcup'])->save();
+    Projects::inMesh($this->target, '100.64.0.2');
     InstanceSettings::current()->forceFill(['mesh_enabled_at' => now()])->save();
     $this->owner = memberOf($this->team, TeamRole::Owner);
 });
@@ -181,6 +193,41 @@ test('the plan moves stateless services without downtime and stops each database
             ->where('move', null));
 
     $this->actingAs(memberOf($this->team, TeamRole::Developer))->get(route('servers.move', $this->source))->assertForbidden();
+});
+
+test('a database too large for a dump goes as files between equal servers, and says why it can’t otherwise', function (): void {
+    foreach ([$this->source, $this->target] as $server) {
+        Storages::enable($server, 1_000_000, 900_000);
+    }
+
+    Volume::query()->where('service_instance_id', $this->postgres->id)->update(['size_bytes' => 300 * 1024 ** 3]);
+    $source = DatabaseWorkloads::source($this->postgres);
+    $digest = resolve(DatabaseEngines::class)->image($source)->digest;
+    $item = fn () => collect(resolve(MovePlanner::class)->plan($this->source->refresh(), $this->target->refresh())->items)->firstWhere('service', 'postgres');
+    $blockers = fn (): string => implode(' ', resolve(MovePlanner::class)->plan($this->source->refresh(), $this->target->refresh())->blockers);
+    expect($digest)->not->toBeNull()->and($item()->kind)->toBe(MoveItemKind::Files)->and($blockers())->toBe('');
+
+    // Another image there would open files it may not know.
+    $deployment = Deployment::query()->findOrFail($this->postgres->active_deployment_id);
+    $image = $deployment->image;
+    $deployment->forceFill(['image' => 'docker.io/library/postgres@sha256:'.str_repeat('0', 64)])->saveQuietly();
+    // Without a backup nobody knows how large its dump gets.
+    $plan = resolve(MovePlanner::class)->plan($this->source->refresh(), $this->target->refresh());
+    expect($plan->blockers)->toBe([])->and(implode(' ', $plan->warnings))->toContain('postgres may be too large');
+    $destination = Backups::destination($this->team, $this->owner, makeDefault: true);
+    $run = BackupRun::query()->create(['team_id' => $this->team->id, 'destination_id' => $destination->id, 'subject' => BackupSubject::Database, 'service_instance_id' => $this->postgres->id, 'reason' => BackupReason::Manual]);
+    $run->forceFill(['status' => 'succeeded', 'size_bytes' => 200 * 1024 ** 3, 'finished_at' => now()])->saveQuietly();
+    expect($item()->kind)->toBe(MoveItemKind::Dump)->and($blockers())->toContain('postgres is too large')->toContain('Redeploy it first')->toContain('Restore a backup on netcup instead');
+    $deployment->forceFill(['image' => $image])->saveQuietly();
+
+    $facts = $this->target->facts;
+    $this->target->forceFill(['facts' => [...(array) $facts?->toArray(), 'arch' => 'riscv64']])->save();
+    expect($blockers())->toContain('different processors');
+    $this->target->forceFill(['facts' => $facts])->save();
+
+    // Older launchroomd versions send nothing directly.
+    movable($this->target);
+    expect($blockers())->toContain('Settings → Updates');
 });
 
 test('a move is refused onto a server that can’t take it', function (): void {
@@ -337,6 +384,7 @@ test('a failed copy after the cutover puts the database back on the source, and 
         ->and(collect(Projects::nodeState($this->target)['workloads'] ?? [])->pluck('id')->all())->toContain($webWorkload?->workload_id);
 
     $this->actingAs($this->owner)->post(route('servers.move.retry', [$this->source, ServerMove::query()->sole()->public_id, $item->public_id]))->assertRedirect();
+    settleServers([$this->target], rounds: 1);
     expect($item->refresh()->status)->toBe(MoveItemStatus::Stopping)
         ->and($item->attempts)->toBe(2)
         ->and(AuditEvent::query()->where('action', AuditAction::ServerMoveItemRetried->value)->exists())->toBeTrue();
@@ -379,6 +427,8 @@ test('a service with files is held while its volume is created on the target and
     ServerMoveItem::query()->where('kind', '!=', MoveItemKind::Files->value)->get()->each(function (ServerMoveItem $other): void {
         $other->forceFill(['status' => MoveItemStatus::Skipped->value])->saveQuietly();
     });
+    resolve(AdvanceServerMoves::class)->handle();
+    Projects::loadsImages($this->target);
     resolve(AdvanceServerMoves::class)->handle();
     expect($files->refresh()->status)->toBe(MoveItemStatus::Stopping)
         ->and(collect(Projects::nodeState($this->source)['workloads'] ?? [])->pluck('id')->all())->not->toContain(workloadOn($app, $this->source)?->workload_id);
@@ -604,7 +654,7 @@ test('a bucket whose files live at a provider moves only the volume it left behi
         ->and($volume->server_id)->toBe($this->source->id)
         ->and(collect(resolve(MovePlanner::class)->plan($this->source, $this->target)->items)->firstWhere('instanceId', $bucket->public_id)?->kind)->toBe(MoveItemKind::Files)
         // A redeploy (from a move, a page or the API) refuses instead of throwing.
-        ->and(resolve(AttemptRedeploy::class)->handle($bucket, null, null, AuditActor::system())?->message)->toBe('Its files live at Cloudflare R2, so nothing of it runs on a server.');
+        ->and(resolve(AttemptRedeploy::class)->handle($bucket, null, null, AuditActor::system())?->message)->toBe('Its files are stored at Cloudflare R2, so nothing of it runs on a server.');
 
     // By id, not created_at: timestamps are second-granular and the deploy above may share the move's second.
     $lastDeploymentId = (int) Deployment::query()->where('service_instance_id', $bucket->id)->max('id');
@@ -639,10 +689,170 @@ test('a bucket whose files live at a provider moves only the volume it left behi
     resolve(AdvanceServerMoves::class)->handle();
 
     expect($item->refresh()->status)->toBe(MoveItemStatus::Done)
-        ->and($item->message)->toBe('Its files live at Cloudflare R2. The volume it left on droplet is on netcup now.')
+        ->and($item->message)->toBe('Its files are stored at Cloudflare R2. The volume it left on droplet is on netcup now.')
         ->and($item->deployment_id)->toBeNull()
         ->and($volume->refresh()->server_id)->toBe($this->target->id)
         ->and(Deployment::query()->where('service_instance_id', $bucket->id)->where('id', '>', $lastDeploymentId)->exists())->toBeFalse()
         ->and(collect(Projects::nodeState($this->target)['workloads'] ?? [])->pluck('service')->all())->not->toContain($storage->public_id)
         ->and(collect(ServicesOnServer::blocking($this->source))->pluck('instanceId')->all())->not->toContain($bucket->public_id);
 });
+
+/** Moves droplet to netcup until its app runs there and the database waits for its image. */
+function loadingDatabase(object $test): ServerMoveItem
+{
+    $test->actingAs($test->owner)->post(route('servers.move.store', $test->source), ['target' => $test->target->public_id, 'confirmation' => 'droplet'])->assertSessionHasNoErrors();
+
+    for ($i = 0; $i < 3; $i++) {
+        Projects::report($test->target);
+        Projects::report($test->source);
+        resolve(AdvanceServerMoves::class)->handle();
+    }
+
+    return ServerMoveItem::query()->where('service_instance_id', $test->postgres->id)->sole();
+}
+
+/** The database still runs on droplet: nothing holds or stops it. */
+function untouched(object $test): void
+{
+    $workload = workloadOn($test->postgres, $test->source);
+    expect($workload)->not->toBeNull()
+        ->and(collect(Projects::nodeState($test->source)['workloads'] ?? [])->pluck('id')->all())->toContain($workload?->workload_id)
+        ->and(Volume::query()->where('service_instance_id', $test->postgres->id)->sole()->server_id)->toBe($test->source->id)
+        ->and(DataExportRun::query()->exists())->toBeFalse();
+}
+
+test('a service stops only once its image is on the target, and one that can’t load leaves it running', function (string $error, string $sentence): void {
+    $item = loadingDatabase($this);
+    $task = $item->imageTask;
+    expect($item->status)->toBe(MoveItemStatus::Pending)
+        ->and($item->loadingImage())->toBeTrue()
+        ->and($task?->server_id)->toBe($this->target->id)
+        ->and(((array) $task?->spec)['command'])->toBe(['true'])
+        ->and($task?->max_attempts)->toBe(2);
+    untouched($this);
+
+    VolumeServices::finish($this->target, VolumeServices::lease($this->target, DaemonTaskType::RunOnce), 'failed', ['error' => $error]);
+
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Failed)
+        ->and($item->message)->toContain($sentence)->toContain('It still runs on droplet');
+    untouched($this);
+
+    // "Try again" loads it again, and only then it stops.
+    $this->actingAs($this->owner)->post(route('servers.move.retry', [$this->source, $item->move->public_id, $item->public_id]))->assertSessionHasNoErrors();
+    resolve(AdvanceServerMoves::class)->handle();
+    untouched($this);
+    Projects::loadsImages($this->target);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Stopping);
+})->with([
+    'no registry' => ['pull failed: dial tcp 100.64.0.9:5443: connect: connection refused', 'didn’t reach the image registry'],
+    'no space' => ['pull failed: write /var/lib/docker: no space left on device', 'disk is full'],
+    'gone' => ['pull failed: manifest unknown', 'no longer has it'],
+]);
+
+test('an image without the program that starts it counts as loaded, one that can’t start doesn’t', function (int $exit, MoveItemStatus $status): void {
+    $item = loadingDatabase($this);
+    Projects::loadsImages($this->target, $exit);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe($status);
+})->with([[127, MoveItemStatus::Stopping], [126, MoveItemStatus::Stopping], [1, MoveItemStatus::Failed]]);
+
+test('a target or source that dropped out of the private network stops nothing', function (string $which, string $name): void {
+    $server = $this->{$which};
+    $item = loadingDatabase($this);
+    $lost = function () use ($server): void {
+        Projects::inMesh($this->source->refresh(), '100.64.0.1');
+        Projects::inMesh($this->target->refresh(), '100.64.0.2');
+        $server->refresh()->forceFill(['mesh_status' => ['state' => 'needs_login'], 'mesh_status_at' => now(), 'mesh_login_lost_at' => now()])->save();
+    };
+    $lost();
+    Projects::loadsImages($this->target);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Pending)->and($item->message)->toContain("Waiting for {$name}");
+    untouched($this);
+
+    $this->travel(6)->minutes();
+    $lost();
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Failed)->and($item->message)->toContain("{$name} isn’t connected")->toContain('It still runs on droplet');
+    untouched($this);
+
+    // The next plan says so before anything starts.
+    expect(implode(' ', resolve(MovePlanner::class)->plan($this->source->refresh(), $this->target->refresh())->blockers))->toContain("{$name} isn’t connected to the private network right now");
+})->with([['target', 'netcup'], ['source', 'droplet']]);
+
+test('every image is loaded before the first service stops', function (): void {
+    $project = $this->postgres->environment->project;
+    Projects::postgres($project, 'orders');
+    $roles = $this->target->roles;
+    $this->target->forceFill(['roles' => [ServerRole::Build->value]])->save();
+    resolve(DeployEnvironment::class)->handle($this->postgres->environment, null, AuditActor::system());
+    $this->target->forceFill(['roles' => $roles])->save();
+
+    for ($i = 0; $i < 4; $i++) {
+        Projects::report($this->source);
+    }
+
+    loadingDatabase($this);
+    $items = ServerMoveItem::query()->where('kind', MoveItemKind::Dump->value)->orderBy('position')->get();
+    expect($items)->toHaveCount(2)->and($items->every(fn (ServerMoveItem $item): bool => $item->loadingImage()))->toBeTrue();
+
+    $tasks = resolve(LeaseTasks::class)->handle($this->target, LeaseRequest::validateAndCreate(['apiVersion' => 'launchroom.vantezzen.io/v1', 'kind' => 'LeaseRequest', 'max' => 8, 'types' => ['run_once']]));
+    $done = fn (string $id) => VolumeServices::finish($this->target, DaemonTask::query()->where('public_id', $id)->sole(), 'succeeded', ['runOnce' => ['exitCode' => 0, 'durationMs' => 40]]);
+    expect($tasks)->toHaveCount(2);
+    $done($tasks[0]->id);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($items->map->refresh()->map->status->unique()->all())->toBe([MoveItemStatus::Pending]);
+
+    $done($tasks[1]->id);
+    resolve(AdvanceServerMoves::class)->handle();
+    expect($items->map->refresh()->map->status->all())->toBe([MoveItemStatus::Stopping, MoveItemStatus::Pending]);
+});
+
+test('cancelling while an image loads ends the task and stops nothing', function (): void {
+    Exceptions::fake()->throwOnReport();
+    $item = loadingDatabase($this);
+    $this->actingAs($this->owner)->post(route('servers.move.cancel', [$this->source, $item->move->public_id]))->assertSessionHasNoErrors();
+    expect($item->refresh()->status)->toBe(MoveItemStatus::Cancelled)->and($item->imageTask?->refresh()->status->isTerminal())->toBeTrue();
+    untouched($this);
+});
+
+test('an image is asked for the other processor only when the processors differ', function (array|int $answer, string $outcome): void {
+    $body = (string) json_encode(['schemaVersion' => 2, 'mediaType' => 'application/vnd.oci.image.index.v1+json', 'manifests' => array_map(static fn (string $arch): array => ['mediaType' => 'application/vnd.oci.image.manifest.v1+json', 'digest' => 'sha256:'.str_repeat('c', 64), 'size' => 1, ...($arch === '' ? [] : ['platform' => ['os' => 'linux', 'architecture' => $arch]])], is_int($answer) ? [] : $answer)]);
+    Deployment::query()->whereKey($this->web->refresh()->active_deployment_id)->update(['image' => 'docker.io/library/nginx@sha256:'.hash('sha256', $body)]);
+    AppUpdates::fakeDns();
+    Http::fake(['*' => is_int($answer) ? Http::response('', $answer) : Http::response($body, 200, ['Content-Type' => 'application/vnd.oci.image.index.v1+json'])]);
+    // The app keeps files, so it would stop for its move.
+    $volume = Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->replicate(['public_id']);
+    $volume->forceFill(['service_instance_id' => $this->web->id])->save();
+    $facts = fn (Server $server, string $arch) => $server->forceFill(['facts' => [...(array) $server->facts?->toArray(), 'arch' => $arch]])->save();
+    $facts($this->source, 'amd64');
+    $facts($this->target, 'amd64');
+    $plan = fn () => resolve(MovePlanner::class)->plan($this->source->refresh(), $this->target->refresh());
+    expect($plan()->unknownImages)->toBe([]);
+    Http::assertNothingSent();
+
+    $facts($this->target, 'arm64');
+    $result = $plan();
+    $image = array_values(array_filter($result->blockers, static fn (string $text): bool => str_contains($text, 'image of web')));
+    expect(match (true) {
+        str_contains($image[0] ?? '', 'has no linux/arm64 version') => 'missing',
+        str_contains($image[0] ?? '', 'gave no answer') && $result->checkAgain => 'unreachable',
+        $result->unknownImages !== [] => 'unknown',
+        default => 'fits',
+    })->toBe($outcome);
+
+    if ($outcome === 'unknown') {
+        $start = fn (array $more) => $this->actingAs($this->owner)->post(route('servers.move.store', $this->source), ['target' => $this->target->public_id, 'confirmation' => 'droplet', ...$more]);
+        $start([])->assertSessionHasErrors('acceptImages');
+        $start(['acceptImages' => true])->assertSessionHasNoErrors();
+        expect(ServerMove::query()->sole()->acceptsImages())->toBeTrue();
+    }
+})->with([
+    'both' => [['amd64', 'arm64'], 'fits'],
+    'only the old one' => [['amd64'], 'missing'],
+    'names none' => [[''], 'unknown'],
+    'gone' => [404, 'unknown'],
+    'no answer' => [503, 'unreachable'],
+]);

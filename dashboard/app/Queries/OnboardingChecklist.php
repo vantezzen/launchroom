@@ -131,7 +131,7 @@ final readonly class OnboardingChecklist
     }
 
     /**
-     * What's next (D109): offered only to someone who may do it, and only
+     * Next steps (D109): offered only to someone who may do it, and only
      * while it isn't done.
      */
     private function whatsNext(User $user, ?Team $team, ?FirstAppData $firstApp): OnboardingNextData

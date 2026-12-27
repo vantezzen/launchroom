@@ -526,7 +526,7 @@ export function PreviewSettingsSection({
             {data.enabled && (
                 <>
                     <SettingsCard
-                        title="Which pull requests"
+                        title="Pull requests"
                         footer={
                             <>
                                 Add{' '}
@@ -580,7 +580,7 @@ export function PreviewSettingsSection({
                         </SettingsRow>
                     </SettingsCard>
 
-                    <SettingsCard title="When nobody opens them">
+                    <SettingsCard title="Hibernation">
                         <SettingsRow
                             label="Hibernate after"
                             description="A preview stops without a visit, databases included, and starts again on the next one."
@@ -625,9 +625,9 @@ export function PreviewSettingsSection({
                         </SettingsRow>
                     </SettingsCard>
 
-                    <Section level={2} title="Who can open them">
+                    <Section level={2} title="Access">
                         <OptionCards
-                            label="Who can open previews"
+                            label="Access"
                             value={data.protection ? 'members' : 'anyone'}
                             onChange={(value) =>
                                 disabled ||

@@ -1,3 +1,4 @@
+import { Callout } from '@/components/patterns/callout';
 import {
     ArrowRight,
     Archive,
@@ -391,6 +392,8 @@ export function CopySheet({
             : options.stopEstimate.baseSeconds +
               Math.ceil(sizeBytes / options.stopEstimate.bytesPerMinute) * 60;
     const what = mountPath ?? data.serviceName;
+    const noRoom =
+        point === 'live' ? (source?.noRoom[mountPath ?? ''] ?? null) : null;
 
     const ready =
         options !== null &&
@@ -398,6 +401,7 @@ export function CopySheet({
         source !== null &&
         refusalOf(source, mountPath) === null &&
         (point === 'live' || chosenBackup !== null) &&
+        noRoom === null &&
         checked.state !== 'pending' &&
         (!production || replaceProduction) &&
         (!needsTyped || typed === environmentName) &&
@@ -420,7 +424,7 @@ export function CopySheet({
                       text: `Take a safety snapshot of ${what} in ${environmentName}, so you can go back.`,
                   }
                 : {
-                      text: 'No safety snapshot: this team has no backup storage.',
+                      text: 'No safety snapshot: this team has no backup destination.',
                       warn: true,
                   },
         ];
@@ -629,7 +633,7 @@ export function CopySheet({
                 </SheetSection>
 
                 {source !== null && refusalOf(source, mountPath) === null && (
-                    <SheetSection title="Which data">
+                    <SheetSection title="Data source">
                         {backups.length === 0 ? (
                             <div className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3">
                                 <Zap
@@ -643,7 +647,7 @@ export function CopySheet({
                                     <span className="type-small text-muted-foreground">
                                         {source.backupsReadable
                                             ? `${source.environmentName} has no backup yet, so its data is copied as it is now, without stopping it.`
-                                            : `${source.environmentName} has no backup storage, so its data is copied as it is now, without stopping it.`}
+                                            : `${source.environmentName} has no backup destination, so its data is copied as it is now, without stopping it.`}
                                     </span>
                                 </div>
                             </div>
@@ -771,6 +775,14 @@ export function CopySheet({
                                 </p>
                             )}
 
+                        {noRoom !== null && (
+                            <Callout
+                                tone="error"
+                                title={`It doesn’t fit in ${environmentName}`}
+                            >
+                                {noRoom}
+                            </Callout>
+                        )}
                         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-lg border bg-recessed px-4 py-3">
                             <dt className="type-small text-muted-foreground">
                                 Size
@@ -807,7 +819,7 @@ export function CopySheet({
                 )}
 
                 {source !== null && refusalOf(source, mountPath) === null && (
-                    <SheetSection title="What will happen">
+                    <SheetSection title="Steps">
                         <ul className="flex flex-col gap-1.5">
                             {steps.map((step) => (
                                 <li

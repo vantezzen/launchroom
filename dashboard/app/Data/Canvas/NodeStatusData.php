@@ -29,5 +29,7 @@ final class NodeStatusData extends Data
         public ?string $detail = null,
         public ?string $cause = null,
         public ?ServiceRemedy $remedy = null,
+        /** The storage it waits for, for a link. */
+        public ?string $storageId = null,
     ) {}
 }

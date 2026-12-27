@@ -56,6 +56,7 @@ func setupPITR(t *testing.T) *pitrEnv {
 	pol := policy.DefaultConfig()
 	pol.AllowedRegistries = []string{"docker.io/library/", "docker.io/clickhouse/"}
 	eng := backup.New(backup.Options{
+		Declared:     declaredByLabel(e.engine),
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: e.engine,
 		WorkloadEnv: func(id state.WorkloadID) (map[string]secret.Secret, error) {
 			if env, ok := b.envs[id]; ok {

@@ -125,7 +125,7 @@ export function ConnectProviderForm({
             }}
         >
             <ol className="flex flex-col gap-7">
-                <Step number={1} title={`Where is your ${name}?`}>
+                <Step number={1} title={`${name} server`}>
                     {isGitLab && (
                         <div
                             role="radiogroup"

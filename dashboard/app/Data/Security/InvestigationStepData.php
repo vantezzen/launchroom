@@ -7,7 +7,7 @@ namespace App\Data\Security;
 use Spatie\LaravelData\Data;
 
 /**
- * One of "What to do now" (docs/22 §7.5), mapped to an existing action.
+ * One of "Recommended steps" (docs/22 §7.5), mapped to an existing action.
  */
 final class InvestigationStepData extends Data
 {

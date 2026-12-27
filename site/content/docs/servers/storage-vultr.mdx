@@ -1,0 +1,103 @@
+---
+title: Add a disk at Vultr
+description: Create a Vultr Block Storage volume, use it in launchroom, and make it larger or move it later.
+---
+
+Vultr's block storage is called **Vultr Block Storage**. A volume is a network disk for a Cloud Compute instance, from 10 GB.
+
+## Before you start
+
+- **Cloud Compute only.** Vultr Bare Metal can't use Block Storage. For a Bare Metal server, see the [general guide](/docs/servers/storage-other).
+- **Same location.** The volume and the instance must be in the same location.
+- **Choose the tier with care.** The tier sets the speed and can't be changed later. Not every location has every tier.
+- An instance can have up to 16 volumes. A volume can be attached to one instance at a time.
+
+Prices are on Vultr's [pricing page](https://www.vultr.com/pricing/).
+
+## Create and attach a volume
+
+1. In the Vultr Console, open **Storage → Block Storage** and choose **Create Block Storage**.
+2. Choose the tier. The Console suggests **Accelerated**. See [For databases](#for-databases).
+3. Enter a name and keep **Bootable** at **No**.
+4. Enter the size and select the location of your instance.
+5. Choose **Create Block Storage** and wait until its status is **Active**.
+6. Open the volume. Under **Attached Instance**, choose the **Attach** icon.
+7. Select your instance and choose **Attach Instance**.
+
+Vultr's documentation doesn't say whether attaching or detaching in the Console restarts the instance. Its API has a separate
+option to avoid a restart, so pick a time when one is acceptable.
+
+## Use it in launchroom
+
+You don't have to format or mount the volume yourself.
+
+1. Open **Storage** in launchroom. The volume shows up within a minute.
+2. Compare its size with the volume you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+## Make it larger
+
+A volume can grow. It can't shrink.
+
+1. Make sure you have a current backup.
+2. Open the volume in the Console and choose the **Edit** icon under **Basics**. Enter the new size and choose **Save
+   Changes**.
+3. Check with `lsblk` that the server sees the new size.
+
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem). Or create a larger volume instead, add it to
+launchroom and use **Move to another storage**. That needs no commands on the server.
+
+## Move it to another instance
+
+The data stays on the disk, so nothing is copied. Both instances must be in the same location.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open the volume in the Console and choose the **Detach** icon under **Attached Instance**, then
+   **Detach**.
+3. Choose the **Attach** icon, select the other instance and choose **Attach Instance**.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+## Network storage
+
+**Vultr File System** is storage that several Cloud Compute instances in the same location use together. It isn't NFS on your server: it is mounted as `virtiofs`, with a mount tag from the Console. It suits uploads and other files that several servers share. launchroom can't connect to it by itself, so mount it on the server first. We recommend Block Storage for a database.
+
+## For databases
+
+| Tier | Drives | IOPS | Throughput |
+|---|---|---|---|
+| **Accelerated** | NVMe | 10,000 | 400 MB/s |
+| **Performance** | NVMe | 3,200 | 200 MB/s |
+| **Premium** | HDD with flash acceleration | 1,500 | 150 MB/s |
+| **Standard** | HDD with flash acceleration | 500 | 100 MB/s |
+
+Choose Accelerated or Performance for a database. Volumes from before the tiers existed were renamed: HDD volumes are now Standard, NVMe volumes are Accelerated.
+
+## Snapshots and backups
+
+Vultr's automatic backups leave Block Storage volumes out. Snapshots of volumes are only documented for bootable volumes, through the API. Don't rely on them for a data volume: keep launchroom's [backups](/docs/databases/backups) on.
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [docs.vultr.com/products/storage/block-storage/provisioning](https://docs.vultr.com/products/storage/block-storage/provisioning)
+- [docs.vultr.com/products/storage/block-storage/faq](https://docs.vultr.com/products/storage/block-storage/faq)
+- [docs.vultr.com/products/storage/block-storage/management/attach-instances](https://docs.vultr.com/products/storage/block-storage/management/attach-instances)
+- [docs.vultr.com/products/storage/block-storage/management/resize-block-storage](https://docs.vultr.com/products/storage/block-storage/management/resize-block-storage)
+- [docs.vultr.com/products/storage/block-storage/management/shrink-block-storage](https://docs.vultr.com/products/storage/block-storage/management/shrink-block-storage)
+- [docs.vultr.com/products/storage/block-storage/mount/linux](https://docs.vultr.com/products/storage/block-storage/mount/linux)
+- [docs.vultr.com/products/storage/block-storage/storage-performance-block-storage](https://docs.vultr.com/products/storage/block-storage/storage-performance-block-storage)
+- [docs.vultr.com/products/storage/block-storage/block-storage-snapshot/create](https://docs.vultr.com/products/storage/block-storage/block-storage-snapshot/create)
+- [docs.vultr.com/products/storage/file-system/provisioning](https://docs.vultr.com/products/storage/file-system/provisioning)
+- [docs.vultr.com/products/storage/file-system/faq](https://docs.vultr.com/products/storage/file-system/faq)
+- [docs.vultr.com/products/storage/file-system/mount/linux](https://docs.vultr.com/products/storage/file-system/mount/linux)

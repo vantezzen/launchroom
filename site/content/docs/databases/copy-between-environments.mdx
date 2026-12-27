@@ -34,7 +34,7 @@ launchroom looks at the target first and tells you whether it holds data, how bi
 The copy shows its progress as steps on the same page:
 
 1. **Copy the data** from the source environment. The target keeps running.
-2. **Safety snapshot** of the target, so you can go back. It needs [backup storage](/docs/databases/backups); without it the dialog warns you before you start.
+2. **Safety snapshot** of the target, so you can go back. It needs a [backup destination](/docs/databases/backups); without it the dialog warns you before you start.
 3. **Stop the apps** that use the data, together with their workers and crons.
 4. **Load the data** into the target. This replaces everything that was there.
 5. **Start the apps again**, also when loading failed.

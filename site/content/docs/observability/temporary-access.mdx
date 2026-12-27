@@ -44,7 +44,7 @@ The address the dashboard sees you coming from is filled in. Add more addresses 
 
 For SSH and volumes, paste your **public key** (recommended; no password exists then) or use a **generated password**. The dialog remembers your key in this browser. Databases always get a generated password.
 
-For databases, the user is **read-only** unless you switch on **Allow writes**. Writes cover rows (insert, update, delete), never the schema, roles or settings.
+For databases, the user is **read-only** unless you switch on **Allow writes**. Writes cover rows (insert, update, delete), never the schema, roles or settings. On PostgreSQL 17 and newer they also allow `VACUUM`, `ANALYZE` and `REINDEX`. For PostgreSQL 16, use [Settings → Maintenance](/docs/databases/managed-databases#clean-up-a-postgresql-database).
 
 Volumes also open **read-only** unless you switch on **Allow changes**.
 </Step>

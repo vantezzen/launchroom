@@ -11,6 +11,9 @@ use App\Data\Activity\ActivityFiltersData;
 use App\Data\Audit\AuditActor;
 use App\Data\Environments\CreateEnvironmentData;
 use App\Data\Protocol\V1\LeaseRequest;
+use App\Data\Servers\Host\DiskUsageData;
+use App\Data\Servers\Host\HostHealthData;
+use App\Data\Servers\Host\HostStatusData;
 use App\Data\Services\DatabaseSource;
 use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskStatus;
@@ -29,6 +32,7 @@ use App\Models\Transfers\DataCopyRun;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Transfers\DataTransfer;
+use App\Models\Volume;
 use App\Queries\TeamActivity;
 use App\Services\Transfers\CopyRules;
 use Tests\Support\Backups;
@@ -312,4 +316,25 @@ test('an import or restore waits for a copy into the same service', function ():
     $this->postJson(route('transfers.services.imports.store', $staging), ['transfer' => $transfer->public_id, 'replace' => true, 'confirmation' => $staging->service->slug])
         ->assertStatus(409)
         ->assertJsonPath('message', 'A copy from another environment into this service is running. Import once it has finished.');
+});
+
+test('a copy that doesn’t fit where the target keeps its data is refused when shown, at the start and before the target changes (D170)', function (): void {
+    [$team, $server, $production, $staging] = copyPair();
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner);
+    $source = $production->environment;
+    Volume::query()->where('service_instance_id', $production->id)->update(['size_bytes' => 5_000_000_000]);
+    $disk = static fn (int $freeMb) => $server->refresh()->forceFill(['host_status' => new HostStatusData(4, 8192, 200_000, $freeMb, '0.9.0', health: new HostHealthData(dockerDisk: new DiskUsageData(200_000, $freeMb)))])->save();
+    $disk(1_000);
+
+    $this->actingAs($owner)->getJson(route('transfers.services.copies.options', $staging))->assertJsonPath('sources.0.noRoom', fn (array $texts): bool => str_contains((string) reset($texts), 'enough room'));
+    $this->postJson(route('transfers.services.copies.store', $staging), ['source' => $source->public_id, 'point' => 'live', 'confirmation' => 'staging'])->assertStatus(422)->assertJsonPath('message', fn (string $m): bool => str_contains($m, 'enough room'));
+    expect(DataCopyRun::query()->count())->toBe(0);
+
+    $disk(100_000);
+    $this->getJson(route('transfers.services.copies.options', $staging))->assertJsonPath('sources.0.noRoom', []);
+    $this->postJson(route('transfers.services.copies.store', $staging), ['source' => $source->public_id, 'point' => 'live', 'confirmation' => 'staging'])->assertSuccessful();
+    $disk(1_000);
+    exportCopy($this, $server, Transfers::pgCustom('18.1', '18.1', 500));
+    expect(DataCopyRun::query()->sole()->status)->toBe(CopyRunStatus::Failed)->and(DataImportRun::query()->count())->toBe(0);
 });

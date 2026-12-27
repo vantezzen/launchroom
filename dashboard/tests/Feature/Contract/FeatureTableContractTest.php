@@ -87,7 +87,13 @@ test('a task spec requires the features of the fields and values it carries', fu
             $expected[] = $vocabulary['valueFeatures']['ObjectTargetKind'][data_get($task['spec'], 'target.kind')] ?? null;
         }
 
-        if (in_array($type, [DaemonTaskType::Inventory, DaemonTaskType::InspectContainer, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy, DaemonTaskType::HostInspection], true)) {
+        // Taking over or copying a disk (D170): launchroomd documents the feature on the values
+        // (StorageTakeOver, StorageFork), the generated vocabulary doesn't carry it.
+        if ($type === DaemonTaskType::StorageSetup && in_array($task['spec']['action'], ['take_over', 'fork'], true)) {
+            $expected[] = DaemonFeature::StorageClaims->value;
+        }
+
+        if (in_array($type, [DaemonTaskType::Inventory, DaemonTaskType::InspectContainer, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy, DaemonTaskType::HostInspection, DaemonTaskType::Screenshot], true)) {
             $expected[] = $vocabulary['taskFeatures'][$type->value];
         }
 

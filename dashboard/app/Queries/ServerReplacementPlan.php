@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Data\Storage\DataSize;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Storage\StorageSizeSource;
 use App\Models\Backups\BackupRun;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Services\Backups\BackupSubjects;
+use App\Services\Storage\DataSizes;
 use Carbon\CarbonImmutable;
 
 /**
@@ -23,7 +26,7 @@ use Carbon\CarbonImmutable;
 final class ServerReplacementPlan
 {
     /**
-     * @return list<array{instance: ServiceInstance, stateful: bool, restore: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>}|null, reason: string|null}>
+     * @return list<array{instance: ServiceInstance, stateful: bool, restore: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>, sizes: array<string, DataSize>}|null, reason: string|null}>
      */
     public function for(Server $server): array
     {
@@ -37,7 +40,7 @@ final class ServerReplacementPlan
             ->whereKey(array_values(array_unique([...$fromPlacements, ...$fromVolumes])))
             ->where('team_id', $server->team_id)
             ->whereNull('removed_at')
-            ->with(['service', 'environment.project', 'volumes'])
+            ->with(['service', 'environment.project', 'volumes.storage'])
             ->orderBy('id')
             ->get();
 
@@ -57,7 +60,7 @@ final class ServerReplacementPlan
      * The latest successful backup of a stateful instance: a database dump,
      * or one snapshot per volume (all must exist).
      *
-     * @return array{0: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>}|null, 1: string|null}
+     * @return array{0: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>, sizes: array<string, DataSize>}|null, 1: string|null}
      */
     private function latestBackup(ServiceInstance $instance): array
     {
@@ -80,11 +83,12 @@ final class ServerReplacementPlan
             $run = $runs->first();
 
             return $run instanceof BackupRun && $run->snapshot_id !== null
-                ? [['snapshot' => $run->snapshot_id, 'takenAt' => $run->finished_at?->toImmutable(), 'subject' => $subject, 'volumes' => []], null]
+                ? [['snapshot' => $run->snapshot_id, 'takenAt' => $run->finished_at?->toImmutable(), 'subject' => $subject, 'volumes' => [], 'sizes' => $this->databaseSize($instance, $run)], null]
                 : [null, 'No backup exists: it starts empty.'];
         }
 
         $volumes = [];
+        $sizes = [];
         $oldest = null;
         // Volumes whose backups are turned off start empty; the others are restored.
         $backedUp = $instance->volumes->filter(static fn (Volume $volume): bool => ! BackupSubjects::excluded($volume));
@@ -101,10 +105,52 @@ final class ServerReplacementPlan
             }
 
             $volumes[$volume->id] = $run->snapshot_id;
+            $sizes[$volume->public_id] = DataSizes::backup($run);
             $taken = $run->finished_at?->toImmutable();
             $oldest = $oldest === null || ($taken !== null && $taken->lt($oldest)) ? $taken : $oldest;
         }
 
-        return [['snapshot' => (string) reset($volumes), 'takenAt' => $oldest, 'subject' => $subject, 'volumes' => $volumes], null];
+        return [['snapshot' => (string) reset($volumes), 'takenAt' => $oldest, 'subject' => $subject, 'volumes' => $volumes, 'sizes' => $sizes], null];
+    }
+
+    /**
+     * @return array<string, DataSize> on the database's own volume
+     */
+    private function databaseSize(ServiceInstance $instance, BackupRun $run): array
+    {
+        $volume = $instance->volumes->sortBy('id')->first();
+
+        return $volume instanceof Volume ? [$volume->public_id => DataSizes::backup($run)] : [];
+    }
+
+    /**
+     * @param  list<array{instance: ServiceInstance, stateful: bool, restore: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>, sizes: array<string, DataSize>}|null, reason: string|null}>  $plan
+     * @return list<string> public ids of the services with a backup
+     */
+    public static function restorable(array $plan): array
+    {
+        return array_values(array_map(static fn (array $entry): string => $entry['instance']->public_id, array_filter($plan, static fn (array $entry): bool => $entry['stateful'] && $entry['restore'] !== null)));
+    }
+
+    /**
+     * What each volume on the new server gets: its backup when the service
+     * is in $restore, nothing otherwise.
+     *
+     * @param  list<array{instance: ServiceInstance, stateful: bool, restore: array{snapshot: string, takenAt: CarbonImmutable|null, subject: BackupSubject, volumes: array<int, string>, sizes: array<string, DataSize>}|null, reason: string|null}>  $plan
+     * @param  list<string>  $restore
+     * @return array<string, DataSize> by the volume's public id
+     */
+    public static function sizes(array $plan, array $restore): array
+    {
+        $out = [];
+
+        foreach ($plan as $entry) {
+            foreach ($entry['instance']->volumes as $volume) {
+                $out[$volume->public_id] = (in_array($entry['instance']->public_id, $restore, true) ? $entry['restore']['sizes'][$volume->public_id] ?? null : null)
+                    ?? new DataSize(source: StorageSizeSource::Empty);
+            }
+        }
+
+        return $out;
     }
 }

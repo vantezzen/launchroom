@@ -40,7 +40,7 @@ final class PlacementFailed extends DomainException
 
     public static function pinnedUnavailable(): self
     {
-        return new self('The server holding this service\'s volume is not available. Services with data are not moved automatically. Bring the server back online, or restore from a backup on another server.');
+        return new self('The server holding this service\'s volume is not available. Services with data are not moved automatically. Bring the server back online. If the data is on network storage or a disk you can attach elsewhere, move it to another server. Otherwise restore from a backup on another server.');
     }
 
     /**

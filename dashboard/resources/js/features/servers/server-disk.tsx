@@ -1,13 +1,18 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { Callout } from '@/components/patterns/callout';
 import { Section } from '@/components/patterns/section';
 import { Status } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
+import { KeepPlace } from '@/components/patterns/keep-place';
+import { ServerStorages } from '@/features/storage/server-storages';
+import { StorageSuggestionList } from '@/features/storage/suggestion';
 import { shortAge } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { formatFreeOf, formatSize } from '@/features/servers/format';
 import { freeSpace, tab } from '@/routes/servers';
+import { show as showDisk } from '@/routes/storage/servers';
 
 type Disk = App.Data.Servers.ServerDiskData;
 
@@ -84,44 +89,9 @@ function CleanupLine({ disk }: { disk: Disk }) {
     );
 }
 
-/**
- * Overview → Disk (G18): how full the disk is, what takes it (volumes
- * by size, images, build cache, waiting backups), file entries, the last
- * cleanup and "Free space now". Volumes are never removed by a cleanup.
- */
-export function ServerDisk({
-    serverId,
-    disk,
-    showTotal = true,
-    asOf = null,
-}: {
-    serverId: string;
-    disk: Disk;
-    /**
-     * False while the Usage tile already shows how full the disk is: a page
-     * shows a metric once (design-system §3.3), so this section is about
-     * what takes the space.
-     */
-    showTotal?: boolean;
-    /** An offline server's numbers are old: "As of 26d ago", greyed. */
-    asOf?: string | null;
-}) {
-    const [busy, setBusy] = useState(false);
-    const [all, setAll] = useState(false);
-    const total = disk.totalMb ?? 0;
-    const used = total > 0 && disk.freeMb !== null ? total - disk.freeMb : null;
-    const percent = used !== null && total > 0 ? (used * 100) / total : null;
-    const volumes = all ? disk.volumes : disk.volumes.slice(0, 6);
-    const volumeMb = disk.volumes.reduce((sum, v) => sum + v.sizeMb, 0);
-    const retired = disk.volumes.filter((v) => v.retired);
-    const running =
-        disk.cleanupTask?.status === 'pending' ||
-        disk.cleanupTask?.status === 'leased';
-    const lowInodes =
-        disk.inodesFreePercent !== null && disk.inodesFreePercent < 10;
-
-    const facts: { label: string; value: string }[] = [
-        { label: 'Volumes', value: size(volumeMb) },
+/** What Docker and launchroom keep on the disk besides the data of services. */
+export function dockerFiles(disk: Disk): { label: string; value: string }[] {
+    const facts = [
         { label: 'Images', value: size(disk.imagesMb) },
         { label: 'Build cache', value: size(disk.buildCacheMb) },
     ];
@@ -137,6 +107,23 @@ export function ServerDisk({
         facts.push({ label: 'Image registry', value: size(disk.registryMb) });
     }
 
+    return facts;
+}
+
+/** The last cleanup and "Free space now". Data of services is never removed by it. */
+export function DiskCleanup({
+    serverId,
+    disk,
+    className,
+}: {
+    serverId: string;
+    disk: Disk;
+    className?: string;
+}) {
+    const [busy, setBusy] = useState(false);
+    const running =
+        disk.cleanupTask?.status === 'pending' ||
+        disk.cleanupTask?.status === 'leased';
     const free = () => {
         setBusy(true);
         router.post(
@@ -147,11 +134,149 @@ export function ServerDisk({
     };
 
     return (
+        <div
+            className={cn(
+                'flex flex-wrap items-center justify-between gap-3',
+                className,
+            )}
+        >
+            <CleanupLine disk={disk} />
+            {disk.canFreeSpace ? (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={free}
+                    disabled={busy || running}
+                >
+                    Free space now
+                </Button>
+            ) : (
+                disk.freeSpaceUnavailable && (
+                    <span className="type-small text-muted-foreground">
+                        {disk.freeSpaceUnavailable}
+                    </span>
+                )
+            )}
+        </div>
+    );
+}
+
+/** "in about 3 days", as the alert says it. */
+function fullIn(days: number): string {
+    const whole = Math.round(days);
+
+    return days < 1
+        ? 'in less than a day'
+        : whole === 1
+          ? 'in about a day'
+          : `in about ${whole} days`;
+}
+
+/**
+ * A nearly full disk, or one that will be full soon (D169): names what
+ * takes the most and links straight to it.
+ */
+export function DiskPressure({
+    disk,
+}: {
+    disk: Pick<Disk, 'freeMb' | 'totalMb' | 'cause' | 'forecast'>;
+}) {
+    const { cause, forecast, freeMb, totalMb } = disk;
+    const percent =
+        freeMb !== null && totalMb
+            ? ((totalMb - freeMb) * 100) / totalMb
+            : null;
+    const full = percent !== null && percent >= 80;
+
+    if (!full && !forecast) {
+        return null;
+    }
+
+    return (
+        <Callout
+            tone={percent !== null && percent >= 90 ? 'error' : 'warning'}
+            title={
+                forecast
+                    ? `The disk will be full ${fullIn(forecast.daysLeft)}`
+                    : `Only ${size(disk.freeMb)} left on the disk`
+            }
+            actions={
+                cause?.service && (
+                    <Button asChild size="sm" variant="outline">
+                        <Link href={cause.href}>Open {cause.label}</Link>
+                    </Button>
+                )
+            }
+        >
+            {forecast && (
+                <>
+                    It grew by about {size(forecast.perDayMb)} a day recently
+                    and has {size(forecast.freeMb)} left.{' '}
+                </>
+            )}
+            {cause && (
+                <>
+                    {cause.label}
+                    {cause.detail ? ` (${cause.detail})` : ''}{' '}
+                    {cause.label === 'Images' ? 'take' : 'takes'}{' '}
+                    {size(cause.sizeMb)}.
+                </>
+            )}
+        </Callout>
+    );
+}
+
+/**
+ * Overview → Disk (G18): how full the disk is, what takes it (volumes
+ * by size, images, build cache, waiting backups), file entries, the last
+ * cleanup and "Free space now". Volumes are never removed by a cleanup.
+ */
+export function ServerDisk({
+    serverId,
+    disk,
+    suggestions = [],
+    showTotal = true,
+    asOf = null,
+}: {
+    serverId: string;
+    disk: Disk;
+    /** Services that fill up one of its disks (D170). */
+    suggestions?: App.Data.Storage.StorageSuggestionData[];
+    /**
+     * False while the Usage tile already shows how full the disk is: a page
+     * shows a metric once (design-system §3.3), so this section is about
+     * what takes the space.
+     */
+    showTotal?: boolean;
+    /** An offline server's numbers are old: "As of 26d ago", greyed. */
+    asOf?: string | null;
+}) {
+    const [all, setAll] = useState(false);
+    const total = disk.totalMb ?? 0;
+    const used = total > 0 && disk.freeMb !== null ? total - disk.freeMb : null;
+    const percent = used !== null && total > 0 ? (used * 100) / total : null;
+    const volumes = all ? disk.volumes : disk.volumes.slice(0, 6);
+    const volumeMb = disk.volumes.reduce((sum, v) => sum + v.sizeMb, 0);
+    const retired = disk.volumes.filter((v) => v.retired);
+    const lowInodes =
+        disk.inodesFreePercent !== null && disk.inodesFreePercent < 10;
+
+    const facts = [
+        { label: 'Volumes', value: size(volumeMb) },
+        ...dockerFiles(disk),
+    ];
+
+    return (
         <Section
             id="disk"
             className="scroll-mt-20"
-            title={showTotal ? 'Disk' : 'What takes the disk'}
+            title={showTotal ? 'Disk' : 'Disk usage'}
             description={asOf ? `As of ${shortAge(asOf)}` : undefined}
+            actions={
+                <Button asChild size="sm" variant="ghost">
+                    <Link href={showDisk(serverId)}>Open disk</Link>
+                </Button>
+            }
         >
             <div
                 className={cn(
@@ -237,7 +362,16 @@ export function ServerDisk({
                                 >
                                     <span className="flex min-w-0 flex-col">
                                         <span className="truncate type-body">
-                                            {volume.label}
+                                            {volume.href ? (
+                                                <Link
+                                                    href={volume.href}
+                                                    className="rounded-sm hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+                                                >
+                                                    {volume.label}
+                                                </Link>
+                                            ) : (
+                                                volume.label
+                                            )}
                                             {volume.retired && (
                                                 <span className="ml-2 type-small text-muted-foreground">
                                                     No longer used
@@ -296,26 +430,21 @@ export function ServerDisk({
                     </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3">
-                    <CleanupLine disk={disk} />
-                    {disk.canFreeSpace ? (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={free}
-                            disabled={busy || running}
-                        >
-                            Free space now
-                        </Button>
-                    ) : (
-                        disk.freeSpaceUnavailable && (
-                            <span className="type-small text-muted-foreground">
-                                {disk.freeSpaceUnavailable}
-                            </span>
-                        )
-                    )}
-                </div>
+                <DiskCleanup
+                    serverId={serverId}
+                    disk={disk}
+                    className="border-t px-6 py-3"
+                />
             </div>
+            {disk.storages.length > 0 && (
+                <ServerStorages storages={disk.storages} />
+            )}
+            <KeepPlace>
+                <StorageSuggestionList
+                    suggestions={suggestions}
+                    prop="storageSuggestions"
+                />
+            </KeepPlace>
         </Section>
     );
 }

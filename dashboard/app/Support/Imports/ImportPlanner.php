@@ -696,7 +696,7 @@ final class ImportPlanner
 
             foreach ($project->environments as $environment) {
                 if ($environment !== $project->production() && $this->isPreview($environment)) {
-                    $notes[] = new BlueprintNote(Note::Ignored, "{$environment->name} of {$project->name} is a pull request’s environment: launchroom makes previews of pull requests by itself.");
+                    $notes[] = new BlueprintNote(Note::Ignored, "{$environment->name} of {$project->name} is a pull request’s environment: launchroom creates previews of pull requests automatically.");
                 }
             }
         }
@@ -2190,7 +2190,7 @@ final class ImportPlanner
 
         $subject = $stack->ref.'#'.$translated->key;
         $reach = $this->answer(NeedsYouType::ReachDatabase->value.':'.$subject, NeedsYouType::ReachDatabase);
-        $question = $this->ask(NeedsYouType::ReachDatabase, $subject, "Bring the data of {$translated->name}", project: $state->project, detail: "{$translated->name} runs inside the Compose stack {$stack->name}, so launchroom can’t reach it from outside {$this->inventory->source->label()}. Upload a dump of it, or start it empty.");
+        $question = $this->ask(NeedsYouType::ReachDatabase, $subject, "Data of {$translated->name}", project: $state->project, detail: "{$translated->name} runs inside the Compose stack {$stack->name}, so launchroom can’t reach it from outside {$this->inventory->source->label()}. Upload a dump of it, or start it empty.");
         $question->choices = [NeedsYouChoice::Upload, NeedsYouChoice::StartEmpty];
 
         $this->data[] = new PlannedDataItem(
@@ -2367,7 +2367,7 @@ final class ImportPlanner
             // An S3 bucket may stay where it is (D150): production uses it from
             // there, previews get their own bucket on the server.
             $atProvider = $bucket->kind === SourceBucketKind::S3 && self::providerEndpoint($bucket) !== null
-                && $this->ask(NeedsYouType::BucketHome, $bucket->ref, "Where the files of {$bucket->name} live", project: $state->project, detail: 'Copy them to your server, or keep them where they are and use them from there in production. Previews get their own bucket on your server either way.')->choice() === NeedsYouChoice::UseAtProvider;
+                && $this->ask(NeedsYouType::BucketHome, $bucket->ref, "Storage location for the files of {$bucket->name}", project: $state->project, detail: 'Copy them to your server, or keep them where they are and use them from there in production. Previews get their own bucket on your server either way.')->choice() === NeedsYouChoice::UseAtProvider;
 
             if ($bucket->kind === SourceBucketKind::Supabase) {
                 $owner = $bucket->usedBy[0] ?? '';

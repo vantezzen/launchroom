@@ -168,7 +168,7 @@ final readonly class ReleaseRunner
             return [null, []];
         }
 
-        if ($volumes->every(static fn (Volume $volume): bool => $volume->server_id === null)) {
+        if ($volumes->every(static fn (Volume $volume): bool => ! $volume->isPlaced())) {
             try {
                 $this->placer->plan($deployment, $spec, 1);
             } catch (PlacementFailed) {
@@ -179,8 +179,7 @@ final readonly class ReleaseRunner
             $volumes = $instance->volumes()->orderBy('id')->get();
         }
 
-        $serverId = $volumes->first(static fn (Volume $volume): bool => $volume->server_id !== null)?->server_id;
-        $server = $serverId === null ? null : Server::query()->where('team_id', $deployment->team_id)->whereKey($serverId)->first();
+        $server = ($volumes->first(static fn (Volume $volume): bool => $volume->server_id !== null) ?? $volumes->first(static fn (Volume $volume): bool => $volume->isPlaced()))?->taskServer();
 
         if (! $server instanceof Server || $server->status !== ServerStatus::Online || ! $server->hasRole(ServerRole::Runtime) || ! $server->supportsDaemonFeature(DaemonFeature::ReleaseMounts)
             // The volume is declared before any workload mounts it (FeatureGate).
@@ -191,7 +190,7 @@ final readonly class ReleaseRunner
         $mounts = [];
 
         foreach ($volumes as $volume) {
-            if ($volume->server_id === $server->id) {
+            if ($volume->isOn($server->id)) {
                 $mounts[] = new RunOnceMount($volume->public_id, $spec->volumes[$volume->public_id]->mountPath ?? $volume->mount_path);
             }
         }

@@ -191,7 +191,7 @@ final readonly class OpenRemoteAccess
                 throw DomainRuleViolation::on('volume', 'Pick one of this service’s volumes.');
             }
 
-            if ($volume->server_id === null) {
+            if (! $volume->isPlaced()) {
                 throw DomainRuleViolation::conflict('This volume is created with the next deploy. Deploy the service, then connect.');
             }
 

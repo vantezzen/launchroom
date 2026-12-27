@@ -29,5 +29,7 @@ final class RecoveryChecklistData extends Data
         public ?string $dashboardHost,
         public CutoverChecksData $checks,
         public array $openSteps,
+        /** @var list<VolumeDoubtData> services that wait until someone says which data is current */
+        public array $doubts = [],
     ) {}
 }

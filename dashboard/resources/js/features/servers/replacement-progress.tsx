@@ -119,9 +119,11 @@ export function ReplacementProgress({
                                 </div>
                                 <span className="type-small text-muted-foreground">
                                     {service.kind === 'stateful'
-                                        ? service.restore !== null
-                                            ? `Restoring snapshot ${service.restore.snapshot} (${snapshotAge(service.restore.takenAt)})`
-                                            : 'Not restored: starts empty'
+                                        ? service.status === 'left_out'
+                                            ? 'Its place stays on record until you restore it'
+                                            : service.restore !== null
+                                              ? `Restoring snapshot ${service.restore.snapshot} (${snapshotAge(service.restore.takenAt)})`
+                                              : 'Not restored: starts empty'
                                         : 'Re-placed after the data is back'}
                                 </span>
                                 {service.message !== null && (

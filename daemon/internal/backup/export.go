@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 	"github.com/vantezzen/launchroom/daemon/internal/transfer"
 )
 
@@ -140,7 +142,7 @@ func (e *Engine) ExportVolume(ctx context.Context, spec *state.VolumeExportSpec,
 	if progress == nil {
 		progress = nopProgress
 	}
-	if e.o.Transfers == nil || e.o.Volumes == nil {
+	if e.o.Transfers == nil || e.o.Volumes == nil || spec.Transfer.Stream {
 		return nil, fmt.Errorf("backup: exports: %w", ErrUnsupported)
 	}
 	start := e.o.Now()
@@ -163,10 +165,15 @@ func (e *Engine) ExportVolume(ctx context.Context, spec *state.VolumeExportSpec,
 			return nil, err
 		}
 		logf("Decrypting volume backup %s", short(snap.ID))
-		if err := r.streamFile(ctx, snap.ID, file, func(src io.Reader) error { return rerootVolumeTar(sink, src) }); err != nil {
+		details := &state.FileDetails{}
+		if !slices.Contains(snap.Tags, string(detailsTag)) {
+			details.Missing = state.DetailsNotInBackup
+			logf("This backup has no file details (content types and other data programs attach to files), only the files")
+		}
+		if err := r.streamFile(ctx, snap.ID, file, func(src io.Reader) error { return rerootVolumeTar(sink, src, tarExtras{kept: &details.Files}) }); err != nil {
 			return nil, err
 		}
-		return sink.finish(state.FormatTar, true, e.o.Now().Sub(start).Milliseconds())
+		return withDetails(details)(sink.finish(state.FormatTar, true, e.o.Now().Sub(start).Milliseconds()))
 	}
 
 	vol, err := e.findVolume(ctx, spec.Volume)
@@ -174,13 +181,18 @@ func (e *Engine) ExportVolume(ctx context.Context, spec *state.VolumeExportSpec,
 		return nil, err
 	}
 	e.sweepHelpers(ctx)
-	hid, remove, err := e.helper(ctx, vol.Name, true)
+	hid, remove, err := e.helper(ctx, vol, true)
 	if err != nil {
 		return nil, err
 	}
 	defer remove()
+	prepared := e.prepareDetails(ctx)
 	unpause := func() {}
 	if spec.Consistency == state.ConsistencyPause {
+		// Only this server's containers can be paused.
+		if err := e.atRest(ctx, vol); err != nil {
+			return nil, fmt.Errorf("backup: the service can't be paused: %w", err)
+		}
 		paused, err := e.pauseUsers(ctx, vol.Name)
 		if err != nil {
 			return nil, err
@@ -192,23 +204,55 @@ func (e *Engine) ExportVolume(ctx context.Context, spec *state.VolumeExportSpec,
 	}
 	defer unpause()
 	logf("Reading volume %s", spec.Volume)
+	list, details := e.readDetails(ctx, vol, prepared, logf)
+	defer list.close()
+	var join *attributeJoin
+	if list != nil && list.files > 0 {
+		if join, err = newAttributeJoin(list); err != nil {
+			return nil, err
+		}
+	}
 	src, err := e.o.Volumes.StreamFromContainer(ctx, hid, names.HelperMount)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = src.Close() }()
-	if err := rerootVolumeTar(sink, src); err != nil {
+	if err := rerootVolumeTar(sink, src, tarExtras{join: join}); err != nil {
 		return nil, err
 	}
 	unpause()
-	return sink.finish(state.FormatTar, true, e.o.Now().Sub(start).Milliseconds())
+	if join != nil {
+		if err := join.finish(details, logf); err != nil {
+			return nil, err
+		}
+	}
+	return withDetails(details)(sink.finish(state.FormatTar, true, e.o.Now().Sub(start).Milliseconds()))
+}
+
+// tarExtras is what differs between the ways to read a volume.
+type tarExtras struct {
+	// join has the files' attributes; without it they come from the tar
+	// itself (a snapshot), and kept counts them.
+	join *attributeJoin
+	kept *int64
+	// stats counts what a stream sends, the way an import counts it.
+	stats *archiveStats
+}
+
+func withDetails(d *state.FileDetails) func(*state.DataExportResult, error) (*state.DataExportResult, error) {
+	return func(r *state.DataExportResult, err error) (*state.DataExportResult, error) {
+		if r != nil {
+			r.FileDetails = d
+		}
+		return r, err
+	}
 }
 
 // rerootVolumeTar rewrites a volume tar (entries "data/…") with names
 // relative to the volume: "data/" becomes "./", "data/x" becomes "x" (hard
-// link targets too). Owners, modes and times are kept; extended attributes
-// and owner names are left out.
-func rerootVolumeTar(dst io.Writer, src io.Reader) error {
+// link targets too). Owners, modes, times and user.* attributes are kept.
+// Other attributes and owner names are left out.
+func rerootVolumeTar(dst io.Writer, src io.Reader, x tarExtras) error {
 	tr := tar.NewReader(src)
 	tw := tar.NewWriter(dst)
 	for {
@@ -235,10 +279,31 @@ func rerootVolumeTar(dst io.Writer, src io.Reader) error {
 				return fmt.Errorf("backup: unexpected hard link %q in the volume", state.Clip(h.Name, 96))
 			}
 			out.Linkname = reroot(target)
-		case tar.TypeSymlink, tar.TypeFifo:
+		case tar.TypeFifo:
+			if x.stats != nil {
+				x.stats.Skipped++
+				continue
+			}
+		case tar.TypeSymlink:
 		default:
 			continue // device nodes can't exist in a volume a workload wrote
 		}
+		var as []storagevol.Attribute
+		switch {
+		case x.join != nil:
+			if as, err = x.join.of(name, h); err != nil {
+				return err
+			}
+		case x.kept != nil && (out.Typeflag == tar.TypeReg || out.Typeflag == tar.TypeDir):
+			if as = userAttributes(h); len(as) > 0 {
+				*x.kept++
+			}
+		}
+		if x.stats != nil && name != "data" {
+			x.stats.Files++
+			x.stats.Bytes += out.Size
+		}
+		setUserAttributes(out, as)
 		if err := tw.WriteHeader(out); err != nil {
 			return err
 		}

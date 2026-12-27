@@ -16,6 +16,11 @@
 #   LR_DEV_NAMESERVER   use only this resolver (server-3: the router's dnsmasq),
 #                       so nested containers resolve through it too
 #
+#   LR_STORAGE_LOOP_DISKS  /data/dev-disks turns disks on (`make dev-disk`,
+#                       D170): the server gets the subfolder with its name,
+#                       and launchroomd reaches Docker through dockerd-guard
+#                       like on a real server, because storages need its checks.
+#
 # /data/reset-docker (written by `make dev-enroll-N` on re-enrollment): the
 # nested Docker state is wiped before dockerd starts. Objects of the previous
 # enrollment carry its server id and a re-enrolled launchroomd (new id) must
@@ -66,6 +71,18 @@ shutdown() {
 }
 trap shutdown TERM INT
 
+GUARD_BIN="$(dirname "$DAEMON_BIN")/dockerd-guard"
+guard_pid=""
+if [ -n "${LR_STORAGE_LOOP_DISKS:-}" ]; then
+	export LR_STORAGE_LOOP_DISKS="$LR_STORAGE_LOOP_DISKS/$NAME"
+	mkdir -p "$LR_STORAGE_LOOP_DISKS" /host /run/launchroom
+	ln -sf /proc/1/mountinfo /host/mountinfo
+	# What udev does on a real server: device nodes and links by UUID.
+	launchroom-dev-disks start || log "the disks were not attached"
+	launchroom-dev-disks watch &
+	log "disks from $LR_STORAGE_LOOP_DISKS"
+fi
+
 # Nested daemon: unix socket only (no TCP listener). The stock entrypoint only
 # adds a TCP host when no explicit `dockerd ...` command is given.
 # shellcheck disable=SC2086 # LR_DOCKERD_ARGS is intentionally word-split
@@ -86,6 +103,37 @@ until docker info >/dev/null 2>&1; do
 	sleep 1
 done
 log "nested dockerd is ready ($(docker version --format '{{.Server.Version}}'))"
+
+stop_guard() {
+	[ -n "$guard_pid" ] || return 0
+	kill -TERM "$guard_pid" 2>/dev/null || true
+	wait "$guard_pid" 2>/dev/null || true
+	guard_pid=""
+}
+
+# start_guard: from the same build as launchroomd, and ready before it.
+start_guard() {
+	[ -n "${LR_STORAGE_LOOP_DISKS:-}" ] || return 0
+	stop_guard
+	"$GUARD_BIN" &
+	guard_pid=$!
+	n=0
+	until "$GUARD_BIN" healthcheck 2>/dev/null; do
+		n=$((n + 1))
+		[ "$n" -lt 30 ] && kill -0 "$guard_pid" 2>/dev/null || { log "dockerd-guard isn't ready"; return 0; }
+		sleep 1
+	done
+}
+
+# launchroomd alone goes through the guard.
+start_daemon() {
+	if [ -n "$guard_pid" ]; then
+		DOCKER_HOST=unix:///run/launchroom/docker.sock "$DAEMON_BIN" &
+	else
+		"$DAEMON_BIN" &
+	fi
+	daemon_pid=$!
+}
 
 mtime() { stat -c %Y "$DAEMON_BIN" 2>/dev/null || echo missing; }
 
@@ -108,11 +156,16 @@ while :; do
 
 	started_mtime="$(mtime)"
 	log "starting launchroomd ($DAEMON_BIN, mtime $started_mtime)"
-	"$DAEMON_BIN" &
-	daemon_pid=$!
+	start_guard
+	start_daemon
 
 	while :; do
 		sleep 2
+		if [ -n "$guard_pid" ] && ! kill -0 "$guard_pid" 2>/dev/null; then
+			log "dockerd-guard exited; restarting both"
+			guard_pid=""
+			kill -TERM "$daemon_pid" 2>/dev/null || true
+		fi
 		if ! kill -0 "$dockerd_pid" 2>/dev/null; then
 			log "dockerd exited; stopping"
 			shutdown

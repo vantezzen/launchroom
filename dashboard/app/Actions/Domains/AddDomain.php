@@ -41,7 +41,7 @@ final readonly class AddDomain
     {
         // Nothing runs here to serve it: the provider has its own public address (D150).
         if ($instance->storage_provider !== null) {
-            throw DomainRuleViolation::on('hostname', "Its files live at {$instance->storage_provider->label()}: use the provider’s public address for them.");
+            throw DomainRuleViolation::on('hostname', "Its files are stored at {$instance->storage_provider->label()}: use the provider’s public address for them.");
         }
 
         $hostname = Hostname::normalize($hostname);

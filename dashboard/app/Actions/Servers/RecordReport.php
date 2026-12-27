@@ -8,10 +8,13 @@ use App\Actions\Backups\RecordWalArchives;
 use App\Actions\Buckets\RecordBucketMirrors;
 use App\Actions\Hibernation\RecordHibernation;
 use App\Actions\Hibernation\RecordStartSamples;
+use App\Actions\Instance\FindVolumeDoubts;
 use App\Actions\Mesh\RecordMeshStatus;
 use App\Actions\Metrics\RecordMetrics;
 use App\Actions\Security\RecordWafReport;
 use App\Actions\Servers\Ingress\ObserveIngressSwitch;
+use App\Actions\Storage\RecordStorage;
+use App\Actions\Storage\RecordTakeovers;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\Deployments\ProbeProgressData;
 use App\Data\Deployments\PullProgressData;
@@ -23,6 +26,7 @@ use App\Data\Protocol\V1\ProbeStatus;
 use App\Data\Protocol\V1\PullProgress;
 use App\Data\Protocol\V1\Report;
 use App\Data\Protocol\V1\StateRejection;
+use App\Data\Protocol\V1\StorageReport;
 use App\Data\Protocol\V1\VolumeDeletionResult;
 use App\Data\Protocol\V1\WorkloadFailure;
 use App\Data\Protocol\V1\WorkloadIssue;
@@ -41,6 +45,7 @@ use App\Enums\PortHint;
 use App\Enums\ProbeHint;
 use App\Enums\ServerRole;
 use App\Enums\Servers\PublicEntryStatus;
+use App\Enums\Storage\StorageMoveStatus;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Events\Broadcasts\DeploymentUpdated;
@@ -48,16 +53,23 @@ use App\Events\Broadcasts\ServiceStatusChanged;
 use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Jobs\AdvanceDeploymentJob;
+use App\Jobs\Moves\AdvanceServerMovesJob;
 use App\Jobs\RenderServerNodeState;
 use App\Jobs\Servers\CheckPublicReachJob;
+use App\Jobs\Storage\AdvanceStorageMovesJob;
 use App\Models\Deployment;
+use App\Models\Moves\ServerMove;
 use App\Models\NodeStateVersion;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\Storage\StorageAddressChange;
+use App\Models\Storage\StorageMove;
 use App\Services\Deployments\DeploymentLogMasker;
+use App\Services\Storage\StorageClaims;
 use App\Services\Volumes\VolumeRetirements;
 use App\Support\Network\ServerAddress;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Spatie\LaravelData\Optional;
 
@@ -98,6 +110,9 @@ final readonly class RecordReport
         private ObserveIngressSwitch $ingressSwitch,
         private RecordBucketMirrors $bucketMirrors,
         private CatchUpDesiredVersion $catchUp,
+        private RecordStorage $storage,
+        private FindVolumeDoubts $doubts,
+        private RecordTakeovers $takeovers,
     ) {}
 
     public function handle(Server $server, Report $report): bool
@@ -198,10 +213,16 @@ final readonly class RecordReport
             $rejected = $report->stateRejected instanceof StateRejection ? $report->stateRejected : null;
             $server->forceFill(['state_rejection' => $rejected instanceof StateRejection ? StateRejectionData::fromProtocol($rejected) : null]);
 
+            // Its extra disks and network shares (D170); left out when nothing changed.
+            if ($report->storage instanceof StorageReport) {
+                $this->storage->handle($server, $report->storage);
+            }
+
             $staticWaiting = $this->recordStaticSites($server, $report);
             $natReported = $server->isDirty('behind_nat') && $server->behind_nat === true;
 
             $server->save();
+            $this->doubts->handle($server);
 
             // An edge that turned out to sit behind NAT: check from outside
             // whether visitors reach it (D151), instead of waiting for the
@@ -291,6 +312,9 @@ final readonly class RecordReport
             $this->startSamples->handle($server, $report->events);
         }
 
+        // Data a person had taken from it while it was off (D170).
+        $this->takeovers->handle($server->refresh(), $result === null ? null : $report->workloads, is_array($report->events) ? $report->events : []);
+
         if ($result === null) {
             return false;
         }
@@ -298,6 +322,17 @@ final readonly class RecordReport
         // Standby copies of Bucket services (D160), from a current report only.
         if (is_array($report->bucketMirrors)) {
             $this->bucketMirrors->handle($server, $report->bucketMirrors);
+        }
+
+        // Moves of service data here wait for what this server runs (D170).
+        if (StorageMove::query()->where('server_id', $server->id)->whereIn('status', StorageMoveStatus::open())->exists()
+            || StorageAddressChange::query()->stopping($server->id)->exists()) {
+            dispatch(new AdvanceStorageMovesJob);
+        }
+
+        // So do moves to or from this server: a service is down meanwhile.
+        if (ServerMove::query()->advancing()->where(static fn (Builder $query) => $query->where('source_server_id', $server->id)->orWhere('target_server_id', $server->id))->exists()) {
+            dispatch(new AdvanceServerMovesJob);
         }
 
         foreach ($result['advance'] as $deploymentId) {
@@ -561,11 +596,15 @@ final readonly class RecordReport
         $at = CarbonImmutable::parse($failure->at);
         $stored = $placement->last_exit;
 
-        if ($stored instanceof ContainerExitData && CarbonImmutable::parse($stored->at)->greaterThanOrEqualTo($at)) {
+        $message = is_string($failure->message) && $failure->message !== '' ? $this->masker->mask($placement->deployment_id, mb_substr($failure->message, 0, 1024)) : null;
+        $message = StorageClaims::words($placement->team_id, $failure->code, $message, $failure->claimedBy);
+
+        // An event of the same failure can't name the other server, so this one adds it.
+        $names = $failure->claimedBy !== null && $stored?->failure === $failure->code && $stored->message !== $message;
+
+        if (! $names && $stored instanceof ContainerExitData && CarbonImmutable::parse($stored->at)->greaterThanOrEqualTo($at)) {
             return null;
         }
-
-        $message = is_string($failure->message) && $failure->message !== '' ? $this->masker->mask($placement->deployment_id, mb_substr($failure->message, 0, 1024)) : null;
 
         return new ContainerExitData(at: $failure->at, failure: $failure->code, message: $message);
     }

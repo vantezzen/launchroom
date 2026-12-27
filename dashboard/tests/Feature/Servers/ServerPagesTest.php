@@ -184,7 +184,8 @@ test('a server page has deep-linkable tabs that load only their own props', func
         ->assertInertia(fn ($page) => $page->component('servers/show')
             ->where('tab', 'overview')
             ->has('health')
-            ->has('placement')
+            // Below the fold: loaded after the first paint (D169).
+            ->missing('placement')
             ->has('roleHints')
             ->has('retiredVolumes')
             ->missing('meshPeers')

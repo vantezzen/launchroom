@@ -24,7 +24,7 @@ use Tests\Support\DeploymentUi;
 use Tests\Support\Projects;
 
 /*
-| The projects page (docs/08 §13, U26, U06): "Needs you" as three rows and a
+| The projects page (docs/08 §13, U26, U06): "Needs attention" as three rows and a
 | count, nothing older than a week, app updates as one row; whether the team
 | has a server; the one-time welcome for a member who joined.
 */
@@ -47,7 +47,7 @@ function backupAlert(Team $team, string $subject, int $daysAgo): void
 }
 
 test('everything above the project cards comes in the first response, nothing deferred', function (): void {
-    // "Needs you" and "Recent deployments" sit above the cards: loading them
+    // "Needs attention" and "Recent deployments" sit above the cards: loading them
     // later moved the cards under the pointer (layout shift).
     $world = DeploymentUi::make();
     downServers($world->team, 1);
@@ -62,7 +62,7 @@ test('everything above the project cards comes in the first response, nothing de
         ->etc());
 });
 
-test('Needs you shows three rows and counts the rest', function (): void {
+test('Needs attention shows three rows and counts the rest', function (): void {
     $world = DeploymentUi::make();
     downServers($world->team, 5);
     $viewer = $world->member(TeamRole::Viewer);

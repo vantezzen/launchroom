@@ -8,7 +8,9 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
+use App\Exceptions\DomainRuleViolation;
 use App\Models\InstanceSettings;
+use App\Models\Storage\VolumeDoubt;
 use App\Queries\RecoveryChecklist;
 use App\Services\Instance\RecoveryMode;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,10 @@ final readonly class FinishRecovery
     {
         if (! RecoveryMode::active()) {
             return;
+        }
+
+        if (VolumeDoubt::query()->exists()) {
+            throw DomainRuleViolation::conflict('First say which data is current for the services that wait.');
         }
 
         $open = $this->checklist->get(checkImages: true)->openSteps;

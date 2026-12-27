@@ -36,7 +36,7 @@ final class AuditDeliveryFailed extends RuntimeException
         return new self(match (true) {
             $status === 401 || $status === 403 => "The destination answered {$status}: check its credentials and permissions.",
             $status === 404 => 'The destination answered 404: check the address or bucket.',
-            $status === 429 => 'The destination is rate limiting us (429). We will try again.',
+            $status === 429 => 'The destination is rate limiting launchroom (429). launchroom will try again.',
             default => "The destination answered {$status}.",
         });
     }

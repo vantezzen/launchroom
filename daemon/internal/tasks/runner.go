@@ -59,6 +59,7 @@ func LeaseLost(ctx context.Context) bool {
 type progress struct {
 	mu     sync.Mutex
 	line   string
+	copy   *state.CopyProgress
 	access AccessReporter
 	now    chan struct{}
 }
@@ -99,6 +100,22 @@ func SetProgress(ctx context.Context, line string) {
 		p.line = line
 		p.mu.Unlock()
 	}
+}
+
+// SetCopyProgress sets how far a volume_copy is, sent with the task's next
+// heartbeat. It is a no-op outside a runner.
+func SetCopyProgress(ctx context.Context, c state.CopyProgress) {
+	if p, ok := ctx.Value(progressKey{}).(*progress); ok {
+		p.mu.Lock()
+		p.copy = &c
+		p.mu.Unlock()
+	}
+}
+
+func (p *progress) copied() *state.CopyProgress {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.copy
 }
 
 func (p *progress) get() string {
@@ -312,7 +329,7 @@ func (r *Runner) run(parent context.Context, t state.Task, prog *progress) {
 			case <-tick.C:
 			case <-prog.now:
 			}
-			hb := &state.TaskHeartbeat{TypeMeta: state.NewTypeMeta(state.KindHeartbeat), Attempt: t.Attempt, Progress: prog.get()}
+			hb := &state.TaskHeartbeat{TypeMeta: state.NewTypeMeta(state.KindHeartbeat), Attempt: t.Attempt, Progress: prog.get(), Copy: prog.copied()}
 			var delivered func(bool)
 			if rep := prog.reporter(); rep != nil {
 				hb.Access, delivered = rep.HeartbeatStatus()

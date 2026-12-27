@@ -38,6 +38,20 @@ func (e *Engine) CopyToContainer(ctx context.Context, id, dst string, tar io.Rea
 	return wrap("copy to container", err)
 }
 
+// CopyAsRoot is CopyToContainer for an image without /etc/passwd, such as the
+// storage tools: Docker isn't asked to give the files to the container's user,
+// because Docker 26 fails to find even 0:0 there. The files keep the
+// tar's owners. dockerd-guard forwards this upload the same way.
+func (e *Engine) CopyAsRoot(ctx context.Context, id, dst string, tar io.Reader) error {
+	if err := e.mustOwnContainer(ctx, id); err != nil {
+		return err
+	}
+	ctx, cancel := e.call(ctx)
+	defer cancel()
+	_, err := e.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: dst, Content: tar})
+	return wrap("copy to container", err)
+}
+
 // DialExec implements SystemOps. The exec runs as the container's default
 // user; its lifetime is bound to the returned connection (closing it ends the
 // process' stdin).

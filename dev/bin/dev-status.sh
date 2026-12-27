@@ -35,6 +35,7 @@ for name in $(docker ps --filter label=launchroom.dev=true --format '{{.Names}}'
 	echo "  $name${project:+ (project $project)}"
 done
 [ -n "$optional" ] || echo "  none"
+sh dev/bin/dev-disk.sh list 2>/dev/null | sed 's/^/  /'
 
 echo
 echo "== Fake servers (nested Docker)"

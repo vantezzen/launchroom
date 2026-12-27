@@ -114,7 +114,7 @@ export default function ImportRun({
 
                         if (payload?.notice === 'needs_you') {
                             toast.warning(
-                                `The import from ${run.sourceLabel} needs you`,
+                                `The import from ${run.sourceLabel} needs input`,
                             );
                         }
                     }}
@@ -163,7 +163,7 @@ export default function ImportRun({
                     />
                 )}
 
-                <Section title={ended ? 'What happened' : 'Projects'}>
+                <Section title={ended ? 'Results' : 'Projects'}>
                     <ul className="flex flex-col gap-4">
                         {projects.map((project) => (
                             <li key={project.key}>

@@ -1,6 +1,7 @@
 import {
     ArchiveRestore,
     Boxes,
+    Paintbrush,
     CalendarClock,
     Container,
     Database,
@@ -127,6 +128,12 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
                     settings.volumes.length > 0 || (canUpdate && web),
                 ),
                 ...page('backups', 'Backups', ArchiveRestore, hasBackups(node)),
+                ...page(
+                    'maintenance',
+                    'Maintenance',
+                    Paintbrush,
+                    hasMaintenance(context),
+                ),
             ],
         },
         {
@@ -145,6 +152,15 @@ export function settingsAreas(context: SettingsContext): SettingsArea[] {
     ];
 
     return areas.filter((area) => area.pages.length > 0);
+}
+
+/** Managed Postgres, for people who may query its data (D169). */
+function hasMaintenance({ settings, canQueryData }: SettingsContext): boolean {
+    return (
+        canQueryData === true &&
+        settings.source.type === 'database' &&
+        settings.source.engine === 'postgres'
+    );
 }
 
 /** The page shown for `/settings` without a section (wide layout). */

@@ -192,7 +192,7 @@ const drafts: SettingDraft<Section>[] = [
     },
     {
         target: 'previews',
-        label: 'Which pull requests',
+        label: 'Pull requests',
         hint: 'Target branches and a required label',
         keywords: ['label', 'target branch', 'skip preview'],
     },
@@ -204,7 +204,7 @@ const drafts: SettingDraft<Section>[] = [
     },
     {
         target: 'previews',
-        label: 'Who can open them',
+        label: 'Access',
         hint: 'Your team and share links, or anyone',
         keywords: ['protection', 'login', 'password', 'access', 'share link'],
     },

@@ -271,6 +271,51 @@ final readonly class ImageRegistry
     }
 
     /**
+     * The Linux platforms the image at $digest is for ("linux/amd64"), from
+     * its index, else from its config; empty when it names none. An image
+     * the registry no longer has names none either.
+     *
+     * @return list<string>
+     *
+     * @throws UpstreamRegistryError when the registry didn't answer
+     */
+    public function platforms(UpstreamAuth $auth, ImageReference $reference, string $digest): array
+    {
+        $key = 'app-updates:platforms:'.$reference->registry.'/'.$reference->repository.'@'.$digest;
+        $cached = $this->cache->get($key);
+
+        if (is_array($cached)) {
+            return array_values(array_filter($cached, is_string(...)));
+        }
+
+        try {
+            $manifest = $this->upstream->manifest($auth, $reference->repository, $digest);
+            $document = $manifest->isIndex() ? json_decode($manifest->bytes, true) : null;
+            $children = is_array($document) && is_array($document['manifests'] ?? null) ? array_column(array_filter($document['manifests'], is_array(...)), 'platform') : [];
+            $named = $manifest->isIndex() ? $children : [$this->configDocument($auth, $reference, $digest)];
+        } catch (UpstreamRegistryError $e) {
+            if ($e->kind !== UpstreamRegistryError::NOT_FOUND) {
+                throw $e;
+            }
+
+            $named = [];
+        }
+
+        $platforms = [];
+
+        foreach ($named as $platform) {
+            if (is_array($platform) && ($platform['os'] ?? null) === 'linux' && is_string($platform['architecture'] ?? null) && preg_match('/^[a-z0-9_]{1,32}$/D', $platform['architecture']) === 1) {
+                $platforms[] = 'linux/'.$platform['architecture'];
+            }
+        }
+
+        $platforms = array_values(array_unique($platforms));
+        $this->cache->put($key, $platforms, self::FACTS_SECONDS);
+
+        return $platforms;
+    }
+
+    /**
      * The image config's `created` and source label, through the platform
      * manifest launchroom runs most (linux/amd64, else the first image).
      *

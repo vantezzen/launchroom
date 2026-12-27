@@ -187,6 +187,8 @@ func defaultTransport() http.RoundTripper {
 type APIError struct {
 	Status int
 	Body   string
+	// RetryAfter is how long the dashboard asks to wait (0: it doesn't say).
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
@@ -279,7 +281,8 @@ type response struct {
 	signature string
 	// binding is the signed request this response answers (nil when it
 	// could not be determined: nothing verifies then).
-	binding *state.ResponseBinding
+	binding    *state.ResponseBinding
+	retryAfter time.Duration
 }
 
 // do sends one request. body is encoded as JSON when non-nil. With an
@@ -386,7 +389,7 @@ func (c *Client) send(ctx context.Context, base *url.URL, method, path string, q
 		return nil, fmt.Errorf("controlplane: response larger than %d bytes", limit)
 	}
 	c.observeStatus(path, resp.StatusCode, got)
-	r := &response{status: resp.StatusCode, body: got, signature: resp.Header.Get(identity.ResponseSignatureHeader)}
+	r := &response{status: resp.StatusCode, body: got, signature: resp.Header.Get(identity.ResponseSignatureHeader), retryAfter: retryAfter(resp.Header.Get("Retry-After"))}
 	if b, err := identity.ResponseBindingOf(resp.Request, c.keyID); err == nil {
 		r.binding = &b
 	}
@@ -485,7 +488,16 @@ func (c *Client) ClockSkew() (time.Duration, bool) {
 }
 
 func statusError(r *response) error {
-	return &APIError{Status: r.status, Body: sanitize(r.body)}
+	return &APIError{Status: r.status, Body: sanitize(r.body), RetryAfter: r.retryAfter}
+}
+
+// retryAfter reads whole seconds; the header is unsigned, so it is bounded.
+func retryAfter(header string) time.Duration {
+	s, err := strconv.Atoi(header)
+	if err != nil || s < 1 {
+		return 0
+	}
+	return time.Duration(min(s, 60)) * time.Second
 }
 
 // sanitize makes an untrusted error body safe to log.

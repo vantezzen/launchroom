@@ -15,6 +15,7 @@ use App\Events\CanvasChanged;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Volume;
 use App\Queries\CurrentEnvironmentSpec;
 use App\Queries\Metrics\ReplicaHintMetrics;
 use App\Scheduling\PlacementFailed;
@@ -36,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  * (`replica_hint`, `since` kept while it keeps holding) and cleared when it
  * no longer holds. A running service whose replicas didn't change keeps
  * its finding through misses shorter than GRACE_MINUTES, so one quieter
- * check doesn't restart the 24 hours before Needs you. Idempotent: running
+ * check doesn't restart the 24 hours before Needs attention. Idempotent: running
  * it twice in a minute writes the same thing. It never notifies anyone.
  */
 final readonly class EvaluateReplicaHints
@@ -164,7 +165,7 @@ final readonly class EvaluateReplicaHints
 
         return ReplicaHint::evaluate(new ReplicaHintInput(
             kind: $kind,
-            hasVolume: $instance->mountedVolumes()->isNotEmpty(),
+            hasVolume: $instance->mountedVolumes()->contains(static fn (Volume $volume): bool => ! $volume->onSeveralServers()),
             usesSqlite: $usesSqlite,
             hasReplicaWarnings: $hasWarnings,
             replicas: $scaling->replicas,

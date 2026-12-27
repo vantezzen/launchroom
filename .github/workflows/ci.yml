@@ -72,7 +72,7 @@ jobs:
           # daemon installer, its compose file and the Zot config template.
           area dashboard 'dashboard/|protocol/|deploy/install/server\.sh$|deploy/daemon/|deploy/images/zot/'
           # The next-adapter tests compare the vendored copy with the package source.
-          area daemon 'daemon/|protocol/|packages/next-adapter/'
+          area daemon 'daemon/|protocol/|packages/next-adapter/|deploy/images/storage-tools/'
           # The CLI's models and enums are checked against the API's OpenAPI
           # document; its dotenv and config-file tests read shared vectors.
           area cli 'cli/|dashboard/resources/api/openapi\.json$|protocol/fixtures/cli/'
@@ -303,6 +303,28 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  # The storage helpers' image (D170) has to build, and mkfs.ext4 needs its
+  # libraries in it.
+  storage-tools-image:
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker buildx build --load -t launchroom-storage-tools:ci -f deploy/images/storage-tools/Dockerfile daemon
+
+      - name: Both programs run
+        run: |
+          set -eu
+          out="$(docker run --network none --read-only launchroom-storage-tools:ci probe || true)"
+          printf '%s\n' "$out" | grep -q '"error"'
+          docker run --network none --entrypoint /sbin/mkfs.ext4 launchroom-storage-tools:ci -V
+
   daemon-lint:
     needs: changes
     if: needs.changes.outputs.daemon == 'true'
@@ -459,7 +481,7 @@ jobs:
         run: make lint-deploy
 
       - name: Installer unit tests
-        run: make test-server-sh test-install-sh test-cli-sh
+        run: make test-server-sh test-install-sh test-cli-sh test-launchroom-sh
 
       - name: Bundle builds with digest pins
         run: |
@@ -619,6 +641,7 @@ jobs:
       - daemon-lint
       - cli
       - caddy-module
+      - storage-tools-image
       - protocol
       - deploy
       - next-adapter

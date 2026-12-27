@@ -38,6 +38,9 @@ final class CreateServiceData extends Data
         #[Min(1), Max(65535)]
         public ?int $port = null,
         public ?array $startCommand = null,
+        /** Where its data goes (D170): a storage, whose server it then runs on. */
+        #[PublicIdOf('sto')]
+        public ?string $storage = null,
     ) {}
 
     /**

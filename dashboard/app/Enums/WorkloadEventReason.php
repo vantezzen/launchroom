@@ -22,4 +22,6 @@ enum WorkloadEventReason: string
     case TimedOut = 'timed_out';
     /** A `stopped` event: launchroomd stopped a Meilisearch to load a dump into it; it starts again after the load (D161). */
     case DataLoad = 'data_load';
+    /** A `stopped` event: another server took over the database's data on a shared storage, so launchroomd killed it here (D170). */
+    case TakenOver = 'taken_over';
 }

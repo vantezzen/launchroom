@@ -1,0 +1,38 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9R3",
+      "type": "volume_import",
+      "leaseExpiresAt": "2026-12-26T10:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-27T10:00:00Z",
+      "spec": {
+        "mode": "import",
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N9",
+        "stream": {
+          "id": "dtr_01J9Z8X7W6V5T4S3R2Q1P0N9R4",
+          "chunkBytes": 8388608,
+          "expectBytes": 579000000
+        },
+        "replace": true
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9R7",
+      "type": "volume_export",
+      "leaseExpiresAt": "2026-12-26T10:01:00Z",
+      "attempt": 2,
+      "deadline": "2026-12-27T10:00:00Z",
+      "spec": {
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N9",
+        "transfer": {
+          "id": "dtr_01J9Z8X7W6V5T4S3R2Q1P0N9R4",
+          "chunkBytes": 8388608,
+          "stream": true
+        }
+      }
+    }
+  ]
+}

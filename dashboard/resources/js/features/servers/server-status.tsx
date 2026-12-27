@@ -33,7 +33,7 @@ export function ServerStatus({
 /** Role chips on cards and in the hero. */
 export const roleLabels = labels(vocabulary.ServerRole);
 
-/** Role cards ("What should it do?", "What this server does"). */
+/** Role cards (Roles). */
 export const roleTitles: Record<App.Enums.ServerRole, string> = {
     edge: 'Serve traffic',
     runtime: 'Run apps',

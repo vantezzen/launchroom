@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Metrics;
 
 use App\Data\Protocol\V1\Report;
+use App\Enums\SystemComponent;
 use App\Support\Hostname;
 use App\Support\PublicId;
 use Carbon\CarbonImmutable;
@@ -24,7 +25,7 @@ final class MetricSamples
     private const int MAX_AGE_MINUTES = 6 * 60;
 
     /**
-     * @return list<array{at: CarbonImmutable, cpu_pct: float|null, steal_pct: float|null, iowait_pct: float|null, build_cpu_cores: float|null, mem_used_mb: int|null, mem_total_mb: int|null, disk_used_mb: int|null, disk_total_mb: int|null, net_rx_bps: int|null, net_tx_bps: int|null, load1: float|null}>
+     * @return list<array{at: CarbonImmutable, cpu_pct: float|null, steal_pct: float|null, iowait_pct: float|null, build_cpu_cores: float|null, mem_used_mb: int|null, mem_total_mb: int|null, disk_used_mb: int|null, disk_total_mb: int|null, net_rx_bps: int|null, net_tx_bps: int|null, load1: float|null, components: string|null}>
      */
     public static function host(mixed $metrics, CarbonImmutable $now): array
     {
@@ -50,10 +51,34 @@ final class MetricSamples
                 'net_rx_bps' => self::int($item['netRxBps'] ?? null, PHP_INT_MAX),
                 'net_tx_bps' => self::int($item['netTxBps'] ?? null, PHP_INT_MAX),
                 'load1' => self::float($item['load1'] ?? null, 1_000_000),
+                'components' => self::components($item['components'] ?? null),
             ];
         }
 
         return array_values($rows);
+    }
+
+    /**
+     * launchroom's own parts (D169) as stored JSON; unknown parts are dropped
+     * (their usage then counts as not attributed).
+     */
+    private static function components(mixed $value): ?string
+    {
+        if (! is_array($value) || ! array_is_list($value)) {
+            return null;
+        }
+
+        $out = [];
+
+        foreach (array_slice($value, 0, 16) as $item) {
+            $component = is_array($item) && is_string($item['component'] ?? null) ? SystemComponent::tryFrom($item['component']) : null;
+
+            if ($component instanceof SystemComponent) {
+                $out[$component->value] = ['c' => $component->value, 'cpu' => self::float($item['cpuCores'] ?? null, 4096), 'mem' => self::int($item['memMb'] ?? null)];
+            }
+        }
+
+        return json_encode(array_values($out), JSON_THROW_ON_ERROR);
     }
 
     /**

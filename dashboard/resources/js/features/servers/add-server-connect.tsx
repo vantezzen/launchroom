@@ -138,7 +138,7 @@ export function ConnectStep({
                     />
                 }
                 status="Waiting for your server…"
-                hint="This page updates by itself as soon as the server connects."
+                hint="This page updates automatically as soon as the server connects."
                 timeoutSeconds={waitSeconds}
                 fallback={
                     <span className="flex max-w-[52ch] flex-col items-center gap-1">

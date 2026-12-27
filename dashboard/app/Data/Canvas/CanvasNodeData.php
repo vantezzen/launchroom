@@ -37,6 +37,8 @@ final class CanvasNodeData extends Data
         public int $replicas,
         /** Mount path of the first volume, if any. */
         public ?string $volume,
+        /** The storage a database's data is on; null on the server's built-in disk (D170). */
+        public ?string $disk,
         /** Server names the active deployment runs on ("hel-1, fra-2"). */
         public ?string $server,
         /** Strongest staged effect, null when nothing is staged for this service. */

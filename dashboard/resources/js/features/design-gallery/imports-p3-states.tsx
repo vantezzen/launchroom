@@ -256,7 +256,7 @@ export default function ImportsP3States() {
             </Frame>
             <Frame
                 id="p3-volume-confirm"
-                label="Needs you: copy a volume on the same server (type its name)"
+                label="Needs input: copy a volume on the same server (type its name)"
             >
                 <NeedsYouList
                     questions={[VOLUME_QUESTION]}

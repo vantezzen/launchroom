@@ -111,7 +111,7 @@ final readonly class RolloutStatus
         $main = Server::query()->where('team_id', $server->team_id)->controlPlane()->latest('id')->first();
         $relayed = $main instanceof Server && $server->mesh_status?->peer($main->mesh_ip)?->connection === MeshPath::Relay;
 
-        return 'from '.($main instanceof Server ? $main->name : 'the main server')."'s registry over the private network".($relayed ? ' (the connection is relayed, not direct)' : '');
+        return 'from '.($main instanceof Server ? $main->name : 'the dashboard’s server')."'s registry over the private network".($relayed ? ' (the connection is relayed, not direct)' : '');
     }
 
     public function rollout(): ?string

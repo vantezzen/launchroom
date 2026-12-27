@@ -72,13 +72,13 @@ export default function AddServerStates() {
 
     return (
         <div className="flex max-w-3xl flex-col gap-10">
-            <State label="1 What is it, with the way to get a server">
+            <State label="1 Machine type, with the way to get a server">
                 <div className="flex flex-col gap-4">
                     <MachineTiles value={machine} onChange={setMachine} />
                     <NeedAServer />
                 </div>
             </State>
-            <State label="2 What it does">
+            <State label="2 Roles">
                 <RolePicker value={roles} onChange={setRoles} />
             </State>
             <State label="3 Connect, Linux (cloud server)">

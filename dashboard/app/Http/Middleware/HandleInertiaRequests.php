@@ -74,6 +74,7 @@ final class HandleInertiaRequests extends Middleware
             'controlPlaneLoad' => fn (): ?ControlPlaneLoadData => resolve(ControlPlaneLoad::class)->forUser($user),
             'securityActionNeeded' => fn (): int => $this->signals->securityActionNeeded($user instanceof User ? $user : null, $currentTeam()),
             'openAlertCount' => fn (): int => $this->signals->openAlerts($user instanceof User ? $user : null, $currentTeam()),
+            'storageAttention' => fn (): int => $this->signals->storageAttention($user instanceof User ? $user : null, $currentTeam()),
             'fleet' => fn (): ?FleetStatusData => $this->signals->fleet($user instanceof User ? $user : null, $currentTeam()),
             'updateAvailable' => fn (): bool => $signedIn
                 && $user->is_instance_owner

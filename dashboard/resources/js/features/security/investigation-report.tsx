@@ -71,7 +71,7 @@ const lineIcon = {
     notable: {
         icon: TriangleAlert,
         tone: 'text-status-progress',
-        sr: 'Worth a look: ',
+        sr: 'To review: ',
     },
     clear: { icon: CircleCheck, tone: 'text-faint', sr: '' },
 } as const;
@@ -156,7 +156,7 @@ export function InvestigationReport({
             : notable > 0
               ? {
                     state: 'warning',
-                    title: `${notable} ${notable === 1 ? 'thing' : 'things'} worth a look`,
+                    title: `${notable} ${notable === 1 ? 'thing' : 'things'} to review`,
                 }
               : report.partial
                 ? { state: 'warning', title: 'Some parts couldn’t be checked' }
@@ -199,9 +199,7 @@ export function InvestigationReport({
             </div>
 
             <div className="flex flex-col gap-2.5">
-                <h4 className="type-label text-muted-foreground">
-                    What we found
-                </h4>
+                <h4 className="type-label text-muted-foreground">Findings</h4>
                 <ul className="flex flex-col gap-2">
                     {ordered.map((line, index) => (
                         <FoundLine key={index} line={line} />
@@ -212,7 +210,7 @@ export function InvestigationReport({
             {report.steps.length > 0 && (
                 <div className="flex flex-col gap-2.5">
                     <h4 className="type-label text-muted-foreground">
-                        What to do now
+                        Recommended steps
                     </h4>
                     <ol className="flex flex-col divide-y rounded-xl border bg-card">
                         {report.steps.map((step, index) => (
@@ -230,9 +228,7 @@ export function InvestigationReport({
             )}
 
             <div className="flex flex-col gap-2.5">
-                <h4 className="type-label text-muted-foreground">
-                    What we checked
-                </h4>
+                <h4 className="type-label text-muted-foreground">Checks</h4>
                 <ul className="flex flex-col gap-1.5 type-small">
                     {report.checked.map((check, index) => (
                         <li key={index} className="flex items-baseline gap-2">

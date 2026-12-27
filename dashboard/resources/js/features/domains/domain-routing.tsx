@@ -806,7 +806,7 @@ function AllowGroup({
 }: GroupProps & { domain: Domain }) {
     return (
         <Group
-            title="Who can open it"
+            title="Access"
             description={
                 draft.allowFrom.length === 0
                     ? `Anyone on the internet can open ${domain.hostname}. Add networks to let in only those.`
@@ -1474,7 +1474,7 @@ function BotCheckGroup({
     return (
         <Group
             title="Bot protection"
-            description="Visitors whose browser hasn’t passed yet see a short check page before your site loads. It runs by itself in about a second. Search engines, API clients, robots.txt and sitemaps go straight through."
+            description="Visitors whose browser hasn’t passed yet see a short check page before your site loads. It takes about a second. Search engines, API clients, robots.txt and sitemaps go straight through."
             action={
                 <TimeRangeSelect
                     label="Bot protection"

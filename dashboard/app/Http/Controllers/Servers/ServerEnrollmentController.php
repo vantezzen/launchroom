@@ -22,6 +22,7 @@ use App\Queries\PublicEntryOverview;
 use App\Queries\ServerMesh;
 use App\Queries\ServerRoleHints;
 use App\Services\Crypto\Signer;
+use App\Services\Storage\NetworkStorages;
 use App\Support\InstallCommands;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -47,13 +48,15 @@ final class ServerEnrollmentController extends Controller
             'roles' => ServerRole::cases(),
             // The first extra server turns on the private network (docs/05 §2).
             'serverCount' => $team->servers()->where('status', '!=', 'revoked')->count(),
-            // Contextual notes under "What should it do?", per machine and roles (docs/08 §14).
+            // Contextual notes under "Roles", per machine and roles (docs/08 §14).
             'roleHints' => $roleHints->forWizard($team),
             // The dashboard's address isn't served yet while its server runs
             // beside another proxy, so a new server can't reach it (D141).
             'controlPlaneBesideProxy' => ServerIngressSwitch::controlPlaneBesideProxy(),
             // "Public server in front" names the servers behind NAT it serves (D151).
             'publicEntry' => $publicEntry->forTeam($team, $user),
+            // Network storage with an address of the private network's range (D170).
+            'losesStorage' => NetworkStorages::lostInPrivateNetwork($team->id),
         ]);
     }
 
@@ -71,6 +74,10 @@ final class ServerEnrollmentController extends Controller
         // A public server in front (D151) only serves traffic: no apps, no builds.
         if ($data->isPublicEntry() && $data->serverRoles() !== [ServerRole::Edge]) {
             throw ValidationException::withMessages(['roles' => __('A public server in front only serves traffic. Run apps and builds on your other servers.')]);
+        }
+
+        if (! $data->losesStorageAck && NetworkStorages::lostInPrivateNetwork($team->id) !== []) {
+            throw ValidationException::withMessages(['losesStorageAck' => __('Confirm that this storage may stop answering.')]);
         }
 
         // In front of the control plane, it shares the certificate storage

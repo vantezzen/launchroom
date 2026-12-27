@@ -24,12 +24,14 @@ use App\Models\Backups\RestoreRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\User;
 use App\Models\Volume;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Transfers\CopyRules;
+use App\Services\Transfers\CopySpace;
 use App\Services\Transfers\ImportInspections;
 use App\Services\Transfers\ImportTarget;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +52,7 @@ final readonly class StartCopy
         private StartExport $export,
         private ImportInspections $inspections,
         private RecordAuditEvent $audit,
+        private CopySpace $space,
     ) {}
 
     public function handle(ServiceInstance $source, ServiceInstance $target, StartCopyInput $input, User $user, AuditActor $actor): DataCopyRun
@@ -82,6 +85,11 @@ final readonly class StartCopy
         return DB::transaction(function () use ($source, $target, $input, $user, $actor, $subject, $targetVolume, $sourceVolume, $backup): DataCopyRun {
             ServiceInstance::query()->whereKey($target->id)->lockForUpdate()->first();
             $this->assertIdle($target);
+            $full = $this->space->refusal($source, $target, $sourceVolume, $targetVolume, $backup);
+
+            if ($full !== null) {
+                throw DomainRuleViolation::on('source', $full);
+            }
 
             $export = $this->export->handle($source, new StartExportInput($sourceVolume?->public_id, $backup?->snapshot_id), $user, $actor);
 
@@ -172,6 +180,12 @@ final readonly class StartCopy
 
     private function assertIdle(ServiceInstance $target): void
     {
+        $moving = StorageMove::blocks($target->id, 'Copy');
+
+        if ($moving !== null) {
+            throw DomainRuleViolation::conflict($moving);
+        }
+
         if (DataCopyRun::openInto($target->id)) {
             throw DomainRuleViolation::conflict('A copy into this service is already running.');
         }

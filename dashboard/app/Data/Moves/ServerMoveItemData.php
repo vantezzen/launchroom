@@ -43,6 +43,12 @@ final class ServerMoveItemData extends Data
         public array $processes,
         /** The service's page. */
         public ?string $href,
+        /** Its files go straight to the other server (D170). */
+        public bool $stream = false,
+        /** Everything arrived and is read back from the disk there. */
+        public bool $checking = false,
+        /** The target loads its image; it still runs where it was. */
+        public bool $loadingImage = false,
     ) {}
 
     public static function fromItem(ServerMoveItem $item, bool $moveRunning): self
@@ -50,6 +56,7 @@ final class ServerMoveItemData extends Data
         $instance = $item->serviceInstance;
         $canStop = $moveRunning && $item->status === MoveItemStatus::Failed && $item->kind === MoveItemKind::Stateless;
         $environment = $instance->environment;
+        $copying = $item->stream && $item->status === MoveItemStatus::Importing;
 
         return new self(
             $item->public_id,
@@ -62,7 +69,7 @@ final class ServerMoveItemData extends Data
             $item->failed_step,
             $item->message,
             $item->expected_bytes,
-            $item->copied_bytes,
+            $copying ? $item->transferredBytes() : $item->copied_bytes,
             $item->attempts,
             $item->stopped_at,
             $item->started_at,
@@ -71,6 +78,9 @@ final class ServerMoveItemData extends Data
             $canStop,
             $canStop ? self::processes($instance) : [],
             $instance->removed_at === null ? route('projects.services.show', [$environment->project->public_id, $environment->public_id, $instance->service->public_id], absolute: false) : null,
+            $item->stream,
+            $copying && $item->arrived(),
+            $item->loadingImage(),
         );
     }
 

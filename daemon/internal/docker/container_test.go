@@ -46,7 +46,7 @@ func webInput() WorkloadInput {
 		},
 		Env:      map[string]secret.Secret{"PORT": "3000", "DATABASE_URL": "postgres://u:p@postgres/db"},
 		Networks: map[state.NetworkID]state.HostName{netA: "lr-e_aaa", netB: "lr-e_bbb"},
-		Volumes:  map[state.VolumeID]state.HostName{volA: "lr-v_aaa"},
+		Volumes:  map[state.VolumeID]VolumeRef{volA: {Name: "lr-v_aaa"}},
 	}
 }
 

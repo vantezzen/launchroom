@@ -94,7 +94,7 @@ const UNLOCK: Record<App.Enums.Imports.DataUnlock, string[]> = {
 };
 
 /**
- * "Needs you" in Review (docs/notes 04 §4): only the decisions, each with
+ * "Needs input" in Review (docs/notes 04 §4): only the decisions, each with
  * its one answer inline. Open questions first with an amber ⚠; answered
  * ones fold to a ✓ line with Change. Nothing renders when nothing is asked.
  */
@@ -136,7 +136,7 @@ export function NeedsYouList({
                     id={headingId}
                     className="flex items-baseline gap-2 type-heading"
                 >
-                    Needs you
+                    Needs input{' '}
                     <span className="type-label text-muted-foreground tabular-nums">
                         {open.length}
                     </span>
@@ -190,7 +190,7 @@ function QuestionRow(props: AnswerProps) {
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <p className="type-body font-medium [overflow-wrap:anywhere]">
                         <span className="sr-only">
-                            {open ? 'Needs you: ' : 'Answered: '}
+                            {open ? 'Needs input: ' : 'Answered: '}
                         </span>
                         {question.title}
                     </p>

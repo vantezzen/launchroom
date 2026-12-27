@@ -42,7 +42,7 @@ final readonly class ImportImage
         $reference = ImageReference::tryParse(trim($data->image));
 
         if (! $reference instanceof ImageReference) {
-            throw DomainRuleViolation::on('image', 'That isn’t an image name we can read, for example nginx:alpine or ghcr.io/owner/app:1.2.');
+            throw DomainRuleViolation::on('image', 'That isn’t an image name launchroom can read, for example nginx:alpine or ghcr.io/owner/app:1.2.');
         }
 
         return DB::transaction(function () use ($team, $data, $user, $actor, $reference): Project {

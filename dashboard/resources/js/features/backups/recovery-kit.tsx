@@ -78,7 +78,7 @@ export function PassphraseForm({
                 </div>
                 <div className="grid content-start gap-2">
                     <Label htmlFor="recovery-passphrase-confirmation">
-                        Repeat it
+                        Repeat passphrase
                     </Label>
                     <Input
                         id="recovery-passphrase-confirmation"
@@ -124,7 +124,7 @@ function DownloadStep({
         <div className="flex flex-col gap-3">
             <p className="max-w-[65ch] type-body text-muted-foreground">
                 {kit.resetReason === 'storage_changed'
-                    ? 'launchroom’s backup storage changed, so the kit you saved before no longer works. Download the new one.'
+                    ? 'launchroom’s backup destination changed, so the kit you saved before no longer works. Download the new one.'
                     : 'The kit holds where launchroom’s backups are and how to open them. The passphrase isn’t in it.'}
             </p>
             <div>
@@ -170,10 +170,10 @@ function KeepItSafe({
                 </p>
             )}
             <div className="flex flex-col gap-1">
-                <p className="type-heading">Keep it safe</p>
+                <p className="type-heading">Store the recovery kit</p>
                 <p className="max-w-[65ch] type-body text-muted-foreground">
-                    It’s in your downloads folder. Together with your passphrase
-                    it brings launchroom back on a new server.
+                    It’s in your downloads folder. You need it and your
+                    passphrase to restore launchroom on a new server.
                 </p>
             </div>
             <ul className="flex flex-col gap-2.5">
@@ -211,7 +211,7 @@ function KeepItSafe({
                     }
                 >
                     {busy && <Spinner />}
-                    I’ve put both away
+                    I saved both
                 </Button>
             </div>
         </div>
@@ -274,7 +274,7 @@ export function RecoveryKitCard({ kit }: { kit: RecoveryKit }) {
             id="recovery-kit"
             data-setting="recovery-kit"
             title="Recovery kit"
-            description="With it and your passphrase, launchroom comes back on a new server."
+            description="Restores launchroom on a new server, together with your passphrase."
             className="scroll-mt-24"
         >
             <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card">
@@ -288,10 +288,9 @@ export function RecoveryKitCard({ kit }: { kit: RecoveryKit }) {
                             />
                             {kit.kitConfirmedAt !== null && (
                                 <span className="type-small text-muted-foreground">
-                                    Put away{' '}
-                                    <TimeAgo value={kit.kitConfirmedAt} />. Keep
-                                    the kit and the passphrase in two different
-                                    places.
+                                    Saved <TimeAgo value={kit.kitConfirmedAt} />
+                                    . Keep the kit and the passphrase in two
+                                    different places.
                                 </span>
                             )}
                         </div>

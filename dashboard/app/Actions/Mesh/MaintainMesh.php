@@ -33,7 +33,7 @@ use Illuminate\Contracts\Database\Query\Builder;
  *   the node's as Headscale reports them; a node claimed by two servers is
  *   linked to neither; keeps the node's tags equal to the server's roles;
  * - re-issues pre-auth keys of servers that have not joined while their key
- *   is about to expire;
+ *   is about to expire (one that lost its login: {@see RejoinMesh});
  * - deletes the nodes of revoked servers (linked, or registered with one of
  *   their keys) a failed RemoveMeshNode left behind.
  *
@@ -207,6 +207,11 @@ final readonly class MaintainMesh
                 // server is off the mesh until it registers again.
                 $server->forceFill(['mesh_ip' => null, 'mesh_ipv6' => null, 'mesh_node_id' => null])->save();
                 NodeStateInvalidated::mesh([$server->id]);
+            }
+
+            // Its login is lost: RejoinMesh hands out its keys, a limited number of times.
+            if ($server->mesh_login_lost_at !== null) {
+                return;
             }
 
             $pending = $this->secrets->find(MeshSecrets::serverScope($server), MeshCredentialPurpose::PreAuthKey);

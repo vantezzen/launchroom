@@ -39,13 +39,14 @@ func TestControlPlaneKind(t *testing.T) {
 	for _, svc := range services {
 		name := "launchroom-" + svc + "-1"
 		ok(t, h.do(http.MethodGet, "/v1.52/containers/"+name+"/json", nil))
+		// Usage numbers of launchroom's own parts (D169).
+		ok(t, h.do(http.MethodGet, "/v1.52/containers/"+name+"/stats?stream=false", nil))
 		denied := []struct{ method, path string }{
 			{http.MethodPost, "/containers/" + name + "/stop?t=10"},
 			{http.MethodPost, "/containers/" + name + "/start"},
 			{http.MethodPost, "/containers/" + name + "/pause"},
 			{http.MethodPost, "/containers/" + name + "/wait"},
 			{http.MethodGet, "/containers/" + name + "/logs?stdout=1"},
-			{http.MethodGet, "/containers/" + name + "/stats"},
 			{http.MethodDelete, "/containers/" + name},
 			{http.MethodGet, "/containers/" + name + "/archive?path=/etc"},
 			{http.MethodPut, "/containers/" + name + "/archive?path=/tmp"},
@@ -77,6 +78,10 @@ func TestControlPlaneKind(t *testing.T) {
 		refused(t, h.do(http.MethodGet, "/v1.52/containers/"+name+"/json", nil), NotManagedMarker)
 		refused(t, h.do(http.MethodPost, "/v1.52/containers/"+name+"/restart", nil), NotManagedMarker)
 	}
+	// Headscale: its numbers, nothing else. Look-alikes: not even those.
+	ok(t, h.do(http.MethodGet, "/v1.52/containers/launchroom-headscale-1/stats?stream=false", nil))
+	refused(t, h.do(http.MethodGet, "/v1.52/containers/launchroom-headscale-1/logs?stdout=1", nil), NotManagedMarker)
+	refused(t, h.do(http.MethodGet, "/v1.52/containers/someone-else-dashboard-1/stats?stream=false", nil), NotManagedMarker)
 	refused(t, h.do(http.MethodPost, "/v1.52/containers/lr-wl_x/restart", nil), "may not restart")
 	// Restart takes no signal and a bounded timeout.
 	refused(t, h.do(http.MethodPost, "/v1.52/containers/launchroom-dashboard-1/restart?signal=KILL", nil), "signal")

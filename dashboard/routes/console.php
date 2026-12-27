@@ -53,6 +53,9 @@ Schedule::command('launchroom:backups:tick')->everyMinute()->withoutOverlapping(
 Schedule::command('launchroom:transfers:tick')->everyMinute()->withoutOverlapping(10);
 Schedule::command('launchroom:transfers:sweep')->everyFiveMinutes()->withoutOverlapping(15);
 
+// Service data moving between a server's disks (D170).
+Schedule::command('launchroom:storage-moves:tick')->everyMinute()->withoutOverlapping(10);
+
 // Servers behind NAT and new public entries: does the internet reach them
 // on port 80 (D151, docs/05 §4.4)?
 Schedule::command('launchroom:servers:check-public-reach')->everyTenMinutes()->withoutOverlapping(15);

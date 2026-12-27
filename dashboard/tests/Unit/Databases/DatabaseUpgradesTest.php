@@ -15,7 +15,7 @@ use App\Services\Databases\DatabaseUpgrades;
 */
 
 test('newer configured majors are offered, nearest first, never a downgrade', function (): void {
-    $upgrades = new DatabaseUpgrades(DatabaseEngines::fromConfig());
+    $upgrades = resolve(DatabaseUpgrades::class, ['engines' => DatabaseEngines::fromConfig()]);
 
     expect($upgrades->targets(new DatabaseSource(DatabaseEngine::Postgres, '16')))->toBe(['17', '18'])
         ->and($upgrades->targets(new DatabaseSource(DatabaseEngine::Postgres, '17')))->toBe(['18'])
@@ -37,7 +37,7 @@ test('a flavour without an image for a newer major is not offered it', function 
         '16' => 'docker.io/postgis/postgis@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201',
     ]);
 
-    expect(new DatabaseUpgrades(DatabaseEngines::fromConfig())->targets(new DatabaseSource(DatabaseEngine::Postgres, '16', DatabaseFlavour::Postgis)))->toBe(['17']);
+    expect(resolve(DatabaseUpgrades::class, ['engines' => DatabaseEngines::fromConfig()])->targets(new DatabaseSource(DatabaseEngine::Postgres, '16', DatabaseFlavour::Postgis)))->toBe(['17']);
 });
 
 test('the estimate is a minute plus the copy, rounded up to minutes', function (): void {

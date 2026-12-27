@@ -55,6 +55,7 @@ final readonly class LifecycleLines
         return match ($event->kind) {
             WorkloadEventKind::Created => $this->info("Container created ({$where})"),
             WorkloadEventKind::CreateFailed => $this->error("Couldn't start the container ({$where})".match (true) {
+                $event->code === WorkloadFailureCode::StorageClaimed && $message !== '' => ': '.lcfirst(rtrim($message, '.')),
                 $failure !== null && $message !== '' => ": {$failure} ({$message})",
                 $failure !== null => ": {$failure}",
                 $message !== '' => ": {$message}",
@@ -75,6 +76,7 @@ final readonly class LifecycleLines
             WorkloadEventKind::Stopped => match ($reason) {
                 WorkloadEventReason::Hibernated => $this->info("Container stopped by hibernation: nobody used it for a while ({$where})"),
                 WorkloadEventReason::DataLoad => $this->info("Container stopped by launchroom to load data into it; it starts again after the load ({$where})"),
+                WorkloadEventReason::TakenOver => $this->warning("Container stopped by launchroom: another server uses its data now ({$where})"),
                 default => $this->info("Container stopped by launchroom ({$this->because($reason)}, {$where})"),
             },
             WorkloadEventKind::Removed => $this->info(match ($reason) {
@@ -103,6 +105,9 @@ final readonly class LifecycleLines
             WorkloadFailureCode::RateLimited => 'the registry’s download limit was reached',
             WorkloadFailureCode::Network => 'the registry couldn’t be reached',
             WorkloadFailureCode::NoSpace => 'the server’s disk is full',
+            WorkloadFailureCode::StorageMissing => 'it’s waiting for its disk',
+            WorkloadFailureCode::StorageMismatch => 'another disk is connected in place of its own',
+            WorkloadFailureCode::StorageClaimed => 'another server still uses its data',
             WorkloadFailureCode::Other => null,
         };
     }

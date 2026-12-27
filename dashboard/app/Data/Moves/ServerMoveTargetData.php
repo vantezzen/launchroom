@@ -15,5 +15,15 @@ final class ServerMoveTargetData extends Data
     public function __construct(
         #[Max(40)]
         public ?string $target = null,
+        /** @var list<string> volumes whose services stay for now (D170) */
+        public array $later = [],
     ) {}
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public static function rules(): array
+    {
+        return ['later' => ['array', 'max:500'], 'later.*' => ['string', 'max:40']];
+    }
 }

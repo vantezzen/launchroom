@@ -20,5 +20,7 @@ final class ProjectAbilitiesData extends Data
         public bool $deploy,
         /** The Console tab on its services (InteractiveSessionPolicy::viewAny). */
         public bool $console,
+        /** Move data between disks and servers (ServiceInstancePolicy::moveData). */
+        public bool $moveData,
     ) {}
 }

@@ -39,13 +39,13 @@ const TONE_DISC: Record<StatusState, string> = {
 
 const TONE_SR: Partial<Record<StatusState, string>> = {
     failed: 'Failed: ',
-    warning: 'Needs a look: ',
-    progress: 'Needs a look: ',
+    warning: 'Needs attention: ',
+    progress: 'Needs attention: ',
 };
 
 /**
  * The finished import (docs/notes 04 §6): a summary never greener than its
- * worst row ("7 of 8 apps run on launchroom. 1 needs a look."), the rows
+ * worst row ("7 of 8 apps run on launchroom. 1 needs attention."), the rows
  * worst first with their fix, then next steps as rows: open each project,
  * switch domains, revoke the token at the source. A partial failure is an
  * amber disc and a row with its fix, never a red page.

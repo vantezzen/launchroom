@@ -73,7 +73,7 @@ export default function GitSettings({
     const listed = connections.filter(
         (connection) => connection.id !== setupConnection?.id,
     );
-    // One primary button on the page: the first card that needs you.
+    // One primary button on the page: the first card that needs attention.
     const primaryId = listed.find(needsAction)?.id ?? null;
     const firstPlain =
         listed.find(
@@ -112,8 +112,8 @@ export default function GitSettings({
             <div className="flex max-w-xl flex-col gap-1">
                 <h2 id="git-picker" className="type-heading">
                     {connected
-                        ? 'Connect another place'
-                        : 'Where does your code live?'}
+                        ? 'Connect another provider'
+                        : 'Connect a git provider'}
                 </h2>
                 <p className="type-body text-muted-foreground">
                     launchroom only reads your code to build it and reports each

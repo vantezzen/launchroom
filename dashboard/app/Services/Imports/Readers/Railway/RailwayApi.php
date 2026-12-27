@@ -46,7 +46,7 @@ final readonly class RailwayApi
         $wait = $this->limiter->reserve($connection->token);
 
         if ($wait instanceof CarbonImmutable) {
-            throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues on its own.', $wait);
+            throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues automatically.', $wait);
         }
 
         try {
@@ -64,7 +64,7 @@ final readonly class RailwayApi
         $retryAt = $this->limiter->observe($connection->token, $response);
 
         if ($retryAt instanceof CarbonImmutable) {
-            throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues on its own.', $retryAt);
+            throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues automatically.', $retryAt);
         }
 
         if (in_array($response->status(), [401, 403], true)) {
@@ -92,7 +92,7 @@ final readonly class RailwayApi
             $code = is_array($error) && is_array($error['extensions'] ?? null) && is_string($error['extensions']['code'] ?? null) ? $error['extensions']['code'] : '';
 
             if (str_contains($message, 'rate limit')) {
-                throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues on its own.', CarbonImmutable::now()->addSeconds(RailwayRateLimiter::WINDOW_SECONDS / 4));
+                throw SourceReaderFailed::rateLimited('Railway’s API limit for this token is used up for now. Reading continues automatically.', CarbonImmutable::now()->addSeconds(RailwayRateLimiter::WINDOW_SECONDS / 4));
             }
 
             $path = is_array($error) && is_array($error['path'] ?? null) ? implode('.', array_map(static fn (mixed $part): string => is_scalar($part) ? (string) $part : '', $error['path'])) : '';

@@ -25,10 +25,15 @@ final class LiveVolumeSizes
     public static function of(iterable $volumes): array
     {
         $servers = [];
+        $names = [];
 
         foreach ($volumes as $volume) {
-            if ($volume->server_id !== null) {
-                $servers[$volume->server_id] = true;
+            $names[$volume->public_id] = $volume->dockerName();
+
+            $server = $volume->server_id ?? $volume->taskServer()?->id;
+
+            if ($server !== null) {
+                $servers[$server] = true;
             }
         }
 
@@ -47,7 +52,8 @@ final class LiveVolumeSizes
             }
 
             foreach ($breakdown->volumes as $usage) {
-                if (! $usage->retired) {
+                // An old copy has its volume's id and another name (D170): it never counts as the volume.
+                if (! $usage->retired && ($usage->name === null || ($names[$usage->id] ?? null) === $usage->name)) {
                     $out[$usage->id] = $usage->sizeMb * self::MIB;
                 }
             }

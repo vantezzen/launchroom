@@ -26,7 +26,7 @@ import services from '@/routes/projects/services';
 type Moment = App.Data.LiveMoment.LiveMomentData;
 type Preview = App.Data.SitePreviews.SitePreviewData;
 
-/** How long after going live "You're live" asks for the picture. */
+/** How long after going live "Site is live" asks for the picture. */
 const PICTURE_WAIT_MS = 4 * 60_000;
 const PICTURE_POLL_MS = 5_000;
 
@@ -62,7 +62,7 @@ export function momentLine(moment: Moment): string {
 }
 
 /**
- * "You're live" on the canvas (D166, docs/08 §3.1, design-system §8): the
+ * "Site is live" on the canvas (D166, docs/08 §3.1, design-system §8): the
  * first site of a project, a template's or an import's, once. Leads with
  * the picture of the page so you can see it is the right one, then the
  * address with Visit, how long it took and the next steps that still
@@ -250,7 +250,7 @@ export function YoureLive({
                             className="flex items-center gap-2 type-heading"
                         >
                             <LiveCheck className="size-[18px]" />
-                            You’re live
+                            Site is live
                         </h2>
                         <p
                             className="truncate type-small text-muted-foreground tabular-nums"

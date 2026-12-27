@@ -23,7 +23,7 @@ final class FindingTitle
         'get past authorization' => 'lets attackers skip %s’s access checks',
         'make the server send requests for them' => 'can make %s send requests for attackers',
         'read files on the server' => 'can expose files in %s',
-        'smuggle requests past checks' => 'can sneak requests past %s’s checks',
+        'smuggle requests past checks' => 'can smuggle requests past %s’s checks',
         'change the app’s objects' => 'can change %s’s internal objects',
         'read data they shouldn’t see' => 'can leak data from %s',
         'serve poisoned pages from the cache' => 'can poison %s’s cache',

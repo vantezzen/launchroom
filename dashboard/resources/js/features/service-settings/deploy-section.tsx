@@ -85,7 +85,7 @@ const SHORT_GAP_OPTIONS: {
         value: 'ask',
         title: 'Ask',
         description:
-            'The update waits for you. One click applies it with a few seconds offline.',
+            'The update waits for your approval. Applying it takes the service offline for a few seconds.',
         media: (
             <IconTile>
                 <MessageCircleQuestion />

@@ -39,7 +39,7 @@ type Shown =
       };
 
 /**
- * Tokens & CLI → For CI → Robot tokens (docs/16 §1.4): team-owned tokens
+ * Tokens & CLI → CI → Robot tokens (docs/16 §1.4): team-owned tokens
  * for CI. Every member sees them; owners and admins create, rotate and
  * revoke. The plaintext lives only in the dialog's state.
  */

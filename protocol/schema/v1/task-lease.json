@@ -772,6 +772,54 @@
       ],
       "description": "DbImportSpec imports a dump into a managed database (docs/14 §12)."
     },
+    "DbMaintenanceSpec": {
+      "properties": {
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "postgres",
+            "mysql",
+            "mariadb",
+            "redis",
+            "mongodb",
+            "valkey",
+            "clickhouse",
+            "meilisearch"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "inspect",
+            "vacuum",
+            "vacuum_full"
+          ]
+        },
+        "table": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TableRef",
+              "description": "Table is the table to work on: required for vacuum_full, optional for\nvacuum. It is looked up in the catalog first and never reaches SQL\nas it came."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "workload",
+        "engine",
+        "action"
+      ],
+      "description": "DbMaintenanceSpec asks launchroomd for one maintenance action on a managed database (daemon feature \"dbMaintenance\")."
+    },
     "FileOwner": {
       "properties": {
         "uid": {
@@ -2097,7 +2145,13 @@
       "description": "SelfUpdateSpec asks the daemon to update itself (scope \"daemon\", the default) or, on the control-plane host only, the whole control plane (scope \"control_plane\", docs/11 §4)."
     },
     "ServerTestSpec": {
-      "properties": {},
+      "properties": {
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Storage runs only the disk part, in a folder of its own on this\nstorage of the NodeState (feature \"storage\", D170)."
+        }
+      },
       "additionalProperties": false,
       "type": "object",
       "description": "ServerTestSpec asks launchroomd to measure this server's CPU and disk for about a minute (daemon feature \"serverTest\")."
@@ -2188,6 +2242,193 @@
         "idleTimeout"
       ],
       "description": "SessionSpec is the spec of a \"session\" task (docs/03 §11.1)."
+    },
+    "StorageDevice": {
+      "properties": {
+        "device": {
+          "type": "string",
+          "pattern": "^[0-9]{1,4}:[0-9]{1,7}$"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "serial": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Serial is empty when the disk reports none."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "device",
+        "sizeBytes"
+      ],
+      "description": "StorageDevice identifies the whole disk to format."
+    },
+    "StorageMarkerRef": {
+      "properties": {
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^ins_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^srv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Server is the server a take-over takes the disk from. A marker or claim\nof any other server that isn't gone refuses it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "storage",
+        "installation"
+      ],
+      "description": "StorageMarkerRef names the marker a setup expects to find."
+    },
+    "StorageSetupSpec": {
+      "properties": {
+        "storage": {
+          "$ref": "#/$defs/StorageSpec"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "adopt",
+            "format",
+            "take_over",
+            "fork"
+          ]
+        },
+        "disk": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageDevice",
+              "description": "Disk is required for format. The new filesystem gets storage.uuid, so\na repeated task recognizes a disk it already formatted."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StorageMarkerRef",
+              "description": "Expect is required for adopt, take_over and fork."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "storage",
+        "action"
+      ],
+      "description": "StorageSetupSpec sets up one storage (daemon feature \"storage\")."
+    },
+    "StorageSpec": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "installation": {
+          "type": "string",
+          "pattern": "^ins_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Installation is this launchroom's id: the marker on the storage has to\ncarry it and ID before a service uses the storage."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "disk",
+            "mount",
+            "nfs"
+          ]
+        },
+        "filesystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$",
+          "description": "Filesystem is the type the storage has to have: ext4, xfs or btrfs for\nkind disk, nfs4 for kind nfs."
+        },
+        "uuid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "UUID is required for kind disk and only valid there."
+        },
+        "mountPoint": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^/[A-Za-z0-9._@+=,-]+(?:/[A-Za-z0-9._@+=,-]+)*$",
+          "description": "MountPoint is required for kind mount and only valid there."
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|[0-9a-f]*:[0-9a-f:]+)$",
+          "description": "Host, Port, ExportPath and NFSVersion are required for kind nfs and,\nlike AllowPublic, only valid there. All fields are plain values: a\nStorageSpec is compared as a whole."
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "allowPublic": {
+          "type": "boolean",
+          "description": "AllowPublic: a person confirmed that the address is a public one."
+        },
+        "exportPath": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^(?:/|(?:/[A-Za-z0-9._-]+)+)$"
+        },
+        "nfsVersion": {
+          "type": "string",
+          "enum": [
+            "4.2",
+            "4.1"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "installation",
+        "kind",
+        "filesystem"
+      ],
+      "description": "StorageSpec is one storage of this server (NodeState.storages)."
+    },
+    "TableRef": {
+      "properties": {
+        "schema": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[^\\x00-\\x1f\\x7f\"`]{1,63}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[^\\x00-\\x1f\\x7f\"`]{1,63}$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "TableRef names a table (schema optional: MySQL has none, Postgres defaults to \"public\")."
     },
     "Task": {
       "allOf": [
@@ -2377,6 +2618,25 @@
             "properties": {
               "spec": {
                 "$ref": "#/$defs/DbImportSpec"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "db_maintenance"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "spec": {
+                "$ref": "#/$defs/DbMaintenanceSpec"
               }
             }
           }
@@ -2632,6 +2892,25 @@
           "if": {
             "properties": {
               "type": {
+                "const": "storage_setup"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "spec": {
+                "$ref": "#/$defs/StorageSetupSpec"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "verify_restore"
               }
             },
@@ -2643,6 +2922,25 @@
             "properties": {
               "spec": {
                 "$ref": "#/$defs/VerifyRestoreSpec"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "volume_copy"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "spec": {
+                "$ref": "#/$defs/VolumeCopySpec"
               }
             }
           }
@@ -2719,7 +3017,10 @@
             "host_inspection",
             "object_copy",
             "server_test",
-            "screenshot"
+            "screenshot",
+            "db_maintenance",
+            "storage_setup",
+            "volume_copy"
           ]
         },
         "leaseExpiresAt": {
@@ -2788,6 +3089,33 @@
       ],
       "description": "TransferRef is an uploaded file launchroomd fetches from the dashboard in chunks of ChunkBytes (the last one shorter)."
     },
+    "TransferStreamRef": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^dtr_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "chunkBytes": {
+          "type": "integer",
+          "maximum": 33554432,
+          "minimum": 1048576
+        },
+        "expectBytes": {
+          "type": "integer",
+          "maximum": 1099511627776,
+          "minimum": 0,
+          "description": "ExpectBytes is the size of the source's data as last measured. The\nimport refuses to start without room for it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "chunkBytes",
+        "expectBytes"
+      ],
+      "description": "TransferStreamRef is the stream a volume_import reads while the volume_export of another server writes it."
+    },
     "TransferTarget": {
       "properties": {
         "id": {
@@ -2798,6 +3126,10 @@
           "type": "integer",
           "maximum": 33554432,
           "minimum": 1048576
+        },
+        "stream": {
+          "type": "boolean",
+          "description": "Stream (volume_export of a volume only): the dashboard passes the\nchunks on to a volume_import on another server and keeps only a window\nof them. The archive is then an uncompressed tar, and no container may\nuse the volume."
         }
       },
       "additionalProperties": false,
@@ -2943,6 +3275,11 @@
         "resources": {
           "$ref": "#/$defs/Resources",
           "description": "Resources cap the throwaway container."
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Storage is where the restored data goes for the check (a storage of\nthe NodeState, feature \"storage\", D170); omitted: Docker's own disk."
         }
       },
       "additionalProperties": false,
@@ -2954,6 +3291,46 @@
         "resources"
       ],
       "description": "VerifyRestoreSpec restores a snapshot into a throwaway container (or, for volumes, reads it completely) and checks the result (docs/14 §10.4)."
+    },
+    "VolumeCopySpec": {
+      "properties": {
+        "volume": {
+          "type": "string",
+          "pattern": "^vol_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "service": {
+          "type": "string",
+          "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "source": {
+          "$ref": "#/$defs/VolumeLocation"
+        },
+        "target": {
+          "$ref": "#/$defs/VolumeLocation"
+        },
+        "pass": {
+          "type": "string",
+          "enum": [
+            "live",
+            "final"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "volume",
+        "service",
+        "environment",
+        "source",
+        "target",
+        "pass"
+      ],
+      "description": "VolumeCopySpec copies a volume to another storage of the same server (daemon feature \"storage\")."
     },
     "VolumeExportSpec": {
       "properties": {
@@ -3010,7 +3387,7 @@
           "oneOf": [
             {
               "$ref": "#/$defs/TransferRef",
-              "description": "File is the uploaded archive; an import has File or ForeignVolume."
+              "description": "File is the uploaded archive; an import has exactly one of File,\nForeignVolume and Stream."
             },
             {
               "type": "null"
@@ -3022,6 +3399,17 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
           "description": "ForeignVolume is a volume another platform created on this server\n(D142): launchroomd copies it read-only through a never-started,\nnetworkless helper while every container using it is stopped, and\nrefuses a volume with driver options, a non-local driver, or one of\nlaunchroom's or the install's own."
+        },
+        "stream": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TransferStreamRef",
+              "description": "Stream is a volume_export on another server that is read while it\nruns. It needs Replace."
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "replace": {
           "type": "boolean",
@@ -3052,6 +3440,25 @@
         "volume"
       ],
       "description": "VolumeImportSpec extracts an uploaded .tar, .tar.gz or .zip into a service volume through a never-started volume helper (docs/14 §12)."
+    },
+    "VolumeLocation": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^lr-[a-z0-9][a-z0-9_-]{0,59}$"
+        },
+        "storage": {
+          "type": "string",
+          "pattern": "^sto_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "description": "Storage is omitted for Docker's own disk."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "VolumeLocation is one place a volume's data is at: a Docker volume of its own, or a folder on a storage."
     }
   },
   "properties": {

@@ -155,7 +155,7 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::put('p/{project}/{environment}/layout', [CanvasController::class, 'layout'])
             ->middleware('throttle:120,1')
             ->name('projects.layout');
-        // Closes "You're live" on this canvas (D166).
+        // Closes "Site is live" on this canvas (D166).
         Route::post('p/{project}/{environment}/-/live-moment/dismiss', [LiveMomentController::class, 'dismiss'])
             ->middleware('throttle:60,1')
             ->name('projects.live-moment.dismiss');

@@ -59,7 +59,7 @@ final readonly class RemoveServiceVolume
                 throw DomainRuleViolation::on('volume', $busy);
             }
 
-            $staged = $volume->server_id !== null;
+            $staged = $volume->isPlaced();
 
             if ($staged && $data->confirm !== $volume->mount_path) {
                 throw DomainRuleViolation::on('confirm', "Type {$volume->mount_path} to confirm.");

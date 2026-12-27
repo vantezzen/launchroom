@@ -33,7 +33,7 @@ use Tests\Support\Security;
 | A9, §5.7, §10): what an automatic fix covers is "Fixing automatically"
 | (quiet, never counted), a failed or stalled one falls back to the rules,
 | a failed one notifies once per package, a deployed one shows under
-| "Fixed for you"; the new impact rule re-evaluates existing findings.
+| "Fixed automatically"; the new impact rule re-evaluates existing findings.
 */
 
 beforeEach(function (): void {
@@ -85,7 +85,7 @@ test('an urgent finding an automatic fix covers is "Fixing automatically": no al
         ->and(Alert::query()->count())->toBe(0);
 });
 
-test('an expected fix that never starts falls back to "Act now" after an hour and notifies', function (): void {
+test('an expected fix that never starts falls back to "Action needed" after an hour and notifies', function (): void {
     ($this->evaluate)();
 
     CarbonImmutable::setTestNow('2026-12-06 12:45:30');
@@ -106,7 +106,7 @@ test('an expected fix that never starts falls back to "Act now" after an hour an
     expect(SecurityFinding::query()->sole()->level)->toBe(FindingLevel::ActionNeeded);
 });
 
-test('a pending fix keeps it quiet; a failed one makes it "Act now" and the alert says so', function (): void {
+test('a pending fix keeps it quiet; a failed one makes it "Action needed" and the alert says so', function (): void {
     $patch = Security::patch($this->instance, 'lodash', '4.17.20', '4.17.21');
     ($this->evaluate)();
     expect(SecurityFinding::query()->sole()->auto_fix)->toBe(AutoFixState::Pending)
@@ -155,7 +155,7 @@ test('a failed fix of a package that isn’t urgent notifies once on its own and
         ->and(firingVulnerabilityAlert())->toBeNull();
 });
 
-test('a deployed fix resolves the finding without a notification and shows under "Fixed for you"', function (): void {
+test('a deployed fix resolves the finding without a notification and shows under "Fixed automatically"', function (): void {
     $patch = Security::patch($this->instance, 'lodash', '4.17.20', '4.17.21', lockfile: 'package-lock.json');
     ($this->evaluate)();
 
@@ -209,7 +209,7 @@ test('nothing automatic for a service with security updates off, a Dockerfile bu
     'major update' => [fn () => Security::advisory('GHSA-35jh-r3h4-6jhm', ['cve_ids' => ['CVE-2021-23337'], 'affected' => [['ecosystem' => 'npm', 'name' => 'lodash', 'fixed' => ['5.0.1']]]]), 'The fix needs a major update (4.17.20 to 5.0.1)'],
 ]);
 
-test('the new rules re-evaluate existing findings: a denial of service drops to "Worth knowing" and its alert resolves', function (): void {
+test('the new rules re-evaluate existing findings: a denial of service drops to "Other findings" and its alert resolves', function (): void {
     $this->instance->forceFill(['security_updates' => false])->save();
     ($this->evaluate)();
     expect(SecurityFinding::query()->sole()->level)->toBe(FindingLevel::ActionNeeded)

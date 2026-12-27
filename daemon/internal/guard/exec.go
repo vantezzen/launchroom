@@ -74,6 +74,16 @@ func (c *ctr) kind() kind {
 	return kindForeign
 }
 
+// ownStats reports whether launchroomd may read this container's usage
+// numbers although it doesn't manage it: launchroom's own compose services
+// (D169). Stats carry CPU, memory, network and disk counters and no
+// configuration, so headscale and mcp are readable here but not inspectable.
+func (c *ctr) ownStats() bool {
+	l := c.Labels
+	return l[names.LabelManaged] == "true" && (c.kind() == kindCompose || c.kind() == kindControlPlane ||
+		l[names.LabelRole] == roleControlPlane && l[labelComposeProject] == controlPlaneProject && slices.Contains([]string{"headscale", "mcp"}, l[labelComposeService]))
+}
+
 // restartable reports whether the watchdog may restart this container.
 func (c *ctr) restartable() bool {
 	return c.kind() == kindControlPlane && slices.Contains(restartableControlPlaneServices, c.Labels[labelComposeService])
@@ -268,13 +278,13 @@ func (s *Server) startExec(w http.ResponseWriter, r *http.Request, q *request) e
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "tcp") {
 		return s.forward(w, r, q, q.apiPath("/exec/"+q.id+"/start"), nil, bytes.NewReader(body), "application/json")
 	}
-	return s.hijack(w, r, q.apiPath("/exec/"+q.id+"/start"), body)
+	return s.hijack(w, r, q.apiPath("/exec/"+q.id+"/start"), nil, body)
 }
 
 // hijack forwards an upgraded (raw stream) request: the response head is
 // relayed, then both directions are copied with half-close, so a closed
 // stdin still lets the remaining output through (restores, imports).
-func (s *Server) hijack(w http.ResponseWriter, r *http.Request, p string, body []byte) error {
+func (s *Server) hijack(w http.ResponseWriter, r *http.Request, p string, query url.Values, body []byte) error {
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		return errors.New("guard: connection cannot be hijacked")
@@ -283,7 +293,7 @@ func (s *Server) hijack(w http.ResponseWriter, r *http.Request, p string, body [
 	if err != nil {
 		return fmt.Errorf("docker: %w", err)
 	}
-	out, err := http.NewRequestWithContext(r.Context(), http.MethodPost, (&url.URL{Scheme: "http", Host: "docker", Path: p}).String(), bytes.NewReader(body))
+	out, err := http.NewRequestWithContext(r.Context(), http.MethodPost, (&url.URL{Scheme: "http", Host: "docker", Path: p, RawQuery: query.Encode()}).String(), bytes.NewReader(body))
 	if err != nil {
 		_ = up.Close()
 		return err
@@ -370,6 +380,12 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request, q *request) err
 		return deny("no archive access to %s", c.Name)
 	}
 	p := "/containers/" + c.ID + "/archive"
+	if cls := c.class(); cls.storageHelper() {
+		if cls != classStorageSetup || q.op != opArchivePut {
+			return deny("no archive access to %s: storage helpers only take the setup upload", c.Name)
+		}
+		return s.setupUpload(w, r, q, c, p)
+	}
 	if q.op != opArchivePut {
 		return s.forward(w, r, q, q.apiPath(p), q.query, nil, "")
 	}

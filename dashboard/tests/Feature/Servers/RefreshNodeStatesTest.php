@@ -54,3 +54,18 @@ test('a new dashboard version re-renders too; the scheduled command runs the ref
     $this->artisan('launchroom:node-states:refresh')->assertSuccessful();
     Queue::assertPushed(RenderServerNodeState::class, 2);
 });
+
+test('a render that failed for good is queued again, once per failure and only for its server', function (): void {
+    Queue::fake();
+    [$server] = Server::factory()->online()->count(2)->create();
+    resolve(RefreshNodeStates::class)->handle();
+    releaseNodeStateRenderLocks();
+
+    new RenderServerNodeState($server->id)->failed();
+    expect(resolve(RefreshNodeStates::class)->handle())->toBe(1);
+    Queue::assertPushed(RenderServerNodeState::class, 3);
+    expect(Queue::pushed(RenderServerNodeState::class)->last()->serverId)->toBe($server->id);
+
+    releaseNodeStateRenderLocks();
+    expect(resolve(RefreshNodeStates::class)->handle())->toBe(0);
+});

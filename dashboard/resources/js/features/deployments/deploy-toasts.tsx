@@ -18,7 +18,7 @@ type Update = App.Data.Broadcasts.DeploymentUpdatedData;
 /** One toast per deployment outcome, however many listeners are mounted. */
 const announced = new Set<string>();
 
-/** Environments whose open canvas shows "You're live" (D166) instead of the toast. */
+/** Environments whose open canvas shows "Site is live" (D166) instead of the toast. */
 const momentCanvases = new Map<string, number>();
 
 /**
@@ -64,7 +64,7 @@ function deploymentArgs(project: string, event: Update) {
  * "web is live" with Visit (the site) and Details (the deployment), and
  * "web failed to deploy" with See why. The toast id is the deployment's,
  * so the outcome replaces its progress toast. A first site whose canvas is
- * open shows "You're live" there instead (D166).
+ * open shows "Site is live" there instead (D166).
  */
 function announceOutcome(project: string, name: string, event: Update) {
     const key = `${event.deploymentId}:${event.status}`;

@@ -65,7 +65,7 @@ export function missingScopeRows(
 /**
  * Step 2, Connect (docs/notes 04 §2): the panel's address for self-hosted
  * sources, one masked token field with where to find it as a path under the
- * label, and "What launchroom can do with it" with the read-only sentence.
+ * label, and "Permissions" with the read-only sentence.
  * Errors stay where they belong (address, token, a missing scope as its own
  * row) and keep what was typed. While the token is checked the body is a
  * live wait.

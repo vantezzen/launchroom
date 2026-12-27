@@ -8,6 +8,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Protocol\V1\DataExportResult;
+use App\Data\Protocol\V1\FileDetails;
 use App\Enums\AuditAction;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
@@ -26,6 +27,7 @@ use App\Models\Transfers\DataTransfer;
 use App\Services\Holds\Holds;
 use App\Services\Holds\ImportHolds;
 use App\Services\Transfers\TransferStore;
+use App\Services\Transfers\TransferStreams;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -82,7 +84,7 @@ final readonly class SyncTransferTasks
     private function import(DaemonTask $task): void
     {
         $finished = DB::transaction(function () use ($task): ?ServiceInstance {
-            $run = DataImportRun::query()->where('daemon_task_id', $task->id)->with(['serviceInstance.service', 'volume'])->lockForUpdate()->first();
+            $run = DataImportRun::query()->where('daemon_task_id', $task->id)->with(['serviceInstance.service', 'volume', 'transfer'])->lockForUpdate()->first();
 
             if (! $run instanceof DataImportRun || $run->status !== ImportRunStatus::Importing) {
                 return null;
@@ -93,7 +95,8 @@ final readonly class SyncTransferTasks
 
             if ($task->status === DaemonTaskStatus::Succeeded) {
                 $run->result = $imported;
-                $run->transitionTo(ImportRunStatus::Succeeded);
+                $problem = $run->transfer?->isStream() === true ? TransferStreams::unproven($run, $imported) : null;
+                $run->transitionTo($problem === null ? ImportRunStatus::Succeeded : ImportRunStatus::Failed, $problem);
             } elseif ($task->status === DaemonTaskStatus::Failed || $task->status === DaemonTaskStatus::Cancelled) {
                 $run->transitionTo(ImportRunStatus::Failed, $task->error ?? 'The import task '.$task->status->value.'.');
             } else {
@@ -161,7 +164,7 @@ final readonly class SyncTransferTasks
             }
 
             $result = $task->result?->dataExport;
-            $error = $result instanceof DataExportResult ? $this->verify($transfer, $result) : 'The export arrived incomplete. Start it again.';
+            $error = $result instanceof DataExportResult ? ($transfer->isStream() ? TransferStreams::received($transfer, $result) : $this->verify($transfer, $result)) : 'The export arrived incomplete. Start it again.';
 
             if ($error !== null || ! $result instanceof DataExportResult) {
                 $run->transitionTo(ExportRunStatus::Failed, $error);
@@ -176,9 +179,10 @@ final readonly class SyncTransferTasks
                 'digest' => strtolower($result->sha256),
                 'format' => $result->format,
                 'compressed' => $result->compressed === true,
-                'expires_at' => now()->addMinutes(config()->integer('launchroom.transfers.download_ttl_minutes')),
+                'expires_at' => $transfer->isStream() ? $transfer->expires_at : now()->addMinutes(config()->integer('launchroom.transfers.download_ttl_minutes')),
             ]);
             $transfer->transitionTo(TransferStatus::Ready);
+            $run->forceFill(['details_missing' => FileDetails::missing($result->fileDetails)]);
             $run->transitionTo(ExportRunStatus::Ready);
             event(new ExportRunFinished($run->id, $run->team_id));
 

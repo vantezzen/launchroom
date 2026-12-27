@@ -38,14 +38,14 @@ final class EmailChangedNotification extends Notification implements ShouldBeEnc
     {
         if ($this->pending) {
             return (new MailMessage)
-                ->subject('Someone asked to change your launchroom e-mail address')
-                ->line("Someone signed in as {$this->name} asked to move the account to another e-mail address. Nothing changes until the new address is confirmed.")
+                ->subject('Someone asked to change your launchroom email address')
+                ->line("Someone signed in as {$this->name} asked to move the account to another email address. Nothing changes until the new address is confirmed.")
                 ->line('If this wasn’t you, change your password and contact your launchroom instance owner right away.');
         }
 
         return (new MailMessage)
-            ->subject('Your launchroom e-mail address was changed')
-            ->line("The e-mail address of the launchroom account {$this->name} was just changed, and this address no longer signs in.")
+            ->subject('Your launchroom email address was changed')
+            ->line("The email address of the launchroom account {$this->name} was just changed, and this address no longer signs in.")
             ->line('If this wasn’t you, contact your launchroom instance owner right away.');
     }
 }

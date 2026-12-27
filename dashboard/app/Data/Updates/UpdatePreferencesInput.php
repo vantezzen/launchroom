@@ -8,7 +8,7 @@ use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Data;
 
 /**
- * Settings → Updates → "How launchroom updates": the release channel and
+ * Settings → Updates → "Update settings": the release channel and
  * opt-in automatic updates (docs/11 §4).
  */
 final class UpdatePreferencesInput extends Data

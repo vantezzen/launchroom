@@ -60,7 +60,7 @@ final readonly class KeepBucketCopy
             $candidate = array_find($this->eligibility->servers($instance), static fn ($server): bool => $server->id === $target->public_id);
 
             if ($candidate === null) {
-                throw DomainRuleViolation::on('server', "The bucket’s files already live on {$target->name}. Pick another server.");
+                throw DomainRuleViolation::on('server', "The bucket’s files are already on {$target->name}. Pick another server.");
             }
 
             if (! $candidate->eligible) {

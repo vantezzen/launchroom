@@ -180,7 +180,7 @@ function Fact({ label, value }: { label: string; value: string | null }) {
 
 /**
  * What leaves the server (docs/20 §2), in three plain rows. Shown before
- * anything is sent, and again as "What launchroom sent".
+ * anything is sent, and again as "Data sent".
  */
 export function SharingNotice({
     providerLabel,
@@ -254,7 +254,7 @@ function Intro({
                     repository.
                 </p>
             </SheetSection>
-            <SheetSection title="What launchroom sends">
+            <SheetSection title="Data sent to the provider">
                 <SharingNotice
                     providerLabel={panel.providerLabel}
                     model={panel.model}
@@ -280,7 +280,7 @@ function FilesSent({ generation }: { generation: Generation }) {
 
     return (
         <SheetSection
-            title="What launchroom sent"
+            title="Data sent"
             description={`${plural(generation.filesSent.length, 'file')} and a list of ${plural(generation.filesListed, 'path')}. No secrets were included.`}
             control={
                 <Button
@@ -380,7 +380,7 @@ function Verified({
                 )}
             </SheetSection>
             {generation.explanation && (
-                <SheetSection title="What it does">
+                <SheetSection title="Summary">
                     <p className="max-w-[65ch] type-body text-muted-foreground">
                         {generation.explanation}
                     </p>

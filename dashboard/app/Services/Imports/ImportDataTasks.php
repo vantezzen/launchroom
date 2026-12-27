@@ -130,15 +130,15 @@ final readonly class ImportDataTasks
         $server = $placement->server;
 
         if (($item->targetDatabase !== null || $item->path === DataPath::BackupFile || $item->path === DataPath::BackupLink) && ! $server->supportsDaemonFeature(DaemonFeature::ProjectImports)) {
-            throw DomainRuleViolation::on('server', "Update launchroomd on {$server->name} first: this copy needs a newer release there.");
+            throw DomainRuleViolation::on('server', "Update launchroom on {$server->name} first: this copy needs a newer release there.");
         }
 
         if (in_array($item->dumpEngine, ['redis', 'valkey'], true) && ! $server->supportsDaemonFeature(DaemonFeature::RedisImports)) {
-            throw DomainRuleViolation::on('server', "Update launchroomd on {$server->name} first: copying the keys of a Redis or Valkey database needs a newer release there.");
+            throw DomainRuleViolation::on('server', "Update launchroom on {$server->name} first: copying the keys of a Redis or Valkey database needs a newer release there.");
         }
 
         if ($item->profile !== null && ! $server->supportsDaemonFeature(DaemonFeature::SupabaseImports)) {
-            throw DomainRuleViolation::on('server', "Update launchroomd on {$server->name} first: copying a Supabase project needs a newer release there.");
+            throw DomainRuleViolation::on('server', "Update launchroom on {$server->name} first: copying a Supabase project needs a newer release there.");
         }
 
         if ($item->path === DataPath::SameHost) {
@@ -179,8 +179,8 @@ final readonly class ImportDataTasks
     {
         $url = PresignedUrl::get(
             $file->storage,
-            $values->reveal($file->storage->accessKey) ?? throw new LogicException('The backup storage key is missing.'),
-            $values->reveal($file->storage->secretKey) ?? throw new LogicException('The backup storage secret is missing.'),
+            $values->reveal($file->storage->accessKey) ?? throw new LogicException('The backup destination key is missing.'),
+            $values->reveal($file->storage->secretKey) ?? throw new LogicException('The backup destination secret is missing.'),
             $file->objectKey,
             CarbonImmutable::now(),
             config()->integer('launchroom.imports.presign_seconds'),

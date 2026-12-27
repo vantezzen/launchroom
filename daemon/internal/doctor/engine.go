@@ -80,6 +80,8 @@ type Engine interface {
 	Restart(ctx context.Context, c Container) error
 	Stop(ctx context.Context, c Container) error
 	Remove(ctx context.Context, c Container) error
+	// DiskUse is Docker's accounting of its disk; it walks every volume.
+	DiskUse(ctx context.Context) (DiskUse, error)
 	// InspectJSON is the container's inspect document without its
 	// environment (support bundle).
 	InspectJSON(ctx context.Context, c Container) ([]byte, error)
@@ -134,6 +136,9 @@ func (m *Moby) Containers(ctx context.Context, labels ...string) ([]Container, e
 	}
 	out := make([]Container, 0, len(list.Items))
 	for _, s := range list.Items {
+		if s.Labels[names.LabelHelper] == names.HelperVolume {
+			continue // never started, and locked for as long as a copy takes
+		}
 		res, err := m.API.ContainerInspect(ctx, s.ID, client.ContainerInspectOptions{})
 		if err != nil {
 			continue
@@ -223,6 +228,30 @@ func (m *Moby) Stop(ctx context.Context, c Container) error {
 func (m *Moby) Remove(ctx context.Context, c Container) error {
 	_, err := m.API.ContainerRemove(ctx, c.ID, client.ContainerRemoveOptions{})
 	return err
+}
+
+// DiskUse implements Engine.
+func (m *Moby) DiskUse(ctx context.Context) (DiskUse, error) {
+	res, err := m.API.DiskUsage(ctx, client.DiskUsageOptions{Images: true, Volumes: true, BuildCache: true, Verbose: true})
+	if err != nil {
+		return DiskUse{}, err
+	}
+	size := func(n int64) uint64 { return uint64(max(n, 0)) } //nolint:gosec // clamped
+	out := DiskUse{Images: size(res.Images.TotalSize), Reclaimable: size(res.Images.Reclaimable), BuildCache: size(res.BuildCache.TotalSize)}
+	for _, v := range res.Volumes.Items {
+		if v.Labels[names.LabelStorage] != "" {
+			continue // on another disk (checkStorages)
+		}
+		u := VolumeSize{Name: v.Name}
+		if v.Labels[names.LabelManaged] == "true" {
+			u.ID = v.Labels[names.LabelVolume]
+		}
+		if v.UsageData != nil {
+			u.Bytes = size(v.UsageData.Size)
+		}
+		out.Volumes = append(out.Volumes, u)
+	}
+	return out, nil
 }
 
 // InspectJSON implements Engine.

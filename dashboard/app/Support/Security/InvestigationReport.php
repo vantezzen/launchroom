@@ -196,7 +196,7 @@ final class InvestigationReport
                 $out[] = [self::CONCERNING, "A process runs a file added after the container started{$where}: {$program}.", null];
                 $unexpected++;
             } elseif (in_array('shell', $flags, true) && ! self::explained($in)) {
-                $out[] = [self::NOTABLE, 'A shell runs that no launchroom console explains'.$where.': '.basename($program)." (PID {$process['pid']})".($parent !== null ? ' started by '.basename($parent) : '').'.', null];
+                $out[] = [self::NOTABLE, 'A shell is running that wasn’t started from a launchroom console'.$where.': '.basename($program)." (PID {$process['pid']})".($parent !== null ? ' started by '.basename($parent) : '').'.', null];
                 $unexpected++;
             } elseif (in_array('network_tool', $flags, true)) {
                 $out[] = [self::NOTABLE, "A network tool runs{$where}: ".basename($program)." (PID {$process['pid']}).", null];
@@ -373,7 +373,7 @@ final class InvestigationReport
         if ($checked) {
             $out[] = match (true) {
                 $concerning > 0 => "Checked the container: {$concerning} concerning ".($concerning === 1 ? 'finding' : 'findings').'.',
-                $notable > 0 => "Checked the container: {$notable} ".($notable === 1 ? 'thing' : 'things').' worth a look.',
+                $notable > 0 => "Checked the container: {$notable} ".($notable === 1 ? 'thing' : 'things').' to review.',
                 default => 'Checked the container: nothing unusual.',
             };
         } elseif ($partial) {

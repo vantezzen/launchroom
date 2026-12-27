@@ -18,13 +18,13 @@ export type ScopeRow = {
 };
 
 /**
- * "What launchroom can do with it" for a token step (docs/notes 04 §2):
+ * "Permissions" of a token step (docs/notes 04 §2):
  * a recessed box of read-only rows, each a verb phrase and one line, then
  * one sentence of what never happens. A scope the token lacks fails in
  * place, on its own row, with an amber ⚠ and the fix.
  */
 export function ScopeRows({
-    title = 'What launchroom can do with it',
+    title = 'Permissions',
     rows,
     footnote,
     className,

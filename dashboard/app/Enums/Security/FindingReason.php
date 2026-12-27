@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Enums\Security;
 
 /**
- * Why an entry is "Worth knowing" and not "Action needed" (docs/22 §5.4):
+ * Why an entry is listed under "Other findings" and not "Action needed" (docs/22 §5.4):
  * the first rule that kept it from the higher level. Values are stored in
  * `security_findings.reasons`: never rename them.
  */

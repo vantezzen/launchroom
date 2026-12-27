@@ -131,7 +131,7 @@ async function prepareDatabase(
 /**
  * The import sheet (docs/14 §12.6): 1 Source (a file, uploaded right
  * away and resumable, or a connection URL with a check), 2 Target (what is
- * there now, replace or not, which services stop), 3 What will happen,
+ * there now, replace or not, which services stop), 3 Steps,
  * with typed confirmation when data is replaced.
  */
 export function ImportSheet({
@@ -839,7 +839,7 @@ export function ImportSheet({
 
                         {isVolume && !empty && (
                             <OptionCards
-                                label="What happens to the files there"
+                                label="Existing files"
                                 value={replace}
                                 onChange={setReplace}
                                 options={[
@@ -861,7 +861,7 @@ export function ImportSheet({
 
                         {!isVolume && mustChoose && (
                             <OptionCards
-                                label="It isn’t empty"
+                                label="Existing data"
                                 value={replace}
                                 onChange={setReplace}
                                 options={[
@@ -986,7 +986,7 @@ export function ImportSheet({
                 )}
             </SheetSection>
 
-            <SheetSection title="What will happen">
+            <SheetSection title="Steps">
                 <ol className="flex flex-col gap-2">
                     {steps.map((step, index) => (
                         <li

@@ -30,6 +30,17 @@ type NodeState struct {
 	Networks []NetworkSpec `json:"networks" jsonschema:"maxItems=1024"`
 	// Volumes are named, launchroom-labelled volumes on this server.
 	Volumes []VolumeSpec `json:"volumes" jsonschema:"maxItems=1024"`
+	// Storages are the extra disks and network shares of this server that
+	// volumes live on (D170, daemon feature "storage"). A storage stays
+	// listed while a volume or a deletion names it. Omitted: none.
+	Storages []StorageSpec `json:"storages,omitzero" jsonschema:"nullable,maxItems=32" lr:"feature=storage"`
+	// GoneServers are servers that were removed or replaced and may have left
+	// a claim on a storage of this server. Their claims don't count.
+	GoneServers []ServerID `json:"goneServers,omitzero" jsonschema:"nullable,maxItems=256" lr:"feature=storageClaims"`
+	// TakenOver are database volumes a person moved to another server while
+	// this one didn't answer (docs/03 §14). This server ends what still runs
+	// on them. A volume can't be here and in volumes.
+	TakenOver []VolumeTakeover `json:"takenOver,omitzero" jsonschema:"nullable,maxItems=256" lr:"feature=storageClaims"`
 	// Workloads are the app containers to run.
 	Workloads []WorkloadSpec `json:"workloads" jsonschema:"maxItems=1024"`
 	// Ambassadors forward network-local aliases to services on other servers (docs/05 §3).
@@ -64,9 +75,10 @@ type NodeState struct {
 
 // VolumeDeletion is one explicit volume deletion request. launchroomd deletes
 // the volume only if it is launchroom-managed for this server, its labels carry
-// exactly this volume id, service and environment, it is not declared in this
-// NodeState and no container uses it. The outcome is reported in
-// Report.volumeDeletions.
+// this volume id, service and environment, it is not declared in this NodeState
+// and no container uses it. A volume created before its workload carries neither
+// a service nor an environment: then the id decides. On a storage its folder is deleted first.
+// The outcome is reported in Report.volumeDeletions.
 type VolumeDeletion struct {
 	ID          VolumeID      `json:"id"`
 	Name        HostName      `json:"name"`
@@ -74,6 +86,11 @@ type VolumeDeletion struct {
 	Environment EnvironmentID `json:"environment"`
 	// RequestedAt is when the dashboard decided to delete it (retention elapsed, final backup taken or confirmed).
 	RequestedAt time.Time `json:"requestedAt"`
+	// Storage is the storage the volume's folder is on (feature "storage").
+	Storage StorageID `json:"storage,omitzero" lr:"feature=storage"`
+	// Copy marks the old copy a move left behind: the volume itself is still
+	// declared, under another name (feature "storage").
+	Copy bool `json:"copy,omitzero" lr:"feature=storage"`
 }
 
 // SystemSpec configures launchroom's system containers. Their container specs
@@ -98,6 +115,28 @@ type SystemSpec struct {
 	// the control-plane host) or the fallback notifier (role peer). Omitted
 	// when off (daemon feature "watchdog").
 	Watchdog *WatchdogSpec `json:"watchdog,omitzero" jsonschema:"nullable" lr:"feature=watchdog"`
+}
+
+// Volume finds a declared volume by its id: its name and storage are where
+// the data is now (docs/03 §14). An old copy of a moved volume carries the
+// same id on its label and is never what a caller wants.
+func (s *NodeState) Volume(id VolumeID) (VolumeSpec, bool) {
+	for _, v := range s.Volumes {
+		if v.ID == id {
+			return v, true
+		}
+	}
+	return VolumeSpec{}, false
+}
+
+// Storage finds a declared storage (nil: none, and for Docker's own disk).
+func (s *NodeState) Storage(id StorageID) *StorageSpec {
+	for i := range s.Storages {
+		if s.Storages[i].ID == id {
+			return &s.Storages[i]
+		}
+	}
+	return nil
 }
 
 // Workload returns the workload with id (nil: not in this document).
@@ -195,6 +234,14 @@ type VolumeSpec struct {
 	// daemon feature sharedVolumes, D73). Without it every workload that
 	// mounts the volume must belong to one service. Never across environments.
 	Service ServiceID `json:"service,omitzero" lr:"feature=sharedVolumes"`
+	// Storage puts the volume into the folder launchroom/<name> of this
+	// storage (NodeState.storages, daemon feature "storage", D170). Without
+	// it the volume is on Docker's own disk, exactly as before.
+	Storage StorageID `json:"storage,omitzero" lr:"feature=storage"`
+	// Claim says that this server uses the volume, for storages other
+	// servers can reach. launchroomd writes it to the storage and starts
+	// nothing on the volume while another server's claim is in the way.
+	Claim *VolumeClaim `json:"claim,omitzero" jsonschema:"nullable" lr:"feature=storageClaims"`
 }
 
 // WorkloadSpec is one app container (one replica of one service in one deployment).
@@ -728,6 +775,7 @@ func (s *NodeState) Validate() error {
 	unique(&e, "networks.name", netNames)
 	unique(&e, "networks.subnet", subnets)
 
+	storages := validateStorages(&e, s.Storages)
 	vols := make(map[VolumeID]bool, len(s.Volumes))
 	checkCount(&e, "volumes", len(s.Volumes), 0, maxListItems)
 	volNames := make([]HostName, 0, len(s.Volumes))
@@ -738,6 +786,15 @@ func (s *NodeState) Validate() error {
 		if v.Service != "" {
 			e.check(p+".service", v.Service)
 		}
+		if v.Storage != "" && !storages[v.Storage] {
+			e.addf(p+".storage", "references unknown storage %s", v.Storage)
+		}
+		if v.Claim != nil {
+			v.Claim.validate(&e, p+".claim", s.ServerID)
+			if v.Storage == "" {
+				e.addf(p+".claim", "needs a storage")
+			}
+		}
 		if vols[v.ID] {
 			e.addf(p+".id", "duplicate volume id %s", v.ID)
 		}
@@ -745,6 +802,16 @@ func (s *NodeState) Validate() error {
 		volNames = append(volNames, v.Name)
 	}
 	unique(&e, "volumes.name", volNames)
+	checkCount(&e, "goneServers", len(s.GoneServers), 0, MaxGoneServers)
+	for i, id := range s.GoneServers {
+		e.check(idx("goneServers", i), id)
+		if id == s.ServerID {
+			e.addf(idx("goneServers", i), "is this server")
+		}
+	}
+	unique(&e, "goneServers", s.GoneServers)
+	s.validateTakenOver(&e, vols, storages)
+	s.validateSharedClaims(&e)
 
 	checkCount(&e, "workloads", len(s.Workloads), 0, maxListItems)
 	wlIDs := make([]WorkloadID, 0, len(s.Workloads))
@@ -856,10 +923,16 @@ func (s *NodeState) Validate() error {
 		if d.RequestedAt.IsZero() {
 			e.addf(p+".requestedAt", "is required")
 		}
-		if vols[d.ID] || declaredNames[d.Name] {
+		if (vols[d.ID] && !d.Copy) || declaredNames[d.Name] {
 			e.addf(p, "volume %s is still declared in volumes", d.ID)
 		}
-		delIDs = append(delIDs, d.ID)
+		if d.Storage != "" && !storages[d.Storage] {
+			e.addf(p+".storage", "references unknown storage %s", d.Storage)
+		}
+		// A volume may have several old copies; names stay unique.
+		if !d.Copy {
+			delIDs = append(delIDs, d.ID)
+		}
 		delNames = append(delNames, d.Name)
 	}
 	unique(&e, "deleteVolumes.id", delIDs)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Canvas;
 
 use App\Data\Canvas\NodeStatusData;
+use App\Data\Canvas\WaitingStorage;
 use App\Data\Deployments\ContainerExitData;
 use App\Data\External\ExternalCheckData;
 use App\Data\Hibernation\HibernationWakeData;
@@ -23,6 +24,7 @@ use App\Enums\ServerStatus;
 use App\Enums\ServiceKind;
 use App\Enums\ServiceRemedy;
 use App\Enums\StatusTone;
+use App\Enums\Storage\StorageState;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadIssueKind;
 use App\Enums\WorkloadPhase;
@@ -33,6 +35,7 @@ use App\Models\Placement;
 use App\Models\ServiceInstance;
 use App\Support\Deployments\ExitMeaning;
 use App\Support\External\ExternalCatalog;
+use App\Support\Storage\StorageWords;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -56,8 +59,10 @@ final class NodeStatus
      * @param  iterable<Placement>  $placements  workloads of the active deployment, with their `server`
      * @param  Hold|null  $hold  an import or restore holds it (App\Services\Holds\Holds)
      * @param  HibernationGroup|null  $group  the hibernation group it belongs to on its server (docs/24 §10)
+     * @param  string|null  $moving  a move of its data stopped it or starts it again: "Moving to data-disk" (D170)
+     * @param  WaitingStorage|null  $waiting  its data is on a storage its server can't use now (D170)
      */
-    public static function for(ServiceInstance $instance, ?Deployment $latest, iterable $placements = [], ?Hold $hold = null, ?HibernationGroup $group = null, ?bool $externalConfigured = null): NodeStatusData
+    public static function for(ServiceInstance $instance, ?Deployment $latest, iterable $placements = [], ?Hold $hold = null, ?HibernationGroup $group = null, ?bool $externalConfigured = null, ?string $moving = null, ?WaitingStorage $waiting = null): NodeStatusData
     {
         if ($instance->removed_at !== null) {
             return self::make(NodeStatusReason::RemovalStaged, $instance->removed_at);
@@ -82,12 +87,18 @@ final class NodeStatus
             return self::make(NodeStatusReason::Stopped, $instance->stopped_at, $instance->activeDeployment?->public_id, remedy: $instance->activeDeployment instanceof Deployment ? ServiceRemedy::Start : null);
         }
 
+        // Planned and over in a moment, whatever its containers do meanwhile.
+        if ($moving !== null) {
+            return self::make(NodeStatusReason::Moving, null, $instance->activeDeployment?->public_id, $moving);
+        }
+
         // Out of its servers' desired state until an import or restore ends.
         if ($hold instanceof Hold) {
             return self::make(NodeStatusReason::Paused, null, $instance->activeDeployment?->public_id, 'Paused: '.$hold->reason, $hold->reason);
         }
 
         $active = $instance->activeDeployment;
+        $placements = array_values([...$placements]);
 
         if ($latest instanceof Deployment && (! $active instanceof Deployment || $latest->id !== $active->id)) {
             $status = $latest->status;
@@ -101,7 +112,7 @@ final class NodeStatus
                 return self::make(NodeStatusReason::Queued, $latest->queued_at, $latest->public_id, $latest->waitsForChecks() ? CheckGateState::Waiting->label() : null);
             }
 
-            if ($status === DeploymentStatus::Failed) {
+            if ($status === DeploymentStatus::Failed && ! ($waiting instanceof WaitingStorage && $active instanceof Deployment && self::waits($placements))) {
                 return $active instanceof Deployment
                     ? self::make(NodeStatusReason::LastDeployFailed, $latest->finished_at, $latest->public_id, remedy: ServiceRemedy::RetryDeploy)
                     : self::make(NodeStatusReason::DeployFailed, $latest->finished_at, $latest->public_id, remedy: ServiceRemedy::RetryDeploy);
@@ -144,6 +155,18 @@ final class NodeStatus
             $offline = array_filter($serving, static fn (Placement $placement): bool => $placement->server->status === ServerStatus::Offline);
 
             return self::make(count($offline) === count($serving) ? NodeStatusReason::ServerDown : NodeStatusReason::ServerUnreachable, null, $active->public_id, cause: self::serverCause($serving));
+        }
+
+        // Its failure code says that it waits for the other server (docs/03 §18); without
+        // it, a service that crashed for another reason keeps that reason.
+        $claimed = array_find($reachable, static fn (Placement $placement): bool => $placement->phase === WorkloadPhase::Pending && $placement->last_exit?->failure === WorkloadFailureCode::StorageClaimed);
+
+        if ($claimed instanceof Placement) {
+            return self::make(NodeStatusReason::WaitingForStorage, $claimed->phase_changed_at ?? $claimed->observed_at, $active->public_id, 'Waiting for '.($waiting->claimedBy ?? 'another server'), $claimed->last_exit?->message, 'another server still uses its data', storageId: $waiting?->id);
+        }
+
+        if ($waiting instanceof WaitingStorage && $waiting->claimedBy === null && self::waits($placements)) {
+            return self::waitingFor($waiting, $active);
         }
 
         $hibernation = self::hibernation($reachable, $group, $active);
@@ -192,7 +215,55 @@ final class NodeStatus
                 : self::make(NodeStatusReason::Starting, $starting->created_at, $active->public_id);
         }
 
-        return self::live($instance, $active, $group);
+        return self::onSilentStorage($instance, $active, $waiting) ?? self::live($instance, $active, $group);
+    }
+
+    /**
+     * It runs, but everything it reads or writes on its storage waits or
+     * fails (D170). Still "Running", as its container is, with the storage as
+     * the reason to look. Not for "couldn't be checked", which says nothing
+     * about the data.
+     */
+    private static function onSilentStorage(ServiceInstance $instance, Deployment $active, ?WaitingStorage $storage): ?NodeStatusData
+    {
+        if (! $storage instanceof WaitingStorage || $storage->claimedBy !== null) {
+            return null;
+        }
+
+        $cause = StorageWords::running($storage->state, $storage->name, $storage->network);
+
+        if ($cause === null) {
+            return null;
+        }
+
+        $reason = $instance->service->kind->isWeb() ? NodeStatusReason::Live : NodeStatusReason::Running;
+
+        return new NodeStatusData(StatusTone::Warning, $reason, $reason->label(), null, $active->public_id, StorageWords::stateHint($storage->state, $storage->server, $storage->network), $cause, storageId: $storage->id);
+    }
+
+    /**
+     * Whether some workload on a server that reports doesn't run.
+     *
+     * @param  list<Placement>  $placements
+     */
+    private static function waits(array $placements): bool
+    {
+        return array_any($placements, static fn (Placement $placement): bool => $placement->role === WorkloadRole::Serving
+            && ! $placement->server->status->isDown()
+            && ! in_array($placement->phase, [...WorkloadPhase::serving(), WorkloadPhase::Hibernating], true));
+    }
+
+    private static function waitingFor(WaitingStorage $storage, Deployment $active): NodeStatusData
+    {
+        $detail = implode('. ', array_filter([StorageWords::state($storage->state, $storage->name, $storage->server, $storage->network), StorageWords::stateHint($storage->state, $storage->server, $storage->network)]));
+        $cause = match ($storage->state) {
+            StorageState::Missing, StorageState::Ready => $storage->network ? 'it doesn’t answer' : 'it isn’t connected',
+            StorageState::Mismatch => $storage->network ? 'another storage answers in its place' : 'another disk is in its place',
+            StorageState::ReadOnly => 'it can’t be written to',
+            StorageState::Error => 'it couldn’t be checked',
+        };
+
+        return self::make(NodeStatusReason::WaitingForStorage, null, $active->public_id, "Waiting for {$storage->name}", $detail, $cause, storageId: $storage->id);
     }
 
     /**
@@ -351,7 +422,7 @@ final class NodeStatus
         return match ($worst->state) {
             StatusTone::Failed => self::make(NodeStatusReason::ServicesFailed, label: $count === 1 ? '1 service failed' : "{$count} services failed"),
             StatusTone::Warning => self::make(NodeStatusReason::ServicesNeedAttention, label: $count === 1 ? '1 service needs attention' : "{$count} services need attention"),
-            StatusTone::Progress => self::make(NodeStatusReason::Deploying),
+            StatusTone::Progress => array_all($statuses, static fn (NodeStatusData $status): bool => $status->state !== StatusTone::Progress || $status->reason === NodeStatusReason::Moving) ? self::make(NodeStatusReason::Moving, label: 'Moving data') : self::make(NodeStatusReason::Deploying),
             // Hibernating services wake on the next request: they don't make an environment partly running.
             StatusTone::Active => $total === $count + $hibernating ? self::make(NodeStatusReason::Live) : self::make(NodeStatusReason::PartlyRunning, label: "{$count} of {$total} running"),
             // Stopped on purpose is not "Not deployed".
@@ -400,8 +471,8 @@ final class NodeStatus
         return self::make(NodeStatusReason::External, $check?->state === ExternalCheckState::Passed ? $since : null, label: $at === null ? null : 'At '.$at, detail: $check?->message);
     }
 
-    private static function make(NodeStatusReason $reason, ?CarbonInterface $since = null, ?string $deploymentId = null, ?string $label = null, ?string $detail = null, ?string $cause = null, ?ServiceRemedy $remedy = null): NodeStatusData
+    private static function make(NodeStatusReason $reason, ?CarbonInterface $since = null, ?string $deploymentId = null, ?string $label = null, ?string $detail = null, ?string $cause = null, ?ServiceRemedy $remedy = null, ?string $storageId = null): NodeStatusData
     {
-        return new NodeStatusData($reason->tone(), $reason, $label ?? $reason->label(), $since, $deploymentId, $detail, $cause, $remedy);
+        return new NodeStatusData($reason->tone(), $reason, $label ?? $reason->label(), $since, $deploymentId, $detail, $cause, $remedy, $storageId);
     }
 }

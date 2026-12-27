@@ -29,7 +29,7 @@ final class FakeHeadscale
     /** @var array<string, array{id: string, key: string, tags: list<string>, expired: bool, expiration: string}> */
     public array $preAuthKeys = [];
 
-    /** @var array<string, array{id: string, name: string, ipAddresses: list<string>, tags: list<string>, online: bool, preAuthKey?: array{id: string}}> */
+    /** @var array<string, array{id: string, name: string, ipAddresses: list<string>, tags: list<string>, online: bool, expiry?: string, preAuthKey?: array{id: string}}> */
     public array $nodes = [];
 
     public ?string $policy = null;

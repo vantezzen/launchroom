@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1\Tasks;
 
 use App\Data\Protocol\V1\Resources;
+use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
 
 /**
@@ -29,10 +30,17 @@ final class VerifyRestoreSpec extends TaskSpec
         public ?array $walTags = null,
         public ?string $databaseUser = null,
         public ?string $databaseName = null,
+        /** Where the restored data goes for the check; null: Docker's built-in disk (D170). */
+        public ?string $storage = null,
     ) {}
 
     public function type(): DaemonTaskType
     {
         return DaemonTaskType::VerifyRestore;
+    }
+
+    public function requiredFeatures(): array
+    {
+        return $this->storage === null ? [] : [DaemonFeature::Storage];
     }
 }

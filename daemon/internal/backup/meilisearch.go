@@ -407,7 +407,11 @@ func (e *Engine) meiliLoad(ctx context.Context, wl state.WorkloadID, src io.Read
 	if len(c.Volumes) != 1 {
 		return meiliLoaded{}, fmt.Errorf("backup: workload %s has %d volumes; a meilisearch service has one", wl, len(c.Volumes))
 	}
-	vol, dbPath, tag := c.Volumes[0], meiliDBPathOf(env), randomSuffix()
+	vol, err := e.containerVolume(ctx, *c)
+	if err != nil {
+		return meiliLoaded{}, err
+	}
+	dbPath, tag := meiliDBPathOf(env), randomSuffix()
 	dump, newDB, previous := meiliWork+"/load-"+tag+".dump", meiliWork+"/load-"+tag+"/data.ms", meiliWork+"/previous-"+tag
 	e.sweepThrowaways(ctx, helperLoad)
 
@@ -472,9 +476,9 @@ func (e *Engine) meiliLoad(ctx context.Context, wl state.WorkloadID, src io.Read
 
 // meiliImport runs the import throwaway: Meilisearch imports dump into
 // newDB at start and answers once it is done.
-func (e *Engine) meiliImport(ctx context.Context, image state.ImageRef, vol, dump, newDB string, res state.Resources, logf Logf) (meiliStats, error) {
+func (e *Engine) meiliImport(ctx context.Context, image state.ImageRef, vol docker.Volume, dump, newDB string, res state.Resources, logf Logf) (meiliStats, error) {
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: helperLoad, image: image, volume: vol, mountPath: meiliData, entrypoint: []string{"/bin/meilisearch"},
+		purpose: helperLoad, image: image, volume: &vol, mountPath: meiliData, entrypoint: []string{"/bin/meilisearch"},
 		env: meiliImportEnv(dump, newDB), resources: res, stopSignal: state.SignalInt, noCaps: true,
 	})
 	if err != nil {
@@ -498,7 +502,7 @@ func (e *Engine) meiliImport(ctx context.Context, image state.ImageRef, vol, dum
 
 // meiliSwap puts the new database in place of the workload's (the current
 // one is moved aside and removed with the working folder).
-func (e *Engine) meiliSwap(ctx context.Context, image state.ImageRef, vol, dbPath, newDB, previous string) error {
+func (e *Engine) meiliSwap(ctx context.Context, image state.ImageRef, vol docker.Volume, dbPath, newDB, previous string) error {
 	id, err := e.meiliShell(ctx, image, vol)
 	if err != nil {
 		return err
@@ -533,7 +537,7 @@ func (e *Engine) meiliSwap(ctx context.Context, image state.ImageRef, vol, dbPat
 }
 
 // meiliClean removes the working folder after a failed load.
-func (e *Engine) meiliClean(ctx context.Context, image state.ImageRef, vol string) {
+func (e *Engine) meiliClean(ctx context.Context, image state.ImageRef, vol docker.Volume) {
 	id, err := e.meiliShell(ctx, image, vol)
 	if err != nil {
 		return
@@ -544,9 +548,9 @@ func (e *Engine) meiliClean(ctx context.Context, image state.ImageRef, vol strin
 
 // meiliShell starts a throwaway of the image that only sleeps, with the
 // volume mounted, for fixed file operations through exec.
-func (e *Engine) meiliShell(ctx context.Context, image state.ImageRef, vol string) (string, error) {
+func (e *Engine) meiliShell(ctx context.Context, image state.ImageRef, vol docker.Volume) (string, error) {
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: helperLoad, image: image, volume: vol, mountPath: meiliData, entrypoint: []string{"sleep"}, cmd: []string{"900"},
+		purpose: helperLoad, image: image, volume: &vol, mountPath: meiliData, entrypoint: []string{"sleep"}, cmd: []string{"900"},
 		resources: state.Resources{CPUs: 0.5, MemoryMB: 128, Pids: 64}, noCaps: true,
 	})
 	if err != nil {
@@ -665,14 +669,14 @@ func (e *Engine) restoreMeili(wl state.WorkloadID, logf Logf) func(ctx context.C
 
 // verifyMeili imports the snapshot's dump into a throwaway Meilisearch on
 // a fresh volume (its own --import-dump, no network) and counts what it holds.
-func (e *Engine) verifyMeili(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol string, v *verifier, logf Logf) error {
+func (e *Engine) verifyMeili(ctx context.Context, r *repo, spec *state.VerifyRestoreSpec, snap resticSnapshot, vol docker.Volume, v *verifier, logf Logf) error {
 	size, err := r.fileSize(ctx, snap.ID, MeilisearchFile)
 	if err != nil {
 		return err
 	}
 	dump := meiliWork + "/verify.dump"
 	id, err := e.createThrowaway(ctx, throwaway{
-		purpose: helperVerify, image: spec.Image, volume: vol, mountPath: meiliData, entrypoint: []string{"/bin/meilisearch"},
+		purpose: helperVerify, image: spec.Image, volume: &vol, mountPath: meiliData, entrypoint: []string{"/bin/meilisearch"},
 		env: meiliImportEnv(dump, meiliDBPath), resources: spec.Resources, stopSignal: state.SignalInt, noCaps: true,
 	})
 	if err != nil {

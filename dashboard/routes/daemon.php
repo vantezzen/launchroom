@@ -14,6 +14,7 @@ use App\Http\Controllers\Daemon\ReportController;
 use App\Http\Controllers\Daemon\StateController;
 use App\Http\Controllers\Daemon\TaskHeartbeatController;
 use App\Http\Controllers\Daemon\TransferChunkController;
+use App\Http\Controllers\Daemon\TransferStreamController;
 use App\Http\Middleware\AuthenticateDaemon;
 use App\Http\Middleware\NegotiateProtocolVersion;
 use App\Http\Middleware\SignResponse;
@@ -67,4 +68,7 @@ Route::middleware([SignResponse::class, AuthenticateDaemon::class, NegotiateProt
     ->group(function (): void {
         Route::get('transfers/{transfer}/chunks/{index}', [TransferChunkController::class, 'show'])->name('daemon.transfers.chunks.show');
         Route::put('transfers/{transfer}/chunks/{index}', [TransferChunkController::class, 'store'])->name('daemon.transfers.chunks.store');
+        // Files that go to another server while they arrive (D170, docs/14 §13.5).
+        Route::get('transfers/{transfer}/stream', [TransferStreamController::class, 'show'])->name('daemon.transfers.stream');
+        Route::post('transfers/{transfer}/ack', [TransferStreamController::class, 'ack'])->name('daemon.transfers.ack');
     });

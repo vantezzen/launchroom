@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/vantezzen/launchroom/daemon/internal/identity"
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/publicip"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -167,6 +168,10 @@ const (
 	// private-network link measurements (docs/05 §2.1). Off, launchroomd
 	// neither listens on the probe port nor measures, whatever the NodeState says.
 	EnvLinkProbe = "LR_LINK_PROBE"
+	// EnvStorageLoopDisks is a folder (development only): the disks of this
+	// server are then only the loop disks whose files lie in it. A released
+	// launchroomd ignores it.
+	EnvStorageLoopDisks = "LR_STORAGE_LOOP_DISKS"
 	// EnvControlPlaneFollow is "on" (default) or "off": whether launchroomd
 	// may move to the dashboard's canonical origin from the signed NodeState
 	// (system.controlPlane, docs/03 §4.2). Off, it only ever talks to
@@ -285,6 +290,8 @@ type Config struct {
 	HostOS state.HostOS
 	// HostModel is $LR_HOST_MODEL as given (sanitized where it is used).
 	HostModel string
+	// StorageLoopDisks is LR_STORAGE_LOOP_DISKS (dev only).
+	StorageLoopDisks string
 	// LinkProbeOff is the local kill switch for link measurements (LR_LINK_PROBE=off).
 	LinkProbeOff bool
 	// ControlPlaneFollowOff refuses system.controlPlane (LR_CONTROL_PLANE_FOLLOW=off).
@@ -454,6 +461,12 @@ func loadSwitches(cfg *Config, get func(string) string) []error {
 	cfg.PublicIPDetectOff = !on(EnvPublicIPDetect)
 	cfg.DataTransfers = on(EnvDataTransfers)
 	cfg.HibernationOff = !on(EnvHibernation)
+	if dir := get(EnvStorageLoopDisks); dir != "" {
+		if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || dir == "/" {
+			errs = append(errs, fmt.Errorf("config: %s is an absolute folder", EnvStorageLoopDisks))
+		}
+		cfg.StorageLoopDisks = dir
+	}
 	return errs
 }
 
@@ -528,8 +541,8 @@ func parseSystemImageDigests(v string) (map[string][]string, error) {
 			continue
 		}
 		comp, digest, ok := strings.Cut(item, "=")
-		if !ok || (comp != "caddy" && comp != "buildkit") || !reDigest.MatchString(digest) {
-			return nil, fmt.Errorf("config: %s must be a comma-separated list of caddy=sha256:<64 hex> or buildkit=sha256:<64 hex>, got %q", EnvSystemImageDigests, item)
+		if !ok || (comp != "caddy" && comp != "buildkit" && comp != names.SystemStorage) || !reDigest.MatchString(digest) {
+			return nil, fmt.Errorf("config: %s must be a comma-separated list of caddy=, buildkit= or storage=sha256:<64 hex>, got %q", EnvSystemImageDigests, item)
 		}
 		if out == nil {
 			out = map[string][]string{}

@@ -30,6 +30,7 @@ enum AuditAction: string
     case MeshEnabled = 'instance.mesh_enabled';
     case MeshOwnTailscaleConfigured = 'instance.mesh_own_tailscale_configured';
     case MeshNodeRemoved = 'server.mesh_node_removed';
+    case MeshRejoinStarted = 'server.mesh_rejoin_started';
     case ProjectCreated = 'project.created';
     case ProjectImported = 'project.imported';
     case ProjectDeleted = 'project.deleted';
@@ -109,6 +110,9 @@ enum AuditAction: string
     case DatabaseUpgradeCancelled = 'database.upgrade_cancelled';
     case DatabaseUpgradeRolledBack = 'database.upgrade_rolled_back';
     case DatabaseUpgradeKept = 'database.upgrade_kept';
+    // Cleaning up a database's tables (D169); meta maintenance (vacuum, vacuum_full) and table.
+    case DatabaseMaintenanceStarted = 'database.maintenance_started';
+    case DatabaseMaintenanceCancelled = 'database.maintenance_cancelled';
     case RestoreSwapped = 'backup.restore_swapped';
     case BackupVolumeUpdated = 'backup.volume_updated';
     case FinalBackupSkipped = 'backup.final_backup_skipped';
@@ -126,6 +130,36 @@ enum AuditAction: string
     case ServiceStorageMoved = 'service.storage_moved';
     /** The provider's keys or the previews choice of a Bucket service changed (D150); meta what, never keys. */
     case ServiceStorageChanged = 'service.storage_changed';
+    // Extra disks and network shares (D170); meta names the server, and for a format the disk's model, size and serial.
+    case StorageCreated = 'storage.created';
+    case StorageFormatted = 'storage.formatted';
+    case StorageAdopted = 'storage.adopted';
+    case StorageRenamed = 'storage.renamed';
+    case StorageTested = 'storage.tested';
+    case StorageDetached = 'storage.detached';
+    case StorageAttached = 'storage.attached';
+    case StorageRemoved = 'storage.removed';
+    case StorageSharedConfirmed = 'storage.shared_confirmed';
+    case StorageTakeoverConfirmed = 'storage.takeover_confirmed';
+    /** The old server still ran a database that was taken over; launchroom stopped it there. */
+    case StorageTakenOverStopped = 'storage.taken_over_stopped';
+    case StorageTakeoverClosed = 'storage.takeover_closed';
+    /** Several servers may use one volume; whoever turned it on was warned. */
+    case VolumeSharedAcrossServers = 'volume.shared_across_servers';
+    case VolumeKeptOnOneServer = 'volume.kept_on_one_server';
+    case StorageCopyDeleted = 'storage.copy_deleted';
+    case StorageNetworkAdded = 'storage.network_added';
+    case StorageAddressChanged = 'storage.address_changed';
+    case StoragePublicConfirmed = 'storage.public_confirmed';
+    case StorageServerDisconnected = 'storage.server_disconnected';
+    // A service's data moving between a server's disks (D170); meta from, to, bytes and downtime.
+    case ServiceDataMoveStarted = 'service.data_move_started';
+    case ServiceDataMoveCancelled = 'service.data_move_cancelled';
+    /** Someone agreed to a longer downtime than the dialog said; meta downtimeSeconds. */
+    case ServiceDataMoveDowntimeAccepted = 'service.data_move_downtime_accepted';
+    case ServiceDataMoveFinished = 'service.data_move_finished';
+    case ServiceDataMoveFailed = 'service.data_move_failed';
+    case ServiceDataMoveReverted = 'service.data_move_reverted';
     /** A Bucket service keeps a standby copy on another server (D160); meta environment, server. */
     case ServiceBucketCopyAdded = 'service.bucket_copy_added';
     /** A Bucket service's standby copy was removed (D160); meta environment, server. */
@@ -153,6 +187,7 @@ enum AuditAction: string
     case ServiceHibernated = 'service.hibernated';
     case ServerReplaced = 'server.replaced';
     case RecoveryFinished = 'instance.recovery_finished';
+    case RecoveryDataChosen = 'recovery.data_chosen';
     case RecoveryPassphraseSet = 'backup.recovery_passphrase_set';
     case RecoveryKitDownloaded = 'backup.recovery_kit_downloaded';
     case RecoveryKitConfirmed = 'backup.recovery_kit_confirmed';

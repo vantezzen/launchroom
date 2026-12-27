@@ -116,7 +116,7 @@ test('unknown failures and code errors are not explained', function (FailureCont
 test('every catalogue entry is covered and copy never says agent or daemon', function (): void {
     expect(FailureCatalogue::keys())->toBe([
         'missing_secret', 'short_gap', 'not_enough_memory', 'no_runtime_server', 'no_eligible_server', 'volume_server_unavailable', 'previous_not_stopped',
-        'python_server_missing', 'command_not_found', 'not_executable', 'wrong_platform', 'mount_failed', 'invalid_user', 'image_not_found', 'image_unauthorized', 'image_rate_limited', 'image_network', 'no_space', 'host_not_allowed',
+        'python_server_missing', 'command_not_found', 'not_executable', 'wrong_platform', 'mount_failed', 'storage_missing', 'storage_mismatch', 'storage_claimed', 'invalid_user', 'image_not_found', 'image_unauthorized', 'image_rate_limited', 'image_network', 'no_space', 'host_not_allowed',
         'toolchain_version', 'app_in_subfolder', 'cannot_plan', 'buildkit_userns', 'buildkit_oom', 'buildkit_unavailable', 'no_start_command', 'port_mismatch', 'port_loopback', 'no_port', 'out_of_memory_build',
         'out_of_memory', 'jvm_out_of_memory', 'killed', 'crashed_signal', 'rails_master_key', 'rails_server_running', 'django_disallowed_host', 'rails_blocked_host', 'csrf_origin', 'phoenix_check_origin', 'user_switch', 'volume_permission', 'port_in_use', 'database_unreachable', 'module_not_found', 'gunicorn_timeout', 'disk_full_runtime',
         'pnpm_lockfile', 'npm_lockfile', 'yarn_lockfile', 'php_extension', 'native_module',

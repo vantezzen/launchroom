@@ -27,5 +27,7 @@ final class TaskHeartbeat extends Data
         public string|Optional $progress = new Optional,
         /** Running access tasks (docs/03 §12.1). */
         public AccessStatus|null|Optional $access = new Optional,
+        /** Running volume_copy tasks (D170). */
+        public CopyProgress|null|Optional $copy = new Optional,
     ) {}
 }

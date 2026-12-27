@@ -24,6 +24,8 @@ import (
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
+	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 )
 
 // Fake is an in-memory Docker daemon.
@@ -64,6 +66,8 @@ type Fake struct {
 	OnCreate func(docker.ContainerCreate)
 	// Stats are returned by ContainerStats per container id (missing: an error).
 	Stats map[string]docker.ContainerStats
+	// Own are launchroom's own compose containers (stats from Stats by id).
+	Own []docker.OwnContainer
 	// ImageLabels are an image's own labels, merged into the labels of
 	// containers created from it (like Docker).
 	ImageLabels map[string]map[string]string
@@ -74,6 +78,13 @@ type Fake struct {
 	// StartErr makes StartContainer fail for a container name (the container
 	// stays created with State.Error set, like Docker).
 	StartErr map[string]error
+
+	// Before runs before a start, stop, remove or inspect of a container
+	// (without the lock); an error is the call's answer. It may block, like
+	// Docker does while a network storage doesn't answer.
+	Before func(ctx context.Context, op, id string) error
+	// NoAnswer are the containers ListContainers says nothing more about, by id.
+	NoAnswer map[string]bool
 
 	waiters map[string][]chan docker.ExitResult
 	roots   map[string]*VolumeRoot
@@ -182,6 +193,13 @@ func (f *Fake) Update(id string, fn func(c *docker.Container)) {
 
 func (f *Fake) owned(labels map[string]string) bool { return docker.IsManaged(labels, f.ServerID) }
 
+func (f *Fake) before(ctx context.Context, op, id string) error {
+	if f.Before == nil {
+		return nil
+	}
+	return f.Before(ctx, op, id)
+}
+
 func (f *Fake) get(id string) (*entry, error) {
 	e, ok := f.containers[id]
 	if !ok {
@@ -213,6 +231,26 @@ func (f *Fake) ContainerStats(_ context.Context, id string) (docker.ContainerSta
 	s, ok := f.Stats[id]
 	if !ok {
 		return docker.ContainerStats{}, fmt.Errorf("container %s: no stats", id)
+	}
+	return s, nil
+}
+
+var _ docker.OwnOps = (*Fake)(nil)
+
+// OwnContainers implements docker.OwnOps.
+func (f *Fake) OwnContainers(context.Context) ([]docker.OwnContainer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.Own), nil
+}
+
+// OwnContainerStats implements docker.OwnOps.
+func (f *Fake) OwnContainerStats(_ context.Context, c docker.OwnContainer) (docker.ContainerStats, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.Stats[c.ID]
+	if !ok {
+		return docker.ContainerStats{}, fmt.Errorf("container %s: no stats", c.ID)
 	}
 	return s, nil
 }
@@ -332,7 +370,17 @@ func (f *Fake) ListContainers(_ context.Context, labels map[string]string) ([]do
 			}
 		}
 		if match {
-			out = append(out, clone(e.c))
+			c := clone(e.c)
+			for _, name := range c.Volumes {
+				if v := f.volumes[name]; v != nil {
+					s, err := storagevol.ParseOptions(v.Options)
+					c.Remote = c.Remote || err == nil && s.Kind != state.StorageDisk
+				}
+			}
+			if f.NoAnswer[c.ID] {
+				c = docker.Container{ID: c.ID, Name: c.Name, Image: c.Image, Labels: c.Labels, State: c.State, Created: c.Created, Networks: c.Networks, Volumes: c.Volumes, Remote: true, NoAnswer: true}
+			}
+			out = append(out, c)
 		}
 	}
 	slices.SortFunc(out, func(a, b docker.Container) int { return strings.Compare(a.Name, b.Name) })
@@ -340,7 +388,10 @@ func (f *Fake) ListContainers(_ context.Context, labels map[string]string) ([]do
 }
 
 // InspectContainer implements docker.Client.
-func (f *Fake) InspectContainer(_ context.Context, id string) (docker.Container, error) {
+func (f *Fake) InspectContainer(ctx context.Context, id string) (docker.Container, error) {
+	if err := f.before(ctx, "inspect", id); err != nil {
+		return docker.Container{}, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	e, err := f.get(id)
@@ -453,6 +504,9 @@ func (f *Fake) allocIP(network string) netip.Addr {
 
 // StartContainer implements docker.Client.
 func (f *Fake) StartContainer(ctx context.Context, id string) error {
+	if err := f.before(ctx, "start", id); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	e, err := f.get(id)
 	var nets []string
@@ -496,7 +550,10 @@ func (f *Fake) StartContainer(ctx context.Context, id string) error {
 }
 
 // StopContainer implements docker.Client.
-func (f *Fake) StopContainer(_ context.Context, id string, grace time.Duration) error {
+func (f *Fake) StopContainer(ctx context.Context, id string, grace time.Duration) error {
+	if err := f.before(ctx, "stop", id); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	e, err := f.get(id)
@@ -514,7 +571,10 @@ func (f *Fake) StopContainer(_ context.Context, id string, grace time.Duration) 
 }
 
 // RemoveContainer implements docker.Client.
-func (f *Fake) RemoveContainer(_ context.Context, id string) error {
+func (f *Fake) RemoveContainer(ctx context.Context, id string) error {
+	if err := f.before(ctx, "remove", id); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	e, err := f.get(id)
@@ -643,7 +703,7 @@ func (f *Fake) ListVolumes(context.Context) ([]docker.Volume, error) {
 	var out []docker.Volume
 	for _, v := range f.volumes {
 		if f.owned(v.Labels) {
-			out = append(out, docker.Volume{Name: v.Name, Labels: maps.Clone(v.Labels)})
+			out = append(out, docker.Volume{Name: v.Name, Labels: maps.Clone(v.Labels), Options: maps.Clone(v.Options)})
 		}
 	}
 	slices.SortFunc(out, func(a, b docker.Volume) int { return strings.Compare(a.Name, b.Name) })
@@ -668,9 +728,12 @@ func (f *Fake) CreateVolume(_ context.Context, v docker.VolumeCreate) error {
 		if !f.owned(x.Labels) {
 			return docker.ErrNotManaged
 		}
+		if len(v.Options) > 0 && !maps.Equal(x.Options, v.Options) {
+			return fmt.Errorf("volume %s already exists on another disk", v.Name)
+		}
 		return nil
 	}
-	f.volumes[v.Name] = &docker.Volume{Name: v.Name, Labels: maps.Clone(v.Labels)}
+	f.volumes[v.Name] = &docker.Volume{Name: v.Name, Labels: maps.Clone(v.Labels), Options: maps.Clone(v.Options)}
 	f.record("create-volume %s", v.Name)
 	return nil
 }

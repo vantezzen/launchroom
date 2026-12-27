@@ -32,7 +32,7 @@ export function splitByProduction(groups: FixGroup[]): {
 
 /**
  * The one investigation result worth putting on the card: concerning
- * findings first, then things worth a look, naming the service ("2
+ * findings first, then things to review, naming the service ("2
  * concerning findings in node-hello"). Null when every check came back
  * clean, couldn't run or hasn't run: those stay in the service rows.
  */
@@ -106,7 +106,9 @@ export function verdictOf(investigation: Investigation): Verdict {
     const others = (sentences: string[]) =>
         sentences.length > 0 ? sentences.join(' ') : null;
     const concerning = /(\d[\d,]*) concerning (findings?)/.exec(first);
-    const notable = /(\d[\d,]*) (things?) worth a look/.exec(first);
+    const notable = /(\d[\d,]*) (things?) (?:to review|worth a look)/.exec(
+        first,
+    );
 
     if (concerning) {
         return {
@@ -120,7 +122,7 @@ export function verdictOf(investigation: Investigation): Verdict {
     if (notable) {
         return {
             state: 'warning',
-            title: `${notable[1]} ${notable[2]} worth a look`,
+            title: `${notable[1]} ${notable[2]} to review`,
             detail: others(rest),
             at,
         };
@@ -197,7 +199,7 @@ export function fixVerdict(groups: FixGroup[]): string {
     const n = groups.length;
 
     if (n === 0) {
-        return 'Nothing needs you';
+        return 'No action needed';
     }
 
     return groups.every((g) => g.fixedVersion !== null)
@@ -285,7 +287,7 @@ type AutomaticFixes = App.Data.Security.AutomaticFixesData;
 type AutomaticFix = App.Data.Security.AutomaticFixData;
 
 /**
- * The "Fixed for you" headline and its quiet facts (docs/22 §9.2, D140):
+ * The "Fixed automatically" headline and its quiet facts (docs/22 §9.2, D140):
  * "7 vulnerabilities in 3 services" with "In the last 30 days", then the
  * updates on their way and the ones that didn't go live (with ⚠).
  */

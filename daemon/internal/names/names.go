@@ -6,6 +6,7 @@ package names
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
 	"strings"
@@ -43,6 +44,9 @@ const (
 	// (RoleUpdater); it carries no server label (docs/11 §4).
 	LabelRole       = "launchroom.role"
 	LabelUpdateTask = "launchroom.update-task"
+	// LabelStorage carries the storage id of a volume with driver options
+	// (D170) and of the storage helpers.
+	LabelStorage = "launchroom.storage"
 )
 
 // Label values.
@@ -63,7 +67,17 @@ const (
 	// HelperBrowser marks a site preview's browser container (D166): the
 	// only container that may join BrowserNetwork.
 	HelperBrowser = "browser"
-	RoleUpdater   = "updater"
+	// The storage helpers (D170, docs/09 §6.3): the probe reads a storage
+	// read-only, setup is never started and takes the launchroom folder and
+	// the marker as an upload, format writes a filesystem on one blank disk,
+	// identify reads the superblock of one unmounted disk, data copies,
+	// empties and measures volume folders and runs the speed test.
+	HelperStorageProbe    = "storage-probe"
+	HelperStorageSetup    = "storage-setup"
+	HelperStorageFormat   = "storage-format"
+	HelperStorageIdentify = "storage-identify"
+	HelperStorageData     = "storage-data"
+	RoleUpdater           = "updater"
 )
 
 // System components: NodeState.system keys and LabelSystem values.
@@ -78,6 +92,8 @@ const (
 	SystemAmbassador = "ambassador"
 	// SystemBrowser is the headless browser of site previews (D166).
 	SystemBrowser = "browser"
+	// SystemStorage is the image of the storage helpers (D170).
+	SystemStorage = "storage"
 	// SystemImport marks lr-system-import, the import relay's network
 	// (D142); it has no container of its own.
 	SystemImport = "import"
@@ -97,7 +113,15 @@ const (
 	ForeignReadPrefix  = "lr-xvol-"
 	StaticHelperPrefix = "lr-stat-"
 	BrowserPrefix      = "lr-brw-"
-	UpdaterPrefix      = SystemPrefix + "update-"
+	// StorageVolumePrefix names the volume that stands for a whole storage;
+	// only the probe and setup helpers mount it.
+	StorageVolumePrefix   = "lr-st_"
+	StorageProbePrefix    = "lr-stp-"
+	StorageSetupPrefix    = "lr-sts-"
+	StorageFormatPrefix   = "lr-stf-"
+	StorageIdentifyPrefix = "lr-sti-"
+	StorageDataPrefix     = "lr-std-"
+	UpdaterPrefix         = SystemPrefix + "update-"
 	// LocalImagePrefix is the repository prefix of images launchroomd
 	// imports itself (the volume helper).
 	LocalImagePrefix = "launchroom-local/"
@@ -140,6 +164,14 @@ const (
 	// container; Caddy mounts it read-only at CaddyStaticMount.
 	StaticVolume     = SystemPrefix + "static"
 	CaddyStaticMount = "/srv/launchroom/static"
+	// StorageFolder is launchroom's folder on a storage; a volume's data is
+	// in StorageFolder/<volume name>.
+	StorageFolder = "launchroom"
+	// StorageMount is where the probe and setup helpers mount a whole storage.
+	StorageMount = "/storage"
+	// StorageToolsImage is the repository of the storage helpers' image; the
+	// digest is policy.SystemImageDigests[SystemStorage].
+	StorageToolsImage = "ghcr.io/vantezzen/launchroom-storage-tools"
 )
 
 // The self-update supervisor runs launchroomd's own binary with this
@@ -158,7 +190,18 @@ var (
 	ReForeignRead  = regexp.MustCompile(`^` + ForeignReadPrefix + `[a-f0-9]{12}$`)
 	ReStaticHelper = regexp.MustCompile(`^` + StaticHelperPrefix + `[a-f0-9]{12}$`)
 	ReBrowser      = regexp.MustCompile(`^` + BrowserPrefix + `[a-f0-9]{12}$`)
-	ReUpdater      = regexp.MustCompile(`^` + UpdaterPrefix + `[a-z0-9]{26}$`)
+	// ReServiceVolume and ReStorageVolume are the only names a volume with
+	// driver options may have.
+	ReServiceVolume   = regexp.MustCompile(`^` + VolumePrefix + `[a-f0-9]{16}$`)
+	ReStorageVolume   = regexp.MustCompile(`^` + StorageVolumePrefix + `[a-f0-9]{16}$`)
+	ReStorageProbe    = regexp.MustCompile(`^` + StorageProbePrefix + `[a-f0-9]{12}$`)
+	ReStorageSetup    = regexp.MustCompile(`^` + StorageSetupPrefix + `[a-f0-9]{12}$`)
+	ReStorageFormat   = regexp.MustCompile(`^` + StorageFormatPrefix + `[a-f0-9]{12}$`)
+	ReStorageIdentify = regexp.MustCompile(`^` + StorageIdentifyPrefix + `[a-f0-9]{12}$`)
+	ReStorageData     = regexp.MustCompile(`^` + StorageDataPrefix + `[a-f0-9]{12}$`)
+	// ReStorageServerFile is a server's own file in the launchroom folder.
+	ReStorageServerFile = regexp.MustCompile(`^\.server-[a-f0-9]{16}$`)
+	ReUpdater           = regexp.MustCompile(`^` + UpdaterPrefix + `[a-z0-9]{26}$`)
 )
 
 // Managed reports whether name carries launchroom's prefix.
@@ -195,6 +238,36 @@ func BrowserContainer() string { return BrowserPrefix + randomHex(6) }
 
 // AccessHelper returns a fresh access helper container name.
 func AccessHelper() string { return AccessHelperPrefix + randomHex(6) }
+
+// StorageVolume is the Docker volume that stands for a whole storage.
+func StorageVolume(id state.StorageID) string { return StorageVolumePrefix + hash16(string(id)) }
+
+// StorageThrowaway is a throwaway volume on a storage for one purpose: one
+// name per storage and purpose, so repeated work reuses one empty folder.
+func StorageThrowaway(id state.StorageID, purpose string) string {
+	return VolumePrefix + hash16(purpose+":"+string(id))
+}
+
+// StorageServerFile is the file a server keeps for itself next to a
+// storage's marker.
+func StorageServerFile(id state.ServerID) string { return ".server-" + hash16(string(id)) }
+
+// StorageSubpath is a volume's folder on its storage, the only subpath a
+// container may mount.
+func StorageSubpath(volume string) string { return StorageFolder + "/" + volume }
+
+// StorageHelper returns a fresh name with one of the storage helper prefixes.
+func StorageHelper(prefix string) string { return prefix + randomHex(6) }
+
+// Digest is the hex sha256 of s.
+func Digest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func hash16(s string) string {
+	return Digest(s)[:16]
+}
 
 func randomHex(n int) string {
 	b := make([]byte, n)

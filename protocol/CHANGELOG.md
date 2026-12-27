@@ -4,6 +4,40 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Storage (2026-12-26, D170)
+
+Additive. New daemon feature `storage`, announced only with Docker 26 or newer and when dockerd-guard reads the host's mount table. Documents without the new fields are byte-equal to before, and existing volumes keep their spec hash.
+
+- `NodeState.storages[]?` `{id: sto_, installation: ins_, kind: disk | mount, filesystem, uuid?, mountPoint?}`, at most 32. `uuid` is required for `disk` (ext4, xfs, btrfs), `mountPoint` for `mount`.
+- `volumes[].storage?` and `deleteVolumes[].storage?`: must be declared in `storages`. `deleteVolumes[].copy?`: an old copy left by a move. Its id may still be declared or named twice, its name never.
+- `deleteVolumes[]` also deletes a volume with neither a service nor an environment label (created before its workload), when its id, server and storage match. One of the two alone, or another value, is still refused.
+- `Report.volumeDeletions[]` is unique by `name`, no longer by `id`: a volume and its old copies share the id.
+- Task `storage_setup`, spec `{storage, action: create | adopt | format, disk?, expect?}`, result `storageSetup` with `marker` or a typed `refusal`.
+- Task `volume_copy`, spec `{volume, service, environment, source, target, pass: live | final}`, result `volumeCopy` with `verified` (final pass only) or a typed `refusal`. `TaskHeartbeat.copy?` `{doneBytes, totalBytes}`.
+- `Report.storage?`: declared storages with state, space and folder sizes, other disks and mounts of the server (`found`), or `unavailable` (`docker_version`, `mount_table`, `unsupported_host`).
+- `server_test` spec `storage?` and `verify_restore` spec `storage?`: where to test and where to put the throwaway data.
+- `BackupResult.liveBytes?`: the data's size on disk when the backup ran.
+- `fileDetails?` `{files, skipped?, missing?: unavailable | not_in_backup}` in `BackupResult`, `RestoreResult`, `VerifyResult`, `DataExportResult` and `DataImportResult`, volumes only: how many files kept their extended attributes ([docs/14](../docs/14-backup-and-restore.md) §9.12). Volume snapshots made with them carry the tag `details:v1`. An import has it only when the archive carried attributes.
+- `VolumeUsage.name?` for old copies. Workload failure codes `storage_missing` and `storage_mismatch`.
+- `VolumeCopyRefusal` `target_differs`: a file read back from the target's disk isn't what was read from the source.
+- `StorageFolder.lastChangedAt?` and `VolumeUsage.lastChangedAt?`: the newest modification time in the folder, from the same measurement as the size. Only volumes on a storage have it.
+- `FileDetails.missing` `not_copied`: a copy of another platform's volume takes only the files.
+- Feature `storageClaims` ([docs/03](../docs/03-daemon-protocol.md) §14.5): `volumes[].claim?`, `NodeState.goneServers[]?`, `Report.storage.storages[].claims[]?`, failure code `storage_claimed` (phase `pending`).
+- Feature `streamTransfer` (docs/03 §14.6): `TransferTarget.stream?`, `VolumeImportSpec.stream?`, the documents `TransferAck` and `TransferStream` with their two endpoints, `files` and `contentBytes` in the export's result, `chunks`, `sha256`, `contentBytes` and `verified` in the import's, `TaskCompletion.streamRefusal?`.
+- Feature `networkStorage` (docs/03 §14.7): storage `kind: nfs` with `host`, `port`, `exportPath`, `nfsVersion`, `allowPublic?`; `StorageSetupResult.address?` and `checks?`; setup refusals `address`, `public`, `unreachable`, `denied`, `version`, `not_writable`, `owner`, `sync`; `Report.storage.storages[].address?`, `addressSince?`, `problem?`.
+- With `storageClaims`, a taken-over database is stopped (docs/03 §14.8): `NodeState.takenOver[]?` `{volume, name, storage, epoch, by}`, event reason `taken_over` with `takeover {volume, by, epoch, way}`.
+- Disks from another server (docs/03 §14.2, §14.3): the marker's `server?`, setup actions `take_over` and `fork`, `expect.server?`, setup refusals `other_installation`, `marker_version`, `other_server`, `claimed`, `duplicate`, and `found[].blocked` `duplicate`.
+- `WorkloadFailure.claimedBy?`: the server a `storage_claimed` workload waits for. `Report.storage.storages[].moved?` `{from, to}`: a network storage answers at another address, and this server still waits for the old one; `address` stays the old one. The sentences in `message` are unchanged.
+- `volumes[].claim.mode` `shared` is refused for a volume that a workload with `buckets`, `walArchive`, `meilisearch` or `stop.noInit` mounts.
+
+### Usage of launchroom's own parts, database maintenance, table counts (2026-12-26, D169)
+
+Additive. New daemon features `systemUsage`, `dbMaintenance` and `schemaCounts`, always announced.
+
+- `Report.metrics.host[].components[]?` (`systemUsage`): `{component, cpuCores?, memMb?}` for launchroom's own containers on the server, summed per part, each part once: `web_traffic` (Caddy), `builds` (BuildKit, also still in `buildCpuCores`), `private_network`, `registry`, `dashboard`, `dashboard_database`, `dashboard_cache`, `server` (launchroomd and dockerd-guard), `tasks` (short-lived containers). A part whose usage can't be read is left out. Names of containers or processes are never reported.
+- Task `db_maintenance` (`dbMaintenance`), spec `{workload, engine: postgres, action: inspect | vacuum | vacuum_full, table?}`; `table` is required for `vacuum_full` and not valid for `inspect`. launchroomd owns the SQL and looks the table up in the catalog. Result `dbMaintenance` (`DbMaintenanceResult`): sizes, live and dead rows and the estimated reclaimable space of the 50 largest tables, free space, sizes before and after. It is also reported with failed tasks that carry a `refusal`: `no_space` (with `neededBytes`, `freeBytes`), `space_ran_out`, `free_unknown`, `table_missing`, `locked`, `busy`.
+- `SessionCommand.skipCounts?` (`schemaCounts`, `schema` only): the table list without waiting for exact row counts; the same command without it brings them and runs beside the other commands. Result frames gain `timedOut?` for commands stopped by a time limit.
+
 ### CPU steal, disk wait and the server test (2026-12-21, D168)
 
 Additive. New daemon features `hostSteal` and `serverTest`, always announced.

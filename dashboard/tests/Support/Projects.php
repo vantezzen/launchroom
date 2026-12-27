@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Actions\Daemons\LeaseTasks;
 use App\Actions\Projects\CreateProject;
 use App\Actions\Servers\RecordReport;
 use App\Actions\Services\CreateService;
 use App\Data\Audit\AuditActor;
 use App\Data\Projects\CreateProjectData;
+use App\Data\Protocol\V1\LeaseRequest;
 use App\Data\Protocol\V1\Report;
 use App\Data\Servers\HostFactsData;
 use App\Data\Services\CreateServiceData;
 use App\Enums\DaemonFeature;
+use App\Enums\DaemonTaskPurpose;
+use App\Enums\DaemonTaskStatus;
+use App\Enums\DaemonTaskType;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
 use App\Enums\WorkloadRole;
+use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\NodeStateVersion;
 use App\Models\Placement;
@@ -141,6 +147,31 @@ final class Projects
             'workloads' => $workloads,
             ...($events === [] ? [] : ['events' => $events]),
         ]));
+    }
+
+    /** $server is in the private network as $ip, by its latest report. */
+    public static function inMesh(Server $server, string $ip): Server
+    {
+        $server->forceFill(['mesh_ip' => $ip, 'mesh_status' => ['state' => 'connected', 'ipv4' => $ip], 'mesh_status_at' => now()])->save();
+
+        return $server;
+    }
+
+    /**
+     * $server loaded every image a move asked for: `true` ended with $exit
+     * (127: not in the image, like in one built from scratch).
+     */
+    public static function loadsImages(Server $server, int $exit = 0): void
+    {
+        if (! DaemonTask::query()->where('server_id', $server->id)->where('purpose', DaemonTaskPurpose::MoveImage->value)->where('status', DaemonTaskStatus::Pending->value)->exists()) {
+            return;
+        }
+
+        $leased = resolve(LeaseTasks::class)->handle($server, LeaseRequest::validateAndCreate(['apiVersion' => 'launchroom.vantezzen.io/v1', 'kind' => 'LeaseRequest', 'max' => 8, 'types' => [DaemonTaskType::RunOnce->value]]));
+
+        foreach ($leased as $task) {
+            VolumeServices::finish($server, DaemonTask::query()->where('public_id', $task->id)->sole(), 'succeeded', ['runOnce' => ['exitCode' => $exit, 'durationMs' => 40]]);
+        }
     }
 
     /**

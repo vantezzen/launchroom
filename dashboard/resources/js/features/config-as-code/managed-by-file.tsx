@@ -110,8 +110,8 @@ function ManagedByFileCallout({
                         {managed.commitSha
                             ? ` at ${shortSha(managed.commitSha)}`
                             : ''}
-                        . Edit them in the file: what it says wins on the next
-                        push.
+                        . Edit them in the file. The next push overwrites
+                        changes made here.
                     </p>
                     {managed.status === 'invalid' && (
                         <p className="type-small text-status-progress">

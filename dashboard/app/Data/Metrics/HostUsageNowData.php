@@ -12,6 +12,9 @@ use Spatie\LaravelData\Data;
  */
 final class HostUsageNowData extends Data
 {
+    /**
+     * @param  list<SystemComponentUsageData>|null  $components
+     */
     public function __construct(
         public string $at,
         public ?float $cpuPct,
@@ -25,5 +28,9 @@ final class HostUsageNowData extends Data
         public ?int $netTxBps,
         public ?float $load1,
         public ?float $buildCpuCores = null,
+        /** CPU time the provider gave to other customers, part of cpuPct (D168); null when unknown. */
+        public ?float $stealPct = null,
+        /** launchroom's own parts (D169); null for servers that don't report them. */
+        public ?array $components = null,
     ) {}
 }

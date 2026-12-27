@@ -67,20 +67,39 @@ const [CANVAS_W, CANVAS_H] = DEVICE_ART.canvas;
  */
 export function DeviceImage({
     device,
+    ...props
+}: {
+    device: DeviceKind;
+} & RenderProps) {
+    return (
+        <RenderImage
+            render={DEVICE_RENDER[device]}
+            silhouette={device === 'unknown'}
+            {...props}
+        />
+    );
+}
+
+type RenderProps = {
+    status?: DeviceStatus;
+    size?: number;
+    alt?: string;
+    className?: string;
+};
+
+/** One render by its file, for hardware that isn't a kind of server (a disk). */
+export function RenderImage({
+    render,
+    silhouette = false,
     status = 'online',
     size = 200,
     alt = '',
     className,
 }: {
-    device: DeviceKind;
-    status?: DeviceStatus;
-    size?: number;
-    alt?: string;
-    className?: string;
-}) {
-    const render = DEVICE_RENDER[device];
+    render: Render;
+    silhouette?: boolean;
+} & RenderProps) {
     const art = DEVICE_ART.devices[render];
-    const silhouette = device === 'unknown';
     const led = silhouette ? null : LED[status];
     const ledPosition = 'led' in art ? art.led : null;
     const ledSize = Math.max(2, Math.round(size / 70));

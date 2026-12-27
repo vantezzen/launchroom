@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Enums\Security;
 
 /**
- * The three outcomes of a finding (docs/22 §5, D140): "Act now" (stored as
+ * The three outcomes of a finding (docs/22 §5, D140): "Action needed" (stored as
  * `action_needed`) notifies and leads the Security page; "Fixing
  * automatically" is covered by an automatic security fix and shows in the
- * calm "Fixed for you" card; "Worth knowing" is listed quietly. Only "Act
- * now" notifies and counts. Values are stored: never rename them.
+ * calm "Fixed automatically" card; "Other findings" is listed quietly. Only
+ * "Action needed" notifies and counts. Values are stored: never rename them.
  */
 enum FindingLevel: string
 {
@@ -20,9 +20,9 @@ enum FindingLevel: string
     public function label(): string
     {
         return match ($this) {
-            self::ActionNeeded => 'Act now',
+            self::ActionNeeded => 'Action needed',
             self::Fixing => 'Fixing automatically',
-            self::WorthKnowing => 'Worth knowing',
+            self::WorthKnowing => 'Other findings',
         };
     }
 

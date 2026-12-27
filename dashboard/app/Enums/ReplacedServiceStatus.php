@@ -21,11 +21,13 @@ enum ReplacedServiceStatus: string
     case Running = 'running';
     case Failed = 'failed';
     case Gone = 'gone';
+    /** "Leave out for now": its data and records stay with the old server (D170). */
+    case LeftOut = 'left_out';
 
     /** Nothing more happens to it; the run completes once every service is done. */
     public function isDone(): bool
     {
-        return in_array($this, [self::Restored, self::Done, self::Running, self::Failed, self::Gone], true);
+        return in_array($this, [self::Restored, self::Done, self::Running, self::Failed, self::Gone, self::LeftOut], true);
     }
 
     public function label(): string
@@ -39,6 +41,7 @@ enum ReplacedServiceStatus: string
             self::Running => 'Already running elsewhere',
             self::Failed => 'Needs attention',
             self::Gone => 'Removed meanwhile',
+            self::LeftOut => 'Left out',
         };
     }
 
@@ -48,7 +51,7 @@ enum ReplacedServiceStatus: string
             self::Pending, self::Deploying, self::Restoring => StatusTone::Progress,
             self::Restored, self::Done, self::Running => StatusTone::Active,
             self::Failed => StatusTone::Failed,
-            self::Gone => StatusTone::Idle,
+            self::Gone, self::LeftOut => StatusTone::Idle,
         };
     }
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storagevol"
 )
 
 const (
@@ -47,6 +48,9 @@ type fakeDocker struct {
 	lists  map[string]any
 	got    []*http.Request
 	bodies [][]byte
+	// probes answer the guard's own storage probes by volume.
+	probes  map[string]storagevol.Probe
+	probing map[string]string
 }
 
 func newFake() *fakeDocker {
@@ -98,6 +102,9 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(l)
 		return
 	}
+	if f.answerProbe(w, r, parts, body) {
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "containers" && parts[2] == "json":
 		lookup(f.containers, parts[1])
@@ -112,6 +119,50 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{}`))
 	}
+}
+
+// answerProbe plays Docker for the guard's own probe containers.
+func (f *fakeDocker) answerProbe(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if name := r.URL.Query().Get("name"); r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/containers/create") && strings.HasPrefix(name, names.StorageProbePrefix) {
+		var req container.CreateRequest
+		_ = json.Unmarshal(body, &req)
+		if f.probing == nil {
+			f.probing = map[string]string{}
+		}
+		f.probing[name] = req.HostConfig.Mounts[0].Source
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{}`))
+		return true
+	}
+	if len(parts) == 3 && parts[2] == "logs" && f.probing[parts[1]] != "" {
+		_, _ = w.Write(probeLogs(f.probes[f.probing[parts[1]]]))
+		return true
+	}
+	return false
+}
+
+func (f *fakeDocker) countPath(suffix string) (n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.got {
+		if strings.HasSuffix(r.URL.Path, suffix) {
+			n++
+		}
+	}
+	return n
+}
+
+func (f *fakeDocker) countMethod(m string) (n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.got {
+		if r.Method == m {
+			n++
+		}
+	}
+	return n
 }
 
 // last returns the last forwarded request that was not one of the guard's
@@ -690,7 +741,7 @@ func TestObjectAccess(t *testing.T) {
 	refused(t, h.do(http.MethodDelete, "/v1.52/volumes/lr-v_foreign", nil), NotManagedMarker)
 	ok(t, h.do(http.MethodDelete, "/v1.52/volumes/lr-v_data", nil))
 	refused(t, h.do(http.MethodDelete, "/v1.52/volumes/lr-v_data?force=1", nil), "must be false")
-	refused(t, h.do(http.MethodPost, "/v1.52/volumes/create", map[string]any{"Name": "lr-v_x", "Driver": "local", "DriverOpts": map[string]string{"device": "/"}, "Labels": managed()}), "DriverOpts")
+	refused(t, h.do(http.MethodPost, "/v1.52/volumes/create", map[string]any{"Name": "lr-v_x", "Driver": "local", "DriverOpts": map[string]string{"device": "/"}, "Labels": managed()}), "storage's id")
 	ok(t, h.do(http.MethodPost, "/v1.52/volumes/create", map[string]any{"Name": "lr-v_x", "Driver": "local", "Labels": managed()}))
 	refused(t, h.do(http.MethodPost, "/v1.52/volumes/create", map[string]any{"Name": "data", "Labels": managed()}), "generated")
 	refused(t, h.do(http.MethodDelete, "/v1.52/networks/foreign-net", nil), NotManagedMarker)
@@ -769,7 +820,7 @@ func TestRouteParser(t *testing.T) {
 		}
 	}
 	bad := []string{
-		"POST /v1.52/containers/abc/kill", "POST /v1.52/containers/abc/attach", "POST /v1.52/build", "POST /v1.52/images/load",
+		"POST /v1.52/containers/abc/kill", "POST /v1.52/containers/abc/attach?detachKeys=x", "POST /v1.52/build", "POST /v1.52/images/load",
 		"GET /v1.52/containers/abc/export", "POST /v1.52/containers/abc/update", "POST /v1.52/swarm/init", "POST /v1.52/plugins/pull",
 		"POST /v1.52/containers/prune", "POST /v1.52/commit", "GET /v1.52/events", "POST /v1.52/auth", "PUT /v1.52/volumes/x",
 		"GET /v1.52/containers/../../etc/json", "GET /v1.52/containers/a%2Fb/json", "GET /v1.12/info", "GET /v1.52/info?x=1",

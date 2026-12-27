@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -259,20 +258,20 @@ func (e *Engine) importForeignVolume(ctx context.Context, task state.TaskID, spe
 	if spec.Owner != nil {
 		res.RootOwner = &state.FileOwner{UID: spec.Owner.UID, GID: spec.Owner.GID}
 	}
-	if err := e.waitIdle(ctx, vol.Name, logf); err != nil {
+	if err := e.fits(ctx, vol, stats.Bytes); err != nil {
+		return nil, err
+	}
+	if err := e.waitIdle(ctx, vol, logf); err != nil {
 		return nil, err
 	}
 	e.sweepHelpers(ctx)
 	if spec.Replace {
 		logf("Emptying volume %s", spec.Volume)
-		if err := e.o.Volumes.RemoveVolume(ctx, vol.Name); err != nil {
-			return nil, fmt.Errorf("backup: emptying the volume: %w", err)
-		}
-		if err := e.o.Volumes.CreateVolume(ctx, docker.VolumeCreate{Name: vol.Name, Labels: maps.Clone(vol.Labels)}); err != nil {
-			return nil, fmt.Errorf("backup: recreating the volume (it is now missing; import again): %w", err)
+		if err := e.emptyVolume(ctx, vol, "import again"); err != nil {
+			return nil, err
 		}
 	}
-	hid, remove, err := e.helper(ctx, vol.Name, false)
+	hid, remove, err := e.helper(ctx, vol, false)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +288,9 @@ func (e *Engine) importForeignVolume(ctx context.Context, task state.TaskID, spe
 	}
 	res.DurationMs = e.o.Now().Sub(start).Milliseconds()
 	logf("Copied %d entries (%s) from %s", stats.Files, humanBytes(stats.Bytes), name)
+	// Reading them would need a helper with more rights on that volume.
+	res.FileDetails = &state.FileDetails{Missing: state.DetailsNotCopied}
+	logf("Only the files were copied, not their details (content types and other data programs attach to files)")
 	return res, nil
 }
 

@@ -204,10 +204,7 @@ export default function NotificationSettings({
 
             {channels.length === 0 ? (
                 canManage ? (
-                    <Section
-                        title="Where should we tell you?"
-                        description="Pick one place to start. You can add more later."
-                    >
+                    <Section title="Add a notification channel">
                         <div className="rounded-xl border bg-card p-5 shadow-card">
                             <AddChannel
                                 kind={kind}
@@ -225,8 +222,8 @@ export default function NotificationSettings({
                 )
             ) : (
                 <SettingsCard
-                    title="Where we tell you"
-                    description="Every alert goes to each place below. Deploy news goes only where you turn it on."
+                    title="Channels"
+                    description="Every alert goes to each channel. Deploy news goes only to channels where you turn it on."
                     actions={
                         canManage && (
                             <Button
@@ -269,8 +266,8 @@ export default function NotificationSettings({
                 open={adding}
                 onOpenChange={setAdding}
                 size="md"
-                title="Add a place to tell you"
-                description="Alerts go to every place you add."
+                title="Add channel"
+                description="Every alert goes to each channel."
             >
                 <SheetSection>
                     <AddChannel

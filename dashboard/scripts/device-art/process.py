@@ -1,11 +1,12 @@
 """Device art pipeline (docs/design-system.md §7).
 
-Turns the maintainer's 3D renders in docs/design/devices/*.png (never modified)
+Turns the maintainer's 3D renders in docs/design/devices/ (never modified)
 into consistent cut-outs for the dashboard:
 
 1. background: keep the render's alpha; if a render arrives on an opaque
    background (e.g. white), flood-fill it away from the borders and feather
-   the edge. Faint specks and the render's own floor shadow are dropped so
+   the edge, or cut along a given outline where the render's shadow is too
+   close to the body's own grey. Faint specks and the render's own floor shadow are dropped so
    every device gets the same shadow.
 2. vendor marks: logos on a device (an apple, a raspberry) are painted out
    with a smooth surface fit + matched grain (design-system §7: no vendor
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 SRC = Path("/src")
@@ -64,6 +65,11 @@ class Device:
     screen_keep: tuple[tuple[int, int, int, int], ...] = ()
     # Height cap override in canvas px (tall devices such as a tower).
     max_h: float = MAX_H
+    # Radius of a dark socket drawn under the LED, in source px: on bright metal
+    # the light alone can't be seen.
+    socket: float = 0
+    # The body's outline in source px, instead of finding it by colour.
+    outline: tuple[tuple[float, float], ...] = ()
 
 
 DEVICES = (
@@ -77,6 +83,22 @@ DEVICES = (
     Device("tower", "tower.png", led=(240, 150), weight=1.0, max_h=148),
     # NAS: the top status light under the power button.
     Device("nas", "nas.png", led=(1410, 463), weight=0.98),
+    # Disk: a drive has no light of its own; it sits on the right of the plain front, as on the server.
+    Device(
+        "disk",
+        "disk.jpg",
+        led=(812, 542),
+        socket=11,
+        weight=0.8,
+        outline=(
+            (394.6, 271), (395.4, 268.6), (408, 267), (437, 266), (440, 263.6), (808, 263.6), (814, 267), (830, 266),
+            (852.4, 268), (854.6, 275), (885.4, 352), (887, 362), (931.2, 470), (934.6, 487), (938, 490.4), (940.2, 496),
+            (937.6, 560), (935.6, 596), (932.4, 601.6), (924, 604.2), (872, 603.4), (824, 604.2), (657, 604.8), (656, 605.6),
+            (592.6, 605.6), (591, 604.2), (425, 604.2), (423, 601), (378.4, 600), (377.4, 603.2), (324, 603.6),
+            (317, 601.6), (314.4, 597), (311.4, 560), (307.8, 497), (309.8, 490.4), (314.4, 487), (314.4, 480), (317, 468.6),
+            (357.4, 365), (363, 350),
+        ),
+    ),
 )
 
 
@@ -97,6 +119,33 @@ def remove_opaque_background(rgba: np.ndarray) -> np.ndarray:
     out = rgba.copy()
     out[..., 3] = alpha.astype(np.uint8)
     return out
+
+
+def cut_outline(rgba: np.ndarray, outline: tuple[tuple[float, float], ...]) -> np.ndarray:
+    """Keep what is inside the outline, with an anti-aliased edge."""
+    h, w = rgba.shape[:2]
+    k = 8
+    mask = Image.new("L", (w * k, h * k), 0)
+    ImageDraw.Draw(mask).polygon([(x * k, y * k) for x, y in outline], fill=255)
+    out = rgba.copy()
+    out[..., 3] = np.array(mask.resize((w, h), Image.BOX))
+    return out
+
+
+def led_socket(rgba: np.ndarray, centre: tuple[float, float], radius: float) -> np.ndarray:
+    """A small dark hole with a lit lower rim, like the drive's screw holes."""
+    k = 8
+    x, y = centre
+    box = (int(x - 2 * radius), int(y - 2 * radius), int(x + 2 * radius), int(y + 2 * radius))
+    layer = Image.new("RGBA", ((box[2] - box[0]) * k, (box[3] - box[1]) * k), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    cx, cy = (x - box[0]) * k, (y - box[1]) * k
+    for colour, grow, dy in (((214, 217, 221, 200), 1.5, 1.2), ((30, 32, 35, 255), 0, 0)):
+        rr = (radius + grow) * k
+        draw.ellipse((cx - rr, cy - rr + dy * k, cx + rr, cy + rr + dy * k), fill=colour)
+    out = Image.fromarray(rgba)
+    out.alpha_composite(layer.resize((box[2] - box[0], box[3] - box[1]), Image.BOX), box[:2])
+    return np.array(out)
 
 
 def clean_alpha(rgba: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]]:
@@ -210,12 +259,16 @@ def contact_shadow(scale: int, left: float, right: float) -> Image.Image:
 def process(device: Device) -> dict:
     src = np.array(Image.open(SRC / device.source).convert("RGBA"))
     corners = src[[0, 0, -1, -1], [0, -1, 0, -1], 3]
-    if corners.min() > 200:
+    if device.outline:
+        src = cut_outline(src, device.outline)
+    elif corners.min() > 200:
         src = remove_opaque_background(src)
     for box in device.marks:
         src = paint_out(src, box)
     if device.screen:
         src = blank_screen(src, device.screen, device.screen_keep)
+    if device.socket and device.led:
+        src = led_socket(src, device.led, device.socket)
     src, (left, top, right, bottom) = clean_alpha(src)
 
     bw, bh = right - left, bottom - top

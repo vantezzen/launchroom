@@ -26,7 +26,7 @@ import { YoureLive } from '@/features/projects/live-moment';
 import '@/features/canvas/canvas.css';
 
 /**
- * D166 wave B: the live moment. "You're live" in each picture state
+ * D166 wave B: the live moment. "Site is live" in each picture state
  * (waiting, a picture, icon and title, nothing), the "is live" toast with
  * Visit first, the deployment page's header and overview of a live site,
  * and a canvas node going live (status cross-fade, a check that draws
@@ -145,7 +145,7 @@ function State({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-/** "You're live" over a strip of canvas, as it floats on the project. */
+/** "Site is live" over a strip of canvas, as it floats on the project. */
 function OnCanvas({ moment }: { moment: Moment }) {
     const [closed, setClosed] = useState(false);
 
@@ -379,6 +379,7 @@ function goLiveNode(status: App.Data.Canvas.NodeStatusData): Node {
         privateAddress: null,
         replicas: 1,
         volume: null,
+        disk: null,
         server: 'fra-1',
         staged: null,
         removed: false,

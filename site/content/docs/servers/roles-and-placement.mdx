@@ -26,7 +26,7 @@ role stays with it.
 
 ### Changing roles
 
-Open a server's **Settings** tab and toggle the cards under **What this server does**. Owners and admins can do this
+Open a server's **Settings** tab and toggle the cards under **Roles**. Owners and admins can do this
 while signed in. You don't run anything on the server. launchroomd adds or removes Caddy and BuildKit
 itself.
 
@@ -65,7 +65,7 @@ Each service's **Scaling** settings, per environment, decide how many replicas r
 - **Distribution**:
   - **Spread** (default): across servers and zones. If one goes down, the rest keep serving.
   - **Pack**: onto as few servers as fit. The other servers stay free.
-- **Where it may run**: per server **May run here**, **Only here** or **Never here**, plus **Required labels** (only
+- **Placement**: per server **May run here**, **Only here** or **Never here**, plus **Required labels** (only
   servers that have every one of them). Production services only use servers that allow production. Previews only use
   servers that allow previews.
 

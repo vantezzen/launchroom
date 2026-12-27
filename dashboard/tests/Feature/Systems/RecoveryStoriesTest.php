@@ -49,6 +49,7 @@ function livePlacement(DeploymentUi $world): Placement
 }
 
 test('a liveness restart that brings the container back is a finished story', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 

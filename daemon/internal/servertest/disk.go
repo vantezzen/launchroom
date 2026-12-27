@@ -46,6 +46,11 @@ func (t *Tester) disk(ctx context.Context) (*state.ServerTestDisk, state.ServerT
 	return out, ""
 }
 
+// Disk runs only the disk part in dir (a storage, D170).
+func Disk(ctx context.Context, dir string, free func(string) (int64, bool), phases Phases) (*state.ServerTestDisk, state.ServerTestSkip) {
+	return New(Options{Dir: dir, Free: free, Phases: phases}).disk(ctx)
+}
+
 // fileBytes is the sequential file's size: at most Phases.FileBytes and a
 // tenth of the free space above spareBytes; ok=false below minFileBytes.
 func (t *Tester) fileBytes() (int64, bool) {

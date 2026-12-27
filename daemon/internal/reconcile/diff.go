@@ -20,6 +20,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
+	"github.com/vantezzen/launchroom/daemon/internal/storage"
 )
 
 // ActionKind is one kind of change.
@@ -59,7 +60,9 @@ type Action struct {
 	// Hibernating: CreateOnly because the workload's hibernation group
 	// sleeps; the group wakes after the create (trigger change).
 	Hibernating bool
-	Reason      string
+	// Remote: it is about a network storage and runs beside the pass (remote.go).
+	Remote bool
+	Reason string
 	// Why is the typed reason of a stop or removal, reported as a lifecycle
 	// event (D68).
 	Why state.WorkloadEventReason
@@ -90,6 +93,10 @@ type VolumeOwner struct {
 // Plan is the ordered list of actions plus workloads that cannot be converged.
 type Plan struct {
 	Actions []Action
+	// Waiting workloads wait for the disk their data is on (D170).
+	Waiting map[state.WorkloadID]*storage.NotReadyError
+	// Later are the times of restarts that aren't due yet.
+	Later []time.Time
 	// Blocked workloads are not touched this pass (reason per workload).
 	Blocked map[state.WorkloadID]string
 }
@@ -108,12 +115,25 @@ type DesiredWorkload struct {
 	// Held: a task keeps the workload stopped (hold.go, D161); like
 	// Hibernating for the container, without the hibernation controller.
 	Held bool
+	// Gate is why the disk of one of its volumes can't be used now (D170).
+	Gate *storage.NotReadyError
+	// OwnRestart: launchroomd restarts the container instead of Docker;
+	// RestartAt is when an exited one may start again.
+	OwnRestart bool
+	RestartAt  func(docker.Container) (at time.Time, wants bool)
 }
 
 // Desired is the converge target derived from a NodeState.
 type Desired struct {
-	Networks  []state.NetworkSpec
-	Volumes   []state.VolumeSpec
+	Networks []state.NetworkSpec
+	Volumes  []state.VolumeSpec
+	// VolumeGates are the volumes whose disk can't be used now (D170).
+	VolumeGates map[state.VolumeID]*storage.NotReadyError
+	// Outdated are the volumes whose Docker entry names an earlier address of
+	// their network storage, by name.
+	Outdated map[string]bool
+	// Storages are the declared storages, by id.
+	Storages  map[state.StorageID]*state.StorageSpec
 	Workloads []DesiredWorkload
 	// Skipped workloads could not be built (env or policy failure): their
 	// existing containers are left exactly as they are.
@@ -125,6 +145,8 @@ type Actual struct {
 	Networks   []docker.Network
 	Volumes    []docker.Volume
 	Containers []docker.Container
+	// Helpers are launchroomd's other containers; Diff doesn't look at them.
+	Helpers []docker.Container
 	// Images reports which desired images are present locally.
 	Images map[state.ImageRef]bool
 }
@@ -132,7 +154,7 @@ type Actual struct {
 // Diff computes the plan that converges actual to desired at time now. It is
 // pure: no I/O, deterministic output order.
 func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
-	p := Plan{Blocked: map[state.WorkloadID]string{}}
+	p := Plan{Blocked: map[state.WorkloadID]string{}, Waiting: map[state.WorkloadID]*storage.NotReadyError{}}
 	var creates, pulls, workloadSteps, drains, removals, netRemovals []Action
 
 	// Networks. Only per-environment names (lr-e_…) are converged: system
@@ -186,8 +208,8 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 		// is copied in, and runs (and claims it) afterwards (docs/14 §13.2,
 		// feature preparedVolumes). Its mounts are checked like any other.
 		owner := vols.owner[v.ID]
-		if _, exists := haveVol[string(v.Name)]; !exists {
-			creates = append(creates, Action{Kind: CreateVolume, Volume: v, VolumeOwner: owner, Reason: "missing"})
+		if _, exists := haveVol[string(v.Name)]; !exists && d.VolumeGates[v.ID] == nil {
+			creates = append(creates, Action{Kind: CreateVolume, Volume: v, VolumeOwner: owner, Remote: remoteStorage(d.Storages[v.Storage]), Reason: "missing"})
 		}
 	}
 
@@ -223,13 +245,18 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 		desiredIDs[s.ID] = true
 		reason := blockedBy(s, badNets)
 		if reason == "" && s.Role != state.RoleDraining {
-			reason = volumeMountError(s, vols, haveVol)
+			reason = volumeMountError(s, vols, haveVol, d.Storages)
 		}
 		if reason != "" {
 			p.Blocked[s.ID] = reason
 			continue
 		}
 		cs := byWorkload[s.ID]
+		if slices.ContainsFunc(cs, func(c docker.Container) bool { return c.NoAnswer }) {
+			// Docker is still busy with an earlier call about it.
+			p.Waiting[s.ID] = errRemoteWaits
+			continue
+		}
 
 		if s.Role == state.RoleDraining {
 			// Never create or recreate a draining workload; keep one container until drainUntil.
@@ -241,7 +268,7 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 				workloadSteps = append(workloadSteps, removal(extra, s.ID, grace, "duplicate container", state.ReasonDuplicate))
 			}
 			if keep.Running() && s.DrainUntil != nil && !now.Before(*s.DrainUntil) {
-				drains = append(drains, Action{Kind: StopContainer, Workload: s.ID, ContainerID: keep.ID, Grace: stopGrace(keep, grace), Reason: "drain period over", Why: state.ReasonDrained})
+				drains = append(drains, Action{Kind: StopContainer, Workload: s.ID, ContainerID: keep.ID, Grace: stopGrace(keep, grace), Remote: keep.Remote, Reason: "drain period over", Why: state.ReasonDrained})
 			}
 			continue
 		}
@@ -255,6 +282,14 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 			}
 			stale = append(stale, cs[i])
 		}
+		if w.Gate != nil && (keep == nil || !keep.Running()) {
+			// Nothing starts without its disk, and what runs is left alone,
+			// also an older version of the workload.
+			if !mode.createOnly() || keep == nil {
+				p.Waiting[s.ID] = w.Gate
+			}
+			continue
+		}
 		if keep == nil {
 			if !a.Images[s.Image] && !pulled[s.Image] {
 				pulls = append(pulls, Action{Kind: PullImage, Image: s.Image, Workload: s.ID, Reason: "image not present"})
@@ -263,23 +298,37 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 			for _, c := range stale {
 				workloadSteps = append(workloadSteps, removal(c, s.ID, grace, "spec changed", state.ReasonSpecChanged))
 			}
-			workloadSteps = append(workloadSteps, Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: createReason(len(stale)), CreateOnly: mode.createOnly(), Hibernating: w.Hibernating})
+			workloadSteps = append(workloadSteps, Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: createReason(len(stale)), CreateOnly: mode.createOnly(), Hibernating: w.Hibernating, Remote: w.OwnRestart})
 			continue
 		}
 		for _, c := range stale {
 			workloadSteps = append(workloadSteps, removal(c, s.ID, grace, "duplicate container", state.ReasonDuplicate))
 		}
-		if mode.wantsStart(*keep, s.Restart) {
-			workloadSteps = append(workloadSteps, Action{Kind: StartContainer, Workload: s.ID, ContainerID: keep.ID, Reason: "not running (" + string(keep.State) + ")"})
+		start := mode.wantsStart(*keep, s.Restart)
+		if w.OwnRestart && keep.State == docker.StateExited && !mode.createOnly() {
+			at, wants := w.RestartAt(*keep)
+			if start = wants && !now.Before(at); wants && !start {
+				p.Later = append(p.Later, at)
+			}
 		}
-		if keep.Running() {
+		if (start || mode.createOnly() && !keep.Running()) && slices.ContainsFunc(keep.Volumes, func(v string) bool { return d.Outdated[v] }) {
+			// The container holds the entry with the old address, and Docker
+			// replaces that only once nothing refers to it.
+			workloadSteps = append(workloadSteps, removal(*keep, s.ID, grace, "its network storage has another address", state.ReasonSpecChanged),
+				Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: "recreate: its network storage has another address", CreateOnly: mode.createOnly(), Hibernating: w.Hibernating, Remote: true})
+			continue
+		}
+		if start {
+			workloadSteps = append(workloadSteps, Action{Kind: StartContainer, Workload: s.ID, ContainerID: keep.ID, Remote: w.OwnRestart, Reason: "not running (" + string(keep.State) + ")"})
+		}
+		if keep.Running() && w.Gate == nil {
 			if missing, ok := unboundPort(w.MeshBindings, keep.HostPorts); ok {
 				// Docker started it while the mesh address was missing (e.g. its
 				// restart policy at boot) and runs it without the published
 				// port; a restart does not bind it either (Docker 29), so the
 				// container is recreated.
 				workloadSteps = append(workloadSteps, removal(*keep, s.ID, grace, "published port "+missing.String()+" not bound", state.ReasonPortNotBound),
-					Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Reason: "recreate: published port not bound"})
+					Action{Kind: CreateWorkload, Workload: s.ID, Image: s.Image, Remote: w.OwnRestart, Reason: "recreate: published port not bound"})
 			}
 		}
 	}
@@ -308,6 +357,17 @@ func Diff(d Desired, a Actual, now time.Time, grace time.Duration) Plan {
 	// restore (docs/14 §12.5) stops as soon as this server applies the
 	// state, not after a slow pull for another workload.
 	p.Actions = slices.Concat(creates, removals, pulls, workloadSteps, drains, netRemovals)
+	// The steps of one workload stay in their order, so all of them run
+	// beside the pass when one does (a service that leaves a network storage).
+	beside := map[state.WorkloadID]bool{}
+	for _, a := range p.Actions {
+		beside[a.Workload] = beside[a.Workload] || a.Remote
+	}
+	for i, a := range p.Actions {
+		if a.Workload != "" && a.Kind != PullImage {
+			p.Actions[i].Remote = beside[a.Workload]
+		}
+	}
 	return p
 }
 
@@ -316,8 +376,10 @@ func removal(c docker.Container, id state.WorkloadID, grace time.Duration, reaso
 	if !c.Running() {
 		g = 0
 	}
-	return Action{Kind: RemoveContainer, Workload: id, ContainerID: c.ID, Grace: g, Reason: reason, Why: why}
+	return Action{Kind: RemoveContainer, Workload: id, ContainerID: c.ID, Grace: g, Remote: c.Remote, Reason: reason, Why: why}
 }
+
+func remoteStorage(s *state.StorageSpec) bool { return s != nil && s.Remote() }
 
 // stopGrace is how long a stop waits for the container: the reconciler's
 // grace, or the container's own stop timeout (WorkloadSpec.stop) if longer.
@@ -376,7 +438,7 @@ func volumeIndex(d Desired) volumes {
 // volume must carry the declared volume id and, when it records one, the
 // same service and environment. A shared volume (D73) records the service
 // the NodeState declares for it, never the mounting workload's.
-func volumeMountError(s state.WorkloadSpec, vols volumes, have map[string]docker.Volume) string {
+func volumeMountError(s state.WorkloadSpec, vols volumes, have map[string]docker.Volume, storages map[state.StorageID]*state.StorageSpec) string {
 	for _, m := range s.Mounts {
 		if reason := vols.bad[m.Volume]; reason != "" {
 			return reason
@@ -395,6 +457,9 @@ func volumeMountError(s state.WorkloadSpec, vols volumes, have map[string]docker
 		}
 		if err := docker.CheckServiceVolume(got, m.Volume, docker.VolumeOwner{Service: service, Environment: s.Environment}); err != nil {
 			return "policy: mounts: " + err.Error()
+		}
+		if err := docker.CheckVolumePlace(got, storages[spec.Storage]); err != nil {
+			return "mounts: " + err.Error()
 		}
 	}
 	return ""

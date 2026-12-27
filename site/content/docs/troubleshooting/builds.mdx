@@ -39,7 +39,7 @@ launchroom never switches builders on its own. If you add a Dockerfile later, it
 
 **Fix.** Deploy again. launchroom retries this kind of failure once on its own. If it keeps happening, add a `GITHUB_TOKEN` build variable (a token without any scopes is enough) so the lookups aren't rate limited.
 
-## Nothing says how to start this app
+## No start command found [#nothing-says-how-to-start-this-app]
 
 **Cause.** The build succeeded, but there is no start script, Procfile or start command.
 
@@ -80,7 +80,7 @@ The same out-of-memory pattern after the build (the app itself exits with code 1
 
 The build log shows `buildkitd keeps restarting` and BuildKit's last lines name
 `apparmor_restrict_unprivileged_userns` or `fork/exec /proc/self/exe: permission denied`. On the server page, the
-**Builds** row under **What this server can do** says **Unavailable**.
+**Builds** row under **Capabilities** says **Unavailable**.
 
 **Cause.** Ubuntu 23.10 and later restrict user namespaces through AppArmor, and rootless BuildKit needs one. launchroom
 allows it with an AppArmor profile for its build container only, and this server doesn't have that profile loaded yet.
@@ -199,7 +199,7 @@ The **Build** step fails before any build output, with a message from the git se
 
 | Message | Cause | Fix |
 |---|---|---|
-| "Sign in to … again in Settings → Git" | The GitLab, Gitea or Forgejo sign-in expired or was revoked. The connection shows "Needs you to sign in again". | Sign in again under Settings → Git, then redeploy. |
+| "Sign in to … again in Settings → Git" | The GitLab, Gitea or Forgejo sign-in expired or was revoked. The connection shows "Sign in again". | Sign in again under Settings → Git, then redeploy. |
 | "The host key of … changed", "host key mismatch" | The SSH host key of a plain git server differs from the one you confirmed. launchroom never accepts a changed key silently. The connection shows "Host key changed: builds wait for you". | If you changed the server's keys on purpose, click **Check host key again** under Settings → Git and compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the git server. If you didn't, find out why before confirming. |
 | An authentication or permission error over SSH | The deploy key was removed from the repository or isn't allowed to read it. | Add the public deploy key shown under Settings → Git as a read-only deploy key again, then check access again from the connection's card. |
 | The commit can't be fetched | GitHub App installation suspended or the repository removed from it, or a force-push removed the commit. | Check the app's repository access on GitHub, then push again or redeploy the branch head. |

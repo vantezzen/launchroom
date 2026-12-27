@@ -39,6 +39,7 @@ function status(
         detail: null,
         cause: null,
         remedy: null,
+        storageId: null,
         ...over,
     };
 }
@@ -65,6 +66,19 @@ const EXAMPLES: ServiceStatus[] = [
     status('server_unreachable', {
         since: null,
         cause: 'fra-1 isn’t reporting',
+    }),
+    status('moving', { label: 'Moving to data-disk', since: null }),
+    status('waiting_for_storage', {
+        label: 'Waiting for data-disk',
+        since: null,
+        cause: 'it isn’t connected',
+        storageId: 'sto_gallery',
+    }),
+    status('running', {
+        state: 'warning',
+        since: null,
+        cause: 'e2e-nas doesn’t answer',
+        storageId: 'sto_gallery',
     }),
     status('last_deploy_failed', {
         since: minutesAgo(30),

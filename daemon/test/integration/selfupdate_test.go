@@ -249,6 +249,12 @@ func setupUpdate(t *testing.T) *updEnv {
 	// The pinned trust: this test's release key (key mode), never the dashboard's say.
 	trust, _ := json.Marshal(update.Trust{ReleaseBase: e.releaseURL, PublicKey: e.signer.PublicKeyPEM, AllowInsecureReleaseBase: true})
 	e.writeFile(t, "data/trust.json", trust)
+	// The supervisor's own pin. server.sh writes launchroom's release identity
+	// there, never data/trust.json's, and keeps a file that exists.
+	if err := os.MkdirAll(filepath.Join(e.project, "guard"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.writeFile(t, "guard/trust.json", trust)
 	// An enrolled server (server.sh then only updates and restarts launchroomd).
 	e.writeFile(t, "data/enrollment.json", []byte("{}\n"))
 	return e

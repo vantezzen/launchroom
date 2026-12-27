@@ -22,5 +22,7 @@ final class RestoreResult extends Data
         /** base_backup restores: the last transaction replayed (docs/14 §10.3). */
         #[Regex(Report::TIME_PATTERN)]
         public string|null|Optional $restoredTo = new Optional,
+        /** What happened to the files' extended attributes (volumes, docs/14 §9.12). */
+        public FileDetails|null|Optional $fileDetails = new Optional,
     ) {}
 }

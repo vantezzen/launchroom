@@ -75,7 +75,7 @@ final readonly class CreateBackupDestination
 
         $destination = DB::transaction(function () use ($team, $input, $user, $actor, $endpoint, $region, $prefix, $protectLaunchroom): BackupDestination {
             if (! $team instanceof Team && BackupDestination::query()->instanceWide()->lockForUpdate()->exists()) {
-                throw DomainRuleViolation::conflict('launchroom itself already has backup storage. Edit it instead.');
+                throw DomainRuleViolation::conflict('launchroom itself already has a backup destination. Edit it instead.');
             }
 
             if (BackupDestination::usingLocation($endpoint, $input->bucket, $prefix) instanceof BackupDestination) {

@@ -47,6 +47,7 @@ func (rt *daemonRuntime) runtimeLoop(ctx context.Context) {
 				}
 				ports = p
 			}
+			rt.decideStorages(f)
 			rt.hostRT.mu.Lock()
 			changed := rt.hostRT.facts == nil || *rt.hostRT.facts != f
 			rt.hostRT.facts, rt.hostRT.ports, rt.hostRT.err = &f, ports, perr

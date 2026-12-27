@@ -287,7 +287,7 @@ export default function HibernationStates() {
                 <HibernationStrip history={history} />
             </Frame>
 
-            <Frame label="Server page: What runs here">
+            <Frame label="Server page: Services">
                 <div className="overflow-hidden rounded-xl border bg-card shadow-card">
                     <ServerHibernationLine
                         hibernation={{

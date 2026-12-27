@@ -82,6 +82,9 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::post('backups/services/{serviceInstance}/backup', [ServiceBackupsController::class, 'backup'])
         ->middleware('throttle:10,1')
         ->name('backups.services.backup');
+    Route::get('backups/services/{serviceInstance}/restore-plan', [ServiceBackupsController::class, 'restorePlan'])
+        ->middleware('throttle:120,1')
+        ->name('backups.services.restore-plan');
     Route::post('backups/services/{serviceInstance}/snapshots', [ServiceBackupsController::class, 'snapshots'])
         ->middleware('throttle:10,1')
         ->name('backups.services.snapshots');

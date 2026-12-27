@@ -128,7 +128,7 @@ export default function PromotePage({
                                   comparison.from.name,
                                   comparison.to.name,
                               )
-                            : 'Move configuration between environments without redoing it by hand.'
+                            : 'Compare two environments and copy configuration between them.'
                     }
                 />
 

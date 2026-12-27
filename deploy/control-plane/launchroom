@@ -6,6 +6,10 @@
 #                                          --fix ID[:target]  apply a fix (asks first)
 #                                          --bundle           write a redacted support bundle
 #                                          --json             the report as JSON
+#   ./launchroom ps                      what runs on this server: project, service, CPU, memory
+#   ./launchroom console NAME [--db]     a shell in a service's container on this server, or with
+#                                        --db the database's own client, signed in. NAME: a service,
+#                                        project/service, project/environment/service or container
 #   ./launchroom logs [service]          follow logs (default: all)
 #   ./launchroom update                  pull the pinned images again and restart, with a
 #                                        backup first and a rollback if it fails
@@ -122,7 +126,7 @@ cmd_doctor() {
 		if [ "$free_kb" -lt 1048576 ] || [ "$used_pct" -ge 98 ]; then
 			say "the disk is almost full: $((free_kb / 1024)) MB free. The largest folders here:"
 			du -sk "$DIR"/data/* 2>/dev/null | sort -rn | head -n 5 | awk '{ printf "    %6d MB  %s\n", $1 / 1024, $2 }'
-			say "./launchroom doctor --fix free-disk removes launchroom's own leftovers."
+			say "the checks below name what takes the space and whether launchroom has leftovers it can remove."
 		fi
 		;;
 	esac
@@ -173,6 +177,103 @@ cmd_move() {
 cmd_tinker() {
 	say "the dashboard's console: changes made here skip launchroom's checks and the audit log."
 	dc exec dashboard php artisan tinker "$@"
+}
+
+# ps: Docker knows the containers and what they use, the dashboard knows
+# whose they are (launchroom:containers joins the two).
+cmd_ps() {
+	[ $# -eq 0 ] || die "usage: ./launchroom ps"
+	running="$(docker ps --filter label=launchroom.managed=true \
+		--format '{{.Names}}\t{{.Label "launchroom.workload"}}\t{{.Label "com.docker.compose.service"}}')" ||
+		die "Docker isn't answering. Run ./launchroom doctor."
+	[ -n "$running" ] || { say "no launchroom container runs here."; return; }
+	# Names of launchroom's containers have no spaces: splitting is intended.
+	# shellcheck disable=SC2046
+	stats="$(docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' $(printf '%s\n' "$running" | cut -f 1))" || stats=""
+	if has_command launchroom:containers </dev/null; then
+		{
+			printf '%s\n' "$running" | sed 's/^/c	/'
+			printf '%s\n' "$stats" | sed 's/^/s	/'
+		} | artisan launchroom:containers && return
+	fi
+	say "the dashboard isn't answering, so these are container names only."
+	printf '%s\n' "$stats"
+}
+
+# db_client ENGINE: the script that opens the engine's client inside its
+# container. Fixed text: it reads the login from the container's own
+# environment, so no password is in an argument or on the screen.
+db_client() {
+	# shellcheck disable=SC2016 # expands inside the container
+	case "$1" in
+	postgres) printf '%s' 'command -v psql >/dev/null || { echo "This image has no psql."; exit 1; }
+u="${POSTGRES_USER:-postgres}"; PGPASSWORD="${POSTGRES_PASSWORD:-}" exec psql --username="$u" --dbname="${POSTGRES_DB:-$u}"' ;;
+	mysql | mariadb) printf '%s' 'c="$(command -v mariadb || command -v mysql)" || { echo "This image has no mysql client."; exit 1; }
+u="${MYSQL_USER:-${MARIADB_USER:-}}"; p="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"
+[ -n "$u" ] || { u=root; p="${MYSQL_ROOT_PASSWORD:-${MARIADB_ROOT_PASSWORD:-}}"; }
+MYSQL_PWD="$p" exec "$c" --user="$u" --database="${MYSQL_DATABASE:-${MARIADB_DATABASE:-}}"' ;;
+	redis | valkey) printf '%s' 'c="$(command -v valkey-cli || command -v redis-cli)" || { echo "This image has no redis-cli."; exit 1; }
+REDISCLI_AUTH="${REDIS_PASSWORD:-}" exec "$c"' ;;
+	mongodb) printf '%s' 'command -v mongosh >/dev/null || { echo "This image has no mongosh."; exit 1; }
+exec mongosh --nodb --shell --quiet --eval "db = connect(\"mongodb://\" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_USERNAME) + \":\" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_PASSWORD) + \"@127.0.0.1/\" + (process.env.MONGO_INITDB_DATABASE || \"test\") + \"?authSource=admin\"); undefined"' ;;
+	clickhouse) printf '%s' 'command -v clickhouse-client >/dev/null || { echo "This image has no clickhouse-client."; exit 1; }
+export CLICKHOUSE_USER="${CLICKHOUSE_USER:-default}" CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-}"
+exec clickhouse-client --database="${CLICKHOUSE_DATABASE:-${CLICKHOUSE_DB:-default}}"' ;;
+	*) return 1 ;;
+	esac
+}
+
+# console NAME: a shell in a service's container, as the container's own
+# user like the dashboard's Console tab. The dashboard turns the name into a
+# container name; Docker is only asked for that one, with its labels.
+cmd_console() {
+	usage="usage: ./launchroom console NAME [--db] (a name that starts with a dash goes after --)"
+	name=""
+	db=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--db) db=1 ;;
+		--)
+			shift
+			[ $# -eq 1 ] && [ -z "$name" ] || die "$usage"
+			name="$1"
+			;;
+		-*) die "$usage" ;;
+		*)
+			[ -z "$name" ] || die "$usage"
+			name="$1"
+			;;
+		esac
+		shift
+	done
+	[ -n "$name" ] || die "$usage"
+	has_command launchroom:containers </dev/null || die "the dashboard isn't answering, or this version has no console yet. Run ./launchroom doctor."
+	found="$(artisan launchroom:containers -- "$name" </dev/null)" || exit 1
+	tab="$(printf '\t')"
+	container="${found%%"$tab"*}"
+	engine="${found##*"$tab"}"
+	case "$container" in
+	*[!a-z0-9_-]*) die "unexpected answer from the dashboard" ;;
+	lr-wl_*) ;;
+	*) die "unexpected answer from the dashboard" ;;
+	esac
+	id="$(docker ps -q --filter "name=^/?$container\$" --filter label=launchroom.managed=true --filter label=launchroom.workload)"
+	[ -n "$id" ] || die "$container isn't running right now."
+	tty=-i
+	if [ -t 0 ] && [ -t 1 ]; then tty=-it; fi
+	if [ -n "$db" ]; then
+		client="$(db_client "$engine")" || die "--db works for managed databases with a client of their own. Leave it out for a shell."
+		say "this session isn't recorded in the audit log."
+		docker exec "$tty" "$id" sh -c "$client"
+		return
+	fi
+	for shell in /bin/bash /bin/ash /bin/sh; do
+		docker exec "$id" "$shell" -c : >/dev/null 2>&1 || continue
+		say "this session isn't recorded in the audit log."
+		docker exec "$tty" "$id" "$shell"
+		return
+	done
+	die "this image has no shell (looked for /bin/bash, /bin/ash and /bin/sh)."
 }
 
 cmd_restore() {
@@ -377,11 +478,13 @@ hardening_note() {
 }
 
 main() {
-	[ $# -gt 0 ] || { sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+	[ $# -gt 0 ] || { sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 	command="$1"
 	shift
 	case "$command" in
 	status) cmd_status ;;
+	ps) cmd_ps "$@" ;;
+	console) cmd_console "$@" ;;
 	logs) dc logs -f --tail=200 "$@" ;;
 	update) cmd_update ;;
 	backup) cmd_backup "$@" ;;
@@ -398,7 +501,7 @@ main() {
 	tinker) cmd_tinker "$@" ;;
 	host-inspection) cmd_host_inspection "$@" ;;
 	uninstall) cmd_uninstall ;;
-	-h | --help | help) sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//' ;;
+	-h | --help | help) sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//' ;;
 	*) die "unknown command $command (see ./launchroom help)" ;;
 	esac
 }

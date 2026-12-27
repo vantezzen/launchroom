@@ -11,7 +11,7 @@ use App\Enums\Security\ImpactClass;
 use App\Enums\Security\Severity;
 
 /**
- * The outcome rules of docs/22 §5.2 (D140): a finding is "Act now" (stored
+ * The outcome rules of docs/22 §5.2 (D140): a finding is "Action needed" (stored
  * `action_needed`) when every rule A1–A6 and A8 holds and no automatic fix
  * handles it (A9); A7, dismissal, is the finding's status. An automatic fix
  * that covers it (expected or pending) makes it "Fixing automatically"
@@ -19,7 +19,7 @@ use App\Enums\Security\Severity;
  * Known exploited lifts A2c, A3, A4, A5, A6 and A8, never A1, dev or
  * browser scope, an OS package off the exposed list, or A9. Severity alone
  * never makes a finding urgent: A8 asks what an attacker could do. When in
- * doubt it is "Worth knowing". Pure: everything it needs is in FindingFacts.
+ * doubt it goes to "Other findings". Pure: everything it needs is in FindingFacts.
  */
 final class FindingRules
 {

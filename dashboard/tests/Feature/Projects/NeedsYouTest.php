@@ -94,7 +94,7 @@ test('problems read as sentences and crashes link to the service, which says why
         ->and($live)->toBeNull();
 });
 
-test('servers that are down, staged changes and paused auto-deploy need you; other teams never show', function (): void {
+test('servers that are down, staged changes and paused auto-deploy need attention; other teams never show', function (): void {
     $world = DeploymentUi::make();
     $other = DeploymentUi::make();
     Server::query()->whereKey($world->server->id)->update(['status' => ServerStatus::Unreachable->value]);
@@ -116,7 +116,7 @@ test('servers that are down, staged changes and paused auto-deploy need you; oth
         ->and(json_encode($items->all()))->not->toContain('debug');
 });
 
-test('failed and overdue backups need you, launchroom\'s own included, and link to where they are fixed', function (): void {
+test('failed and overdue backups need attention, launchroom\'s own included, and link to where they are fixed', function (): void {
     $world = DeploymentUi::make();
     $other = DeploymentUi::make();
     $raise = resolve(RaiseAlert::class);

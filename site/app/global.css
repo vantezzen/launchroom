@@ -311,6 +311,11 @@ html > body[data-scroll-locked] {
     display: none;
 }
 
+/* A long address as link text wraps on a phone instead of being cut off. */
+.prose a {
+    overflow-wrap: anywhere;
+}
+
 /* Docs images: one card treatment for every screenshot. */
 .prose figure.lr-figure {
     margin-block: 1.75em;
@@ -374,6 +379,74 @@ html > body[data-scroll-locked] {
         }
     }
 
+    /* A Bucket: ghost → node lands → line draws → "Connected" → pictures arrive. */
+    .lr-moment[data-armed]:not([data-play]) :is(.lr-b-node, .lr-b-pill, .lr-b-connected, .lr-b-file) {
+        opacity: 0;
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-b-ghost {
+        opacity: 1;
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-b-line {
+        transform: scaleY(0);
+    }
+    .lr-moment[data-play] .lr-b-ghost {
+        animation: lr-ghost 900ms ease both;
+    }
+    .lr-moment[data-play] .lr-b-node {
+        animation: lr-drop 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 500ms both;
+    }
+    .lr-moment[data-play] .lr-b-line {
+        transform-origin: top;
+        animation: lr-draw-y 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 950ms both;
+    }
+    .lr-moment[data-play] .lr-b-pill {
+        animation: lr-fade-in 180ms ease 1300ms both;
+    }
+    .lr-moment[data-play] .lr-b-connected {
+        animation: lr-settle-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) 1600ms both;
+    }
+    .lr-moment[data-play] .lr-b-file {
+        animation: lr-drop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(2100ms + var(--i) * 170ms) both;
+    }
+    @media (min-width: 768px) {
+        .lr-moment[data-armed]:not([data-play]) .lr-b-line {
+            transform: scaleX(0);
+        }
+        .lr-moment[data-play] .lr-b-line {
+            transform-origin: left;
+            animation-name: lr-draw-x;
+        }
+    }
+
+    /* A move: the data is copied, the service stops while it slides over, then runs on the other disk. */
+    .lr-moment[data-armed]:not([data-play]) .lr-m-service {
+        transform: translateX(calc(-100% - var(--lr-gap)));
+    }
+    .lr-moment[data-armed]:not([data-play]) .lr-m-time {
+        clip-path: inset(0 100% 0 0);
+    }
+    .lr-moment[data-armed]:not([data-play]) :is(.lr-m-from, .lr-m-to) {
+        transform: var(--lr-before) !important;
+    }
+    .lr-moment[data-play] .lr-m-time {
+        animation: lr-move-time 3000ms linear 300ms both;
+    }
+    .lr-moment[data-play] .lr-m-to {
+        animation: lr-move-bar 1500ms linear 300ms both;
+    }
+    .lr-moment[data-play] .lr-m-service {
+        animation: lr-move 900ms cubic-bezier(0.77, 0, 0.175, 1) 1800ms both;
+    }
+    .lr-moment[data-play] .lr-m-running {
+        animation: lr-move-running 1000ms linear 1750ms both;
+    }
+    .lr-moment[data-play] .lr-m-stopped {
+        animation: lr-move-stopped 1000ms linear 1750ms both;
+    }
+    .lr-moment[data-play] .lr-m-from {
+        animation: lr-move-bar 500ms cubic-bezier(0.645, 0.045, 0.355, 1) 2700ms both;
+    }
+
     /* A server joins: the line types → the tower switches on → the link draws → roles appear. */
     .lr-moment[data-armed]:not([data-play]) :is(.lr-j-tower, .lr-j-status, .lr-j-role, .lr-j-linklabel) {
         opacity: 0;
@@ -414,6 +487,48 @@ html > body[data-scroll-locked] {
     }
     .lr-moment[data-play] .lr-j-role {
         animation: lr-settle-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) 2700ms both;
+    }
+}
+
+@keyframes lr-move {
+    from {
+        transform: translateX(calc(-100% - var(--lr-gap)));
+    }
+}
+
+@keyframes lr-move-bar {
+    from {
+        transform: var(--lr-before);
+    }
+}
+
+/* Follows the widths of the three parts: 62, 8 and 30. */
+@keyframes lr-move-time {
+    0% {
+        clip-path: inset(0 100% 0 0);
+    }
+    50% {
+        clip-path: inset(0 38% 0 0);
+    }
+    80% {
+        clip-path: inset(0 30% 0 0);
+    }
+    100% {
+        clip-path: inset(0 0 0 0);
+    }
+}
+
+@keyframes lr-move-running {
+    10%,
+    90% {
+        opacity: 0;
+    }
+}
+
+@keyframes lr-move-stopped {
+    10%,
+    90% {
+        opacity: 1;
     }
 }
 

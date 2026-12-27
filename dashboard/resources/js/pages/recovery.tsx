@@ -10,8 +10,13 @@ import {
     CutoverImagesStep,
     CutoverServersStep,
 } from '@/features/moves/cutover-steps';
+import { VolumeDoubts } from '@/features/recovery/volume-doubts';
 import { ReplacementProgress } from '@/features/servers/replacement-progress';
-import { finish, rebuild, replace, show } from '@/routes/recovery';
+import { finish, rebuild, replace, show, storageStep } from '@/routes/recovery';
+import {
+    StorageStepSection,
+    useStorageStep,
+} from '@/features/storage/storage-step';
 import { show as serverShow } from '@/routes/servers';
 
 type Props = App.Data.Instance.RecoveryChecklistData;
@@ -31,7 +36,10 @@ export default function Recovery({
     dashboardHost,
     checks,
     openSteps,
+    doubts,
 }: Props) {
+    // The question about data in two places comes first, when there is one.
+    const first = doubts.length > 0 ? 2 : 1;
     const replaced = !openSteps.includes('replace');
     const doneCount = [
         replaced,
@@ -42,6 +50,14 @@ export default function Recovery({
     const [openId, setOpenId] = useState<string | null>(
         openSteps.find((step) => step !== 'restores') ?? null,
     );
+    const storage = useStorageStep({
+        url: storageStep().url,
+        enabled:
+            previous !== null &&
+            current !== null &&
+            replacement === null &&
+            previous.status !== 'revoked',
+    });
     const restorable = plan.filter(
         (item) => item.stateful && item.snapshot !== null,
     );
@@ -53,7 +69,7 @@ export default function Recovery({
             <Page size="narrow" className="gap-8">
                 <PageHeader
                     variant="display"
-                    title={active ? 'Let’s bring everything back.' : 'Recovery'}
+                    title={active ? 'Restore launchroom' : 'Recovery'}
                     description={
                         active ? (
                             <>
@@ -79,11 +95,24 @@ export default function Recovery({
                 />
 
                 <ol className="flex flex-col gap-3">
+                    {doubts.length > 0 && (
+                        <StepCard
+                            id="data"
+                            number={1}
+                            status="pending"
+                            title="Pick the current data"
+                            line={`${doubts.length === 1 ? '1 service has' : `${doubts.length} services have`} data in two places`}
+                            open={openId === 'data'}
+                            onOpen={() => setOpenId('data')}
+                        >
+                            <VolumeDoubts doubts={doubts} />
+                        </StepCard>
+                    )}
                     <StepCard
                         id="replace"
-                        number={1}
+                        number={first}
                         status={replaced ? 'done' : 'pending'}
-                        title="Replace the old control-plane server"
+                        title="Replace the old dashboard server"
                         line={
                             replaced
                                 ? 'Done'
@@ -96,8 +125,8 @@ export default function Recovery({
                     >
                         {previous === null ? (
                             <p className="type-body text-muted-foreground">
-                                The backup didn’t record a previous
-                                control-plane server.
+                                The backup didn’t record which server ran the
+                                dashboard before.
                             </p>
                         ) : replacement !== null ? (
                             <ReplacementProgress replacement={replacement} />
@@ -107,8 +136,8 @@ export default function Recovery({
                             </p>
                         ) : current === null ? (
                             <p className="type-body text-muted-foreground">
-                                This server’s launchroomd hasn’t enrolled yet.
-                                Check `./launchroom status` on the new server.
+                                This server hasn’t connected yet. Check
+                                `./launchroom status` on the new server.
                             </p>
                         ) : (
                             <>
@@ -119,7 +148,7 @@ export default function Recovery({
                                     >
                                         {previous.name}
                                     </Link>{' '}
-                                    ran the old control plane. {current.name}{' '}
+                                    ran the old dashboard. {current.name}{' '}
                                     inherits its roles and labels, its keys are
                                     revoked, its workloads are placed here again
                                     and{' '}
@@ -143,13 +172,20 @@ export default function Recovery({
                                         ))}
                                     </ul>
                                 )}
-                                <Form {...replace.form()}>
+                                <StorageStepSection state={storage} />
+                                <Form
+                                    {...replace.form()}
+                                    transform={() => storage.choices}
+                                >
                                     {({ processing, errors }) => (
                                         <div className="flex flex-col gap-2">
                                             <div>
                                                 <Button
                                                     type="submit"
-                                                    disabled={processing}
+                                                    disabled={
+                                                        processing ||
+                                                        !storage.ready
+                                                    }
                                                 >
                                                     {processing && <Spinner />}
                                                     Replace {
@@ -158,9 +194,15 @@ export default function Recovery({
                                                     {current.name}
                                                 </Button>
                                             </div>
-                                            {errors.replace && (
+                                            {(errors.replace ??
+                                                errors.places ??
+                                                errors.confirmed ??
+                                                errors.general) && (
                                                 <p className="type-small text-destructive">
-                                                    {errors.replace}
+                                                    {errors.replace ??
+                                                        errors.places ??
+                                                        errors.confirmed ??
+                                                        errors.general}
                                                 </p>
                                             )}
                                         </div>
@@ -172,7 +214,7 @@ export default function Recovery({
 
                     <CutoverDnsStep
                         checks={checks}
-                        number={2}
+                        number={first + 1}
                         open={openId === 'dns'}
                         onOpen={() => setOpenId('dns')}
                         onCheck={() => router.reload({ only: ['checks'] })}
@@ -186,7 +228,7 @@ export default function Recovery({
 
                     <CutoverImagesStep
                         checks={checks}
-                        number={3}
+                        number={first + 2}
                         open={openId === 'images'}
                         onOpen={() => setOpenId('images')}
                         onCheck={() =>
@@ -203,11 +245,11 @@ export default function Recovery({
 
                     <CutoverServersStep
                         checks={checks}
-                        number={4}
+                        number={first + 3}
                         open={openId === 'servers'}
                         onOpen={() => setOpenId('servers')}
                         title="Reconnect your other servers"
-                        notSeen="Not seen since the restore. If the dashboard URL changed, set LR_CONTROL_PLANE_URL in launchroomd/.env on that server and restart launchroomd."
+                        notSeen="Not seen since the restore. If the dashboard URL changed, set LR_CONTROL_PLANE_URL in launchroomd/.env on that server and restart launchroom there."
                     />
                 </ol>
 

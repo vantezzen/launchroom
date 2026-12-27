@@ -1,16 +1,18 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useState } from 'react';
 import { Sparkline } from '@/components/charts/sparkline';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Section } from '@/components/patterns/section';
 import { StatusIcon } from '@/components/status';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatLinkSpeed } from '@/features/servers/link-format';
 import { formatLatency, relativeTime } from '@/lib/format';
 import { ErrorDetails } from '@/features/servers/error-details';
 import { MeshStatus, pathLabels } from '@/features/servers/mesh-status';
 import { meshMemberProblems, meshProblem } from '@/features/servers/problems';
-import { show } from '@/routes/servers';
+import { rejoinMesh, show } from '@/routes/servers';
 
 type Peer = App.Data.Servers.MeshPeerData;
 
@@ -137,6 +139,56 @@ function Footnote({ peer }: { peer: Peer }) {
     ) : null;
 }
 
+/** Its login is gone and the new keys it got didn't bring it back (docs/05 §2). */
+export function MeshLoggedOut({
+    serverId,
+    serverName,
+    mesh,
+    canManage,
+}: {
+    serverId: string;
+    serverName: string;
+    mesh: App.Data.Servers.ServerMeshData;
+    canManage: boolean;
+}) {
+    const [sending, setSending] = useState(false);
+
+    return (
+        <div className="flex flex-col gap-4 rounded-xl border bg-card px-6 py-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+                <p className="type-body font-medium">
+                    {serverName} is logged out of the private network
+                </p>
+                <p className="type-small text-muted-foreground">
+                    Your other servers can’t reach it, and new versions of its
+                    apps can’t start there.
+                </p>
+                <ErrorDetails text={mesh.message} />
+            </div>
+            {canManage && (
+                <Button
+                    variant="outline"
+                    className="shrink-0 self-start sm:self-center"
+                    disabled={sending}
+                    onClick={() =>
+                        router.post(
+                            rejoinMesh(serverId).url,
+                            {},
+                            {
+                                preserveScroll: true,
+                                onStart: () => setSending(true),
+                                onFinish: () => setSending(false),
+                            },
+                        )
+                    }
+                >
+                    Connect again
+                </Button>
+            )}
+        </div>
+    );
+}
+
 /**
  * How this server reaches the others on the private network (docs/05
  * §2.1): per peer the path, the round trip now with its last 24 hours, and
@@ -144,12 +196,15 @@ function Footnote({ peer }: { peer: Peer }) {
  * that opted out says so.
  */
 export function ServerLinks({
+    serverId,
     serverName,
     peers,
     measuring,
     mesh,
     coordinatorError = null,
+    canManage = false,
 }: {
+    serverId: string;
     serverName: string;
     /** Deferred: undefined while it loads. */
     peers: Peer[] | undefined;
@@ -160,6 +215,7 @@ export function ServerLinks({
      * reason a server stays "Joining", named as on the Servers page.
      */
     coordinatorError?: string | null;
+    canManage?: boolean;
 }) {
     const measured = (peers ?? []).some((peer) => peer.quality !== null);
     const description =
@@ -208,6 +264,13 @@ export function ServerLinks({
                         </p>
                         <ErrorDetails text={coordinatorError} />
                     </div>
+                ) : mesh.needsHelp ? (
+                    <MeshLoggedOut
+                        serverId={serverId}
+                        serverName={serverName}
+                        mesh={mesh}
+                        canManage={canManage}
+                    />
                 ) : (
                     <div className="flex flex-col gap-2 rounded-xl border bg-card px-6 py-5 shadow-card">
                         <p className="type-body text-muted-foreground">

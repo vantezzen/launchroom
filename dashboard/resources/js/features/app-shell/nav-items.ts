@@ -4,6 +4,7 @@ import {
     BookOpen,
     ChartColumnStacked,
     FolderKanban,
+    HardDrive,
     ListChecks,
     Plug,
     ScrollText,
@@ -20,6 +21,7 @@ import { show as onboarding } from '@/routes/onboarding';
 import { index as projects } from '@/routes/projects';
 import { index as security } from '@/routes/security';
 import { index as servers } from '@/routes/servers';
+import { index as storage } from '@/routes/storage';
 import { index as settingsHome } from '@/routes/settings';
 import type { NavMainItem } from './nav-main';
 
@@ -38,6 +40,8 @@ export type TeamNavItem = NavMainItem & {
     /** On phones, this item's count shows on More while it sits there (open alerts, U41). */
     countOnMore?: boolean;
     placement: NavPlacement;
+    /** Never one of the phone bar's links; it sits in More. */
+    notInBar?: boolean;
 };
 
 type Signals = Pick<
@@ -49,7 +53,9 @@ type Signals = Pick<
     | 'openAlertCount'
     | 'docsUrl'
 > &
-    Partial<Pick<App.Data.Inertia.SharedPropsData, 'import'>>;
+    Partial<
+        Pick<App.Data.Inertia.SharedPropsData, 'import' | 'storageAttention'>
+    >;
 
 /** A badge number that stays readable: 1–99, then "99+". */
 export function badge(count: number): string | undefined {
@@ -64,7 +70,7 @@ export function badge(count: number): string | undefined {
  * The team pages, in sidebar order (docs/08 §1, D114). The sidebar, the
  * phone bar with its More sheet and ⌘K's Navigate group are all built from
  * this list, so they can't drift. The main group follows daily use:
- * Projects (home, where deploys happen), Servers, Logs (the first stop
+ * Projects (home, where deploys happen), Servers, Storage, Logs (the first stop
  * when something breaks), Analytics, Security (its count is what pulls
  * people in). Activity, MCP, Docs and Settings are reached less often and sit
  * at the bottom; Backups is a Settings page.
@@ -99,7 +105,7 @@ export function teamNavItems(signals: Signals): TeamNavItem[] {
                     : `${signals.import?.projectsReady ?? 0}/${signals.import?.projectsTotal ?? 0}`,
             dot:
                 signals.import?.status === 'needs_you'
-                    ? 'Needs you'
+                    ? 'Needs input'
                     : undefined,
             keywords: 'import migrate progress',
             placement: 'start',
@@ -119,6 +125,17 @@ export function teamNavItems(signals: Signals): TeamNavItem[] {
             keywords: 'machines hosts fleet',
             shortcut: 'g s',
             placement: 'main',
+        },
+        {
+            title: 'Storage',
+            href: storage(),
+            icon: HardDrive,
+            // Storage that is missing, mixed up or on two servers (D170).
+            meta: badge(signals.storageAttention ?? 0),
+            signal: (signals.storageAttention ?? 0) > 0,
+            keywords: 'disks drives network nfs volumes space speed',
+            placement: 'main',
+            notInBar: true,
         },
         // Owners and admins (docs/08 §12).
         signals.teams?.canSearchLogs === true && {
@@ -210,7 +227,9 @@ export function phoneNav(items: TeamNavItem[]): {
     /** The open-alert count More shows (D114 keeps Activity in More, U41). */
     moreCount: string | undefined;
 } {
-    const bar = navGroup(items, 'main').slice(0, PHONE_BAR_LINKS);
+    const bar = navGroup(items, 'main')
+        .filter((item) => !item.notInBar)
+        .slice(0, PHONE_BAR_LINKS);
     const more = items.filter((item) => !bar.includes(item));
 
     return {

@@ -67,7 +67,7 @@ enum AlertDeliveryEvent: string
             self::RolledBack => 'A deploy is rolled back',
             self::PreviewReady => 'A preview is ready',
             self::ImportFinished => 'An import finishes',
-            self::ImportNeedsYou => 'An import needs you',
+            self::ImportNeedsYou => 'An import needs input',
         };
     }
 

@@ -7,7 +7,7 @@ namespace App\Data\Security;
 use Spatie\LaravelData\Data;
 
 /**
- * One automatic security fix on the Security page's "Fixed for you" card
+ * One automatic security fix on the Security page's "Fixed automatically" card
  * (D140, docs/22 §9.2): a package of one service updated at build time.
  */
 final class AutomaticFixData extends Data

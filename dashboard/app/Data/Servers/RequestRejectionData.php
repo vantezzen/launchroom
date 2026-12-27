@@ -44,7 +44,7 @@ final class RequestRejectionData extends Data
         return match ($this->reason) {
             RequestRejection::ClockSkew => [
                 'title' => "Its clock is {$seconds} seconds {$direction} the dashboard",
-                'detail' => 'The dashboard refuses requests more than a minute off, so it can’t connect. Turn on time sync on that machine (`sudo timedatectl set-ntp true`). It reconnects by itself.',
+                'detail' => 'The dashboard refuses requests more than a minute off, so it can’t connect. Turn on time sync on that machine (`sudo timedatectl set-ntp true`). It reconnects automatically.',
             ],
             RequestRejection::Revoked => [
                 'title' => 'Its key was revoked',
@@ -52,7 +52,7 @@ final class RequestRejectionData extends Data
             ],
             RequestRejection::Certificate => [
                 'title' => 'Its client certificate was refused',
-                'detail' => 'The certificate it showed is unknown, expired, revoked or belongs to another server. It asks for a new one by itself. If it stays refused, allow a new certificate in Settings → Instance security → Server certificates.',
+                'detail' => 'The certificate it showed is unknown, expired, revoked or belongs to another server. It asks for a new one automatically. If it stays refused, allow a new certificate in Settings → Instance security → Server certificates.',
             ],
             RequestRejection::CertificateRequired => [
                 'title' => 'It has no client certificate',

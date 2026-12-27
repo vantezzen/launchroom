@@ -5,11 +5,11 @@ import type { HandledView as View } from '@/features/handled/use-system-status';
 
 /**
  * Quiet confidence (D167, docs/08 §26) with sample data: the systems badge
- * in each state (desktop and phone widths) and the Handled for you view
- * for all ok, one and several things that need you, a fresh install, and
+ * in each state (desktop and phone widths) and the System status view
+ * for all ok, one and several things that need attention, a fresh install, and
  * one and several servers. Links go nowhere useful.
  */
-export const title = 'Systems badge and Handled for you';
+export const title = 'Systems badge and System status';
 
 const MIN = 60_000;
 const ago = (minutes: number) =>
@@ -75,7 +75,7 @@ const rows: Row[] = [
     {
         key: 'certificates',
         title: 'Certificates',
-        sentence: 'The next one renews by itself in 12 days.',
+        sentence: 'The next one renews automatically in 12 days.',
         tone: 'active',
         value: '6',
         unit: 'domains on HTTPS',
@@ -131,18 +131,18 @@ const freshRows: Row[] = [
         key: 'backups',
         title: 'Backups',
         sentence:
-            'Add backup storage and every database and volume is backed up each day.',
+            'Add a backup destination and every database and volume is backed up each day.',
         tone: 'idle',
         value: null,
         unit: null,
         href: '#',
-        action: 'Add backup storage',
+        action: 'Add a backup destination',
     },
     {
         key: 'certificates',
         title: 'Certificates',
         sentence:
-            'Every domain gets an HTTPS certificate, and renewals happen by themselves.',
+            'Every domain gets an HTTPS certificate with automatic renewal.',
         tone: 'idle',
         value: null,
         unit: null,
@@ -288,7 +288,7 @@ export default function QcHandledStates() {
                 <HandledView view={allOk} />
             </Frame>
 
-            <Frame label="One thing needs you">
+            <Frame label="One item needs attention">
                 <HandledView
                     view={{
                         ...allOk,
@@ -301,7 +301,7 @@ export default function QcHandledStates() {
                 />
             </Frame>
 
-            <Frame label="Several things need you">
+            <Frame label="Several items need attention">
                 <HandledView
                     view={{
                         ...allOk,

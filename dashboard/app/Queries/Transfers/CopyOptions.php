@@ -24,6 +24,7 @@ use App\Models\Volume;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Holds\Holds;
 use App\Services\Transfers\CopyRules;
+use App\Services\Transfers\CopySpace;
 use App\Services\Transfers\ImportTarget;
 use Illuminate\Support\Facades\Gate;
 
@@ -32,10 +33,14 @@ use Illuminate\Support\Facades\Gate;
  * environment of the project with the same service there, its backups and
  * why it can't be the source.
  */
-final class CopyOptions
+final readonly class CopyOptions
 {
     /** Backups listed per source. */
     private const int BACKUPS = 20;
+
+    public function __construct(
+        private CopySpace $space,
+    ) {}
 
     public function for(ServiceInstance $target, User $user): CopyOptionsData
     {
@@ -127,7 +132,31 @@ final class CopyOptions
             array_values($source->volumes->map(static fn (Volume $volume): string => $volume->mount_path)->sort()->all()),
             $refusal,
             $destination instanceof BackupDestination,
+            $refusal === null ? $this->noRoom($source, $target, $subject) : [],
         );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function noRoom(ServiceInstance $source, ServiceInstance $target, DataSubject $subject): array
+    {
+        if ($subject === DataSubject::Database) {
+            return array_filter(['' => $this->space->refusal($source, $target, null, null, null)], is_string(...));
+        }
+
+        $out = [];
+
+        foreach ($target->volumes as $volume) {
+            $from = CopyRules::pairedVolume($source, $volume);
+            $refusal = $from instanceof Volume ? $this->space->refusal($source, $target, $from, $volume, null) : null;
+
+            if ($refusal !== null) {
+                $out[$volume->mount_path] = $refusal;
+            }
+        }
+
+        return $out;
     }
 
     private function versionLabel(?DatabaseSource $database): ?string

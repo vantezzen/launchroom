@@ -52,6 +52,11 @@ import {
 import { groupByDay } from '@/features/backups/timeline';
 import { ActionReason } from '@/features/backups/action-reason';
 import { runButtonLabel } from '@/features/backups/overview-model';
+import {
+    RestorePlace,
+    useRestorePlace,
+} from '@/features/backups/restore-place';
+import type { RestoreQuestion } from '@/features/backups/restore-place';
 import { RunProgress } from '@/features/backups/run-progress';
 import {
     backupsKey,
@@ -88,6 +93,7 @@ const verificationStates: Record<
     running: 'progress',
     passed: 'active',
     failed: 'failed',
+    skipped: 'idle',
 };
 
 const subjectLabels: Record<App.Enums.Backups.BackupSubject, string> = {
@@ -316,8 +322,11 @@ export function ServiceBackups({
                                             {volume.mountPath}
                                         </span>
                                         <span className="type-small text-muted-foreground">
-                                            {volume.server ??
-                                                'Created on the next deploy'}
+                                            {volume.server === null
+                                                ? 'Created on the next deploy'
+                                                : volume.storage === null
+                                                  ? volume.server
+                                                  : `${volume.storage} on ${volume.server}`}
                                         </span>
                                     </div>
                                     <span className="flex flex-wrap items-center gap-2">
@@ -358,7 +367,12 @@ export function ServiceBackups({
                                                     <SelectItem value="live">
                                                         Live (keeps running)
                                                     </SelectItem>
-                                                    <SelectItem value="pause">
+                                                    <SelectItem
+                                                        value="pause"
+                                                        disabled={
+                                                            volume.severalServers
+                                                        }
+                                                    >
                                                         Pause while reading
                                                     </SelectItem>
                                                 </SelectContent>
@@ -531,6 +545,11 @@ export function ServiceBackups({
                                         <TimeAgo value={restore.createdAt} />
                                     </span>
                                 </div>
+                                {restore.details !== null && (
+                                    <p className="type-small text-muted-foreground">
+                                        {restore.details}
+                                    </p>
+                                )}
                                 {restore.error !== null && (
                                     <p className="type-mono-small break-words text-muted-foreground">
                                         {restore.error}
@@ -611,7 +630,7 @@ export function ServiceBackups({
                     )
                 }
                 onClose={() => setRestoring(null)}
-                onConfirm={async (confirmation) => {
+                onConfirm={async (confirmation, storage, confirmed) => {
                     if (restoring === null) {
                         return;
                     }
@@ -624,6 +643,8 @@ export function ServiceBackups({
                                   snapshot: restoring.snapshot.id,
                                   mode: restoring.mode,
                                   confirmation,
+                                  storage,
+                                  confirmed,
                               }
                             : {
                                   pointInTime: true,
@@ -633,6 +654,8 @@ export function ServiceBackups({
                                           : restoring.pointInTime,
                                   mode: restoring.mode,
                                   confirmation,
+                                  storage,
+                                  confirmed,
                               },
                         restoring.mode === 'new_service'
                             ? 'Restore started: a new service is being created.'
@@ -651,6 +674,22 @@ export function ServiceBackups({
 type Restoring =
     | { snapshot: Snapshot; mode: App.Enums.Backups.RestoreMode }
     | { pointInTime: string; mode: App.Enums.Backups.RestoreMode };
+
+function question(restoring: Restoring | null): RestoreQuestion | null {
+    if (restoring === null) {
+        return null;
+    }
+
+    return 'snapshot' in restoring
+        ? { mode: restoring.mode, snapshot: restoring.snapshot.id }
+        : {
+              mode: restoring.mode,
+              pointInTime: true,
+              ...(restoring.pointInTime === 'newest'
+                  ? {}
+                  : { at: restoring.pointInTime }),
+          };
+}
 
 /** The name StartRestore gives the copy (`<name>-restored-<date>`, docs/14 §9). */
 function restoredName(serviceName: string): string {
@@ -677,9 +716,14 @@ function RestoreDialog({
     busy: boolean;
     onModeChange: (mode: App.Enums.Backups.RestoreMode) => void;
     onClose: () => void;
-    onConfirm: (confirmation: string | null) => Promise<void>;
+    onConfirm: (
+        confirmation: string | null,
+        storage: string | null,
+        confirmed: boolean,
+    ) => Promise<void>;
 }) {
     const [typed, setTyped] = useState('');
+    const where = useRestorePlace(data.serviceInstanceId, question(restoring));
     const inPlace = restoring?.mode === 'in_place';
     const name = data.serviceName;
     const volume = data.subject === 'volume';
@@ -695,6 +739,11 @@ function RestoreDialog({
     const size =
         restoring !== null && 'snapshot' in restoring
             ? restoring.snapshot.sizeBytes
+            : (where.plan?.estimatedFromBytes ?? null);
+    const writes = where.plan?.bytes ?? null;
+    const missingDetails =
+        restoring !== null && 'snapshot' in restoring
+            ? restoring.snapshot.details
             : null;
     const facts: { label: string; value: ReactNode }[] = [
         {
@@ -711,11 +760,24 @@ function RestoreDialog({
                     from
                 ),
         },
-        ...(size !== null ? [{ label: 'Size', value: formatBytes(size) }] : []),
+        ...(size !== null
+            ? [
+                  {
+                      label: 'Size',
+                      value:
+                          writes === null || writes <= size
+                              ? formatBytes(size)
+                              : `${formatBytes(size)}, about ${formatBytes(writes)} once restored`,
+                  },
+              ]
+            : []),
         ...(restoring !== null &&
         'snapshot' in restoring &&
         restoring.snapshot.mountPath !== null
             ? [{ label: 'Volume', value: restoring.snapshot.mountPath }]
+            : []),
+        ...(missingDetails !== null && !data.detailsMatter
+            ? [{ label: 'File attributes', value: 'Not in this backup' }]
             : []),
         inPlace
             ? { label: 'Into', value: name }
@@ -723,19 +785,36 @@ function RestoreDialog({
     ];
     const steps: { text: string; warn?: boolean }[] = inPlace
         ? [
-              ...(data.inPlaceTakesSafetyCopy
+              ...(where.lost !== null
                   ? [
                         {
-                            text: `A backup of ${name} as it is now is taken first, so you can go back.`,
+                            text: `launchroom can’t back up what is on ${where.lost} first, because it isn’t connected.`,
+                            warn: true,
                         },
                     ]
-                  : []),
+                  : data.inPlaceTakesSafetyCopy
+                    ? [
+                          {
+                              text: `A backup of ${name} as it is now is taken first, so you can go back.`,
+                          },
+                      ]
+                    : []),
               {
                   text: volume
                       ? `${name} stops while the files in its volume are replaced.`
                       : `${name} stops while its data is replaced, and so do the services connected to it.`,
                   warn: true,
               },
+              ...(where.leavesCopy
+                  ? [
+                        {
+                            text:
+                                where.lost === null
+                                    ? 'The data that is there now stays as an old copy.'
+                                    : `The data on ${where.lost} stays as an old copy.`,
+                        },
+                    ]
+                  : []),
               {
                   text: 'Everything starts again when the restore is done.',
               },
@@ -758,11 +837,12 @@ function RestoreDialog({
             onOpenChange={(open) => {
                 if (!open) {
                     setTyped('');
+                    where.reset();
                     onClose();
                 }
             }}
         >
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
                 <DialogTitle>Restore {name}</DialogTitle>
                 <DialogDescription className="sr-only">
                     Pick how to restore, check what will happen, then confirm.
@@ -816,8 +896,15 @@ function RestoreDialog({
                     ))}
                 </dl>
 
-                <ul className="flex flex-col gap-1.5" aria-label="What happens">
-                    {steps.map((step) => (
+                {restoring !== null && <RestorePlace state={where} />}
+
+                <ul className="flex flex-col gap-1.5" aria-label="Steps">
+                    {[
+                        ...(missingDetails !== null && data.detailsMatter
+                            ? [{ text: missingDetails, warn: true }]
+                            : []),
+                        ...steps,
+                    ].map((step) => (
                         <li
                             key={step.text}
                             className={cn(
@@ -871,12 +958,19 @@ function RestoreDialog({
                     <Button
                         variant={inPlace ? 'destructive' : 'default'}
                         disabled={
-                            busy || (inPlace && typed !== data.confirmationText)
+                            busy ||
+                            !where.ready ||
+                            (inPlace && typed !== data.confirmationText)
                         }
                         onClick={() =>
-                            void onConfirm(inPlace ? typed : null).then(() =>
-                                setTyped(''),
-                            )
+                            void onConfirm(
+                                inPlace ? typed : null,
+                                where.storage,
+                                where.confirmed,
+                            ).then(() => {
+                                setTyped('');
+                                where.reset();
+                            })
                         }
                     >
                         {busy && <Spinner />}
@@ -967,6 +1061,11 @@ function RestoredCard({
                                   : 'Restored to the newest point'
                               : `Restored from snapshot ${restore.shortSnapshotId}`}
                     </p>
+                    {restore.details !== null && (
+                        <p className="type-small text-muted-foreground">
+                            {restore.details}
+                        </p>
+                    )}
                 </div>
                 <Button
                     variant="ghost"
@@ -1141,13 +1240,13 @@ function ProtectionCard({
                 <BackupHealthStatus health={data.status} />
                 <p className="type-body text-muted-foreground">
                     {data.subject === 'volume'
-                        ? 'Connect storage to back up these files daily.'
-                        : 'Connect storage to back up this database daily.'}
+                        ? 'Add a backup destination to back up these files daily.'
+                        : 'Add a backup destination to back up this database daily.'}
                 </p>
                 <div>
                     <Button asChild size="sm" variant="outline">
                         <Link href={`${backupSettings().url}#setup`}>
-                            Connect storage
+                            Add destination
                         </Link>
                     </Button>
                 </div>
@@ -1310,7 +1409,11 @@ function VerifiedFact({
                         state={verificationStates[verification.status]}
                     />
                     <span className="truncate">
-                        {verification.status === 'passed' ? '' : 'Failed '}
+                        {verification.status === 'passed'
+                            ? ''
+                            : verification.status === 'skipped'
+                              ? 'Skipped '
+                              : 'Failed '}
                         <TimeAgo
                             value={
                                 verification.finishedAt ??
@@ -1365,7 +1468,9 @@ function VerificationItem({ verification }: { verification: Verification }) {
                             ? `Verifying snapshot ${verification.shortSnapshotId}`
                             : verification.status === 'passed'
                               ? `Snapshot ${verification.shortSnapshotId} verified restorable`
-                              : `Snapshot ${verification.shortSnapshotId} failed verification`
+                              : verification.status === 'skipped'
+                                ? `Snapshot ${verification.shortSnapshotId} not checked`
+                                : `Snapshot ${verification.shortSnapshotId} failed verification`
                     }
                 />
                 <span className="type-small text-muted-foreground">
@@ -1379,6 +1484,11 @@ function VerificationItem({ verification }: { verification: Verification }) {
                     Restored into a throwaway database
                     {findings}
                 </MetaLine>
+            )}
+            {verification.details !== null && (
+                <p className="type-small text-muted-foreground">
+                    {verification.details}
+                </p>
             )}
             {verification.error !== null && (
                 <p className="type-mono-small break-words text-muted-foreground">

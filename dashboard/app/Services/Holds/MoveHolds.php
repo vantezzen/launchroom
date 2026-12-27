@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace App\Services\Holds;
 
 use App\Data\Holds\Hold;
+use App\Data\Protocol\V1\VolumeSpec;
 use App\Data\Services\DatabaseSource;
 use App\Enums\HoldKind;
 use App\Enums\Moves\MoveItemKind;
 use App\Enums\Moves\MoveItemStatus;
+use App\Models\Moves\ServerMove;
 use App\Models\Moves\ServerMoveItem;
 use App\Models\ServiceInstance;
+use App\Models\Storage\Storage;
 use App\Models\Volume;
 use App\Services\Backups\DatabaseWorkloads;
+use App\Services\Volumes\MountedVolumes;
 
 /**
  * Services held while a stateful service moves (docs/14 §13.2). Moves
@@ -26,6 +30,8 @@ use App\Services\Backups\DatabaseWorkloads;
  *   itself until its volumes are copied (its volume must not change while
  *   it is read), and for a database its dependents until it runs on the
  *   target again.
+ *
+ * - in place: like files, until the target may start it (D170).
  *
  * While a files item is "preparing" or "importing" its volumes are declared
  * on the target without the workload ({@see preparedVolumes}), so
@@ -101,9 +107,39 @@ final class MoveHolds implements HoldSource
         return array_values(Volume::query()
             ->whereIn('service_instance_id', $instances)
             ->where('server_id', $serverId)
+            ->with('storage')
             ->orderBy('id')
             ->get()
             ->all());
+    }
+
+    /**
+     * Where the data of services that stream away from $serverId still is
+     * (D170). Their volume rows name the target already, but the source has
+     * to know the volume to read it.
+     *
+     * @return list<VolumeSpec>
+     */
+    public static function sourceVolumes(int $serverId): array
+    {
+        $items = ServerMoveItem::query()
+            ->where('stream', true)
+            ->whereIn('status', [MoveItemStatus::Preparing->value, MoveItemStatus::Importing->value])
+            ->whereIn('server_move_id', ServerMove::query()->select('id')->where('source_server_id', $serverId))
+            ->orderBy('id')
+            ->get();
+        $out = [];
+
+        foreach ($items as $item) {
+            foreach ($item->places->items() as $place) {
+                if ($place->fromName !== null) {
+                    $storage = $place->fromStorage === null ? null : Storage::query()->where('team_id', $item->team_id)->find($place->fromStorage);
+                    $out[] = new VolumeSpec($place->volume, $place->fromName, null, $storage?->public_id);
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -117,6 +153,13 @@ final class MoveHolds implements HoldSource
 
         $dependents = DatabaseWorkloads::source($instance) instanceof DatabaseSource ? Holds::dependentsOf($instance) : [];
 
-        return $kind === MoveItemKind::Files && $self ? [$instance->id, ...$dependents] : $dependents;
+        if (! in_array($kind, [MoveItemKind::Files, MoveItemKind::InPlace], true) || ! $self) {
+            return $dependents;
+        }
+
+        // Services that mount its volumes write to them too (D73).
+        $borrowers = MountedVolumes::borrowersOf(array_map(static fn (Volume $volume): int => $volume->id, array_values($instance->volumes->all())));
+
+        return array_values(array_unique([$instance->id, ...$dependents, ...$borrowers]));
     }
 }

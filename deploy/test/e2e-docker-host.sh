@@ -148,6 +148,8 @@ step "loading launchroom-caddy, building launchroomd with its digest (as a relea
 docker save "$CADDY_IMAGE" | docker exec -i "$VPS" docker load -q
 caddy_digest="$(digest_in "$VPS" "$CADDY_IMAGE")"
 CADDY_REF="docker.io/library/${CADDY_IMAGE%%:*}@$caddy_digest"
+load_storage_tools "$VPS"
+STORAGE_DIGEST="$(digest_in "$VPS" "$STORAGE_TOOLS_NAME:test")"
 build_daemon "$DAEMON_IMAGE" "$caddy_digest"
 docker save "$DASHBOARD_IMAGE" "$DAEMON_IMAGE" | docker exec -i "$VPS" docker load -q
 docker cp deploy "$VPS:/opt/bundle"

@@ -97,7 +97,7 @@ Every command also accepts `--project`, `--environment` and `--service` to overr
 | `launchroom import` | Import projects from another platform: connect, choose, review, answer, start |
 | `launchroom import status [RUN]` | Follow an import, retry or skip a row |
 | `launchroom import ls` | Imports, newest first |
-| `launchroom import answer RUN QUESTION CHOICE` | Answer a Needs-you question |
+| `launchroom import answer RUN QUESTION CHOICE` | Answer a question |
 | `launchroom import cancel [RUN]` | Cancel an import (projects it created stay) |
 
 ### Global options
@@ -284,7 +284,7 @@ launchroom updates apply listmonk --to v6.3.0 --wait # a release the last check 
 launchroom updates apply listmonk --major --release-notes-read
 ```
 
-`updates` lists apps from a template or an image whose newer release launchroom found: the version running, the recommended release (the newest patch or minor), a major marked with ⚠, an update in flight, and why one can't start now. `updates apply` updates the way the dashboard does: it backs up the data first when backup storage is set up, deploys the new version and rolls back if it fails. A major release can change settings and data, so it needs `--release-notes-read` (the CLI shows the link to the notes). It asks first on a terminal; add `--yes` in scripts. Updating needs a token with **Update apps** next to Deploy. `--wait` follows the update: exit 0 when the new version is live, 10 when it failed or rolled back, 14 when `--timeout` (default 30 minutes) passes first, while the update carries on. See [Keep apps up to date](/docs/projects/keep-apps-up-to-date).
+`updates` lists apps from a template or an image whose newer release launchroom found: the version running, the recommended release (the newest patch or minor), a major marked with ⚠, an update in flight, and why one can't start now. `updates apply` updates the way the dashboard does: it backs up the data first when backup destination is set up, deploys the new version and rolls back if it fails. A major release can change settings and data, so it needs `--release-notes-read` (the CLI shows the link to the notes). It asks first on a terminal; add `--yes` in scripts. Updating needs a token with **Update apps** next to Deploy. `--wait` follows the update: exit 0 when the new version is live, 10 when it failed or rolled back, 14 when `--timeout` (default 30 minutes) passes first, while the update carries on. See [Keep apps up to date](/docs/projects/keep-apps-up-to-date).
 
 ## Import and export
 
@@ -320,7 +320,7 @@ launchroom import answer irn_… pick_repository:… pick_repository            
 launchroom import answer irn_… pick_repository:… pick_repository --repository acme/shop
 ```
 
-`launchroom import` does what the dashboard's import does. It asks for the platform (or `--source`, `--url` for a self-hosted panel, `--from isr_…` for a kept connection), shows where to create the token and reads it with hidden input. Without a terminal it reads the token from stdin (`--token-stdin`) or `LAUNCHROOM_IMPORT_TOKEN`; it never takes one as an argument. `--team` limits a hosted platform to one team or workspace. It follows the reading, lets you choose everything or some projects (`--everything`, `--project`, `--leave-out`), prints the review (the numbers, each project with its services and why projects were joined, what can't be imported) and asks each Needs-you question inline, a value with hidden input. Then it starts after you confirm (`--yes` without a terminal) and follows the run unless `--detach`. `--json` prints the import as JSON on stdout.
+`launchroom import` does what the dashboard's import does. It asks for the platform (or `--source`, `--url` for a self-hosted panel, `--from isr_…` for a kept connection), shows where to create the token and reads it with hidden input. Without a terminal it reads the token from stdin (`--token-stdin`) or `LAUNCHROOM_IMPORT_TOKEN`; it never takes one as an argument. `--team` limits a hosted platform to one team or workspace. It follows the reading, lets you choose everything or some projects (`--everything`, `--project`, `--leave-out`), prints the review (the numbers, each project with its services and why projects were joined, what can't be imported) and asks each question inline, a value with hidden input. Then it starts after you confirm (`--yes` without a terminal) and follows the run unless `--detach`. `--json` prints the import as JSON on stdout.
 
 Without a terminal, questions that hold the start are printed with the `launchroom import answer` command for each, and the command exits 2. For a repository question, `import answer` without `--repository` lists the repositories your git connections reach; `--repository` takes the name or the id. Importing needs a token with **Import projects** (`projects:import`) and the Owner or Admin role, team-wide: a project-scoped token is refused. Uploading a dump for a database and Copy latest data stay on the import's page in the dashboard. See [Import projects](/docs/migrate/import-projects).
 
@@ -352,7 +352,7 @@ as plain JSON alone. `login --abilities` asks for permissions on the approval pa
 
 ## In CI
 
-Create a robot token in **Settings → Tokens & CLI** (under **For CI**) with only the access the job needs (usually **Deploy**), and set two environment variables. They replace `login` and the dashboard address of the link. Set both: `LAUNCHROOM_TOKEN` is never sent to an address that only the repository's link file names, so a changed link file can't send your token somewhere else:
+Create a robot token in **Settings → Tokens & CLI** (under **CI**) with only the access the job needs (usually **Deploy**), and set two environment variables. They replace `login` and the dashboard address of the link. Set both: `LAUNCHROOM_TOKEN` is never sent to an address that only the repository's link file names, so a changed link file can't send your token somewhere else:
 
 | Variable | |
 |---|---|

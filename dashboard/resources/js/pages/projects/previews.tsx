@@ -494,7 +494,7 @@ function ApprovalRow({
 
 /**
  * Pull request previews (direction §9.11, flows §13): fork approvals first
- * ("Waiting for you"), then one card per pull request.
+ * ("Waiting for approval"), then one card per pull request.
  */
 export default function ProjectPreviews({
     project,
@@ -563,7 +563,7 @@ export default function ProjectPreviews({
 
                 {waiting.length > 0 && (
                     <Section
-                        title="Waiting for you"
+                        title="Waiting for approval"
                         description="Fork previews run without secrets, data or access to your network."
                     >
                         <ul className="divide-y overflow-hidden rounded-[14px] border bg-card shadow-card">

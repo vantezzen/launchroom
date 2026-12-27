@@ -7,7 +7,7 @@ namespace App\Data\Backups;
 use Spatie\LaravelData\Data;
 
 /**
- * One day of a backup run strip (Settings → Backups, "What's protected").
+ * One day of a backup run strip (Settings → Backups, "Backed-up data").
  */
 final class BackupDayData extends Data
 {

@@ -60,6 +60,8 @@ func (f *fakeVolumes) ListContainers(_ context.Context, labels map[string]string
 func (f *fakeVolumes) ListVolumes(context.Context) ([]docker.Volume, error) {
 	return []docker.Volume{
 		{Name: "lr-system-caddy-data", Labels: map[string]string{names.LabelSystem: "caddy", names.LabelVolume: "caddy-data"}},
+		// What a move left behind, with the volume's id: never the volume (D170).
+		{Name: "lr-v_00000000000000aa", Labels: map[string]string{names.LabelVolume: string(volumeID), names.LabelService: "svc_1", names.LabelEnvironment: "env_1"}},
 		{Name: "lr-v_0123456789abcdef", Labels: map[string]string{names.LabelVolume: string(volumeID), names.LabelService: "svc_1", names.LabelEnvironment: "env_1"}},
 		// Prepared for a service moving here (docs/14 §13.2): no owner yet.
 		{Name: "lr-v_fedcba9876543210", Labels: map[string]string{names.LabelVolume: string(preparedVolumeID)}},
@@ -170,6 +172,11 @@ func volumeHarness(t *testing.T, script map[string]fakeStep) (*harness, *fakeVol
 	v := &fakeVolumes{Archive: "TARSTREAM"}
 	h.e.o.Volumes = v
 	h.e.o.ServerID = "srv_1"
+	h.e.o.Declared.NodeState = func() *state.NodeState {
+		return &state.NodeState{Volumes: []state.VolumeSpec{
+			{ID: volumeID, Name: "lr-v_0123456789abcdef"}, {ID: preparedVolumeID, Name: "lr-v_fedcba9876543210"}, {ID: systemVolumeID, Name: "lr-system-buildkit-state"},
+		}}
+	}
 	h.e.o.PollEvery = 1
 	return h, v
 }

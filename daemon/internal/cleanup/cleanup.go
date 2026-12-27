@@ -6,7 +6,9 @@
 //     the newest Keep (2) per repository (= per service), so a rollback needs
 //     no pull. Images with any reference outside the registry are never
 //     touched, and images younger than MinImageAge are kept (a run_once task
-//     may have pulled one that is not in a NodeState yet);
+//     may have pulled one that is not in a NodeState yet), as are those a
+//     run_once task used in the last 24 hours (used.go), also under disk
+//     pressure;
 //   - the BuildKit cache by age and size (never everything);
 //   - one-off task containers (lr-run-*, and LeftoverPrefixes) left
 //     behind by a daemon crash.
@@ -61,6 +63,8 @@ type Options struct {
 	// DesiredImages returns the images of the current NodeState (kept even
 	// when no container runs them yet).
 	DesiredImages func() []string
+	// Used are the images run_once tasks used lately (nil: none are kept).
+	Used *UsedImages
 	// PruneBuildCache is nil without a running BuildKit (no build role).
 	PruneBuildCache func(ctx context.Context) BuildCachePrune
 	Keep            int
@@ -221,6 +225,7 @@ func (c *Cleaner) removeImages(ctx context.Context) (int, int64, error) {
 		return 0, 0, fmt.Errorf("list images: %w", err)
 	}
 	victims := Select(images, c.o.DesiredImages(), c.o.RegistryPrefix, c.o.Keep, c.o.Now().Add(-c.o.MinImageAge))
+	victims = withoutUsed(victims, c.o.Used.recent(images))
 	removed, freed := 0, int64(0)
 	var errs []error
 	for _, img := range victims {

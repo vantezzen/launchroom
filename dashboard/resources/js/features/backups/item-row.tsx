@@ -87,7 +87,7 @@ export function BackUpButton({
     alwaysVisible = false,
 }: {
     item: BackupItem;
-    /** Outside a row (Needs you), the button never hides behind hover. */
+    /** Outside a row (Needs attention), the button never hides behind hover. */
     alwaysVisible?: boolean;
 }) {
     const [starting, setStarting] = useState(false);
@@ -154,7 +154,7 @@ export function BackupItemRow({
     const [editing, setEditing] = useState(false);
     const [turningOff, setTurningOff] = useState(false);
     const [state, word] = item.storageRemoved
-        ? (['warning', 'Storage removed'] as [StatusState, string])
+        ? (['warning', 'Destination removed'] as [StatusState, string])
         : states[item.state];
     const schedule = item.schedule;
     const size =

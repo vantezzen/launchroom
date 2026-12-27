@@ -673,6 +673,15 @@ function StartForm({
                                 or take a backup.
                             </Callout>
                         )}
+                        {kind === 'database' &&
+                            writes &&
+                            panel.engineLabel?.startsWith('PostgreSQL') && (
+                                <p className="type-small text-muted-foreground">
+                                    VACUUM works from here on PostgreSQL 17 and
+                                    newer. For older versions, use Settings,
+                                    Maintenance on this service.
+                                </p>
+                            )}
                     </FormRow>
                 )}
 

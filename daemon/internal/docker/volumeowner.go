@@ -26,8 +26,9 @@ import (
 // image's own folder into an empty volume then, with its owner) and before
 // that container starts. It works through a never-started helper container
 // and the archive routes dockerd-guard allows; nothing runs in a container.
-// A Client without VolumeOps changes nothing.
-func InitVolumeOwner(ctx context.Context, c Client, serverID state.ServerID, volume string, owner state.FileOwner) (bool, error) {
+// A Client without VolumeOps changes nothing. volume is the workload's own
+// mount: its source and, on a storage, its folder.
+func InitVolumeOwner(ctx context.Context, c Client, serverID state.ServerID, volume mount.Mount, owner state.FileOwner) (bool, error) {
 	ops, ok := c.(VolumeOps)
 	if !ok {
 		return false, nil
@@ -41,7 +42,8 @@ func InitVolumeOwner(ctx context.Context, c Client, serverID state.ServerID, vol
 	labels[names.LabelHelper] = names.HelperVolume
 	hc := policy.BaseHostConfig()
 	hc.NetworkMode = "none"
-	hc.Mounts = []mount.Mount{{Type: mount.TypeVolume, Source: volume, Target: names.HelperMount}}
+	volume.Target, volume.ReadOnly = names.HelperMount, false
+	hc.Mounts = []mount.Mount{volume}
 	id, err := c.CreateContainer(ctx, &ContainerCreate{
 		Name: names.VolumeHelper(),
 		Config: &container.Config{

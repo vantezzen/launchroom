@@ -105,7 +105,7 @@ final readonly class StartAllBackups
         }
 
         if ($started === 0 && $already === 0 && $refused === []) {
-            throw DomainRuleViolation::on('everything', 'Nothing is backed up yet: connect backup storage first.');
+            throw DomainRuleViolation::on('everything', 'Nothing is backed up yet: add a backup destination first.');
         }
 
         $result = new BackupBatch($batch, $started, $already, $refused);

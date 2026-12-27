@@ -55,7 +55,8 @@ final class DaemonTransfers
             return null;
         }
 
-        if ($transfer->status !== TransferStatus::Ready) {
+        // A stream is read while it is written.
+        if ($transfer->isStream() ? $transfer->status->isTerminal() : $transfer->status !== TransferStatus::Ready) {
             $gone = true;
 
             return null;
@@ -93,6 +94,21 @@ final class DaemonTransfers
         }
 
         return $transfer;
+    }
+
+    /** A stream $server writes or reads right now, whatever its state; the one that reads it has to learn that it failed. */
+    public function stream(Server $server, string $publicId): ?DataTransfer
+    {
+        $transfer = $this->find($server, $publicId, null);
+
+        if (! $transfer instanceof DataTransfer || ! $transfer->isStream()) {
+            return null;
+        }
+
+        $held = DataImportRun::query()->where('transfer_id', $transfer->id)->whereIn('daemon_task_id', $this->leasedBy($server))->exists()
+            || DataExportRun::query()->where('transfer_id', $transfer->id)->whereIn('daemon_task_id', $this->leasedBy($server))->exists();
+
+        return $held ? $transfer : null;
     }
 
     private function find(Server $server, string $publicId, ?TransferDirection $direction): ?DataTransfer

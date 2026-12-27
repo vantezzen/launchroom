@@ -163,6 +163,7 @@ func TestBackupAndRestorePostgresThroughRestic(t *testing.T) {
 		t.Fatal("restic not found next to the test binary (make test-daemon-integration fetches it)")
 	}
 	eng := backup.New(backup.Options{
+		Declared:     declaredByLabel(e.engine),
 		ResticBinary: bin, DataDir: t.TempDir(), InsecureHosts: []string{s3ip}, Docker: e.engine,
 		WorkloadEnv: func(id state.WorkloadID) (map[string]secret.Secret, error) {
 			if env, ok := b.envs[id]; ok {

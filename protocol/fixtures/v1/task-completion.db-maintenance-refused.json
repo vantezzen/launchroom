@@ -1,0 +1,33 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "rewriting the table needs 1.3 GB of free space and 400 MB are free",
+  "dbMaintenance": {
+    "action": "vacuum_full",
+    "measuredAt": "2026-12-26T12:00:05Z",
+    "serverVersion": 170004,
+    "databaseBytes": 10800000000,
+    "freeBytes": 419430400,
+    "diskBytes": 107374182400,
+    "tables": [
+      {
+        "schema": "public",
+        "name": "website_event",
+        "totalBytes": 10737418240,
+        "indexBytes": 2147483648,
+        "liveRows": 1000000,
+        "deadRows": 70000000,
+        "reclaimableBytes": 10450000000,
+        "fullNeedsBytes": 1395864371,
+        "vacuumedAt": "2026-12-20T03:10:00Z"
+      }
+    ],
+    "tableCount": 1,
+    "beforeBytes": 10737418240,
+    "durationMs": 0,
+    "refusal": "no_space",
+    "neededBytes": 1395864371
+  }
+}

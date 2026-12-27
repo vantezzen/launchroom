@@ -215,7 +215,11 @@ function NewDomain({ settings }: { settings: Settings }) {
                 <Form
                     {...store.form()}
                     options={{ preserveScroll: true }}
-                    className="flex flex-col gap-3 sm:flex-row sm:items-start"
+                    // With a reason beside the button, both go below the field: in one row they would squeeze it.
+                    className={cn(
+                        'flex flex-col gap-3',
+                        settings.routable && 'sm:flex-row sm:items-start',
+                    )}
                     disableWhileProcessing
                 >
                     {({ errors, processing }) => (
@@ -245,7 +249,6 @@ function NewDomain({ settings }: { settings: Settings }) {
                                         ? undefined
                                         : 'This install doesn’t serve the dashboard through its own server yet, so HTTPS can’t be checked here.'
                                 }
-                                align="end"
                             >
                                 <Button
                                     type="submit"
@@ -336,7 +339,7 @@ function ChangeFlow({
             description={
                 ready
                     ? 'Everything checks out. Switch when you’re ready.'
-                    : 'Setting up. This page updates by itself.'
+                    : 'Setting up. This page updates automatically.'
             }
             actions={<CancelChange hostname={change.hostname} />}
             footer={
@@ -501,7 +504,7 @@ function SwitchPlan({
                 </PlanRow>
                 <PlanRow number={3} title="The old address forwards here">
                     Browsers are redirected to the new address. Servers switch
-                    on their own and keep the old address as a fallback.
+                    automatically and keep the old address as a fallback.
                 </PlanRow>
                 {apps > 0 && (
                     <PlanRow
@@ -675,7 +678,7 @@ function ServerAddresses({ settings }: { settings: Settings }) {
                                     {server.url}
                                 </span>
                             ) : (
-                                'Updates by itself after its next report.'
+                                'Updates automatically after its next report.'
                             ))
                         }
                         inline

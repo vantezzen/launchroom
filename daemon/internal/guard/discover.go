@@ -32,6 +32,8 @@ const (
 // Engine facts the guard reads at start.
 type engineFacts struct {
 	Rootless bool
+	// DataRoot is Docker's data folder on the server.
+	DataRoot string
 }
 
 // probeEngine reads whether the engine runs rootless (docker info
@@ -46,11 +48,12 @@ func (s *Server) probeEngine(ctx context.Context) (engineFacts, error) {
 	}
 	var info struct {
 		SecurityOptions []string
+		DockerRootDir   string
 	}
 	if err := json.Unmarshal(raw, &info); err != nil {
 		return engineFacts{}, err
 	}
-	return engineFacts{Rootless: slices.Contains(info.SecurityOptions, "name=rootless")}, nil
+	return engineFacts{Rootless: slices.Contains(info.SecurityOptions, "name=rootless"), DataRoot: info.DockerRootDir}, nil
 }
 
 // Discover waits for Docker, then learns the host: whether it runs
@@ -75,6 +78,11 @@ func (s *Server) Discover(ctx context.Context, rootlessKitAPI string) error {
 			return ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
+	}
+	if filepath.IsAbs(facts.DataRoot) && filepath.Clean(facts.DataRoot) == facts.DataRoot && facts.DataRoot != "/" {
+		s.mu.Lock()
+		s.o.Storage.DataRoot = facts.DataRoot
+		s.mu.Unlock()
 	}
 	if facts.Rootless {
 		s.o.Rootless = &RootlessOptions{APISocket: rootlessKitAPI}

@@ -46,7 +46,7 @@ var engineCapabilities = []string{"CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "
 type throwaway struct {
 	purpose   string
 	image     state.ImageRef
-	volume    string
+	volume    *docker.Volume
 	mountPath state.ContainerPath
 	env       []string
 	cmd       []string
@@ -154,8 +154,8 @@ func throwawayContainer(serverID string, t throwaway, pol policy.Config) (*docke
 		caps = nil
 	}
 	var mounts []mount.Mount
-	if t.volume != "" {
-		mounts = []mount.Mount{{Type: mount.TypeVolume, Source: t.volume, Target: string(t.mountPath)}}
+	if t.volume != nil {
+		mounts = []mount.Mount{t.volume.Mount(string(t.mountPath), false)}
 	}
 	hc := policy.BaseHostConfig()
 	hc.NetworkMode, hc.CapAdd, hc.Init, hc.Mounts = networkMode, caps, &initProcess, mounts
@@ -183,15 +183,7 @@ func (e *Engine) sweepThrowaways(ctx context.Context, purpose string) {
 	if purpose != helperVerify {
 		return
 	}
-	vols, err := e.o.Runtime.ListVolumes(ctx)
-	if err != nil {
-		return
-	}
-	for _, v := range vols {
-		if v.Labels[names.LabelHelper] == helperVerify {
-			_ = e.o.Runtime.RemoveVolume(ctx, v.Name)
-		}
-	}
+	e.sweepVolumes(ctx, helperVerify)
 }
 
 func (e *Engine) removeQuietly(ctx context.Context, id string) {

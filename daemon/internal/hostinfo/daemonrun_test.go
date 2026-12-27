@@ -180,16 +180,23 @@ func TestDiskBreakdown(t *testing.T) {
 		vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9CC", "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ", 1<<30),
 		vol("caddy-data", testServer, 1<<20),
 		{Name: "foreign", Labels: map[string]string{}},
+		// The old copy of a moved volume, and one that isn't on Docker's disk.
+		{Name: "lr-v_0123456789abcdef", Labels: vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", testServer, 0).Labels, UsageData: &volume.UsageData{Size: 1 << 20}},
+		{Name: "lr-v_fedcba9876543210", Labels: map[string]string{
+			names.LabelManaged: "true", names.LabelServer: testServer, names.LabelVolume: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9DD",
+			names.LabelStorage: "sto_01J9Z8X7W6V5T4S3R2Q1P0N9DD",
+		}},
 	}}}}
 	at := time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)
 	d := DiskBreakdown(context.Background(), df, testServer, DiskBreakdownInput{
-		Declared: []state.VolumeID{"vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA"}, WalPendingSegments: 3, Now: at,
+		Declared: map[state.VolumeID]state.HostName{"vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA": state.HostName(names.VolumePrefix + "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA")}, WalPendingSegments: 3, Now: at,
 	})
-	if d == nil || len(d.Volumes) != 2 || d.WalBacklogMB == nil || *d.WalBacklogMB != 48 {
+	if d == nil || len(d.Volumes) != 3 || d.WalBacklogMB == nil || *d.WalBacklogMB != 48 {
 		t.Fatalf("breakdown %+v", d)
 	}
 	if d.Volumes[0] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", SizeMB: 3072}) ||
-		d.Volumes[1] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9BB", SizeMB: 5, Retired: true}) {
+		d.Volumes[1] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9BB", SizeMB: 5, Retired: true}) ||
+		d.Volumes[2] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", SizeMB: 1, Name: "lr-v_0123456789abcdef"}) {
 		t.Fatalf("volumes %+v", d.Volumes)
 	}
 	validHost(t, &state.HostStatus{CPUs: 1, DaemonVersion: "1.0.0", Health: &state.HostHealth{CollectedAt: at, Disk: d}})

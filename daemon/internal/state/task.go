@@ -87,6 +87,12 @@ func newSpec(t TaskType) (TaskSpec, error) {
 		return &ServerTestSpec{}, nil
 	case TaskScreenshot:
 		return &ScreenshotSpec{}, nil
+	case TaskDbMaintenance:
+		return &DbMaintenanceSpec{}, nil
+	case TaskStorageSetup:
+		return &StorageSetupSpec{}, nil
+	case TaskVolumeCopy:
+		return &VolumeCopySpec{}, nil
 	default:
 		return nil, fmt.Errorf("unknown task type %q", truncate(string(t)))
 	}

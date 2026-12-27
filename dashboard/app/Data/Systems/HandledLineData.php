@@ -8,7 +8,7 @@ use App\Enums\StatusTone;
 use Spatie\LaravelData\Data;
 
 /**
- * One calm line about a server in the Handled for you view (D167): "Gets
+ * One calm line about a server in the System status view (D167): "Gets
  * its full CPU." (D168 fills it), with an icon in its tone and an optional
  * link.
  */

@@ -28,6 +28,8 @@ final class Limits
 
     public const int CERT_STORAGE_MESH_PORT = 6379;
 
+    public const int CLAIM_EPOCH = 2147483648;
+
     public const int CRON_REQUEST_HEADER_BYTES = 4096;
 
     public const int CRON_REQUEST_HEADERS = 16;
@@ -35,6 +37,10 @@ final class Limits
     public const int ENV_VALUE_BYTES = 131072;
 
     public const int ENV_VARS = 1024;
+
+    public const int FOUND_STORAGES = 64;
+
+    public const int GONE_SERVERS = 256;
 
     public const int HEADER_VALUE_BYTES = 1024;
 
@@ -66,6 +72,10 @@ final class Limits
 
     public const int MESSAGE_BYTES = 4096;
 
+    public const int NFS_EXPORT_PATH_BYTES = 255;
+
+    public const int NFS_HOST_BYTES = 253;
+
     public const int PROTECTION_EXCEPTIONS = 16;
 
     public const int RATE_LIMIT_EXCEPT = 16;
@@ -93,6 +103,16 @@ final class Limits
     public const int SECURITY_PATCHES = 64;
 
     public const int STOP_TIMEOUT_SECONDS = 300;
+
+    public const int STORAGE_FOLDERS = 1024;
+
+    public const int STORAGE_MARKER_VERSION = 1;
+
+    public const int STORAGE_MOUNT_PATH_BYTES = 255;
+
+    public const int STORAGES = 32;
+
+    public const int TAKEN_OVER = 256;
 
     public const int TMPFS_MOUNTS = 8;
 

@@ -8,9 +8,11 @@ import { PlacementIssueBanner } from './placement-issue-banner';
 export function DegradedServicesBanner({
     nodes,
     backupsHref,
+    canMoveData,
 }: {
     nodes: App.Data.Canvas.CanvasNodeData[];
     backupsHref: (serviceId: string) => string;
+    canMoveData: boolean;
 }) {
     const degraded = nodes.filter((node) => node.placementIssue !== null);
 
@@ -27,6 +29,7 @@ export function DegradedServicesBanner({
                             key={node.id}
                             issue={node.placementIssue}
                             serviceName={node.name}
+                            canMoveData={canMoveData}
                             backupsHref={
                                 node.kind === 'database'
                                     ? backupsHref(node.id)

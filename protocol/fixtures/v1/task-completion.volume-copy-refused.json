@@ -1,0 +1,18 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "the copy needs 11 GB and 4 GB are free",
+  "volumeCopy": {
+    "pass": "live",
+    "sourceBytes": 10800000000,
+    "files": 1432,
+    "copiedBytes": 0,
+    "verified": false,
+    "durationMs": 310,
+    "refusal": "no_space",
+    "neededBytes": 11811160064,
+    "freeBytes": 4294967296
+  }
+}

@@ -153,7 +153,7 @@ function serverView(data: Onboarding, step: Step): StepView {
                         ? `Waiting for ${server.name} to come online`
                         : 'Waiting for this server'
                 }
-                hint="Usually under a minute after the install finishes. This page updates by itself."
+                hint="Usually under a minute after the install finishes. This page updates automatically."
                 fallback={
                     <span className="type-small text-muted-foreground">
                         Still waiting? Run{' '}
@@ -507,7 +507,7 @@ function projectView(data: Onboarding, step: Step): StepView {
                                     deployment: app.deploymentId,
                                 })}
                             >
-                                Watch it
+                                View deployment
                             </Link>
                         </Button>
                     )}
@@ -546,12 +546,12 @@ function projectView(data: Onboarding, step: Step): StepView {
                         <div className="flex flex-wrap gap-2">
                             {blocked ? (
                                 <Button size="lg" disabled>
-                                    Deploy something
+                                    New project
                                 </Button>
                             ) : (
                                 <Button asChild size="lg">
                                     <Link href={importProject()}>
-                                        Deploy something
+                                        New project
                                     </Link>
                                 </Button>
                             )}
@@ -587,7 +587,7 @@ function backupsView(data: Onboarding, step: Step): StepView {
         ? [
               [
                   data.teamBackupsConfigured && kit.destinationConfigured,
-                  'Backup storage',
+                  'Backup destination',
               ],
               [kit.passphraseSet, 'Recovery passphrase'],
               [kit.kitConfirmedAt !== null, 'Recovery kit saved'],
@@ -606,12 +606,12 @@ function backupsView(data: Onboarding, step: Step): StepView {
         line:
             step.status === 'done'
                 ? instance
-                    ? 'Backup storage connected and recovery kit saved.'
-                    : 'Backup storage connected.'
+                    ? 'Backup destination added and recovery kit saved.'
+                    : 'Backup destination added.'
                 : step.status === 'skipped'
                   ? 'Your data has no copy off your servers yet.'
                   : instance
-                    ? 'S3-compatible storage you own, and a kit to rebuild everything.'
+                    ? 'S3-compatible storage you own, and a recovery kit.'
                     : 'S3-compatible storage you own. Databases are backed up every day.',
         aside: step.status === 'pending' ? optional : undefined,
         body: (
@@ -652,7 +652,7 @@ function backupsView(data: Onboarding, step: Step): StepView {
                     <div>
                         <Button asChild variant="outline">
                             <Link href={`${backupSettings().url}#setup`}>
-                                Connect storage
+                                Add destination
                             </Link>
                         </Button>
                     </div>
@@ -762,7 +762,6 @@ export function GetStarted({
                 projectPending={projectPending}
                 untilFirstApp={untilFirstApp}
                 serverName={onboarding.server?.name}
-                scope={onboarding.scope}
                 downServers={onboarding.downServers}
                 downServerCount={onboarding.downServerCount}
             />

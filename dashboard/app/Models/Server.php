@@ -18,12 +18,14 @@ use App\Data\Servers\RequestRejectionData;
 use App\Data\Servers\ServerRuntimeData;
 use App\Data\Servers\StateRejectionData;
 use App\Data\Servers\StaticSitesReportData;
+use App\Data\Storage\FoundStoragesData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\DaemonFeature;
 use App\Enums\DeviceKind;
 use App\Enums\ServerRole;
 use App\Enums\Servers\PublicEntryStatus;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\StorageUnavailable;
 use App\Events\ServerStatusChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Concerns\BelongsToTeam;
@@ -71,6 +73,9 @@ use Illuminate\Support\Collection;
  * @property int|null $shared_edge_approved_by
  * @property MeshReportData|null $mesh_status
  * @property Carbon|null $mesh_status_at
+ * @property Carbon|null $mesh_login_lost_at since when it reports that its login to the private network is gone
+ * @property int $mesh_rejoin_tries new keys it got since then
+ * @property Carbon|null $mesh_rejoin_at when it got the last one
  * @property int $desired_version
  * @property int $observed_version
  * @property int $last_report_seq
@@ -84,6 +89,8 @@ use Illuminate\Support\Collection;
  * @property WafReportData|null $waf_status
  * @property RenderErrorData|null $render_error
  * @property StateRejectionData|null $state_rejection
+ * @property StorageUnavailable|null $storage_unavailable why it has no Storage (Report.storage.unavailable, D170)
+ * @property FoundStoragesData|null $found_storages its disks and mounts that aren't storages; null until reported
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $enrolled_at
  * @property Carbon|null $approved_at
@@ -91,7 +98,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $revoked_at
  * @property int|null $replaced_by_server_id the server that replaced this dead one (docs/14 §5.3)
  * @property Carbon|null $replaced_at
- * @property DeviceKind|null $device_override the device the user picked ("Looks like"); null = detected
+ * @property DeviceKind|null $device_override the device the user picked ("Device type"); null = detected
  * @property PinnedLocationData|null $location
  * @property bool $measure_links measure private-network links to its peers (docs/05 §2.1; per-server opt-out)
  * @property list<string>|null $daemon_features optional protocol features its launchroomd understands (Report.host.features, docs/03 §10)
@@ -151,6 +158,7 @@ final class Server extends Model
         'allow_previews' => true,
         'allow_production' => true,
         'mesh_auth_key_ids' => '[]',
+        'mesh_rejoin_tries' => 0,
     ];
 
     public static function publicIdPrefix(): string
@@ -471,8 +479,13 @@ final class Server extends Model
             'host_status_at' => 'datetime',
             'mesh_status' => MeshReportData::class,
             'mesh_status_at' => 'datetime',
+            'mesh_login_lost_at' => 'datetime',
+            'mesh_rejoin_tries' => 'integer',
+            'mesh_rejoin_at' => 'datetime',
             'render_error' => RenderErrorData::class,
             'state_rejection' => StateRejectionData::class,
+            'storage_unavailable' => StorageUnavailable::class,
+            'found_storages' => FoundStoragesData::class,
             'last_seen_at' => 'datetime',
             'enrolled_at' => 'datetime',
             'approved_at' => 'datetime',

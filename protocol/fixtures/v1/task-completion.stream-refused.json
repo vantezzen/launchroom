@@ -1,0 +1,8 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskCompletion",
+  "attempt": 1,
+  "outcome": "failed",
+  "error": "a container uses the volume (lr-wl_x); it has to be stopped for the copy",
+  "streamRefusal": "source_in_use"
+}

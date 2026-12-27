@@ -7,7 +7,7 @@ namespace App\Data\Dockerfiles;
 use Spatie\LaravelData\Data;
 
 /**
- * "What launchroom sent": one file's path and size (never its content in
+ * "Data sent": one file's path and size (never its content in
  * the browser).
  */
 final class DockerfileFileSentData extends Data

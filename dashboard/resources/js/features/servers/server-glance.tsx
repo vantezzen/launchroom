@@ -118,7 +118,7 @@ function median(values: number[]): number | null {
 }
 
 /**
- * Overview → At a glance (docs/08 §14): quiet facts that each open the
+ * Overview → Server summary (docs/08 §14): quiet facts that each open the
  * tab with the details: what it does, public traffic, the private network
  * (naming the servers it can't reach yet), the last report and, except on
  * a Mac, the basic hardening (D164, opens its docs page). What needs
@@ -183,7 +183,7 @@ export function ServerGlance({
 
     return (
         <Section
-            title="At a glance"
+            title="Server summary"
             description={asOf ? `As of ${shortAge(asOf)}` : undefined}
         >
             <ul
@@ -197,7 +197,7 @@ export function ServerGlance({
             >
                 <Fact
                     icon={<Duty className="size-3.5" />}
-                    label="Does"
+                    label="Roles"
                     href={`${settings}#roles`}
                     detail={
                         server.isControlPlane ? 'and runs this dashboard' : null

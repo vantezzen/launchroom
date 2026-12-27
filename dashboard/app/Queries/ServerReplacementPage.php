@@ -36,7 +36,7 @@ final readonly class ServerReplacementPage
         $blocked = match (true) {
             $server->status === ServerStatus::Revoked => $server->replaced_at !== null ? "{$server->name} was replaced." : "{$server->name} was revoked, so there is nothing left to replace.",
             $server->status === ServerStatus::PendingApproval => "{$server->name} was never approved.",
-            $server->is_control_plane => 'This server runs the dashboard. If it is gone, restore the control plane on a new server with `install.sh --restore`. The dashboard then opens in recovery mode, where you can replace it.',
+            $server->is_control_plane => 'This server runs the dashboard. If it is gone, restore launchroom on a new server with `install.sh --restore`. The dashboard then opens in recovery mode, where you can replace it.',
             $server->status === ServerStatus::Online => "{$server->name} is online. Replace a server once it is unreachable or offline (or revoke it if you retire it on purpose).",
             $running => 'A replacement is in progress.',
             default => null,
@@ -65,11 +65,24 @@ final readonly class ServerReplacementPage
             'plan' => $plan,
             'replacement' => $replacement instanceof ServerReplacement ? ServerReplacementData::fromReplacement($replacement) : null,
             'blockedReason' => $blocked,
+            // Left out of the replacement and still recorded here (D170).
+            'leftOut' => $server->replaced_at === null || $running ? [] : $this->leftOut($server),
             'canEnroll' => $user->can('create', [Server::class, $server->team]),
             // The device picture of the dead server, each candidate and the replacement.
             'devices' => $candidates->concat(array_filter([$server, $replacement?->newServer]))
                 ->mapWithKeys(static fn (Server $s): array => [$s->public_id => DeviceData::fromServer($s)->kind->value])
                 ->all(),
         ];
+    }
+
+    /**
+     * @return list<string> names
+     */
+    private function leftOut(Server $server): array
+    {
+        return array_values(array_map(
+            static fn (array $entry): string => ServicesOnServer::label($entry['instance']),
+            array_filter($this->plan->for($server), static fn (array $entry): bool => $entry['stateful']),
+        ));
     }
 }

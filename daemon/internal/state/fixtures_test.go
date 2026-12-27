@@ -41,6 +41,8 @@ var decoders = map[string]func([]byte) error{
 	"session-command.json":            decodeAs[SessionCommand],
 	"client-certificate-request.json": decodeAs[ClientCertificateRequest],
 	"client-certificate.json":         decodeAs[ClientCertificate],
+	"transfer-ack.json":               decodeAs[TransferAck],
+	"transfer-stream.json":            decodeAs[TransferStream],
 	// Not a document: one capability of the policy floor's allow-list
 	// (generated for the dashboard, docs/03 §8).
 	"capability-allow-list.json": decodeCapability,

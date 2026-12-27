@@ -10,7 +10,7 @@ use Spatie\LaravelData\Data;
  * `service_instances.replica_hint` (D153, docs/15 §2.5): the numbers of the
  * last evaluation that found the service CPU-bound with room for another
  * replica. `since` is when it first held without a break, so a hint that
- * keeps holding for a day reaches Needs you.
+ * keeps holding for a day reaches Needs attention.
  */
 final class ReplicaHintFinding extends Data
 {

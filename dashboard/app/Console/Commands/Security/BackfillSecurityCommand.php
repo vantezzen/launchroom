@@ -40,7 +40,7 @@ final class BackfillSecurityCommand extends Command
             dispatch(new SyncFeedsJob(lifecycles: false));
         }
 
-        // Domains and protection change without a new deployment: hourly is soon enough for "Worth knowing".
+        // Domains and protection change without a new deployment: hourly is soon enough for "Other findings".
         foreach (DB::table('image_inventories')->where('status', 'ready')->distinct()->pluck('team_id') as $team) {
             dispatch(new EvaluateSecurityFindingsJob(Cast::id($team)));
         }

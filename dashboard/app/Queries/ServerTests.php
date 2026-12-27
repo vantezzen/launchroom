@@ -32,7 +32,9 @@ final readonly class ServerTests
         $supported = $server->supportsDaemonFeature(DaemonFeature::ServerTest);
         $tasks = DaemonTask::query()
             ->where('server_id', $server->id)
-            ->where('type', DaemonTaskType::ServerTest->value);
+            ->where('type', DaemonTaskType::ServerTest->value)
+            // A storage's own test shows on its page (D170).
+            ->whereNull('spec->storage');
         $latest = (clone $tasks)->latest('id')->first();
         $done = $latest?->status === DaemonTaskStatus::Succeeded ? $latest : (clone $tasks)
             ->where('status', DaemonTaskStatus::Succeeded->value)

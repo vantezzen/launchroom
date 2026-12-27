@@ -1,0 +1,114 @@
+---
+title: Add a disk at Azure
+description: Create an Azure managed disk, use it in launchroom, and make it larger or move it later.
+---
+
+Azure's block storage is called **managed disks**. A disk that you add to a VM for your data is a **data disk**.
+
+## Before you start
+
+- **Same region.** The disk and the VM must be in the same region.
+- **Same availability zone.** If the disk was created in an availability zone, it only attaches to VMs in that zone. Zone-redundant disks (ZRS) can be used from any zone of the region.
+- **VM size.** The size of the VM decides how many data disks it can have and which types. Premium SSD needs a VM size that supports it.
+- **Don't use the temporary disk.** Most VMs have a second disk that is already there, often mounted at `/mnt`. Its data can be lost when the VM is stopped or moved. Use a data disk.
+
+Prices are on the [managed disks pricing page](https://azure.microsoft.com/pricing/details/managed-disks/).
+
+## Create and attach a disk
+
+1. In the [Azure portal](https://portal.azure.com), open **Virtual machines** and select your VM.
+2. Under **Settings**, choose **Disks**.
+3. Under **Data disks**, choose **Create and attach a new disk**.
+4. Enter a name, and set the **Storage type** and **Size (GiB)**. See [For databases](#for-databases).
+5. Choose **Save**.
+
+## Use it in launchroom
+
+You don't have to format or mount the disk yourself.
+
+1. Open **Storage** in launchroom. The disk shows up within a minute.
+2. Compare its size with the disk you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+launchroom asks you to confirm **This disk keeps its data when the server stops** when it can't tell. That is true for a data
+disk, not for the temporary disk of the VM.
+
+## Make it larger
+
+A data disk can grow. It can't shrink. Most can grow while the VM runs. To take a Standard HDD, Standard SSD or Premium SSD
+from 4 TiB or less to more than 4 TiB, deallocate the VM and detach the disk first.
+
+1. Back up the data. Azure recommends this before every change of size.
+2. Open the VM in the portal and choose **Settings → Disks**. Select the disk under **Disk name**.
+3. Choose **Settings → Size + performance**, pick the new size and choose **Resize**.
+4. Restart the VM so that it sees the new size. Without a restart, a SCSI disk needs a rescan. Replace `sdc` with your
+   disk:
+
+   ```bash
+   echo 1 | sudo tee /sys/class/block/sdc/device/rescan
+   ```
+
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem). Or create a larger disk instead, add it to
+launchroom and use **Move to another storage**. That needs no commands on the server.
+
+## Move it to another VM
+
+The data stays on the disk, so nothing is copied. Both VMs must be in the same region, and in the same zone if the disk belongs to one.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open the VM's **Disks**, choose the detach button at the end of the disk's row, then **Save**.
+3. Open **Disks** on the other VM, choose **Attach existing disks**, select the disk and choose **Save**.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+Some disk types can be attached to several VMs as **shared disks**. Leave that off for launchroom.
+
+## Network storage
+
+**Azure Files** has NFS file shares (NFSv4.1) that many VMs can use together through your virtual network. They require encrypted connections by default, set up with Azure's own mount helper (AZNFS). They suit uploads and other files that several servers share. launchroom's own NFS connection isn't encrypted, so set the share up on the server with AZNFS first. It then shows up under **Storage**. We recommend a managed disk for a database.
+
+## For databases
+
+| Type | For | Maximum |
+|---|---|---|
+| **Premium SSD v2** | Databases that need low latency. Starts at 3,000 IOPS and 125 MB/s at any size | 80,000 IOPS, 2,000 MB/s |
+| **Premium SSD** | Production workloads. Speed grows with the size: 128 GiB has 500 IOPS, 1 TiB has 5,000, plus bursts | 20,000 IOPS, 900 MB/s |
+| **Ultra Disk** | The most demanding databases | 400,000 IOPS, 10,000 MB/s |
+| **Standard SSD** | Light use and test systems. Most sizes have up to 500 IOPS | 6,000 IOPS, 750 MB/s |
+| **Standard HDD** | Backups and rarely used files. Azure advises against it for transactional databases | 2,000 IOPS, 500 MB/s (more with performance plus) |
+
+Premium SSD v2 and Ultra Disk aren't available in every region, and in most regions with zones Premium SSD v2 needs a VM that was created in a zone. The VM size has its own limits, which can be lower than the disk's.
+
+## Snapshots and backups
+
+A **snapshot** is a read-only copy of a managed disk that stays when the disk is deleted. It holds what was on the disk at that moment, as after a power cut.
+
+Snapshots don't replace launchroom's [backups](/docs/databases/backups). Keep those on, in storage outside this subscription when you can.
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview](https://learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview)
+- [learn.microsoft.com/en-us/azure/virtual-machines/linux/attach-disk-portal](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/attach-disk-portal)
+- [learn.microsoft.com/en-us/azure/virtual-machines/linux/expand-disks](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/expand-disks)
+- [learn.microsoft.com/en-us/azure/virtual-machines/linux/detach-disk](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/detach-disk)
+- [learn.microsoft.com/en-us/azure/virtual-machines/disks-types](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types)
+- [learn.microsoft.com/en-us/azure/virtual-machines/disks-shared](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-shared)
+- [learn.microsoft.com/en-us/azure/virtual-machines/faq-for-disks](https://learn.microsoft.com/en-us/azure/virtual-machines/faq-for-disks)
+- [learn.microsoft.com/en-us/azure/virtual-machines/snapshot-copy-managed-disk](https://learn.microsoft.com/en-us/azure/virtual-machines/snapshot-copy-managed-disk)
+- [learn.microsoft.com/en-us/azure/virtual-machines/nvme-linux](https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-linux)
+- [learn.microsoft.com/en-us/azure/virtual-machines/linux/azure-virtual-machine-utilities](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/azure-virtual-machine-utilities)
+- [learn.microsoft.com/en-us/azure/reliability/reliability-storage-disk](https://learn.microsoft.com/en-us/azure/reliability/reliability-storage-disk)
+- [learn.microsoft.com/en-us/azure/storage/files/files-nfs-protocol](https://learn.microsoft.com/en-us/azure/storage/files/files-nfs-protocol)
+- [learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/troubleshoot-device-names-problems)
+- [learn.microsoft.com/en-us/azure/virtual-machines/windows/expand-disks](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/expand-disks)

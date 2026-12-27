@@ -1,0 +1,115 @@
+---
+title: Add a disk at Google Cloud
+description: Create a Hyperdisk or Persistent Disk, use it in launchroom, and make it larger or move it later.
+---
+
+Compute Engine has two kinds of block storage, **Hyperdisk** and **Persistent Disk**. Both are network disks for a VM. The machine series of your VM decides which one you can use.
+
+## Before you start
+
+- **Same zone.** The disk and the VM must be in the same zone, for example both in `europe-west3-a`. The same region isn't enough.
+- **Machine series.** Newer series such as C4 and N4 only take Hyperdisk. E2 and most N1, N2 and N2D VMs use Persistent Disk. Check the tables for [Hyperdisk](https://docs.cloud.google.com/compute/docs/disks/hyperdisks) and [Persistent Disk](https://docs.cloud.google.com/compute/docs/disks/persistent-disks).
+- Bare metal instances of Compute Engine support Hyperdisk. The separate product **Bare Metal Solution** has its own storage, so this guide doesn't apply to it.
+- Most VMs can have up to 128 Persistent Disks including the boot disk. Shared-core VMs can have 16.
+
+Prices are on the [disk pricing page](https://cloud.google.com/compute/disks-image-pricing).
+
+## Create and attach a disk
+
+1. In the Google Cloud console, open **VM instances** and choose your VM.
+2. Choose **Edit**.
+3. Under **Storage → Additional disks**, choose **Add new disk**.
+4. Enter a name, for example `launchroom-data`.
+5. Set **Disk source type** to **Blank disk**.
+6. Choose the disk type and size. See [For databases](#for-databases).
+7. Open **Show advanced configurations** and set the **Deletion rule** to **Keep disk**, so the disk stays when the VM is deleted.
+8. Choose **Done**, then **Save**.
+
+The VM can keep running.
+
+## Use it in launchroom
+
+You don't have to format or mount the disk yourself.
+
+1. Open **Storage** in launchroom. The disk shows up within a minute.
+2. Compare its size with the disk you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+## Make it larger
+
+A disk can grow while the VM runs. It can't shrink.
+
+1. Open **Disks** in the console, choose the disk, then **Edit**.
+2. Enter the new size and choose **Save**.
+
+Hyperdisk limits how often the size can change: twice in 4 hours for Hyperdisk Balanced, once in 4 or 6 hours for the others.
+
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem). Or create a larger disk instead, add it to
+launchroom and use **Move to another storage**. That needs no commands on the server.
+
+## Move it to another VM
+
+The data stays on the disk, so nothing is copied. Both VMs must be in the same zone.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, open the VM in the console and choose **Edit**. Choose **Remove disk** next to the disk under
+   **Additional disks**, then **Save**.
+3. Open the other VM and choose **Edit → Attach existing disk**. Select the disk, keep **Read/write**, and choose **Done** and
+   **Save**.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+Some types can be attached to several VMs. Google warns that ext4 and XFS aren't made for this.
+
+## Network storage
+
+**Filestore** is Google Cloud's managed NFS service (NFSv3, and NFSv4.1 in some tiers), from 100 GiB. VMs in the same VPC network can use one share together. It suits uploads and other files that several servers share. We recommend a disk for a database. launchroom needs a tier with NFSv4.1, see [Add network storage](/docs/servers/storage#add-network-storage).
+
+## For databases
+
+| Type | For |
+|---|---|
+| **Hyperdisk Balanced** | Most workloads, including Postgres and MySQL. IOPS and throughput are set separately from the size |
+| **Hyperdisk Extreme** | The most demanding databases, on large VMs |
+| **SSD Persistent Disk** (`pd-ssd`) | High-performance databases on series without Hyperdisk |
+| **Balanced Persistent Disk** (`pd-balanced`) | General use and smaller databases, at a lower cost |
+| **Standard Persistent Disk** (`pd-standard`), **Hyperdisk Throughput** | Large files read in sequence. Not for databases |
+
+A Persistent Disk gets faster with its size. A small one can be too slow for a busy database.
+
+## Snapshots and backups
+
+**Standard snapshots** are incremental, stored apart from the disk, and stay when the disk is deleted. They can run on a schedule. **Instant snapshots** stay in the disk's own zone or region and are deleted with it.
+
+Snapshots don't replace launchroom's [backups](/docs/databases/backups). Keep those on, in storage outside this project when you can.
+
+## Sources
+
+Checked against these pages on 2026-12-26. Providers change their consoles, so a label can differ.
+
+- [docs.cloud.google.com/compute/docs/disks](https://docs.cloud.google.com/compute/docs/disks)
+- [docs.cloud.google.com/compute/docs/disks/add-persistent-disk](https://docs.cloud.google.com/compute/docs/disks/add-persistent-disk)
+- [docs.cloud.google.com/compute/docs/disks/add-hyperdisk](https://docs.cloud.google.com/compute/docs/disks/add-hyperdisk)
+- [docs.cloud.google.com/compute/docs/disks/attach-disks](https://docs.cloud.google.com/compute/docs/disks/attach-disks)
+- [docs.cloud.google.com/compute/docs/disks/format-mount-disk-linux](https://docs.cloud.google.com/compute/docs/disks/format-mount-disk-linux)
+- [docs.cloud.google.com/compute/docs/disks/disk-symlinks](https://docs.cloud.google.com/compute/docs/disks/disk-symlinks)
+- [docs.cloud.google.com/compute/docs/disks/resize-persistent-disk](https://docs.cloud.google.com/compute/docs/disks/resize-persistent-disk)
+- [docs.cloud.google.com/compute/docs/disks/modify-hyperdisks](https://docs.cloud.google.com/compute/docs/disks/modify-hyperdisks)
+- [docs.cloud.google.com/compute/docs/disks/detach-reattach-boot-disk](https://docs.cloud.google.com/compute/docs/disks/detach-reattach-boot-disk)
+- [docs.cloud.google.com/compute/docs/disks/sharing-disks-between-vms](https://docs.cloud.google.com/compute/docs/disks/sharing-disks-between-vms)
+- [docs.cloud.google.com/compute/docs/disks/hyperdisks](https://docs.cloud.google.com/compute/docs/disks/hyperdisks)
+- [docs.cloud.google.com/compute/docs/disks/persistent-disks](https://docs.cloud.google.com/compute/docs/disks/persistent-disks)
+- [docs.cloud.google.com/compute/docs/disks/snapshots](https://docs.cloud.google.com/compute/docs/disks/snapshots)
+- [docs.cloud.google.com/compute/docs/instances/bare-metal-instances](https://docs.cloud.google.com/compute/docs/instances/bare-metal-instances)
+- [docs.cloud.google.com/bare-metal/docs/bms-planning](https://docs.cloud.google.com/bare-metal/docs/bms-planning)
+- [docs.cloud.google.com/filestore/docs/overview](https://docs.cloud.google.com/filestore/docs/overview)
+- [docs.cloud.google.com/filestore/docs/service-tiers](https://docs.cloud.google.com/filestore/docs/service-tiers)

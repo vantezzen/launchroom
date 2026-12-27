@@ -19,6 +19,10 @@ enum NodeStatusReason: string
     case Stopped = 'stopped';
     /** An import or restore holds it; `NodeStatusData::$detail` says which. */
     case Paused = 'paused';
+    /** A move of its data to another storage stopped it for a moment (D170). */
+    case Moving = 'moving';
+    /** Its data is on a storage its server can't use now (D170). */
+    case WaitingForStorage = 'waiting_for_storage';
     case Deploying = 'deploying';
     case Queued = 'queued';
     /** The latest deploy failed and nothing serves. */
@@ -66,6 +70,8 @@ enum NodeStatusReason: string
             self::Disabled => 'Disabled',
             self::Stopped => 'Stopped',
             self::Paused => 'Paused',
+            self::Moving => 'Moving its data',
+            self::WaitingForStorage => 'Waiting for its storage',
             self::Deploying => 'Deploying',
             self::Queued => 'Queued',
             self::DeployFailed => 'Failed',
@@ -99,8 +105,8 @@ enum NodeStatusReason: string
     {
         return match ($this) {
             self::RemovalStaged, self::Disabled, self::Stopped, self::Queued, self::NotDeployed, self::NoServices, self::Hibernating, self::ExternalLeftOut => StatusTone::Idle,
-            self::ExternalMissing, self::ExternalCheckFailed, self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::ServicesNeedAttention => StatusTone::Warning,
-            self::Deploying, self::Starting, self::Waking => StatusTone::Progress,
+            self::ExternalMissing, self::ExternalCheckFailed, self::WakeRefused, self::Paused, self::LastDeployFailed, self::Degraded, self::ServerUnreachable, self::Unhealthy, self::NotRunning, self::WaitingForStorage, self::ServicesNeedAttention => StatusTone::Warning,
+            self::Deploying, self::Moving, self::Starting, self::Waking => StatusTone::Progress,
             self::DeployFailed, self::ServerDown, self::Crashed, self::ServicesFailed => StatusTone::Failed,
             self::Live, self::Running, self::PartlyRunning, self::AtProvider, self::External => StatusTone::Active,
         };
@@ -114,7 +120,7 @@ enum NodeStatusReason: string
      */
     public function isNotServing(): bool
     {
-        return in_array($this, [self::NotRunning, self::Crashed, self::Unhealthy, self::ServerDown, self::ServerUnreachable, self::Paused, self::WakeRefused], true);
+        return in_array($this, [self::NotRunning, self::Crashed, self::Unhealthy, self::ServerDown, self::ServerUnreachable, self::Paused, self::Moving, self::WaitingForStorage, self::WakeRefused], true);
     }
 
     public function isFailedDeploy(): bool

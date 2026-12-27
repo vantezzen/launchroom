@@ -42,9 +42,9 @@ final class BackupSubjects
      */
     public static function placedVolumes(ServiceInstance $instance): array
     {
-        $instance->loadMissing('volumes.server');
+        $instance->loadMissing(['volumes.server', 'volumes.storage']);
 
-        return array_values($instance->volumes->filter(static fn (Volume $volume): bool => $volume->server_id !== null)->sortBy('id')->all());
+        return array_values($instance->volumes->filter(static fn (Volume $volume): bool => $volume->isPlaced())->sortBy('id')->all());
     }
 
     /**

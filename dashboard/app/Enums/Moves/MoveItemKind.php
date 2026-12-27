@@ -20,6 +20,8 @@ enum MoveItemKind: string
     case Stateless = 'stateless';
     case Dump = 'dump';
     case Files = 'files';
+    /** Its data stays where it is and only the server changes (D170, docs/14 §13.8). */
+    case InPlace = 'in_place';
 
     public function isStateful(): bool
     {

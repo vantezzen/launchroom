@@ -44,7 +44,7 @@ final class ImportSidebar
         return new ImportSidebarData(
             id: $run->public_id,
             status: $run->status,
-            label: $run->status === ImportRunStatus::NeedsYou ? "Import from {$run->source_label} needs you" : "Importing from {$run->source_label}",
+            label: $run->status === ImportRunStatus::NeedsYou ? "Import from {$run->source_label} needs input" : "Importing from {$run->source_label}",
             projectsReady: $run->projects_ready,
             projectsTotal: $run->projects_total,
             href: route('imports.show', $run),

@@ -39,6 +39,6 @@ final readonly class CpuHigh extends ServerLoad
 
     protected function title(Server $server): string
     {
-        return "{$server->name} is busy";
+        return "High CPU usage on {$server->name}";
     }
 }

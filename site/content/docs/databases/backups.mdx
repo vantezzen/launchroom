@@ -3,9 +3,9 @@ title: Backups
 description: Scheduled backups, encrypted on your servers with restic, stored in any S3-compatible bucket and verified every week. launchroom backs up its own state too.
 ---
 
-Backups turn on as soon as you connect storage. Databases and volumes in production and persistent environments are backed up every day, and launchroom itself every six hours. Everything is encrypted on your servers before upload. Every week launchroom restores each backup into a throwaway container to check that it works.
+Backups turn on as soon as you add a backup destination. Databases and volumes in production and persistent environments are backed up every day, and launchroom itself every six hours. Everything is encrypted on your servers before upload. Every week launchroom restores each backup into a throwaway container to check that it works.
 
-**Settings → Backups** shows everything in one place: what is protected, what isn't and why, your storage and the recovery kit.
+**Settings → Backups** shows everything in one place: what is protected, what isn't and why, your backup destination and the recovery kit.
 
 <Screenshot id="database-backups" />
 
@@ -34,17 +34,17 @@ To keep images through a disaster as well, an instance owner can move the regist
 
 Open **Settings → Backups** (in the Team group). Every team member can see it. The old `/backups` address still leads there.
 
-- The top line says how things stand: everything backed up, how many backups need you, or what is running. Before you connect storage it says **Not protected yet**, with **Add backup storage**.
-- **Needs you** comes first when something does: a failed or overdue backup, removed storage, or a database whose first backup can't run yet because it isn't deployed or its server is offline. Each row names the project and service, says why in one sentence and has the one fix, such as **See what happened**, **Back up now** or **Open postgres**.
+- The top line says how things stand: everything backed up, how many backups need attention, or what is running. Before you add a destination it says **Not protected yet**, with **Add a backup destination**.
+- **Needs attention** comes first when something does: a failed or overdue backup, a removed destination, or a database whose first backup can't run yet because it isn't deployed or its server is offline. Each row names the project and service, says why in one sentence and has the one fix, such as **See what happened**, **Back up now** or **Open postgres**.
 - **Back up everything now** starts a backup of every protected database and volume, and of launchroom itself for an instance owner. Each server runs one backup at a time, so the rest wait for their turn. You can leave the page.
-- **What's protected** has one row per database, per volume and for launchroom itself, grouped by project, with the schedule, the last 30 days, the size and **Back up now**. When something in the last 30 days failed, the row says so in words, for example "3 of the last 14 failed". With many items, projects where everything is backed up fold to one line; click one to open it. Schedules are in UTC and say so; every other time is in your own time zone. While a backup runs, the row shows its steps and progress ("Uploading 412 MB of about 1.2 GB"), or the server it waits for.
+- **Backed-up data** has one row per database, per volume and for launchroom itself, grouped by project, with the schedule, the last 30 days, the size and **Back up now**. When something in the last 30 days failed, the row says so in words, for example "3 of the last 14 failed". With many items, projects where everything is backed up fold to one line; click one to open it. Schedules are in UTC and say so; every other time is in your own time zone. While a backup runs, the row shows its steps and progress ("Uploading 412 MB of about 1.2 GB"), or the server it waits for.
 - **Not backed up** lists what launchroom leaves out and why: volumes someone turned off, paused schedules and previews. **Turn on** brings them back.
-- **Where backups go** shows your storage and whether launchroom can reach it.
+- **Destinations** shows your backup destinations and whether launchroom can reach it.
 - **Recovery kit** is for instance owners (see below).
 
 A button you can't use says why under it, with a link to the fix. Restoring stays in each database's or service's own **Settings → Backups**.
 
-A backup that failed or is overdue also shows under **Needs you** on the Projects page and on the database on the canvas, and goes to your [notification](/docs/observability/alerts) channels, so you don't have to open settings to notice it.
+A backup that failed or is overdue also shows under **Needs attention** on the Projects page and on the database on the canvas, and goes to your [notification](/docs/observability/alerts) channels, so you don't have to open settings to notice it.
 
 ### An empty backup counts as a failure
 
@@ -58,7 +58,7 @@ restic encrypts everything on the client, so your storage provider sees only enc
 
 ## Destinations
 
-A destination ("storage" in Settings → Backups) is any S3-compatible bucket: Amazon S3, Cloudflare R2, Backblaze B2, Hetzner Object Storage, DigitalOcean Spaces, Scaleway or another S3 service. Team owners and admins add one with **Connect storage** in Settings → Backups. Choose the provider, then fill in:
+A backup destination is any S3-compatible bucket: Amazon S3, Cloudflare R2, Backblaze B2, Hetzner Object Storage, DigitalOcean Spaces, Scaleway or another S3 service. Team owners and admins add one with **Add destination** in Settings → Backups. Choose the provider, then fill in:
 
 | Field | Notes |
 |---|---|
@@ -67,7 +67,7 @@ A destination ("storage" in Settings → Backups) is any S3-compatible bucket: A
 | Endpoint | The S3 API URL without the bucket name, `https://…` |
 | Bucket | The bucket's name |
 | Region | The provider's region, or `auto` |
-| Folder (optional) | A prefix inside the bucket, so several teams or instances can share one bucket. Up to 200 characters, without `..`. Two storages can't use the same bucket and folder |
+| Folder (optional) | A prefix inside the bucket, so several teams or instances can share one bucket. Up to 200 characters, without `..`. Two destinations can't use the same bucket and folder |
 | Access key ID, Secret access key | Credentials that can read, write, list and delete in the bucket |
 
 launchroom tests the destination right away by opening (and on first use, creating) the restic repository, then shows "Connected". When the test fails, it names the cause and the fix: wrong keys, wrong repository password, bucket not found, or not reachable. Credentials and the generated repository password are encrypted at rest and handed to a server only for the backup task that needs them.
@@ -76,17 +76,17 @@ Step-by-step guides: [Cloudflare R2](/docs/databases/backups-cloudflare-r2) and 
 
 Endpoints must be public `https://` addresses. An instance owner can allow a destination on a private network (a NAS or a MinIO on your LAN), which also allows plain `http://`. The override is audited. Moving the endpoint, bucket or folder later starts a new backup repository there.
 
-### Remove storage
+### Remove a destination
 
-**Remove** in the storage card's menu stops new backups to it. The backups already in the bucket stay there, and launchroom keeps their history, marked "Storage removed". launchroom never deletes files in your bucket; delete them yourself if you want them gone. Schedules move to your next storage, or wait until you add one. Point-in-time recovery to the removed storage stops.
+**Remove** in its card's menu stops new backups to it. The backups already in the bucket stay there, and launchroom keeps their history, marked "Destination removed". launchroom never deletes files in your bucket; delete them yourself if you want them gone. Schedules move to your next storage, or wait until you add one. Point-in-time recovery to the removed destination stops.
 
-Removing storage deletes its access keys from launchroom but keeps its repository password, encrypted like before. To pick the backups up again, choose **Add again** on the removed storage, or add the same bucket and folder in the same team. launchroom reuses the password it kept, so you only enter access keys. If the storage was removed before launchroom kept passwords, **Add again** also asks for the repository password.
+Removing a destination deletes its access keys from launchroom but keeps its repository password, encrypted like before. To pick the backups up again, choose **Add again** on the removed destination, or add the same bucket and folder in the same team. launchroom reuses the password it kept, so you only enter access keys. If the storage was removed before launchroom kept passwords, **Add again** also asks for the repository password.
 
 A folder with backups made elsewhere (another launchroom, or restic by hand) needs the password they were made with: open **Advanced**, tick **Use an existing repository password** and enter it.
 
 ### Read backups without launchroom
 
-Your backups are plain [restic](https://restic.net) repositories, so you can read them even if launchroom itself is gone. Choose **Repository password…** in a storage card's menu (or **Repository password** on removed storage), then **Show password**. Team owners and admins can do this for their team's storage; the password of launchroom's own folder is in the recovery kit. Every time the password is shown, it's recorded in the audit log.
+Your backups are plain [restic](https://restic.net) repositories, so you can read them even if launchroom itself is gone. Choose **Repository password…** in a destination's menu (or **Repository password** on a removed destination), then **Show password**. Team owners and admins can do this for their team's storage; the password of launchroom's own folder is in the recovery kit. Every time the password is shown, it's recorded in the audit log.
 
 Keep the password outside launchroom, for example in your password manager. With it and an access key for the bucket, restic lists and restores the backups:
 
@@ -115,7 +115,7 @@ Each control-plane backup contains launchroom's keys: the keys that decrypt your
 
 ### The recovery kit
 
-The **recovery kit** is a small text file with everything needed to find your backups on a new server: the destination, bucket, folder, region, the S3 credentials and the repository password. It does not contain the passphrase. Download it, then put it somewhere outside launchroom, for example in your password manager, and choose **I've put both away**. Until you do, instance owners see a reminder. New storage for launchroom needs a new kit download; a new passphrase needs a new confirmation.
+The **recovery kit** is a small text file with everything needed to find your backups on a new server: the destination, bucket, folder, region, the S3 credentials and the repository password. It does not contain the passphrase. Download it, then put it somewhere outside launchroom, for example in your password manager, and choose **I saved both**. Until you do, instance owners see a reminder. New storage for launchroom needs a new kit download; a new passphrase needs a new confirmation.
 
 Keep the kit and the passphrase in different places. The kit opens the backups, and the passphrase opens the keys inside them. Together they bring everything back with [one command](/docs/databases/restore-and-disaster-recovery#when-the-main-server-is-gone).
 

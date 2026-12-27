@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,10 +35,13 @@ type Result struct {
 	Rows           [][]*string         `json:"rows,omitzero"`
 	Affected       *int64              `json:"affected,omitzero"`
 	Message        string              `json:"message,omitzero"`
-	Schema         *SchemaInfo         `json:"schema,omitzero"`
-	Keys           *KeyPage            `json:"keys,omitzero"`
-	Value          *KeyValue           `json:"value,omitzero"`
-	Reply          jsontext.Value      `json:"reply,omitzero"`
+	// TimedOut marks an error caused by a time limit: the database is too
+	// busy, and the same command may work later.
+	TimedOut bool           `json:"timedOut,omitzero"`
+	Schema   *SchemaInfo    `json:"schema,omitzero"`
+	Keys     *KeyPage       `json:"keys,omitzero"`
+	Value    *KeyValue      `json:"value,omitzero"`
+	Reply    jsontext.Value `json:"reply,omitzero"`
 }
 
 // SchemaInfo lists tables (SQL) or keyspaces (Redis).
@@ -97,24 +101,38 @@ func (s *run) worker(ctx context.Context) {
 		if ctx.Err() != nil {
 			continue
 		}
-		started := s.o.Now()
-		cctx, cancel := context.WithTimeout(ctx, commandTimeout)
-		res := s.engine.run(cctx, cmd)
-		cancel()
-		res.Op = cmd.Op
-		res.DurationMs = s.o.Now().Sub(started).Milliseconds()
-		rows := len(res.Rows)
-		if res.Keys != nil {
-			rows = len(res.Keys.Items)
+		if cmd.Command == state.CommandSchema && !cmd.SkipCounts && s.counting.CompareAndSwap(false, true) {
+			// Counting may take seconds on a busy database: browsing goes
+			// on meanwhile. One count at a time.
+			s.workerWG.Go(func() {
+				defer s.counting.Store(false)
+				s.execute(ctx, cmd)
+			})
+			continue
 		}
-		s.recordCommand(state.SessionCommandResult{Op: cmd.Op, Status: res.Status, Truncated: res.Truncated, Rows: rows, DurationMs: int(res.DurationMs)})
-		if err := s.sendResult(ctx, res); err != nil {
-			s.log.Warn("sending a result failed", "err", err)
-		}
-		select {
-		case s.activity <- struct{}{}:
-		default:
-		}
+		s.execute(ctx, cmd)
+	}
+}
+
+// execute runs one command and sends its result.
+func (s *run) execute(ctx context.Context, cmd *state.SessionCommand) {
+	started := s.o.Now()
+	cctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	res := s.engine.run(cctx, cmd)
+	cancel()
+	res.Op = cmd.Op
+	res.DurationMs = s.o.Now().Sub(started).Milliseconds()
+	rows := len(res.Rows)
+	if res.Keys != nil {
+		rows = len(res.Keys.Items)
+	}
+	s.recordCommand(state.SessionCommandResult{Op: cmd.Op, Status: res.Status, Truncated: res.Truncated, Rows: rows, DurationMs: int(res.DurationMs)})
+	if err := s.sendResult(ctx, res); err != nil {
+		s.log.Warn("sending a result failed", "err", err)
+	}
+	select {
+	case s.activity <- struct{}{}:
+	default:
 	}
 }
 
@@ -187,7 +205,8 @@ type engineRunner struct {
 }
 
 type dataEngine interface {
-	schema(ctx context.Context) *Result
+	// schema lists the tables; counts also counts small ones exactly.
+	schema(ctx context.Context, counts bool) *Result
 	rows(ctx context.Context, t state.TableRef, page, size int) *Result
 	query(ctx context.Context, statement string, allowWrites bool) *Result
 	keys(ctx context.Context, pattern, cursor string) *Result
@@ -197,7 +216,7 @@ type dataEngine interface {
 func (r *engineRunner) run(ctx context.Context, cmd *state.SessionCommand) *Result {
 	switch cmd.Command {
 	case state.CommandSchema:
-		return r.impl.schema(ctx)
+		return r.impl.schema(ctx, !cmd.SkipCounts)
 	case state.CommandRows:
 		size := cmd.PageSize
 		if size <= 0 {
@@ -219,7 +238,16 @@ func refused(msg string) *Result {
 }
 
 func failed(msg string) *Result {
-	return &Result{Status: state.CommandError, Message: msg}
+	return &Result{Status: state.CommandError, Message: msg, TimedOut: timedOut(msg)}
+}
+
+// timeoutWords are the engines' (and proc.run's) words for a statement that
+// hit its time limit.
+var timeoutWords = []string{errTooSlow.Error(), "statement timeout", "max_execution_time", "max_statement_time", "maximum statement execution time", "maxtimems", "timeout_exceeded"}
+
+func timedOut(msg string) bool {
+	l := strings.ToLower(msg)
+	return slices.ContainsFunc(timeoutWords, func(w string) bool { return strings.Contains(l, w) })
 }
 
 func notForSQL(context.Context) *Result { return refused("Keys exist only in Redis and Valkey.") }

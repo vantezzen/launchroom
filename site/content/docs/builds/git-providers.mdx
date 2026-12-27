@@ -11,7 +11,7 @@ launchroom deploys from GitHub, GitLab (gitlab.com and self-managed), Gitea and 
 
 <Screenshot id="git-providers" />
 
-Owners and admins connect providers. Everyone on the team sees the connections and their health: "Pushes arrive right away", "A push didn't arrive by webhook: checking every minute", "Checking for pushes every minute" or "Needs you to sign in again".
+Owners and admins connect providers. Everyone on the team sees the connections and their health: "Pushes arrive right away", "A push didn't arrive by webhook: checking every minute", "Checking for pushes every minute" or "Sign in again".
 
 ## What each provider supports
 
@@ -78,7 +78,7 @@ Paste the Application ID and Secret into launchroom.
 <Step>
 ### Authorize
 
-launchroom sends you to GitLab to approve. Sign-in uses OAuth with PKCE. Tokens are short-lived and refreshed automatically. If GitLab refuses a refresh, the connection shows "Needs you to sign in again" and builds from it wait until you sign in.
+launchroom sends you to GitLab to approve. Sign-in uses OAuth with PKCE. Tokens are short-lived and refreshed automatically. If GitLab refuses a refresh, the connection shows "Sign in again" and builds from it wait until you sign in.
 </Step>
 </Steps>
 
@@ -165,7 +165,7 @@ A service builds one directory of a repository: its **root directory**, set when
 
 When the root directory belongs to a JavaScript workspace, the build runs from the workspace root, so imports of workspace packages such as `@repo/ui` resolve. It builds only the app and the packages it depends on, and starts the app from its folder. See [monorepos](/docs/builds/how-builds-work#monorepos) for the commands. An app with its own lockfile builds on its own.
 
-Use **Watch paths** (Settings → Build → When to build) so a push only deploys the services whose files changed. They are repository-relative globs, comma-separated, for example `apps/web/**, packages/ui/**`. Without watch paths of your own, an app in a workspace deploys, from its first build on, when a push changes:
+Use **Watch paths** (Settings → Build → Build triggers) so a push only deploys the services whose files changed. They are repository-relative globs, comma-separated, for example `apps/web/**, packages/ui/**`. Without watch paths of your own, an app in a workspace deploys, from its first build on, when a push changes:
 
 - its own folder
 - a workspace package it depends on

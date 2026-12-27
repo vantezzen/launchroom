@@ -17,7 +17,7 @@ signIn:
     passwordVariable: NEXTCLOUD_ADMIN_PASSWORD
 notes:
     - The first start installs Nextcloud and takes a few minutes before the address answers.
-    - Files live on the service's volume at /var/www/html, backed up with it. Plan for 1 GB of memory and the disk your files need.
+    - Files are stored on the service's volume at /var/www/html, backed up with it. Plan for 1 GB of memory and the disk your files need.
     - Sync apps and uploads use WebDAV under /remote.php/; the template turns off the two firewall rules it trips there. Binary files such as images, PDFs and archives upload in Block mode.
     - The firewall can still block a text file whose content looks like code, or a Markdown or CSV file uploaded in the browser. Add an exception from the blocked request on the Security page.
     - Background jobs run every 5 minutes inside the container.

@@ -55,7 +55,7 @@ final class OnboardingData extends Data
         public ?SmallServerHintData $smallServerHint = null,
         /** The first app: live (step 4 is done) or its first deploy running. */
         public ?FirstAppData $firstApp = null,
-        /** "What's next" once nothing but skipped steps is left. */
+        /** "Next steps" once nothing but skipped steps is left. */
         public OnboardingNextData $whatsNext = new OnboardingNextData(customDomain: false, invite: false),
         /** The instance owner's checklist, or a team owner's (U06: no platform domain, the team's own servers). */
         public OnboardingScope $scope = OnboardingScope::Instance,

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { parseArgv } from '@/lib/argv';
 import { cn } from '@/lib/utils';
+import { StoragePicker } from '@/features/storage/storage-picker';
 import { Field, suggestName } from './fields';
 import type { SubmitService } from './types';
 import { ServiceGlyph } from '@/components/service-glyph';
@@ -149,6 +150,7 @@ export function DatabaseForm({
     const recommended = versions[0] ?? engine?.defaultVersion;
     const [name, setName] = useState<string>(engines[0]?.engine ?? '');
     const [nameTouched, setNameTouched] = useState(false);
+    const [storage, setStorage] = useState<string | null>(null);
 
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
@@ -161,6 +163,7 @@ export function DatabaseForm({
                 version,
                 flavour: flavour === '' ? undefined : flavour,
                 connectTo: connectTo.length > 0 ? connectTo : undefined,
+                storage: storage ?? undefined,
             });
         }
     };
@@ -288,6 +291,12 @@ export function DatabaseForm({
                     />
                 </Field>
             </div>
+            <StoragePicker
+                kind="database"
+                value={storage}
+                onChange={setStorage}
+                error={errors.storage}
+            />
             {consumers.length > 0 && (
                 <fieldset className="grid gap-2">
                     <legend className="mb-1 type-label">Connect it to…</legend>

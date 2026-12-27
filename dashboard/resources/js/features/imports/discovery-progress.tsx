@@ -85,7 +85,7 @@ export function DiscoveryProgress({
                     </p>
                     <p className="type-small text-muted-foreground">
                         {waiting
-                            ? `${label} limits how often its API answers. Reading picks up by itself, and you can close this page.`
+                            ? `${label} limits how often its API answers. Reading continues automatically, and you can close this page.`
                             : 'Usually under a minute. You can close this page, reading continues on your server.'}
                     </p>
                 </div>

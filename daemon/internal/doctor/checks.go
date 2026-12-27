@@ -89,7 +89,8 @@ func (r *run) load(ctx context.Context) {
 
 func (r *run) controlPlaneChecks(ctx context.Context) {
 	r.checkDocker()
-	r.checkDisk()
+	r.checkDisk(ctx)
+	r.checkStorages()
 	r.checkMemory()
 	if r.dockerErr != nil {
 		r.skipAll("Docker isn't answering, so nothing else could be checked.", groupServices, groupDatabase, groupCache, groupRegistry, groupDashboard, groupAddress, groupDaemon)
@@ -113,7 +114,8 @@ func (r *run) controlPlaneChecks(ctx context.Context) {
 }
 
 func (r *run) serverChecks(ctx context.Context) {
-	r.checkDisk()
+	r.checkDisk(ctx)
+	r.checkStorages()
 	r.checkMemory()
 	if r.dockerErr != nil {
 		r.add(Result{ID: "host.docker", Group: groupHost, Title: "Docker", Status: StatusFail,
@@ -170,6 +172,8 @@ func (r *run) checkDocker() {
 // Disk thresholds: fail below 2 % or 1 GiB free, warn below 10 % or 5 GiB.
 const (
 	gib = 1 << 30
+	// diskCheckPrefix starts the ids of the disk checks.
+	diskCheckPrefix = "host.disk."
 )
 
 type fsUsage struct {
@@ -196,7 +200,7 @@ func statFS(path string) (fsUsage, error) {
 	return u, nil
 }
 
-func (r *run) checkDisk() {
+func (r *run) checkDisk(ctx context.Context) {
 	type target struct{ id, name, path string }
 	var targets []target
 	if r.o.Mode == ModeControlPlane {
@@ -211,8 +215,9 @@ func (r *run) checkDisk() {
 		}
 	}
 	seen := map[uint64]bool{}
+	causeTold := false
 	for _, t := range targets {
-		u, err := statFS(t.path)
+		u, err := r.o.statFS(t.path)
 		if err != nil {
 			r.add(Result{ID: t.id, Group: groupHost, Title: "Disk", Status: StatusSkip, Summary: "Couldn't measure " + t.name + "."})
 			continue
@@ -223,7 +228,15 @@ func (r *run) checkDisk() {
 			continue
 		}
 		seen[key] = true
-		r.add(diskResult(t.id, t.name, u))
+		res := diskResult(t.id, t.name, u)
+		if res.Status != StatusOK {
+			res.Fix = freeDiskFix(r.leftovers())
+			if !causeTold {
+				res.Detail = append(res.Detail, r.diskCause(ctx)...)
+				causeTold = true
+			}
+		}
+		r.add(res)
 	}
 }
 
@@ -244,9 +257,6 @@ func diskResult(id, name string, u fsUsage) Result {
 	} else if u.Inodes > 0 && u.InodesFPct < 5 && res.Status == StatusOK {
 		res.Status = StatusWarn
 		res.Detail = append(res.Detail, fmt.Sprintf("%.1f %% of file entries (inodes) left.", u.InodesFPct))
-	}
-	if res.Status != StatusOK {
-		res.Fix = &FixRef{ID: FixFreeDisk, Does: "Removes launchroom's leftovers: an old pre-update database copy, finished helper containers and old update folders."}
 	}
 	return res
 }
@@ -444,11 +454,15 @@ func (r *run) checkPostgres(ctx context.Context) {
 			r.add(res)
 		})
 	}
-	dump := filepath.Join(r.o.Dir, "data", "postgres", "launchroom-pre-upgrade.dump")
-	if st, err := os.Stat(dump); err == nil && r.updateIdle() {
-		r.add(Result{ID: "db.dump", Group: groupDatabase, Title: "Pre-update copy", Status: StatusWarn,
-			Summary: fmt.Sprintf("A database copy from an update %s is still there (%s).", ago(r.o.Now(), st.ModTime()), bytesWord(uint64(st.Size()))), //nolint:gosec // file sizes are non-negative
-			Fix:     &FixRef{ID: FixFreeDisk, Does: "Removes the copy once no update needs it any more."}})
+	if st, err := os.Stat(dumpPath(r.o.Dir)); err == nil && r.updateIdle() {
+		res := Result{ID: "db.dump", Group: groupDatabase, Title: "Pre-update copy", Status: StatusOK,
+			Summary: fmt.Sprintf("A database copy from an update %s is kept until the failed update is finished (%s).", ago(r.o.Now(), st.ModTime()), bytesWord(uint64(st.Size())))} //nolint:gosec // file sizes are non-negative
+		if i := slices.IndexFunc(r.leftovers(), func(l leftover) bool { return l.kind == leftoverDump }); i >= 0 {
+			res.Status = StatusWarn
+			res.Summary = fmt.Sprintf("A database copy from an update %s is still there (%s).", ago(r.o.Now(), st.ModTime()), bytesWord(uint64(st.Size()))) //nolint:gosec // file sizes are non-negative
+			res.Fix = freeDiskFix(r.leftovers())
+		}
+		r.add(res)
 	}
 }
 

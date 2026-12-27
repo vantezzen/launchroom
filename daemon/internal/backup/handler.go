@@ -140,6 +140,10 @@ type TransferEngine interface {
 	ImportVolume(ctx context.Context, task state.TaskID, spec *state.VolumeImportSpec, logf Logf, progress Progress) (*state.DataImportResult, error)
 	ExportDatabase(ctx context.Context, spec *state.DbExportSpec, creds Credentials, logf Logf, progress Progress) (*state.DataExportResult, error)
 	ExportVolume(ctx context.Context, spec *state.VolumeExportSpec, creds Credentials, logf Logf, progress Progress) (*state.DataExportResult, error)
+	// SendVolume and ReceiveVolume are the two sides of a copy between
+	// servers (D170).
+	SendVolume(ctx context.Context, spec *state.VolumeExportSpec, logf Logf, progress Progress) (*state.DataExportResult, error)
+	ReceiveVolume(ctx context.Context, attempt int, spec *state.VolumeImportSpec, logf Logf, progress Progress) (*state.DataImportResult, error)
 }
 
 // TransferOptions configures TransferHandler.
@@ -204,7 +208,7 @@ func TransferHandler(o TransferOptions) tasks.Handler {
 		res, err := o.run(ctx, t, logf, progress)
 		if err != nil {
 			logs.Line(step, state.StreamStderr, err.Error()) //nolint:contextcheck // see above
-			return state.TaskResults{}, err
+			return state.TaskResults{StreamRefusal: res.StreamRefusal}, err
 		}
 		return res, nil
 	}
@@ -231,6 +235,10 @@ func (o TransferOptions) run(ctx context.Context, t state.Task, logf Logf, progr
 		r, err := o.Engine.ImportDatabase(ctx, t.ID, spec, url, logf, progress)
 		return state.TaskResults{DataImport: r}, err
 	case *state.VolumeImportSpec:
+		if spec.Stream != nil {
+			r, err := o.Engine.ReceiveVolume(ctx, t.Attempt, spec, logf, progress)
+			return state.TaskResults{DataImport: r, StreamRefusal: refusalOf(err)}, err
+		}
 		r, err := o.Engine.ImportVolume(ctx, t.ID, spec, logf, progress)
 		return state.TaskResults{DataImport: r}, err
 	case *state.DbExportSpec:
@@ -241,6 +249,10 @@ func (o TransferOptions) run(ctx context.Context, t state.Task, logf Logf, progr
 		r, err := o.Engine.ExportDatabase(ctx, spec, creds, logf, progress)
 		return state.TaskResults{DataExport: r}, err
 	case *state.VolumeExportSpec:
+		if spec.Transfer.Stream {
+			r, err := o.Engine.SendVolume(ctx, spec, logf, progress)
+			return state.TaskResults{DataExport: r, StreamRefusal: refusalOf(err)}, err
+		}
 		creds, err := o.creds(spec.Destination, t.ID)
 		if err != nil {
 			return state.TaskResults{}, err

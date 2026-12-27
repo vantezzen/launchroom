@@ -43,6 +43,7 @@ use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupSchedule;
 use App\Models\InstanceSettings;
+use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
@@ -99,7 +100,7 @@ final readonly class BackupsPage
             ->where(static fn (Builder $query): Builder => $query
                 ->whereHas('service', static fn (Builder $service): Builder => $service->where('kind', ServiceKind::Database->value))
                 ->orWhereHas('volumes'))
-            ->with(['service', 'environment.project', 'volumes.server', 'volumes.backupDisabledBy'])
+            ->with(['service', 'environment.project', 'volumes.server', 'volumes.storage', 'volumes.backupDisabledBy'])
             ->get();
         $schedules = BackupSchedule::query()
             ->whereIn('service_instance_id', $instances->modelKeys())
@@ -219,7 +220,7 @@ final readonly class BackupsPage
                 destinations: $this->destinations($destinations, $instanceDestination, $gate, $runs['destinationRuns']),
                 removed: $this->removed($team, $destinations, $gate),
                 canManage: $canManage,
-                add: $canManage ? BackupActionData::to(route('backups.destinations.store')) : BackupActionData::blocked(BackupBlocker::NoPermission, 'Only team owners and admins can connect backup storage.'),
+                add: $canManage ? BackupActionData::to(route('backups.destinations.store')) : BackupActionData::blocked(BackupBlocker::NoPermission, 'Only team owners and admins can add a backup destination.'),
                 canProtectLaunchroom: $isOwner && ! $instanceDestination instanceof BackupDestination,
             ),
             launchroom: $launchroom,
@@ -329,9 +330,10 @@ final readonly class BackupsPage
         $inFlight = $runs['inFlight']->first(static fn (BackupRun $run): bool => $run->volume_id === $volume->id);
         $run = $inFlight instanceof BackupRun ? ($progress[$inFlight->id] ?? null) : null;
         $removed = $schedule?->destination->trashed() ?? false;
-        $offline = $volume->server !== null && $volume->server->status !== ServerStatus::Online ? $volume->server : null;
+        $server = $volume->taskServer();
+        $offline = $server instanceof Server && $server->status !== ServerStatus::Online ? $server : null;
 
-        $backUp = $this->serviceAction($instance, $run, $canDeploy, $hasStorage, $removed, $volume->server_id === null, $offline?->name)
+        $backUp = $this->serviceAction($instance, $run, $canDeploy, $hasStorage, $removed, ! $volume->isPlaced(), $offline?->name)
             ?? BackupActionData::to(route('backups.services.volumes.run', ['serviceInstance' => $instance, 'volume' => $volume->public_id]));
 
         return $this->item(
@@ -371,8 +373,8 @@ final readonly class BackupsPage
         return match (true) {
             ! $canDeploy => BackupActionData::blocked(BackupBlocker::NoPermission, 'You need deploy access to back this up.'),
             $run instanceof BackupRunProgressData => BackupActionData::blocked(BackupBlocker::Running, 'A backup is running.'),
-            ! $hasStorage => BackupActionData::blocked(BackupBlocker::NoStorage, 'Connect backup storage to start.', 'Connect storage', '#setup'),
-            $removed => BackupActionData::blocked(BackupBlocker::StorageRemoved, 'Its backup storage was removed.', 'Connect storage', '#setup'),
+            ! $hasStorage => BackupActionData::blocked(BackupBlocker::NoStorage, 'Add a backup destination to start.', 'Add destination', '#setup'),
+            $removed => BackupActionData::blocked(BackupBlocker::StorageRemoved, 'Its backup destination was removed.', 'Add destination', '#setup'),
             $instance->stopped_at !== null => BackupActionData::blocked(BackupBlocker::Stopped, "{$service} is stopped. Start it to back it up.", "Open {$service}", $link),
             $notDeployed => BackupActionData::blocked(BackupBlocker::NotDeployed, "{$service} hasn’t been deployed yet.", "Open {$service}", $link),
             $offlineServer !== null => BackupActionData::blocked(BackupBlocker::ServerOffline, "{$offlineServer} isn’t reporting, so the volume can’t be read right now.", "Open {$service}", $link),
@@ -449,6 +451,7 @@ final readonly class BackupsPage
             restoreHref: $href,
             historyHref: $href,
             storageRemoved: $removed,
+            storage: ($volume ?? $instance->volumes->first())?->storage?->name,
         );
     }
 
@@ -615,7 +618,7 @@ final readonly class BackupsPage
         $setup = match (true) {
             ! $isOwner => BackupActionData::blocked(BackupBlocker::OwnerOnly, 'Your launchroom’s owner sets this up.'),
             $configured => new BackupActionData(null),
-            $destinations->isEmpty() => BackupActionData::blocked(BackupBlocker::NoStorage, 'Connect backup storage first. launchroom keeps its own backup in the same bucket.', 'Connect storage', '#setup'),
+            $destinations->isEmpty() => BackupActionData::blocked(BackupBlocker::NoStorage, 'Add a backup destination first. launchroom keeps its own backup in the same bucket.', 'Add destination', '#setup'),
             default => BackupActionData::to(route('backups.control-plane.storage')),
         };
 
@@ -863,7 +866,7 @@ final readonly class BackupsPage
 
         return match (true) {
             ! $canDeploy => BackupActionData::blocked(BackupBlocker::NoPermission, 'You need deploy access to start backups.'),
-            ! $hasStorage && $startable === [] => BackupActionData::blocked(BackupBlocker::NoStorage, 'Connect backup storage to start.', 'Connect storage', '#setup'),
+            ! $hasStorage && $startable === [] => BackupActionData::blocked(BackupBlocker::NoStorage, 'Add a backup destination to start.', 'Add destination', '#setup'),
             $batch instanceof BackupBatchProgressData && ! $batch->finishedAt instanceof CarbonInterface => BackupActionData::blocked(BackupBlocker::Running, 'Backing up '.($batch->succeeded + $batch->failed).' of '.$batch->total.'.'),
             $startable === [] => BackupActionData::blocked(BackupBlocker::NothingToBackUp, 'Everything is already backing up, or nothing can be backed up right now.'),
             default => BackupActionData::to(route('backups.everything')),

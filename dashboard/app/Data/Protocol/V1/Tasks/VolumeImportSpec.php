@@ -10,7 +10,8 @@ use App\Enums\DaemonTaskType;
 /**
  * Inspects a volume or extracts an archive into it (protocol
  * VolumeImportSpec, D55), or copies another platform's volume on the same
- * server into it (`foreignVolume`, D142).
+ * server into it (`foreignVolume`, D142), or reads what another server
+ * sends at the same time (`stream`, D170).
  */
 final class VolumeImportSpec extends TaskSpec
 {
@@ -25,6 +26,7 @@ final class VolumeImportSpec extends TaskSpec
         public ?int $stripComponents = null,
         public ?FileOwner $owner = null,
         public ?string $foreignVolume = null,
+        public ?TransferStreamRef $stream = null,
     ) {}
 
     public function type(): DaemonTaskType
@@ -32,9 +34,12 @@ final class VolumeImportSpec extends TaskSpec
         return DaemonTaskType::VolumeImport;
     }
 
-    /** Older servers refuse a foreign volume (strict decoding). */
+    /** Older servers refuse a foreign volume and a stream (strict decoding). */
     public function requiredFeatures(): array
     {
-        return $this->foreignVolume === null ? [] : [DaemonFeature::ForeignVolumeCopy];
+        return [
+            ...($this->foreignVolume === null ? [] : [DaemonFeature::ForeignVolumeCopy]),
+            ...($this->stream instanceof TransferStreamRef ? [DaemonFeature::StreamTransfer] : []),
+        ];
     }
 }

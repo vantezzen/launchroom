@@ -156,7 +156,7 @@ final readonly class ServiceUpdates
             watchMinutes: intdiv(config()->integer('launchroom.deployments.probation_seconds'), 60),
             autoUpdate: $instance->auto_update,
             window: $instance->auto_update_window,
-            autoBlocker: $hasData && ! $storage && $instance->auto_update === AutoUpdateMode::Off ? 'Set up backup storage first: automatic updates back up the data before they run.' : null,
+            autoBlocker: $hasData && ! $storage && $instance->auto_update === AutoUpdateMode::Off ? 'Add a backup destination first: automatic updates back up the data before they run.' : null,
         );
     }
 

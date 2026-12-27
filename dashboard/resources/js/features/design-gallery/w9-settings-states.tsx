@@ -13,7 +13,7 @@ import { RoleChip, SignInFacts } from '@/features/team/member-facts';
 
 /**
  * W9 (D124): team settings states of the UX sweep. Backups lead with
- * "Needs you" and fold calm projects; notifications as presets with each
+ * "Needs attention" and fold calm projects; notifications as presets with each
  * alert behind a disclosure, a channel's test answer and deploy news;
  * deploy hooks empty and in use; members with two-factor and last sign-in.
  * Sample data; buttons post nowhere.
@@ -278,7 +278,7 @@ function MemberRow({ data }: { data: App.Data.Teams.MemberData }) {
 export default function W9SettingsStates() {
     return (
         <div className="flex flex-col gap-10">
-            <State label="Backups: what needs you first (4 of 31), the worst first">
+            <State label="Backups: what needs attention first (4 of 31), the worst first">
                 <BackupsNeedsYou
                     items={[...items, ...healthy]}
                     total={31}
@@ -310,7 +310,7 @@ export default function W9SettingsStates() {
                 <RulesCard rules={rules} canManage />
             </State>
             <State label="Channels: a test that arrived, one that didn’t, deploy news on">
-                <SettingsCard title="Where we tell you">
+                <SettingsCard title="Channels">
                     <ChannelRow
                         channel={channel({ events: ['live', 'preview_ready'] })}
                         testResult={{

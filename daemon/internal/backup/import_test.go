@@ -573,7 +573,7 @@ func TestRerootVolumeTar(t *testing.T) {
 	}
 	_ = tw.Close()
 	var out bytes.Buffer
-	if err := rerootVolumeTar(&out, &src); err != nil {
+	if err := rerootVolumeTar(&out, &src, tarExtras{}); err != nil {
 		t.Fatal(err)
 	}
 	tr := tar.NewReader(&out)

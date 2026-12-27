@@ -32,6 +32,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/config"
 	"github.com/vantezzen/launchroom/daemon/internal/guard"
 	"github.com/vantezzen/launchroom/daemon/internal/guard/guardapi"
+	"github.com/vantezzen/launchroom/daemon/internal/hostmounts"
 	"github.com/vantezzen/launchroom/daemon/internal/policy"
 )
 
@@ -68,7 +69,7 @@ func run() int {
 	if hi.Read {
 		log.Info("host inspection is on: foreign containers, volumes and networks may be read", "until", hi.Until, "volumes", hi.Volumes)
 	}
-	srv, err := guard.New(guard.Options{Upstream: cfg.Upstream, Policy: pol, Log: log, InteractiveSessions: cfg.InteractiveSessions, HostInspection: hi})
+	srv, err := guard.New(guard.Options{Upstream: cfg.Upstream, Policy: pol, Log: log, InteractiveSessions: cfg.InteractiveSessions, HostInspection: hi, Storage: guard.StorageOptions{MountTable: hostmounts.GuardTable}})
 	if err != nil {
 		log.Error("configuration", "err", err)
 		return 2

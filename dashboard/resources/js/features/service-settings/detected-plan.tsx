@@ -239,7 +239,7 @@ export function DetectedPlan({
         <div className="flex flex-col gap-4 rounded-lg border p-4">
             <div className="flex flex-col gap-1">
                 <p className="type-body">
-                    <span className="text-muted-foreground">We detected </span>
+                    <span className="text-muted-foreground">Detected </span>
                     <span className="font-medium">
                         {headline.length > 0
                             ? headline.join(', ')

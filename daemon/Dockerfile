@@ -2,7 +2,7 @@
 # launchroomd image: ghcr.io/vantezzen/launchroomd
 #
 # Build (from daemon/):  docker build -t ghcr.io/vantezzen/launchroomd:dev .
-# Release:              --build-arg VERSION=1.2.3 --build-arg CADDY_DIGEST=sha256:<launchroom-caddy index digest>
+# Release:              --build-arg VERSION=1.2.3 --build-arg CADDY_DIGEST=sha256:<launchroom-caddy index digest> --build-arg STORAGE_DIGEST=sha256:<launchroom-storage-tools index digest>
 # Multi-arch:           docker buildx build --platform linux/amd64,linux/arm64 ...
 # The Go toolchain only runs in the build stage; hosts never need Go (docs/README D3).
 
@@ -16,13 +16,15 @@ ARG TARGETARCH
 ARG VERSION=0.0.0-dev
 # Index digest (sha256:…) of this release's launchroom-caddy (build.sh).
 ARG CADDY_DIGEST=
+# The same for launchroom-storage-tools (D170).
+ARG STORAGE_DIGEST=
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" sh build.sh /out "$VERSION" "$CADDY_DIGEST"
+    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" sh build.sh /out "$VERSION" "$CADDY_DIGEST" "$STORAGE_DIGEST"
 
 # restic (docs/14 §2): a pinned, checksum-verified static binary. The daemon
 # runs it as a child process with argv only (internal/backup).

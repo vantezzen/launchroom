@@ -31,6 +31,13 @@ final class ProjectPolicy
         return $user->hasTeamPermission($project->team_id, Permission::ManageProjects);
     }
 
+    /** Its services' data between disks and servers, like {@see ServiceInstancePolicy::moveData()}. */
+    public function moveData(User $user, Project $project): bool
+    {
+        return $user->hasTeamPermission($project->team_id, Permission::ManageServers)
+            && $user->hasTeamPermission($project->team_id, Permission::ManageProjects);
+    }
+
     /**
      * See and act on outside services found in variables (D162): it moves
      * variables, so it needs both permissions, like `manageExternal`.

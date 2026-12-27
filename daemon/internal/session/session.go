@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
@@ -210,6 +211,8 @@ type run struct {
 	// the session ends: the task completes at once, not after them.
 	stopWork context.CancelFunc
 	workerWG sync.WaitGroup
+	// counting is set while the table counts run beside the other commands.
+	counting atomic.Bool
 	activity chan struct{}
 	resMu    sync.Mutex
 }

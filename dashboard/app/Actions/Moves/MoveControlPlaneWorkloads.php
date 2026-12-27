@@ -24,9 +24,12 @@ final readonly class MoveControlPlaneWorkloads
         private StartServerMove $start,
     ) {}
 
-    public function handle(ControlPlaneMove $move, bool $backupFirst, User $user, AuditActor $actor): ControlPlaneMove
+    /**
+     * @param  array<string, string>  $places  where each volume goes (D170)
+     */
+    public function handle(ControlPlaneMove $move, bool $backupFirst, User $user, AuditActor $actor, array $places = [], bool $confirmed = false, bool $acceptImages = false): ControlPlaneMove
     {
-        return DB::transaction(function () use ($move, $backupFirst, $user, $actor): ControlPlaneMove {
+        return DB::transaction(function () use ($move, $backupFirst, $user, $actor, $places, $confirmed, $acceptImages): ControlPlaneMove {
             $move = ControlPlaneMove::query()->whereKey($move->id)->with(['source', 'target'])->lockForUpdate()->firstOrFail();
 
             if ($move->status !== ControlPlaneMoveStatus::Joined) {
@@ -37,7 +40,7 @@ final readonly class MoveControlPlaneWorkloads
                 throw DomainRuleViolation::conflict('A server of this move is gone. Cancel the move and start again.');
             }
 
-            $serverMove = $this->start->handle($move->source, $move->target, $backupFirst, $user, $actor, controlPlane: true);
+            $serverMove = $this->start->handle($move->source, $move->target, $backupFirst, $user, $actor, controlPlane: true, places: $places, confirmed: $confirmed, acceptImages: $acceptImages);
             $move->server_move_id = $serverMove->id;
             $move->transitionTo(ControlPlaneMoveStatus::Moving);
 

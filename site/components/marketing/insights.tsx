@@ -277,7 +277,7 @@ export function ActionRules({ className }: { className?: string }) {
                     A flaw that is <span className="font-medium text-foreground">known to be exploited</span> only needs
                     the first two.
                 </span>
-                <span>Everything else is listed under Worth knowing and never notifies.</span>
+                <span>Everything else is listed under Other findings and never notifies.</span>
             </div>
         </div>
     );

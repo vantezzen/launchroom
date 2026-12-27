@@ -57,7 +57,7 @@ function brokenServices(
 /**
  * The page's one line, never greener than its worst row (U37): failed
  * checks and services that aren't running count as broken, warnings as
- * "needs a look".
+ * "1 warning".
  */
 export function systemHeadline(system: System): [StatusState, string] {
     const checks = system.checks;
@@ -67,19 +67,9 @@ export function systemHeadline(system: System): [StatusState, string] {
     const warned = checks.filter((check) => check.status === 'warn').length;
 
     return failed > 0
-        ? [
-              'failed',
-              failed === 1
-                  ? 'Something is broken'
-                  : `${failed} things are broken`,
-          ]
+        ? ['failed', failed === 1 ? '1 problem' : `${failed} problems`]
         : warned > 0
-          ? [
-                'warning',
-                warned === 1
-                    ? 'One thing needs a look'
-                    : `${warned} things need a look`,
-            ]
+          ? ['warning', warned === 1 ? '1 warning' : `${warned} warnings`]
           : ['active', 'Everything is working'];
 }
 
@@ -265,7 +255,7 @@ function Events({ events }: { events: System['events'] }) {
     }
 
     return (
-        <SettingsCard title="What the dashboard’s server did on its own">
+        <SettingsCard title="Automatic actions">
             {events.map((event) => (
                 <SettingsRow
                     key={`${event.at}-${event.text}`}
@@ -476,7 +466,7 @@ function Protection({ system }: { system: System }) {
 
 const checkWord: Record<Check['status'], string> = {
     ok: 'OK',
-    warn: 'Needs a look',
+    warn: 'Needs attention',
     fail: 'Broken',
     skip: 'Not checked',
 };
@@ -549,7 +539,7 @@ function Versions({ system }: { system: System }) {
 
 /**
  * Settings → System (instance owners): how launchroom itself is doing on
- * the main server. What needs a look comes first, with the command that
+ * the dashboard's server. What needs attention comes first, with the command that
  * fixes it; then services, background jobs, storage, protection, versions.
  */
 export default function SystemSettings({

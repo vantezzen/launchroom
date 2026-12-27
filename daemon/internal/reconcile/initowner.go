@@ -29,22 +29,22 @@ func (r *Reconciler) initOwners(ctx context.Context, cc *docker.ContainerCreate,
 		if m.InitOwner == nil || m.ReadOnly {
 			continue
 		}
-		source := ""
+		var source mount.Mount
 		for _, hm := range cc.HostConfig.Mounts {
 			if hm.Target == string(m.Target) && hm.Type == mount.TypeVolume {
-				source = hm.Source
+				source = hm
 			}
 		}
-		if source == "" {
+		if source.Source == "" {
 			continue
 		}
 		changed, err := docker.InitVolumeOwner(ctx, r.o.Docker, r.o.ServerID, source, *m.InitOwner)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("volume %s: %w", source, err))
+			errs = append(errs, fmt.Errorf("volume %s: %w", source.Source, err))
 			continue
 		}
 		if changed {
-			r.o.Log.Info("gave a new volume to the image's user", "volume", source, "uid", m.InitOwner.UID, "gid", m.InitOwner.GID)
+			r.o.Log.Info("gave a new volume to the image's user", "volume", source.Source, "uid", m.InitOwner.UID, "gid", m.InitOwner.GID)
 		}
 	}
 	return errors.Join(errs...)

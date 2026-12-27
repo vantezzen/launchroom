@@ -18,7 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The systems badge and the Handled for you view (D167, docs/08 §26).
+ * The systems badge and the System status view (D167, docs/08 §26).
  * The view is a dialog over the team pages (`?handled=1`); `/handled` is its
  * shareable address and opens it over Projects.
  */

@@ -317,3 +317,59 @@ func TestParseCPUTimesWithoutSteal(t *testing.T) {
 		t.Fatal("counters going backwards must not produce shares")
 	}
 }
+
+// launchroom's own containers are summed per part (D169): two containers of
+// one part add up, compose services map to their part, workloads stay out.
+func TestSystemComponents(t *testing.T) {
+	ctx := t.Context()
+	fake := dockerfake.New("srv_test")
+	fake.AddImage("img")
+	start := func(name, system string) string {
+		id, err := fake.CreateContainer(ctx, &docker.ContainerCreate{Name: name, Config: &container.Config{Image: "img",
+			Labels: map[string]string{names.LabelManaged: "true", names.LabelServer: "srv_test", names.LabelSystem: system}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fake.StartContainer(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	caddy, helper := start("lr-system-caddy", names.SystemCaddy), start("lr-system-files-x", names.SystemFiles)
+	fake.Own = []docker.OwnContainer{
+		{ID: "own-dash", Role: "control-plane", Service: "dashboard"}, {ID: "own-horizon", Role: "control-plane", Service: "horizon"},
+		{ID: "own-pg", Role: "control-plane", Service: "postgres"}, {ID: "own-guard", Role: "dockerd-guard"},
+		{ID: "own-refused", Role: "control-plane", Service: "zot"}, // no stats: an older guard refuses
+	}
+	clk := &clock{time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	c := New(Options{ProcRoot: t.TempDir(), Now: clk.now, Containers: fake, Stats: fake, Own: fake})
+	set := func(sec uint64) {
+		for id, tenths := range map[string]uint64{caddy: 20, helper: 1, "own-dash": 3, "own-horizon": 2, "own-pg": 5, "own-guard": 1} {
+			fake.SetStats(id, docker.ContainerStats{Read: clk.t, CPUTotalNs: sec * tenths * 1e8, MemUsedBytes: 100 << 20, HasMemory: true})
+		}
+	}
+	set(0)
+	c.Sample(ctx)
+	clk.t = clk.t.Add(15 * time.Second)
+	set(15)
+	c.Sample(ctx)
+	clk.t = clk.t.Add(time.Minute)
+	c.Sample(ctx)
+	m := c.Pending()
+	if m == nil || len(m.Host) != 1 || len(m.Workloads) != 0 {
+		t.Fatalf("%+v", m)
+	}
+	want := map[state.SystemComponent][2]float64{
+		state.ComponentWebTraffic: {2, 100}, state.ComponentTasks: {0.1, 100}, state.ComponentDashboard: {0.5, 200},
+		state.ComponentDashboardDatabase: {0.5, 100}, state.ComponentServer: {0.1, 100},
+	}
+	if len(m.Host[0].Components) != len(want) {
+		t.Fatalf("components: %+v", m.Host[0].Components)
+	}
+	for _, got := range m.Host[0].Components {
+		w, ok := want[got.Component]
+		if !ok || got.CPUCores == nil || *got.CPUCores != w[0] || got.MemMB == nil || float64(*got.MemMB) != w[1] {
+			t.Errorf("%s: %v cores %v MB, want %v", got.Component, got.CPUCores, got.MemMB, w)
+		}
+	}
+}

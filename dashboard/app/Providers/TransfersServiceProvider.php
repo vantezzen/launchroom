@@ -44,7 +44,7 @@ final class TransfersServiceProvider extends ServiceProvider
         // Browser and CLI chunks: 8 MiB each, per user.
         RateLimiter::for('transfer-chunks', static fn (Request $request): Limit => Limit::perMinute(600)->by('transfer-chunks:'.(is_scalar($id = $request->user()?->getAuthIdentifier()) ? (string) $id : (string) $request->ip())));
         // The new machine of a control-plane move (docs/14 §13.4): status polls and chunks.
-        RateLimiter::for('move-receiver', static fn (Request $request): Limit => Limit::perMinute(1200)->by('move-receiver:'.$request->ip()));
+        RateLimiter::for('move-receiver', static fn (Request $request): Limit => Limit::perMinute(3600)->by('move-receiver:'.$request->ip()));
 
         // launchroomd's chunks, per server (docs/14 §12.2).
         RateLimiter::for('daemon-transfers', static function (Request $request): Limit {

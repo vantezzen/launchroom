@@ -78,7 +78,7 @@ final class ImportRunController extends Controller
         return ApiResponse::item($imports->inventory($importRun));
     }
 
-    #[ApiOperation(id: 'getImportPlan', summary: 'The plan for the current choices', tag: 'Project imports', response: ImportPlanResource::class, description: 'Computed again on every change while planning, frozen once started. `canStart` and `startBlocked` say whether POST …/start is accepted; `questions` are the Needs-you questions with their choices.')]
+    #[ApiOperation(id: 'getImportPlan', summary: 'The plan for the current choices', tag: 'Project imports', response: ImportPlanResource::class, description: 'Computed again on every change while planning, frozen once started. `canStart` and `startBlocked` say whether POST …/start is accepted; `questions` are the open questions with their choices.')]
     public function plan(ImportRun $importRun, #[CurrentUser] User $user, ApiImports $imports): JsonResponse
     {
         Gate::authorize('view', $importRun);
@@ -95,7 +95,7 @@ final class ImportRunController extends Controller
         return ApiResponse::item($imports->plan($importRun->refresh(), $user));
     }
 
-    #[ApiOperation(id: 'answerImportQuestion', summary: 'Answer a Needs-you question', tag: 'Project imports', response: ImportPlanResource::class, request: AnswerImportQuestionData::class, description: 'One of the question\'s `choices`. A pasted value (`provide_value`) is sealed into the import\'s vault at once and never comes back; `text` names a project or sets a cron schedule; `serverId` and `repositoryId` pick a server or repository from the plan\'s lists. Works while planning and while the run waits.')]
+    #[ApiOperation(id: 'answerImportQuestion', summary: 'Answer an open question of an import', tag: 'Project imports', response: ImportPlanResource::class, request: AnswerImportQuestionData::class, description: 'One of the question\'s `choices`. A pasted value (`provide_value`) is sealed into the import\'s vault at once and never comes back; `text` names a project or sets a cron schedule; `serverId` and `repositoryId` pick a server or repository from the plan\'s lists. Works while planning and while the run waits.')]
     public function answer(ImportRun $importRun, AnswerImportQuestionData $data, #[CurrentUser] User $user, AnswerImportQuestion $answer, ApiImports $imports): JsonResponse
     {
         Gate::authorize('update', $importRun);

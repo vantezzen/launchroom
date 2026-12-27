@@ -45,8 +45,12 @@ func (rt *daemonRuntime) setupBackups() {
 		ImportJobs:  rt.cfg.ImportJobs,
 		StageFree:   rt.dockerRootFree,
 	}
+	o.Declared = rt.declaredVolumes()
+	if rt.storages != nil {
+		o.Storages, o.Attributes = rt.storages, rt.storages
+	}
 	if rt.client != nil {
-		o.Transfers = rt.client
+		o.Transfers, o.Streams = rt.client, rt.client
 	}
 	if f, ok := rt.docker.(docker.SameHostOps); ok {
 		// Same-host copies (D142): the relay on lr-system-import's gateway.
@@ -71,6 +75,15 @@ func (rt *daemonRuntime) setupBackups() {
 		}
 		return nil
 	})
+	if volumes && o.Streams != nil && rt.storages != nil {
+		// Copies between servers are read back by a storage helper (D170).
+		rt.addFeatures(func() []state.DaemonFeature {
+			if why := rt.storageUnavailable.Load(); why != nil && *why == "" && rt.dataTransfers() {
+				return []state.DaemonFeature{state.FeatureStreamTransfer}
+			}
+			return nil
+		})
+	}
 	if volumes {
 		// Standby copies of Bucket services (D160): not gated by
 		// LR_DATA_TRANSFERS, they only send to the team's servers over the mesh.
@@ -120,18 +133,27 @@ func (rt *daemonRuntime) addBackupHandlers(h map[state.TaskType]tasks.Handler) {
 // dockerRootFree is the free space of Docker's data root, where a parallel
 // copy's staging volume lives (D145); unknown when launchroomd can't see it.
 func (rt *daemonRuntime) dockerRootFree() (int64, bool) {
-	h, ok := rt.docker.(docker.HostOps)
-	if !ok {
-		return 0, false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	root, err := h.RootDir(ctx)
-	if err != nil || root == "" {
+	root := rt.dockerRootDir()
+	if root == "" {
 		return 0, false
 	}
 	fs, ok := hostinfo.Filesystem(root)
 	return fs.FreeMB << 20, ok
+}
+
+// dockerRootDir is Docker's data root on the server ("" when Docker doesn't answer).
+func (rt *daemonRuntime) dockerRootDir() string {
+	h, ok := rt.docker.(docker.HostOps)
+	if !ok {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	root, err := h.RootDir(ctx)
+	if err != nil {
+		return ""
+	}
+	return root
 }
 
 // dataTransfers reports whether imports and exports run here (D55): the

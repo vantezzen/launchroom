@@ -246,7 +246,7 @@ final class DokployDiscovery
         $unsupported = [];
 
         if ($file === null) {
-            $unsupported[] = new SourceUnsupported(UnsupportedFeature::Other, 'The Compose file lives in the repository'.($path === null ? '' : " at {$path}").' and Dokploy doesn’t hand it out.');
+            $unsupported[] = new SourceUnsupported(UnsupportedFeature::Other, 'The Compose file is in the repository'.($path === null ? '' : " at {$path}").' and Dokploy doesn’t hand it out.');
         }
 
         if (V::string($compose, 'composeType') === 'stack') {

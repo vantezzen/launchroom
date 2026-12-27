@@ -74,7 +74,7 @@ final class BackupDestination extends Model implements SealedRow
 
     public const string DELETED_AT = 'removed_at';
 
-    public const string LOCATION_TAKEN = 'Another backup storage already uses this bucket and folder. Choose another folder: two storages can’t share one backup repository.';
+    public const string LOCATION_TAKEN = 'Another backup destination already uses this bucket and folder. Choose another folder: two destinations can’t share one backup repository.';
 
     /** @var array<string, mixed> */
     protected $attributes = [

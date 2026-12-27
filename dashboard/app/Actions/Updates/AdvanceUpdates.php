@@ -54,7 +54,7 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class AdvanceUpdates
 {
-    public const string NOT_STARTED = 'The main server didn’t start the update within 30 minutes (it may be offline), so it was cancelled. Nothing was changed.';
+    public const string NOT_STARTED = 'The dashboard’s server didn’t start the update within 30 minutes (it may be offline), so it was cancelled. Nothing was changed.';
 
     public function __construct(
         private SelfUpdateTasks $tasks,
@@ -124,7 +124,7 @@ final readonly class AdvanceUpdates
             // (this dashboard still runs the old version).
             if ($task === null && config()->string('launchroom.version') === $update->from_version) {
                 if ($update->updated_at?->lt(now()->subSeconds(config()->integer('launchroom.updates.task_start_seconds'))) ?? false) {
-                    $update->transitionTo(ControlPlaneUpdateStatus::Failed, 'The update could not be handed to the main server, so nothing was changed. Check Settings → System, then try again.');
+                    $update->transitionTo(ControlPlaneUpdateStatus::Failed, 'The update could not be handed to the dashboard’s server, so nothing was changed. Check Settings → System, then try again.');
 
                     return $update;
                 }

@@ -167,7 +167,7 @@ export function AuditLogSection({
             )}
 
             <SettingsCard
-                title="Copies outside launchroom"
+                title="Export destinations"
                 description="Each entry is sent as it happens. Keep a copy where nobody can edit it from this dashboard."
                 actions={
                     overview.sinks.length > 0 &&
@@ -201,7 +201,7 @@ export function AuditLogSection({
                 open={adding}
                 onOpenChange={setAdding}
                 size="md"
-                title="Send a copy of the audit log"
+                title="Add audit log destination"
                 description="New destinations start with the first entry and catch up."
             >
                 <SheetSection>

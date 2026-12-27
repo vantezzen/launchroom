@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Databases\DatabaseMaintenanceController;
 use App\Http\Controllers\Databases\DatabaseUpgradeController;
 use App\Http\Controllers\Transfers\CopyController;
 use App\Http\Controllers\Transfers\DownloadController;
@@ -87,6 +88,17 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::post('transfers/services/{serviceInstance}/upgrade/keep', [DatabaseUpgradeController::class, 'keep'])
         ->middleware('throttle:30,1')
         ->name('transfers.services.upgrade.keep');
+
+    // Table sizes and cleanup of a managed database (D169, docs/08 §16.1).
+    Route::get('transfers/services/{serviceInstance}/maintenance', [DatabaseMaintenanceController::class, 'show'])
+        ->middleware('throttle:120,1')
+        ->name('transfers.services.maintenance.show');
+    Route::post('transfers/services/{serviceInstance}/maintenance', [DatabaseMaintenanceController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('transfers.services.maintenance.store');
+    Route::post('transfers/services/{serviceInstance}/maintenance/cancel', [DatabaseMaintenanceController::class, 'cancel'])
+        ->middleware('throttle:30,1')
+        ->name('transfers.services.maintenance.cancel');
 
     Route::get('transfers/{transfer}', [TransferController::class, 'show'])
         ->middleware('throttle:120,1')

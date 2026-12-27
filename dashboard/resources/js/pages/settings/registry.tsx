@@ -89,7 +89,7 @@ export default function RegistrySettings({ settings }: Props) {
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h2 className="type-heading">Image storage</h2>
                     <p className="type-body text-muted-foreground">
-                        Where your app images and build cache live.
+                        Storage for app images and the build cache.
                     </p>
                 </div>
                 <OptionCards
@@ -101,7 +101,7 @@ export default function RegistrySettings({ settings }: Props) {
                             value: 'disk',
                             title: 'This server',
                             description:
-                                'Fast and free. If the server is lost, images are rebuilt from git.',
+                                'If the server is lost, images are rebuilt from git.',
                             media: (
                                 <HardDrive
                                     aria-hidden="true"

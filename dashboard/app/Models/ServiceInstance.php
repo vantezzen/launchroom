@@ -302,14 +302,14 @@ final class ServiceInstance extends Model
 
     /**
      * Keeps data on one server: a database, or any service that mounts a
-     * volume (own or shared). One replica, never moved automatically
+     * volume (own or shared) that isn't for several servers (D170). One replica, never moved automatically
      * (docs/02 §6, docs/14 §2).
      */
     public function isStateful(): bool
     {
         $this->loadMissing('service');
 
-        return $this->service->kind->isStateful() || $this->mountedVolumes()->isNotEmpty();
+        return $this->service->kind->isStateful() || $this->mountedVolumes()->contains(static fn (Volume $volume): bool => ! $volume->onSeveralServers());
     }
 
     /**

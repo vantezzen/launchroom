@@ -20,7 +20,7 @@ final class DeviceData extends Data
     public function __construct(
         public DeviceKind $kind,
         public DeviceKind $detected,
-        /** The user picked the device ("Looks like"). */
+        /** The user picked the device ("Device type"). */
         public bool $overridden,
         /** Human model name when known ("Raspberry Pi 5", "Mac mini", "Hetzner Cloud"). */
         public ?string $model,

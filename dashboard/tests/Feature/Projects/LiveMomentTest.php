@@ -21,7 +21,7 @@ use Tests\Support\Projects;
 beforeEach(fn () => Projects::useTestKek());
 
 /**
- * "You're live" (D166): the first site of each project, a template's and
+ * "Site is live" (D166): the first site of each project, a template's and
  * an import's first go-live. Every other go-live gets the toast.
  */
 function liveMomentOf(DeploymentUi $world): ?string

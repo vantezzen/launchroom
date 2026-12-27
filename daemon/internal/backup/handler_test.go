@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/tasks"
 	"github.com/vantezzen/launchroom/daemon/internal/tasks/taskstest"
+	"github.com/vantezzen/launchroom/daemon/internal/transfer"
 )
 
 type fakeBackupEngine struct {
@@ -205,9 +207,10 @@ func TestRunnerReportsBackupResults(t *testing.T) {
 }
 
 type fakeTransferEngine struct {
-	url   secret.Secret
-	creds backup.Credentials
-	block chan struct{}
+	url     secret.Secret
+	creds   backup.Credentials
+	block   chan struct{}
+	attempt int
 }
 
 func (f *fakeTransferEngine) ImportDatabase(_ context.Context, _ state.TaskID, spec *state.DbImportSpec, url secret.Secret, _ backup.Logf, progress backup.Progress) (*state.DataImportResult, error) {
@@ -226,6 +229,15 @@ func (f *fakeTransferEngine) ImportVolume(context.Context, state.TaskID, *state.
 func (f *fakeTransferEngine) ExportDatabase(_ context.Context, _ *state.DbExportSpec, c backup.Credentials, _ backup.Logf, _ backup.Progress) (*state.DataExportResult, error) {
 	f.creds = c
 	return &state.DataExportResult{Format: state.FormatPostgresCustom, SHA256: state.SHA256Hex(strings.Repeat("a", 64))}, nil
+}
+
+func (f *fakeTransferEngine) SendVolume(context.Context, *state.VolumeExportSpec, backup.Logf, backup.Progress) (*state.DataExportResult, error) {
+	return nil, fmt.Errorf("sending: %w", transfer.ErrStreamDiffers)
+}
+
+func (f *fakeTransferEngine) ReceiveVolume(_ context.Context, attempt int, _ *state.VolumeImportSpec, _ backup.Logf, _ backup.Progress) (*state.DataImportResult, error) {
+	f.attempt = attempt
+	return &state.DataImportResult{Verified: true}, nil
 }
 
 func (f *fakeTransferEngine) ExportVolume(context.Context, *state.VolumeExportSpec, backup.Credentials, backup.Logf, backup.Progress) (*state.DataExportResult, error) {
@@ -274,6 +286,21 @@ func TestTransferHandlerOpensARemoteFileURL(t *testing.T) {
 	}
 	if _, err := h(t.Context(), task); err != nil || fe.url.Reveal() != "https://s3.example.com/b/db.sql.gz?X-Amz-Signature=abc" {
 		t.Fatalf("remote file url %q: %v", fe.url.Reveal(), err)
+	}
+}
+
+// A copy between servers goes to its own methods, with the attempt, and a
+// refusal reaches the dashboard although the task failed.
+func TestTransferHandlerStreams(t *testing.T) {
+	fe := &fakeTransferEngine{}
+	h := backup.TransferHandler(backup.TransferOptions{ServerID: bServer, Engine: fe, Client: &taskstest.ControlPlane{}})
+	task := state.Task{ID: bTask, Type: state.TaskVolumeImport, Attempt: 2, Spec: &state.VolumeImportSpec{Mode: state.ImportRun, Replace: true, Stream: &state.TransferStreamRef{}}}
+	if res, err := h(t.Context(), task); err != nil || !res.DataImport.Verified || fe.attempt != 2 || res.StreamRefusal != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	task.Type, task.Spec = state.TaskVolumeExport, &state.VolumeExportSpec{Transfer: state.TransferTarget{Stream: true}}
+	if res, err := h(t.Context(), task); err == nil || res.StreamRefusal != state.StreamDiffers {
+		t.Fatalf("%+v %v", res, err)
 	}
 }
 

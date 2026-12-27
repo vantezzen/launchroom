@@ -86,6 +86,14 @@ final readonly class TransferStore
         $this->deleteDirectory($transfer->public_id);
     }
 
+    /** Deletes chunks $from up to, but without, $to: the target of a stream has them. */
+    public function deleteChunks(DataTransfer $transfer, int $from, int $to): void
+    {
+        for ($index = $from; $index < $to; $index++) {
+            File::delete($this->chunkPath($transfer, $index));
+        }
+    }
+
     /**
      * Transfer directories on disk (public ids) not written to for $idleSeconds,
      * for the sweep's orphan check.

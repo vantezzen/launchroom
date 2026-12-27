@@ -9,7 +9,7 @@ use App\Enums\Contracts\HasTransitionTable;
 
 /**
  * Lifecycle of a transfer (docs/14 §12.1): chunks arrive (`receiving`), the
- * complete, checked file is `ready`; `failed` and `expired` files are deleted.
+ * complete, checked file is `ready` (a stream: all of it was sent); `failed` and `expired` files are deleted.
  */
 enum TransferStatus: string implements HasTransitionTable
 {
@@ -24,7 +24,8 @@ enum TransferStatus: string implements HasTransitionTable
     {
         return match ($this) {
             self::Receiving => [self::Ready, self::Failed, self::Expired],
-            self::Ready => [self::Expired, self::Failed],
+            // A stream starts over when its target had to (D170).
+            self::Ready => [self::Receiving, self::Expired, self::Failed],
             self::Failed, self::Expired => [],
         };
     }

@@ -13,6 +13,8 @@ import (
 
 // Bounds of Report.metrics.
 const (
+	// MaxSystemComponents bounds HostMetricSample.components.
+	MaxSystemComponents      = 16
 	MaxHostMetricSamples     = 120
 	MaxWorkloadMetricSamples = 8192
 	MaxRequestMetricSamples  = 8192
@@ -127,6 +129,57 @@ type HostMetricSample struct {
 	NetTxBps *int64 `json:"netTxBps,omitzero" jsonschema:"nullable,minimum=0"`
 	// Load1 is the 1-minute load average.
 	Load1 *float64 `json:"load1,omitzero" jsonschema:"nullable,minimum=0,maximum=1000000"`
+	// Components are launchroom's own containers on this server, summed per
+	// part and sorted by it, so usage without a workload can be named.
+	// Feature systemUsage (D169).
+	Components []SystemComponentSample `json:"components,omitempty" jsonschema:"maxItems=16" lr:"feature=systemUsage"`
+}
+
+// SystemComponent is a part of launchroom itself that uses CPU and memory
+// on a server (D169). Fixed set: container names and process names of the
+// host are never reported.
+type SystemComponent string
+
+// System components.
+const (
+	// ComponentWebTraffic is Caddy, which answers all public requests.
+	ComponentWebTraffic SystemComponent = "web_traffic"
+	// ComponentBuilds is BuildKit including running builds (also in buildCpuCores).
+	ComponentBuilds SystemComponent = "builds"
+	// ComponentPrivateNetwork is Tailscale, Headscale and the ambassador.
+	ComponentPrivateNetwork SystemComponent = "private_network"
+	// ComponentRegistry is Zot, the image registry.
+	ComponentRegistry SystemComponent = "registry"
+	// ComponentDashboard is the dashboard with its workers, schedule, live updates and MCP server.
+	ComponentDashboard SystemComponent = "dashboard"
+	// ComponentDashboardDatabase is the control plane's Postgres, never a managed database.
+	ComponentDashboardDatabase SystemComponent = "dashboard_database"
+	// ComponentDashboardCache is the control plane's Valkey.
+	ComponentDashboardCache SystemComponent = "dashboard_cache"
+	// ComponentServer is launchroomd and dockerd-guard.
+	ComponentServer SystemComponent = "server"
+	// ComponentTasks are short-lived containers: commands, backup and file helpers, previews' browser.
+	ComponentTasks SystemComponent = "tasks"
+)
+
+var systemComponents = []string{string(ComponentWebTraffic), string(ComponentBuilds), string(ComponentPrivateNetwork), string(ComponentRegistry),
+	string(ComponentDashboard), string(ComponentDashboardDatabase), string(ComponentDashboardCache), string(ComponentServer), string(ComponentTasks)}
+
+// ProtocolSchema implements SchemaDescriber.
+func (SystemComponent) ProtocolSchema() ScalarSchema { return enumSchema(systemComponents) }
+
+// Validate checks the value.
+func (v SystemComponent) Validate() error {
+	return checkEnum("system component", string(v), systemComponents)
+}
+
+// SystemComponentSample is one minute of one component's usage.
+type SystemComponentSample struct {
+	Component SystemComponent `json:"component"`
+	// CPUCores is the average CPU used, in cores (0.5 = half a core).
+	CPUCores *float64 `json:"cpuCores,omitzero" jsonschema:"nullable,minimum=0,maximum=4096"`
+	// MemMB is the average memory used (Docker's usage minus inactive file cache).
+	MemMB *int64 `json:"memMb,omitzero" jsonschema:"nullable,minimum=0"`
 }
 
 // WorkloadMetricSample is one minute of one workload container's usage.
@@ -184,6 +237,16 @@ func (m *ReportMetrics) validate(e *errs, p string) {
 			"memUsedMb": s.MemUsedMB, "memTotalMb": s.MemTotalMB, "diskUsedMb": s.DiskUsedMB,
 			"diskTotalMb": s.DiskTotalMB, "netRxBps": s.NetRxBps, "netTxBps": s.NetTxBps,
 		})
+		checkCount(e, q+".components", len(s.Components), 0, MaxSystemComponents)
+		parts := make([]SystemComponent, 0, len(s.Components))
+		for j, c := range s.Components {
+			cq := idx(q+".components", j)
+			e.check(cq+".component", c.Component)
+			checkFloat(e, cq+".cpuCores", c.CPUCores, 4096)
+			checkNonNegative(e, cq, map[string]*int64{"memMb": c.MemMB})
+			parts = append(parts, c.Component)
+		}
+		unique(e, q+".components[].component", parts)
 	}
 	unique(e, p+".host[].at", minutes)
 	type key struct {

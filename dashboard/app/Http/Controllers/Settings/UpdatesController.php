@@ -63,7 +63,7 @@ final class UpdatesController extends Controller
 
         $update = $start->handle($user, $input, $this->auditActor($request, $user));
 
-        Toast::success("Updating the control plane to {$update->to_version}.");
+        Toast::success("Updating launchroom to {$update->to_version}.");
 
         return back();
     }

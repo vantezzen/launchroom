@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ChartLine, Moon, MoreHorizontal, Sunrise } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useAfterMenu } from '@/hooks/use-after-menu';
 import { cn } from '@/lib/utils';
 import {
     LIFECYCLE_CONSEQUENCE,
@@ -79,8 +80,7 @@ export function ServiceControls({
     const [busy, setBusy] = useState(false);
     const [processes, setProcesses] = useState(true);
     const [confirming, setConfirming] = useState<MenuAction | null>(null);
-    // Set on select, read when the menu closes (before the next render).
-    const opening = useRef(false);
+    const { ask, onCloseAutoFocus } = useAfterMenu<MenuAction>(setConfirming);
     // The panel's staged bar is the one home of "apply" while it shows.
     const barShown = useStagedBarShown();
 
@@ -153,11 +153,6 @@ export function ServiceControls({
             </Button>
         ) : null;
 
-    const ask = (action: MenuAction) => {
-        opening.current = true;
-        setConfirming(action);
-    };
-
     const primary = controls.stopped ? (
         <StartButton
             project={project}
@@ -216,6 +211,11 @@ export function ServiceControls({
             consequence: (
                 <>
                     {LIFECYCLE_CONSEQUENCE.restart}
+                    {controls.stopWaits && (
+                        <span className="mt-2 block text-status-progress">
+                            {controls.stopWaits}
+                        </span>
+                    )}
                     {processChoice}
                 </>
             ),
@@ -246,11 +246,20 @@ export function ServiceControls({
                     {LIFECYCLE_CONSEQUENCE.stop}
                     {controls.dependents > 0 &&
                         ` ${controls.dependents === 1 ? 'One service uses' : `${controls.dependents} services use`} it and loses the connection until it starts again.`}
+                    {controls.stopWaits && (
+                        <span className="mt-2 block text-status-progress">
+                            {controls.stopWaits}
+                        </span>
+                    )}
                     {processChoice}
                 </>
             ),
             label: 'Stop',
-            run: () => stopService(args, name, { processes }),
+            run: () =>
+                stopService(args, name, {
+                    processes,
+                    waits: controls.stopWaits !== null,
+                }),
         },
     };
     const current = confirm[confirming ?? 'restart'];
@@ -291,13 +300,7 @@ export function ServiceControls({
                     <DropdownMenuContent
                         align="end"
                         className="w-64"
-                        // The confirm popover takes focus, not the trigger.
-                        onCloseAutoFocus={(event) => {
-                            if (opening.current) {
-                                opening.current = false;
-                                event.preventDefault();
-                            }
-                        }}
+                        onCloseAutoFocus={onCloseAutoFocus}
                     >
                         {!redeployPrimary && controls.versioned && (
                             <ActionItem

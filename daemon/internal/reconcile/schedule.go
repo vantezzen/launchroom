@@ -170,17 +170,25 @@ func (r *Reconciler) stopOverdue(ctx context.Context, specs []state.WorkloadSpec
 	runs := overdue(specs, observedBy, now)
 	for _, run := range runs {
 		r.o.Log.Info("scheduled run timed out", "workload", run.workload, "started", run.container.StartedAt)
-		r.markStopping(run.container.ID)
-		if err := r.o.Docker.StopContainer(ctx, run.container.ID, stopGrace(run.container, r.o.StopGrace)); err != nil {
-			r.o.Log.Warn("scheduled run could not be stopped after its timeout", "workload", run.workload, "err", err)
+		if run.container.Remote {
+			r.beside(ctx, workKey(run.workload), func(ctx context.Context) error { r.stopTimedOut(ctx, run); return nil })
 			continue
 		}
-		r.emit(state.WorkloadEvent{
-			Workload: run.workload, Deployment: run.deployment, Kind: state.EventStopped, Reason: state.ReasonTimedOut,
-			Output: r.lastRun(ctx, run.container.ID),
-		})
+		r.stopTimedOut(ctx, run)
 	}
 	return len(runs) > 0
+}
+
+func (r *Reconciler) stopTimedOut(ctx context.Context, run overdueRun) {
+	r.markStopping(run.container.ID)
+	if err := r.o.Docker.StopContainer(ctx, run.container.ID, stopGrace(run.container, r.o.StopGrace)); err != nil {
+		r.o.Log.Warn("scheduled run could not be stopped after its timeout", "workload", run.workload, "err", err)
+		return
+	}
+	r.emit(state.WorkloadEvent{
+		Workload: run.workload, Deployment: run.deployment, Kind: state.EventStopped, Reason: state.ReasonTimedOut,
+		Output: r.lastRun(ctx, run.container.ID),
+	})
 }
 
 // RunDue starts every scheduled workload due at now (call it once a minute,
@@ -197,8 +205,9 @@ func (r *Reconciler) RunDue(ctx context.Context, now time.Time) bool {
 func (r *Reconciler) runDueContainers(ctx context.Context, now time.Time) bool {
 	r.mu.Lock()
 	var specs []state.WorkloadSpec
-	if r.ns != nil {
-		specs = r.ns.Workloads
+	ns := r.ns
+	if ns != nil {
+		specs = ns.Workloads
 	}
 	r.mu.Unlock()
 	if !slices.ContainsFunc(specs, func(s state.WorkloadSpec) bool { _, ok := modeOf(&s).(scheduledRun); return ok }) {
@@ -222,14 +231,45 @@ func (r *Reconciler) runDueContainers(ctx context.Context, now time.Time) bool {
 	}
 	// A cron of a hibernating preview wakes the stages below it first.
 	runs = r.scheduleWakes(ctx, runs)
-	for _, run := range runs {
+	remote := map[string]docker.Container{}
+	for _, c := range cs {
+		if c.Remote {
+			remote[c.ID] = c
+		}
+	}
+	start := func(ctx context.Context, run dueRun) {
 		r.o.Log.Info("scheduled run", "workload", run.workload, "due", run.key)
-		if err := r.o.Docker.StartContainer(ctx, run.container); err != nil {
+		err := r.storageReady(ctx, ns, ns.Workload(run.workload))
+		if err == nil {
+			err = r.o.Docker.StartContainer(ctx, run.container)
+		}
+		if err != nil {
+			if r.storageWaiting(run.workload, err) {
+				r.o.Log.Warn("scheduled run skipped", "workload", run.workload, "reason", err)
+				return
+			}
 			r.o.Log.Warn("scheduled run could not start", "workload", run.workload, "err", err)
 			r.setNote(run.workload, state.PhaseFailed, "scheduled run could not start: "+err.Error())
-			continue
+			return
 		}
 		r.clearNote(run.workload)
+	}
+	for _, run := range runs {
+		c, isRemote := remote[run.container]
+		switch {
+		case !isRemote:
+			start(ctx, run)
+		case c.NoAnswer:
+			r.storageWaiting(run.workload, errRemoteWaits)
+		default:
+			r.beside(ctx, workKey(run.workload), func(ctx context.Context) error {
+				start(ctx, run)
+				if r.o.Kick != nil {
+					r.o.Kick()
+				}
+				return nil
+			})
+		}
 	}
 	return stopped || len(runs) > 0
 }

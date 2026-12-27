@@ -20,5 +20,7 @@ final class DiskVolumeData extends Data
         public ?string $mountPath,
         public int $sizeMb,
         public bool $retired,
+        /** The service that uses it, or where a retired one is deleted. */
+        public ?string $href = null,
     ) {}
 }

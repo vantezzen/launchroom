@@ -155,13 +155,13 @@ ORDER BY 1, 2 LIMIT 2000`
 
 var pgKinds = map[string]string{"r": "table", "v": "view", "m": "materialized_view", "p": "partitioned_table", "f": "foreign_table"}
 
-func (pg *postgres) schema(ctx context.Context) *Result {
+func (pg *postgres) schema(ctx context.Context, counts bool) *Result {
 	r := pg.exec(ctx, pgSchemaSQL, true)
 	if r.Status != state.CommandOK {
 		return r
 	}
 	info, targets := pgSchemaInfo(r)
-	if picked := pickCounts(targets); len(picked) > 0 {
+	if picked := pickCounts(targets); counts && len(picked) > 0 {
 		applyCounts(info, picked, pg.exec(ctx, "SET statement_timeout = "+strconv.Itoa(countTimeoutMs)+"; "+countSQL(picked, `"`), true))
 	}
 	return &Result{Status: state.CommandOK, Truncated: r.Truncated, Schema: info}

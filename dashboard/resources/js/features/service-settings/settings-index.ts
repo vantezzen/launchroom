@@ -105,7 +105,7 @@ export function settingsIndex(
         {
             target: 'source',
             label: 'Root directory',
-            hint: 'Where the app lives in the repository',
+            hint: 'Path of the app in the repository',
             keywords: ['monorepo', 'folder', 'subdirectory', 'path'],
             anchor: 'root-directory',
             when: git,
@@ -691,6 +691,34 @@ export function settingsIndex(
         },
 
         {
+            target: 'maintenance',
+            label: 'Clean up',
+            hint: 'Reuse the space of deleted rows',
+            keywords: [
+                'vacuum',
+                'analyze',
+                'maintenance',
+                'dead rows',
+                'bloat',
+            ],
+            anchor: 'maintenance-clean-up',
+        },
+        {
+            target: 'maintenance',
+            label: 'Table sizes',
+            hint: 'What takes the space, and giving it back to the disk',
+            keywords: [
+                'disk',
+                'size',
+                'full',
+                'vacuum full',
+                'shrink',
+                'reclaim',
+            ],
+            anchor: 'maintenance-tables',
+        },
+
+        {
             target: 'volumes',
             label: settings.volumes.length > 0 ? 'Volumes' : 'Add volume',
             hint: 'Files that survive deploys',
@@ -706,6 +734,25 @@ export function settingsIndex(
             anchor: canUpdate && web ? 'add-volume' : undefined,
             fallback: 'volumes-list',
         },
+        ...(settings.movableInstanceId === null
+            ? []
+            : [
+                  {
+                      target: 'volumes' as const,
+                      label: 'Move to another storage',
+                      hint: 'Put its data on another disk or network storage',
+                      keywords: [
+                          'move',
+                          'storage',
+                          'disk',
+                          'nas',
+                          'faster',
+                          'full',
+                      ],
+                      anchor: 'move-storage',
+                      fallback: 'volumes-list',
+                  },
+              ]),
 
         {
             target: 'backups',

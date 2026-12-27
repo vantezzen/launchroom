@@ -79,7 +79,7 @@ final class AppUpdateController extends Controller
         $save->handle($instance, $data, $this->auditActor($request, $user));
 
         Toast::success($data->mode === AutoUpdateMode::Off
-            ? "{$service->name} updates only when you say so."
+            ? "{$service->name} no longer updates automatically."
             : "{$service->name} installs {$this->kinds($data->mode)} in its maintenance window.");
 
         return back();

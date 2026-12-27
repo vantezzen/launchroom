@@ -72,6 +72,7 @@ func TestTemporaryAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 		h := access.Handler(access.Options{
+			Volumes:  declaredByLabel(s.engine), //nolint:contextcheck // asks on its own
 			ServerID: s.serverID, SealingKey: s.key, Docker: s.engine, Manager: mgr,
 			Workload: func(id state.WorkloadID) (*state.WorkloadSpec, bool) {
 				return &state.WorkloadSpec{ID: id}, id == spec.Workload
@@ -294,6 +295,7 @@ func TestVolumeAccessSFTP(t *testing.T) {
 
 	mgr := access.NewManager(access.ManagerOptions{DataDir: t.TempDir()})
 	h := access.Handler(access.Options{
+		Volumes:  declaredByLabel(s.engine),
 		ServerID: s.serverID, SealingKey: s.key, Docker: s.engine, Manager: mgr,
 		Workload: func(id state.WorkloadID) (*state.WorkloadSpec, bool) {
 			return &state.WorkloadSpec{ID: id, Service: svc, Environment: env, Mounts: []state.Mount{{Volume: volID, Target: "/app/data"}}}, id == wl

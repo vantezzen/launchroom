@@ -7,7 +7,7 @@ namespace App\Data\Updates;
 use Spatie\LaravelData\Data;
 
 /**
- * "How launchroom updates" on Settings → Updates: the channel, automatic
+ * "Update settings" on Settings → Updates: the channel, automatic
  * updates and their night window in the control-plane server's time zone
  * (`windowStart`/`windowEnd` hours, `timezone` an IANA name or UTC).
  * `canAutoUpdate`: a control-plane backup destination exists.

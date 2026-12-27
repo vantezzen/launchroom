@@ -29,5 +29,7 @@ final class CopySourceData extends Data
         public ?string $refusal,
         /** Whether a backup point can be read (the source's backup storage exists). */
         public bool $backupsReadable,
+        /** @var array<string, string> why the live data doesn’t fit the target, by mount path (a database: "") */
+        public array $noRoom = [],
     ) {}
 }

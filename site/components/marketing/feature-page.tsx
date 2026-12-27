@@ -71,7 +71,7 @@ export function FeatureFooter({ current }: { current: string }) {
         <>
             <Section tone="frame" labelledBy="more-title">
                 <SectionHeading id="more-title" title="More of launchroom" />
-                <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     {others.map((f) => (
                         <li key={f.href}>
                             <Link

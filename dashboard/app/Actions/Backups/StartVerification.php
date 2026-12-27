@@ -10,6 +10,9 @@ use App\Data\Audit\AuditEntryData;
 use App\Data\Protocol\V1\Tasks\BackupDestination as DestinationSpec;
 use App\Data\Protocol\V1\Tasks\VerifyRestoreSpec;
 use App\Data\Services\DatabaseSource;
+use App\Data\Storage\StoragePlaceData;
+use App\Data\Storage\StoragePlanItem;
+use App\Data\Storage\StoragePlanRequest;
 use App\Enums\AuditAction;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
@@ -17,10 +20,12 @@ use App\Enums\Backups\VerificationReason;
 use App\Enums\Backups\VerificationStatus;
 use App\Enums\DaemonFeature;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\StoragePlanPurpose;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupVerification;
 use App\Models\Backups\WalArchive;
+use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\Server;
 use App\Models\ServiceInstance;
@@ -28,6 +33,10 @@ use App\Models\User;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Backups\PointInTimeRecovery;
+use App\Services\Storage\DataSizes;
+use App\Services\Storage\StorageMovePlan;
+use App\Services\Storage\StoragePlanner;
+use App\Support\ByteSize;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,6 +54,7 @@ final readonly class StartVerification
         private BackupTasks $tasks,
         private PointInTimeRecovery $pointInTime,
         private RecordAuditEvent $audit,
+        private StoragePlanner $planner,
     ) {}
 
     public function handle(ServiceInstance $instance, VerificationReason $reason, ?User $user, AuditActor $actor): BackupVerification
@@ -65,7 +75,7 @@ final readonly class StartVerification
                 throw DomainRuleViolation::on('service', 'There is no successful backup to verify yet.');
             }
 
-            $server = $run->subject === BackupSubject::Volume ? $run->volume?->server : $run->server;
+            $server = $run->subject === BackupSubject::Volume ? $run->volume?->taskServer() : $run->server;
 
             if (! $server instanceof Server || $server->status !== ServerStatus::Online) {
                 throw DomainRuleViolation::on('service', 'The server this backup was taken on is offline, so it can’t be verified right now.');
@@ -83,7 +93,14 @@ final readonly class StartVerification
             }
 
             $destination = $run->destination()->firstOrFail();
-            $task = $this->tasks->verify($destination, $server, $instance->team_id, $this->spec($instance, $run, $this->tasks->destination($destination, $server)));
+            $place = $this->place($instance, $run, $server);
+            $task = null;
+
+            if ($place !== null) {
+                $spec = $this->spec($instance, $run, $this->tasks->destination($destination, $server));
+                $spec->storage = $place === StoragePlaceData::OWN ? null : $place;
+                $task = $this->tasks->verify($destination, $server, $instance->team_id, $spec);
+            }
 
             $verification = BackupVerification::query()->create([
                 'team_id' => $instance->team_id,
@@ -95,10 +112,15 @@ final readonly class StartVerification
                 'snapshot_id' => $run->snapshot_id,
                 'snapshot_taken_at' => $run->finished_at,
                 'reason' => $reason,
-                'daemon_task_id' => $task->id,
+                'daemon_task_id' => $task?->id,
                 'server_id' => $server->id,
                 'actor_id' => $user?->id,
             ]);
+
+            if (! $task instanceof DaemonTask) {
+                $size = DataSizes::backup($run);
+                $verification->transitionTo(VerificationStatus::Skipped, "No disk of {$server->name} has room to restore it for a check".($size->bytes === null ? '' : ' ('.ByteSize::format($size->bytes).')').'. Free up space or add a disk.');
+            }
 
             if ($reason === VerificationReason::Manual) {
                 $this->audit->handle(new AuditEntryData(
@@ -113,6 +135,21 @@ final readonly class StartVerification
 
             return $verification;
         });
+    }
+
+    /** Where the throwaway copy goes: the disk with the most room (D170); null when it fits nowhere. */
+    private function place(ServiceInstance $instance, BackupRun $run, Server $server): ?string
+    {
+        $size = DataSizes::backup($run);
+
+        return $this->planner->roomiest(new StoragePlanRequest($server, StoragePlanPurpose::Verification, [new StoragePlanItem(
+            key: 'check',
+            name: $instance->service->name,
+            kind: StorageMovePlan::kind($instance->service->kind),
+            bytes: $size->bytes,
+            source: $size->source,
+            atLeastBytes: $size->atLeastBytes,
+        )]));
     }
 
     private function runToVerify(ServiceInstance $instance): ?BackupRun

@@ -6,10 +6,12 @@ namespace App\Actions\Servers;
 
 use App\Data\Audit\AuditActor;
 use App\Enums\ServerRole;
+use App\Enums\Storage\StorageState;
 use App\Events\NodeStateInvalidated;
 use App\Models\Buckets\BucketStandby;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\Storage\StorageServer;
 use App\Queries\ServicesOnServer;
 use App\Services\NodeStates\BucketStandbys;
 use App\Support\Refusal;
@@ -41,12 +43,15 @@ final readonly class RetireServer
         private RevokeServer $revoke,
     ) {}
 
-    public function handle(Server $old, Server $new, AuditActor $actor): ?Refusal
+    /**
+     * @param  list<int>  $leave  services whose data stays recorded on the old server ("Leave out for now", D170)
+     */
+    public function handle(Server $old, Server $new, AuditActor $actor, array $leave = []): ?Refusal
     {
         DB::beginTransaction();
 
         try {
-            $refusal = $this->retire($old, $new, $actor);
+            $refusal = $this->retire($old, $new, $actor, $leave);
         } catch (Throwable $e) {
             DB::rollBack();
 
@@ -64,13 +69,16 @@ final readonly class RetireServer
         return null;
     }
 
-    private function retire(Server $old, Server $new, AuditActor $actor): ?Refusal
+    /**
+     * @param  list<int>  $leave
+     */
+    private function retire(Server $old, Server $new, AuditActor $actor, array $leave): ?Refusal
     {
         $old = Server::query()->whereKey($old->id)->lockForUpdate()->firstOrFail();
         $new = Server::query()->whereKey($new->id)->lockForUpdate()->firstOrFail();
 
         // Rows of workloads launchroomd already removed don't count (ServicesOnServer).
-        $blockers = ServicesOnServer::blocking($old);
+        $blockers = ServicesOnServer::blocking($old, except: $leave);
 
         if ($blockers !== []) {
             return Refusal::conflict(ServicesOnServer::refusal($blockers, 'Move, stop or remove it first.'));
@@ -102,6 +110,9 @@ final readonly class RetireServer
 
         $this->revoke->handle($old, $actor);
         Server::query()->whereKey($old->id)->update(['replaced_by_server_id' => $new->id, 'replaced_at' => now()]);
+
+        // Its extra disks stay with it (D170): nobody can use them there any more.
+        StorageServer::query()->where('server_id', $old->id)->update(['state' => StorageState::Missing->value, 'state_since' => now(), 'in_use' => false]);
 
         NodeStateInvalidated::mesh([$new->id, ...$peers]);
 

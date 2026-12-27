@@ -190,7 +190,7 @@ export default function ImportNew({
                         <div className="flex flex-col gap-6">
                             <div className="flex flex-col gap-1">
                                 <h2 className="type-heading">
-                                    Pick where your projects run now
+                                    Choose the current platform
                                 </h2>
                                 <p className="type-body text-muted-foreground">
                                     launchroom copies them into new projects and

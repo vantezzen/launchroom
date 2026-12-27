@@ -1,0 +1,56 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y4",
+      "type": "volume_copy",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+        "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N3",
+        "environment": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+        "source": {
+          "name": "lr-v_91ab5c7d3e2f1a0b"
+        },
+        "target": {
+          "name": "lr-v_c4d5e6f708192a3b",
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1"
+        },
+        "pass": "live"
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y5",
+      "type": "volume_copy",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+        "service": "svc_01J9Z8X7W6V5T4S3R2Q1P0N9N3",
+        "environment": "env_01J9Z8X7W6V5T4S3R2Q1P0N9N4",
+        "source": {
+          "name": "lr-v_91ab5c7d3e2f1a0b"
+        },
+        "target": {
+          "name": "lr-v_c4d5e6f708192a3b",
+          "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1"
+        },
+        "pass": "final"
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9Y6",
+      "type": "server_test",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "storage": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S1"
+      }
+    }
+  ]
+}

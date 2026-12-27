@@ -7,7 +7,7 @@ namespace App\Data\Backups;
 use Spatie\LaravelData\Data;
 
 /**
- * "Where backups go" on the Backups page.
+ * "Destinations" on the Backups page.
  */
 final class BackupStorageData extends Data
 {

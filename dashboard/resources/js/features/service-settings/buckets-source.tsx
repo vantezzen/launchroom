@@ -47,8 +47,8 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
                     </span>
                     <span className="type-small text-muted-foreground">
                         {settings.storage?.storage.provider
-                            ? `Here the files live at ${settings.storage.storage.provider === 'other' ? 'a provider' : settings.storage.storage.label}: nothing runs on your server.`
-                            : 'Files live on the service’s volume, so volume backups and exports cover them.'}
+                            ? `Files are stored at ${settings.storage.storage.provider === 'other' ? 'a provider' : settings.storage.storage.label}.`
+                            : 'Files are stored on the service’s volume, so volume backups and exports cover them.'}
                     </span>
                 </div>
             </div>
@@ -83,7 +83,7 @@ export function BucketsSource({ context }: { context: SettingsContext }) {
                     />
                     <SettingsRow
                         label="Apps connect on the private network"
-                        description="A connection gives an app S3_ENDPOINT, S3_BUCKET, S3_REGION and the keys, plus the AWS_ names the AWS SDKs read. The names stay the same when the files live at a provider."
+                        description="A connection gives an app S3_ENDPOINT, S3_BUCKET, S3_REGION and the keys, plus the AWS_ names the AWS SDKs read. The names stay the same when the files are stored at a provider."
                     />
                 </SettingsCard>
                 {canUpdate && (

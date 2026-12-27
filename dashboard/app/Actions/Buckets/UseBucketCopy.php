@@ -13,6 +13,7 @@ use App\Enums\AuditAction;
 use App\Enums\Buckets\BucketStandbyStatus;
 use App\Enums\PlacementIssueKind;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\VolumeCopyReason;
 use App\Events\Broadcasts\ServiceStatusChanged;
 use App\Events\CanvasChanged;
 use App\Events\NodeStateInvalidated;
@@ -24,6 +25,7 @@ use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Services\Deployments\Placer;
 use App\Services\NodeStates\BucketStandbys;
+use App\Services\Storage\VolumePlaces;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -98,7 +100,17 @@ final readonly class UseBucketCopy
             );
 
             // The copy's files are the bucket's now.
-            Volume::query()->where('service_instance_id', $instance->id)->whereNull('removed_at')->update(['server_id' => $copy->id]);
+            foreach (Volume::query()->where('service_instance_id', $instance->id)->whereNull('removed_at')->with('storage')->get() as $volume) {
+                $name = $volume->dockerName();
+                $storage = $volume->storage_id;
+                VolumePlaces::back($volume, $copy->id, null, $volume->derivedDockerName());
+
+                // The old server keeps its new copy on its built-in disk under the
+                // usual name. Files at another place are an old copy (D170).
+                if ($name !== $volume->derivedDockerName()) {
+                    VolumePlaces::remember($volume, $old->id, $name, $storage, VolumeCopyReason::Moved, $volume->size_bytes);
+                }
+            }
 
             $slot = $placement->slot;
             Placement::query()->where('service_instance_id', $instance->id)->where('server_id', $old->id)->delete();

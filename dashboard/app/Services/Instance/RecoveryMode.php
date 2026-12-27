@@ -39,6 +39,23 @@ final class RecoveryMode
         )])->save();
     }
 
+    /**
+     * The control-plane server the backup came from, and the one that runs now.
+     *
+     * @return array{Server|null, Server|null}
+     */
+    public static function servers(): array
+    {
+        $previous = self::previousControlPlane();
+
+        return [$previous, $previous instanceof Server ? Server::query()
+            ->controlPlane()
+            ->online()
+            ->whereKeyNot($previous->id)
+            ->orderByDesc('id')
+            ->first() : null];
+    }
+
     public static function previousControlPlane(): ?Server
     {
         $id = self::state()?->previousControlPlaneServerId;

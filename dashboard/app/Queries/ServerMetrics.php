@@ -13,6 +13,7 @@ use App\Data\Metrics\ProjectUsageData;
 use App\Data\Metrics\ServerMetricsData;
 use App\Data\Metrics\ServerUsageData;
 use App\Data\Metrics\ServiceUsageSeriesData;
+use App\Data\Metrics\SystemComponentUsageData;
 use App\Data\Servers\ServerSpecsData;
 use App\Enums\MetricRange;
 use App\Models\Server;
@@ -283,7 +284,7 @@ final readonly class ServerMetrics
             return [];
         }
 
-        $rows = LatestSample::servers($serverIds, $now, ['cpu_pct', 'mem_used_mb', 'mem_total_mb', 'disk_used_mb', 'disk_total_mb', 'net_rx_bps', 'net_tx_bps', 'load1', 'build_cpu_cores'])->get();
+        $rows = LatestSample::servers($serverIds, $now, ['cpu_pct', 'mem_used_mb', 'mem_total_mb', 'disk_used_mb', 'disk_total_mb', 'net_rx_bps', 'net_tx_bps', 'load1', 'build_cpu_cores', 'steal_pct', 'components'])->get();
 
         $out = [];
 
@@ -305,6 +306,8 @@ final readonly class ServerMetrics
                 Cast::int($row->net_tx_bps ?? null),
                 Cast::round(Cast::float($row->load1 ?? null), 2),
                 Cast::round(Cast::float($row->build_cpu_cores ?? null), 3),
+                Cast::round(Cast::float($row->steal_pct ?? null), 1),
+                SystemComponentUsageData::fromStored($row->components ?? null),
             );
         }
 

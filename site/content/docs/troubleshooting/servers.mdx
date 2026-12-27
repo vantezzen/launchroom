@@ -153,7 +153,7 @@ On a server with rootless Docker, install with `--rootless` (the installer refus
   echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/90-unprivileged-ports.conf
   ```
 
-- **Some features run degraded.** The server's **Network** tab lists them under **What this server can do**: apps see an internal address instead of the visitor's, the firewall covers container traffic but not the server's own interfaces, and private network links are often relayed. Without `/dev/net/tun` the server can't join the private network at all, and without cgroup v2 delegation CPU and memory limits aren't enforced.
+- **Some features run degraded.** The server's **Network** tab lists them under **Capabilities**: apps see an internal address instead of the visitor's, the firewall covers container traffic but not the server's own interfaces, and private network links are often relayed. Without `/dev/net/tun` the server can't join the private network at all, and without cgroup v2 delegation CPU and memory limits aren't enforced.
 
 See [Rootless Docker](/docs/servers/rootless-docker) for the full list.
 
@@ -181,7 +181,7 @@ Apps can reach the internet. Reaching a machine on your local network (a NAS, a 
 
 What you do depends on its state:
 
-- **Waiting for its first connection**: on the Add a server page, under "Changed your mind?", click **Remove server**. The command stops working.
+- **Waiting for its first connection**: on the Add a server page, under **Remove this server**, click **Remove server**. The command stops working.
 - **Waiting for approval**: open it and use **Remove** in its Settings tab. It never ran anything.
 - **Online or Offline, and you want it gone**: Settings tab → Danger zone → **Revoke**. Its key is rejected at once and it needs a new install command to come back.
 - **Dead, and it ran apps or databases**: use **Replace server** at the top of its page instead. launchroom moves its roles and labels to another server, restores its databases there from their latest backups and redeploys the rest. See [Replace a server](/docs/servers/replace-a-server).

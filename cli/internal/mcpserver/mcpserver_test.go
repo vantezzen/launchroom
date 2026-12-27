@@ -577,7 +577,7 @@ func TestImportToolsReadTheNewestOpenImport(t *testing.T) {
 	f := newFakeAPI(t)
 	s := connect(t, f, options{linked: true, signedIn: true})
 	r := s.call("get_import_run", nil)
-	if r.isError || !strings.Contains(r.text, "Import "+irnOpen+" from Railway: needs you") || !strings.Contains(r.text, "1 question waiting on the person") {
+	if r.isError || !strings.Contains(r.text, "Import "+irnOpen+" from Railway: needs input") || !strings.Contains(r.text, "1 question waiting on the person") {
 		t.Fatalf("get_import_run = %s", r.text)
 	}
 	if !strings.Contains(r.text, `<untrusted-data source="import rows`) || !strings.Contains(r.text, "pg_restore:") || strings.Contains(r.text, injection) {

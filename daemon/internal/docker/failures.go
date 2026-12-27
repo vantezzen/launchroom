@@ -38,6 +38,10 @@ func startFailureText(raw string) state.WorkloadFailureCode {
 		return state.FailureWrongPlatform
 	case has("unable to find user", "unable to find group", "no matching entries in passwd file", "no matching entries in group file", "no users found", "no groups found"):
 		return state.FailureInvalidUser
+	// A storage's disk or folder isn't there (D170): Docker finds no device
+	// with the UUID, or the volume's folder can't be opened.
+	case has("/dev/disk/by-uuid/"), has("cannot access path") && has("launchroom/lr-v_"):
+		return state.FailureStorageMissing
 	case has("error mounting", "failed to mount", "mount denied", "invalid mount config", "error while creating mount source path", "mounting \"", "volume could not be created", "mounts unknown volume"):
 		return state.FailureMountFailed
 	case has("executable file not found", "no such file or directory") && has("exec", "starting container process", "unable to start container process"):

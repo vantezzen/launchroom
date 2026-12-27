@@ -50,7 +50,7 @@ final class TeamInvitationNotification extends Notification implements ShouldBeE
             ->subject("{$this->inviterName} invited you to {$this->teamName} on launchroom")
             ->line("{$this->inviterName} invited you to join {$this->teamName} as {$this->article($role)} {$role}.")
             ->line("As {$this->article($role)} {$role} you {$this->canDo()}.")
-            ->line("launchroom is where {$this->teamName} deploys its apps and databases, on servers the team runs itself.")
+            ->line("{$this->teamName} uses launchroom to deploy its apps and databases.")
             ->action("Join {$this->teamName}", route('invitations.show', ['token' => $this->token]))
             ->line("The link works once and expires in {$days} days. If you didn’t expect this, you can ignore it.")
             ->view(['html' => 'mail.team-invitation', 'text' => 'mail.team-invitation-text'], [

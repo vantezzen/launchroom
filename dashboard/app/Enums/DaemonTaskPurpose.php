@@ -24,6 +24,8 @@ enum DaemonTaskPurpose: string
     case DockerfileCheck = 'dockerfile_check';
     /** run_once: a one-off command someone ran (D105, docs/03 §7.5). */
     case CommandRun = 'command';
+    /** run_once: loads the image of a moving service on its new server before it stops (docs/14 §13.2). */
+    case MoveImage = 'move_image';
     /** self_update of the control plane (docs/11 §4). */
     case ControlPlaneUpdate = 'cp_update';
     /** self_update of one server of a fleet rollout. */

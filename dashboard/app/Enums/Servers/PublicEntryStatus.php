@@ -42,7 +42,7 @@ enum PublicEntryStatus: string implements HasTransitionTable
         return match ($this) {
             self::Checking => 'Checking that the internet reaches it',
             self::Unreachable => 'The internet can’t reach it yet',
-            self::Moved => 'Takes your traffic',
+            self::Moved => 'Receives public traffic',
         };
     }
 

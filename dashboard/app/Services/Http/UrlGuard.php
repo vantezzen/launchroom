@@ -81,7 +81,7 @@ final readonly class UrlGuard
         }
 
         if ($this->allowPrivateNetwork && (in_array($literal, self::RESERVED_HOSTS, true) || str_ends_with($literal, '.localhost') || str_ends_with($literal, '.internal'))) {
-            throw UnsafeUrl::because('it points to the control plane itself');
+            throw UnsafeUrl::because('it points to launchroom itself');
         }
 
         $ip = IpClassifier::isIp($literal) ? $literal : $this->resolveHost($literal);

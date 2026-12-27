@@ -279,7 +279,7 @@ export default function DockerfileGenerationSettings({
             </SettingsCard>
 
             <SettingsCard
-                title="What launchroom sends"
+                title="Data sent to the provider"
                 description={`At most ${limits.files} files (${limits.fileKb} KB each, ${limits.totalKb} KB together) and a list of up to ${limits.listing} paths per attempt.`}
                 footer={`Every Dockerfile is linted, built and started before you see it. If that fails, launchroom sends back the masked build log for up to ${limits.repairs} repairs.`}
             >

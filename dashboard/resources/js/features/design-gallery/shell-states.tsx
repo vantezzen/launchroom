@@ -21,7 +21,7 @@ const problems: AttentionItem[] = [
         id: 'postgres',
         tone: 'warning',
         title: 'postgres in listmonk has no backup yet',
-        detail: 'Add backup storage to protect its data.',
+        detail: 'Add a backup destination to protect its data.',
         href: '#',
     },
     {
@@ -66,7 +66,7 @@ export default function ShellStates() {
             <div className="grid gap-6 lg:grid-cols-2">
                 <Example label="AttentionSummary: 68 items, the rest in Activity">
                     <AttentionSummary
-                        title="Needs you"
+                        title="Needs attention"
                         items={problems.slice(0, 3)}
                         total={68}
                         more={{ href: '#', label: '65 more in Activity' }}
@@ -74,21 +74,21 @@ export default function ShellStates() {
                 </Example>
                 <Example label="AttentionSummary: 5 items, Show all in place">
                     <AttentionSummary
-                        title="Backups need you"
+                        title="Backups need attention"
                         summary="11 of 16 backed up in the last day"
                         items={problems}
                     />
                 </Example>
                 <Example label="AttentionSummary: one item">
                     <AttentionSummary
-                        title="Needs you"
+                        title="Needs attention"
                         items={problems.slice(1, 2)}
                     />
                 </Example>
                 <Example label="AttentionSummary: nothing (renders nothing)">
                     <div className="rounded-xl border border-dashed px-4 py-6 text-center type-small text-faint">
-                        <AttentionSummary title="Needs you" items={[]} />
-                        Nothing needs you.
+                        <AttentionSummary title="Needs attention" items={[]} />
+                        Nothing needs attention.
                     </div>
                 </Example>
             </div>

@@ -11,7 +11,7 @@ func TestLoadCertStorageAndDigests(t *testing.T) {
 	cfg, err := Load(nil, envOf(map[string]string{
 		EnvControlPlaneURL:    "https://dash.example.com",
 		EnvCertStorageAllow:   "127.0.0.1:6379",
-		EnvSystemImageDigests: "caddy=" + d,
+		EnvSystemImageDigests: "caddy=" + d + ",storage=" + d,
 	}), noFile)
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func TestLoadCertStorageAndDigests(t *testing.T) {
 	if !slices.Equal(cfg.CertStorageAllow, []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:6379")}) {
 		t.Errorf("storage allow = %v", cfg.CertStorageAllow)
 	}
-	if !slices.Equal(cfg.SystemImageDigests["caddy"], []string{d}) {
+	if !slices.Equal(cfg.SystemImageDigests["caddy"], []string{d}) || !slices.Equal(cfg.SystemImageDigests["storage"], []string{d}) {
 		t.Errorf("digests = %v", cfg.SystemImageDigests)
 	}
 	for _, bad := range []map[string]string{

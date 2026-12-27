@@ -14,18 +14,22 @@ use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\HoldKind;
 use App\Enums\ServerStatus;
 use App\Enums\WorkloadPhase;
+use App\Events\Backups\RestoreRunFinished;
 use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
 use App\Models\Deployment;
 use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\Storage;
 use App\Models\Volume;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
 use App\Services\Backups\PointInTimeRecovery;
 use App\Services\Holds\Holds;
 use App\Services\Holds\RestoreHolds;
+use App\Services\Storage\RestoredPlace;
+use App\Services\Storage\VolumePlaces;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -46,6 +50,10 @@ use Throwable;
  * service (its workloads leave the NodeState, {@see RestoreHolds})
  * until the task finished.
  *
+ * A restore to another storage (D170) first holds the service, points its
+ * volume at an empty place there and waits until the server has it (a dump:
+ * until the empty database runs). A failure from then on goes back.
+ *
  * Restoring into a database holds its dependents (the services connected to
  * it in that environment) the same way: the run turns `restoring` without a
  * task, their servers re-render (launchroomd stops them), and the restore
@@ -58,6 +66,7 @@ final readonly class AdvanceRestores
     public function __construct(
         private BackupTasks $tasks,
         private PointInTimeRecovery $pointInTime,
+        private SwitchRestorePlace $switch,
     ) {}
 
     public function handle(): int
@@ -117,6 +126,14 @@ final readonly class AdvanceRestores
                 return true;
             }
 
+            if ($run->storage_choice !== null) {
+                $elsewhere = $this->elsewhere($run);
+
+                if ($elsewhere !== null) {
+                    return $elsewhere;
+                }
+            }
+
             if ($run->subject === BackupSubject::Volume) {
                 return $this->volume($run, $target);
             }
@@ -130,6 +147,10 @@ final readonly class AdvanceRestores
 
             if (! $placement instanceof Placement || ! $source instanceof DatabaseSource) {
                 if ($run->status === RestoreRunStatus::Restoring) {
+                    if ($run->switched_at !== null) {
+                        return $this->giveUpAfterWait($run, 'The empty database didn’t start on its new storage, so nothing was restored. It uses its data from before again.');
+                    }
+
                     // Holding its dependents, but the database itself stopped.
                     if ($run->started_at !== null && $run->started_at->lt(now()->subSeconds(config()->integer('launchroom.backups.restore_hold_wait_seconds')))) {
                         $held = RestoreHolds::heldBy($run);
@@ -164,6 +185,10 @@ final readonly class AdvanceRestores
             if ($dependents !== [] && ! Holds::released($dependents)
                 && $run->started_at !== null && $run->started_at->gt(now()->subSeconds(config()->integer('launchroom.backups.restore_hold_wait_seconds')))) {
                 return false;
+            }
+
+            if ($run->switched_at !== null && ($placement->phase !== WorkloadPhase::Healthy || $placement->updated_at?->lt($run->switched_at) !== false)) {
+                return $this->giveUpAfterWait($run, 'The empty database didn’t become healthy on its new storage, so nothing was restored. It uses its data from before again.');
             }
 
             $task = $this->tasks->restore(
@@ -201,14 +226,17 @@ final readonly class AdvanceRestores
             return true;
         }
 
-        $server = $volume->server;
+        $server = $volume->taskServer();
         $observed = $server instanceof Server && $target->active_deployment_id !== null && Placement::query()
             ->where('service_instance_id', $target->id)
             ->where('server_id', $server->id)
             ->whereIn('phase', [WorkloadPhase::Running->value, WorkloadPhase::Healthy->value, WorkloadPhase::Unhealthy->value, WorkloadPhase::Exited->value])
             ->exists();
 
-        if (! $observed || $server->status !== ServerStatus::Online) {
+        // Held since its volume went to another storage: the server has it.
+        $observed = $observed || ($run->switched_at !== null && $server instanceof Server);
+
+        if (! $observed || ! $server instanceof Server || $server->status !== ServerStatus::Online) {
             if ($run->created_at !== null && $run->created_at->lt(now()->subMinutes(config()->integer('launchroom.backups.restore_target_wait_minutes')))) {
                 $run->transitionTo(RestoreRunStatus::Failed, 'The service to restore into never started on its server. Deploy it, then restore again.');
 
@@ -221,6 +249,13 @@ final readonly class AdvanceRestores
         $task = $this->tasks->volumeRestore($run->destination, $server, $run->team_id, $run->snapshot_id, $volume->public_id, $run->mode->value);
 
         $run->daemon_task_id = $task->id;
+
+        if ($run->status === RestoreRunStatus::Restoring) {
+            $run->save();
+
+            return true;
+        }
+
         $run->transitionTo(RestoreRunStatus::Restoring);
 
         // Holds the service: its workloads leave the server's NodeState.
@@ -253,7 +288,7 @@ final readonly class AdvanceRestores
         $deployment = $target->active_deployment_id === null ? null : Deployment::query()->with('revision')->find($target->active_deployment_id);
         $env = $this->pointInTime->postgresEnv($target);
 
-        if (! $server instanceof Server || $server->status !== ServerStatus::Online || ! $placement instanceof Placement || ! $deployment instanceof Deployment || $deployment->image === null || $env === null) {
+        if (! $server instanceof Server || $server->status !== ServerStatus::Online || (! $placement instanceof Placement && $run->switched_at === null) || ! $deployment instanceof Deployment || $deployment->image === null || $env === null) {
             if ($run->created_at !== null && $run->created_at->lt(now()->subMinutes(config()->integer('launchroom.backups.restore_target_wait_minutes')))) {
                 $run->transitionTo(RestoreRunStatus::Failed, 'The database to restore into never started on its server. Deploy it, then restore again.');
 
@@ -284,8 +319,81 @@ final readonly class AdvanceRestores
         );
 
         $run->daemon_task_id = $task->id;
+
+        if ($run->status === RestoreRunStatus::Restoring) {
+            $run->save();
+
+            return true;
+        }
+
         $run->transitionTo(RestoreRunStatus::Restoring);
         Holds::changed(HoldKind::Restore, RestoreHolds::heldBy($run));
+
+        return true;
+    }
+
+    /**
+     * Brings the service's volume to another storage before anything is
+     * restored: null once the server has it.
+     */
+    private function elsewhere(RestoreRun $run): ?bool
+    {
+        $volume = RestoredPlace::volume($run);
+        $server = $volume?->server;
+
+        if (! $volume instanceof Volume || ! $server instanceof Server) {
+            return $this->fail($run, 'The data to replace no longer exists.');
+        }
+
+        if ($run->switched_at !== null) {
+            if ($run->switched_version !== null && $server->observed_version >= $run->switched_version) {
+                return null;
+            }
+
+            return $this->giveUpAfterWait($run, "{$server->name} didn’t pick up the new storage, so nothing was restored. The service uses its data from before again.");
+        }
+
+        if ($run->status !== RestoreRunStatus::Restoring) {
+            $run->transitionTo(RestoreRunStatus::Restoring);
+            Holds::changed(HoldKind::Restore, RestoreHolds::heldBy($run), [$server->id]);
+
+            return true;
+        }
+
+        $held = RestoreHolds::heldBy($run);
+
+        if (! Holds::released($held)) {
+            return $run->started_at?->lt(now()->subSeconds(config()->integer('launchroom.storage.stop_timeout_seconds'))) === true
+                && $this->fail($run, 'The service didn’t stop in time, so nothing was restored. Its data is unchanged.');
+        }
+
+        $target = VolumePlaces::storage($run->team_id, $run->storage_choice);
+
+        if ($target instanceof Storage && $target->seenBy($server->id)?->isReady() !== true) {
+            return $this->fail($run, "{$target->name} isn’t connected any more, so nothing was restored. The data is unchanged.");
+        }
+
+        $this->switch->handle($run, $volume, $server);
+        Holds::changed(HoldKind::Restore, $held, [$server->id]);
+
+        return true;
+    }
+
+    private function giveUpAfterWait(RestoreRun $run, string $message): bool
+    {
+        return $run->switched_at?->lt(now()->subMinutes(config()->integer('launchroom.backups.restore_target_wait_minutes'))) === true
+            && $this->fail($run, $message);
+    }
+
+    /** Ends the run and lets everything it held start again, on the data from before. */
+    private function fail(RestoreRun $run, string $message): bool
+    {
+        $held = RestoreHolds::heldBy($run);
+        $server = RestoredPlace::volume($run)?->taskServer()?->id;
+        RestoredPlace::undo($run);
+        $run->transitionTo(RestoreRunStatus::Failed, $message);
+        event(new RestoreRunFinished($run->id, $run->team_id));
+        Holds::changed(HoldKind::Restore, $held, $server === null ? [] : [$server]);
 
         return true;
     }

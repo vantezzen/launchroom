@@ -388,7 +388,7 @@ function describe(
                 ? `A private image on ${inspection.registryLabel}, read with your sign-in details.`
                 : `A public image on ${inspection.registryLabel}.`;
         case 'not_found':
-            return `We couldn’t find it on ${inspection.registryLabel}.`;
+            return `launchroom couldn’t find it on ${inspection.registryLabel}.`;
         case 'needs_sign_in':
             return `${inspection.registry} needs sign-in details.`;
         default:
@@ -424,8 +424,8 @@ function ImageStatus({
     } else if (!parsed && !pending) {
         content = (
             <Line state="failed" tone="error">
-                That isn’t an image name we can read. Image names are lowercase,
-                like nginx:alpine or ghcr.io/owner/app:1.2.
+                That isn’t an image name launchroom can read. Image names are
+                lowercase, like nginx:alpine or ghcr.io/owner/app:1.2.
             </Line>
         );
     } else if (error) {

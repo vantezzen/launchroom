@@ -13,7 +13,7 @@ use Spatie\LaravelData\Data;
 
 final class CreateEnrollmentData extends Data
 {
-    /** "What kind of machine is it?" tiles of the add-server wizard: shapes copy, the waiting picture and the command (a Mac's has no sudo). `entry` is "Public server in front" (D151): serves traffic only, for servers behind NAT. */
+    /** "Machine type" tiles of the add-server wizard: shapes copy, the waiting picture and the command (a Mac's has no sudo). `entry` is "Public server in front" (D151): serves traffic only, for servers behind NAT. */
     public const array MACHINES = ['cloud', 'dedicated', 'home', 'mac', 'board', 'entry'];
 
     public const string PUBLIC_ENTRY = 'entry';
@@ -28,6 +28,8 @@ final class CreateEnrollmentData extends Data
         public ?string $name = null,
         #[In(self::MACHINES)]
         public ?string $machine = null,
+        // Seen that some network storage stops answering once servers share a private network (D170).
+        public bool $losesStorageAck = false,
     ) {}
 
     /**

@@ -12,12 +12,13 @@ import {
 
 /**
  * Security after D140 with sample data: the normal case ("Nothing needs
- * you" and the calm "Fixed for you" card with lockfile notes), "Act now"
+ * you" and the calm "Fixed automatically" card with lockfile notes), "Action needed"
  * for an urgent package whose automatic update failed, the card while
  * updates are still on their way, and a finding that is being fixed
  * automatically. Buttons do nothing.
  */
-export const title = 'Security: Act now, Fixed for you, Worth knowing (D140)';
+export const title =
+    'Security: Action needed, Fixed automatically, Other findings (D140)';
 
 type Fix = App.Data.Security.AutomaticFixData;
 type Fixes = App.Data.Security.AutomaticFixesData;
@@ -150,7 +151,7 @@ const urgent = [
 const automatic = detail({
     fix: {
         kind: 'automatic',
-        text: 'launchroom is updating next to 15.5.7 in web for you. It shows under Fixed for you once it’s live.',
+        text: 'launchroom is updating next to 15.5.7 in web. It moves to Fixed automatically once it’s live.',
         command: null,
         redeployUrl: null,
         settingsUrl: null,
@@ -216,13 +217,13 @@ const automatic = detail({
 export default function D140SecurityStates() {
     return (
         <div className="flex flex-col gap-10">
-            <Labelled label="The normal case: nothing needs you, Fixed for you with lockfile notes">
+            <Labelled label="The normal case: nothing needs attention, Fixed automatically with lockfile notes">
                 <div className="flex flex-col gap-10">
                     <SecurityHero data={page([])} groups={[]} range="24h" />
                     <FixedForYou fixes={month} />
                 </div>
             </Labelled>
-            <Labelled label="Act now: the automatic update of an urgent package didn’t go live">
+            <Labelled label="Action needed: the automatic update of an urgent package didn’t go live">
                 <div className="flex flex-col gap-10">
                     <SecurityHero
                         data={page(urgent)}

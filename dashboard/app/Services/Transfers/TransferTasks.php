@@ -11,6 +11,7 @@ use App\Data\Protocol\V1\Tasks\DbImportSpec;
 use App\Data\Protocol\V1\Tasks\FileOwner;
 use App\Data\Protocol\V1\Tasks\TaskSpec;
 use App\Data\Protocol\V1\Tasks\TransferRef;
+use App\Data\Protocol\V1\Tasks\TransferStreamRef;
 use App\Data\Protocol\V1\Tasks\TransferTarget;
 use App\Data\Protocol\V1\Tasks\VolumeExportSpec;
 use App\Data\Protocol\V1\Tasks\VolumeImportSpec;
@@ -170,6 +171,26 @@ final readonly class TransferTasks
     }
 
     /**
+     * Writes a volume from what another server sends at the same time
+     * (D170), replacing what is there. $attempts is how often it may start.
+     */
+    public function importStream(Server $server, int $teamId, string $volumeId, DataTransfer $stream, int $attempts): DaemonTask
+    {
+        return $this->create($server, $teamId, new VolumeImportSpec(
+            mode: 'import',
+            volume: $volumeId,
+            replace: true,
+            stream: TransferStreamRef::of($stream, $stream->expect_bytes ?? 0),
+        ), config()->integer('launchroom.transfers.stream_timeout_seconds'), attempts: $attempts);
+    }
+
+    /** Sends a stopped volume to the server that reads the stream (D170). */
+    public function exportStream(Server $server, int $teamId, string $volumeId, DataTransfer $stream): DaemonTask
+    {
+        return $this->create($server, $teamId, new VolumeExportSpec(transfer: TransferTarget::of($stream), volume: $volumeId), config()->integer('launchroom.transfers.stream_timeout_seconds'));
+    }
+
+    /**
      * Copies another platform's volume $foreignVolume on the same server
      * into the volume (D142): read-only, while its containers are stopped.
      */
@@ -248,7 +269,7 @@ final readonly class TransferTasks
         );
     }
 
-    private function create(Server $server, int $teamId, TaskSpec $spec, int $timeoutSeconds, ?BackupDestination $destination = null, ?string $publicId = null, ?DaemonTaskPurpose $purpose = null): DaemonTask
+    private function create(Server $server, int $teamId, TaskSpec $spec, int $timeoutSeconds, ?BackupDestination $destination = null, ?string $publicId = null, ?DaemonTaskPurpose $purpose = null, ?int $attempts = null): DaemonTask
     {
         return $this->tasks->create(
             $teamId,
@@ -258,6 +279,7 @@ final readonly class TransferTasks
             seal: $destination instanceof BackupDestination ? BackupTasks::seal($destination) : null,
             purpose: $purpose,
             publicId: $publicId,
+            attempts: $attempts,
         );
     }
 }

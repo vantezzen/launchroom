@@ -381,7 +381,8 @@
  */
 @utility animate-check-draw {
     stroke-dasharray: 1;
-    animation: lr-check-draw var(--motion-slow) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: lr-check-draw var(--motion-slow) cubic-bezier(0.2, 0.8, 0.2, 1)
+        both;
 }
 
 @keyframes lr-check-draw {

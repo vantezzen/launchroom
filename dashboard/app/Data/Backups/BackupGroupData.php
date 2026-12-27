@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 
 /**
- * "What's protected", grouped: launchroom itself, then one group per project.
+ * "Backed-up data", grouped: launchroom itself, then one group per project.
  */
 final class BackupGroupData extends Data
 {

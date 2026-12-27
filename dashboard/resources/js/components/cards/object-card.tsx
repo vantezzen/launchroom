@@ -16,6 +16,8 @@ type ObjectCardProps = {
     mediaLabel?: ReactNode;
     /** Quiet text at the top-right of the stage ("12s ago"). */
     mediaMeta?: ReactNode;
+    /** What the object is, under its title. */
+    subtitle?: ReactNode;
     /** Small mark before the title (a project icon). */
     titleMedia?: ReactNode;
     /** Status next to the title (StatusPill / Status). */
@@ -50,6 +52,7 @@ export function ObjectCard({
     media,
     mediaLabel,
     mediaMeta,
+    subtitle,
     titleMedia,
     status,
     meta,
@@ -117,6 +120,11 @@ export function ObjectCard({
                             </span>
                         )}
                     </div>
+                    {subtitle && (
+                        <p className="-mt-2 truncate type-small text-muted-foreground">
+                            {subtitle}
+                        </p>
+                    )}
                     {chips && (
                         <div className="flex flex-wrap gap-1.5">{chips}</div>
                     )}

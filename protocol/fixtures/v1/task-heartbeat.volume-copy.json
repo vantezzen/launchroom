@@ -1,0 +1,9 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskHeartbeat",
+  "attempt": 1,
+  "copy": {
+    "doneBytes": 2147483648,
+    "totalBytes": 10800000000
+  }
+}

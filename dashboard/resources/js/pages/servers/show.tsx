@@ -9,6 +9,7 @@ import { PillTabs } from '@/components/patterns/pill-tabs';
 import { Section } from '@/components/patterns/section';
 import { TopBarActions } from '@/components/patterns/top-bar';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ServerCharts } from '@/features/metrics/server-charts';
 import { TypedConfirm } from '@/features/moves/typed-confirm';
 import { RemovePendingButton } from '@/features/servers/remove-pending';
@@ -19,7 +20,7 @@ import {
     EdgeTraffic,
     ServerConnection,
 } from '@/features/servers/server-connection';
-import { ServerDisk } from '@/features/servers/server-disk';
+import { DiskPressure, ServerDisk } from '@/features/servers/server-disk';
 import { ServerGlance } from '@/features/servers/server-glance';
 import { ServerHealth } from '@/features/servers/server-health';
 import { ServerHero } from '@/features/servers/server-hero';
@@ -35,11 +36,8 @@ import { CpuStealNotice } from '@/features/servers/cpu-steal-notice';
 import { ServerRoles } from '@/features/servers/server-roles';
 import { ServerRuntime } from '@/features/servers/server-runtime';
 import { ServerSettings } from '@/features/servers/server-settings';
-import {
-    hasUsage,
-    ServerUsage,
-    WhatRunsHere,
-} from '@/features/servers/server-usage';
+import { hasUsage, ServerUsage } from '@/features/servers/server-usage';
+import { WhatRunsHere } from '@/features/servers/what-runs-here';
 import {
     OfflineCallout,
     RevokedNote,
@@ -76,9 +74,11 @@ type Props = {
     health?: App.Data.Servers.ServerHealthData;
     /** Overview: what takes the disk and "Free space now"; null for a revoked server. */
     disk?: App.Data.Servers.ServerDiskData | null;
-    /** Overview: memory freed by hibernation (docs/24 §13.5). */
+    /** Overview (deferred): services that fill up one of its disks, and where they could go (D170). */
+    storageSuggestions?: App.Data.Storage.StorageSuggestionData[];
+    /** Overview (deferred): memory freed by hibernation (docs/24 §13.5). */
     hibernation?: App.Data.Hibernation.ServerHibernationData | null;
-    /** Overview, At a glance: automatic security updates and fail2ban (D164); null on a Mac. */
+    /** Overview, Server summary: automatic security updates and fail2ban (D164); null on a Mac. */
     hardening?: App.Data.Servers.ServerHardeningData | null;
     /** Overview: CPU other customers of the host take; a notice when sustained (D168). */
     steal?: App.Data.Servers.HostStealData | null;
@@ -88,6 +88,7 @@ type Props = {
     ingressSwitch?: App.Data.Servers.IngressSwitchViewData | null;
     /** Overview, Settings. */
     retiredVolumes?: App.Data.Servers.RetiredVolumeData[];
+    /** Deferred on Overview. */
     placement?: App.Data.Servers.ServerPlacementData;
     roleHints?: App.Data.Servers.RoleHintData[];
     /** Overview, Settings: "This server is small" (docs/08 §14). */
@@ -104,6 +105,9 @@ type Props = {
     measureLinks?: boolean;
     runtime?: App.Data.Servers.ServerRuntimeData | null;
     capabilities?: App.Data.Servers.CapabilityRowData[];
+    /** Offline: services another server can run with their data as it is. */
+    rescues?: App.Data.Storage.DataRescueData[];
+    canRescue?: boolean;
     /** Settings. */
     canUpdateRoles?: boolean;
     /** Roles this machine can't take, with the reason (D53). */
@@ -403,6 +407,7 @@ export default function ShowServer({
     server,
     health,
     disk = null,
+    storageSuggestions = [],
     hibernation = null,
     ingressSwitch = null,
     hardening = null,
@@ -424,6 +429,8 @@ export default function ShowServer({
     roleHints,
     smallServerHint = null,
     replace,
+    rescues,
+    canRescue,
     edge,
     teamId,
     publicEntry = null,
@@ -492,6 +499,8 @@ export default function ShowServer({
                                     server={server}
                                     command={reconnectCommand}
                                     canReplace={replace.available}
+                                    rescues={rescues}
+                                    canRescue={canRescue}
                                 />
                             )}
                             {revoked && (
@@ -516,6 +525,7 @@ export default function ShowServer({
                                 notices={server.notices}
                                 diskHref={`${show(server.id).url}#disk`}
                             />
+                            {disk && !down && <DiskPressure disk={disk} />}
                             {!revoked && (
                                 <CpuStealNotice
                                     serverId={server.id}
@@ -578,8 +588,22 @@ export default function ShowServer({
                             </ServerUsage>
                         )}
 
+                        {disk && (
+                            <ServerDisk
+                                serverId={server.id}
+                                disk={disk}
+                                suggestions={storageSuggestions}
+                                showTotal={!usage}
+                                asOf={asOf}
+                            />
+                        )}
+
                         <div className="grid gap-12 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-8">
-                            {placement && (
+                            {placement === undefined ? (
+                                <Section title="Services">
+                                    <Skeleton className="h-64 rounded-xl" />
+                                </Section>
+                            ) : (
                                 <WhatRunsHere
                                     placement={placement}
                                     metrics={metrics.data}
@@ -594,15 +618,6 @@ export default function ShowServer({
                                 />
                             )}
                         </div>
-
-                        {disk && (
-                            <ServerDisk
-                                serverId={server.id}
-                                disk={disk}
-                                showTotal={!usage}
-                                asOf={asOf}
-                            />
-                        )}
 
                         <ServerTestSection
                             serverId={server.id}
@@ -646,6 +661,8 @@ export default function ShowServer({
 
                         {!revoked && (
                             <ServerLinks
+                                serverId={server.id}
+                                canManage={canUpdateRoles ?? false}
                                 serverName={server.name}
                                 peers={meshPeers}
                                 measuring={measureLinks ?? true}

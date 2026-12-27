@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * PATCH /servers/{server}/appearance: "Looks like" and "Location" overrides
+ * PATCH /servers/{server}/appearance: "Device type" and "Location" overrides
  * (docs/design/direction.md §7.3). Same permission as placement settings.
  */
 final class ServerAppearanceController extends Controller

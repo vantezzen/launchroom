@@ -1,0 +1,34 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "TaskLease",
+  "tasks": [
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9X1",
+      "type": "db_maintenance",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T12:05:00Z",
+      "spec": {
+        "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9MA",
+        "engine": "postgres",
+        "action": "inspect"
+      }
+    },
+    {
+      "id": "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9X2",
+      "type": "db_maintenance",
+      "leaseExpiresAt": "2026-12-26T12:01:00Z",
+      "attempt": 1,
+      "deadline": "2026-12-26T18:00:00Z",
+      "spec": {
+        "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9MA",
+        "engine": "postgres",
+        "action": "vacuum_full",
+        "table": {
+          "schema": "public",
+          "name": "website_event"
+        }
+      }
+    }
+  ]
+}

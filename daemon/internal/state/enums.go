@@ -146,6 +146,14 @@ const (
 	// TaskServerTest measures the server's CPU and disk for about a minute
 	// ("Test this server"; daemon feature "serverTest", D168).
 	TaskServerTest TaskType = "server_test"
+	// TaskDbMaintenance measures a managed database's tables or cleans them
+	// up (VACUUM; daemon feature "dbMaintenance", D169).
+	TaskDbMaintenance TaskType = "db_maintenance"
+	// TaskStorageSetup prepares a disk or network share for service data and
+	// TaskVolumeCopy copies a volume to another storage of the same server
+	// (daemon feature "storage", D170).
+	TaskStorageSetup TaskType = "storage_setup"
+	TaskVolumeCopy   TaskType = "volume_copy"
 )
 
 var taskTypes = []string{
@@ -163,6 +171,8 @@ var taskTypes = []string{
 	string(TaskObjectCopy),
 	string(TaskServerTest),
 	string(TaskScreenshot),
+	string(TaskDbMaintenance),
+	string(TaskStorageSetup), string(TaskVolumeCopy),
 }
 
 // TaskTypes returns all task types in protocol order.

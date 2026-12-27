@@ -155,6 +155,7 @@ func (r *Reconciler) AckEvents(sent []state.WorkloadEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events.buf = slices.DeleteFunc(r.events.buf, func(ev state.WorkloadEvent) bool { return ev.Seq <= upTo })
+	r.killsDeliveredLocked(upTo)
 }
 
 // exitTail is an exit whose output still has to be read (outside the lock).

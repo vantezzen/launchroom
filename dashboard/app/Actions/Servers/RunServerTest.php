@@ -47,6 +47,7 @@ final readonly class RunServerTest
             $open = DaemonTask::query()
                 ->where('server_id', $server->id)
                 ->where('type', DaemonTaskType::ServerTest->value)
+                ->whereNull('spec->storage')
                 ->open()
                 ->latest('id')
                 ->first();

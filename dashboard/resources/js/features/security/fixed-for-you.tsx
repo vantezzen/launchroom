@@ -19,14 +19,14 @@ type Fix = App.Data.Security.AutomaticFixData;
 const ROWS = 5;
 
 /**
- * "Fixed for you" (docs/22 §9.2, D140): what security updates fixed at
+ * "Fixed automatically" (docs/22 §9.2, D140): what security updates fixed at
  * build time in the last 30 days and what is on its way, one row per
  * package and service with the versions and the deployment that carried
  * it. Calm on purpose: nothing here needs anyone, so it is a quiet card
  * with the count as its headline. A lockfile that still asks for the old
  * version gets one line at the bottom, for the next time someone works on
  * the project. A failed update says so in its row; the notification and
- * "Act now" (when urgent) carry the rest.
+ * "Action needed" (when urgent) carry the rest.
  */
 export function FixedForYou({ fixes }: { fixes: Fixes }) {
     const [all, setAll] = useState(false);
@@ -40,7 +40,7 @@ export function FixedForYou({ fixes }: { fixes: Fixes }) {
         <Section
             id="fixed-for-you"
             className="scroll-mt-20"
-            title={live ? 'Fixed for you' : 'Fixing automatically'}
+            title={live ? 'Fixed automatically' : 'Fixing automatically'}
         >
             <div className={cn(card, 'overflow-hidden')}>
                 <div className="flex items-center gap-4 px-5 py-4 sm:px-6">

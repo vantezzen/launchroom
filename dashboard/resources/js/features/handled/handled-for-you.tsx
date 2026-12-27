@@ -72,7 +72,7 @@ function Loading() {
 }
 
 /**
- * The systems badge and the Handled for you dialog (D167), mounted once by
+ * The systems badge and the System status dialog (D167), mounted once by
  * the team layout at the right of the top bar. Esc or a link inside closes
  * it; it never opens by itself.
  */
@@ -102,7 +102,7 @@ export function HandledForYou() {
                     >
                         <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6">
                             <p className="type-label text-muted-foreground">
-                                Handled for you
+                                System status
                             </p>
                             <DialogPrimitive.Close asChild>
                                 <Button
@@ -124,7 +124,7 @@ export function HandledForYou() {
                             ) : view.isError ? (
                                 <div className="flex flex-col items-start gap-3">
                                     <DialogPrimitive.Title className="type-heading">
-                                        Handled for you
+                                        System status
                                     </DialogPrimitive.Title>
                                     <p className="type-body text-muted-foreground">
                                         This didn’t load. Try again in a moment.
@@ -140,7 +140,7 @@ export function HandledForYou() {
                             ) : (
                                 <>
                                     <DialogPrimitive.Title className="sr-only">
-                                        Handled for you
+                                        System status
                                     </DialogPrimitive.Title>
                                     <Loading />
                                 </>

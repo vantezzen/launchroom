@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -93,6 +94,29 @@ func TestRunOnceExitCodeAndCleanup(t *testing.T) {
 	}
 	if !slices.Contains(steps, "run") {
 		t.Fatalf("no run step lines: %v", steps)
+	}
+}
+
+// The image cleanup has to know the image before the pull and after it.
+func TestRunOnceNotesItsImage(t *testing.T) {
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := dockerfake.New(string(bServer))
+	d.ExitOnStart[names.RunOnceContainer(bTask)] = 0
+	var got []string
+	h := RunOnceHandler(RunOnceOptions{
+		ServerID: bServer, SealingKey: priv, Docker: d, Client: &taskstest.ControlPlane{}, Policy: policy.DefaultConfig(), PollEvery: 10 * time.Millisecond,
+		ImageUsed: func(ref string) {
+			got = append(got, ref+" pulled="+strconv.FormatBool(strings.Contains(strings.Join(d.Calls(), "\n"), "pull ")))
+		},
+	})
+	if _, err := h(t.Context(), runOnceTask(t, priv.PublicKey(), "1m")); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{string(roImage) + " pulled=false", string(roImage) + " pulled=true"}; !slices.Equal(got, want) {
+		t.Fatalf("%v", got)
 	}
 }
 

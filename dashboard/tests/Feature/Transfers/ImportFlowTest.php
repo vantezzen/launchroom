@@ -6,6 +6,9 @@ use App\Actions\Transfers\AdvanceImports;
 use App\Data\Protocol\ProtocolJson;
 use App\Data\Protocol\V1\Task;
 use App\Data\Protocol\V1\TaskLease;
+use App\Data\Servers\Host\DiskUsageData;
+use App\Data\Servers\Host\HostHealthData;
+use App\Data\Servers\Host\HostStatusData;
 use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
 use App\Enums\TeamRole;
@@ -259,7 +262,8 @@ test('a volume import holds the service until the task ends and carries strip an
     expect($spec)->toMatchArray(['mode' => 'import', 'volume' => $volume->public_id, 'stripComponents' => 1, 'owner' => ['uid' => 1000, 'gid' => 1000]])
         ->and($spec)->not->toHaveKey('replace');
 
-    VolumeServices::finish($server, $task, 'succeeded', ['dataImport' => ['mode' => 'import', 'empty' => false, 'files' => 2, 'sizeBytes' => 5, 'format' => 'tar', 'durationMs' => 300]]);
+    VolumeServices::finish($server, $task, 'succeeded', ['dataImport' => ['mode' => 'import', 'empty' => false, 'files' => 2, 'sizeBytes' => 5, 'format' => 'tar', 'durationMs' => 300, 'fileDetails' => ['files' => 0, 'missing' => 'unavailable']]]);
+    $this->getJson(route('transfers.services.show', $app))->assertJsonPath('imports.0.details', 'The files have no extended file attributes, because the server couldn’t set them.');
 
     expect(DataImportRun::query()->sole()->status)->toBe(ImportRunStatus::Succeeded)
         ->and(Projects::nodeState($server)['workloads'])->not->toBe([]);
@@ -278,4 +282,16 @@ test('cancelling an upload deletes its chunks; one in use is kept', function ():
     $this->deleteJson(route('transfers.destroy', $other->public_id))->assertNoContent();
     expect(is_dir("{$this->store}/{$other->public_id}"))->toBeFalse()
         ->and(DataTransfer::query()->whereKey($other->id)->exists())->toBeFalse();
+});
+
+test('a file that doesn’t fit where the service keeps its data is refused before anything stops (D170)', function (): void {
+    [$team, $server, , $postgres] = Backups::runningPostgres();
+    withTransfers($server);
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner);
+    [$transfer] = Transfers::upload($this, $owner, $postgres, Transfers::pgCustom());
+    $transfer->forceFill(['size_bytes' => 5_000_000_000])->save();
+    $server->refresh()->forceFill(['host_status' => new HostStatusData(4, 8192, 200_000, 1_000, '0.9.0', health: new HostHealthData(dockerDisk: new DiskUsageData(200_000, 1_000)))])->save();
+    $this->postJson(route('transfers.services.imports.store', $postgres), ['transfer' => $transfer->public_id, 'replace' => true, 'confirmation' => $postgres->service->slug])
+        ->assertStatus(422)->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'enough room'));
 });

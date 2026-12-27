@@ -14,6 +14,7 @@ function status(state: App.Enums.StatusTone): Node['status'] {
         detail: null,
         cause: null,
         remedy: null,
+        storageId: null,
     };
 }
 

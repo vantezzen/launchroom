@@ -46,7 +46,7 @@ final class ApiServiceProvider extends ServiceProvider
             $query->ownedBy($user);
         });
 
-        // Settings → Tokens & CLI (For CI): robot tokens of the user's teams (docs/16 §1.4).
+        // Settings → Tokens & CLI (CI): robot tokens of the user's teams (docs/16 §1.4).
         TeamScopedBindings::define('robotToken', ApiToken::class, static function (Builder $query, User $user): void {
             $query->whereIn('team_id', $user->teamIdsQuery())
                 ->where('tokenable_type', (new User)->getMorphClass())

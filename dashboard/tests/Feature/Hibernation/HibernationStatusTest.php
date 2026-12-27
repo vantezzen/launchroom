@@ -141,5 +141,5 @@ test('the server page sums what hibernation frees and looks for a recommendation
 
     $this->actingAs($owner)->get(route('servers.show', $world->server->public_id))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('hibernation.freedMb', 420)->has('hibernation.services', 1));
+        ->assertInertia(fn ($page) => $page->loadDeferredProps('details', fn ($late) => $late->where('hibernation.freedMb', 420)->has('hibernation.services', 1)));
 });

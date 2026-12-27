@@ -27,7 +27,7 @@ import { show as serverPage, tab as serverTab } from '@/routes/servers';
 import { destroy, verify, update } from '@/routes/servers/ingress/dns';
 import { update as updateEdge } from '@/routes/servers/ingress/edges';
 import { enable, ownTailscale } from '@/routes/servers/mesh';
-import { formatLatency, shortAge } from '@/lib/format';
+import { formatLatency, shortAge, listNames } from '@/lib/format';
 import { CopyButton } from '@/components/copy-button';
 import { DeviceImage } from '@/components/devices/device-image';
 import {
@@ -41,6 +41,8 @@ import SettingsLayout from '@/features/settings/settings-layout';
 
 type Props = {
     mesh: App.Data.Servers.MeshOverviewData;
+    /** Network storage that stops answering once servers share the private network. */
+    losesStorage?: string[];
     members: App.Data.Settings.NetworkMemberData[];
     meshLinks?: App.Data.Servers.MeshLinkData[];
     recommendedPolicy: string;
@@ -195,6 +197,7 @@ function memberRank(member: Member): number {
 
 function PrivateNetwork({
     mesh,
+    losesStorage = [],
     members,
     meshLinks = [],
     recommendedPolicy,
@@ -220,7 +223,7 @@ function PrivateNetwork({
         <Section
             id="private-network"
             title="Private network"
-            description="Your servers talk to each other privately, also from home behind a router. Nothing to set up."
+            description="Encrypted connections between your servers, including servers at home behind a router."
             actions={
                 <StatusPill
                     state={headline.state}
@@ -242,7 +245,7 @@ function PrivateNetwork({
             <InputError message={errors?.mesh} />
 
             {on && sorted.length > 0 && (
-                <SettingsCard title="On the network">
+                <SettingsCard title="Connected servers">
                     {sorted.map((member) => (
                         <NetworkMember
                             key={member.id}
@@ -313,7 +316,7 @@ function PrivateNetwork({
                                 <ConfirmAction
                                     trigger="Turn on now"
                                     title="Turn on the private network?"
-                                    description="Every server joins the built-in network. Servers using your own Tailscale network move over."
+                                    description={`Every server joins the built-in network. Servers using your own Tailscale network move over.${losesStorage.length > 0 ? ` ${listNames(losesStorage)} will stop answering, because its address belongs to a private network like Tailscale. Change it to an address in your local network first.` : ''}`}
                                     confirmLabel="Turn on"
                                     form={enable.form()}
                                 />
@@ -846,6 +849,7 @@ function Certificates({
  */
 export default function NetworkSettings({
     mesh,
+    losesStorage = [],
     members,
     meshLinks = [],
     recommendedPolicy,
@@ -863,6 +867,7 @@ export default function NetworkSettings({
             />
             <PrivateNetwork
                 mesh={mesh}
+                losesStorage={losesStorage}
                 members={members}
                 meshLinks={meshLinks}
                 recommendedPolicy={recommendedPolicy}

@@ -209,6 +209,7 @@ export default function W6TabsStates() {
                             engine: 'postgres',
                             engineLabel: 'Postgres',
                             dialect: 'sql',
+                            countsLater: true,
                             replica: replicas[0],
                             idleMinutes: 15,
                             history: [],

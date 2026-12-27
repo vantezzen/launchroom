@@ -1,0 +1,96 @@
+---
+title: Add a disk at Hetzner
+description: Create a Hetzner Cloud Volume, use it in launchroom, and make it larger or move it later.
+---
+
+Hetzner's block storage is called **Volumes**. A Volume is a network disk for a Hetzner Cloud server, between 10 GB and 10 TB.
+
+## Before you start
+
+- **Cloud servers only.** Hetzner's dedicated servers can't use Volumes. For a dedicated server, order an additional drive through a support request in Robot. Servers from the Server Auction can't be extended. Then follow the [general guide](/docs/servers/storage-other).
+- **Same location.** The Volume and the server must be in the same location, for example both in `fsn1`.
+- A server can have up to 16 Volumes. A Volume can be attached to one server at a time.
+
+Prices are on Hetzner's [block storage page](https://www.hetzner.com/cloud/block-storage/).
+
+## Create and attach a Volume
+
+1. Open your project in the [Hetzner Console](https://console.hetzner.com) and choose **Volumes** in the left menu.
+2. Choose **Create Volume**.
+3. Set the size and enter a name that is unique in the project.
+4. Select your server.
+5. Set the mount option to **Manually**. The Volume then arrives blank, and launchroom formats and connects it.
+6. Finish creating the Volume. You can skip the commands that Hetzner shows for it.
+
+With **Automatic**, Hetzner formats the Volume and mounts it at `/mnt/HC_Volume_<volume ID>`. launchroom can use that too, in
+a folder of its own.
+
+If the Volume doesn't appear on a server that has been running for a long time, power the server off and on once. A soft
+reboot isn't enough.
+
+## Use it in launchroom
+
+You don't have to format or mount the Volume yourself.
+
+1. Open **Storage** in launchroom. The Volume shows up within a minute.
+2. Compare its size with the Volume you created, then click **Use this disk**.
+3. Give it a name. To confirm the formatting, type the disk name that launchroom shows, for example `sdb`.
+4. Click **Format and use**. launchroom formats it with ext4 and tests its speed.
+
+**Format and use** is only offered for a blank disk, and the server checks that again before it formats anything. A disk with
+ext4, XFS or btrfs files is used as it is, and the files stay.
+
+To put a service on it, see [Move a service to another storage](/docs/servers/storage#move-a-service-to-another-storage).
+
+## Make it larger
+
+A Volume can grow to 10 TB while it is in use. It can't shrink. Increase its size in the Hetzner Console.
+
+Then [grow the filesystem](/docs/servers/storage-other#grow-the-filesystem). Or create a larger Volume instead, add it to
+launchroom and use **Move to another storage**. That needs no commands on the server.
+
+## Move it to another server
+
+The data stays on the disk, so nothing is copied. Both servers must be in the same location.
+
+1. In launchroom, open the disk's page and choose **Move to another server** in its menu. Pick the server, type the
+   disk's name and click **Stop and move**.
+2. When the page asks for it, detach the Volume in the Hetzner Console.
+3. Attach it to the other server, with the mount option **Manually**.
+4. launchroom finds the disk there and starts the services again.
+
+[Move a disk to another server](/docs/servers/storage#move-a-disk-to-another-server) explains what happens at each step.
+Never attach a disk to two servers at once. ext4 and XFS are made for one server at a time, and two damage the data.
+
+## Network storage
+
+Hetzner's documentation lists no managed NFS service. A **Storage Box** can be mounted by several servers over SMB/CIFS. It suits files and archives that several servers read. launchroom connects to NFS only, so mount the Storage Box on the server first. We don't recommend it for databases.
+
+## For databases
+
+Volumes have one performance level, based on NVMe SSDs and reached over the network:
+
+| | Sustained | Burst |
+|---|---|---|
+| IOPS (read and write) | up to 5,000 | up to 7,500 |
+| Throughput | up to 200 MB/s | up to 300 MB/s |
+
+## Snapshots and backups
+
+Hetzner has no snapshots or backups for Volumes, and the backups and snapshots of a server leave attached Volumes out. Hetzner keeps every block on three physical servers, which protects against broken hardware but not against deleted data. Keep launchroom's [backups](/docs/databases/backups) on.
+
+## Sources
+
+Checked against these pages on 2026-12-26, and some of them again on 2026-12-27. Providers change their consoles, so a label can differ.
+
+- [docs.hetzner.com/cloud/volumes/overview](https://docs.hetzner.com/cloud/volumes/overview/)
+- [docs.hetzner.com/cloud/volumes/faq](https://docs.hetzner.com/cloud/volumes/faq/)
+- [docs.hetzner.com/cloud/volumes/getting-started/creating-a-volume](https://docs.hetzner.com/cloud/volumes/getting-started/creating-a-volume/)
+- [docs.hetzner.cloud/cloud.spec.json](https://docs.hetzner.cloud/cloud.spec.json)
+- [github.com/hetznercloud/hc-utils/blob/master/99-hc-volume-automount.rules](https://github.com/hetznercloud/hc-utils/blob/master/99-hc-volume-automount.rules)
+- [docs.hetzner.com/storage/general/which-storage-is-right-for-me](https://docs.hetzner.com/storage/general/which-storage-is-right-for-me/)
+- [docs.hetzner.com/storage/storage-box/general](https://docs.hetzner.com/storage/storage-box/general/)
+- [docs.hetzner.com/storage/storage-box/access/access-smb-cifs](https://docs.hetzner.com/storage/storage-box/access/access-smb-cifs/)
+- [docs.hetzner.com/robot/dedicated-server/dedicated-server-hardware/dedicated-server-hardware-overview](https://docs.hetzner.com/robot/dedicated-server/dedicated-server-hardware/dedicated-server-hardware-overview/)
+- [community.hetzner.com/tutorials/howto-linux-mount](https://community.hetzner.com/tutorials/howto-linux-mount/)
+- [www.hetzner.com/cloud/block-storage](https://www.hetzner.com/cloud/block-storage/)

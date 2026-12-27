@@ -20,13 +20,15 @@ enum VerificationStatus: string implements HasTransitionTable
     case Running = 'running';
     case Passed = 'passed';
     case Failed = 'failed';
+    /** Not tried: nothing is wrong with the backup, but no disk has room for it (D170). */
+    case Skipped = 'skipped';
 
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Pending => [self::Running, self::Passed, self::Failed],
+            self::Pending => [self::Running, self::Passed, self::Failed, self::Skipped],
             self::Running => [self::Passed, self::Failed],
-            self::Passed, self::Failed => [],
+            self::Passed, self::Failed, self::Skipped => [],
         };
     }
 }

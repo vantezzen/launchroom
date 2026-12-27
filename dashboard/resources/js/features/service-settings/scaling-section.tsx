@@ -446,7 +446,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                       : server.eligible,
             draftReason:
                 stateful && pinnedName !== null && server.name !== pinnedName
-                    ? `Its data lives on ${pinnedName}`
+                    ? `Its data is on ${pinnedName}`
                     : live
                       ? live.reason
                       : server.reason,
@@ -541,6 +541,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                 <PlacementIssueBanner
                     issue={placement.issue}
                     serviceName={node.name}
+                    canMoveData={settings.movableInstanceId !== null}
                     backupsHref={
                         services.section({
                             project: context.route[0],
@@ -645,14 +646,15 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                         <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="type-body font-medium">
                                 {pinnedServer
-                                    ? `Stays on ${pinnedServer}, where its data lives`
+                                    ? `Stays on ${pinnedServer}, with its data`
                                     : 'Placed once, then it stays'}
                             </span>
                             <span className="type-small text-muted-foreground">
                                 {node.kind === 'database'
                                     ? 'Two copies can’t share one data directory, so a database runs as one replica. '
                                     : 'A service with a volume runs as one replica next to its data. '}
-                                To move it, restore a backup on another server.{' '}
+                                To move it, move its disk or restore a backup on
+                                another server.{' '}
                                 <Link
                                     href={
                                         services.section({
@@ -678,7 +680,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                         description="Replicas run side by side. A deploy replaces them one at a time."
                     >
                         <SettingsRow
-                            label="How many"
+                            label="Number of replicas"
                             description={
                                 draft.replicas === 0
                                     ? 'Stopped. Nothing runs until you scale up.'
@@ -875,7 +877,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                 )}
 
                 {foldRules ? (
-                    <SettingsCard title="Where it may run">
+                    <SettingsCard title="Placement">
                         <SettingsRow
                             setting="labels"
                             label={`Runs on ${eligible[0]?.name ?? 'its server'}`}
@@ -894,7 +896,7 @@ export function ScalingSection({ context }: { context: SettingsContext }) {
                     </SettingsCard>
                 ) : (
                     <SettingsCard
-                        title="Where it may run"
+                        title="Placement"
                         description="Rules for single servers are on their cards above."
                     >
                         <SettingsRow

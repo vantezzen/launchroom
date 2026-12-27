@@ -83,6 +83,7 @@ export function optimisticStatus(
         detail: null,
         cause: null,
         remedy: null,
+        storageId: null,
     };
 }
 
@@ -169,6 +170,15 @@ export function statusDetail(
     }
 
     return status.since ? compactAge(status.since, now) : null;
+}
+
+/** It runs, but the storage its data is on doesn't answer or isn't there (D170). */
+export function runsWithoutStorage(status: ServiceStatus): boolean {
+    return (
+        status.state === 'warning' &&
+        status.storageId !== null &&
+        (status.reason === 'running' || status.reason === 'live')
+    );
 }
 
 /**

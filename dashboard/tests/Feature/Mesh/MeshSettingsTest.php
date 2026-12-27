@@ -110,7 +110,7 @@ test('own Tailscale input is validated', function (array $input, string $field):
     'key with spaces' => [['loginServer' => 'https://controlplane.tailscale.com', 'authKey' => 'tskey auth'], 'authKey'],
 ]);
 
-test('"On the network" gets each server’s picture and the measured links between servers', function (): void {
+test('"Connected servers" gets each server’s picture and the measured links between servers', function (): void {
     $home = Server::factory()->online()->create(['team_id' => $this->team->id, 'name' => 'home', 'is_control_plane' => true, 'mesh_ip' => '100.64.0.1']);
     $home->forceFill(['mesh_status' => ['state' => 'connected', 'ipv4' => '100.64.0.1', 'ipv6' => null, 'message' => null, 'checkedAt' => null, 'peers' => [['ipv4' => '100.64.0.2', 'online' => true, 'connection' => 'direct', 'relay' => null, 'lastHandshake' => null]]]])->save();
     $other = Server::factory()->online()->create(['team_id' => $this->team->id, 'name' => 'other', 'mesh_ip' => '100.64.0.2']);

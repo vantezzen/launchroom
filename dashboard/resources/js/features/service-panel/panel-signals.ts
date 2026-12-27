@@ -20,7 +20,12 @@ type Reason = App.Enums.NodeStatusReason;
 /** Status reasons that already say what an alert of the rule says. */
 const SAID_BY_STATUS: Partial<Record<App.Enums.Alerts.AlertRule, Reason[]>> = {
     deploy_failed: ['deploy_failed', 'last_deploy_failed'],
-    service_unhealthy: ['unhealthy', 'crashed', 'not_running'],
+    service_unhealthy: [
+        'unhealthy',
+        'crashed',
+        'not_running',
+        'waiting_for_storage',
+    ],
     server_offline: ['server_down'],
 };
 

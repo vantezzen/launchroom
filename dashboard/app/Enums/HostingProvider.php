@@ -7,6 +7,7 @@ namespace App\Enums;
 /**
  * Hosting providers recognisable from a server's DMI fields
  * (docs/design/direction.md §7.3). Display only; never used for decisions.
+ * That includes the guide to a new disk: it picks a link, nothing else.
  */
 enum HostingProvider: string
 {
@@ -22,6 +23,24 @@ enum HostingProvider: string
     case Oracle = 'oracle';
     case UpCloud = 'upcloud';
     case Exoscale = 'exoscale';
+
+    /** The guide for every server without its own. */
+    public const string GENERAL_STORAGE_GUIDE = 'storage-other';
+
+    /** Page of the user docs about adding a disk there, below `servers/`; null when there is none (D170). */
+    public function storageGuide(): ?string
+    {
+        return match ($this) {
+            self::Hetzner => 'storage-hetzner',
+            self::DigitalOcean => 'storage-digitalocean',
+            self::Aws => 'storage-aws',
+            self::Gcp => 'storage-google-cloud',
+            self::Azure => 'storage-azure',
+            self::Vultr => 'storage-vultr',
+            self::Ovh => 'storage-ovh',
+            self::Linode, self::Scaleway, self::Oracle, self::UpCloud, self::Exoscale => null,
+        };
+    }
 
     public function label(): string
     {

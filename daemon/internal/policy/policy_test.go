@@ -131,7 +131,7 @@ func buildValid(t *testing.T) *docker.ContainerCreate {
 		ServerID: "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
 		Spec:     spec,
 		Networks: map[state.NetworkID]state.HostName{spec.Networks[0].Network: "lr-e_abc"},
-		Volumes:  map[state.VolumeID]state.HostName{spec.Mounts[0].Volume: "lr-v_abc"},
+		Volumes:  map[state.VolumeID]docker.VolumeRef{spec.Mounts[0].Volume: {Name: "lr-v_abc"}},
 	}, policy.DefaultConfig())
 	if err != nil {
 		t.Fatal(err)

@@ -114,7 +114,7 @@ final readonly class AdvanceImports
         $waited = $run->holding_since === null || $run->holding_since->lt(now()->subSeconds($wait));
         $instance = $run->serviceInstance;
 
-        if ($run->transfer_id !== null && $run->transfer?->status !== TransferStatus::Ready) {
+        if ($run->transfer_id !== null && $run->transfer?->isStream() !== true && $run->transfer?->status !== TransferStatus::Ready) {
             return $this->fail($run, $held, 'The uploaded file is gone. Upload it again.');
         }
 
@@ -126,19 +126,31 @@ final readonly class AdvanceImports
 
         if ($run->subject === DataSubject::Volume) {
             $volume = $run->volume;
+            $server = $volume?->taskServer();
 
             $sameHost = $run->source_kind === ImportSourceKind::SameHost;
 
-            if (! $volume instanceof Volume || ! $volume->server instanceof Server || (! $sameHost && ! $run->transfer instanceof DataTransfer)) {
+            if (! $volume instanceof Volume || ! $server instanceof Server || (! $sameHost && ! $run->transfer instanceof DataTransfer)) {
                 return $this->fail($run, $held, 'The volume to import into no longer exists.');
             }
 
-            if ($sameHost && $volume->server_id !== $run->server_id) {
+            if ($sameHost && $server->id !== $run->server_id) {
                 return $this->fail($run, $held, 'The volume moved to another server. Only a volume on the same server as the old platform can copy from it.');
             }
 
-            if ($sameHost && ! $volume->server->supportsDaemonFeature(DaemonFeature::ForeignVolumeCopy)) {
-                return $this->fail($run, $held, "Reading the old platform's volumes isn’t allowed on {$volume->server->name} right now. Run ./launchroom host-inspection on --volumes there, then copy again.");
+            if ($sameHost && ! $server->supportsDaemonFeature(DaemonFeature::ForeignVolumeCopy)) {
+                return $this->fail($run, $held, "Reading the old platform's volumes isn’t allowed on {$server->name} right now. Run ./launchroom host-inspection on --volumes there, then copy again.");
+            }
+
+            if ($run->transfer?->isStream() === true) {
+                // The task before it may still write there.
+                if ($run->transfer->status !== TransferStatus::Receiving) {
+                    return $this->fail($run, $held, 'The copy ended before it started.');
+                }
+
+                if (! Holds::released($held)) {
+                    return false;
+                }
             }
 
             // launchroomd waits until nothing uses the volume; give the held service a moment first.
@@ -146,17 +158,19 @@ final readonly class AdvanceImports
                 return false;
             }
 
-            $task = $sameHost
-                ? $this->tasks->importForeignVolume($volume->server, $run->team_id, $volume->public_id, $run->source_label, $run->replace)
-                : $this->tasks->importVolume(
-                    $volume->server,
+            $task = match (true) {
+                $sameHost => $this->tasks->importForeignVolume($server, $run->team_id, $volume->public_id, $run->source_label, $run->replace),
+                $run->transfer->isStream() => $this->tasks->importStream($server, $run->team_id, $volume->public_id, $run->transfer, max(1, $run->transfer->attempts_left ?? 1)),
+                default => $this->tasks->importVolume(
+                    $server,
                     $run->team_id,
                     $volume->public_id,
                     $run->transfer ?? throw new LogicException('An archive import has its upload.'),
                     $run->replace,
                     $run->strip_components,
                     $run->owner_uid !== null && $run->owner_gid !== null ? ['uid' => $run->owner_uid, 'gid' => $run->owner_gid] : null,
-                );
+                ),
+            };
         } else {
             $placement = DatabasePreparations::importPlacement($instance);
             $target = ImportTarget::for($instance);

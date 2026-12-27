@@ -67,7 +67,7 @@ export function ServerTestOffer({
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 id="server-test-offer" className="type-label">
-                    Test how fast {serverName} is
+                    Test the performance of {serverName}
                 </h2>
                 <p className="max-w-[65ch] type-small text-muted-foreground">
                     Measures its CPU and disk against a dedicated server and

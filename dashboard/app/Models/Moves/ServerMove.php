@@ -7,11 +7,14 @@ namespace App\Models\Moves;
 use App\Data\Moves\ServerMoveOptionsData;
 use App\Data\Moves\StartedMovePlanData;
 use App\Enums\Contracts\HasTransitionTable;
+use App\Enums\Moves\ServerMoveScope;
 use App\Enums\Moves\ServerMoveStatus;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
+use App\Models\DaemonTask;
 use App\Models\Server;
+use App\Models\Storage\Storage;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -38,6 +41,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ServerMoveOptionsData $options
  * @property StartedMovePlanData $plan what the plan said when it started (platforms, DNS records, estimates)
  * @property bool $edge_added the target got the edge role for this move
+ * @property ServerMoveScope $scope
+ * @property int|null $parent_id the server move that brings this disk along
+ * @property int|null $storage_id the disk that moves
+ * @property int|null $release_version the source's first desired state without the data; while set it stays without it
+ * @property CarbonImmutable|null $released_at the source uses the data no more
+ * @property CarbonImmutable|null $found_at the target sees the disk
+ * @property CarbonImmutable|null $returning_at cancelled after the target may have marked the disk as its own
+ * @property int|null $storage_task_id the take-over of the disk
+ * @property CarbonImmutable|null $takeover_confirmed_at a person said the source is off, or the disk detached from it
+ * @property int|null $takeover_confirmed_by
  * @property string|null $error
  * @property int|null $created_by
  * @property CarbonImmutable|null $ready_at
@@ -47,9 +60,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Server $source
  * @property-read Server $target
  * @property-read User|null $creator
+ * @property-read Storage|null $storage
+ * @property-read DaemonTask|null $storageTask
+ * @property-read Collection<int, ServerMove> $children
  * @property-read Collection<int, ServerMoveItem> $items
  */
-#[Fillable(['team_id', 'source_server_id', 'target_server_id', 'control_plane', 'options', 'plan', 'edge_added', 'created_by'])]
+#[Fillable(['team_id', 'source_server_id', 'target_server_id', 'control_plane', 'options', 'plan', 'edge_added', 'created_by', 'scope', 'parent_id', 'storage_id'])]
 final class ServerMove extends Model
 {
     use BelongsToTeam, HasPublicId;
@@ -64,6 +80,7 @@ final class ServerMove extends Model
         'plan' => '{}',
         'control_plane' => false,
         'edge_added' => false,
+        'scope' => 'server',
     ];
 
     public static function publicIdPrefix(): string
@@ -103,9 +120,46 @@ final class ServerMove extends Model
         $query->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::advancing()));
     }
 
+    /**
+     * Moves that empty a server. The others leave everything else on their
+     * source alone, so it doesn't drain.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function wholeServer(Builder $query): void
+    {
+        $query->where('scope', ServerMoveScope::Server->value);
+    }
+
+    /**
+     * Moves whose source gave up the data and doesn't have it back.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function releasing(Builder $query, int $serverId): void
+    {
+        $query->where('source_server_id', $serverId)
+            ->where('scope', '!=', ServerMoveScope::Server->value)
+            ->whereIn('status', ServerMoveStatus::values(ServerMoveStatus::open()))
+            ->whereNotNull('release_version');
+    }
+
+    /** The target has the data in the records: from here only a new move goes back. */
+    public function isSwitched(): bool
+    {
+        return $this->scope !== ServerMoveScope::Server && $this->items->contains(static fn (ServerMoveItem $item): bool => $item->cutover_at !== null);
+    }
+
     public function backupFirst(): bool
     {
         return $this->options->backupFirst;
+    }
+
+    public function acceptsImages(): bool
+    {
+        return $this->options->acceptImages;
     }
 
     /**
@@ -130,6 +184,32 @@ final class ServerMove extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<Storage, $this>
+     */
+    public function storage(): BelongsTo
+    {
+        return $this->belongsTo(Storage::class);
+    }
+
+    /**
+     * @return BelongsTo<DaemonTask, $this>
+     */
+    public function storageTask(): BelongsTo
+    {
+        return $this->belongsTo(DaemonTask::class, 'storage_task_id');
+    }
+
+    /**
+     * Disks this move brings along.
+     *
+     * @return HasMany<ServerMove, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id');
     }
 
     /**
@@ -160,6 +240,12 @@ final class ServerMove extends Model
             'options' => ServerMoveOptionsData::class,
             'plan' => StartedMovePlanData::class,
             'edge_added' => 'boolean',
+            'scope' => ServerMoveScope::class,
+            'release_version' => 'integer',
+            'released_at' => 'datetime',
+            'found_at' => 'datetime',
+            'returning_at' => 'datetime',
+            'takeover_confirmed_at' => 'datetime',
             'ready_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

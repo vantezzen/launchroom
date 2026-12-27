@@ -31,15 +31,19 @@ use App\Models\Backups\BackupVerification;
 use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
 use App\Models\DaemonTask;
+use App\Models\Placement;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\VolumeCopy;
 use App\Models\User;
+use App\Models\Volume;
 use App\Services\NodeStates\NodeStateValidator;
 use App\Services\Tasks\TaskSecrets;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
+use Tests\Support\Storages;
 
 beforeEach(function (): void {
     Projects::useTestKek();
@@ -401,4 +405,45 @@ test('backup alerts reach the alerts API', function (): void {
     resolve(EvaluateBackupAlerts::class)->handle();
 
     $this->assertDatabaseHas('alerts', ['team_id' => $instance->team_id, 'rule' => 'backup_failed', 'subject_key' => 'backup:'.$instance->public_id, 'status' => 'firing']);
+});
+
+test('a point in time is restored to another storage, and to none without room for it (D170)', function (): void {
+    [$server, , $instance, $owner] = pitrPostgres();
+    enablePitr($instance, $owner);
+    WalArchive::query()->update(['state' => 'active', 'last_archived_at' => now()]);
+    resolve(RunBackupTick::class)->handle();
+    baseBackupDone($server, str_repeat('b', 64))->forceFill(['finished_at' => now()->subHour(), 'live_bytes' => 5_000_000_000])->save();
+    Storages::enable($server);
+    $server->refresh();
+    $storage = Storages::ready($server, 'fast-disk');
+    $small = Storages::ready($server, 'small', 10_000, 1_000);
+    $volume = Volume::query()->where('service_instance_id', $instance->id)->sole();
+    $before = $volume->dockerName();
+
+    $body = ['pointInTime' => true, 'mode' => 'in_place', 'confirmation' => $instance->service->slug];
+    $this->actingAs($owner)->getJson(route('backups.services.restore-plan', [$instance, 'mode' => 'in_place', 'pointInTime' => 1]))
+        ->assertOk()->assertJsonPath('current', 'own')->assertJsonCount(3, 'places');
+    $this->postJson(route('backups.services.restore', $instance), [...$body, 'storage' => $small->public_id])->assertStatus(422);
+    $this->postJson(route('backups.services.restore', $instance), [...$body, 'storage' => $storage->public_id])->assertSuccessful();
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 4096, 'durationMs' => 1]]);
+    resolve(RunBackupTick::class)->handle();
+    Placement::query()->where('service_instance_id', $instance->id)->update(['phase' => 'exited', 'updated_at' => now()]);
+    resolve(RunBackupTick::class)->handle();
+    $restore = RestoreRun::query()->sole();
+    $server->refresh()->forceFill(['observed_version' => $restore->switched_version])->save();
+    resolve(RunBackupTick::class)->handle();
+    $spec = taskSpec(leaseTask($server, DaemonTaskType::Restore));
+    expect($spec['mode'])->toBe('in_place')
+        ->and($volume->refresh()->storage_id)->toBe($storage->id)->and($volume->dockerName())->not->toBe($before)
+        ->and(VolumeCopy::query()->sole()->docker_name)->toBe($before);
+});
+
+test('a check of a backup that has room nowhere is skipped and says so (D170)', function (): void {
+    [$server, , $instance, $owner] = pitrPostgres();
+    resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
+    completeTask($server, leaseTask($server, DaemonTaskType::Backup), ['backup' => ['snapshotId' => str_repeat('c', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
+    BackupRun::query()->update(['live_bytes' => 5_000_000_000]);
+    Storages::enable($server, freeMb: 1_000);
+    $this->actingAs($owner)->postJson(route('backups.services.verify', $instance))->assertSuccessful()->assertJsonPath('verification.status', 'skipped');
+    expect(DaemonTask::query()->where('type', DaemonTaskType::VerifyRestore->value)->count())->toBe(0);
 });

@@ -153,6 +153,20 @@ enum DaemonFeature: string
     case HostSteal = 'hostSteal';
     /** The `server_test` task and `TaskCompletion.serverTest`: "Test this server" (D168). */
     case ServerTest = 'serverTest';
+    /** `Report.metrics.host[].components`: CPU and memory of launchroom's own containers, by part (D169). */
+    case SystemUsage = 'systemUsage';
+    /** The `db_maintenance` task: table sizes, VACUUM and VACUUM FULL of a managed Postgres (D169). */
+    case DbMaintenance = 'dbMaintenance';
+    /** `SessionCommand.skipCounts`: the Data tab's table list without waiting for row counts (D169). */
+    case SchemaCounts = 'schemaCounts';
     /** The `screenshot` task and `TaskCompletion.screenshot`: site preview pictures, announced on rootful Linux hosts with launchroom's firewall enforced (D166). */
     case Screenshot = 'screenshot';
+    /** `NodeState.storages`, `volumes[].storage`, `deleteVolumes[].storage`/`copy` and the storage tasks, announced with Docker 26 or newer and a readable mount table (D170). */
+    case Storage = 'storage';
+    /** `volumes[].claim`, `goneServers` and `Report.storage.storages[].claims`: servers that share a storage don't start the same data twice (D170). */
+    case StorageClaims = 'storageClaims';
+    /** `NodeState.storages[]` of kind `nfs`: network storage launchroomd checks, keeps apps away from and lets Docker mount (D170). */
+    case NetworkStorage = 'networkStorage';
+    /** `VolumeExportSpec.transfer.stream` and `VolumeImportSpec.stream`: files go from one server to another in pieces, through the dashboard (D170, docs/14 §13.5). */
+    case StreamTransfer = 'streamTransfer';
 }

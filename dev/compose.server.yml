@@ -30,6 +30,10 @@ services:
       # Extra system image pins (host config): `make caddy-image-pin` adds the
       # local launchroom-caddy build here.
       LR_SYSTEM_IMAGE_DIGESTS: ${LR_DEV_SYSTEM_IMAGE_DIGESTS:-}
+      # Disks for Storage (`make dev-disk`, D170). Empty: off. Set, the server
+      # only sees its loop disks and runs dockerd-guard. A released
+      # launchroomd ignores it.
+      LR_STORAGE_LOOP_DISKS: ${LR_DEV_STORAGE_LOOP_DISKS:-}
       # Dev never asks IP echo services (fake servers have no public address).
       LR_PUBLIC_IP_DETECT: "off"
       LR_CONTROL_PLANE_URL: http://dashboard:8000

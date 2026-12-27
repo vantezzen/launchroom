@@ -37,6 +37,7 @@ use App\Queries\CurrentEnvironmentSpec;
 use App\Services\Holds\Holds;
 use Tests\Support\Backups;
 use Tests\Support\Projects;
+use Tests\Support\Storages;
 use Tests\Support\VolumeServices;
 
 /*
@@ -446,4 +447,44 @@ test('the held apps wait with their deployments and their domains show the maint
     $generated = Domain::query()->where('service_instance_id', $app->id)->where('kind', DomainKind::Generated->value)->sole();
     $route = collect(Projects::domainRoutes($server))->first(static fn (array $route): bool => in_array($generated->hostname, $route['hosts'], true));
     expect($route)->toMatchArray(['maintenance' => true, 'upstreams' => []]);
+});
+
+test('the new version is next to the old one on its storage, and rolling back finds the old data there (D170)', function (): void {
+    [$team, $server, $db, $app] = dbuDatabase();
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner);
+    $this->actingAs($owner);
+    $features = $server->daemon_features;
+    Storages::enable($server);
+    $storage = Storages::ready($server, 'fast-disk');
+    $old = Volume::query()->where('service_instance_id', $db->id)->sole();
+    $old->forceFill(['storage_id' => $storage->id, 'docker_name' => Volume::freshDockerName(), 'size_bytes' => 5_000_000_000])->save();
+    $name = $old->dockerName();
+    $server->refresh()->forceFill(['daemon_features' => [...$features, DaemonFeature::Storage->value]])->save();
+
+    // No room for both versions: said on the card and refused.
+    Storages::seen($storage, $server, freeMb: 1_000);
+    $this->getJson(route('transfers.services.upgrade.show', $db))->assertJsonPath('refusal', fn (?string $text): bool => str_contains((string) $text, 'next to each other') && str_contains((string) $text, 'fast-disk'));
+    $this->postJson(route('transfers.services.upgrade.store', $db), ['version' => '17', 'confirmation' => 'db'])->assertStatus(422);
+    Storages::seen($storage, $server);
+
+    $run = dbuToCopy($server, $db, $app, '17');
+    $new = Volume::query()->whereKey($run->new_volume_id)->sole();
+    expect($new->storage_id)->toBe($storage->id);
+    $task = VolumeServices::lease($server, DaemonTaskType::DbImport);
+    VolumeServices::finish($server, $task, 'succeeded', ['dataImport' => ['mode' => 'import', 'empty' => false, 'tables' => 1, 'rows' => 5, 'databases' => 1, 'verified' => true, 'durationMs' => 100]]);
+
+    foreach (range(1, 3) as $ignored) {
+        dbuAdvance();
+        Projects::report($server);
+        Projects::report($server);
+    }
+
+    dbuAdvance();
+    expect($run->refresh()->status)->toBe(DatabaseUpgradeStatus::Succeeded);
+    $this->postJson(route('transfers.services.upgrade.rollback', $db), ['confirmation' => 'db'])->assertSuccessful();
+    dbuReportHeld($server, $app);
+    dbuAdvance();
+    $back = Volume::query()->where('public_id', $old->public_id)->sole();
+    expect($back->storage_id)->toBe($storage->id)->and($back->dockerName())->toBe($name);
 });

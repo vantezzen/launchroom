@@ -68,7 +68,7 @@ final readonly class AttemptRedeploy
 
             // A Bucket service whose files live at a provider runs nothing (D150).
             if ($instance->storedAtProvider() || $service->runsNothing()) {
-                return Refusal::on('service', 'Its files live at '.($instance->storage_provider ?? $service->backing?->provider)?->label().', so nothing of it runs on a server.');
+                return Refusal::on('service', 'Its files are stored at '.($instance->storage_provider ?? $service->backing?->provider)?->label().', so nothing of it runs on a server.');
             }
 
             if ($noCache && ! $service->kind->isBuilt()) {

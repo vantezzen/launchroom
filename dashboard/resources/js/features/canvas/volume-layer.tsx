@@ -66,9 +66,12 @@ function whereLine(volume: Volume): string {
         return 'Created with the next deploy';
     }
 
+    // The disk's name says more than its server's, which the service shows.
+    const place = volume.storage ?? volume.server;
+
     return volume.sizeBytes !== null
-        ? `${formatBytes(volume.sizeBytes)} on ${volume.server}`
-        : `On ${volume.server}`;
+        ? `${formatBytes(volume.sizeBytes)} on ${place}`
+        : `On ${place}`;
 }
 
 /**

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Data\Hibernation\ServerHibernationData;
 use App\Data\Ingress\EdgeIngressStatusData;
 use App\Data\Servers\EnrollmentData;
 use App\Data\Servers\ServerData;
 use App\Data\Servers\ServerDetailData;
+use App\Data\Servers\ServerPlacementData;
+use App\Enums\Permission;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\ServerTab;
@@ -18,6 +21,8 @@ use App\Models\Team;
 use App\Models\User;
 use App\Queries\Hibernation\HibernationSummary;
 use App\Queries\Metrics\HostSteal;
+use App\Queries\Storage\DataRescues;
+use App\Queries\Storage\StorageSuggestions;
 use App\Support\InstallCommands;
 use App\Support\Servers\HostRoleLimits;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,6 +51,7 @@ final readonly class ServerPages
         private ServerHardening $hardening,
         private HostSteal $steal,
         private ServerTests $serverTests,
+        private StorageSuggestions $storageSuggestions,
     ) {}
 
     /**
@@ -155,9 +161,14 @@ final readonly class ServerPages
             $props['ingressSwitch'] = $this->ingressSwitch->for($server, $user);
             // What takes the disk, and "Free space now" (G18).
             $props['disk'] = $server->status === ServerStatus::Revoked ? null : $this->disk->for($server, $gate->allows('update', $server));
+            // Services that fill up one of its disks, and where they could go (D170).
+            $props['storageSuggestions'] = Inertia::defer(fn (): array => $server->status === ServerStatus::Revoked ? [] : $this->storageSuggestions->forServer($server, $user), 'suggestions');
+            // Below the fold and the largest part of the page on a busy server:
+            // loaded after the first paint, so usage, health and the disk show first (D169).
+            $props['placement'] = Inertia::defer(fn (): ServerPlacementData => $this->workloads->for($server, $gate->allows('update', $server)), 'details');
             // Memory freed by hibernation, and a service that could hibernate (docs/24 §13.5).
-            $props['hibernation'] = $this->hibernation->forServer($server);
-            // Automatic security updates and fail2ban, in At a glance (D164).
+            $props['hibernation'] = Inertia::defer(fn (): ?ServerHibernationData => $this->hibernation->forServer($server), 'details');
+            // Automatic security updates and fail2ban, in Server summary (D164).
             $props['hardening'] = $this->hardening->for($server);
             // CPU other customers of the host take: a notice when sustained (D168).
             $props['steal'] = $server->status === ServerStatus::Revoked ? null : $this->steal->forServer($server);
@@ -165,10 +176,16 @@ final readonly class ServerPages
             $props['serverTest'] = $server->status === ServerStatus::Revoked ? null : $this->serverTests->for($server, $gate->allows('update', $server));
         }
 
-        if ($overview || $settings) {
+        if ($settings) {
             // Labels, preview/production flags, capacity and placed replicas (docs/02 §2).
             $props['placement'] = $this->workloads->for($server, $gate->allows('update', $server));
+        }
+
+        if ($overview || $settings) {
             // Contextual notes about the roles (docs/08 §14).
+            // What can run on another server with its data as it is (D170).
+            $props['rescues'] = $server->status->isDown() ? DataRescues::on($server) : [];
+            $props['canRescue'] = $user->hasTeamPermission($server->team_id, Permission::ManageServers) && $user->hasTeamPermission($server->team_id, Permission::ManageProjects);
             $props['roleHints'] = $this->roleHints->forServer($server);
             // "This server is small" when this is the team's only, small build server (docs/08 §14).
             $hint = $this->smallServer->for($user, $server->team);
@@ -181,7 +198,7 @@ final readonly class ServerPages
             // Peers with 24 h of measured link quality (docs/05 §2.1): the
             // heaviest query of the page, loaded after the first paint.
             $props['meshPeers'] = Inertia::defer(fn (): array => $this->mesh->peers($server), 'mesh');
-            // The team's servers it isn't linked to yet, named in At a glance (U36).
+            // The team's servers it isn't linked to yet, named in Server summary (U36).
             $props['meshUnconnected'] = Inertia::defer(fn (): array => $this->mesh->unconnected($server), 'mesh');
             // The installer once more (no join token): starts an offline
             // server again and narrows "too broad" access (U36).

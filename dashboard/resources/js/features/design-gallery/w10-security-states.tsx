@@ -9,7 +9,7 @@ import { SecurityHero } from '@/features/security/security-hero';
  * The Security page and a finding (U43, D125) with sample data: the hero
  * with "Your apps" and without anything to fix, the finding page's How to
  * fix for each kind of fix (Redeploy, a lockfile update with its command,
- * no fix yet, fixed), "Makes it riskier / safer", "Also in" collapsed and
+ * no fix yet, fixed), "Increases risk / Reduces risk", "Also in" collapsed and
  * open, and the firewall's watch mode copy. Buttons do nothing.
  */
 export const title = 'Security page and finding (W10)';
@@ -406,7 +406,7 @@ export default function W10SecurityStates() {
                     range="24h"
                 />
             </Labelled>
-            <Labelled label="Hero: nothing needs you">
+            <Labelled label="Hero: nothing needs attention">
                 <SecurityHero data={page([])} groups={[]} range="24h" />
             </Labelled>
             <Labelled label="Finding: an image service, How to fix with Redeploy">

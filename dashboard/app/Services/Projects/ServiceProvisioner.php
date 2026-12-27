@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Models\Volume;
 use App\Services\Buckets\BucketBackings;
 use App\Services\Domains\GeneratedDomains;
+use App\Services\Storage\StorageChoices;
 use App\Services\Variables\VariableStore;
 use App\Support\NextCache\NextCache;
 
@@ -51,16 +52,17 @@ final readonly class ServiceProvisioner
         private VariableStore $variables,
         private GeneratedDomains $domains,
         private BucketBackings $backings,
+        private StorageChoices $storageChoices,
     ) {}
 
-    public function provision(Service $service, Environment $environment, ?ServiceInstance $template = null, ?DeploySettings $deploy = null, ?User $actor = null): ServiceInstance
+    public function provision(Service $service, Environment $environment, ?ServiceInstance $template = null, ?DeploySettings $deploy = null, ?User $actor = null, ?string $storage = null): ServiceInstance
     {
         $environment->loadMissing('project');
         $project = $environment->project;
         $source = $service->source;
         $database = $source instanceof DatabaseSource ? $source : null;
         $driver = $database instanceof DatabaseSource ? $this->engines->for($database->engine) : null;
-        $storage = $source instanceof BucketSource ? $this->storage->for($source->engine) : null;
+        $bucket = $source instanceof BucketSource ? $this->storage->for($source->engine) : null;
 
         $deploy = $template->deploy ?? $deploy ?? match (true) {
             $driver instanceof DatabaseEngineDriver => new DeploySettings(
@@ -68,10 +70,10 @@ final readonly class ServiceProvisioner
                 startCommand: $this->engines->startCommand($database),
                 healthcheck: $driver->health(),
             ),
-            $storage instanceof StorageEngineDriver => new DeploySettings(
-                port: $storage->port(),
-                startCommand: $storage->args(),
-                healthcheck: $storage->health(),
+            $bucket instanceof StorageEngineDriver => new DeploySettings(
+                port: $bucket->port(),
+                startCommand: $bucket->args(),
+                healthcheck: $bucket->health(),
             ),
             $service->kind->requiresParent() => new DeploySettings(healthcheck: HealthcheckSettings::none()),
             default => new DeploySettings,
@@ -99,7 +101,7 @@ final readonly class ServiceProvisioner
 
         $managed = match (true) {
             $driver instanceof DatabaseEngineDriver => ['mount' => $driver->volumeMountPath($database->version), 'variables' => $driver->variables()],
-            $storage instanceof StorageEngineDriver => ['mount' => $storage->volumeMountPath(), 'variables' => $storage->variables()],
+            $bucket instanceof StorageEngineDriver => ['mount' => $bucket->volumeMountPath(), 'variables' => $bucket->variables()],
             default => null,
         };
 
@@ -108,6 +110,7 @@ final readonly class ServiceProvisioner
                 'team_id' => $service->team_id,
                 'service_instance_id' => $instance->id,
                 'mount_path' => $managed['mount'],
+                ...$this->storageChoices->columns($service->team_id, $storage, $service->kind),
             ]);
 
             $target = [VariableTargetRow::environment($environment->id)];
@@ -121,7 +124,7 @@ final readonly class ServiceProvisioner
 
         // A preview of an environment whose files live at a provider gets its
         // own bucket on the server, unless previews opted in (D150).
-        if ($storage instanceof StorageEngineDriver && $template instanceof ServiceInstance) {
+        if ($bucket instanceof StorageEngineDriver && $template instanceof ServiceInstance) {
             $this->backings->inherit($template, $instance, $environment, $actor);
         }
 

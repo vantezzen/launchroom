@@ -9,7 +9,7 @@ use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
 /**
- * PATCH /servers/{server}/appearance: "Looks like" and "Location"
+ * PATCH /servers/{server}/appearance: "Device type" and "Location"
  * (docs/design/direction.md §7.3). Only the keys present change. `device`
  * null goes back to the detected device; `location` null forgets the
  * stored location (suggestions come back). Confirming a suggestion is

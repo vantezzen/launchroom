@@ -228,7 +228,7 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                         }
                     >
                         <TimeRangeSelect<Mode>
-                            label="When it runs"
+                            label="Run mode"
                             value={data.mode}
                             onChange={(mode) => {
                                 if (!canUpdate) {
@@ -264,7 +264,7 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                             }
                         >
                             <TimeRangeSelect<Action>
-                                label="What each run does"
+                                label="Run type"
                                 value={data.action}
                                 onChange={(action) =>
                                     canUpdate && form.setData('action', action)

@@ -16,6 +16,7 @@ use App\Models\Backups\RestoreRun;
 use App\Models\Moves\ServerMoveItem;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataExportRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Volume;
@@ -104,7 +105,8 @@ final class StagedVolumes
             RestoreRun::query()->where('volume_id', $volume->id)->whereIn('status', RestoreRunStatus::nonTerminal())->exists() => 'A restore into this volume is running. Try again once it has finished.',
             DataImportRun::query()->where('volume_id', $volume->id)->whereIn('status', ImportRunStatus::nonTerminal())->exists() => 'An import into this volume is running. Try again once it has finished.',
             DataExportRun::query()->where('volume_id', $volume->id)->where('status', ExportRunStatus::Preparing->value)->exists() => 'A download of this volume is being prepared. Try again once it is ready.',
-            ServerMoveItem::query()->where('service_instance_id', $volume->service_instance_id)->where('kind', MoveItemKind::Files->value)->whereIn('status', $moving)->exists() => 'This service is moving to another server. Try again once the move has finished.',
+            ServerMoveItem::query()->where('service_instance_id', $volume->service_instance_id)->whereIn('kind', [MoveItemKind::Files->value, MoveItemKind::InPlace->value])->whereIn('status', $moving)->exists() => 'This service is moving to another server. Try again once the move has finished.',
+            StorageMove::openFor($volume->service_instance_id) instanceof StorageMove => 'The data of this service is moving to another storage. Try again once the move has finished.',
             default => null,
         };
     }

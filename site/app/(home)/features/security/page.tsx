@@ -72,7 +72,7 @@ export default function Page() {
                 >
                     A vulnerable package only raises an alert when its code can run in a public service and there is
                     something to do about it. Development dependencies, browser-only code and unreachable flaws are
-                    listed under Worth knowing and stay quiet.
+                    listed under Other findings and stay quiet.
                 </FeatureRow>
             </Section>
             <Section tone="frame" labelledBy="investigate-title">
@@ -139,7 +139,7 @@ export default function Page() {
                     ]}
                     more={{ href: '/docs/observability/alerts', text: 'Alerts' }}
                 >
-                    Blocked attacks and Worth knowing entries never notify. The message names the service, the package
+                    Blocked attacks and Other findings entries never notify. The message names the service, the package
                     and the fix, and what the investigation found.
                 </FeatureRow>
             </Section>

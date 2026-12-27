@@ -93,7 +93,7 @@ describe('backup fact', () => {
         });
     });
 
-    test('without backup storage the data is not protected yet', () => {
+    test('without a backup destination the data is not protected yet', () => {
         expect(backupFact(health('unconfigured'), null, now)).toMatchObject({
             state: 'warning',
             label: 'Not protected yet',

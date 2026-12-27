@@ -50,7 +50,7 @@ final readonly class RemoteAccessPanel
             }
 
             $reason = match (true) {
-                $volume->server_id === null => 'This volume is created with the next deploy. Deploy the service, then connect.',
+                ! $volume->isPlaced() => 'This volume is created with the next deploy. Deploy the service, then connect.',
                 ! $this->targets->volumeReplica($instance, $volume) instanceof Placement => ($volume->server->name ?? 'Its server').' doesn’t allow SFTP into volumes right now. Deploy the service, or update the server in Settings → Updates.',
                 default => null,
             };

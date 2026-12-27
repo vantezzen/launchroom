@@ -8,6 +8,7 @@ use App\Data\Holds\Hold;
 use App\Enums\HoldKind;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ImportRunStatus;
+use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Transfers\DataImportRun;
 use App\Services\Volumes\MountedVolumes;
@@ -65,7 +66,9 @@ final class ImportHolds implements HoldSource
      */
     public static function alsoServers(DataImportRun $run): array
     {
-        return $run->subject === DataSubject::Volume && $run->volume?->server_id !== null ? [$run->volume->server_id] : [];
+        $server = $run->subject === DataSubject::Volume ? $run->volume?->taskServer() : null;
+
+        return $server instanceof Server ? [$server->id] : [];
     }
 
     /**

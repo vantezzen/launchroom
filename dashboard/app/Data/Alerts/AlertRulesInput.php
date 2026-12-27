@@ -9,7 +9,7 @@ use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Data;
 
 /**
- * Settings → Notifications "What we tell you about".
+ * Settings → Notifications "Alert rules".
  */
 final class AlertRulesInput extends Data
 {

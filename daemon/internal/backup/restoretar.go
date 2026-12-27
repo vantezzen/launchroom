@@ -20,14 +20,14 @@ var errUnsafeArchive = errors.New("backup: the snapshot contains entries that ar
 //   - regular files, directories and symlinks are kept; hard links only to
 //     an earlier regular file of the archive; FIFOs are skipped; device
 //     nodes and every other type refuse the restore;
-//   - setuid/setgid bits are cleared, extended attributes (file
-//     capabilities, ACLs, SELinux labels) and owner names are dropped.
+//   - setuid/setgid bits are cleared, file capabilities, ACLs, SELinux
+//     labels and owner names are dropped; user.* attributes go to keep.
 //
 // Numeric owners are kept: database engines refuse a data directory that is
 // not owned by their own UID (Postgres, MySQL), and a file owned by another
 // UID grants nothing without CAP_CHOWN/CAP_FOWNER. Whatever follows the
 // archive's end marker is read and discarded so the producer never blocks.
-func sanitizeVolumeTar(dst io.Writer, src io.Reader) error {
+func sanitizeVolumeTar(dst io.Writer, src io.Reader, keep *attributeCollector) error {
 	tr := tar.NewReader(src)
 	tw := tar.NewWriter(dst)
 	files := map[string]bool{}
@@ -68,6 +68,9 @@ func sanitizeVolumeTar(dst io.Writer, src io.Reader) error {
 			continue
 		default:
 			return fmt.Errorf("%w: %q has type %q (device nodes and special files are refused)", errUnsafeArchive, hdr.Name, string(hdr.Typeflag))
+		}
+		if out.Typeflag == tar.TypeReg || out.Typeflag == tar.TypeDir {
+			keep.take(inVolume(name), &tar.Header{Typeflag: out.Typeflag, PAXRecords: hdr.PAXRecords})
 		}
 		if err := tw.WriteHeader(out); err != nil {
 			return fmt.Errorf("backup: writing the volume: %w", err)

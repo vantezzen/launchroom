@@ -52,6 +52,10 @@ final class Grammar
 
     public const string DATABASE_IDENT_BODY = '[A-Za-z0-9_]{1,63}';
 
+    public const string DEVICE_NUMBER = '/^[0-9]{1,4}:[0-9]{1,7}$/D';
+
+    public const string DEVICE_NUMBER_BODY = '[0-9]{1,4}:[0-9]{1,7}';
+
     public const string ED25519_KEY = '/^ed25519:[A-Za-z0-9+\\/]{43}=$/D';
 
     public const string ED25519_KEY_BODY = 'ed25519:[A-Za-z0-9+/]{43}=';
@@ -67,6 +71,14 @@ final class Grammar
     public const string FACT_TEXT = '/^[^\\x00-\\x1f\\x7f]{1,128}$/Du';
 
     public const string FACT_TEXT_BODY = '[^\\x00-\\x1f\\x7f]{1,128}';
+
+    public const string FILESYSTEM_TYPE = '/^[a-z0-9][a-z0-9._-]{0,31}$/D';
+
+    public const string FILESYSTEM_TYPE_BODY = '[a-z0-9][a-z0-9._-]{0,31}';
+
+    public const string FILESYSTEM_UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
+
+    public const string FILESYSTEM_UUID_BODY = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
     public const string FOREIGN_OBJECT_NAME = '/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/D';
 
@@ -115,6 +127,14 @@ final class Grammar
     public const string LABEL = '/^[A-Za-z0-9._-]{1,128}$/D';
 
     public const string LABEL_BODY = '[A-Za-z0-9._-]{1,128}';
+
+    public const string NFS_EXPORT_PATH = '/^(?:\\/|(?:\\/[A-Za-z0-9._-]+)+)$/D';
+
+    public const string NFS_EXPORT_PATH_BODY = '(?:/|(?:/[A-Za-z0-9._-]+)+)';
+
+    public const string NFS_HOST = '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|[0-9a-f]*:[0-9a-f:]+)$/D';
+
+    public const string NFS_HOST_BODY = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|[0-9a-f]*:[0-9a-f:]+)';
 
     public const string NPM_PACKAGE = '/^(?:@[a-z0-9][a-z0-9._-]{0,100}\\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/D';
 
@@ -229,6 +249,14 @@ final class Grammar
     public const string X25519_KEY_BODY = 'x25519:[A-Za-z0-9+/]{43}=';
 
     public const array FORBIDDEN_MOUNT_TARGETS = ['/proc', '/sys', '/dev', '/var/run/docker.sock', '/run/docker.sock'];
+
+    public const array FORBIDDEN_STORAGE_MOUNTS = ['/boot', '/dev', '/etc', '/home', '/proc', '/root', '/run', '/sys', '/usr', '/var'];
+
+    public const array REFUSED_STORAGE_ADDRESSES = ['0.0.0.0/8', '127.0.0.0/8', '::/128', '::1/128', '169.254.0.0/16', '168.63.129.16/32', 'fe80::/10', 'fec0::/10', 'fd00:ec2::254/128', '224.0.0.0/4', '240.0.0.0/4', '192.0.0.0/24', 'ff00::/8', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32'];
+
+    public const array MESH_STORAGE_ADDRESSES = ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'];
+
+    public const array PRIVATE_STORAGE_ADDRESSES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'];
 
     public const string API_VERSION = 'launchroom.vantezzen.io/v1';
 

@@ -6,6 +6,7 @@ namespace App\Models\Backups;
 
 use App\Data\Backups\BackupVerificationCheckData;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\FileDetailsMissing;
 use App\Enums\Backups\VerificationReason;
 use App\Enums\Backups\VerificationStatus;
 use App\Enums\Contracts\HasTransitionTable;
@@ -44,6 +45,7 @@ use Spatie\LaravelData\DataCollection;
  * @property int|null $bytes
  * @property Carbon|null $restored_to
  * @property int|null $duration_ms
+ * @property FileDetailsMissing|null $details_missing why its files came without their extended attributes
  * @property string|null $error
  * @property int|null $daemon_task_id
  * @property int|null $server_id
@@ -151,6 +153,7 @@ final class BackupVerification extends Model
             'subject' => BackupSubject::class,
             'reason' => VerificationReason::class,
             'status' => VerificationStatus::class,
+            'details_missing' => FileDetailsMissing::class,
             'checks' => DataCollection::class.':'.BackupVerificationCheckData::class.',default',
             'tables' => 'integer',
             'rows' => 'integer',

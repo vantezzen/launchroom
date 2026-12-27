@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
+	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
 type hostReading struct {
 	cpuPct, stealPct, iowaitPct, load1     *float64
 	buildCPU                               *float64
+	components                             map[state.SystemComponent]*componentReading
 	memUsed, memTotal, diskUsed, diskTotal *float64
 	rxBps, txBps                           *float64
 }

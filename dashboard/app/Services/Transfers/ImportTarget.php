@@ -120,13 +120,13 @@ final readonly class ImportTarget
             throw DomainRuleViolation::on('volume', 'Pick one of this service’s volumes.');
         }
 
-        $volume->loadMissing('server');
+        $server = $volume->taskServer();
 
-        if (! $volume->server instanceof Server) {
+        if (! $server instanceof Server) {
             throw DomainRuleViolation::on('volume', 'This volume is created on the next deploy. Deploy the service first.');
         }
 
-        return Refusal::orThrow($this->serverRefusal($volume->server, $doing) ?? $volume);
+        return Refusal::orThrow($this->serverRefusal($server, $doing) ?? $volume);
     }
 
     /**
@@ -147,8 +147,8 @@ final readonly class ImportTarget
 
         if ($this->subject === DataSubject::Volume) {
             foreach ($this->instance->volumes as $volume) {
-                $volume->loadMissing('server');
-                $refusal = $volume->server instanceof Server ? $this->serverRefusal($volume->server, 'import data') : null;
+                $server = $volume->taskServer();
+                $refusal = $server instanceof Server ? $this->serverRefusal($server, 'import data') : null;
 
                 if ($refusal instanceof Refusal) {
                     return $refusal->message;

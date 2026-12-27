@@ -84,6 +84,7 @@ final class ProjectShell
                 connect: Gate::allows('create', [Connection::class, $project]),
                 deploy: $current instanceof Environment && Gate::allows('deploy', $current),
                 console: Gate::allows('viewAny', [InteractiveSession::class, $project, InteractiveSessionKind::Console]),
+                moveData: Gate::allows('moveData', $project),
             ),
         ];
     }

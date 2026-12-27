@@ -11,7 +11,14 @@ use Spatie\LaravelData\Data;
  */
 final class ServerMoveOptionsData extends Data
 {
+    /**
+     * @param  list<string>  $bring
+     */
     public function __construct(
         public bool $backupFirst = false,
+        /** Images that don't name their processors move anyway. */
+        public bool $acceptImages = false,
+        /** Disks that are attached to the target instead of copied, by public id (D170). */
+        public array $bring = [],
     ) {}
 }

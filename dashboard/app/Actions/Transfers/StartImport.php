@@ -12,7 +12,9 @@ use App\Data\Services\DatabaseSource;
 use App\Data\Transfers\Inputs\StartImportInput;
 use App\Enums\AuditAction;
 use App\Enums\Backups\BackupReason;
+use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreRunStatus;
+use App\Enums\Storage\StoragePlanPurpose;
 use App\Enums\Transfers\DataSubject;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Enums\Transfers\TransferPurpose;
@@ -22,11 +24,14 @@ use App\Models\Backups\RestoreRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Storage\StorageMove;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\Transfers\DataImportRun;
 use App\Models\Transfers\DataTransfer;
 use App\Models\User;
 use App\Models\Volume;
+use App\Services\Storage\DataSizes;
+use App\Services\Storage\IncomingData;
 use App\Services\Transfers\FileSniffer;
 use App\Services\Transfers\ImportTarget;
 use App\Services\Transfers\SniffResult;
@@ -52,6 +57,7 @@ final readonly class StartImport
         private TransferRuns $runs,
         private RecordAuditEvent $audit,
         private AdvanceImports $advance,
+        private IncomingData $incoming,
     ) {}
 
     public function handle(ServiceInstance $instance, StartImportInput $input, User $user, AuditActor $actor): DataImportRun
@@ -93,7 +99,7 @@ final readonly class StartImport
                 throw DomainRuleViolation::on('volume', 'This archive was uploaded for another volume.');
             }
 
-            $server = $volume->server;
+            $server = $volume->taskServer();
         } else {
             $placement = $target->placement();
             $server = $placement->server;
@@ -113,6 +119,21 @@ final readonly class StartImport
         $run = DB::transaction(function () use ($instance, $input, $user, $actor, $target, $transfer, $volume, $server, $sealed, $taskId, $label): DataImportRun {
             ServiceInstance::query()->whereKey($instance->id)->lockForUpdate()->first();
             $this->assertIdle($instance);
+            $into = $volume ?? $instance->volumes()->orderBy('id')->first();
+
+            if ($transfer instanceof DataTransfer && $into instanceof Volume) {
+                $full = $this->incoming->refusal(
+                    $instance,
+                    $into,
+                    DataSizes::snapshot($volume instanceof Volume ? BackupSubject::Volume : BackupSubject::Database, $transfer->size_bytes),
+                    StoragePlanPurpose::Import,
+                    replaces: $input->replace,
+                );
+
+                if ($full !== null) {
+                    throw DomainRuleViolation::on('transfer', $full);
+                }
+            }
 
             $safety = $volume instanceof Volume || $input->replace ? $this->safety->handle($instance, BackupReason::PreRestore, $user, $actor, $volume)->first() : null;
             $run = $this->runs->import(
@@ -207,6 +228,12 @@ final readonly class StartImport
 
     private function assertIdle(ServiceInstance $instance): void
     {
+        $moving = StorageMove::blocks($instance->id, 'Import');
+
+        if ($moving !== null) {
+            throw DomainRuleViolation::conflict($moving);
+        }
+
         $importing = DataImportRun::query()
             ->where('service_instance_id', $instance->id)
             ->whereIn('status', ImportRunStatus::nonTerminal())

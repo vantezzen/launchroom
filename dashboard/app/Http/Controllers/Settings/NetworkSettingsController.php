@@ -16,6 +16,7 @@ use App\Queries\IngressSettingsView;
 use App\Queries\ServerMesh;
 use App\Queries\ServerTopology;
 use App\Services\Mesh\MeshPolicy;
+use App\Services\Storage\NetworkStorages;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -42,6 +43,8 @@ final class NetworkSettingsController extends Controller
 
         return Inertia::render('settings/network', [
             'mesh' => $mesh->overview($user),
+            // An address of the same range stops working there (D170). Of every team: the network is the installation's.
+            'losesStorage' => NetworkStorages::lostInPrivateNetwork(),
             'members' => $servers->map(fn (Server $server): NetworkMemberData => new NetworkMemberData(
                 $server->public_id,
                 $server->name,
@@ -50,7 +53,7 @@ final class NetworkSettingsController extends Controller
                 $mesh->summary($server, $controlPlaneIp),
                 DeviceData::fromServer($server)->kind,
             ))->values()->all(),
-            // Path and round trip per pair, for "On the network" (docs/08 §14).
+            // Path and round trip per pair, for "Connected servers" (docs/08 §14).
             'meshLinks' => $topology->links($servers),
             // For "bring your own Tailscale": the ACL the built-in mesh uses.
             'recommendedPolicy' => (string) json_encode(MeshPolicy::document('autogroup:admin'), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),

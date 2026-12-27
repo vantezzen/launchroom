@@ -45,14 +45,14 @@ func TestParallelJobs(t *testing.T) {
 func TestStageRoom(t *testing.T) {
 	free := int64(5 << 30)
 	e := New(Options{StageFree: func() (int64, bool) { return free, true }})
-	if why := e.stageRoom(2 << 30); why != "" {
+	if why := e.stageRoom("", 2<<30); why != "" {
 		t.Errorf("2 GiB in 5 GiB free refused: %s", why)
 	}
-	if why := e.stageRoom(free - transfer.DiskMargin + 1); !strings.Contains(why, "must stay free") {
+	if why := e.stageRoom("", free-transfer.DiskMargin+1); !strings.Contains(why, "must stay free") {
 		t.Errorf("a dump that leaves less than the margin: %q", why)
 	}
 	unknown := New(Options{StageFree: func() (int64, bool) { return 0, false }})
-	if why := unknown.stageRoom(100 << 30); why != "" {
+	if why := unknown.stageRoom("", 100<<30); why != "" {
 		t.Errorf("unknown free space refused: %s", why)
 	}
 }

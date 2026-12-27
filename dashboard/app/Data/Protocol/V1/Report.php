@@ -84,6 +84,8 @@ final class Report extends Data
         public array|null|Optional $staticSites = new Optional,
         /** The sync state of every bucket mirror of the current NodeState (D160), recorded by App\Actions\Buckets\RecordBucketMirrors. */
         public array|null|Optional $bucketMirrors = new Optional,
+        /** The server's storages, disks and network shares (D170). */
+        public StorageReport|null|Optional $storage = new Optional,
     ) {}
 
     /**

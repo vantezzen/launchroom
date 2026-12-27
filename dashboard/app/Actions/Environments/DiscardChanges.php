@@ -336,7 +336,7 @@ final class DiscardChanges
 
         if ($kind === ChangeKind::Added) {
             // Never delete a volume that may hold data.
-            if ($volume !== null && $volume->server_id === null) {
+            if ($volume !== null && ! $volume->isPlaced()) {
                 $volume->delete();
             }
 

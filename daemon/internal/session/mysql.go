@@ -152,7 +152,7 @@ func (m *mysql) query(ctx context.Context, statement string, allowWrites bool) *
 // query reads them fresh first; MariaDB has no such cache.
 const mysqlSchemaSQL = "SELECT table_name AS name, table_type AS kind, table_rows AS est, data_length AS size FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name LIMIT 2000"
 
-func (m *mysql) schema(ctx context.Context) *Result {
+func (m *mysql) schema(ctx context.Context, counts bool) *Result {
 	var r *Result
 	if !m.mariadb {
 		r = m.exec(ctx, "SET SESSION information_schema_stats_expiry = 0; "+mysqlSchemaSQL, true)
@@ -168,7 +168,7 @@ func (m *mysql) schema(ctx context.Context) *Result {
 		engine = state.EngineMariaDB
 	}
 	info, targets := mysqlSchemaInfo(r, m.db, engine)
-	if picked := pickCounts(targets); len(picked) > 0 {
+	if picked := pickCounts(targets); counts && len(picked) > 0 {
 		limit := "SET SESSION max_execution_time = " + strconv.Itoa(countTimeoutMs) + "; "
 		if m.mariadb {
 			limit = "SET SESSION max_statement_time = " + strconv.Itoa(countTimeoutMs/1000) + "; "

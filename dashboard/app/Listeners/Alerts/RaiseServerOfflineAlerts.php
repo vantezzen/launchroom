@@ -7,10 +7,13 @@ namespace App\Listeners\Alerts;
 use App\Actions\Alerts\RaiseAlert;
 use App\Actions\Alerts\ResolveAlert;
 use App\Data\Alerts\AlertSignal;
+use App\Data\Storage\DataRescueData;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\RescueKind;
 use App\Events\ServerStatusChanged;
 use App\Models\Server;
+use App\Queries\Storage\DataRescues;
 use App\Support\Links;
 use Throwable;
 
@@ -46,15 +49,26 @@ final readonly class RaiseServerOfflineAlerts
     private function summary(Server $server): string
     {
         $rejection = $server->last_rejection;
-        $base = 'It has not been in touch for 5 minutes. Apps with replicas on other servers keep serving.';
+        $base = 'It has not been in touch for 5 minutes. Apps with replicas on other servers keep serving.'.$this->rescues($server);
 
         if ($rejection === null || ! $rejection->current($server->last_report_at)) {
-            return $base.' The server page lists what to check.';
+            return mb_substr($base, 0, 900).' The server page lists what to check.';
         }
 
         $why = $rejection->explain();
 
         return mb_substr("{$base} {$why['title']}. {$why['detail']}", 0, 1000);
+    }
+
+    /** Services whose data another server can use, before anyone reaches for a backup (D170). */
+    private function rescues(Server $server): string
+    {
+        $lines = array_map(static fn (DataRescueData $rescue): string => match ($rescue->kind) {
+            RescueKind::Service => ' The data of '.implode(', ', $rescue->services)." is still on {$rescue->storage}: start it on another server from the server page.",
+            RescueKind::Disk => ' The data of '.implode(', ', $rescue->services)." is on the disk {$rescue->storage}, which you can move to another server.",
+        }, array_slice(DataRescues::on($server), 0, 3));
+
+        return implode('', $lines);
     }
 
     private function apply(ServerStatusChanged $event): void

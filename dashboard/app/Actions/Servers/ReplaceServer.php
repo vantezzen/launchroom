@@ -5,22 +5,17 @@ declare(strict_types=1);
 namespace App\Actions\Servers;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Moves\AdvanceServerMoves;
+use App\Actions\Moves\OpenHandover;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Instance\RecoveryStateData;
 use App\Data\Servers\ReplacedServiceData;
 use App\Enums\AuditAction;
-use App\Enums\Backups\BackupSubject;
-use App\Enums\Backups\RestoreMode;
-use App\Enums\Backups\RestoreRunStatus;
-use App\Enums\ReplacedServiceKind;
-use App\Enums\ReplacedServiceStatus;
 use App\Enums\ServerReplacementStatus;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Exceptions\DomainRuleViolation;
-use App\Models\Backups\BackupDestination;
-use App\Models\Backups\RestoreRun;
 use App\Models\InstanceSettings;
 use App\Models\Placement;
 use App\Models\Server;
@@ -28,6 +23,8 @@ use App\Models\ServerReplacement;
 use App\Models\User;
 use App\Models\Volume;
 use App\Queries\ServerReplacementPlan;
+use App\Services\Servers\ReplacementRestores;
+use App\Services\Storage\StorageStep;
 use App\Support\Refusal;
 use Illuminate\Support\Facades\DB;
 
@@ -60,12 +57,18 @@ final readonly class ReplaceServer
         private RetireServer $retire,
         private RecordAuditEvent $audit,
         private AdvanceServerReplacements $advance,
+        private ReplacementRestores $restores,
+        private OpenHandover $handover,
+        private AdvanceServerMoves $moves,
     ) {}
 
     /**
      * @param  list<string>  $restore  public ids of the stateful service instances to restore from their latest backup
+     * @param  array<string, string>  $places  where each volume goes (its public id => a choice of {@see StorageStep})
+     * @param  bool  $confirmed  agreed to the storage plan's warnings
+     * @param  bool  $sourceOff  $user said that $old is off, or its disks detached from it
      */
-    public function handle(Server $old, Server $new, array $restore, ?User $user, AuditActor $actor, bool $recovery = false): ServerReplacement
+    public function handle(Server $old, Server $new, array $restore, ?User $user, AuditActor $actor, bool $recovery = false, array $places = [], bool $confirmed = false, bool $sourceOff = false): ServerReplacement
     {
         if ($old->team_id !== $new->team_id || $old->id === $new->id) {
             throw DomainRuleViolation::on('replacement', 'Pick another server of the same team as the replacement.');
@@ -84,10 +87,10 @@ final readonly class ReplaceServer
         }
 
         if (! $recovery && $old->is_control_plane) {
-            throw DomainRuleViolation::on('server', 'The control-plane server is replaced from recovery mode, after restoring the control plane with `install.sh --restore` on a new server.');
+            throw DomainRuleViolation::on('server', 'The dashboard’s server is replaced from recovery mode, after restoring launchroom with `install.sh --restore` on a new server.');
         }
 
-        $replacement = DB::transaction(function () use ($old, $new, $restore, $user, $actor, $recovery): ServerReplacement {
+        $replacement = DB::transaction(function () use ($old, $new, $restore, $user, $actor, $recovery, $places, $confirmed, $sourceOff): ServerReplacement {
             $old = Server::query()->whereKey($old->id)->lockForUpdate()->firstOrFail();
             $new = Server::query()->whereKey($new->id)->lockForUpdate()->firstOrFail();
 
@@ -96,12 +99,16 @@ final readonly class ReplaceServer
             }
 
             $plan = $this->plan->for($old);
+            $step = $this->restores->storage($old, $new, $plan, $restore, $places, $confirmed);
             $new->forceFill(['is_control_plane' => $new->is_control_plane || $old->is_control_plane])->save();
             // Its services run on the replacement from now on: volumes move
             // (restored from backups below, empty otherwise), placements go.
-            Volume::query()->where('server_id', $old->id)->update(['server_id' => $new->id]);
+            // Data on an extra disk isn't on the replacement: only its record
+            // gets a new place there, the storage stays with the old server.
+            $this->restores->point($old, $new, $step);
+            Volume::query()->where('server_id', $old->id)->whereNull('storage_id')->whereNotIn('service_instance_id', array_keys($step->later))->update(['server_id' => $new->id]);
             Placement::query()->where('server_id', $old->id)->delete();
-            Refusal::orThrow($this->retire->handle($old, $new, $actor));
+            Refusal::orThrow($this->retire->handle($old, $new, $actor, array_keys($step->later)));
 
             $replacement = ServerReplacement::query()->create([
                 'team_id' => $old->team_id,
@@ -112,56 +119,13 @@ final readonly class ReplaceServer
                 'services' => [],
             ]);
 
-            $services = [];
-
-            foreach ($plan as $entry) {
-                $instance = $entry['instance'];
-                $backup = $entry['restore'];
-                $runs = [];
-                $restoreInfo = null;
-
-                if ($backup !== null && in_array($instance->public_id, $restore, true)) {
-                    $destination = BackupDestination::forService($instance);
-
-                    if ($destination instanceof BackupDestination) {
-                        $targets = $backup['subject'] === BackupSubject::Volume ? $backup['volumes'] : [0 => $backup['snapshot']];
-
-                        foreach ($targets as $volumeId => $snapshot) {
-                            $run = new RestoreRun([
-                                'team_id' => $instance->team_id,
-                                'destination_id' => $destination->id,
-                                'snapshot_id' => $snapshot,
-                                'source_service_instance_id' => $instance->id,
-                                'target_service_instance_id' => $instance->id,
-                                'mode' => RestoreMode::InPlace,
-                                'subject' => $backup['subject'],
-                                'volume_id' => $volumeId === 0 ? null : $volumeId,
-                                'server_replacement_id' => $replacement->id,
-                                'actor_id' => $user?->id,
-                            ]);
-                            $run->status = RestoreRunStatus::WaitingForTarget;
-                            $run->save();
-                            $runs[] = $run->public_id;
-                        }
-
-                        $restoreInfo = ['snapshot' => substr($backup['snapshot'], 0, 8), 'takenAt' => $backup['takenAt']?->toIso8601String()];
-                    }
-                }
-
-                $services[] = new ReplacedServiceData(
-                    instance: $instance->public_id,
-                    service: $instance->service->public_id,
-                    name: "{$instance->service->name} ({$instance->environment->project->name} / {$instance->environment->name})",
-                    kind: $entry['stateful'] ? ReplacedServiceKind::Stateful : ReplacedServiceKind::Stateless,
-                    restore: $restoreInfo,
-                    restoreRuns: $runs,
-                    deployment: null,
-                    status: ReplacedServiceStatus::Pending,
-                    message: $entry['stateful'] && $runs === [] ? ($entry['reason'] ?? 'Not restored: it starts empty.') : null,
-                );
-            }
-
+            $services = $this->restores->services($replacement, $plan, $restore, $step, $user);
             $replacement->forceFill(['services' => $services])->save();
+
+            // Disks attached to the new server bring their services along.
+            foreach ($step->bring as $disk) {
+                $this->handover->handle($disk, $new, false, $sourceOff, $user, $actor);
+            }
 
             if ($recovery) {
                 $settings = InstanceSettings::current();
@@ -190,6 +154,7 @@ final readonly class ReplaceServer
 
         // Stateful services first (restores start as soon as they run).
         $this->advance->handle($replacement->id);
+        $this->moves->handle();
 
         return $replacement->refresh();
     }

@@ -57,6 +57,8 @@ launchroomd samples every server and every container once a minute:
 - **Per service**: CPU (in cores) and memory. Filtered to one service, the charts draw one line per replica when it runs several.
 - **Per server**: CPU, memory and disk usage in percent, and network received and sent.
 
+**Services** on a server's page lists every service by name and launchroom's own parts, sorted by CPU or memory. **Web traffic** is Caddy, which answers the requests to your domains and uses more CPU when traffic rises. The last rows are CPU your provider gave to other customers and everything launchroom didn't start, so the list adds up to the total above it. CPU is shown in cores and as a share of the server: 1.6 cores on a server with four are 40%.
+
 The servers overview shows system load across all your servers. Each server page shows its own charts and the services running on it. See [Servers](/docs/servers/add-a-server) for the server page itself.
 
 ## The Resources view

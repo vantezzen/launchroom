@@ -151,7 +151,7 @@ launchroom reads Dokploy through its API with an API key. See [Import from anoth
 
 Keep the key's rate limit off. A key generated on the **API/CLI** page has none. A key created through Dokploy's own API (`user.createApiKey`) is limited to 10 requests a day unless you pass `rateLimitEnabled: false`, and Dokploy then rejects it partway through the import as if it were wrong. launchroom tells you when this happens: generate a key on the **API/CLI** page and connect again.
 
-### What launchroom reads
+### Data read from the server [#what-launchroom-reads]
 
 - Apps from git or an image, with their build settings, domains, mounts and scheduled jobs.
 - Compose stacks written in Dokploy, with their `.env`. A stack whose file lives in git and a Swarm stack are listed as not importable.
@@ -167,8 +167,8 @@ launchroom copies a database's data from your launchroom server, so the database
 
 - **A database with an external port** is copied directly through that port. To give one an external port, open the database in Dokploy, set an external port under **External credentials** and save. Make sure your firewall lets your launchroom server reach it.
 - **A database without an external port** is copied from the newest dump in its S3 backup destination, when it has one. The review notes the time of that dump. Encrypted destinations are skipped.
-- **A database with neither** shows up under **Needs you**: open it as above and choose **Check again** (launchroom reads Dokploy once more and finds the port), upload a dump instead, or start it empty. A staging database with neither starts empty.
-- **A database inside a Compose stack** shows up under **Needs you**: upload a dump of it from the run page, or start it empty.
+- **A database with neither** shows up under **Needs input**: open it as above and choose **Check again** (launchroom reads Dokploy once more and finds the port), upload a dump instead, or start it empty. A staging database with neither starts empty.
+- **A database inside a Compose stack** shows up under **Needs input**: upload a dump of it from the run page, or start it empty.
 
 MySQL and MariaDB databases are copied as the root user, so every logical database on the server comes along. Redis databases start empty.
 
@@ -201,7 +201,7 @@ Without **read:sensitive**, Coolify leaves out variable values, database passwor
 
 ### Variables
 
-- **Locked variables** never come back through Coolify's API, also with **read:sensitive**. launchroom lists each one under **Needs you** and asks you to paste its value.
+- **Locked variables** never come back through Coolify's API, also with **read:sensitive**. launchroom lists each one under **Needs input** and asks you to paste its value.
 - Project and environment shared variables become shared variables in launchroom. Team and server shared variables are copied as values, with a warning.
 - In Compose services, `SERVICE_FQDN_*` and `SERVICE_URL_*` are replaced by the imported domains. Generated passwords (`SERVICE_PASSWORD_*` and similar) are kept, so they still match the data.
 
@@ -211,9 +211,9 @@ Basic auth, custom Docker run options, GPUs and post-deployment commands are lis
 
 - **A public database** is copied directly through its public port. To make a database public, open it in Coolify, turn on **Make it publicly available** and save. Make sure your firewall lets your launchroom server reach it.
 - **A database that isn't public** is copied from its newest successful backup uploaded to S3, when it has one. The review notes the time of that backup.
-- **A database with neither** shows up under **Needs you**: make it public as above and choose **Check again**, upload a dump instead, or start it empty. A staging database with neither starts empty.
+- **A database with neither** shows up under **Needs input**: make it public as above and choose **Check again**, upload a dump instead, or start it empty. A staging database with neither starts empty.
 
-Databases defined inside a Compose service show up under **Needs you**: upload a dump of one from the run page, or start it empty. KeyDB, Dragonfly and ClickHouse databases start empty. Turn **Make it publicly available** off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
+Databases defined inside a Compose service show up under **Needs input**: upload a dump of one from the run page, or start it empty. KeyDB, Dragonfly and ClickHouse databases start empty. Turn **Make it publicly available** off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
 
 ### Afterwards
 
@@ -240,7 +240,7 @@ Railway limits how many API requests a token makes per hour (100 on the free pla
 - References between services, such as `${{Postgres.DATABASE_URL}}` or `${{shared.API_KEY}}`, become launchroom [references](/docs/projects/variables#references) to the imported service or shared variable.
 - `RAILWAY_*` variables are dropped. launchroom sets its own.
 - A reference with no launchroom counterpart, such as the TCP proxy variables, keeps the value Railway shows, with a warning.
-- **Sealed variables** never come back through Railway's API. launchroom lists each one under **Needs you** and asks you to paste its value.
+- **Sealed variables** never come back through Railway's API. launchroom lists each one under **Needs input** and asks you to paste its value.
 
 ### Services and environments
 
@@ -254,7 +254,7 @@ Railway limits how many API requests a token makes per hour (100 on the free pla
 PostgreSQL (including PostGIS and pgvector), MySQL, MariaDB and MongoDB are copied. Redis, Valkey and ClickHouse start empty.
 
 - **A database with public networking** is copied directly through its TCP proxy. To turn it on, open the database service in Railway and turn on public networking (TCP proxy) under **Settings → Networking**.
-- **A database without public networking** shows up under **Needs you**: turn it on as above and choose **Check again** (launchroom reads Railway once more and finds the proxy address), upload a dump instead, or start it empty.
+- **A database without public networking** shows up under **Needs input**: turn it on as above and choose **Check again** (launchroom reads Railway once more and finds the proxy address), upload a dump instead, or start it empty.
 
 Turn public networking off again once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
 
@@ -298,9 +298,9 @@ To import only the apps of one Heroku team, enter the team's name under **Team**
 - **Review apps** aren't copied. The pipeline's review app config vars become preview values of the production app. Turn [previews](/docs/projects/previews) on in the project's preview settings.
 - **Domains.** Custom domains are kept. `*.herokuapp.com` addresses are dropped.
 
-### What needs you
+### Questions to answer [#what-needs-you]
 
-- **The repository.** Heroku's API doesn't say which repository an app deploys from. When GitHub built its newest release, launchroom finds the repository from that build. Otherwise **Needs you** asks you to pick it from your git connections, and launchroom reads its files right after.
+- **The repository.** Heroku's API doesn't say which repository an app deploys from. When GitHub built its newest release, launchroom finds the repository from that build. Otherwise **Needs input** asks you to pick it from your git connections, and launchroom reads its files right after.
 - **Heroku Scheduler.** Heroku has no API for Scheduler jobs. When an app has Heroku Scheduler and a process type scaled to 0, launchroom takes that process as a scheduled job and asks for its schedule, with the command filled in: enter five cron fields in UTC, or keep the job on Heroku. Otherwise the review asks you to add the jobs as [cron jobs](/docs/projects/cron-jobs) after the import.
 - **A database in a Private Space or Shield.** These don't accept connections from outside Heroku. Capture a backup, then paste the link Heroku prints for it into the question, and your server downloads the backup from there:
 
@@ -365,9 +365,9 @@ Vercel's databases live at Marketplace providers. launchroom finds Postgres data
 - Upstash Redis starts empty, like every Redis. Its REST variables are kept, with a note.
 - If you turned on IP allow rules at the provider, allow your launchroom server's public IP until the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
 
-### What needs you
+### Questions to answer [#what-needs-you-1]
 
-- **Sensitive values.** Vercel never hands out Sensitive (Secret) values. launchroom lists each one under **Needs you** and asks you to paste it, or leave it empty.
+- **Sensitive values.** Vercel never hands out Sensitive (Secret) values. launchroom lists each one under **Needs input** and asks you to paste it, or leave it empty.
 - **A database whose connection string is Sensitive.** launchroom can't read it. Make a dump at the database's provider with `pg_dump` and upload it on the run page, or start it empty.
 
 ### What can't be imported
@@ -412,9 +412,9 @@ To import only one team, enter its slug under **Team**. Leave it empty to read e
 - **Postgres at Neon, Supabase and other providers** is found through the site's variables and copied directly by its connection URL, as for [Vercel](#vercel-database-data).
 - Redis databases start empty.
 
-### What needs you
+### Questions to answer [#what-needs-you-2]
 
-- **Secret values.** Netlify only hands out a secret value for local development. launchroom lists each secret under **Needs you** and asks you to paste it, or leave it empty.
+- **Secret values.** Netlify only hands out a secret value for local development. launchroom lists each secret under **Needs input** and asks you to paste it, or leave it empty.
 - **Netlify Database with a member's token.** A member's token only reads the read-only connection. Create the token as an owner of the team and reconnect, upload a dump of the database, or start it empty.
 - **A database whose connection string is secret.** Make a dump at the database's provider with `pg_dump` and upload it on the run page, or start it empty.
 
@@ -462,11 +462,11 @@ To import only one workspace, enter its ID under **Workspace**. It starts with `
 
 launchroom copies Render Postgres directly by its external connection URL. Render's default IP allow list lets every address in, and then nothing needs changing.
 
-When you limited the list, the database shows up under **Needs you**. Open the database in Render, go to **Networking → Access Control** and add the public IP address of the launchroom server that gets the database (the question shows it; with several servers, add each one, or pick the server first), then choose **Check again**. You can also upload a dump instead, or start it empty.
+When you limited the list, the database shows up under **Needs input**. Open the database in Render, go to **Networking → Access Control** and add the public IP address of the launchroom server that gets the database (the question shows it; with several servers, add each one, or pick the server first), then choose **Check again**. You can also upload a dump instead, or start it empty.
 
 Once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done, remove the IP address you added.
 
-### What needs you
+### Questions to answer [#what-needs-you-3]
 
 - **A Postgres database behind an IP allow list.** See [Database data](#render-database-data).
 - **A Key Value instance that keeps data** (its eviction policy is `noeviction`): start it empty, or keep it on Render.
@@ -504,15 +504,15 @@ To import one organization or project, enter its slug or project ref (the 20 let
 - **Auth settings.** Site URL, redirect URLs, sign-ups, email confirmation, token lifetime, password length, an SMTP server and the sign-in providers you turned on, with their client IDs.
 - **API settings.** The exposed schemas, the extra search path and the row limit.
 - **A custom domain** in front of the API moves to the gateway.
-- **Files in Storage**, after the database brought their records. Supabase hands out S3 keys only in its dashboard, so each bucket asks under **Needs you**: open **Project Settings → Storage → S3 access keys** in Supabase, create a key and paste it, or keep the files at Supabase. Delete the key when the import is done. The done page shows the files' new address and which columns still link to `https://<ref>.supabase.co/storage/v1/object/public/`.
+- **Files in Storage**, after the database brought their records. Supabase hands out S3 keys only in its dashboard, so each bucket asks under **Needs input**: open **Project Settings → Storage → S3 access keys** in Supabase, create a key and paste it, or keep the files at Supabase. Delete the key when the import is done. The done page shows the files' new address and which columns still link to `https://<ref>.supabase.co/storage/v1/object/public/`.
 
 ### Database data [#supabase-database-data]
 
 launchroom copies the database through Supabase's session pooler (IPv4, port 5432) with a fresh temporary login for every copy, so it works from IPv4-only servers. It needs the template running first, because Auth and Storage create their schemas when they start; the copy begins once the project is deployed.
 
-When the project has **network restrictions**, the database shows up under **Needs you**. Open **Database Settings → Network Restrictions** in Supabase, add the public IPv4 address of each launchroom server that may get the database (the question shows them), then choose **Check again**. Remove them when the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done. Copy latest data opens a new login at Supabase, so keep the source connected or reconnect it for that.
+When the project has **network restrictions**, the database shows up under **Needs input**. Open **Database Settings → Network Restrictions** in Supabase, add the public IPv4 address of each launchroom server that may get the database (the question shows them), then choose **Check again**. Remove them when the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done. Copy latest data opens a new login at Supabase, so keep the source connected or reconnect it for that.
 
-### What needs you
+### Questions to answer [#what-needs-you-4]
 
 - **Secrets Supabase never hands out**: the SMTP password and each sign-in provider's client secret. Paste them, or leave them empty and add them on the **Auth** service later.
 - **A database behind network restrictions.** See [Database data](#supabase-database-data).
@@ -532,7 +532,7 @@ When the project has **network restrictions**, the database shows up under **Nee
 
 ### Afterwards
 
-Delete the token in Supabase: **Account → Access Tokens**. The temporary database logins expire on their own.
+Delete the token in Supabase: **Account → Access Tokens**. The temporary database logins expire automatically.
 
 ## Fly.io [#fly]
 
@@ -553,7 +553,7 @@ launchroom reads one Fly.io organization through the Machines API with a read-on
 - **Custom domains** from the app's certificates. Wildcard and uploaded certificates are listed in the review; launchroom issues its own certificates.
 - **Fly Postgres apps and Managed Postgres clusters** become managed PostgreSQL databases.
 
-### What needs you
+### Questions to answer [#what-needs-you-5]
 
 - **Pick the repository.** Fly doesn't record where an app's code lives, so launchroom asks you to pick the repository. It then reads `fly.toml` for the Dockerfile, process commands, the release command and the health check.
 - **Secrets.** Fly never hands out secret values, not even to a read-only token. launchroom lists each secret by name and asks you to paste its value. `DATABASE_URL` of an app attached to Managed Postgres points at the imported database on its own.
@@ -597,7 +597,7 @@ HTTP basic auth, custom nginx configuration, pre-deploy scripts, service update 
 ### Database data [#caprover-database-data]
 
 - **A database with a port mapping** (App Configs → Port Mapping, such as `5432` to `5435`) is copied directly through that port of the server. Make sure your firewall lets your launchroom server reach it.
-- **A database without one** shows up under **Needs you**: add a port mapping, save and update the app, then choose **Check again**, upload a dump instead, or start it empty.
+- **A database without one** shows up under **Needs input**: add a port mapping, save and update the app, then choose **Check again**, upload a dump instead, or start it empty.
 
 Redis databases start empty. Remove the port mapping once the import and any [Copy latest data](/docs/migrate/import-projects#copy-latest-data) runs are done.
 
@@ -627,8 +627,8 @@ Portainer itself is skipped. Proxies and updaters that run off the Docker socket
 ### Database data [#portainer-database-data]
 
 - **A standalone database container with a published port** is copied directly through that port. Make sure your firewall lets your launchroom server reach it.
-- **One without a published port** shows up under **Needs you**: publish its port and choose **Check again**, upload a dump instead, or start it empty.
-- **A database inside a stack** shows up under **Needs you**: upload a dump of it from the run page, or start it empty. Make the dump with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump`.
+- **One without a published port** shows up under **Needs input**: publish its port and choose **Check again**, upload a dump instead, or start it empty.
+- **A database inside a stack** shows up under **Needs input**: upload a dump of it from the run page, or start it empty. Make the dump with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump`.
 
 ### Afterwards
 
@@ -667,11 +667,11 @@ Variable values and passwords in labels travel encrypted for this one import. la
 
 launchroom copies each database on the server itself: its own program there connects to the database's container and copies the data into the new database, without opening a port or sending the data anywhere else. PostgreSQL, MySQL, MariaDB and MongoDB data is copied, and Redis keys when you choose to copy them. The container has to run during the copy. The project goes to that server when it has room; on another server, upload a dump instead.
 
-Without the copy on the server (an older launchroom on it, or reading turned off), databases show up under **Needs you**: upload a dump of each one from the run page, or start it empty. Make the dump on the server with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump` (`mysqldump`, `mariadb-dump` or `mongodump` for the other engines).
+Without the copy on the server (an older launchroom on it, or reading turned off), databases show up under **Needs input**: upload a dump of each one from the run page, or start it empty. Make the dump on the server with `docker exec <container> pg_dump -Fc -U <user> <database> > db.dump` (`mysqldump`, `mariadb-dump` or `mongodump` for the other engines).
 
 ### Volumes [#docker-host-volumes]
 
-Turn reading on with `--volumes` (`sudo ./launchroom host-inspection on --volumes`, or `LR_HOST_INSPECTION=on,volumes` with the install command) and a volume's question under **Needs you** offers **Copy from the server**:
+Turn reading on with `--volumes` (`sudo ./launchroom host-inspection on --volumes`, or `LR_HOST_INSPECTION=on,volumes` with the install command) and a volume's question under **Needs input** offers **Copy from the server**:
 
 1. Stop the containers that use the volume, for example with `docker compose stop` in the project's folder.
 2. Type the volume's name and choose **Copy from the server**.

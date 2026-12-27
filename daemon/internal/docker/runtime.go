@@ -32,6 +32,10 @@ type RuntimeFacts struct {
 	Engine state.EngineKind
 	// Swarm is the engine's swarm membership (D141).
 	Swarm state.SwarmRole
+	// OSType and Version are the platform containers run on and the engine's version.
+	OSType, Version string
+	// MountTable: dockerd-guard reads the server's mount table (D170).
+	MountTable bool
 }
 
 // SwarmModeOf is the swarm membership from /info (LocalNodeState,
@@ -86,10 +90,11 @@ func (e *Engine) Runtime(ctx context.Context) (RuntimeFacts, error) {
 		Rootless: slices.Contains(res.Info.SecurityOptions, "name=rootless"),
 		Engine:   EngineKindOf(res.Info.OperatingSystem, res.Info.Name),
 		Swarm:    SwarmModeOf(string(res.Info.Swarm.LocalNodeState), res.Info.Swarm.ControlAvailable),
+		OSType:   res.Info.OSType, Version: res.Info.ServerVersion,
 	}
 	var st guardapi.Status
 	if code, err := e.guardCall(ctx, http.MethodGet, guardapi.StatusPath, &st); err == nil && code == http.StatusOK && st.Guard {
-		f.Guard, f.EdgePorts, f.HostInspection = true, st.EdgePorts, st.HostInspection
+		f.Guard, f.EdgePorts, f.HostInspection, f.MountTable = true, st.EdgePorts, st.HostInspection, st.MountTable
 	}
 	return f, nil
 }

@@ -34,7 +34,7 @@ final readonly class CancelDatabaseUpgrade
             $run = DatabaseUpgradeRun::query()->whereKey($run->id)->with('serviceInstance.service')->lockForUpdate()->firstOrFail();
 
             if (! $run->status->cancellable()) {
-                throw DomainRuleViolation::conflict('The data is being copied already. The upgrade finishes or stops on its own.');
+                throw DomainRuleViolation::conflict('The data is already being copied, so the upgrade can’t be cancelled any more.');
             }
 
             $held = $run->status->holds() ? UpgradeHolds::heldBy($run) : [];

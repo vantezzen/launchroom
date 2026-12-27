@@ -1,0 +1,114 @@
+{
+  "apiVersion": "launchroom.vantezzen.io/v1",
+  "kind": "Report",
+  "serverId": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+  "observedAt": "2026-12-26T12:01:05Z",
+  "seq": 20,
+  "full": true,
+  "appliedVersion": 1842,
+  "workloads": [
+    {
+      "id": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "phase": "pending",
+      "observedAt": "2026-12-26T12:01:00Z",
+      "failure": {
+        "code": "storage_claimed",
+        "message": "waiting: another server still uses this data (srv_01J9Z8X7W6V5T4S3R2Q1P0N9MQ)",
+        "at": "2026-12-26T12:00:40Z"
+      },
+      "restartCount": 0
+    }
+  ],
+  "host": {
+    "cpus": 4,
+    "memoryMb": 7940,
+    "diskTotalMb": 76800,
+    "diskFreeMb": 51200,
+    "dockerVersion": "29.0.1",
+    "daemonVersion": "0.5.0",
+    "features": [
+      "storage",
+      "storageClaims",
+      "networkStorage"
+    ]
+  },
+  "volumeDeletions": [
+    {
+      "id": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+      "name": "lr-v_91ab5c7d3e2f1a0b",
+      "outcome": "deleted",
+      "at": "2026-12-26T12:01:00Z"
+    },
+    {
+      "id": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+      "name": "lr-v_5566778899aabbcc",
+      "outcome": "refused",
+      "message": "its storage isn't connected",
+      "at": "2026-12-26T12:01:00Z"
+    }
+  ],
+  "storage": {
+    "measuredAt": "2026-12-26T12:01:00Z",
+    "storages": [
+      {
+        "id": "sto_01J9Z8X7W6V5T4S3R2Q1P0N9S2",
+        "state": "ready",
+        "since": "2026-12-26T11:00:00Z",
+        "totalMb": 4000000,
+        "freeMb": 3100000,
+        "device": "0:62",
+        "inUse": true,
+        "folders": [
+          {
+            "name": "lr-v_c4d5e6f708192a3b",
+            "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N1",
+            "sizeMb": 10300
+          },
+          {
+            "name": "lr-v_d5e6f708192a3b4c",
+            "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9N9"
+          }
+        ],
+        "claims": [
+          {
+            "name": "lr-v_d5e6f708192a3b4c",
+            "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MK",
+            "mode": "shared",
+            "epoch": 1
+          },
+          {
+            "name": "lr-v_c4d5e6f708192a3b",
+            "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MQ",
+            "mode": "exclusive",
+            "epoch": 3
+          },
+          {
+            "name": "lr-v_d5e6f708192a3b4c",
+            "server": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MQ",
+            "mode": "shared",
+            "epoch": 1
+          }
+        ],
+        "address": "192.168.1.20",
+        "addressSince": "2026-12-26T11:00:00Z",
+        "problem": "unresolved"
+      }
+    ],
+    "found": []
+  },
+  "events": [
+    {
+      "seq": 1798286460000000,
+      "workload": "wl_01J9Z8X7W6V5T4S3R2Q1P0N9N8",
+      "at": "2026-12-26T12:00:59Z",
+      "kind": "stopped",
+      "reason": "taken_over",
+      "takeover": {
+        "volume": "vol_01J9Z8X7W6V5T4S3R2Q1P0N9NA",
+        "by": "srv_01J9Z8X7W6V5T4S3R2Q1P0N9MQ",
+        "epoch": 4,
+        "way": "storage"
+      }
+    }
+  ]
+}

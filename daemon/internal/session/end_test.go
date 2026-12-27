@@ -28,7 +28,7 @@ func (e *blockingEngine) wait(ctx context.Context) *Result {
 	return failed("cancelled")
 }
 
-func (e *blockingEngine) schema(ctx context.Context) *Result { return e.wait(ctx) }
+func (e *blockingEngine) schema(ctx context.Context, _ bool) *Result { return e.wait(ctx) }
 func (e *blockingEngine) rows(ctx context.Context, _ state.TableRef, _, _ int) *Result {
 	return e.wait(ctx)
 }
@@ -78,7 +78,7 @@ func TestDataSessionEndCancelsRunningAndQueuedCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 4 {
-		s.commands <- &state.SessionCommand{Op: state.OpID("op_01J9Z8X7W6V5T4S3R2Q1P0N9Q" + string(rune('0'+i))), Command: state.CommandSchema}
+		s.commands <- &state.SessionCommand{Op: state.OpID("op_01J9Z8X7W6V5T4S3R2Q1P0N9Q" + string(rune('0'+i))), Command: state.CommandSchema, SkipCounts: true}
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for eng.ran.Load() == 0 && time.Now().Before(deadline) {
@@ -94,5 +94,53 @@ func TestDataSessionEndCancelsRunningAndQueuedCommands(t *testing.T) {
 	}
 	if got := eng.ran.Load(); got != 1 {
 		t.Fatalf("ran %d commands, want only the one already running", got)
+	}
+}
+
+// Counting tables runs beside the other commands (D169): browsing answers
+// while a count is still going on.
+func TestCountsDontBlockBrowsing(t *testing.T) {
+	eng := &countingEngine{rowsRan: make(chan struct{}, 1)}
+	o := Options{}
+	o.defaults()
+	s := &run{
+		o: o, spec: &state.SessionSpec{Session: sid, Kind: state.SessionData}, res: &state.SessionResult{},
+		codec: NewCodec(make([]byte, 32), sid, true), relay: sinkRelay(t), log: o.Log,
+		engine: &engineRunner{engine: state.EnginePostgres, impl: eng},
+	}
+	s.activity = make(chan struct{}, 1)
+	if err := s.start(t.Context(), Payload{T: THello}); err != nil {
+		t.Fatal(err)
+	}
+	s.commands <- &state.SessionCommand{Op: "op_01J9Z8X7W6V5T4S3R2Q1P0N9Q0", Command: state.CommandSchema}
+	s.commands <- &state.SessionCommand{Op: "op_01J9Z8X7W6V5T4S3R2Q1P0N9Q1", Command: state.CommandRows, Table: &state.TableRef{Name: "t"}}
+	select {
+	case <-eng.rowsRan:
+	case <-time.After(5 * time.Second):
+		t.Fatal("rows waited for the counts")
+	}
+	s.cleanup()
+}
+
+type countingEngine struct {
+	blockingEngine
+	rowsRan chan struct{}
+}
+
+func (e *countingEngine) rows(context.Context, state.TableRef, int, int) *Result {
+	e.rowsRan <- struct{}{}
+	return &Result{Status: state.CommandOK}
+}
+
+func TestTimeoutsAreMarked(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"ERROR:  canceling statement due to statement timeout": true,
+		errTooSlow.Error(): true,
+		"ERROR 3024 (HY000): Query execution was interrupted, maximum statement execution time exceeded": true,
+		`ERROR:  relation "x" does not exist`: false,
+	} {
+		if got := failed(msg).TimedOut; got != want {
+			t.Errorf("%s: %v", msg, got)
+		}
 	}
 }

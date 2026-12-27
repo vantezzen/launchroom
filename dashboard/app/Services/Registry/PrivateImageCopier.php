@@ -189,12 +189,12 @@ final readonly class PrivateImageCopier
         try {
             return $request();
         } catch (Throwable) {
-            throw new UpstreamRegistryError(UpstreamRegistryError::UNREACHABLE, 'launchroom couldn’t reach its own registry to store the image. Check that the registry is running on the main server.');
+            throw new UpstreamRegistryError(UpstreamRegistryError::UNREACHABLE, 'launchroom couldn’t reach its own registry to store the image. Check that the registry is running on the dashboard’s server.');
         }
     }
 
     private function zotError(int $status): UpstreamRegistryError
     {
-        return new UpstreamRegistryError(UpstreamRegistryError::UNREACHABLE, "launchroom’s own registry refused the image (HTTP {$status}). Check its free space on the main server.");
+        return new UpstreamRegistryError(UpstreamRegistryError::UNREACHABLE, "launchroom’s own registry refused the image (HTTP {$status}). Check the free space on the dashboard’s server.");
     }
 }

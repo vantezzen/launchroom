@@ -11,6 +11,7 @@ use App\Models\Placement;
 use App\Models\ServiceInstance;
 use App\Services\External\ExternalValues;
 use App\Services\Holds\Holds;
+use App\Services\Storage\StorageStatuses;
 use App\Support\Canvas\NodeStatus;
 use App\Support\Canvas\ServiceGlyph;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -78,10 +79,12 @@ final readonly class ServiceStatusIndex
         $holds = $instances->isEmpty() ? [] : Holds::blockingDeployments();
         $groups = self::hibernationGroups($instances);
         $configured = ExternalValues::configured($instances);
+        $moving = $instances->isEmpty() ? [] : StorageStatuses::moving();
+        $waiting = StorageStatuses::waiting(array_map(static fn (ServiceInstance $instance): int => $instance->id, array_values($instances->all())));
         $out = [];
 
         foreach ($instances as $instance) {
-            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null, $groups[$instance->id] ?? null, $configured[$instance->id] ?? null);
+            $out[$instance->id] = NodeStatus::for($instance, $latest[$instance->id] ?? null, $placements[$instance->id] ?? [], $holds[$instance->id] ?? null, $groups[$instance->id] ?? null, $configured[$instance->id] ?? null, $moving[$instance->id] ?? null, $waiting[$instance->id] ?? null);
         }
 
         return $out;

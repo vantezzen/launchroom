@@ -7,7 +7,10 @@ namespace App\Models;
 use App\Enums\VolumeRetirementStatus;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasStatusTransitions;
+use App\Models\Storage\Storage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -23,6 +26,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $server_id
+ * @property int|null $storage_id null: the server's built-in disk (D170)
  * @property string $volume_public_id
  * @property string $docker_name
  * @property string $service_public_id
@@ -42,9 +46,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Server $server
+ * @property-read Storage|null $storage
  */
 #[Fillable([
-    'team_id', 'server_id', 'volume_public_id', 'docker_name', 'service_public_id', 'environment_public_id',
+    'team_id', 'server_id', 'storage_id', 'volume_public_id', 'docker_name', 'service_public_id', 'environment_public_id',
     'label', 'reason', 'mount_path', 'retain_until', 'backups_configured', 'final_backup_snapshot', 'confirmed_at', 'confirmed_by',
 ])]
 final class VolumeRetirement extends Model
@@ -64,6 +69,25 @@ final class VolumeRetirement extends Model
         return $this->status === VolumeRetirementStatus::Retained
             && $this->retain_until->isPast()
             && (! $this->backups_configured || $this->final_backup_snapshot !== null || $this->confirmed_at !== null);
+    }
+
+    /**
+     * Retirements whose data may still be there.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function pending(Builder $query): void
+    {
+        $query->where('status', '!=', VolumeRetirementStatus::Deleted->value);
+    }
+
+    /**
+     * @return BelongsTo<Storage, $this>
+     */
+    public function storage(): BelongsTo
+    {
+        return $this->belongsTo(Storage::class);
     }
 
     /**

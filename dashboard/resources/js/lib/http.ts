@@ -7,6 +7,8 @@ export class RequestFailed extends Error {
     constructor(
         message: string,
         public readonly status: number,
+        /** The field the message belongs to; null when it is about the whole request. */
+        public readonly field: string | null = null,
     ) {
         super(message);
     }
@@ -50,6 +52,13 @@ export function messageFrom(data: unknown, status: number): string {
         : 'The request failed. Try again in a moment.';
 }
 
+/** The field of the first validation error. */
+function fieldFrom(data: unknown): string | null {
+    const errors = parse(data)?.errors as Record<string, unknown> | undefined;
+
+    return errors ? (Object.keys(errors)[0] ?? null) : null;
+}
+
 /**
  * JSON requests outside Inertia visits, through Inertia's HTTP client so
  * the XSRF cookie is sent. Errors are `RequestFailed` with `messageFrom`.
@@ -87,6 +96,7 @@ export async function requestJson<T>(
             throw new RequestFailed(
                 messageFrom(response.data, response.status),
                 response.status,
+                fieldFrom(response.data),
             );
         }
 
